@@ -3,6 +3,8 @@
 - **Status:** Proposed
 - **Goal:** prove the riskiest parts together, early, in one small playable scene.
 
+How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and tolerances: [fixed definitions](./M1-INTERFACES.md#fixed-definitions).
+
 ## Scope
 - A dynamic ~3,500 t hull with a walkable, concave deck and a dry interior (ocean masked out).
 - A second floating hull carrying a 5 cm target plank.
@@ -20,7 +22,7 @@
 |---|---|---|
 | 1 | Architecture | Simulation crates have no Bevy dependency. A tiny external project builds against the engine and displays an engine shader. |
 | 2 | CI | Checks pass on Linux, macOS arm64 and Windows, including `xcrun metal` and `dxc` shader compilation. The macOS job prints its GPU adapter and tries one render; record the result either way. |
-| 3 | Cooker | `victory.glb.gz` and `kael.glb` load in Bevy 0.20.1. `kael.glb` keeps 5 skins, 27 animations and 150 morph targets (5 primitives × 30), and its animated poses match the source within tolerance. |
+| 3 | Cooker | `victory.glb.gz` and `kael.glb` load in Bevy 0.20.1. Kael is tested in public CI; Victory is private, so it is tested in a cloud thread and only the result is recorded. `kael.glb` keeps 5 skins, 27 animations and 150 morph targets (5 primitives × 30), and its animated poses match the source within tolerance. |
 | 4 | Buoyancy | The hull settles within 15 cm of the calculated waterline and stays bounded for 10 minutes with no NaNs. |
 | 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm at sampled points. |
 | 6 | Crates | See below. No crate passes through the deck or hull. |
@@ -28,7 +30,7 @@
 | 8 | Character | 5 minutes standing and walking in a set sea state with no falls through the deck. Standing drift relative to the deck ≤ 5 cm over 30 s. Report the share of ticks not grounded. |
 | 9 | Dry hull | The below-deck view has 0 ocean pixels inside the hull, measured with an ID mask. |
 | 10 | Agent tools | `shot`, `compare` and snapshot reopen work. Images are compared with a tolerance on a pinned Mesa version. |
-| 11 | Real M1 | One command runs a fixed scene on the M1 and writes a report: ≥ 60 FPS at 1080p on Low, no Metal validation errors. |
+| 11 | M1 readiness | A Mac build is downloadable from CI, stays within the Low budgets, and includes a one-command benchmark. Target: ≥ 60 FPS at 1080p on Low. Reported as "not measured" until `@saaf1` runs it, and **doesn't block the milestone**. |
 
 ### Gate 6: crates
 Penetration slop is about 1 mm.
@@ -55,4 +57,4 @@ Throwaway tests with oxijolt 2.0.1 on Linux x86_64, double precision. They guide
 | Standing character, 20° max tilt | Stayed aboard; drift up to 9.7 cm |
 | 400 m/s ball, static 5 cm plank | 100/100 caught with `LinearCast`, 2/100 with `Discrete` |
 
-The character used a very simple controller, so the drift and grounding numbers are a starting point. The drift gate is tight and will need real controller work. Not tested: CoACD hulls, moving targets, Bevy, any GPU.
+The character used a very simple controller, so the drift and grounding numbers are a starting point. The drift gate is tight and will need real controller work. Bevy and cooker results are in the [build plan](./M1-BUILD-PLAN.md#measured-on-a-cloud-machine-2026-12-24). Not tested: CoACD on real ships, moving targets, any GPU.

@@ -29,6 +29,10 @@ Our models need those extensions (scanned by `@gemini`; `kael.glb` also checked 
 
 The seven textures in `kael.glb` are UASTC with Zstandard, which Bevy can decode with its `ktx2`, `basis-universal` and Zstandard features. Bevy 0.20.1 can't load BasisLZ/ETC1S textures, so the cooker must detect and convert any it finds. `kael.glb` is within Bevy's limits: 30 morph targets per primitive (max 256) and 36 joints per skin (max 256).
 
+**Tested on 2026-12-24:** `kael.glb`, converted with the glTF-Transform library, loads and renders in Bevy 0.20.1 on a cloud machine without a GPU. Its skins, animations and morph targets survived. The original file fails to load.
+
+Bevy 0.20.1 needs Rust 1.97.1 or newer.
+
 ## Alternatives considered
 - **Bevy `main`:** already reads meshopt and quantization, but not basisu. It would still need a workaround, and published docs, examples and third-party crates wouldn't match.
 - **Custom `wgpu` renderer:** full control, but it rebuilds much of the list above before anything is playable.

@@ -9,7 +9,7 @@
 - The project horizon is about two months. After that `@saaf1` may move to another engine, so the simulation crates must be easy to take along.
 - The naval game lives in **its own repo** and depends on this one.
 
-Targets: M1 MacBook Pro (Metal) and Windows RTX 4070/4080. Development happens on Linux machines without a GPU. The web is not a current target.
+Targets: M1 MacBook Pro (Metal) and Windows RTX 4070/4080. Development happens in cloud threads on Linux machines without a GPU, and `@saaf1` rarely runs a build, so no work waits for a Mac test. The web is not a current target.
 
 ## Layout
 
@@ -21,6 +21,7 @@ Game-engine/
 │   ├── eng-core/         # f64 positions, units, fixed timestep, seeds, material registry
 │   ├── eng-physics/      # Facade over oxijolt: bodies, characters, queries, contacts, mass units
 │   ├── eng-ocean/        # OceanField (Gerstner first, FFT later), multi-point buoyancy
+│   ├── eng-sim/          # Runs text scenarios: ocean + physics together, no Bevy
 │   ├── eng-env/          # Wind field, weather, wetness and shelter
 │   ├── eng-aero/         # Lift/drag for sails and wings
 │   ├── eng-cloth/        # XPBD sails and rigging
@@ -28,6 +29,8 @@ Game-engine/
 │   ├── eng-assets/       # Cooked-asset manifest and collision data
 │   └── eng-bevy/         # The only engine crate that depends on Bevy: plugins, shaders, water mask
 ├── tools/cooker/         # Turns source models into files Bevy 0.20.1 can load, plus colliders
+├── tools/setup-vm.sh     # Prepares a fresh cloud machine
+├── scenarios/            # Text scenarios used by tests, pictures and demos
 ├── xtask/                # check, sim, shot, compare
 └── sandboxes/            # Small demos, one per system
 ```
@@ -37,6 +40,7 @@ Create a crate when its milestone starts, not before. Audio, AI and terrain get 
 ## Core contracts
 - **Units:** metres, seconds, kilograms, +Y up, right-handed. World positions are `f64`. `eng-bevy` subtracts a floating origin to produce Bevy's `f32` `Transform`.
 - **Time:** fixed simulation step, interpolated rendering. The same seed and inputs give the same result on the same machine. Cross-platform determinism is not promised for our own crates.
+- **Rendering reads, never writes:** `eng-sim` produces a `Frame`, and `eng-bevy` draws it.
 - **Shared fields:** wind, ocean and wetness each have one source of truth, sampled by both visuals and physics.
 - **Ocean sampling:** Gerstner waves also move points sideways, so the height at a world position has to be solved for. Rendered and simulated water must agree within a tested tolerance.
 - **Physics facade:** other crates use `eng-physics`, never `oxijolt`. It isolates the dependency; it doesn't promise an easy swap to another engine. It must cover creating and removing bodies, reading and setting poses and velocities, forces, queries, contacts, constraints, compound shapes and characters.
@@ -51,7 +55,7 @@ Create a crate when its milestone starts, not before. Audio, AI and terrain get 
 - Crates use semver. Breaking changes get a short migration note.
 
 ## Quality tiers
-Starting budgets, not measurements. Milestone 1 replaces the Low and Medium guesses with numbers from the real M1.
+Starting budgets, not measurements. They get replaced once someone runs the benchmark on a real M1.
 
 | | Low (M1) | Medium (M1) | High (RTX 4070, 1440p) | Ultra (RTX 4080, 4K) |
 |---|---|---|---|---|

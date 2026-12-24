@@ -1,5 +1,14 @@
 # Tasks
 
-One file per task: copy [`TEMPLATE.md`](./TEMPLATE.md) to `TASK-<slug>.md`. The status is in each file, so there is no shared list to conflict on.
+Each file is one job for one agent: goal, files it may change, dependencies, checks and known facts. The status is in each file. How they fit together is in the [Milestone 1 build plan](../../docs/specs/M1-BUILD-PLAN.md).
 
-No tasks yet. They will be written once `@saaf1` approves [Milestone 1](../../docs/specs/SPEC-M1-sea-legs-and-iron.md).
+| Lane | First | Second |
+|---|---|---|
+| Coordinator | [Foundation](./TASK-0-foundation.md) | [Integration](./TASK-9-integration.md), last |
+| Physics | [P1 physics](./TASK-P1-physics.md) | [P2 character](./TASK-P2-character.md) |
+| Ocean | [O1 waves and buoyancy](./TASK-O1-ocean.md) | [O2 water visuals](./TASK-O2-water-visuals.md) |
+| Assets | [A1 cooker](./TASK-A1-cooker.md) | [A2 ships](./TASK-A2-ships.md) |
+| Render | [R1 Bevy bridge](./TASK-R1-bevy-bridge.md) | [R2 agent tools](./TASK-R2-agent-tools.md) |
+| Sim | [S1 scenarios](./TASK-S1-scenarios.md) | [S2 ship scene](./TASK-S2-ship-scene.md) |
+
+New work, including `@saaf1`'s feedback: copy [`TEMPLATE.md`](./TEMPLATE.md) to `TASK-<slug>.md`.

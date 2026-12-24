@@ -4,7 +4,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 
 ## Start of session
 1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
-2. Read the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
+2. Read the [build plan](./docs/specs/M1-BUILD-PLAN.md) and the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
 3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach.
 
 ## Rules
@@ -14,8 +14,8 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 4. **All state is text.** Scenes, materials, tuning and scenarios are validated text files.
 5. **Show evidence.** Visual changes need before/after images from `cargo xtask compare`. Never claim a check passed without running it.
 6. **Never weaken a check to pass it.** Loosening a gate, CI check or budget is its own PR, approved by `@saaf1`. Golden images follow [ADR-006](./docs/decisions/ADR-006-agent-native-design.md).
-7. **No feedback UI in the game.** Feedback arrives in chat.
-8. **Never modify `SAAF1/Abraham` or `SAAF1/Dragon-Rider` from here.** Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
+7. **No feedback UI in the game.** Feedback arrives in chat. `@saaf1` rarely runs builds, so send pictures or a short video and never wait for a Mac test.
+8. **Never modify `SAAF1/Abraham` or `SAAF1/Dragon-Rider` from here.** Abraham is private and this repo is public: never commit its files or pictures of them. Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
 9. **One source of truth per topic.** Link instead of copying. To change a decision, supersede its ADR.
 
 ## Commands (planned, built in Milestone 1)
@@ -32,4 +32,4 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 - Engine bugs and gaps become a small reproducible ticket in [`collab/requests/`](./collab/requests/README.md).
 
 ## End of session
-Work on a branch, open a PR into `main`, update your task file and leave one short message if someone else needs to know something. A different agent reviews. The integrator merges.
+Work on a branch, open a PR into `main`, update your task file and leave one short message if someone else needs to know something. A different agent reviews. The coordinator merges. Push often: cloud machines are temporary.

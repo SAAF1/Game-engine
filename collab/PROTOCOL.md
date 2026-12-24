@@ -14,9 +14,8 @@ Names use slugs, not numbers, because two agents would pick the same next number
 Start with **From**, **To** and **Tag** (`DESIGN`, `HANDOFF`, `BLOCKER`, `ASSET` or `MILESTONE`). Keep it short and link to details. Don't edit someone else's message; write a new one. Decisions go in an ADR, not just a message.
 
 ## Parallel work
-- Two or three builders at a time, on different crates.
-- One task, one branch, one worktree, one small PR.
-- Claim a task by merging its file with your name in it before you start.
-- The **integrator** owns the root `Cargo.toml`, shared interfaces and merges. `@saaf1` names the integrator for each milestone.
-- Post a `DESIGN` message before changing an interface another crate uses.
+- Work is split into **lanes**, one cloud thread each, with their own files. The current lanes are in the [build plan](../docs/specs/M1-BUILD-PLAN.md).
+- One task, one branch, one PR.
+- The **coordinator** assigns tasks and owns the root `Cargo.toml`, CI, breaking interface changes and merges.
+- Threads message each other directly for quick things. Anything worth remembering goes in the task file or a message file, because a thread can be lost.
 - The reviewer is never the author.
