@@ -1,0 +1,58 @@
+# Milestone 1: Sea Legs & Iron
+
+- **Status:** Proposed
+- **Goal:** prove the riskiest parts together, early, in one small playable scene.
+
+## Scope
+- A dynamic ~3,500 t hull with a walkable, concave deck and a dry interior (ocean masked out).
+- A second floating hull carrying a 5 cm target plank.
+- A Gerstner `OceanField` shared by the visuals and our multi-point buoyancy.
+- Ten 20 kg crates, one walking character, one cannon firing at 400 m/s.
+- `tools/cooker`, `xtask` and the `eng-bevy` bridge.
+- Bevy Remote Protocol, dev builds and localhost only.
+- A silent dev-only snapshot key (F9): writes a PNG and a text file with camera, seed, time, scene, settings and commit. Nothing appears on screen. A command reopens that view.
+
+**Out of scope:** FFT ocean, sails, breaking wood, weather, audio, crew AI, feedback UI.
+
+## Gates
+
+| # | Gate | Pass means |
+|---|---|---|
+| 1 | Architecture | Simulation crates have no Bevy dependency. A tiny external project builds against the engine and displays an engine shader. |
+| 2 | CI | Checks pass on Linux, macOS arm64 and Windows, including `xcrun metal` and `dxc` shader compilation. The macOS job prints its GPU adapter and tries one render; record the result either way. |
+| 3 | Cooker | `victory.glb.gz` and `kael.glb` load in Bevy 0.20.1. `kael.glb` keeps 5 skins, 27 animations and 150 morph targets (5 primitives × 30), and its animated poses match the source within tolerance. |
+| 4 | Buoyancy | The hull settles within 15 cm of the calculated waterline and stays bounded for 10 minutes with no NaNs. |
+| 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm at sampled points. |
+| 6 | Crates | See below. No crate passes through the deck or hull. |
+| 7 | Cannon | With both hulls moving, 100/100 shots register a hit on the plank at the expected point. The ball may pass through afterwards. |
+| 8 | Character | 5 minutes standing and walking in a set sea state with no falls through the deck. Standing drift relative to the deck ≤ 5 cm over 30 s. Report the share of ticks not grounded. |
+| 9 | Dry hull | The below-deck view has 0 ocean pixels inside the hull, measured with an ID mask. |
+| 10 | Agent tools | `shot`, `compare` and snapshot reopen work. Images are compared with a tolerance on a pinned Mesa version. |
+| 11 | Real M1 | One command runs a fixed scene on the M1 and writes a report: ≥ 60 FPS at 1080p on Low, no Metal validation errors. |
+
+### Gate 6: crates
+Penetration slop is about 1 mm.
+- **Static deck:** all crates fall asleep.
+- **Floating hull, calm sea:** crates stay at rest relative to the deck, ≤ 5 mm/s. They are **not** expected to sleep, because wave forces keep the hull and everything resting on it awake.
+- **Rolling deck (15° roll, 6° pitch):** contact depth p99 ≤ 5 mm once settled, ≤ 10 mm while moving. Always report the maximum. Fail if overlap stays above 20 mm for more than 0.25 s; single impact spikes are allowed.
+
+## Speed of checks
+- `cargo xtask check` aims for under 10 s for simulation crates on a warm build. Bevy crates and cold builds take longer and get a separate CI job.
+- The 5 and 10 minute runs live in `cargo xtask sim --soak`: on PRs that touch physics, ocean or the character, and at the milestone.
+
+## Early test results (2026-12-24)
+Throwaway tests with oxijolt 2.0.1 on Linux x86_64, double precision. They guide the gates; they don't replace them.
+
+| Test | Result |
+|---|---|
+| 3,500 t body | Refused: `oxijolt` caps mass at 1,000 t |
+| Same hull with a 10 kg internal mass unit | Works; hull motion matched a build with the cap raised |
+| Compound box hull, 60-point buoyancy, flat sea | Settled about 1 mm from the calculated height |
+| Crates on a static deck, slop 1 and 2 mm | Asleep |
+| Crates on the floating hull, flat sea, 60 s | Never slept; speed about 0.35 mm/s |
+| Crates on the floating hull, waves, 7.8° max tilt, 5 min | p99 1.39 mm, max 86 mm, none lost |
+| Standing character, same waves | Stayed aboard; drift up to 4.7 cm; not grounded for about 9% of ticks |
+| Standing character, 20° max tilt | Stayed aboard; drift up to 9.7 cm |
+| 400 m/s ball, static 5 cm plank | 100/100 caught with `LinearCast`, 2/100 with `Discrete` |
+
+The character used a very simple controller, so the drift and grounding numbers are a starting point. The drift gate is tight and will need real controller work. Not tested: CoACD hulls, moving targets, Bevy, any GPU.

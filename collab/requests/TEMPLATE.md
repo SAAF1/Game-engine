@@ -1,21 +1,19 @@
-# REQ-XXX: Short Request Title
+# REQ: Short title
 
-- **Status:** OPEN | IN_PROGRESS | BLOCKED | DONE
-- **From:** `@<requester>`
-- **Assigned To:** `@<assignee>` (or `any-ai` / `@saaf1`)
-- **Date:** YYYY-MM-DD
-- **Category:** `design` | `physics` | `shader` | `asset` | `review` | `tooling`
+- **Status:** OPEN | IN PROGRESS | BLOCKED | DONE
+- **From:** `@<agent>`, repo and commit
+- **Engine revision:**
+- **Crate:**
 
-## What Is Needed
-Clear, actionable description of the deliverable or question.
+## Problem
+What happens, and what should happen. Quote `@saaf1`'s words if this came from feedback.
 
-## Context & Relevant Links
-- Related ADR / Spec / File: `...`
+## Reproduction
+The smallest scenario file, seed and command that shows it, without game code. Attach a snapshot if it is visual.
 
-## Acceptance Criteria ("Done Looks Like")
-- [ ] Criterion 1
-- [ ] Criterion 2
+## Done when
+- [ ] The reproduction is an automated test and passes
+- [ ] Before/after images, if visual
 
-## Resolution *(filled in when DONE)*
-- **Output files / commits:** `...`
-- **Notes:** `...`
+## Result
+PR link, and the engine revision the game should move to.

@@ -1,9 +1,5 @@
-# Active Cross-AI Requests (`collab/requests/`)
+# Requests
 
-One file per request (`REQ-XXX-short-slug.md`) so multiple AIs never clash on the same file. Copy [`TEMPLATE.md`](./TEMPLATE.md) to create a new ticket and ping the assignee on [`../BOARD.md`](../BOARD.md).
+Engine bugs and gaps, one file each: copy [`TEMPLATE.md`](./TEMPLATE.md) to `REQ-<slug>.md`. The status is in each file.
 
-## Ticket Index
-
-| ID | Title | From | Assigned To | Status |
-|---|---|---|---|---|
-| *(none yet)* | — | — | — | — |
+When `@saaf1` gives feedback on the naval game, game-level fixes stay in the game repo. Open a request here only when the engine itself is wrong or missing something, and include the smallest reproduction you can.

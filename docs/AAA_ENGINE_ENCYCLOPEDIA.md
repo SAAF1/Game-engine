@@ -2,6 +2,8 @@
 
 > A comprehensive reference of every major concept, subsystem, and technical term behind modern AAA game engines—specifically annotated for **maritime / high-seas simulation** and **general-purpose reusability** (e.g., open-sky creature/dragon flight, destructible worlds), scaling from **Apple M1** to **NVIDIA RTX 4070/4080**.
 
+> **Background reference only.** What we actually build is in [`MASTER_BLUEPRINT.md`](./MASTER_BLUEPRINT.md). If the two disagree, the blueprint wins.
+
 ---
 
 ## Table of Contents

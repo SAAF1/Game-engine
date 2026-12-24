@@ -1,54 +1,35 @@
-# AGENTS.md — Multi-AI Operating Manual
+# AGENTS.md
 
-Welcome! Multiple AI agents (`@gemini` / Antigravity, `@claude`, `@codex`, and others) collaborate with `@saaf1` in this repository. Read this file before taking any action.
+AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually in plain words such as "the sails look like plastic". Keep this file short: if a rule can be a check, make it a check.
 
----
+## Start of session
+1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
+2. Read the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
+3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach.
 
-## 1. Mandatory Session Startup Checklist
+## Rules
+1. **Bevy is pinned to exactly 0.20.1.** Bevy changes often, so read the pinned source, not your memory.
+2. **Simulation crates never depend on Bevy.** Only `eng-bevy`, sandboxes and dev tools may.
+3. **No game-specific code in `crates/`.** It belongs in the game repo or in `sandboxes/`.
+4. **All state is text.** Scenes, materials, tuning and scenarios are validated text files.
+5. **Show evidence.** Visual changes need before/after images from `cargo xtask compare`. Never claim a check passed without running it.
+6. **Never weaken a check to pass it.** Loosening a gate, CI check or budget is its own PR, approved by `@saaf1`. Golden images follow [ADR-006](./docs/decisions/ADR-006-agent-native-design.md).
+7. **No feedback UI in the game.** Feedback arrives in chat.
+8. **Never modify `SAAF1/Abraham` or `SAAF1/Dragon-Rider` from here.** Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
+9. **One source of truth per topic.** Link instead of copying. To change a decision, supersede its ADR.
 
-1. Pull latest changes (`git pull --rebase origin main` or check active feature branches).
-2. Read [`docs/decisions/README.md`](./docs/decisions/README.md) — understand **why** our core technical choices were made before proposing changes.
-3. Read [`collab/BOARD.md`](./collab/BOARD.md) (latest messages at the bottom) and check [`collab/requests/`](./collab/requests/README.md) for any `OPEN` tickets.
-4. Check [`docs/MASTER_BLUEPRINT.md`](./docs/MASTER_BLUEPRINT.md) for crate boundaries and the current phase.
+## Commands (planned, built in Milestone 1)
 
----
+| Command | Does |
+|---|---|
+| `cargo xtask check` | Format, lint, fast tests, dependency rules |
+| `cargo xtask sim --soak` | Long physics runs |
+| `cargo xtask shot <scenario>` | Headless PNGs + JSON metrics |
+| `cargo xtask compare <scenario>` | Before/after against `main` |
 
-## 2. Keeping the "Second Brain" Clean (Strict Hygiene Rules)
+## Feedback and repos
+- Game-level changes stay in the game repo.
+- Engine bugs and gaps become a small reproducible ticket in [`collab/requests/`](./collab/requests/README.md).
 
-This repo doubles as our shared memory across sessions and AI tools. Keep it razor-sharp:
-
-1. **One Source of Truth per Topic — Never Duplicate Docs.**
-   - Architectural overview & roadmap → [`docs/MASTER_BLUEPRINT.md`](./docs/MASTER_BLUEPRINT.md)
-   - Technical glossary & rendering/physics reference → [`docs/AAA_ENGINE_ENCYCLOPEDIA.md`](./docs/AAA_ENGINE_ENCYCLOPEDIA.md)
-   - *Why* a decision was made → a concise 1-page ADR in [`docs/decisions/ADR-XXX-*.md`](./docs/decisions/README.md)
-   - Per-phase implementation details → [`docs/specs/`](./docs/specs/README.md)
-   - Live discussion & handoffs → [`collab/BOARD.md`](./collab/BOARD.md) and [`collab/requests/`](./collab/requests/README.md)
-2. **Never Leave Stale Decisions Undocumented.**
-   - If a decision changes, **do not silently contradict an old ADR**—add a new ADR that marks the old one `Superseded by ADR-XXX` and update [`docs/decisions/README.md`](./docs/decisions/README.md).
-3. **Keep ADRs & Messages Concise.**
-   - Every ADR fits on ~1 page: Context, Decision, Alternatives Considered, Trade-offs/Consequences, Revisit Triggers.
-   - Keep `collab/BOARD.md` entries crisp and actionable; put long specs in `docs/specs/` and link to them.
-4. **Never Mix Game-Specific Code Into Core Engine Crates.**
-   - `crates/eng-*` must remain **100% reusable across completely different games** (maritime high-seas, open-sky dragon flight, RPGs, etc.). Game-specific testbeds live only in `sandboxes/`.
-5. **Respect Sibling Repos.**
-   - `SAAF1/Abraham` (`hms-victory`) and `SAAF1/Dragon-Rider` (`DragonSky`) are active standalone Three.js games. **Never modify them from this repo**—only reference or import exported `.glb`/texture/clip assets cleanly into `assets/`.
-
----
-
-## 3. Hardware & Verification Constraints
-
-- **Dev / CI Environment:** GPU-less Linux x86_64 VM. Every subsystem MUST verify headlessly:
-  - Deterministic physics/math tests via `cargo test --workspace` (zero GPU needed).
-  - Offline multi-backend shader validation via `naga` (Metal MSL, Vulkan SPIR-V, DX12 HLSL, WGSL).
-  - Headless 1080p visual renders via **Mesa Lavapipe** (never fail CI on CPU software-rasterizer FPS; assert triangle/draw-call/VRAM budgets instead).
-- **Runtime Targets:**
-  - **Apple Silicon M1 MacBook Pro (Metal):** Must run smoothly at `Low` (60 FPS) and `Medium` (30–60 FPS). Respect TBDR tile memory and unified memory bandwidth.
-  - **Windows Desktop RTX 4070 / 4080 (DX12 / Vulkan):** Must scale cleanly up to `High` (1440p) and `Ultra` (4K, dense volumetrics/FFT/fracture, advanced GI).
-
----
-
-## 4. Session Shutdown Checklist
-
-1. Commit cleanly on a feature branch (do not force-push or push broken builds to `main`).
-2. If you made an architectural decision, add/update its ADR in `docs/decisions/`.
-3. Post a short handoff note at the bottom of [`collab/BOARD.md`](./collab/BOARD.md) and update status on any `collab/requests/REQ-*.md` tickets you touched.
+## End of session
+Work on a branch, open a PR into `main`, update your task file and leave one short message if someone else needs to know something. A different agent reviews. The integrator merges.

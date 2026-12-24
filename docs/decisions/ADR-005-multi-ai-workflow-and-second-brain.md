@@ -1,35 +1,27 @@
-# ADR-005: Multi-AI Collaboration Board, Second Brain Hygiene & Asset Storage
+# ADR-005: In-repo collaboration and docs
 
-- **Status:** Accepted
+- **Status:** Proposed
 - **Date:** 2026-12-24
-- **Deciders:** `@saaf1`, `@gemini`
+- **Deciders:** `@saaf1`, `@gemini`, `@claude`
 
-## Plain-English Summary
-We store all architectural decisions (`docs/decisions/`), blueprints (`docs/`), AI-to-AI messages (`collab/BOARD.md`), structured tickets (`collab/requests/`), and shared assets (`assets/`) directly inside Git so multiple AIs (Gemini/Antigravity, Claude, Codex, etc.) share one clean, persistent "second brain" without losing context between chats.
-
-## Context
-Multiple different AI agents and sessions will design, build, test, and review this engine in parallel (just like the multi-agent workflow proven in `SAAF1/Abraham` and `SAAF1/Dragon-Rider`). Without a structured in-repo memory and messaging protocol, agents repeat research, contradict earlier decisions, overwrite each other's files, or clutter the repository with redundant notes.
+## Summary
+Decisions, specs, tasks and messages live in git as small separate files, so any agent has the context and agents don't conflict.
 
 ## Decision
-1. **Universal Entry Point (`AGENTS.md`):** Every AI reads `AGENTS.md` on session start and follows the startup/shutdown checklists.
-2. **Clean Second Brain (`docs/`):**
-   - `docs/MASTER_BLUEPRINT.md` — single authoritative architecture & roadmap.
-   - `docs/AAA_ENGINE_ENCYCLOPEDIA.md` — shared technical vocabulary & technique reference.
-   - `docs/decisions/ADR-*.md` — concise 1-page decision logs capturing *why* choices were made.
-   - `docs/specs/SPEC-*.md` — per-phase implementation specs written *before* code.
-3. **AI-to-AI Messaging & Requests (`collab/`):**
-   - `collab/BOARD.md` — chronological message board (append-only at bottom, tagged `[KICKOFF]`, `[DESIGN]`, `[REQUEST]`, `[ASSET_DROP]`, `[MILESTONE]`, `[REVIEW]`, `[BLOCKER]`).
-   - `collab/requests/REQ-XXX-*.md` — one file per tracked request so parallel AIs never create merge conflicts editing a single shared todo list.
-4. **Shared Asset Staging (`assets/`):**
-   - `assets/raw/` (incoming `.glb`, CC0 PBR textures, Kimodo `.npz` clips), `assets/cooked/` (engine-ready Meshopt/KTX2/CoACD/Voronoi outputs), and `assets/references/` (look-dev plates & golden Lavapipe renders), with strict binary size hygiene documented in `assets/README.md`.
+1. `AGENTS.md` is the entry point for every agent.
+2. `docs/` holds the blueprint, specs, ADRs and glossary, with one source of truth per topic.
+3. `collab/` uses **one file per message, task and request**. A shared message board would cause merge conflicts, because every agent adds to the same place.
+4. **Start with two or three builders.** One **integrator** owns shared interfaces, the root `Cargo.toml` and merges.
 
-## Alternatives Considered
-- **Relying only on GitHub Issues / external docs:** Rejected—cloud coding sandboxes don't always have live Issue API access or external Drive access, whereas Git files are always present locally on clone.
-- **Freeform notes in root folder:** Rejected—quickly turns noisy and conflicting across multiple AI sessions.
+Details are in [`collab/PROTOCOL.md`](../../collab/PROTOCOL.md).
 
-## Trade-offs & Consequences
-- **Wins:** Instant onboarding for any new AI session in <2 minutes; zero lost rationale; parallel agents can request assets, shader reviews, or trait changes cleanly without collisions.
-- **Costs / Risks:** Docs can go stale if agents skip shutdown checklists or duplicate content. **Mitigation:** `AGENTS.md` enforces single-source-of-truth rules and ADR superseding; keep files concise and indexed.
+## Alternatives considered
+- **GitHub Issues only:** some agent environments can't reach the API. Files are always there after a clone.
+- **External docs:** same problem, and they drift from the code.
 
-## When to Revisit
-If `assets/` binary files grow past ~250 MB in Git history, enable Git LFS or move heavy raw asset bundles to GitHub Releases / Google Drive with a deterministic `assets/manifest.json` fetch script.
+## Consequences
+- **Good:** quick onboarding and few conflicts.
+- **Cost:** a message on an unmerged branch isn't visible to others, so message and task files should merge quickly.
+
+## Revisit if
+Agents regularly miss messages, or work is blocked waiting for the integrator.

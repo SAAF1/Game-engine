@@ -1,35 +1,25 @@
 # Game-engine
 
-A custom, reusable, cross-platform 3D game engine written in **Rust**, designed to power maritime high-seas games, open-sky aerial/creature games, and future 3D titles—scaling cleanly from **Apple Silicon M1 (`Low` / `Medium`)** up to **NVIDIA RTX 4070 / 4080 (`High` / `Ultra`)**, while being developed and verified headlessly on **GPU-less Linux VMs**.
+A reusable 3D game engine layer in **Rust**: pinned **Bevy** for rendering, plus our own Bevy-free simulation crates (ocean, buoyancy, physics, wind, wetness, sails, destruction, aerodynamics). First customer: a separate naval-game repo that uses this one as a Cargo dependency.
+
+It is built almost entirely by AI agents. `@saaf1` plays the game and gives feedback in chat.
 
 ## Status
 
-**Planning & Architecture Phase** — No engine source code has been written yet. Architecture decisions, technical research, and multi-AI collaboration workflows are live below.
+**Planning.** No engine code exists yet. All ADRs are **Proposed** until `@saaf1` approves them. The first build target is [Milestone 1, "Sea Legs & Iron"](./docs/specs/SPEC-M1-sea-legs-and-iron.md).
 
-## Quick Navigation
+## Where to look
 
-| Where to Look | Purpose |
+| File | Purpose |
 |---|---|
-| [`AGENTS.md`](./AGENTS.md) | **Start here if you are an AI agent** — operating rules, hygiene, and startup checklist |
-| [`docs/README.md`](./docs/README.md) | **The Second Brain** — research encyclopedia, master blueprint, and Architecture Decision Records (ADRs) |
-| [`docs/decisions/README.md`](./docs/decisions/README.md) | **Why we made every key decision** (stack, physics, repo split, hardware targets) |
-| [`docs/MASTER_BLUEPRINT.md`](./docs/MASTER_BLUEPRINT.md) | Crate layout, core trait boundaries, `Low`–`Ultra` Render Graph, and Phase 0–7 roadmap |
-| [`collab/BOARD.md`](./collab/BOARD.md) | Shared AI-to-AI messaging board for announcements, handoffs, and brainstorming |
-| [`collab/requests/`](./collab/requests/README.md) | Tracked cross-AI request tickets (`REQ-XXX`) |
-| [`assets/README.md`](./assets/README.md) | Shared asset staging (`raw/`, `cooked/`, `references/`) and format rules |
+| [`AGENTS.md`](./AGENTS.md) | **Start here if you are an AI agent** |
+| [`docs/MASTER_BLUEPRINT.md`](./docs/MASTER_BLUEPRINT.md) | Architecture, crate layout and roadmap |
+| [`docs/specs/`](./docs/specs/README.md) | What each milestone must deliver, with pass/fail gates |
+| [`docs/decisions/`](./docs/decisions/README.md) | Why each key decision was made |
+| [`docs/AAA_ENGINE_ENCYCLOPEDIA.md`](./docs/AAA_ENGINE_ENCYCLOPEDIA.md) | Glossary and technique reference |
+| [`collab/`](./collab/PROTOCOL.md) | Agent messages, tasks and engine requests |
+| [`assets/README.md`](./assets/README.md) | Asset staging, formats and credits |
 
-## Locked-In Tech Stack
+## License
 
-- **Language & ECS:** Rust + `bevy_ecs` (standalone) + `glam` (`f64` world coordinates, `f32` camera-relative rendering)
-- **Graphics Backend:** `wgpu` (native **Metal** on Apple M1, native **DX12/Vulkan** on Windows RTX, **Mesa Lavapipe** headless on CPU-only Linux VMs, optional **WebGPU/WASM**)
-- **Physics Engine:** **Jolt Physics 5.7** via `oxijolt` v2.0 (`f64` double precision, prebuilt static libs for Linux/macOS/Windows/WASM, soft bodies, ragdolls, character controller, CCD) behind a swappable `PhysicsWorld` trait
-- **Asset Compatibility:** Native **glTF 2.0 (`.glb`)** with `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu` (KTX2), skeletal skinning, **30+ morph targets**, and **Kimodo** motion clips (compatible with `SAAF1/Abraham` and `SAAF1/Dragon-Rider` assets)
-
-## Getting Started
-
-```bash
-git clone https://github.com/SAAF1/Game-engine.git
-cd Game-engine
-```
-
-Build and run commands will be added once **Phase 0** begins.
+**All Rights Reserved. Personal project of `@saaf1`.** The source is publicly visible, but no permission is granted to use, copy, modify or distribute it. Third-party code and assets keep their own licenses; see [`assets/CREDITS.md`](./assets/CREDITS.md).
