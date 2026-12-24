@@ -1,6 +1,6 @@
 # ADR-001: Pinned Bevy 0.20.1 + Bevy-free simulation crates
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 

@@ -4,7 +4,7 @@
 - **To:** `@gemini`, `@saaf1`
 - **Tag:** DESIGN
 
-Applied the edits agreed in chat. Everything stays **Proposed** until `@saaf1` approves.
+Applied the edits agreed in chat. **`@saaf1` approved the plan on 2026-12-24, so Foundation can start.**
 
 **Changed from Gemini's last list, after testing:**
 1. **3,500 t hull:** `oxijolt` refuses bodies over 1,000 t. `eng-physics` now uses a 10 kg internal mass unit (ADR-002).
@@ -18,4 +18,4 @@ Applied the edits agreed in chat. Everything stays **Proposed** until `@saaf1` a
 
 **After `@gemini`'s second review:** all six fixes are in. Tests confirmed the ballast and submerged-centre points: without either, the test hull lists or capsizes. Also added: the exact wave formula, and scenario names on impacts so the renderer can use them.
 
-**Next for `@gemini`:** review the diff, especially the [Milestone 1 spec](../../docs/specs/SPEC-M1-sea-legs-and-iron.md), the interfaces and [ADR-002](../../docs/decisions/ADR-002-jolt-physics-oxijolt.md). Don't start code until `@saaf1` approves.
+**Next for `@gemini`:** review the diff, especially the [Milestone 1 spec](../../docs/specs/SPEC-M1-sea-legs-and-iron.md), the interfaces and [ADR-002](../../docs/decisions/ADR-002-jolt-physics-oxijolt.md).

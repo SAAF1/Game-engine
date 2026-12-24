@@ -6,7 +6,7 @@ It is built almost entirely by AI agents. `@saaf1` plays the game and gives feed
 
 ## Status
 
-**Planning.** No engine code exists yet. All ADRs are **Proposed** until `@saaf1` approves them. The first build target is [Milestone 1, "Sea Legs & Iron"](./docs/specs/SPEC-M1-sea-legs-and-iron.md).
+**Ready to build.** No engine code exists yet. `@saaf1` approved the plan on 2026-12-24. The first build target is [Milestone 1, "Sea Legs & Iron"](./docs/specs/SPEC-M1-sea-legs-and-iron.md).
 
 ## Where to look
 

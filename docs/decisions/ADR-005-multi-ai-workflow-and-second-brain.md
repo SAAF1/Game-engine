@@ -1,6 +1,6 @@
 # ADR-005: In-repo collaboration and docs
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 

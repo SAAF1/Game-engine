@@ -1,6 +1,6 @@
 # ADR-004: Testing without a GPU, CI and quality tiers
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 

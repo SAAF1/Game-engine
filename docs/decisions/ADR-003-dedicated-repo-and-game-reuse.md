@@ -1,6 +1,6 @@
 # ADR-003: Separate engine repo, separate game repo, asset compatibility
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 

@@ -1,6 +1,6 @@
 # ADR-002: Jolt Physics 5.7 via `oxijolt` 2.0.1
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 

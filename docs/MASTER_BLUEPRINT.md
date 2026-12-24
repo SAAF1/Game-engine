@@ -1,6 +1,6 @@
 # Master blueprint
 
-> **Phase:** planning, no engine code yet. Decisions are **Proposed** until `@saaf1` approves them.
+> **Phase:** plan approved by `@saaf1` on 2026-12-24. Next: Milestone 1, starting with Foundation. No engine code yet.
 
 ## Summary
 - **Pinned Bevy 0.20.1** handles rendering, animation, UI, input and windowing. We don't rebuild what it already does.

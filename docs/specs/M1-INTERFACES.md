@@ -1,6 +1,6 @@
 # Milestone 1: shared interfaces and fixed definitions
 
-- **Status:** Proposed
+- **Status:** Accepted
 - The code below was compiled together and the example files were parsed on 2026-12-24 (Rust 1.97.1, glam 0.33). The function bodies don't exist yet.
 - Task [FOUNDATION](../../collab/tasks/TASK-0-foundation.md) turns this into real crates. After that **the code is the source of truth** and this file is history.
 

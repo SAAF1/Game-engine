@@ -1,6 +1,6 @@
 # Milestone 1: build plan
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Built by:** Claude in the cloud, as one **coordinator thread** plus five **lane threads**.
 - **Gates:** [SPEC-M1](./SPEC-M1-sea-legs-and-iron.md). **Interfaces:** [M1-INTERFACES](./M1-INTERFACES.md). **Jobs:** [`collab/tasks/`](../../collab/tasks/README.md).
 

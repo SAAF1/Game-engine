@@ -1,6 +1,6 @@
 # Milestone 1: Sea Legs & Iron
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Goal:** prove the riskiest parts together, early, in one small playable scene.
 
 How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and tolerances: [fixed definitions](./M1-INTERFACES.md#fixed-definitions).
