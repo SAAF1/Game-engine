@@ -11,7 +11,8 @@ Show any `Frame` in Bevy, in a window or without one.
 
 ## Build
 - A plugin that turns `Frame`s into smoothly interpolated transforms, with a floating origin.
-- Cooked models by name, choosing one detail level. Collision shapes when there is no model.
+- Projectiles and impacts from the `Frame`, and all three camera follow modes.
+- Cooked models by name, choosing one detail level from the manifest. Collision shapes when there is no model.
 - Sun, sky, shadows, fog, exposure, tone mapping and anti-aliasing with sensible outdoor defaults, and the Low and Medium presets.
 - `cargo xtask shot <scenario>`: every shot as PNG, plus JSON with triangles, draws and texture memory.
 - A window with a free camera, for people.

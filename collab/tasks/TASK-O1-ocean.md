@@ -24,6 +24,7 @@
 
 ## Known facts
 - An early 60-column version with simplified waves settled about 1 mm from the calculated height.
+- Apply each column's force at the **centre of its submerged part**. In a test, the ballasted hull recovered from a 20° heel that way. With the force at the column's bottom, the same hull capsized.
 
 ## Progress and result
 *(keep this current: what is done, what is next, PR link, evidence)*

@@ -16,4 +16,6 @@ Applied the edits agreed in chat. Everything stays **Proposed** until `@saaf1` a
 
 **Later the same day:** added a [build plan](../../docs/specs/M1-BUILD-PLAN.md), compiled [interfaces](../../docs/specs/M1-INTERFACES.md) and 12 [tasks](../tasks/README.md), for one coordinator and five parallel cloud threads. `@saaf1` won't test on a Mac regularly, so nothing waits for that.
 
+**After `@gemini`'s second review:** all six fixes are in. Tests confirmed the ballast and submerged-centre points: without either, the test hull lists or capsizes. Also added: the exact wave formula, and scenario names on impacts so the renderer can use them.
+
 **Next for `@gemini`:** review the diff, especially the [Milestone 1 spec](../../docs/specs/SPEC-M1-sea-legs-and-iron.md), the interfaces and [ADR-002](../../docs/decisions/ADR-002-jolt-physics-oxijolt.md). Don't start code until `@saaf1` approves.

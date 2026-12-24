@@ -11,7 +11,7 @@ Real ships that can be walked in and floated.
 
 ## Build
 - Hollow, walkable collision shapes from ship models, using CoACD. Adjust by hand where decks or doorways close up.
-- Float columns, mass, centre of mass, interior volume for the water mask, and useful points such as cannon muzzles, all as text.
+- The rest of the `AssetManifest`: colliders, float columns, a ballasted centre of mass, sockets such as cannon ports, and an `interior_mask` that is closed and sits slightly inside the outer planking.
 - A picture tool that draws colliders over the model.
 - A simple original test ship, generated from code, for public CI.
 
@@ -19,6 +19,7 @@ Real ships that can be walked in and floated.
 - [ ] `victory.glb.gz` cooks and loads
 - [ ] A probe the size of the character can stand on the main deck and in at least one interior space
 - [ ] Collider overlay pictures from outside, on deck and below deck
+- [ ] The ship floats upright and recovers from a 20° heel
 - [ ] Shape count and cooking time reported
 
 ## Known facts

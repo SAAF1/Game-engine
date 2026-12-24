@@ -24,7 +24,7 @@ How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and 
 | 2 | CI | Checks pass on Linux, macOS arm64 and Windows, including `xcrun metal` and `dxc` shader compilation. The macOS job prints its GPU adapter and tries one render; record the result either way. |
 | 3 | Cooker | `victory.glb.gz` and `kael.glb` load in Bevy 0.20.1. Kael is tested in public CI; Victory is private, so it is tested in a cloud thread and only the result is recorded. `kael.glb` keeps 5 skins, 27 animations and 150 morph targets (5 primitives × 30), and its animated poses match the source within tolerance. |
 | 4 | Buoyancy | The hull settles within 15 cm of the calculated waterline and stays bounded for 10 minutes with no NaNs. |
-| 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm at sampled points. |
+| 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm at sampled points, including 100 km from the world origin. |
 | 6 | Crates | See below. No crate passes through the deck or hull. |
 | 7 | Cannon | With both hulls moving, 100/100 shots register a hit on the plank at the expected point. The ball may pass through afterwards. |
 | 8 | Character | 5 minutes standing and walking in a set sea state with no falls through the deck. Standing drift relative to the deck ≤ 5 cm over 30 s. Report the share of ticks not grounded. |
@@ -55,6 +55,9 @@ Throwaway tests with oxijolt 2.0.1 on Linux x86_64, double precision. They guide
 | Crates on the floating hull, waves, 7.8° max tilt, 5 min | p99 1.39 mm, max 86 mm, none lost |
 | Standing character, same waves | Stayed aboard; drift up to 4.7 cm; not grounded for about 9% of ticks |
 | Standing character, 20° max tilt | Stayed aboard; drift up to 9.7 cm |
+| Hull released at a 20° heel, centre of mass 5 m below deck | Returned to level at the calculated 4.36 m draft |
+| Same, with the centre of mass 3 m below deck | Settled at a 24° list |
+| Same as the first, but buoyancy applied at the bottom of each column | Capsized |
 | 400 m/s ball, static 5 cm plank | 100/100 caught with `LinearCast`, 2/100 with `Discrete` |
 
 The character used a very simple controller, so the drift and grounding numbers are a starting point. The drift gate is tight and will need real controller work. Bevy and cooker results are in the [build plan](./M1-BUILD-PLAN.md#measured-on-a-cloud-machine-2026-12-24). Not tested: CoACD on real ships, moving targets, any GPU.
