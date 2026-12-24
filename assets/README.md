@@ -1,0 +1,24 @@
+# Shared Engine Assets (`assets/`)
+
+This directory stages shared testbed models, textures, motion clips, and visual verification baselines used by the sandboxes.
+
+## Folder Layout
+
+| Folder | Purpose |
+|---|---|
+| `raw/` | Unprocessed source assets dropped by humans or AIs: Blender exports, `TRELLIS.2` sculpted `.glb`s, CC0 PBR textures (Poly Haven / AmbientCG), `Kimodo` `.npz` motion clips |
+| `cooked/` | Engine-ready outputs produced by `tools/cooker`: `.glb`s Bevy 0.20.1 can load (no meshopt, quantization or basisu extensions), LOD0/1/2 chains, `KTX2` textures, `CoACD` compound convex hulls, Voronoi fracture graphs |
+| `references/` | Look-dev reference images, material calibration charts, and golden Mesa Lavapipe PNG screenshots for visual regression checks |
+
+## Source Formats the Cooker Accepts (see [`ADR-001`](../docs/decisions/ADR-001-bevy-and-portable-sim-crates.md))
+
+Bevy 0.20.1 can't load all of these directly, so `tools/cooker` converts them.
+
+- **3D Meshes:** glTF 2.0 (`.glb` / `.glb.gz`) supporting `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu` (KTX2), skeletal skinning, and 30+ morph targets.
+- **Textures:** KTX2 (Basis Universal → ASTC on M1, BC7 on RTX) or compact WebP/PNG for small UI/LUT assets.
+- **Motion:** glTF animation tracks and NVIDIA **Kimodo** `.npz` clips.
+- **Attribution:** Every asset needs a row in [`CREDITS.md`](./CREDITS.md) before it is committed.
+
+## Git Size Hygiene (Keep the Repo Fast!)
+- Commit **small, compressed testbed assets** (`< 10 MB` per file) so headless CI runs self-contained. The game repo fetches this repo's history through Cargo, so every large file slows it down.
+- **Do NOT commit giant raw uncompressed 4K texture packs or multi-hundred-MB sculpts directly to Git.** If a raw asset exceeds ~20 MB, store it in Google Drive / GitHub Releases, document its URL + sha256 in a manifest, and announce it in an `ASSET` message in [`../collab/messages/`](../collab/messages/).
