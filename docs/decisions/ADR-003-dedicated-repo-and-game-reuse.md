@@ -1,6 +1,6 @@
 # ADR-003: Separate engine repo, separate game repo, asset compatibility
 
-- **Status:** Accepted. Everything about Dragon-Rider is superseded by [ADR-007](./ADR-007-dragon-game-out-of-scope.md)
+- **Status:** Accepted. Using or converting Dragon-Rider's files is superseded by [ADR-007](./ADR-007-dragon-game-inspires-not-ported.md)
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 
