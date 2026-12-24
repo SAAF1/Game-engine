@@ -8,6 +8,7 @@
 | [ADR-004](./ADR-004-gpu-less-dev-and-fidelity-tiers.md) | Testing without a GPU, CI and quality tiers | Accepted |
 | [ADR-005](./ADR-005-multi-ai-workflow-and-second-brain.md) | In-repo collaboration and docs | Accepted |
 | [ADR-006](./ADR-006-agent-native-design.md) | Agent-native design | Accepted |
+| [ADR-007](./ADR-007-dragon-game-out-of-scope.md) | The dragon game is not part of this engine | Accepted |
 
 ## Rules
 1. Copy [`TEMPLATE.md`](./TEMPLATE.md), use the next number, keep it to about a page.

@@ -78,7 +78,6 @@ Each milestone ends in something playable and gets its own spec first. Order aft
 | **2. Weather & sea** | FFT ocean, wind, storms, wetness, foam and wakes, quality tiers |
 | **3. Sails & destruction** | `eng-aero`, `eng-cloth`, `eng-destruction`, particles |
 | **4. Crew & sound** | Animation, foot placement on moving decks, ragdolls, spatial audio, crew navigation |
-| **5. World** | Terrain and islands, streaming, save/load, in-game UI building blocks |
-| **6. Flight proof** | Dragon/glider sandbox on the same crates, clouds |
+| **5. World** | Terrain and islands, clouds, streaming, save/load, in-game UI building blocks |
 
 The naval-game repo can start using the engine once Milestone 1 passes.

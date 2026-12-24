@@ -15,7 +15,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 5. **Show evidence.** Visual changes need before/after images from `cargo xtask compare`. Never claim a check passed without running it.
 6. **Never weaken a check to pass it.** Loosening a gate, CI check or budget is its own PR, approved by `@saaf1`. Golden images follow [ADR-006](./docs/decisions/ADR-006-agent-native-design.md).
 7. **No feedback UI in the game.** Feedback arrives in chat. `@saaf1` rarely runs builds, so send pictures or a short video and never wait for a Mac test.
-8. **Never modify `SAAF1/Abraham` or `SAAF1/Dragon-Rider` from here.** Abraham is private and this repo is public: never commit its files or pictures of them. Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
+8. **Never modify `SAAF1/Abraham` from here, and leave `SAAF1/Dragon-Rider` out entirely** ([ADR-007](./docs/decisions/ADR-007-dragon-game-out-of-scope.md)). Abraham is private and this repo is public: never commit its files or pictures of them. Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
 9. **One source of truth per topic.** Link instead of copying. To change a decision, supersede its ADR.
 
 ## Commands (planned, built in Milestone 1)

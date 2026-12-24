@@ -64,13 +64,14 @@ If separate threads can't be started, run the same jobs as helper agents in sepa
 | First Bevy 0.20.1 build | 11 min 41 s, 2 GB of build files |
 | Rebuild after editing the app | About 6 s |
 | Bevy headless render through Lavapipe | Works |
-| `kael.glb` in one 1280 × 720 picture, 60 warm-up frames | About 20 s in total |
+| A real character in one 1280 × 720 picture, 60 warm-up frames | About 20 s in total |
+| HMS Victory, converted, 587,739 vertices, same kind of picture | About 9 s in total |
 | CoACD on a simple open hull | 6 parts in 15 s |
 
 What made this work:
 - Rust **1.97.1**. Bevy 0.20.1 refuses 1.97.0.
 - Linking with `clang` and `mold`.
 - Dependencies at `opt-level = 2` without debug info, our own code at `opt-level = 1`.
-- Bevy with default features off, plus `3d`, `png`, `ktx2`, `basis-universal`, `zstd_rust`, `tonemapping_luts`, `bevy_remote`.
+- Bevy with default features off, plus `3d`, `png`, `ktx2`, `zstd_rust`, `tonemapping_luts`, `bevy_remote`. Add `webp` for the game's textures (not tested yet).
 - Bevy's `headless_renderer` example as the starting point for `shot`.
 - Setting `BEVY_ASSET_ROOT`, because a program run directly looks for assets beside itself.

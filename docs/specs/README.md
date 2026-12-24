@@ -7,4 +7,4 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`SPEC-M1-sea-legs-and-iron.md`](./SPEC-M1-sea-legs-and-iron.md) | Accepted |
 | [`M1-BUILD-PLAN.md`](./M1-BUILD-PLAN.md): threads, lanes and order | Accepted |
 | [`M1-INTERFACES.md`](./M1-INTERFACES.md): shared code interfaces and fixed definitions | Accepted |
-| Milestones 2–6 | Not written yet |
+| Milestones 2–5 | Not written yet |
