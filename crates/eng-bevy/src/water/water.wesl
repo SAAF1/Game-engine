@@ -145,8 +145,8 @@ fn radius(ring: u32) -> f32 {
 
 const TAU: f32 = 6.283185307;
 /// Half of the sectors inside the view, and half of those outside it.
-const HALF_IN: f32 = 77.0;
-const HALF_OUT: f32 = 11.0;
+const HALF_IN: f32 = 81.0;
+const HALF_OUT: f32 = 7.0;
 
 /// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
 fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {

@@ -20,8 +20,8 @@ use std::f32::consts::{PI, TAU};
 /// The same numbers are in the shader. `RINGS` must be a multiple of 4.
 pub const RINGS: usize = 320;
 pub const SECTORS: u32 = 176;
-/// The share of the sectors that lies inside the view.
-const IN_VIEW: f32 = 0.875;
+/// The share of the sectors that lies inside the view: `HALF_IN` of 88 in the shader.
+const IN_VIEW: f32 = 81.0 / 88.0;
 /// Beyond the horizon for any camera up to 100 m high.
 const EDGE: f32 = 40_000.0;
 /// Close by, the surface may be off by this much, in metres. Gate 5 allows 0.05.
@@ -122,7 +122,7 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
         // A straight edge of length `e` misses a wave by up to `e² * bend / 8`.
         let exact = (8.0 * error / swell.bend.max(1e-4)).sqrt();
         // Nothing is left to draw once whole waves are smaller than that error.
-        let flat = 1.0 + (error / swell.height.max(0.05)).powi(2);
+        let flat = 1.0 + 2.0 * (error / swell.height.max(0.05)).powi(2);
         exact * flat
     };
     const SAMPLES: usize = 256;
