@@ -1,0 +1,18 @@
+[package]
+name = "eng-cloth"
+description = "Deterministic XPBD cloth and rope solver driven by wind, gravity, wetness and analytical colliders"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-env.workspace = true
+glam.workspace = true
+libm.workspace = true
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
