@@ -171,15 +171,19 @@ def cards(head, strands, width, kind, color_root, color_tip, rng, roll=0.5):
     nor = _unit(np.stack([up - side * 0.6, up + side * 0.6], 2))
     f = lambda x: x.reshape(-1, x.shape[-1]).astype(np.float32)
     return dict(pos=f(pos), normal=f(nor), tangent=f(np.repeat(tan[:, :, None], 2, 2)), uv=f(uv), color=f(col),
-                tri=tri.astype(np.int64), root=np.repeat(np.arange(n), s * 2))
+                tri=tri.astype(np.int64), root=np.repeat(np.arange(n), s * 2), first=np.repeat(np.arange(n) * s * 2, s * 2))
 
 
 def join(parts):
-    out, base = {}, 0
-    tri = []
+    out, base, cards_ = {}, 0, 0
+    tri, root, first = [], [], []
     for p in parts:
         tri.append(p["tri"] + base)
+        first.append(p["first"] + base)
+        root.append(p["root"] + cards_)
         base += len(p["pos"])
+        cards_ += p["root"].max() + 1
+    out["root"], out["first"] = np.concatenate(root), np.concatenate(first)
     out["tri"] = np.concatenate(tri)
     for k in ("pos", "normal", "tangent", "uv", "color"):
         out[k] = np.concatenate([p[k] for p in parts])

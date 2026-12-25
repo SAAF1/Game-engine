@@ -13,6 +13,8 @@ class Piece:
         self.uv = np.asarray(uv, float)  # (faces, 4, 2), centimetres
         self.part = np.full(len(self.q), part)  # island of each face
         self.name = name
+        self.inner = np.zeros(len(self.q), bool)  # faces on the back of a doubled edge
+        self.edge = np.full(len(self.p), 99.0)  # distance to the nearest open edge
 
     def normals(self):
         a, b, c, d = (self.p[self.q[:, i]] for i in range(4))
@@ -29,6 +31,8 @@ class Piece:
         self.uv = np.concatenate([self.uv, o.uv])
         base = self.part.max() + 1 if new_island and len(self.part) else 0
         self.part = np.concatenate([self.part, o.part + base])
+        self.inner = np.concatenate([self.inner, o.inner])
+        self.edge = np.concatenate([self.edge, o.edge])
         return self
 
 
@@ -78,6 +82,8 @@ def thicken(piece, thick=0.2, reach=3.0, only=None):
     fuv += [np.stack([ub, ua, ua, ub], 1)] * 2
     out = Piece(np.concatenate([p, inner, lip]), np.concatenate(fq), np.concatenate(fuv), piece.name)
     out.part = np.concatenate([piece.part, piece.part[back], piece.part[e[:, 2]], piece.part[e[:, 2]]])
+    out.inner = np.concatenate([piece.inner, np.ones(back.sum(), bool), np.zeros(len(e), bool), np.ones(len(e), bool)])
+    out.edge = np.concatenate([np.minimum(piece.edge, d), d[used], np.zeros(len(rim))])
     return out
 
 

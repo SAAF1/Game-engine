@@ -10,9 +10,9 @@ def _dir(var: str, default: Path) -> Path:
     return Path(os.environ.get(var, default))
 
 
-ICT = _dir("ICT_FACEKIT", Path("/home/user/usc-ict/ict-facekit"))
-MPFB = _dir("MPFB_DATA", Path("/home/user/makehumancommunity/mpfb2/src/mpfb/data"))
 CACHE = _dir("CHARACTER_CACHE", HOME / ".cache" / "game-engine-characters")
+ICT = _dir("ICT_FACEKIT", CACHE / "ict-facekit")
+MPFB = _dir("MPFB_DATA", CACHE / "mpfb2/src/mpfb/data")
 MODELS = CACHE / "models"
 
 

@@ -1,0 +1,572 @@
+"""recipe.toml -> a man. Run through ./build; see README.md for the recipe."""
+import argparse
+import hashlib
+import json
+import pickle
+import time
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from . import body as B
+from . import eyes, fabric, gltf, hair, ict, skin, wardrobe
+from .paths import REPO, ensure_outside_repo
+from .raster import Camera
+
+T0 = time.time()
+
+
+def log(*a):
+    print(f"[{time.time() - T0:6.1f}s]", *a, flush=True)
+
+
+def lin(c):
+    return skin.to_linear(np.float32(c) / 255).tolist()
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class Man:
+    def __init__(self, path, out, fast=False):
+        self.path = Path(path).resolve()
+        self.r = tomllib.loads(self.path.read_text())
+        self.out = Path(out).resolve()
+        self.private = self.r.get("private", True)
+        if self.private:
+            ensure_outside_repo(self.path)
+            ensure_outside_repo(self.out)
+        self.fast = fast
+        self.inputs = {}
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.cache = self.out / "cache"
+        self.cache.mkdir(exist_ok=True)
+
+    def file(self, p, expect=None):
+        """An outside input: its checksum goes in the report, and must match the recipe's if it names one."""
+        q = (self.path.parent / p).resolve()
+        h = sha(q)
+        if expect and expect != h:
+            raise SystemExit(f"{q.name}: checksum is {h}, the recipe says {expect}")
+        self.inputs[str(p)] = h
+        return q
+
+    def kept(self, name, key, make):
+        """Slow steps are kept until what they depend on changes."""
+        code = "".join(sha(Path(__file__).parent / f"{m}.py") for m in key["code"])
+        k = hashlib.sha256((code + json.dumps({a: b for a, b in key.items() if a != "code"}, sort_keys=True, default=str)).encode()).hexdigest()
+        f = self.cache / f"{name}.pkl"
+        if f.exists():
+            old, val = pickle.loads(f.read_bytes())
+            if old == k:
+                return val
+        val = make()
+        f.write_bytes(pickle.dumps((k, val)))
+        return val
+
+    # ---- head ---------------------------------------------------------------------------------
+    def head(self):
+        h = self.r["head"]
+        m = ict.load()
+        self.views = None
+        if "view" in h:
+            files = [self.file(Path(h["photos"]) / q["file"], q.get("sha256")) for q in h["view"]]
+            key = dict(code=["ict", "raster", "landmarks", "fit", "refine"], head=h, files=[sha(f) for f in files])
+            self.v, self.views, self.cams = self.kept("head", key, lambda: self.fit(h, files))
+        else:
+            rng = np.random.default_rng(h.get("seed", 0))
+            c = rng.normal(0, h.get("variety", 0.8), 100)
+            for k, x in h.get("identity", {}).items():
+                c[int(k)] = x
+            self.v = m["neutral"] + np.tensordot(c, m["ident"], 1)
+            for k, x in h.get("expression", {}).items():
+                self.v = self.v + x * m["expr"][list(m["names"]).index(k)]
+        self.v, self.eye = eyes.place(self.v)
+        log("head shaped")
+
+    def fit(self, h, files):
+        from . import fit as F
+        from . import landmarks as LM
+        from . import refine
+        views = []
+        for q, f in zip(h["view"], files):
+            rgb = LM.load_rgb(f)
+            e = dict(q.get("ear", {}))
+            side = e.pop("side", None)
+            pts = [(F.EAR[k][0 if side == "right" else 1], xy, 3.0) for k, xy in e.items()]
+            lm = LM.detect(rgb)
+            if lm is None:
+                raise SystemExit(f"no face found in {f.name}")
+            views.append(F.View(f.stem, rgb, lm, np.radians(q["yaw"]), np.radians(q.get("pitch", 0)), q.get("contour", []), pts))
+        idc, ex, cams = F.fit(views)
+        m = ict.load()
+        names = list(m["names"])
+        v = m["neutral"] + np.tensordot(idc, m["ident"], 1) + sum(x * m["expr"][names.index(n)] for n, x in ex.items())
+        busy = refine.hairiness(v, views, cams)
+        n0 = m["neutral"][: ict.SKIN]
+        eye = np.min([np.linalg.norm((n0 - [s * 3.1, 3.4, 8.8]) / [2.4, 1.0, 2], axis=1) for s in (1, -1)], 0)
+        nose = np.linalg.norm((n0 - [0, 0, 11]) / [2, 2.6, 2.5], axis=1)
+        busy *= np.clip(np.minimum(eye, nose) * 2 - 1.2, 0, 1)
+        busy = np.maximum(busy, np.clip((n0[:, 1] - 5.2) / 1.5, 0, 1))
+        pairs = [tuple(p) for p in h["pairs"]]
+        v = refine.refine(v, views, cams, pairs, smooth=(120, 25), no_flow=busy)
+        self.busy = busy
+        return v, views, [Camera(c.rvec, c.t, c.f, c.size) for c in cams]
+
+    # ---- body ---------------------------------------------------------------------------------
+    def body(self):
+        b = self.r["body"]
+        sh = B.shape(b.get("muscle", 0.6), b.get("weight", 0.5), b.get("age", 0.5), b.get("height", 0.5), b.get("details"))
+        own, names, W = B.rig(sh)
+        sk = self.r.get("skeleton")
+        self.sk = B.skeleton(self.file(sk["file"], sk.get("sha256")) if sk else None, own)
+        have = {n for n, _, _ in self.sk}
+        c = (self.eye["l"][0] + self.eye["r"][0]) / 2
+        to = {n: p for n, _, p in self.sk}
+        if "eye_l" in to:
+            self.off = (to["eye_l"] + to["eye_r"]) / 2 - c
+        else:
+            self.off = to["head"] + [0, 3.6, 7.9] - c
+        self.off[0] = 0
+        for s in "lr":
+            if f"eye_{s}" not in have:
+                self.sk.append((f"eye_{s}", "head", self.eye[s][0] + self.off))
+        self.tn = [t[0] for t in self.sk]
+        self.J = {n: p for n, _, p in self.sk}
+        bent = B.bend(sh, own, names, W, self.sk)
+        W2 = B.twist_weights(bent, W, names, self.sk)
+        h = self.v + self.off
+        self.b, self.bkeep, skin_v, self.hw = B.join_head(bent, W2, h, self.tn)
+        self.bw = W2
+        self.h = h
+        self.h[: ict.SKIN] = skin_v
+        self.btri = ict.triangles(B.base()["f"][self.bkeep])
+        m = ict.load()
+        f = m["faces"]
+        self.htri = ict.triangles(f[f.max(1) < ict.SKIN])
+        self.skin_v = np.r_[self.b, self.h[: ict.SKIN]]
+        self.skin_t = np.r_[self.btri, self.htri + B.BODY]
+        self.skin_w = np.r_[self.bw, self.hw]
+        log("body joined")
+
+    def clothes(self):
+        c = self.r.get("clothes")
+        if not c:
+            self.wear = {}
+            return
+        key = dict(code=["wardrobe", "sew", "tailor", "drape"], c=c, body=hashlib.sha256(self.skin_v.round(3).tobytes()).hexdigest())
+        self.wear = self.kept("clothes", key, lambda: wardrobe.dress(self.skin_v, self.skin_t, self.b, self.J, c, log))
+        log("dressed")
+
+    def shade(self):
+        """Sky seen by every point of the dressed man, and which skin the clothes hide for good."""
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+        vs, ts, k = [self.skin_v], [self.skin_t], len(self.skin_v)
+        for p in self.wear.values():
+            vs.append(p.p)
+            ts.append(ict.triangles(p.q) + k)
+            k += len(p.p)
+        V, F = np.concatenate(vs), np.concatenate(ts)
+        N = ict.normals(V, F)
+        key = dict(code=["skin"], h=hashlib.sha256(V.round(3).tobytes()).hexdigest())
+        ao = self.kept("ao", key, lambda: skin.ambient(V, F, N, 40, 14.0))
+        self.ao, k = {"skin": ao[: len(self.skin_v)]}, len(self.skin_v)
+        for n, p in self.wear.items():
+            self.ao[n] = ao[k: k + len(p.p)]
+            k += len(p.p)
+        self.hidden = np.zeros(len(self.skin_v), bool)
+        if self.wear:
+            V2 = np.concatenate([p.p for p in self.wear.values()])
+            t, k = [], 0
+            for p in self.wear.values():
+                t.append(ict.triangles(p.q) + k)
+                k += len(p.p)
+            cloth = BVHTree.FromPolygons(V2.tolist(), np.concatenate(t).tolist())
+            both = BVHTree.FromPolygons(V.tolist(), F.tolist())
+            n = N[: len(self.skin_v)]
+            i = np.arange(24)
+            ph, u = i * 2.399963, (i + 0.5) / 24
+            d = np.stack([np.sqrt(u) * np.cos(ph), np.sqrt(u) * np.sin(ph), np.sqrt(1 - u)], 1)
+            for j in range(len(self.skin_v)):
+                a = np.cross(n[j], [0.31, 0.95, 0.07])
+                a /= np.linalg.norm(a)
+                w = d @ np.stack([a, np.cross(n[j], a), n[j]])
+                o = Vector(self.skin_v[j] + n[j] * 0.05)
+                if cloth.ray_cast(o, Vector(n[j]), 14)[0] is None:
+                    continue
+                self.hidden[j] = all(both.ray_cast(o, Vector(q), 90)[0] is not None for q in w)
+            # keep a margin of skin inside every opening
+            e = np.concatenate([self.skin_t[:, [0, 1]], self.skin_t[:, [1, 2]], self.skin_t[:, [2, 0]]])
+            for _ in range(2):
+                open_ = np.zeros(len(self.hidden), bool)
+                np.logical_or.at(open_, e[:, 0], ~self.hidden[e[:, 1]])
+                np.logical_or.at(open_, e[:, 1], ~self.hidden[e[:, 0]])
+                self.hidden &= ~open_
+        log(f"shaded; {self.hidden.mean():.0%} of the skin lies hidden under cloth")
+
+    # ---- surface ------------------------------------------------------------------------------
+    def skins(self):
+        s = self.r["skin"]
+        size = s.get("size", 2048)
+        mm = size / 250
+        rng = np.random.default_rng(s.get("seed", 1))
+        m = ict.load()
+        v0 = m["neutral"][: ict.SKIN]
+        tiles = [skin.Sheet(0, size), skin.Sheet(1, size)]
+        bd = B.base()
+        # one mesh of all skin, bust and body tied where the bust rests on the body
+        if self.views:
+            tri = self.htri
+            v = self.v
+            n = ict.normals(v, tri)
+            ao = np.r_[skin.ambient(v[: ict.SKIN], tri, n[: ict.SKIN]), np.ones(len(v) - ict.SKIN)]
+            mask = np.r_[np.maximum(hair.beard_zone(v0, {}), hair.hairline(v0, self.r.get("hair", {}))), np.ones(len(v) - ict.SKIN)]
+            imgs = [skin.delight(w, c, v, tri, n, ao, mask)[0] for w, c in zip(self.views, self.cams)]
+            photo, vl, vw = [], np.zeros((ict.SKIN, 3)), np.zeros(ict.SKIN)
+            for t, sheet in enumerate(tiles):
+                L = skin.lay(sheet, self.views, imgs, self.cams, v, n)
+                c, w = skin.blend(L, s["order"])
+                hole = skin.hair_mask(sheet, c, w, skin.zones(sheet), mm) if t == 0 else (w < 0.02) | (skin.zones(sheet)["scalp"] > 0.2)
+                if t:
+                    hole |= sheet.bake(hair.hairline(v0, self.r.get("hair", {}))) > 0.02
+                photo.append((c, w, hole))
+                a, b = skin.sample_vertices(sheet, np.log(np.clip(c, 0.004, 2)), (w * ~hole).astype(np.float64))
+                vl += a * b[:, None]
+                vw += b
+            vl /= np.maximum(vw, 1e-9)[:, None]
+            known = np.clip(vw / np.percentile(vw[vw > 0], 40), 0, 1) * (vw > 0)
+            patch = skin.cheek_patch(np.log(np.clip(photo[0][0], 0.004, 2)).astype(np.float32), tiles[0], tiles[0].mask & (photo[0][1] > 0.02) & ~photo[0][2], mm)
+            head_log = skin.mesh_fill(np.nan_to_num(vl), known, self.htri, ict.SKIN)
+            log("photos laid on the head")
+        else:
+            head_log = skin.painted(v0, lin(s["tone"]), rng, s.get("red", 1.0))
+            patch = None
+        # body colour: his neck's tone where they meet, his own paler or browner tone away from it
+        from scipy.spatial import cKDTree
+        rim = (v0[:, 1] < -13.5)
+        near = np.median(head_log[rim], 0)
+        dist = cKDTree(self.h[: ict.SKIN][rim]).query(self.b)[0]
+        k = np.exp(-dist / 6)[:, None]
+        dd, ii = cKDTree(self.h[: ict.SKIN][rim]).query(self.b, k=12)
+        w = 1 / (dd + 1)
+        local = (head_log[rim][ii] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+        body_log = local * k + near * (1 - k)
+        arm = np.max([self.bw[:, self.tn.index(f"{b}_{q}")] for q in "lr" for b in ("lowerarm", "lowerarm_tw", "hand", *B.FINGERS)], 0)
+        body_log = body_log + arm[:, None] * np.array(s.get("tan", [-0.10, -0.12, -0.12]))
+        red = np.zeros(len(self.b))
+        for j, r_, g in [(f"{f}_{i:02d}_{q}", 1.0, 0.30) for f in ("index", "middle", "ring", "pinky") for i in (1, 2, 3) for q in "lr"] + [(f"lowerarm_{q}", 4.5, 0.25) for q in "lr"] + [(f"ball_{q}", 5, 0.25) for q in "lr"]:
+            red += g * np.exp(-((np.linalg.norm(self.b - self.J[j], axis=1)) / r_ / 1.4) ** 2)
+        body_log = body_log + red[:, None] * np.array([-0.06, -0.55, -0.5])
+        self.mat = {}
+        tint_hair = np.array(s.get("scalp_shade", 0.6)) if "hair" in self.r else 0.0
+        hz = hair.hairline(v0, self.r.get("hair", {})) * tint_hair
+        bz = hair.beard_zone(v0, {}) * (s.get("beard_shade", 0.2) if "beard" in self.r else 0.0)
+        shade_v = np.log(np.clip(1 - hz[:, None] * [0.85, 0.95, 1.05], 0.05, 1)) + np.log(1 - bz[:, None] * [0.7, 1.0, 1.1])
+        import cv2
+        for t, sheet in enumerate(tiles):
+            if self.views:
+                c = skin.finish(sheet, *photo[t], head_log, patch, mm, seed=t)
+            else:
+                d = skin.pores((size, size), mm, 5 + t)
+                lg = sheet.bake(head_log).astype(np.float32) + d
+                if t == 0 and s.get("freckles", 0) > 0:
+                    lg = lg + skin.spots(sheet, mm, s["freckles"], rng)
+                c = skin.pad(np.exp(lg), sheet.mask)
+            detail = np.log(np.clip(c, 0.004, 2))
+            h = skin.relief(detail, mm, s.get("relief", 1.0))
+            c = c * np.exp(skin.pad(sheet.bake(shade_v).astype(np.float32), sheet.mask))
+            pos = sheet.bake(v0)
+            x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
+            oil = np.exp(-(x / 2.2) ** 2 - ((y - 0.5) / 2.6) ** 2) * (z > 9) + 0.6 * np.exp(-(x / 4) ** 2 - ((y - 6.5) / 2) ** 2) + 0.35 * np.exp(-(x / 1.6) ** 2 - ((y + 6.6) / 1.2) ** 2)
+            lips = skin.zones(sheet)["lips"]
+            rough = 0.56 - 0.15 * np.clip(oil, 0, 1) - 0.16 * lips - np.clip(h * 6, -0.06, 0.06)
+            ao = sheet.bake(self.ao["skin"][B.BODY:]).astype(np.float32)
+            orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), 0 * rough], -1)), sheet.mask)
+            self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, extras=dict(kind="skin", texel_mm=1 / mm))
+        # body sheet
+        f, ft, vt = bd["f"][self.bkeep], bd["ft"][self.bkeep], bd["vt"]
+        P = np.c_[vt[:, 0] * size, (1 - vt[:, 1]) * size, np.ones(len(vt))]
+        from .raster import interp, raster
+        tt, tuv = ict.triangles(f), ict.triangles(ft)
+        ids, _, bary = raster(P, tuv, (size, size), False)
+        mk = ids >= 0
+        bmm = size / 1650.0 * 1.0
+        area = np.linalg.norm(np.cross(self.b[tt[:, 1]] - self.b[tt[:, 0]], self.b[tt[:, 2]] - self.b[tt[:, 0]]), axis=1).sum()
+        uva = np.abs(np.cross(P[tuv[:, 1], :2] - P[tuv[:, 0], :2], P[tuv[:, 2], :2] - P[tuv[:, 0], :2])).sum()
+        bmm = np.sqrt(uva / area) / 10
+        if patch is not None:
+            sc = bmm / mm
+            pp = cv2.resize(patch, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+            det = skin.by_example(pp, (size, size), 9)
+        else:
+            det = skin.pores((size, size), bmm, 9)
+        vein = np.clip(fabric._fbm((size, size), bmm * 10, rng, [6, 2], [0.7, 0.5]), -2, 2)[..., None] * np.float32([0.02, 0.045, 0.045])
+        lg = interp(ids, bary, tt, body_log).astype(np.float32) + 0.8 * det + vein
+        foot = interp(ids, bary, tt, np.exp(-self.b[:, 1] / 2.5)[:, None])[..., 0]
+        lg = lg - np.float32(s.get("dirty_feet", 0.7)) * np.float32(foot * (0.6 + 0.4 * vein[..., 0] / 0.02))[..., None] * np.float32([0.8, 0.9, 1.0])
+        c = skin.pad(np.exp(lg), mk)
+        h = skin.relief(np.float32(det), bmm, 0.9)
+        ao = interp(ids, bary, tt, self.ao["skin"][: B.BODY]).astype(np.float32)
+        orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.full_like(ao, 0.58), 0 * ao], -1)), mk)
+        self.mat["skin_body"] = self.pictures(c, skin.normal_map(np.float32(h), bmm), orm, extras=dict(kind="skin", texel_mm=1 / bmm))
+        ec = {k: lin(x) for k, x in self.r["eyes"].items()}
+        for q in "rl":
+            e = eyes.sheet(q, ec, 512)
+            self.mat[f"eye_{q}"] = dict(color=self.u8(e), roughness=0.08, extras=dict(kind="eye", iris_degrees=eyes.IRIS_ANGLE))
+        self.mat["mouth"] = dict(factor=[1, 1, 1, 1], roughness=0.25, extras=dict(kind="mouth"))
+        log("skin and eyes painted")
+
+    @staticmethod
+    def u8(c, srgb=True):
+        return (np.clip(skin.to_srgb(c) if srgb else c, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+    def pictures(self, color, normal, orm, **k):
+        return dict(color=self.u8(color), normal=self.u8(normal, False), orm=self.u8(orm, False)[::2, ::2], jpeg=self.r.get("jpeg", False), **k)
+
+    # ---- hair ---------------------------------------------------------------------------------
+    def hairs(self):
+        H = hair.Head(self.v)
+        self.cards = {}
+
+        def style(k):
+            s = dict(self.r[k])
+            for c in ("colors", "chin_colors"):
+                if c in s:
+                    s[c] = [lin(x) for x in s[c]]
+            return s
+        for i, (k, f) in enumerate((("hair", hair.scalp), ("beard", hair.beard), ("brows", hair.brows), ("lashes", hair.lashes))):
+            if k in self.r:
+                self.cards[k] = f(H, style(k), np.random.default_rng(self.r[k].get("seed", i + 1)))
+        p = hair.strand_picture(1024)
+        img = np.dstack([self.u8(np.clip(p[..., :3] * 1.6, 0, 1)), self.u8(p[..., 3:], False)])
+        # colour bleeds past each hair, so soft edges don't darken
+        a = p[..., 3] > 0.02
+        img[..., :3] = self.u8(skin.pad(np.float32(np.clip(p[..., :3] * 1.6, 0, 1)), a))
+        self.mat["hair"] = dict(color=img, roughness=0.45, mask=0.4, double=True, extras=dict(kind="hair"))
+        log("hair grown")
+
+    # ---- parts --------------------------------------------------------------------------------
+    def assemble(self):
+        m = ict.load()
+        self.parts = []
+        used = {}
+
+        def weights4(W):
+            i = np.argsort(-W, 1)[:, :4]
+            w = np.take_along_axis(W, i, 1)
+            w[w < 0.01] = 0
+            w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+            return np.where(w > 0, i, 0), w
+
+        def add(name, mat, pos, nor, corners, uvs, tri_of, W, **k):
+            """corners: (n,) vertex of each corner; uvs (n, 2). Welds equal corners."""
+            key = np.c_[corners, np.round(uvs * 65536).astype(np.int64)]
+            _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+            c = corners[first]
+            j, w = weights4(W[c])
+            p = dict(name=name, material=mat, pos=pos[c], normal=nor[c], uv=np.float32(uvs[first]), tri=inv.reshape(-1)[tri_of], joints=j, weights=w, src=c)
+            for a, b in k.items():
+                if b is not None:
+                    p[a] = {n: x[c] for n, x in b.items()} if a == "shapes" else b[c]
+            self.parts.append(p)
+
+        names = list(m["names"])
+        shapes = {}
+        for n, mix in self.r.get("shapes", DEFAULT_SHAPES).items():
+            shapes[n] = sum(np.float32(x) * m["expr"][names.index(e)] for e, x in mix.items())
+        nh = ict.normals(self.h, ict.triangles(m["faces"]))
+        n_skin = ict.normals(self.h[: ict.SKIN], self.htri)
+        nh[: ict.SKIN] = n_skin
+        hide = self.hidden[B.BODY:]
+        f, fu = m["faces"], m["fuv"]
+        W = np.zeros((len(self.h), len(self.tn)))
+        W[: ict.SKIN] = self.hw
+        W[ict.SKIN:, self.tn.index("head")] = 1
+
+        def ict_part(name, mat, keep, tile=0, W=W, color=None):
+            q, u = ict.triangles(f[keep]), ict.triangles(fu[keep])
+            uv = m["uv"][u.reshape(-1)] - [tile, 0]
+            uv[:, 1] = 1 - uv[:, 1]
+            add(name, mat, self.h, nh, q.reshape(-1), uv, np.arange(q.size).reshape(-1, 3), W, shapes=shapes, color=color)
+        sk = f.max(1) < ict.SKIN
+        covered = sk & hide[np.where(f >= 0, f, f[:, :1])[:, :4] % ict.SKIN].all(1)
+        back = m["mats"] == "M_BackHead"
+        ict_part("face", "skin_face", sk & ~back & ~covered)
+        ict_part("neck", "skin_neck", sk & back & ~covered, 1)
+        for s, M in (("r", "M_ScleraRight"), ("l", "M_ScleraLeft")):
+            We = np.zeros_like(W)
+            We[:, self.tn.index(f"eye_{s}")] = 1
+            ict_part(f"eye_{s}", f"eye_{s}", m["mats"] == M, 0, We)
+        col = np.tile(np.float32(lin([200, 96, 88])), (len(self.h), 1))
+        a, b = ict.VERTS["teeth"]
+        col[a:b] = lin([214, 200, 172])
+        for q in ("mouth", "socket_l", "socket_r"):
+            a, b = ict.VERTS[q]
+            col[a:b] = lin([150, 60, 54])
+        inner = np.zeros(len(f), bool)
+        for q in ("mouth", "socket_l", "socket_r", "gums", "teeth", "blend_l", "blend_r"):
+            a, b = ict.VERTS[q]
+            inner |= (f.max(1) >= a) & (f.max(1) < b)
+        ict_part("mouth", "mouth", inner, 0, color=col)
+        # body
+        bd = B.base()
+        keep = self.bkeep & ~self.hidden[: B.BODY][np.where(bd["f"] >= 0, bd["f"], bd["f"][:, :1])].all(1)
+        q, u = ict.triangles(bd["f"][keep]), ict.triangles(bd["ft"][keep])
+        uv = bd["vt"][u.reshape(-1)].copy()
+        uv[:, 1] = 1 - uv[:, 1]
+        nb = ict.normals(self.b, ict.triangles(bd["f"]))
+        add("body", "skin_body", self.b, nb, q.reshape(-1), uv, np.arange(q.size).reshape(-1, 3), self.bw)
+        # hair follows the skin it grows on
+        from scipy.spatial import cKDTree
+        tree = cKDTree(self.v[: ict.SKIN])
+        for k, c in self.cards.items():
+            root = c["pos"][c["first"]]
+            i = tree.query(root)[1]
+            Wc = self.hw[i]
+            j, w = weights4(Wc)
+            sh = None
+            if k != "hair":
+                sh = {n: d[: ict.SKIN][i] for n, d in shapes.items()}
+            self.parts.append(dict(name=k, material="hair", pos=c["pos"] + self.off, normal=c["normal"], uv=c["uv"], tri=c["tri"], color=c["color"],
+                                   joints=j, weights=w, shapes=sh, strip=c["root"]))
+        # clothes
+        from .refine import laplacian
+        cfg = self.r.get("clothes", {})
+        t = cKDTree(self.skin_v)
+        for i, (k, p) in enumerate(self.wear.items()):
+            dd, ii = t.query(p.p, k=10)
+            w = 1 / (dd + 0.4) ** 2
+            Wc = (self.skin_w[ii] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+            if k == "buttons":
+                for a in np.unique(p.part):
+                    vi = np.unique(p.q[p.part == a])
+                    Wc[vi] = Wc[vi].mean(0)
+            else:
+                L = laplacian(ict.triangles(p.q), len(p.p))
+                dbl = cKDTree(p.p).query(p.p, k=6)[1]  # both sides of a doubled edge move as one
+                for _ in range(14):
+                    Wc = np.clip(Wc - 0.6 * (L @ Wc), 0, None)
+                    Wc = 0.5 * Wc + 0.5 * Wc[dbl].mean(1)
+                Wc /= Wc.sum(1, keepdims=True)
+            fc = cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"]
+            uv, s = fabric.sheets(p, fc, fc.get("size", 1024), self.ao[k], p.p[:, 1], 40 + i)
+            self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], extras=dict(kind="cloth", sheen=fc.get("sheen", 0.4)))
+            q = np.concatenate([np.stack([np.arange(len(p.q)) * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
+            add(k, k, p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q, Wc)
+        for p in self.parts:
+            if p.get("shapes") is None:
+                p.pop("shapes", None)
+        log("parts:", {p["name"]: len(p["tri"]) for p in self.parts})
+
+    # ---- detail levels ------------------------------------------------------------------------
+    def level(self, n):
+        """0 full; 1 about a third; 2 about a tenth, for men far away."""
+        import meshoptimizer as mo
+        out = []
+        share = {0: 1.0, 1: 0.34, 2: 0.09}[n]
+        for p in self.parts:
+            q = dict(p)
+            if n and "strip" in p:
+                if n == 2 and p["name"] in ("lashes", "brows"):
+                    continue
+                keep_share = {1: 0.40, 2: 0.10}[n]
+                s = p["strip"]
+                ids = np.unique(s)
+                ids = np.random.default_rng(7).permutation(ids)[: max(int(len(ids) * keep_share), 1)]
+                on = np.isin(s, ids)
+                # fewer cards, each wider, so he doesn't go bald in the distance
+                a = np.where(on)[0].reshape(-1, 2)
+                pos = p["pos"].copy()
+                mid = (pos[a[:, 0]] + pos[a[:, 1]]) / 2
+                g = {1: 1.55, 2: 2.8}[n]
+                pos[a[:, 0]], pos[a[:, 1]] = mid + (pos[a[:, 0]] - mid) * g, mid + (pos[a[:, 1]] - mid) * g
+                q["pos"] = pos
+                q["tri"] = p["tri"][on[p["tri"][:, 0]]]
+            elif n:
+                pos = np.ascontiguousarray(p["pos"], np.float32)
+                idx = np.ascontiguousarray(p["tri"].reshape(-1), np.uint32)
+                att = np.ascontiguousarray(np.c_[p["normal"], p["uv"] * 4], np.float32)
+                dst = np.zeros(len(idx), np.uint32)
+                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share / 3) * 3, target_error=0.05 * n)
+                q["tri"] = dst[:k].reshape(-1, 3).astype(np.int64)
+                if n == 2:
+                    q.pop("shapes", None)
+            use, inv = np.unique(q["tri"], return_inverse=True)
+            for a in ("pos", "normal", "uv", "joints", "weights", "color"):
+                if a in q:
+                    q[a] = q[a][use]
+            if q.get("shapes"):
+                q["shapes"] = {a: b[use] for a, b in q["shapes"].items()}
+            if n == 2:
+                q.pop("shapes", None)
+            q["tri"] = inv.reshape(-1, 3)
+            out.append(q)
+        return out
+
+    def write(self):
+        import cv2
+        name = self.r["name"]
+        rep = dict(name=name, inputs=self.inputs, levels=[])
+        clips = None
+        c = self.r.get("clips")
+        if c:
+            clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"])
+        for n in range(3):
+            parts = self.level(n)
+            mats = {}
+            for k, x in self.mat.items():
+                if k not in {p["material"] for p in parts}:
+                    continue
+                x = dict(x)
+                for t in ("color", "normal", "orm"):
+                    if n and t in x:
+                        s = max(int(x[t].shape[0] / 2 ** (1 if n == 1 else 3)), 64)
+                        x[t] = cv2.resize(x[t], (s, s), interpolation=cv2.INTER_AREA)
+                mats[k] = x
+            f = self.out / f"{name}_lod{n}.glb"
+            gltf.write(f, parts, self.sk, mats, clips if n == 0 else None)
+            tex = sum(x[t].shape[0] * x[t].shape[1] * 4 / 3 for x in mats.values() for t in ("color", "normal", "orm") if t in x)
+            rep["levels"].append(dict(file=f.name, bytes=f.stat().st_size, triangles={p["name"]: len(p["tri"]) for p in parts}, total_triangles=sum(len(p["tri"]) for p in parts),
+                                      vertices=sum(len(p["pos"]) for p in parts), textures_mb_bc7=round(tex / 1e6, 1),
+                                      shapes_mb=round(sum(len(p["pos"]) * len(p.get("shapes") or []) * 36 for p in parts) / 1e6, 1)))
+            log(f"{f.name}: {rep['levels'][-1]['total_triangles']} triangles, {rep['levels'][-1]['textures_mb_bc7']} MB of textures (BC7), file {f.stat().st_size / 1e6:.1f} MB")
+        (self.out / f"{name}.json").write_text(json.dumps(rep, indent=1) + "\n")
+        (self.cache / "man.pkl").write_bytes(pickle.dumps(dict(parts=self.parts, sk=self.sk, mat=self.mat)))
+
+    def run(self):
+        self.head()
+        self.body()
+        self.clothes()
+        self.shade()
+        self.skins()
+        self.hairs()
+        self.assemble()
+        self.write()
+
+
+# What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
+DEFAULT_SHAPES = {
+    "blink_l": {"eyeBlink_L": 1}, "blink_r": {"eyeBlink_R": 1}, "jaw_open": {"jawOpen": 1},
+    "smile": {"mouthSmile_L": 1, "mouthSmile_R": 1}, "frown": {"mouthFrown_L": 1, "mouthFrown_R": 1},
+    "brow_down": {"browDown_L": 1, "browDown_R": 1}, "brow_up": {"browInnerUp_L": 1, "browInnerUp_R": 1, "browOuterUp_L": 1, "browOuterUp_R": 1},
+    "squint": {"eyeSquint_L": 1, "eyeSquint_R": 1}, "eyes_wide": {"eyeWide_L": 1, "eyeWide_R": 1},
+    "sneer": {"noseSneer_L": 1, "noseSneer_R": 1}, "pucker": {"mouthPucker": 1}, "stretch": {"mouthStretch_L": 1, "mouthStretch_R": 1},
+    "teeth": {"mouthUpperUp_L": 1, "mouthUpperUp_R": 1, "mouthLowerDown_L": 1, "mouthLowerDown_R": 1},
+}
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__)
+    a.add_argument("recipe")
+    a.add_argument("--out", help="default: out/characters/<name>, or beside a private recipe")
+    x = a.parse_args()
+    r = tomllib.loads(Path(x.recipe).read_text())
+    out = x.out or (Path(x.recipe).resolve().parent.parent / "built" / r["name"] if r.get("private", True) else REPO / "out/characters" / r["name"])
+    Man(x.recipe, out).run()
+
+
+if __name__ == "__main__":
+    main()

@@ -293,28 +293,142 @@ def by_example(patch, shape, seed=0):
     return acc / (ww[..., None] if patch.ndim == 3 else ww)
 
 
-def finish(sheet, color, trust, close=None, seed=0, mm=None):
-    """Whole, clean skin on the sheet, and the relief that goes with it.
+def mesh_fill(value, known, tri, n):
+    """Smoothest values over a mesh that agree with what is known (weights 0..1)."""
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spl
+    from .refine import laplacian
+    L = laplacian(tri, n)
+    W = sp.diags(np.asarray(known, float) * 50)
+    A = (L.T @ L * 0.3 + L.T @ sp.eye(n) @ L * 0 + sp.diags(np.asarray(L.diagonal())) @ L * 0.5 + W + 1e-7 * sp.eye(n)).tocsc()
+    lu = spl.splu(A)
+    return np.stack([lu.solve(W @ value[:, k]) for k in range(value.shape[1])], 1)
 
-    close: optional linear close-up of skin (about 15 texels a millimetre) that lends pores and blotches;
-    without one they are taken from the sheet's own cheeks. Returns colour (linear), height (mm), hair mask."""
-    mm = mm or sheet.size / 250
-    z = zones(sheet)
-    hole = hair_mask(sheet, color, trust, z, mm)
-    log = np.log(np.clip(color, 0.004, 2)).astype(np.float32)
-    ok = sheet.mask & (trust > 0.02)
-    soft = lambda a, s: cv2.GaussianBlur(a, (0, 0), s * mm)
-    base = membrane(log, hole, ok)
+
+def sample_vertices(sheet, img, weight):
+    """Average of a sheet's texels round each skin vertex, and how much trust there is."""
+    num, den = np.zeros((ict.SKIN, img.shape[2])), np.zeros(ict.SKIN)
+    m = sheet.mask & (weight > 0)
+    t = sheet.tri[sheet.ids[m]]
+    for k in range(3):
+        w = sheet.bary[m][:, k] * weight[m]
+        for c in range(img.shape[2]):
+            num[:, c] += np.bincount(t[:, k], w * img[m][:, c], ict.SKIN)
+        den += np.bincount(t[:, k], w, ict.SKIN)
+    return num / np.maximum(den, 1e-9)[:, None], den
+
+
+def cheek_patch(log, sheet, ok, mm):
+    """The largest clean piece of his own cheek, as detail for places the photos don't show."""
     pos = sheet.bake(ict.load()["neutral"])
-    # a clean piece of his own cheek or brow, as detail for where hair was
-    free = cv2.erode((ok & ~hole).astype(np.uint8), np.ones((3, 3), np.uint8))
+    free = cv2.erode(ok.astype(np.uint8), np.ones((3, 3), np.uint8))
     free[(np.abs(pos[..., 0]) < 2.6) | (pos[..., 1] < -1.5) | (pos[..., 1] > 2.2)] = 0
     half = int(11 * mm)
     fit = cv2.boxFilter(free.astype(np.float32), -1, (2 * half, 2 * half), borderType=cv2.BORDER_CONSTANT)
     y, x = np.unravel_index(fit.argmax(), fit.shape)
-    hp = log - soft(log, 4)
-    patch = hp[y - half:y + half, x - half:x + half]
-    own = by_example(np.clip(patch, -0.35, 0.35), log.shape[:2], seed)
-    edge = np.clip(soft(hole.astype(np.float32), 0.6), 0, 1)[..., None]
-    out = np.where(hole[..., None], soft(base, 1.0) * edge + base * (1 - edge), base) + own * edge
-    return np.exp(out), hole, z
+    hp = log - cv2.GaussianBlur(log, (0, 0), 4 * mm)
+    return np.clip(hp[y - half:y + half, x - half:x + half], -0.35, 0.35)
+
+
+def finish(sheet, color, trust, hole, vertex_log, patch, mm, seed=0):
+    """Photo where it shows skin, his own tone and detail everywhere else. Linear colour."""
+    log = np.log(np.clip(color, 0.004, 2)).astype(np.float32)
+    ok = sheet.mask & (trust > 0.02) & ~hole
+    low = sheet.bake(vertex_log).astype(np.float32)
+    rest = membrane((log - low) * ok[..., None], ~ok, sheet.mask)
+    own = by_example(patch, log.shape[:2], seed)
+    edge = np.clip(cv2.GaussianBlur((~ok).astype(np.float32), (0, 0), 0.6 * mm), 0, 1)[..., None]
+    fade = np.clip(cv2.distanceTransform((~ok).astype(np.uint8), cv2.DIST_L2, 5) / (12 * mm), 0, 1)[..., None]
+    fill = low + cv2.GaussianBlur(rest, (0, 0), 1.0 * mm) * (1 - fade)
+    out = np.where(ok[..., None], log, fill) * (1 - edge) + fill * edge + own * edge
+    return pad(np.exp(out), sheet.mask)
+
+
+def pad(img, mask, times=6):
+    """Bleed colour past the islands' edges, so filtering and mipmaps don't pick up what lies between."""
+    m = mask.astype(np.float32)
+    low, w = (img * m[..., None]).astype(np.float32), m
+    pyr = [(low, w)]
+    while min(low.shape[:2]) > 4:
+        low, w = cv2.pyrDown(low), cv2.pyrDown(w)
+        pyr.append((low, w))
+    out = pyr[-1][0] / np.maximum(pyr[-1][1], 1e-6)[..., None]
+    for low, w in pyr[-2::-1]:
+        up = cv2.pyrUp(out, dstsize=(low.shape[1], low.shape[0]))
+        k = np.clip(w * 4, 0, 1)[..., None]
+        out = low / np.maximum(w, 1e-6)[..., None] * k + up * (1 - k)
+    return np.where(mask[..., None], img, out).astype(np.float32)
+
+
+def relief(log, mm, strength=1.0):
+    """Height in mm from how dark small marks are: pores and lines are dark because they are deep."""
+    g = (log @ np.float32([0.3, 0.55, 0.15])).astype(np.float32)
+    b = lambda s: cv2.GaussianBlur(g, (0, 0), max(s * mm, 0.3))
+    fine, mid = np.clip(b(0.05) - b(0.5), -0.3, 0.3), np.clip(b(0.35) - b(1.6), -0.3, 0.3)
+    return (0.16 * fine + 0.30 * mid) * strength
+
+
+def normal_map(height, mm, mask=None):
+    """Height in mm on a grid of mm texels per millimetre -> tangent space normals, green up, 0..1."""
+    gx = cv2.Sobel(height, cv2.CV_32F, 1, 0, ksize=3, scale=1 / 8) * mm
+    gy = cv2.Sobel(height, cv2.CV_32F, 0, 1, ksize=3, scale=1 / 8) * mm
+    n = np.stack([-gx, gy, np.ones_like(gx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    if mask is not None:
+        n[~mask] = [0, 0, 1]
+    return n * 0.5 + 0.5
+
+
+def pores(shape, mm, seed=0):
+    """A made skin surface for men without photos: pores, fine criss-cross lines. Log colour detail."""
+    rng = np.random.default_rng(seed)
+    h, w = shape
+    d = np.zeros(shape, np.float32)
+    n = int(h * w / mm ** 2 * 1.6)
+    y, x = rng.integers(0, h, n), rng.integers(0, w, n)
+    np.add.at(d, (y, x), rng.uniform(0.4, 1.0, n).astype(np.float32))
+    p = cv2.GaussianBlur(d, (0, 0), 0.11 * mm)
+    p = np.clip(p / p.std(), 0, 5)
+    lines = np.zeros(shape, np.float32)
+    for a in rng.uniform(0, np.pi, 5):
+        k = cv2.getGaborKernel((int(3 * mm) | 1,) * 2, 0.45 * mm, a, 0.8 * mm, 0.25, 0, cv2.CV_32F)
+        lines += np.abs(cv2.filter2D(rng.normal(size=shape).astype(np.float32), -1, k / np.abs(k).sum()))
+    lines /= lines.std()
+    big = cv2.GaussianBlur(rng.normal(size=(h, w, 3)).astype(np.float32), (0, 0), 1.6 * mm)
+    big /= big.std()
+    g = -0.045 * p - 0.022 * (lines - lines.mean())
+    return g[..., None] * np.float32([0.8, 1.1, 1.1]) + big * np.float32([0.018, 0.04, 0.04])
+
+
+def painted(v0, tone, rng, red=1.0, freckles=0.0):
+    """Log colour per vertex for a man without photos, from one tone (linear rgb)."""
+    x, y, z = np.abs(v0[:, 0]), v0[:, 1], v0[:, 2]
+    blob = lambda cx, cy, cz, r: np.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / r ** 2)
+    flush = 0.55 * blob(4.3, -0.4, 8.3, 2.2) + 0.8 * blob(0, 0.0, 12.6, 1.6) + 0.6 * blob(8.2, 1, 0, 2.5) + 0.3 * blob(0, -7, 11, 1.8)
+    eye = blob(3.1, 2.4, 9.0, 1.2)
+    lips = _step(np.where((x < 2.5) & (np.hypot(x / 2.5, (y + 3.45) / 0.88) < 1.02) & (z > 9), 0, _seg_dist(v0, v0[LIPS + LIPS[:1]])), 0.16, 0.02)
+    c = np.tile(np.log(np.float64(tone)), (len(v0), 1))
+    c += flush[:, None] * np.array([-0.02, -0.34, -0.30]) * red + eye[:, None] * np.array([-0.14, -0.20, -0.12])
+    c += lips[:, None] * np.array([-0.22, -0.72, -0.55])
+    from .refine import laplacian
+    m = ict.load()
+    tri = ict.triangles(m["faces"])
+    A = -0.8 * laplacian(tri[tri.max(1) < len(v0)], len(v0))
+    n = rng.normal(size=(len(v0), 3))
+    for _ in range(12):
+        n = n + A @ n
+    return c + n / n.std() * np.array([0.02, 0.05, 0.05])
+
+
+def spots(sheet, mm, amount, rng):
+    """Freckles and a few moles, log colour."""
+    n = int(amount * 2600)
+    pos = sheet.bake(ict.load()["neutral"])
+    dens = np.clip(1.2 - np.hypot(pos[..., 0] / 7, (pos[..., 1] - 0.5) / 5), 0, 1) * (pos[..., 2] > 3) * sheet.mask
+    d = np.zeros(dens.shape, np.float32)
+    ys, xs = rng.integers(0, dens.shape[0], n * 3), rng.integers(0, dens.shape[1], n * 3)
+    for y, x in zip(ys, xs):
+        if rng.random() < dens[y, x]:
+            cv2.circle(d, (int(x), int(y)), max(1, int(rng.uniform(0.25, 0.75) * mm)), float(rng.uniform(0.15, 0.6)), -1, cv2.LINE_AA)
+    d = cv2.GaussianBlur(d, (0, 0), 0.22 * mm)
+    return d[..., None] * np.float32([-0.35, -0.75, -0.9])
