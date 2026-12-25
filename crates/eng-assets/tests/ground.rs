@@ -64,11 +64,17 @@ fn mistakes_in_the_picture_are_explained() {
     image::GrayImage::new(8, 8).save(folder.join("grey8.png")).unwrap();
     image::ImageBuffer::<image::Luma<u16>, _>::new(3, 8).save(folder.join("thin.png")).unwrap();
     std::fs::write(folder.join("text.png"), "not a picture").unwrap();
+    image::ImageBuffer::<image::Luma<u16>, _>::new(8193, 4).save(folder.join("huge.png")).unwrap();
+    // Cut off in the middle.
+    let whole = std::fs::read(folder.join("a.png")).unwrap();
+    std::fs::write(folder.join("cut.png"), &whole[..whole.len() / 2]).unwrap();
     for (file, spacing, reason) in [
         ("gone.png", 1.0, "gone.png"),
         ("grey8.png", 1.0, "16 bits"),
         ("thin.png", 1.0, "at least 4"),
         ("text.png", 1.0, "text.png"),
+        ("huge.png", 1.0, "at most 8192"),
+        ("cut.png", 1.0, "cut.png"),
         ("a.png", 0.0, "spacing"),
     ] {
         let error = GroundFile { file: file.into(), spacing, ..good.clone() }.read(&manifest).unwrap_err().to_string();

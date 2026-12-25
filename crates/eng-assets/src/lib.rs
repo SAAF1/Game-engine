@@ -25,7 +25,7 @@ pub struct AssetManifest {
     /// `None` for models that are only drawn.
     pub colliders: Option<Shape>,
     /// Ground from a picture of heights. [`AssetManifest::load`] adds it to `colliders` and leaves `None` here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ground: Option<GroundFile>,
     pub center_of_mass: Option<DVec3>,
     pub float: Option<HullFloat>,

@@ -24,11 +24,19 @@ pub struct GroundFile {
     pub pose: Pose,
 }
 
+/// Pixels each way. Collisions for a full square of this size take about 300 MB.
+const MOST: u32 = 8192;
+
 impl GroundFile {
     /// `manifest` is the file that names this picture.
     pub fn read(&self, manifest: &Path) -> Result<HeightGround, AssetError> {
         let path = manifest.parent().unwrap_or(Path::new("")).join(&self.file);
         let fail = |message: String| AssetError { path: path.clone(), message };
+        // From the first bytes, before anything is unpacked.
+        let (columns, rows) = image::image_dimensions(&path).map_err(|e| fail(e.to_string()))?;
+        if columns.max(rows) > MOST {
+            return Err(fail(format!("is {columns} x {rows} pixels; ground can have at most {MOST} each way")));
+        }
         let picture = image::open(&path).map_err(|e| fail(e.to_string()))?;
         let image::DynamicImage::ImageLuma16(picture) = picture else {
             return Err(fail(format!("has {:?} pixels; heights need 16 bits of grey (L16)", picture.color())));
