@@ -23,7 +23,7 @@ use kinds::Kind;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;
-use surface::{Cloth, Eye, Hair, Skin};
+use surface::{Cloth, Eye, Hair, Skin, Strand};
 
 pub struct CharacterPlugin;
 
@@ -49,6 +49,7 @@ struct Made {
     skin: HashMap<AssetId<StandardMaterial>, Swapped<Skin>>,
     eye: HashMap<AssetId<StandardMaterial>, Swapped<Eye>>,
     hair: HashMap<AssetId<StandardMaterial>, Swapped<Hair>>,
+    strand: HashMap<AssetId<StandardMaterial>, Swapped<Strand>>,
     cloth: HashMap<AssetId<StandardMaterial>, Swapped<Cloth>>,
     pores: Option<Handle<Image>>,
     /// Pictures that need smaller copies, and whether they are cut out.
@@ -63,6 +64,10 @@ impl Plugin for CharacterPlugin {
         embedded_asset!(app, "skin.wesl");
         embedded_asset!(app, "eye.wesl");
         embedded_asset!(app, "strands.wesl");
+        embedded_asset!(app, "shine.wesl");
+        embedded_asset!(app, "ribbon.wesl");
+        embedded_asset!(app, "strand.wesl");
+        embedded_asset!(app, "strand_depth.wesl");
         embedded_asset!(app, "hair.wesl");
         embedded_asset!(app, "hair_depth.wesl");
         embedded_asset!(app, "cloth.wesl");
@@ -73,6 +78,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Skin>>::default(),
                 MaterialPlugin::<Extended<Eye>>::default(),
                 MaterialPlugin::<Extended<Hair>>::default(),
+                MaterialPlugin::<Extended<Strand>>::default(),
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
             .add_plugins((moves::plugin, person::plugin))
@@ -99,6 +105,7 @@ fn dress(
     mut skins: ResMut<Assets<Extended<Skin>>>,
     mut eyes: ResMut<Assets<Extended<Eye>>>,
     mut hairs: ResMut<Assets<Extended<Hair>>>,
+    mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -135,6 +142,11 @@ fn dress(
                 prepare_strands(&mut meshes, mesh.id());
                 let (_, new) =
                     made.hair.entry(id).or_insert_with(|| (kind, hairs.add(surface::hair(base, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
+            }
+            Kind::Strands => {
+                let (_, new) =
+                    made.strand.entry(id).or_insert_with(|| (kind, threads.add(surface::strand(base, &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Cloth { .. } => {
@@ -220,6 +232,7 @@ fn retune(
     mut skins: ResMut<Assets<Extended<Skin>>>,
     mut eyes: ResMut<Assets<Extended<Eye>>>,
     mut hairs: ResMut<Assets<Extended<Hair>>>,
+    mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
 ) {
     if !(look.is_changed() || detail.is_changed()) || *detail == CharacterDetail::Plain {
@@ -243,6 +256,7 @@ fn retune(
     }
     again(&made.eye, &standard, &mut eyes, |kind, base| eye(kind, base, &look, high));
     again(&made.hair, &standard, &mut hairs, |_, base| surface::hair(base, &look, high));
+    again(&made.strand, &standard, &mut threads, |_, base| surface::strand(base, &look, high));
     again(&made.cloth, &standard, &mut cloths, |kind, base| cloth(kind, base, &look, high));
 }
 
@@ -268,6 +282,7 @@ fn forget(
             made.skin.remove(id);
             made.eye.remove(id);
             made.hair.remove(id);
+            made.strand.remove(id);
             made.cloth.remove(id);
         }
     }
