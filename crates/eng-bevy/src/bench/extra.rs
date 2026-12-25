@@ -42,7 +42,7 @@ fn changes(surfaces: bool) -> Vec<Change> {
     vec![
         first,
         large,
-        change("without corner shading (SSAO)", Without { occlusion: true, ..all }),
+        change("without corner shading (SSAO) and without the depth pass it needs", Without { occlusion: true, ..all }),
         change("without smooth edges (SMAA)", Without { smoothing: true, ..all }),
         change("without sky light", Without { sky_light: true, ..all }),
         change("without shadows", Without { shadows: true, ..all }),
