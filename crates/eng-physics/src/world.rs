@@ -265,7 +265,8 @@ impl PhysicsApi for World {
         if !input.walk.is_finite() {
             return Err(invalid(format!("nobody can walk at {} m/s", input.walk)));
         }
-        character.input = input;
+        // Far beyond any runner. Much faster and a single step would leave the world that Jolt can count in.
+        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), ..input };
         Ok(())
     }
 

@@ -114,8 +114,10 @@ fn impossible_wishes_are_refused_or_harmless() {
     let mut world = World::new();
     let bystander = Bystander::new(&mut world);
     let eager = person(&mut world, DVec3::new(-20.0, 0.0, 0.0));
-    walk(&mut world, eager, DVec3::X * 1e6);
-    bystander.walk_on(&mut world, 2);
+    for speed in [1e6, 1e7, 1e9, 1e300] {
+        walk(&mut world, eager, DVec3::X * speed);
+        bystander.walk_on(&mut world, 10);
+    }
     for bad in [DVec3::NAN, DVec3::INFINITY] {
         assert!(world.set_character_input(eager, CharacterInput { walk: bad, jump: false }).is_err());
     }
