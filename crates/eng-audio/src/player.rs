@@ -142,7 +142,7 @@ impl Player {
             self.resolve(event)?;
         }
         #[cfg(feature = "speakers")]
-        if let Output::Speakers(speakers) = &self.output {
+        if let Output::Speakers(speakers) = &mut self.output {
             speakers.check()?;
         }
         let covered = share(space.covered(listener.position));
