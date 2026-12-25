@@ -96,7 +96,7 @@ fn add_scenes(
     }
 }
 
-fn check_status(
+pub(crate) fn check_status(
     models: Query<&Model>,
     assets: Res<AssetServer>,
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,

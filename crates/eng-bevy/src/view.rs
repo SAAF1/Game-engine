@@ -4,6 +4,7 @@ use crate::{
     EnginePlugins, bevy_plugins,
     look::{Look, Quality},
     models::CameraCut,
+    options::cinema,
     play::PlayPlugin,
     scene::*,
 };
@@ -26,6 +27,7 @@ pub fn view<S: SimApi + Send + 'static>(
     quality: Quality,
     light: Option<Light>,
     allow_stand_ins: bool,
+    film: Option<&Path>,
 ) -> AppExit {
     let data = match SceneData::new(&sim, path, allow_stand_ins) {
         Ok(data) => data,
@@ -37,7 +39,17 @@ pub fn view<S: SimApi + Send + 'static>(
     println!("{CONTROLS}");
     data.report_stand_ins();
     let look = Look { light: light.unwrap_or(sim.scenario().light), quality };
+    let cinema = match cinema(film, path, sim.scenario(), look.light) {
+        Ok(cinema) => cinema,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
+    };
     let mut app = App::new();
+    if let Some(cinema) = cinema {
+        app.insert_resource(cinema);
+    }
     let window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)

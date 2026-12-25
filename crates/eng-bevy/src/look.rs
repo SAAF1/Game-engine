@@ -1,6 +1,7 @@
 //! Sun, sky, haze, exposure and picture quality. Works without a scenario too: insert a [`Look`]
 //! and spawn a camera with [`SceneCamera`].
 
+use crate::cinema::Cinema;
 use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
@@ -44,13 +45,15 @@ impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
         // The sky lights everything, so there is no extra flat light.
         app.insert_resource(GlobalAmbientLight::NONE)
-            .add_systems(PostStartup, light_the_world.run_if(resource_exists::<Look>))
-            .add_systems(PreUpdate, dress_cameras.run_if(resource_exists::<Look>))
-            .add_systems(
-                Update,
-                (keep_sea_level, watch_for_close_ups.run_if(resource_exists::<Look>)).in_set(SceneSet::Draw),
-            );
+            .add_systems(PostStartup, light_the_world.run_if(plain))
+            .add_systems(PreUpdate, dress_cameras.run_if(plain))
+            .add_systems(Update, (keep_sea_level, watch_for_close_ups.run_if(plain)).in_set(SceneSet::Draw));
     }
+}
+
+/// [`Cinema`] brings its own sky, sun and camera.
+fn plain(look: Option<Res<Look>>, cinema: Option<Res<Cinema>>) -> bool {
+    look.is_some() && cinema.is_none()
 }
 
 struct Sun {
@@ -70,6 +73,11 @@ fn sun(light: Light) -> Sun {
         Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 2_500.0, 11.2),
     };
     Sun { direction, lux, ev100 }
+}
+
+/// The way the sunlight travels. Not normalized.
+pub(crate) fn sun_direction(light: Light) -> Vec3 {
+    sun(light).direction
 }
 
 fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<Assets<ScatteringMedium>>) {
@@ -134,13 +142,13 @@ fn watch_for_close_ups(
 }
 
 /// From the line between a person's feet and the top of the head.
-fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
+pub(crate) fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     let height = (eye.y - feet.y).clamp(0.0, 1.8);
     eye.distance(feet + DVec3::Y * height)
 }
 
 /// Starts at 1.5 m and ends at 2 m, so that it doesn't switch back and forth.
-fn is_close(distance: f64, was: bool) -> bool {
+pub(crate) fn is_close(distance: f64, was: bool) -> bool {
     distance < if was { 2.0 } else { 1.5 }
 }
 

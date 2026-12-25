@@ -35,6 +35,9 @@ pub struct Scenario {
     /// Only changes the pictures, never the simulation.
     #[serde(default)]
     pub light: Light,
+    /// A `*.look.ron`: how it is filmed. None keeps the plain look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

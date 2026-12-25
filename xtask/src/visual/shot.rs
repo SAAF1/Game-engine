@@ -17,21 +17,29 @@ pub struct Scene {
     /// noon, morning, sunset or overcast, instead of the scenario's own light
     #[arg(long)]
     pub light: Option<String>,
+    /// A `*.look.ron`, instead of the scenario's own look.
+    #[arg(long)]
+    pub look: Option<PathBuf>,
 }
 
 impl Scene {
-    pub fn options(&self) -> Vec<&str> {
-        let mut options = vec!["--quality", &self.quality];
+    pub fn options(&self) -> Result<Vec<String>, String> {
+        let mut options = vec!["--quality".into(), self.quality.clone()];
         if self.fake {
-            options.push("--fake");
+            options.push("--fake".into());
         }
         if self.stand_ins {
-            options.push("--stand-ins");
+            options.push("--stand-ins".into());
         }
         if let Some(light) = &self.light {
-            options.extend(["--light", light]);
+            options.extend(["--light".into(), light.clone()]);
         }
-        options
+        if let Some(look) = &self.look {
+            // The programs start somewhere else.
+            let full = absolute(look).map_err(|e| format!("{}: {e}", look.display()))?;
+            options.extend(["--look".into(), full.display().to_string()]);
+        }
+        Ok(options)
     }
 }
 
@@ -57,7 +65,8 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Outcome {
-    let mut extra = args.scene.options();
+    let options = args.scene.options()?;
+    let mut extra: Vec<&str> = options.iter().map(String::as_str).collect();
     if args.large {
         extra.extend(["--width", "1920", "--height", "1080"]);
     }

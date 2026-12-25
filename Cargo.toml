@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "sandboxes/*", "tools/cooker/load-check", "tools/shader-check", "xtask"]
+members = ["crates/*", "sandboxes/*", "tools/cooker/load-check", "tools/shader-check", "tools/sky-cooker", "xtask"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
   "crates/eng-core", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",

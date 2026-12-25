@@ -1,9 +1,9 @@
 //! Command-line options that the programs in `bin/` share.
 
-use crate::look::Quality;
+use crate::{cinema::Cinema, look::Quality};
 use clap::{Args, ValueEnum};
-use eng_sim::Light;
-use std::path::PathBuf;
+use eng_sim::{Light, Scenario};
+use std::path::{Path, PathBuf};
 
 #[derive(Args)]
 pub struct SceneOptions {
@@ -19,12 +19,26 @@ pub struct SceneOptions {
     /// Instead of the scenario's own light.
     #[arg(long, value_parser = light)]
     pub light: Option<Light>,
+    /// A `*.look.ron`, instead of the scenario's own look.
+    #[arg(long)]
+    pub look: Option<PathBuf>,
 }
 
 impl SceneOptions {
     pub fn allow_stand_ins(&self) -> bool {
         self.stand_ins || self.fake
     }
+}
+
+/// The look that was asked for, or else the one of the scenario loaded from `path`. Usually there is none.
+pub(crate) fn cinema(
+    asked: Option<&Path>,
+    path: &Path,
+    scenario: &Scenario,
+    light: Light,
+) -> Result<Option<Cinema>, String> {
+    let own = scenario.look.as_ref().map(|look| Scenario::beside(path, look));
+    asked.map(Path::to_owned).or(own).map(|look| Cinema::load(&look, light)).transpose()
 }
 
 impl ValueEnum for Quality {

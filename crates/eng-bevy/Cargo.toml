@@ -23,5 +23,6 @@ eng-assets.workspace = true
 eng-sim.workspace = true
 # Exact geometry tests, so that hulls of round and tilted shapes come out closed.
 robust = "1.2"
+ron.workspace = true
 serde.workspace = true
 serde_json.workspace = true

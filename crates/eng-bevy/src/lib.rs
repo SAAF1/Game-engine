@@ -4,10 +4,12 @@
 //! |---|---|
 //! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `water` | Ocean |
+//! | `cinema` | Sky and camera |
 //! | `character` | Characters |
 
 pub mod capture;
 pub mod character;
+pub mod cinema;
 pub mod look;
 pub mod models;
 pub mod options;
@@ -40,6 +42,7 @@ impl PluginGroup for EnginePlugins {
         PluginGroupBuilder::start::<Self>()
             .add(scene::ScenePlugin)
             .add(look::LookPlugin)
+            .add(cinema::CinemaPlugin)
             .add(models::ModelPlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)

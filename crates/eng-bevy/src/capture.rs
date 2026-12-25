@@ -2,8 +2,10 @@
 
 use crate::{
     EnginePlugins, bevy_plugins,
+    cinema::Cinema,
     look::{Look, Quality},
     models::{CameraCut, SceneStatus},
+    options::cinema,
     play::Player,
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
@@ -12,6 +14,7 @@ use crate::{
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::RenderTarget,
+    diagnostic::FrameCount,
     prelude::*,
     render::{
         RenderPlugin,
@@ -22,6 +25,7 @@ use bevy::{
     window::ExitCondition,
     winit::WinitPlugin,
 };
+use eng_core::DT;
 use eng_sim::{Light, Shot, SimApi};
 use serde::Serialize;
 use std::{
@@ -38,6 +42,8 @@ pub struct CaptureSettings {
     pub quality: Quality,
     /// Instead of the scenario's own light.
     pub light: Option<Light>,
+    /// A `*.look.ron` instead of the scenario's own.
+    pub look: Option<PathBuf>,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -54,6 +60,9 @@ struct Report {
     device_type: String,
     quality: String,
     light: String,
+    /// The scanned sky, if the scene is filmed with one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sky: Option<String>,
     /// Objects drawn as their collision shape, because their model file is missing.
     stand_ins: Vec<String>,
     seconds: Seconds,
@@ -81,6 +90,10 @@ struct Picture {
 /// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
 const WARM_UP: u32 = 8;
 
+/// With smoothing over several frames, this many of them lead up to each shot, a simulation step apart, so that
+/// everything really moves in the picture. Eight different ones make a full round of its pattern.
+const RUN_UP: u32 = 32;
+
 const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
 enum Step {
@@ -97,6 +110,8 @@ struct Director<S: SimApi + Send + Sync + 'static> {
     /// When the current part of [`Seconds`] began.
     since: Instant,
     todo: VecDeque<Shot>,
+    /// Frames before each shot that the simulation keeps moving in.
+    run_up: u32,
     settings: CaptureSettings,
     target: Handle<Image>,
     step: Step,
@@ -147,12 +162,24 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         app.add_plugins(DumpShaders(folder.clone()));
     }
     let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
+    let cinema = match cinema(settings.look.as_deref(), path, sim.scenario(), look.light) {
+        Ok(cinema) => cinema,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
+    };
+    let run_up = if cinema.as_ref().is_some_and(|c| c.collects_frames(&look)) { RUN_UP } else { 0 };
     let report = Report {
+        sky: cinema.as_ref().map(Cinema::sky_name),
         stand_ins: data.stand_ins.clone(),
         quality: format!("{:?}", look.quality),
         light: format!("{:?}", look.light),
         ..Report::default()
     };
+    if let Some(cinema) = cinema {
+        app.insert_resource(cinema);
+    }
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(CurrentFrame(sim.frame().clone()))
@@ -160,6 +187,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             player: Mutex::new(Player::new(sim)),
             since: began,
             todo: shots.into(),
+            run_up,
             settings,
             target: Handle::default(),
             step: Step::Loading,
@@ -197,6 +225,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut exit: MessageWriter<AppExit>,
     mut hits: ResMut<Hits>,
     mut cut: ResMut<CameraCut>,
+    mut count: ResMut<FrameCount>,
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -237,7 +266,8 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 return;
             };
             let player = director.player.get_mut().expect("nothing panics while holding this");
-            if let Err(error) = player.run_to(shot.at, &mut hits) {
+            let start = shot.at - director.run_up as f64 * DT;
+            if let Err(error) = player.run_to(start, &mut hits) {
                 eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
                 exit.write(AppExit::error());
                 return;
@@ -245,7 +275,12 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             frame.0 = player.between(1.0);
             cut.0 = true;
             commands.insert_resource(ActiveCamera(shot.camera.clone()));
-            director.step = Step::WarmUp(WARM_UP);
+            if director.run_up > 0 {
+                // Smoothing, shadows and occlusion pick their pattern by this. Loading takes a different number of
+                // frames every time.
+                count.0 = 0;
+            }
+            director.step = Step::WarmUp(WARM_UP + director.run_up);
         }
         Step::WarmUp(0) => {
             let shot = director.todo.pop_front().expect("checked in Next");
@@ -275,7 +310,20 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 },
             );
         }
-        Step::WarmUp(left) => director.step = Step::WarmUp(left - 1),
+        Step::WarmUp(left) => {
+            director.step = Step::WarmUp(left - 1);
+            if left <= director.run_up {
+                let shot = director.todo.front().expect("checked in Next");
+                let time = shot.at - (left - 1) as f64 * DT;
+                let player = director.player.get_mut().expect("nothing panics while holding this");
+                if let Err(error) = player.run_to(time, &mut hits) {
+                    eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
+                    exit.write(AppExit::error());
+                    return;
+                }
+                frame.0 = player.between(1.0);
+            }
+        }
         Step::Waiting => {}
     }
 }

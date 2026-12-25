@@ -70,6 +70,8 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// The real waves' phases when the last picture was drawn, four to a vector.
+    phases_before: array<vec4<f32>, 4>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -82,6 +84,9 @@ struct Varyings {
     @location(1) rest: vec2<f32>,
     /// 0 for the sea, otherwise a patch.
     @location(2) @interpolate(flat) part: u32,
+    /// Where the same water was when the last picture was drawn.
+    @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+    @location(3) before: vec3<f32>,
 }
 
 @vertex
@@ -92,18 +97,24 @@ fn vertex(in: Vertex) -> Varyings {
     if part == 0u {
         let corner = sea_corner(u32(in.position.z), in.position.x);
         out.rest = corner.xy;
-        out.world = raise(corner.xy, corner.z);
+        out.world = raise(corner.xy, corner.z, false);
+        @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+        out.before = raise(corner.xy, corner.z, true);
     } else {
         let p = sea.patches[part - 1u];
         let across = vec2(p.astern.y, -p.astern.x);
         let place = (in.position.xz * 2.0 - 1.0) * p.half_size;
         let cell = 2.0 * p.half_size / PATCH_CELLS;
         out.rest = p.center + across * place.x + p.astern * place.y;
-        out.world = raise(out.rest, max(cell.x, cell.y));
+        out.world = raise(out.rest, max(cell.x, cell.y), false);
+        @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+        out.before = raise(out.rest, max(cell.x, cell.y), true);
         // At its edge the patch follows the sea's coarse triangles, so that the two meet.
         let fine = smoothstep(0.0, 5.0, inside_patches(out.rest));
         if fine < 1.0 {
-            out.world = mix(sea_surface(out.rest), out.world, fine);
+            out.world = mix(sea_surface(out.rest, false), out.world, fine);
+            @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+            out.before = mix(sea_surface(out.rest, true), out.before, fine);
         }
     }
     out.position = position_world_to_clip(out.world);
@@ -111,13 +122,14 @@ fn vertex(in: Vertex) -> Varyings {
 }
 
 /// Where the real waves carry the water that rests at `rest`. Waves too short for corners `spacing`
-/// apart would turn into noise, so they fade into the shading.
-fn raise(rest: vec2<f32>, spacing: f32) -> vec3<f32> {
+/// apart would turn into noise, so they fade into the shading. `before` is when the last picture was drawn.
+fn raise(rest: vec2<f32>, spacing: f32, before: bool) -> vec3<f32> {
     var world = vec3(rest.x, sea.level, rest.y);
     for (var i = 0u; i < sea.real_end; i++) {
         let w = sea.waves[i];
         let drawn = 1.0 - smoothstep(1.4, 2.4, w.k * spacing);
-        let angle = w.k * dot(w.direction, rest) + w.phase;
+        let phase = select(w.phase, sea.phases_before[i / 4u][i % 4u], before);
+        let angle = w.k * dot(w.direction, rest) + phase;
         let sideways = drawn * w.sideways * cos(angle) * w.direction;
         world += vec3(sideways.x, drawn * w.amplitude * sin(angle), sideways.y);
     }
@@ -148,7 +160,7 @@ fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
 }
 
 /// The sea mesh's surface at any undisturbed place: finds the triangle there and blends its corners.
-fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
+fn sea_surface(rest: vec2<f32>, before: bool) -> vec3<f32> {
     let away = rest - sea.rings.center;
     let r = length(away);
     var ring = 0u;
@@ -176,7 +188,9 @@ fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
     let whole = cross2(diagonal, third.xy - a.xy);
     let to_third = cross2(diagonal, rest - a.xy) / whole;
     let to_d = cross2(rest - a.xy, third.xy - a.xy) / whole;
-    return raise(a.xy, a.z) * (1.0 - to_third - to_d) + raise(d.xy, d.z) * to_d + raise(third.xy, third.z) * to_third;
+    return raise(a.xy, a.z, before) * (1.0 - to_third - to_d)
+        + raise(d.xy, d.z, before) * to_d
+        + raise(third.xy, third.z, before) * to_third;
 }
 
 fn cross2(a: vec2<f32>, b: vec2<f32>) -> f32 {
@@ -485,9 +499,8 @@ fn fragment(in: Varyings) -> PrepassOutput {
     @if(NORMAL_PREPASS)
     out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 1.0);
     @if(MOTION_VECTOR_PREPASS) {
-        // Treats the water as standing still, so only the camera's own motion counts.
         let now = view.unjittered_clip_from_world * vec4(in.world, 1.0);
-        let before = previous_view_uniforms.unjittered_clip_from_world * vec4(in.world, 1.0);
+        let before = previous_view_uniforms.unjittered_clip_from_world * vec4(in.before, 1.0);
         out.motion = (now.xy / now.w - before.xy / before.w) * vec2(0.5, -0.5);
     }
     return out;
