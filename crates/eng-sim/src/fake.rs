@@ -4,8 +4,8 @@ use crate::facing::Facing;
 use crate::*;
 use std::collections::BTreeMap;
 
-/// Plays any scenario with made-up motion: hulls rock and bob, everything else rides the first
-/// hull stiffly, characters walk, and launched balls fly. Nothing collides.
+/// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides
+/// the first hull stiffly, characters walk, and launched balls fly. Nothing collides.
 pub struct FakeSim {
     scenario: Scenario,
     sea: Option<SeaState>,
@@ -45,7 +45,8 @@ impl FakeSim {
     fn carried(&self, start: Pose, t: f64) -> Pose {
         let pivot = self.first_hull().map_or(DVec3::ZERO, |h| h.body.pose.position);
         let (bob, turn) = rocking(t, self.sea.is_some());
-        Pose { position: pivot + bob + turn * (start.position - pivot), rotation: turn * start.rotation }
+        let sailed = self.first_hull().map_or(DVec3::ZERO, |h| h.body.motion.linear * t);
+        Pose { position: pivot + sailed + bob + turn * (start.position - pivot), rotation: turn * start.rotation }
     }
 
     fn build_frame(&mut self) {
@@ -59,7 +60,10 @@ impl FakeSim {
                     (BodyKind::Static, _) => o.body.pose,
                     (_, Layer::Hull) => {
                         let (bob, turn) = rocking(t, self.sea.is_some());
-                        Pose { position: o.body.pose.position + bob, rotation: turn * o.body.pose.rotation }
+                        Pose {
+                            position: o.body.pose.position + o.body.motion.linear * t + bob,
+                            rotation: turn * o.body.pose.rotation,
+                        }
                     }
                     _ => self.carried(o.body.pose, t),
                 };
