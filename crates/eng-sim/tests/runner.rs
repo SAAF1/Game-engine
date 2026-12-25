@@ -445,3 +445,30 @@ fn people_are_measured_against_the_deck_they_stand_on() {
     };
     assert_eq!((deck(Some(0)).as_str(), deck(None).as_str()), ("raft", "crate"));
 }
+
+#[test]
+fn a_scene_on_land_needs_no_sea() {
+    let mut sim = Sim::load(&scenario("land.scenario.ron")).unwrap();
+    assert!(sim.sea().is_none());
+    (0..600).for_each(|_| sim.step().unwrap());
+    let place = |list: &[Named<Pose>], i: usize| list[i].value.position;
+    let frame = sim.frame();
+    // Both crates lie still on the field, one on the other, and the walk was 7 m long.
+    assert!((place(&frame.objects, 1).y - 0.4).abs() < 0.02 && (place(&frame.objects, 2).y - 1.2).abs() < 0.03);
+    assert!((place(&frame.characters, 0) - DVec3::new(0.0, 0.0, -5.0)).length() < 0.2, "{:?}", frame.characters);
+}
+
+#[test]
+fn nothing_floats_without_a_sea() {
+    let error = |edits: &[(&str, &str)]| Sim::load(&edited(edits)).err().unwrap().to_string();
+    let without = error(&[("sea: \"m1.sea.ron\",", "")]);
+    assert!(without.contains("object `raft`") && without.contains("no `sea`"), "{without}");
+}
+
+#[test]
+fn optional_fields_read_with_and_without_some() {
+    for sea in ["\"m1.sea.ron\"", "Some(\"m1.sea.ron\")"] {
+        let path = edited(&[("sea: \"m1.sea.ron\"", &format!("sea: {sea}")), ("#![enable(implicit_some)]", "")]);
+        assert!(Sim::load(&path).unwrap().sea().is_some(), "{sea}");
+    }
+}
