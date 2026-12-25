@@ -20,7 +20,7 @@ use bevy::{
 
 /// The same numbers are in the shader.
 pub const BURSTS: usize = 16;
-const CARDS_PER_BURST: u32 = 160;
+const CARDS_PER_BURST: u32 = 220;
 const CREST_CARDS: u32 = 144 * 10;
 /// Quads of the curl at each side of a bow, along the hull and across.
 const CURL: UVec2 = UVec2::new(56, 10);

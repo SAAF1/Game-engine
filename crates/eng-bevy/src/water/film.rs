@@ -354,7 +354,7 @@ impl Past {
             let speed = velocity.length();
             let sinking = ((high[0] - low[0]) / seconds).max(0.0);
             // A bow that is out of the water, or deep under it, throws nothing.
-            let blow = 0.18 * speed + 0.35 * sinking * (speed / 3.0).min(1.0) - 0.36;
+            let blow = 0.2 * speed + 0.4 * sinking * (speed / 3.0).min(1.0) - 0.3;
             if blow <= 0.0 {
                 return None;
             }
