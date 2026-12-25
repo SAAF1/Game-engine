@@ -61,11 +61,19 @@ impl Scenario {
             let fine = (0.0..=self.duration).contains(&at);
             (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
         };
+        // An event happens in the step that starts at its time, and no step starts at the very end.
+        let last = (self.duration / DT).round() - 1.0;
+        let has_step = |at: f64| {
+            let fine = at >= 0.0 && (at / DT).round() <= last;
+            (!fine).then(|| {
+                format!("`at` must be at least 0 and before the end (`duration` is {}), not {at}", self.duration)
+            })
+        };
         for (i, event) in self.events.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("events", i), field, message);
             match event {
                 Event::Walk { at, character, input } => {
-                    in_time(*at).into_iter().for_each(|m| say("at", m));
+                    has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !characters.contains(&character.as_str()) {
                         say("character", missing("character", character, &characters));
                     }
@@ -74,7 +82,7 @@ impl Scenario {
                     }
                 }
                 Event::Fire { at, from, offset, direction, speed, radius, mass } => {
-                    in_time(*at).into_iter().for_each(|m| say("at", m));
+                    has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
                     }
@@ -327,6 +335,8 @@ pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<S
     for object in &scenario.objects {
         if let Some(model) = &object.model {
             let file = Scenario::beside(path, format!("{model}.model.ron"));
+            // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
+            read_ron::<AssetManifest>(&file)?;
             let manifest =
                 AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
             models.insert(object.name.clone(), manifest);
@@ -366,7 +376,10 @@ mod tests {
             ("mass: 20.0", "mass: -20.0", "object `crate`: `mass` must be more than 0"),
             ("name: \"crate\"", "name: \"raft\"", "already an object called `raft`"),
             ("from: \"raft\"", "from: \"boat\"", "no object called `boat`; this scenario has: raft, crate"),
-            ("at: 2.0", "at: 12.0", "between 0 and `duration` (10), not 12"),
+            // The last step starts one 60th of a second earlier.
+            ("at: 2.0", "at: 10.0", "before the end (`duration` is 10), not 10"),
+            ("at: 5.0", "at: 11.0", "between 0 and `duration` (10), not 11"),
+            ("at: 2.0", "at: 12.0", "before the end (`duration` is 10), not 12"),
             ("direction: (0.0, 0.0, -1.0)", "direction: (0.0, 0.0, 0.0)", "`direction` needs a length"),
             ("camera: \"side\"", "camera: \"top\"", "this scenario has: side, aboard"),
             ("FollowPose(\"raft\")", "FollowPose(\"boat\")", "no object called `boat`"),

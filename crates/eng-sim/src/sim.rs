@@ -232,7 +232,8 @@ impl<P: PhysicsApi> Runner<P> {
         let balls: Vec<BodyId> = self.flights.iter().filter_map(|f| f.body).collect();
         for i in 0..self.flights.len() {
             let flight = &self.flights[i];
-            if flight.expected.is_some() || flight.hit.is_some() || flight.body.is_none() {
+            // Carries on after the real ball has hit: its front gets there up to a step before its middle would.
+            if flight.expected.is_some() || flight.body.is_none() {
                 continue;
             }
             let path = |steps: u64| {
@@ -248,17 +249,21 @@ impl<P: PhysicsApi> Runner<P> {
                 // Seen from the moving target, the ball's path ends somewhere slightly different.
                 let state = self.physics.body(near.body)?;
                 let moved = state.motion.at(near.point, state.center_of_mass) * DT;
-                expected = self.physics.cast_ray(from, to - moved, &ignore).and_then(|hit| self.target(&hit));
+                let seen = to - moved;
+                expected = self.physics.cast_ray(from, seen, &ignore).and_then(|hit| {
+                    let point = touch_point(hit.point, hit.normal, (seen - from).normalize(), flight.radius);
+                    self.target(hit.body, point)
+                });
             }
             self.flights[i].expected = expected;
         }
         Ok(())
     }
 
-    fn target(&self, hit: &RayHit) -> Option<Target> {
-        let object = self.bodies.iter().position(|id| *id == hit.body)?;
+    fn target(&self, body: BodyId, point: DVec3) -> Option<Target> {
+        let object = self.bodies.iter().position(|id| *id == body)?;
         let pose = self.frame.objects[object].value;
-        Some(Target { object: self.scenario.objects[object].name.clone(), local: pose.point_to_local(hit.point) })
+        Some(Target { object: self.scenario.objects[object].name.clone(), local: pose.point_to_local(point) })
     }
 
     fn object(&self, name: &str) -> Option<usize> {
@@ -332,6 +337,14 @@ impl<P: PhysicsApi> Runner<P> {
     }
 }
 
+/// Where a ball touches a flat surface, when its middle travels along `direction` and would meet it at `point`.
+fn touch_point(point: DVec3, normal: DVec3, direction: DVec3, radius: f64) -> DVec3 {
+    let normal = if normal.dot(direction) > 0.0 { -normal } else { normal };
+    let slope = -normal.dot(direction);
+    // Grazing shots have no useful answer, and their middle still hits where the ray does.
+    if slope < 0.1 { point } else { point - direction * (radius / slope) - normal * radius }
+}
+
 /// Fills in what the scenario leaves to the model.
 fn with_model(object: &Object, model: Option<&AssetManifest>) -> Result<(BodyDesc, Option<HullFloat>), String> {
     let mut body = object.body.clone();
@@ -383,5 +396,21 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn frame(&self) -> &Frame {
         &self.frame
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ball_touches_beside_the_point_its_middle_heads_for() {
+        // 45 degrees onto a floor: the middle stops one radius up and one radius short.
+        let down = DVec3::new(1.0, -1.0, 0.0).normalize();
+        let touch = touch_point(DVec3::ZERO, DVec3::Y, down, 0.1);
+        assert!((touch - DVec3::new(-0.1, 0.0, 0.0)).length() < 1e-12, "{touch}");
+        assert_eq!(touch, touch_point(DVec3::ZERO, DVec3::NEG_Y, down, 0.1));
+        let straight = touch_point(DVec3::ZERO, DVec3::Y, DVec3::NEG_Y, 0.1);
+        assert!(straight.length() < 1e-12);
     }
 }

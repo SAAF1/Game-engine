@@ -7,6 +7,7 @@ use eng_physics::*;
 use eng_sim::fake::stand_in;
 use eng_sim::*;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 fn scenario(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").join(name)
@@ -97,30 +98,51 @@ fn numbers_that_break_stop_the_run() {
     assert!(error.contains("`raft`") && error.contains("0.017 s"), "{error}");
 }
 
-/// Fake physics with one invisible wall that a ball hits, so impacts and expected hits can be tested.
-/// The wall belongs to the crate and faces +Z, `WALL` metres in front of it.
-#[derive(Default)]
-struct WallWorld {
+/// Fake physics that remembers what it was told, with one invisible wall that a ball hits.
+/// The wall belongs to the crate and faces +Z, `wall` metres in front of it.
+struct TestWorld {
     inner: FakeWorld,
     bodies: Vec<(BodyId, Layer)>,
     contacts: Vec<Contact>,
     steps: u32,
     /// Holds the crate up.
     weightless: bool,
+    wall: f64,
+    /// What a ray straight down hits, by its place in the scenario.
+    below: Option<usize>,
+    added: Vec<BodyDesc>,
+    impulses: Vec<(BodyId, ForceAt)>,
 }
 
-const WALL: f64 = -100.0;
-
-impl WallWorld {
-    fn wall_z(&self) -> f64 {
-        self.body(self.bodies[1].0).unwrap().pose.position.z + WALL
+impl Default for TestWorld {
+    fn default() -> Self {
+        Self {
+            inner: FakeWorld::default(),
+            bodies: Vec::new(),
+            contacts: Vec::new(),
+            steps: 0,
+            weightless: false,
+            wall: 100.0,
+            below: None,
+            added: Vec::new(),
+            impulses: Vec::new(),
+        }
     }
 }
 
-impl PhysicsApi for WallWorld {
+const RADIUS: f64 = 0.08;
+
+impl TestWorld {
+    fn wall_z(&self) -> f64 {
+        self.body(self.bodies[1].0).unwrap().pose.position.z - self.wall
+    }
+}
+
+impl PhysicsApi for TestWorld {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
         let id = self.inner.add_body(desc)?;
         self.bodies.push((id, desc.layer));
+        self.added.push(desc.clone());
         Ok(id)
     }
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
@@ -143,9 +165,15 @@ impl PhysicsApi for WallWorld {
         self.inner.add_force(id, force)
     }
     fn add_impulse(&mut self, id: BodyId, impulse: ForceAt) -> Result<(), PhysicsError> {
+        self.impulses.push((id, impulse));
         self.inner.add_impulse(id, impulse)
     }
     fn cast_ray(&self, from: DVec3, to: DVec3, ignore: &[BodyId]) -> Option<RayHit> {
+        if (from.x, from.z) == (to.x, to.z) {
+            let body = self.bodies[self.below?].0;
+            assert!(!ignore.contains(&body));
+            return Some(RayHit { body, point: to, normal: DVec3::Y, distance: from.distance(to) });
+        }
         let body = self.bodies[1].0;
         let share = (self.wall_z() - from.z) / (to.z - from.z);
         let point = from.lerp(to, share);
@@ -182,12 +210,12 @@ impl PhysicsApi for WallWorld {
         self.contacts.push(Contact { a: raft, b: crate_, point, normal, depth, impulse: 1.0, started: false });
         for (ball, before) in balls.into_iter().zip(before) {
             let after = self.body(ball)?.pose.position;
-            let (gap, next) = (before.z - wall_before, after.z - self.wall_z());
+            let (gap, next) = (before.z - RADIUS - wall_before, after.z - RADIUS - self.wall_z());
             if gap > 0.0 && next <= 0.0 {
                 // Like Jolt, report the point on the wall as it stands after the step.
                 let share = gap / (gap - next);
                 let wall_moved = self.body(self.bodies[1].0)?.motion.linear * DT;
-                let point = before.lerp(after, share) + wall_moved * (1.0 - share);
+                let point = before.lerp(after, share) - DVec3::Z * RADIUS + wall_moved * (1.0 - share);
                 // Two contact points, and a normal pointing the unhelpful way.
                 let contact = Contact {
                     a: ball,
@@ -216,7 +244,7 @@ fn a_shot_is_compared_with_where_it_should_have_hit() {
         let push = DVec3::new(0.0, GRAVITY, -1.0) - DVec3::Y * motion.linear.y;
         *out = vec![ForceAt { force: push * mass, point: DVec3::ZERO }];
     };
-    let mut sim = Runner::with(&scenario("raft.scenario.ron"), WallWorld::default(), ocean, still).unwrap();
+    let mut sim = Runner::with(&scenario("raft.scenario.ron"), TestWorld::default(), ocean, still).unwrap();
     let mut recorder = Recorder::new(&sim);
     let mut impacts = Vec::new();
     for _ in 0..180 {
@@ -238,17 +266,20 @@ fn a_shot_is_compared_with_where_it_should_have_hit() {
 #[test]
 fn contact_depths_are_sorted_by_time_and_speed() {
     // The crate isn't held up, so it falls away from the raft and is faster than 0.1 m/s from its first step.
-    let mut sim = calm(&scenario("raft.scenario.ron"), WallWorld::default());
+    let mut sim = calm(&scenario("raft.scenario.ron"), TestWorld::default());
     let contacts = play(&mut sim, 10.0).unwrap().0.prop_contacts;
     // Tick 300 is the first settled one.
     assert_eq!((contacts.moving.samples, contacts.settled.samples), (600, 301));
-    assert!((contacts.moving.max_mm - 30.0).abs() < 1e-9 && (contacts.settled.max_mm - 2.0).abs() < 1e-9);
+    assert!(
+        (contacts.moving.max_mm.unwrap() - 30.0).abs() < 1e-9 && (contacts.settled.max_mm.unwrap() - 2.0).abs() < 1e-9
+    );
     assert!((contacts.longest_over_20mm_s - 20.0 * DT).abs() < 1e-9);
 
     // A world where nothing falls has no moving crates.
-    let mut sim = calm(&scenario("raft.scenario.ron"), WallWorld { weightless: true, ..WallWorld::default() });
+    let mut sim = calm(&scenario("raft.scenario.ron"), TestWorld { weightless: true, ..TestWorld::default() });
     let contacts = play(&mut sim, 1.9).unwrap().0.prop_contacts;
     assert_eq!((contacts.moving.samples, contacts.settled.samples), (0, 0));
+    assert_eq!(contacts.moving.p99_mm, None, "nothing measured isn't a perfect score");
 }
 
 /// Nothing sinks, because every float is held up.
@@ -262,25 +293,19 @@ fn calm<P: PhysicsApi>(path: &Path, physics: P) -> Runner<P> {
 #[test]
 fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
     // The raft slides away at 1 cm/s under a sailor whom the fake leaves where they are.
-    let sea = scenario("calm.sea.ron");
-    let text = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
-    let text = text
-        .replacen("\"m1.sea.ron\"", &format!("{:?}", sea.to_str().unwrap()), 1)
-        .replacen("duration: 10.0", "duration: 60.0", 1)
-        .replacen("motion: (linear: (0.0, 0.0, 0.0)", "motion: (linear: (0.0, 0.0, 0.01)", 1)
-        .replacen(
-            "characters: []",
-            "characters: [(name: \"sailor\", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 0.5, 0.0)))]",
-            1,
-        )
-        .replacen("events: [Fire(at: 2.0,", "events: [
+    let path = edited(&[
+        ("duration: 10.0", "duration: 60.0"),
+        ("motion: (linear: (0.0, 0.0, 0.0)", "motion: (linear: (0.0, 0.0, 0.01)"),
+        ("characters: []", SAILOR),
+        (
+            "events: [Fire(at: 2.0,",
+            "events: [
             Walk(at: 10.0, character: \"sailor\", input: (walk: (1.0, 0.0, 0.0), jump: true)),
             Walk(at: 12.0, character: \"sailor\", input: (walk: (0.0, 0.0, 0.0), jump: false)),
-            Fire(at: 59.0,", 1);
-    let path = std::env::temp_dir().join(format!("eng-sim-drift-{}.scenario.ron", std::process::id()));
-    std::fs::write(&path, text).unwrap();
+            Fire(at: 59.0,",
+        ),
+    ]);
     let mut sim = calm(&path, FakeWorld::default());
-    std::fs::remove_file(&path).unwrap();
 
     let mut recorder = Recorder::new(&sim);
     let mut jumps = 0;
@@ -294,4 +319,103 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
     // The 2 m walk isn't drift; 30 s at 1 cm/s is.
     assert!((sailor.standing_drift_m.unwrap() - 0.3).abs() < 1e-6, "{sailor:?}");
     assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.deck.as_deref()), (30.0, 0.0, Some("raft")));
+}
+
+const SAILOR: &str =
+    "characters: [(name: \"sailor\", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 0.5, 3.0)))]";
+
+/// A copy of the example with some text replaced, on a calm sea, in a folder of its own.
+fn edited(changes: &[(&str, &str)]) -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("scene-{number}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::copy(scenario("calm.sea.ron"), folder.join("m1.sea.ron")).unwrap();
+    let mut text = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
+    for (from, to) in changes {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    std::fs::write(folder.join("edited.scenario.ron"), text).unwrap();
+    folder.join("edited.scenario.ron")
+}
+
+#[test]
+fn every_good_shot_counts_wherever_the_step_ends() {
+    // A ball flies 6.7 m in a step. Its front may touch in one step and its middle arrive in the next.
+    let path = edited(&[]);
+    for i in 0..200 {
+        let wall = 100.0 + f64::from(i) * 400.0 * DT / 200.0;
+        let mut sim = calm(&path, TestWorld { wall, weightless: true, ..TestWorld::default() });
+        let shots = play(&mut sim, 3.0).unwrap().0.shots;
+        assert_eq!((shots.planned, shots.fired, shots.on_target), (1, 1, 1), "wall at {wall}: {shots:?}");
+    }
+}
+
+#[test]
+fn a_shot_uses_the_whole_motion_of_a_turned_spinning_ship() {
+    // A quarter turn to the left, so that body -Z points along world -X, and an off-centre balance point.
+    let path = edited(&[
+        ("rotation: (0.0, 0.0, 0.0, 1.0)", "rotation: (0.0, 0.7071067811865476, 0.0, 0.7071067811865476)"),
+        ("angular: (0.0, 0.0, 0.0)", "angular: (0.3, 0.5, -0.2)"),
+        ("linear: (0.0, 0.0, 0.0)", "linear: (1.0, 0.0, 2.0)"),
+        ("center_of_mass: None", "center_of_mass: (1.0, -2.0, 3.0)"),
+        ("at: 2.0, from", "at: 0.0, from"),
+    ]);
+    let mut sim = calm(&path, TestWorld::default());
+    sim.step().unwrap();
+    // Offset (0, 1.5, -8) turned becomes (-8, 1.5, 0); the balance point (1, -2, 3) becomes (3, -2, -1).
+    let muzzle = DVec3::new(-8.0, 1.5, 0.0);
+    let arm = muzzle - DVec3::new(3.0, -2.0, -1.0);
+    let carried = DVec3::new(1.0, 0.0, 2.0) + DVec3::new(0.3, 0.5, -0.2).cross(arm);
+    let ball = sim.physics().added.last().unwrap();
+    assert!((ball.pose.position - muzzle).length() < 1e-6, "{}", ball.pose.position);
+    assert!((ball.motion.linear - (carried - DVec3::X * 400.0)).length() < 1e-6, "{}", ball.motion.linear);
+    let [(ship, recoil)] = sim.physics().impulses[..] else { panic!("one recoil") };
+    assert_eq!(ship, sim.bodies()[0]);
+    // Only the powder's push, at the muzzle: the ship already carried the ball.
+    assert!((recoil.force - DVec3::X * 400.0 * 14.5).length() < 1e-6 && (recoil.point - muzzle).length() < 1e-6);
+}
+
+#[test]
+fn the_model_fills_in_what_the_scenario_leaves_out() {
+    let text = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
+    // Drop the raft's own float data, up to its model.
+    let float = &text[text.find("            float: (").unwrap()..text.find("            model: None").unwrap()];
+    let path = edited(&[
+        ("Box(half: (4.0, 0.5, 8.0))", "FromModel"),
+        (float, "            float: None,\n"),
+        ("model: None", "model: \"boat\""),
+    ]);
+    let model = |float: &str| {
+        let text = format!(
+            "#![enable(implicit_some)]\n(gltf_path: \"boat.glb\", lods: [], colliders: Sphere(radius: 2.0), center_of_mass: (0.0, -1.0, 0.5),
+            {float}: (columns: [(bottom: (0.0, -2.0, 0.0), height: 3.0, area: 50.0)], drag_vertical: 0.5, drag_horizontal: 0.1),
+            interior_mask: None, sockets: [])"
+        );
+        std::fs::write(path.with_file_name("boat.model.ron"), text).unwrap();
+    };
+    model("float");
+    let sim = calm(&path, TestWorld::default());
+    let boat = &sim.physics().added[0];
+    assert!(matches!(boat.shape, Shape::Sphere { radius: 2.0 }));
+    assert_eq!(boat.center_of_mass, Some(DVec3::new(0.0, -1.0, 0.5)));
+    assert_eq!(sim.floats()[0].as_ref().unwrap().columns[0].area, 50.0);
+    assert!(sim.floats()[1].is_none());
+
+    // Without the check, this boat would load and sink.
+    model("floats");
+    let error = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
+    assert!(error.contains("boat.model.ron") && error.contains("line 3: unknown field `floats`"), "{error}");
+}
+
+#[test]
+fn people_are_measured_against_the_deck_they_stand_on() {
+    // Make the crate a second hull. Its origin is nearer to the sailor, but the raft is what is below.
+    let path = edited(&[("layer: Prop", "layer: Hull"), ("characters: []", SAILOR)]);
+    let deck = |below| {
+        let mut sim = calm(&path, TestWorld { below, ..TestWorld::default() });
+        play(&mut sim, 0.1).unwrap().0.characters[0].deck.clone().unwrap()
+    };
+    assert_eq!((deck(Some(0)).as_str(), deck(None).as_str()), ("raft", "crate"));
 }
