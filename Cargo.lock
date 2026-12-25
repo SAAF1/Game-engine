@@ -2707,6 +2707,7 @@ dependencies = [
  "eng-core",
  "eng-ocean",
  "eng-physics",
+ "image",
  "ron",
  "serde",
  "serde_json",
