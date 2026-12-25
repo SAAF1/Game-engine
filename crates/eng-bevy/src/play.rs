@@ -5,7 +5,7 @@ use crate::{
     scene::{CurrentFrame, Hit, Hits, SceneSet},
 };
 use bevy::prelude::*;
-use eng_core::{DT, DVec3, Pose};
+use eng_core::{DT, Pose};
 use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
 use std::{
     collections::{HashMap, VecDeque},
@@ -27,12 +27,12 @@ pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrailPoint {
     pub time: f64,
-    pub position: DVec3,
+    pub pose: Pose,
 }
 
-pub const TRAIL_STEP: f64 = 1.5;
+pub const TRAIL_STEP: f64 = 0.5;
 /// Points kept for each object.
-pub const TRAIL_POINTS: usize = 24;
+pub const TRAIL_POINTS: usize = 72;
 
 impl Trails {
     /// Call this with every frame of the simulation.
@@ -44,7 +44,7 @@ impl Trails {
         }
         for object in &frame.objects {
             let trail = self.0.entry(object.name.clone()).or_default();
-            trail.push_back(TrailPoint { time: frame.time, position: object.value.position });
+            trail.push_back(TrailPoint { time: frame.time, pose: object.value });
             if trail.len() > TRAIL_POINTS {
                 trail.pop_front();
             }

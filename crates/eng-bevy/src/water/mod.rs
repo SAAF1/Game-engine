@@ -1,5 +1,6 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
+mod film;
 mod grid;
 mod hulls;
 pub mod mirror;
@@ -27,10 +28,11 @@ use bevy::{
     shader::ShaderRef,
 };
 use eng_core::DVec3;
-use eng_ocean::HullFloat;
+use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
+use std::collections::HashMap;
 use wake::WakeTerm;
 
 pub struct WaterPlugin;
@@ -180,6 +182,10 @@ struct Prepared {
     hulls: Vec<(String, HullTerm)>,
     /// Lowest and highest corner of everything that floats, by object name.
     floating: Vec<(String, [Vec3; 2])>,
+    /// Where the water touches each of them, see [`film`].
+    sides: HashMap<String, film::Sides>,
+    /// The simulation's sea.
+    ocean: Box<dyn WaterSurface>,
 }
 
 /// Corners of a hull known only by its float columns, which are upright boxes of unknown width.
@@ -201,7 +207,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterChecks>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
-            .add_plugins(mirror::MirrorPlugin)
+            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
@@ -219,6 +225,7 @@ fn spawn(
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
     let mut floating = Vec::new();
+    let mut sides = HashMap::new();
     for object in &data.scenario.objects {
         let model = data.models.get(&object.name);
         let mask = model.and_then(|m| m.interior_mask.as_ref());
@@ -226,6 +233,10 @@ fn spawn(
         let corners = mask.and_then(|m| hulls::bounds(&m.vertices)).map(|(low, high)| [low, high]);
         if let Some(corners) = corners.or(float.and_then(column_bounds)).filter(|c| c.iter().all(|c| c.is_finite())) {
             floating.push((object.name.clone(), corners));
+            let waterline = float.and_then(|f| f.waterline(object.body.mass)).map(|y| y as f32);
+            let waterline = waterline.unwrap_or((corners[0].y + corners[1].y) / 2.0);
+            let outline = mask.map(|m| hulls::outline(m, waterline)).unwrap_or_default();
+            sides.insert(object.name.clone(), film::sides(&outline, waterline, corners));
         }
         let Some(mask) = mask else { continue };
         let waterline = float.and_then(|f| f.waterline(object.body.mass)).map(|y| y as f32);
@@ -249,7 +260,11 @@ fn spawn(
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
     let swell = Swell::new(&data.sea);
-    let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
+    let ocean: Box<dyn WaterSurface> = match GerstnerOcean::new(data.sea.clone()) {
+        Ok(ocean) => Box::new(ocean),
+        Err(_) => Box::new(FlatWater::default()),
+    };
+    let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating, sides, ocean };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
@@ -322,7 +337,7 @@ fn sea_terms(
     view: &View,
     frustum: Option<&Frustum>,
 ) -> SeaTerms {
-    let Prepared { swell, radii, hulls, floating } = prepared;
+    let Prepared { swell, radii, hulls, floating, .. } = prepared;
     let out_of_view = |center: Vec3, radius: f32| {
         let sphere = Sphere { center: center.into(), radius };
         frustum.is_some_and(|frustum| !frustum.intersects_sphere(&sphere, false))

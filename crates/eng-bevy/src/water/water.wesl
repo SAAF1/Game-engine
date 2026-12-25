@@ -474,16 +474,19 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
         }
     }
     let going = smoothstep(1.0, 3.5, speed);
-    let from_bow = behind + half_length;
-    if going <= 0.0 || from_bow < 0.0 {
+    let past_bow = behind + half_length;
+    // Broken water is pushed a little ahead of her, in lumps.
+    let lead = smoothstep(-1.4, 0.2, past_bow + 1.2 * noise(place, 0.5) - 0.6);
+    if going <= 0.0 || lead <= 0.0 {
         return Wake(0.0, 0.0, vec2(0.0));
     }
+    let from_bow = max(past_bow, 0.0);
 
     // At the bow the water is pushed up and breaks. It peels off sideways and dies down along the hull.
     let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
-    let pushed = exp(-from_bow / (1.0 + 0.9 * speed)) * exp(-hull / (0.25 + 0.16 * speed));
+    let pushed = lead * exp(-from_bow / (1.0 + 0.9 * speed)) * exp(-hull / (0.25 + 0.16 * speed));
     let peeled = hull - 0.2 * from_bow;
-    let curl = exp(-peeled * peeled / (0.15 + 0.03 * from_bow)) * exp(-from_bow / (2.0 * speed)) * step(hull, 900.0);
+    let curl = lead * exp(-peeled * peeled / (0.15 + 0.03 * from_bow)) * exp(-from_bow / (2.0 * speed)) * step(hull, 900.0);
     // Behind the stern lies a band of churned water that spreads and settles.
     let from_stern = behind - half_length;
     let since = ago - half_length / max(speed, 0.1);
@@ -511,7 +514,8 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let arm_dir = 0.816 * ahead + 0.577 * out_dir;
     let arm_phase = 1.5 * k * (0.816 * -from_bow + 0.577 * abs(side));
     let between = fades * (1.0 - smoothstep(0.7 * arm, arm, abs(side))) * smoothstep(0.0, 6.0, from_stern);
-    let slope = arm_dir * 0.34 * on_arm * cos(arm_phase)
+    let begins = smoothstep(0.0, 5.0, from_bow);
+    let slope = arm_dir * 0.34 * begins * on_arm * cos(arm_phase)
         + ahead * 0.1 * between * exp(-0.7 * pow(k * pixel, 2.0)) * cos(-k * from_bow);
     // Close to the ship the steepest of them spill over.
     let spilling = going * on_arm * smoothstep(0.55, 1.0, sin(arm_phase)) * exp(-from_bow / 30.0) * smoothstep(3.0, 6.0, speed);
