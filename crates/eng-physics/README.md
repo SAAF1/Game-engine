@@ -15,6 +15,8 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Feet slip when the ground is suddenly 1.5 m/s faster than the person, such as a crate that is shot away under them.
 - Loose things bump into people as if they were bolted down, whatever the thing weighs. Balls, rays and other people pass through them.
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
+- A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds.
+- **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Tests

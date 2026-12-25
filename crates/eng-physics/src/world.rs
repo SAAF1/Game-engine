@@ -77,6 +77,33 @@ impl World {
         self.jolt.body_mut(jolt).map_err(invalid)
     }
 
+    /// Jolt decides who sleeps by their speed in the world, so it would stop a crate for a step every
+    /// now and then while the deck under it moves on slowly. A ship that floats needs no help: the
+    /// forces of the water keep her awake, and whatever touches her too.
+    fn keep_passengers_awake(&mut self) -> Result<(), PhysicsError> {
+        let mut carriers = BTreeSet::new();
+        for id in &self.arrived {
+            if is_moving(&self.body(*id)?.motion) {
+                carriers.insert(*id);
+            }
+        }
+        if carriers.is_empty() {
+            return Ok(());
+        }
+        let mut passengers = BTreeSet::new();
+        for contact in &self.contacts.list {
+            for (carrier, other) in [(contact.a, contact.b), (contact.b, contact.a)] {
+                if carriers.contains(&carrier) {
+                    passengers.insert(other);
+                }
+            }
+        }
+        for id in passengers {
+            self.get_mut(id)?.activate();
+        }
+        Ok(())
+    }
+
     fn before_step(&self) -> Before {
         let approach = |b: &Body| {
             let body = self.jolt.body(b.jolt).ok().filter(|_| b.kind != BodyKind::Static)?;
@@ -89,6 +116,10 @@ impl World {
         };
         self.bodies.values().filter_map(approach).collect()
     }
+}
+
+fn is_moving(motion: &Motion) -> bool {
+    motion.linear.length() > 1e-6 || motion.angular.length() > 1e-6
 }
 
 impl Default for World {
@@ -178,6 +209,11 @@ impl PhysicsApi for World {
         let rotation = rotation_in(target.rotation)?;
         self.get_mut(id)?.move_kinematic(point_in(target.position), rotation, DT as f32).map_err(invalid)?;
         self.moving.insert(id);
+        let mut body = self.get_mut(id)?;
+        if is_moving(&motion(&body)) {
+            // Restarts the sleep timer. Jolt lets slow bodies sleep, which would stop this one for a step.
+            body.activate();
+        }
         Ok(())
     }
 
@@ -239,6 +275,7 @@ impl PhysicsApi for World {
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
         self.contacts.update(&mut self.jolt, &before);
+        self.keep_passengers_awake()?;
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
