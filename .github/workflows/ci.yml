@@ -68,6 +68,17 @@ jobs:
           path: out/shot
           if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}
 
+      # What people download. Unsigned: the README.txt inside says how to open it.
+      - name: Build the Mac player package
+        if: runner.os == 'macOS'
+        run: cargo xtask package
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-macOS
+          path: out/package/*.tar.gz
+          if-no-files-found: error
+
   native-shaders:
     name: Native shader compiler (${{ matrix.os }})
     needs: everything
