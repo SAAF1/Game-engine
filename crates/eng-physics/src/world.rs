@@ -8,6 +8,9 @@ use std::sync::Arc;
 
 /// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
 const PENETRATION_SLOP: f32 = 0.001;
+/// Solver passes in each collision step. With Jolt's default of 10, stacks of five crates never stop
+/// rocking on a floating hull, not even in calm water.
+const VELOCITY_STEPS: u32 = 20;
 /// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
 const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
@@ -40,6 +43,7 @@ impl World {
         let settings = oxijolt::WorldSettings::default()
             .gravity(vec_in(-DVec3::Y * GRAVITY))
             .penetration_slop(PENETRATION_SLOP)
+            .velocity_steps(VELOCITY_STEPS)
             .layers(layers::table());
         let mut jolt = PhysicsWorld::new(settings).expect("Jolt accepts our fixed settings");
         jolt.set_event_settings(EventSettings::default().persisted_contacts(true));
