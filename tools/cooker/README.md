@@ -27,7 +27,7 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 - `private: false` in a topmost node's notes marks a file as public. With `include`, the result keeps that mark only if every file has it on all its topmost nodes; the report names the files that don't.
 - `mipLevels`, beside the slots: at most this many levels for that material's textures, for example 4 for hair sheets. A texture shared by several materials gets the smallest limit any of them sets.
 - `ends`: parts that stop being drawn after their last level, for example `["pebbles_*"]`. Any other part with fewer levels keeps its last one.
-- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default.
+- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default. Counts in heights of the picture, so a big model may use more than 1.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
 ## Ships
