@@ -1,0 +1,8 @@
+// Beaufort 8. Rain and low cloud.
+(
+  surface: Sea,
+  changes: (amount: 0.25, hours: 3.0, patch_km: 10.0),
+  timeline: [
+    (hour: 0.0, wind_speed_10m: 19.0, wind_heading_deg: 70.0, cloud_cover: 0.95, rain_mm_h: 4.0, clear_visibility_m: 12000.0, temperature_c: 10.0, humidity: 0.88),
+  ],
+)

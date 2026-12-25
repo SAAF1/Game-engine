@@ -94,6 +94,9 @@ pub enum Occlusion {
     Ultra,
 }
 
+/// Bevy has four. The last one is kept for the faces of people close by.
+pub const MOST_MAPS: usize = 3;
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shadows {
@@ -176,8 +179,8 @@ impl LookFile {
             if !(256..=4096).contains(&size) || !size.is_power_of_two() {
                 return wrong("shadows.size must be 256, 512, 1024, 2048 or 4096");
             }
-            if !(1..=4).contains(&maps) {
-                return wrong("shadows.maps must be 1 to 4");
+            if !(1..=MOST_MAPS).contains(&maps) {
+                return wrong("shadows.maps must be 1 to 3");
             }
             if !(first > 0.5 && reach > first && reach <= 2000.0) {
                 return wrong("shadows.first must be above 0.5 and below shadows.reach, which may be 2000 at most");
