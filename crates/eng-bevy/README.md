@@ -36,7 +36,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that
   moves corners in its own shader must write it too, as `water.wesl` does.
 - **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. Only the first of
-  several shots at the same moment gets that motion. Use `--camera` to judge smearing.
+  several shots at the same moment gets that motion. To judge smearing, use `--camera`, or film
+  `look-motion.scenario.ron` with `cargo xtask video`.
 - Contrast isn't Bevy's own, which cuts dark colors off to black.
 - **Not here:** light bounced between surfaces, clouds that move, rays of light, and shadows from clouds.
 

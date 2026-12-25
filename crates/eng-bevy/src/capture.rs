@@ -26,7 +26,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use eng_core::DT;
-use eng_sim::{Light, Shot, SimApi};
+use eng_sim::{Frame, Light, Shot, SimApi};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
