@@ -139,7 +139,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
     Scenario {
         seed: 1,
         duration,
-        sea: sea.into(),
+        sea: Some(sea.into()),
         objects,
         characters: Vec::new(),
         events: Vec::new(),
