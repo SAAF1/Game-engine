@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Generates the shore of the ship-and-shore scene, in three models that share their surfaces:
-//   shore      ground above and under water, big rocks. One level: she is always all around the camera.
-//   beach      pebbles, grass, weed, driftwood and gear near the boathouse
+//   shore      ground above and under water, and the simple rocks and bushes of the hills. One level, because it is
+//              always all around the camera
+//   beach      pebbles, grass, weed, driftwood and gear near the boathouse, with the finer rocks and bushes around it
 //   boathouse  a stone boathouse with slip, winch and boat
 // Axes as the ship of that scene has them: +X towards the sea, Y up from the sea, z along the shore.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -85,7 +86,7 @@ function bare(kind, x, z) {
 }
 
 function land(m) {
-  const xs = [...spread(-370, -210, -200, -200, 4), ...spread(-196, -96, -65, -26, 0.9, 4)], zs = spread(-260, 13, 60, 260, 0.9, 4.2);
+  const xs = [...spread(-370, -210, -200, -200, 5), ...spread(-196, -96, -65, -26, 0.95, 4.8)], zs = spread(-260, 13, 60, 260, 0.95, 5);
   const parts = { pebbles: m.part('surface:pebbles'), turf: m.part('surface:turf') }, sizes = { pebbles: 2.16, turf: 2.0 }, made = { pebbles: new Map(), turf: new Map() };
   const corner = (kind, i, j) => {
     const key = i * 10000 + j;
@@ -158,24 +159,28 @@ const ROCKS = (() => {
   for (let k = 0; k < 16; k++) { const z = between(-110, 200), x = between(-73, -64); if (clear(x, z)) for (let i = 0; i < 3; i++) list.push([x + between(-2, 2), z + between(-2, 2), between(0.35, 1.3) / (i + 1), random() * TAU]); }
   return list;
 })();
-function rocks(m) {
+/** Whether something belongs to the beach model, which has levels, or to the shore, which draws it simply. */
+const byTheHouse = (x, z) => x > -112 && z > -12 && z < 88;
+function rocks(m, close) {
   ROCKS.forEach(([x, z, r, turn], k) => {
+    if (byTheHouse(x, z) !== close) return;
     restart(`rock ${k}`);
     const near = Math.hypot(x - EYE[0], z - EYE[1]);
     // More than half of each lies in the ground.
-    stone(m, 'surface:rock', [x, ground(x, z) + r * between(-0.12, 0.1), z], [r * between(1.0, 1.5), r * between(0.5, 0.8), r * between(0.7, 1.0)], { turn: -turn, tip: 0.18 + between(-0.08, 0.08), rough: 1, detail: near < 22 ? 3 : near < 32 ? 2 : r > 1.4 && near < 50 ? 2 : r > 0.6 ? 1 : 0 });
+    stone(m, 'surface:rock', [x, ground(x, z) + r * between(-0.12, 0.1), z], [r * between(1.0, 1.5), r * between(0.5, 0.8), r * between(0.7, 1.0)], { turn: -turn, tip: 0.18 + between(-0.08, 0.08), rough: 1, detail: Math.max(0, close ? (near < 22 ? 3 : r > 0.6 ? 2 : 1) - m.level : r > 1.2 ? 1 : 0) });
   });
 }
 
 /** Gorse and heather: ragged clumps that keep to hollows, the lee of rocks and the foot of the slope. */
-function scrub(m) {
+function scrub(m, close) {
   let made = 0;
   for (let k = 0; k < 6000 && made < 340; k++) {
     restart(`scrub ${k}`);
     const x = -88 - 165 * random() ** 1.3, z = between(-230, 245), patch = noise(x * 0.028, z * 0.028, 110) + 0.45 * noise(x * 0.11, z * 0.11, 111) + 0.35 * gully(x, z);
     if (patch < 0.24 + 0.3 * random() || SHORE - x < grassFrom(z) + 2.5 || Math.hypot(x - HOUSE[0], z - HOUSE[2]) < 9) continue;
     made++;
-    const near = Math.hypot(x - EYE[0], z - EYE[1]) < 45, r = between(0.5, 1.45), part = m.part(random() < 0.3 ? 'surface:turf/heather' : 'surface:turf/gorse'), { p, t } = ball(near ? 2 : 1), id = random(), first = part.p.length / 3, base = ground(x, z), wide = between(1.0, 1.7), high = between(0.55, 0.85);
+    if (byTheHouse(x, z) !== close) continue;
+    const r = between(0.5, 1.45), part = m.part(random() < 0.3 ? 'surface:turf/heather' : 'surface:turf/gorse'), { p, t } = ball(close ? Math.max(0, 2 - m.level) : 0), id = random(), first = part.p.length / 3, base = ground(x, z), wide = between(1.0, 1.7), high = between(0.55, 0.85);
     // Every point of the ball sticks out a different way, which gives a ragged outline and broken light.
     const place = p.map((v, i) => { const k2 = 1 + 0.42 * (hash(i, k, 7) - 0.5) + 0.25 * noise(v[0] * 2 + k, v[2] * 2, 112); return [x + v[0] * r * wide * k2, base + (v[1] * high + 0.12) * r * k2, z + v[2] * r * wide * k2]; });
     place.forEach((v, i) => { const n = unit(add(add(p[i], Y, 0.5), [hash(i, k, 8) - 0.5, hash(i, k, 9) - 0.5, hash(i, k, 10) - 0.5], 1.1)); m.vertex(part, v, n, [v[0] * 0.9 + v[1] * 0.5, v[2] * 0.9 + v[1] * 0.5], [0.42 + 0.12 * id, 0.5]); });
@@ -491,6 +496,7 @@ function slip(m) {
 
 // ---- Collisions.
 const boxOf = ([x0, y0, z0], [x1, y1, z1]) => ({ box: { at: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] } });
+const rockSolid = (x, z, r) => ({ hull: ball(0).p.map((v) => [x + v[0] * r * 0.85, ground(x, z) + v[1] * r * 0.58, z + v[2] * r * 0.85]) });
 function landSolids() {
   const xs = [-26, -34, -42, -48, -54, -60, -65, ...Array.from({ length: 9 }, (_, i) => -68 - i * 2), ...Array.from({ length: 12 }, (_, i) => -85.5 - i * 1.5), -108, -118, -134, -160, -200, -270, -370], steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n), zs = [...steps(-260, -60, 8), ...steps(-60, 100, 64), ...steps(100, 260, 8), 260], list = [];
   // Blocks side by side, without holes, from the hills to 8 m under the sea.
@@ -498,7 +504,7 @@ function landSolids() {
     const corners = [[xs[i], zs[j]], [xs[i], zs[j + 1]], [xs[i + 1], zs[j]], [xs[i + 1], zs[j + 1]]].map(([x, z]) => [x, ground(x, z), z]), low = Math.min(...corners.map((c) => c[1])) - 1;
     list.push({ hull: [...corners, ...corners.map(([x, , z]) => [x, low, z])] });
   }
-  for (const [x, z, r] of ROCKS) if (r > 0.45) list.push({ hull: ball(0).p.map((v) => [x + v[0] * r * 0.85, ground(x, z) + v[1] * r * 0.58, z + v[2] * r * 0.85]) });
+  for (const [x, z, r] of ROCKS) if (r > 0.45 && !byTheHouse(x, z)) list.push(rockSolid(x, z, r));
   return list;
 }
 function houseSolids() {
@@ -509,7 +515,7 @@ function houseSolids() {
 }
 function beachSolids() {
   const at = (x, z, r, high) => boxOf([x - r, ground(x, z) - 0.2, z - r], [x + r, ground(x, z) + high, z + r]), turn = -0.55, y = ground(-76.9, 37.2);
-  return [at(-73.2, 39.2, 0.12, 1.05), at(-73.6, 42.3, 0.12, 1.05), at(-72.6, 50.6, 0.12, 1.05), at(-80.4, 41, 0.27, 0.82), at(-81.2, 41.35, 0.27, 0.82), at(-79.4, 40.6, 0.32, 0.58),
+  return [...ROCKS.filter(([x, z, r]) => r > 0.45 && byTheHouse(x, z)).map(([x, z, r]) => rockSolid(x, z, r)), at(-73.2, 39.2, 0.12, 1.05), at(-73.6, 42.3, 0.12, 1.05), at(-72.6, 50.6, 0.12, 1.05), at(-80.4, 41, 0.27, 0.82), at(-81.2, 41.35, 0.27, 0.82), at(-79.4, 40.6, 0.32, 0.58),
     { hull: [0, 0.72].flatMap((h) => [[0.72, 0.4], [-0.72, 0.4], [0.6, 2.1], [-0.6, 2.1], [0.55, -1.2], [-0.55, -1.2], [0.05, -2.15], [-0.05, -2.15]].map(([a, b]) => { const k = h ? 1 : 0.55, c = Math.cos(turn), s = Math.sin(turn); return [-76.9 + a * k * c - b * s, y + h, 37.2 + a * k * s + b * c]; })) }];
 }
 
@@ -527,8 +533,8 @@ export async function makeShore(library) {
     for (const level of levels) { const m = new Parts(library, level); draw(m); addParts(document, m, levels.length > 1 ? `_LOD${level}` : ''); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
     models[name] = await io.writeBinary(document);
   };
-  await build('shore', [0], (m) => { land(m); rocks(m); scrub(m); });
-  await build('beach', [0, 1, 2], (m) => { pebbles(m); grass(m); tideline(m); gear(m); });
+  await build('shore', [0], (m) => { land(m); rocks(m, false); scrub(m, false); });
+  await build('beach', [0, 1, 2], (m) => { pebbles(m); grass(m); tideline(m); gear(m); rocks(m, true); scrub(m, true); });
   await build('boathouse', [0, 1, 2], house);
   return { models, counts, solids: { shore: landSolids(), beach: beachSolids(), boathouse: houseSolids() } };
 }

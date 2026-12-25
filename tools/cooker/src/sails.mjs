@@ -56,6 +56,8 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
   const normal = (u, v) => { const e = 0.004, n = cross(minus(shape(u + e, v), shape(u - e, v)), minus(shape(u, v + e), shape(u, v - e))); return size(n) > 1e-12 ? unit(n) : unit(cross(minus(shape(0.9, 0.5), shape(0.1, 0.5)), minus(shape(0.5, 0.9), shape(0.5, 0.1)))); };
   const rows = [11, 8, 5][level], bands = level === 0 ? reefs : [], lines = [...new Set([...Array.from({ length: rows + 1 }, (_, j) => j / rows), ...bands.flatMap((v) => [v - 0.05 / high, v + 0.05 / high])])].sort((a, b) => a - b).filter((v) => v >= 0 && v <= 1);
   const doubled = (v) => v < 0.12 / high || v > 1 - 0.12 / high || bands.some((b) => Math.abs(v - b) < 0.06 / high);
+  // Hands, ropes and weather have darkened the canvas near its edges.
+  const handled = (u, v) => { const far = Math.min(u * wide, (1 - u) * wide, v * high, (1 - v) * high) / 0.9; return 0.13 * Math.max(0, 1 - far) ** 1.5; };
   const step = level === 2 ? Math.ceil(cloths / 5) : 1;
   for (const face of [1, -1]) for (let k = 0; k < cloths; k += step) {
     restart(`${name} cloth ${k}`);
@@ -65,7 +67,7 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
     const first = part.p.length / 3;
     for (const v of lines) for (const [u, look] of across) {
       const n = normal(u, v).map((c) => c * face);
-      m.vertex(part, shape(u, v), n, [(u * wide) / s.size + shift[0], (v * high) / s.size + shift[1]], [id, level === 0 && doubled(v) ? Math.min(look, 0.33) : look]);
+      m.vertex(part, shape(u, v), n, [(u * wide) / s.size + shift[0], (v * high) / s.size + shift[1]], [id, (level === 0 && doubled(v) ? Math.min(look, 0.33) : look) - handled(u, v)]);
     }
     const w = across.length;
     for (let j = 0; j + 1 < lines.length; j++) for (let i = 0; i + 1 < w; i++) { const a = first + j * w + i; part.index.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }

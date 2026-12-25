@@ -80,12 +80,12 @@ A level is kept until she is 10% past its limit, which is why the two differ.
 - `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
 
 ### The shore
-`make-shore.mjs` generates the shore of the ship-and-shore scene: `shore` (ground above and under water, rocks, scrub), `beach` (pebbles, grass, weed, driftwood, gear) and `boathouse`. `npm run shore` makes and cooks them, and `shore.scenario.ron` shows them without the ship. One function, `ground(x, z)`, gives the picture, the collisions and `out/shore/shore.heights.json`.
+`make-shore.mjs` generates the shore of the ship-and-shore scene: `shore` (ground above and under water, rocks, scrub), `beach` (pebbles, grass, weed, driftwood, gear, and the finer rocks and scrub near the house) and `boathouse`. `npm run shore` makes and cooks them, and `shore.scenario.ron` shows them without the ship. One function, `ground(x, z)`, gives the picture, the collisions and `out/shore/shore.heights.json`.
 
 | | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| shore | 95,000 | | |
-| beach | 124,000 | 30,000 | 2,400 |
+| shore | 41,000 | | |
+| beach | 153,000 | 37,000 | 4,300 |
 | boathouse | 61,000 | 6,900 | 3,200 |
 
 For things that stand still, `solids` beside `source` gives collisions, in the same form as a ship's.
