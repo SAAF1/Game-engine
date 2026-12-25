@@ -416,6 +416,8 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 fn a_person_can_have_a_model() {
     let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
     let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
     let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
     assert!(missing.contains("man.model.ron"), "{missing}");
     let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
