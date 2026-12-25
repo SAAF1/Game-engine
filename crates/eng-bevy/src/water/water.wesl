@@ -67,6 +67,7 @@ struct Sea {
     hull_count: u32,
     patch_count: u32,
     show_depth: u32,
+    show_mirror: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
@@ -74,6 +75,8 @@ struct Sea {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> interiors: array<vec4<f32>>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var mirror_picture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var mirror_sampler: sampler;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -407,6 +410,47 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
     return normalize(to_eye + normalize(mirrored));
 }
 
+// ---------------------------------------------------------------- Mirror
+
+/// Metres along the water to the nearest hull that has a patch. The numbers are the patch's margins, see
+/// `PATCH_SIDE` and `PATCH_BEHIND` in `grid.rs`.
+fn to_nearest_ship(world: vec3<f32>) -> f32 {
+    var nearest = 1000.0;
+    for (var i = 0u; i < sea.patch_count; i++) {
+        let p = sea.patches[i];
+        let away = world.xz - p.center;
+        let place = vec2(dot(away, vec2(p.astern.y, -p.astern.x)), dot(away, p.astern) + 7.5);
+        let outside = max(abs(place) - (p.half_size - vec2(10.0, 17.5)), vec2(0.0));
+        nearest = min(nearest, length(outside));
+    }
+    return nearest;
+}
+
+/// The mirrored ship seen in the water at `world`: color, and how much of it there is.
+///
+/// The picture was drawn for a flat sea. A ray that a wave sends another way hits the ship somewhere else,
+/// so this follows the ray to about where the ship is and looks up the mirror image of that point.
+fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> vec4<f32> {
+    let far = to_nearest_ship(world);
+    if far >= 1000.0 {
+        return vec4(0.0);
+    }
+    let ray = reflect(-to_eye, normal);
+    let reach = clamp(far / max(length(ray.xz), 0.2), 0.3, 80.0);
+    var sum = vec4(0.0);
+    // Ripples too small to see spread the reflection up and down.
+    for (var i = -2; i <= 2; i++) {
+        let bent = normalize(ray + vec3(0.0, f32(i) * 0.5 * roughness * roughness, 0.0));
+        let hit = world + bent * reach;
+        let clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
+        if clip.w > 0.0 && all(uv >= vec2(0.0)) && all(uv <= vec2(1.0)) {
+            sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
+        }
+    }
+    return sum / 5.0;
+}
+
 // ---------------------------------------------------------------- Picture
 
 @if(!PREPASS_PIPELINE)
@@ -460,7 +504,16 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     // Water reflects 2% of light that hits it straight on.
     pbr.material.reflectance = vec3(0.354);
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
-    return main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+    var ship = vec4(0.0);
+    if sea.show_mirror != 0u && to_eye.y > 0.0 {
+        ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
+        // The ship hides the sky behind it.
+        pbr.specular_occlusion = 1.0 - ship.a;
+    }
+    var light = apply_pbr_lighting(pbr);
+    let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
+    light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
+    return main_pass_post_lighting_processing(pbr, light);
 }
 
 // ---------------------------------------------------------------- Prepass

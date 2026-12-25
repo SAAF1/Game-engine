@@ -2,6 +2,7 @@
 
 mod grid;
 mod hulls;
+pub mod mirror;
 mod sea;
 #[cfg(test)]
 mod tests;
@@ -58,6 +59,45 @@ struct WaterMaterial {
     /// Every ship's interior, see [`hulls`].
     #[storage(1, read_only)]
     interiors: Handle<ShaderBuffer>,
+    /// Ships drawn upside down, see [`mirror`].
+    #[texture(2)]
+    #[sampler(3)]
+    mirror: Handle<Image>,
+}
+
+/// Trial (L3): whether the water reflects ships. Off unless the environment variable `ENG_MIRROR` is set.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct WaterMirror(pub bool);
+
+impl Default for WaterMirror {
+    fn default() -> Self {
+        Self(std::env::var_os("ENG_MIRROR").is_some())
+    }
+}
+
+/// The mirror's picture, half as wide and high as the camera's.
+#[derive(Resource)]
+struct MirrorImage(Handle<Image>);
+
+fn mirror_image(size: UVec2) -> Image {
+    let half = (size / 2).max(UVec2::ONE);
+    let mut image = Image::new_target_texture(half.x, half.y, mirror::MIRROR_FORMAT, None);
+    image.sampler = bevy::image::ImageSampler::linear();
+    image
+}
+
+fn fit_mirror(
+    camera: Query<&Camera, With<SceneCamera>>,
+    mirror: Option<Res<MirrorImage>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let (Some(mirror), Some(size)) = (mirror, camera.iter().next().and_then(|c| c.physical_target_size())) else {
+        return;
+    };
+    let wanted = mirror_image(size);
+    if images.get(&mirror.0).is_some_and(|image| image.size() != wanted.size()) {
+        let _ = images.insert(&mirror.0, wanted);
+    }
 }
 
 #[derive(ShaderType, Clone)]
@@ -77,6 +117,7 @@ struct SeaTerms {
     hull_count: u32,
     patch_count: u32,
     show_depth: u32,
+    show_mirror: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
@@ -146,6 +187,9 @@ impl Plugin for WaterPlugin {
         embedded_asset!(app, "water.wesl");
         app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
             .init_resource::<WaterChecks>()
+            .init_resource::<WaterMirror>()
+            .add_plugins(mirror::MirrorPlugin)
+            .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
@@ -157,6 +201,7 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<WaterMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
@@ -192,7 +237,10 @@ fn spawn(
     }
     let prepared = Prepared { swell: Swell::new(&data.sea), hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 1080, 0.0);
+    let mirror = images.add(mirror_image(UVec2::splat(2)));
+    commands.insert_resource(MirrorImage(mirror.clone()));
     let material = materials.add(WaterMaterial {
+        mirror,
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
@@ -222,6 +270,7 @@ fn update(
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
+    mirror: Res<WaterMirror>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
     mut materials: ResMut<Assets<WaterMaterial>>,
@@ -230,7 +279,8 @@ fn update(
     let height = camera.physical_target_size().map_or(1080, |size| size.y);
     let view = View::new(place, lens, height, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    terms.show_mirror = mirror.0 as u32;
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
@@ -308,6 +358,7 @@ fn sea_terms(
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
         show_depth: checks.show_depth as u32,
+        show_mirror: 0,
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
