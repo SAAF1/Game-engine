@@ -69,13 +69,22 @@ fn folds(p: vec3<f32>, pixel: f32) -> f32 {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    // Where this is on the model, in metres, so that the marks move with it.
+    let place = get_world_from_local(in.instance_index);
+    let offset = in.world_position.xyz - place[3].xyz;
+    let at = vec3(
+        dot(place[0].xyz, offset) / dot(place[0].xyz, place[0].xyz),
+        dot(place[1].xyz, offset) / dot(place[1].xyz, place[1].xyz),
+        dot(place[2].xyz, offset) / dot(place[2].xyz, place[2].xyz),
+    );
+
     var pbr: PbrInput;
     if terms.untile == 0u {
         pbr = pbr_input_from_standard_material(in, is_front);
     } else {
         // Two copies of the picture, each shifted somewhere else in every spot of ground, fade into each other.
         // A copy only jumps to its next place while it is invisible.
-        let spot = 9.0 * rough_noise(vec3(in.world_position.xz * 0.23, 5.0).xzy, 0.0);
+        let spot = 9.0 * rough_noise(vec3(at.xz * 0.23, 5.0).xzy, 0.0);
         let k = floor(spot);
         let odd = fract(k * 0.5) > 0.25;
         let first = select(k, k + 1.0, odd);
@@ -97,14 +106,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
 
-    // Where this is on the model, in metres, so that the marks move with it.
-    let place = get_world_from_local(in.instance_index);
-    let offset = in.world_position.xyz - place[3].xyz;
-    let at = vec3(
-        dot(place[0].xyz, offset) / dot(place[0].xyz, place[0].xyz),
-        dot(place[1].xyz, offset) / dot(place[1].xyz, place[1].xyz),
-        dot(place[2].xyz, offset) / dot(place[2].xyz, place[2].xyz),
-    );
     let up = dot(normalize(place[1].xyz), pbr.world_normal);
     let pixel = length(fwidth(at));
 

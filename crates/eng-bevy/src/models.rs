@@ -43,6 +43,7 @@ impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
     pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
         // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
+        // If the graphics device is lost, the textures come back empty: load the models again.
         Self::open(assets, file, lods, RenderAssetUsages::RENDER_WORLD)
     }
 

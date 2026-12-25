@@ -16,7 +16,9 @@
 - Beach with sand and grit between the pebbles, no visible repeat, and loose pebbles closer in color to the ground.
 - Textures stay sharp at a slant (anisotropic filtering: 8x at Medium, 4x at Low), on decks and walls too.
 - No green growth inside the ship.
-- 256,000 triangles near the boathouse. The shore alone, all that view A needs, 41,000 instead of 36,000. Texture memory unchanged at 136 MB.
+- 256,000 triangles near the boathouse. The shore alone, all that view A needs, 43,000 instead of 36,000. Texture memory unchanged at 136 MB.
+
+- Review of #38 answered here: rocks are as solid as they are drawn, far levels really end, triangles are counted in the finished file, the grass meets the beach in a smooth line.
 
 ## Open
 - Collisions are 2,900 convex blocks. Agreed: they become one height ground once #38 is in. The G8 lane hears what we need.
