@@ -287,7 +287,7 @@ fn every_answer_is_possible() {
     for (name, _) in PRESETS {
         let mut climate = Climate::preset(name).unwrap();
         climate.changes.amount = 1.0;
-        climate.timeline[0].gustiness = 2.0;
+        climate.timeline[0].gustiness = 3.0;
         let environment = Environment::new(climate, 9).unwrap();
         for (place, time) in questions() {
             for place in [place, place * 1000.0, place * DVec3::new(1.0, 0.0, 1.0), -place] {
