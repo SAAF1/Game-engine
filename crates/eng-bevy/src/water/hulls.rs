@@ -172,17 +172,10 @@ fn check_closed(mask: &MaskMesh) -> Result<(), String> {
 /// How many separate parts of a mask face the other way than its largest part. Where such a part overlaps
 /// another, the two cancel out and water shows.
 pub fn parts_facing_wrong(mask: &MaskMesh) -> usize {
-    // Triangles belong together if they share a corner's place. `part[i]` leads to the first corner of its part.
-    let mut places = HashMap::new();
-    let mut part: Vec<usize> = Vec::new();
-    let corners: Vec<usize> = (mask.vertices.iter())
-        .map(|v| {
-            *places.entry(v.to_array().map(|part| (part + 0.0).to_bits())).or_insert_with(|| {
-                part.push(part.len());
-                part.len() - 1
-            })
-        })
-        .collect();
+    // Triangles belong together if they share an edge. A shared corner isn't enough: separate parts may touch
+    // there. `part[i]` leads to the first triangle of the part that triangle `i` belongs to.
+    let place = |i: u32| mask.vertices[i as usize].to_array().map(|part| (part + 0.0).to_bits());
+    let mut part: Vec<usize> = (0..mask.triangles.len()).collect();
     fn first(part: &mut [usize], mut i: usize) -> usize {
         while part[i] != i {
             part[i] = part[part[i]];
@@ -190,16 +183,19 @@ pub fn parts_facing_wrong(mask: &MaskMesh) -> usize {
         }
         i
     }
-    for t in &mask.triangles {
-        for next in [t[1], t[2]] {
-            let (a, b) = (first(&mut part, corners[t[0] as usize]), first(&mut part, corners[next as usize]));
-            part[a] = b;
+    let mut edges = HashMap::new();
+    for (i, [a, b, c]) in mask.triangles.iter().enumerate() {
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            let (from, to) = (place(*from), place(*to));
+            let neighbour = *edges.entry((from.min(to), from.max(to))).or_insert(i);
+            let (one, other) = (first(&mut part, i), first(&mut part, neighbour));
+            part[one] = other;
         }
     }
     let mut volumes: HashMap<usize, f64> = HashMap::new();
-    for t in &mask.triangles {
+    for (i, t) in mask.triangles.iter().enumerate() {
         let [a, b, c] = t.map(|i| mask.vertices[i as usize].as_dvec3());
-        *volumes.entry(first(&mut part, corners[t[0] as usize])).or_default() += a.dot(b.cross(c)) / 6.0;
+        *volumes.entry(first(&mut part, i)).or_default() += a.dot(b.cross(c)) / 6.0;
     }
     let largest = volumes.values().copied().max_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0);
     volumes.values().filter(|volume| **volume * largest < 0.0).count()
@@ -286,6 +282,11 @@ mod tests {
         let wrong = |a, b| parts_facing_wrong(&both(cube_at(0.0, a), cube_at(0.7, b)));
         assert_eq!((wrong(false, false), wrong(true, true)), (0, 0), "facing the same way is enough");
         assert_eq!((wrong(false, true), wrong(true, false)), (1, 1));
+
+        // The smaller one stands on a corner of the bigger one.
+        let mut small = cube_at(0.0, true);
+        small.vertices.iter_mut().for_each(|v| *v = *v * 0.5 + 2.0);
+        assert_eq!(parts_facing_wrong(&both(cube_at(0.0, false), small)), 1);
     }
 
     #[test]

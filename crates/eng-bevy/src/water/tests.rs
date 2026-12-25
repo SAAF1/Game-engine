@@ -235,24 +235,46 @@ fn drawn_height_matches_the_simulated_height() {
     assert!(moved <= 0.05, "{moved} m");
 }
 
-/// Worst error in metres and in pixels, for water pixels that `pick` accepts.
-fn worst_error(
+/// How far off the drawn water is, over the pixels that `pick` accepts.
+struct Errors {
+    count: usize,
+    metres: f64,
+    pixels: f64,
+    /// 99% and 99.9% of the pixels are at most this far off. On a crest seen exactly edge-on the GPU can't
+    /// tell where along a triangle a pixel lies, so a single pixel may read metres off, even above every wave.
+    most_pixels: f64,
+    nearly_all_pixels: f64,
+}
+
+fn errors(
     water: &Water,
     ocean: &GerstnerOcean,
     time: f64,
     eye: DVec3,
     fov: f64,
     pick: impl Fn(DVec3) -> bool,
-) -> (usize, f64, f64) {
+) -> Errors {
     let pixel = 2.0 * (fov / 2.0).tan() / HEIGHT as f64;
-    (water.iter().flatten()).filter(|p| pick(**p)).fold((0, 0.0, 0.0), |(count, metres, pixels), p| {
-        let error = (p.y - ocean.sample(p.x, p.z, time).height).abs();
-        (count + 1, f64::max(metres, error), f64::max(pixels, error / (p.distance(eye) * pixel)))
-    })
+    let error = |p: &DVec3| (p.y - ocean.sample(p.x, p.z, time).height).abs();
+    let near: Vec<DVec3> = water.iter().flatten().filter(|p| pick(**p)).copied().collect();
+    let pixels: Vec<f64> = near.iter().map(|p| error(p) / (p.distance(eye) * pixel)).collect();
+    Errors {
+        count: near.len(),
+        metres: near.iter().map(error).fold(0.0, f64::max),
+        pixels: share(&pixels, 1.0),
+        most_pixels: share(&pixels, 0.99),
+        nearly_all_pixels: share(&pixels, 0.999),
+    }
 }
 
-/// How well far water matches, with a normal lens and through a spyglass. The worst pixel is often a crest
-/// seen edge-on, where the GPU can't tell well how far away the water is.
+/// The value that this share of `values` doesn't exceed. 0 if there are none.
+fn share(values: &[f64], share: f64) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted.get(((sorted.len() as f64 * share) as usize).min(sorted.len().saturating_sub(1))).copied().unwrap_or(0.0)
+}
+
+/// How well far water matches, with a normal lens and through a spyglass.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn far_water_is_right_to_about_a_pixel() {
@@ -271,13 +293,64 @@ fn far_water_is_right_to_about_a_pixel() {
             studio.aim(DVec3::ZERO, eye, look, fov, time);
             let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
             for (near, far) in [(0.0, 150.0), (150.0, 500.0), (500.0, 1000.0), (1000.0, 3000.0)] {
-                let (count, metres, pixels) =
-                    worst_error(&water, &ocean, time, eye, fov, |p| (near..far).contains(&p.distance(eye)));
+                let e = errors(&water, &ocean, time, eye, fov, |p| (near..far).contains(&p.distance(eye)));
                 println!(
-                    "lens {fov_deg}, {height} m up, {time} s, {near} to {far} m: {count} pixels, worst {metres:.3} m, {pixels:.2} pixels"
+                    "lens {fov_deg}, {height} m up, {time} s, {near} to {far} m: {} pixels, worst {:.3} m, {:.2} pixels, 99% within {:.2}, 99.9% within {:.2}",
+                    e.count, e.metres, e.pixels, e.most_pixels, e.nearly_all_pixels
                 );
+                let (most, nearly_all) = if fov_deg == 5.0 { (3.0, 3.5) } else { (0.35, 0.5) };
+                assert!(e.most_pixels <= most && e.nearly_all_pixels <= nearly_all, "too far off");
             }
         }
+    }
+}
+
+/// Water must stay put while the camera moves a little, or it twitches. Compares how wrong the water is
+/// along the same rays, before and after.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_holds_still_while_the_camera_moves() {
+    const STEPS: i32 = 14;
+    let _alone = alone();
+    let sim = fake_sim();
+    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
+    let time = 20.0;
+    // Rows down and columns to the right, for each step. A bobbing camera can't be measured this way, because
+    // each ray then meets other water. `the_mesh_ignores_height` in `grid.rs` covers it.
+    for (what, fov_deg, down, right) in [
+        ("tilting a spyglass", 5.0, 1, 0),
+        ("turning a spyglass", 5.0, 0, 1),
+        ("tilting", 50.0, 1, 0),
+        ("turning", 50.0, 0, 1),
+    ] {
+        let fov = f64::to_radians(fov_deg);
+        let pixel = 2.0 * (fov / 2.0).tan() / HEIGHT as f64;
+        let eye = DVec3::Y * 15.0;
+        let mut before: Option<Water> = None;
+        let (mut most, mut worst) = (0f64, 0f64);
+        for step in 0..STEPS {
+            let angle = |pixels: i32| (pixels * step) as f64 * pixel;
+            let look =
+                DQuat::from_rotation_y(-angle(right)) * DQuat::from_rotation_x(-0.02 - angle(down)) * DVec3::NEG_Z;
+            studio.aim(DVec3::ZERO, eye, look.as_vec3(), fov, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            if let Some(old) = &before {
+                let wrong = |p: DVec3| (p.y - ocean.sample(p.x, p.z, time).height) / (p.distance(eye) * pixel);
+                let moved: Vec<f64> = (0..HEIGHT as i32 - down)
+                    .flat_map(|y| (0..WIDTH as i32 - right).map(move |x| (x, y)))
+                    .filter_map(|(x, y)| {
+                        let at = |x: i32, y: i32| (y * WIDTH as i32 + x) as usize;
+                        // What was lower or further right is now where this pixel is.
+                        let (old, new) = (old[at(x + right, y + down)]?, water[at(x, y)]?);
+                        Some((wrong(new) - wrong(old)).abs())
+                    })
+                    .collect();
+                (most, worst) = (most.max(share(&moved, 0.99)), worst.max(share(&moved, 0.999)));
+            }
+            before = Some(water);
+        }
+        println!("{what}: in the worst step, 99% of pixels moved up to {most:.2} pixels, 99.9% up to {worst:.2}");
     }
 }
 
@@ -300,9 +373,9 @@ fn a_far_ships_waterline_is_right_through_a_spyglass() {
             let local = ship.point_to_local(p);
             local.x.abs() < 9.0 && local.z.abs() < 30.0
         };
-        let (count, metres, pixels) = worst_error(&water, &ocean, time, eye, fov, beside_the_hull);
-        println!("waterline at 1 km, {time} s: {count} pixels, worst {metres:.3} m, {pixels:.2} pixels");
-        assert!(count > 50 && metres <= 0.05, "{count} pixels, {metres} m");
+        let e = errors(&water, &ocean, time, eye, fov, beside_the_hull);
+        println!("waterline at 1 km, {time} s: {} pixels, worst {:.4} m, {:.2} pixels", e.count, e.metres, e.pixels);
+        assert!(e.count > 50 && e.metres <= 0.05, "{} m", e.metres);
     }
 }
 

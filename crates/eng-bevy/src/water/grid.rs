@@ -1,9 +1,9 @@
 //! The water's meshes. The shader places their corners, so the vertices only hold which corner they are.
 //!
 //! **The sea** is made of rings around the camera, cut into sectors. It always has the same number of
-//! triangles, spent on what the camera sees: most sectors lie inside the view, and the rings are spaced
-//! so that the error is about the same number of pixels everywhere. Zooming in therefore refines the
-//! water that is still visible. Nothing switches between levels, so nothing pops.
+//! triangles. Most sectors lie inside the view, and the rings are spaced so that the error is about the
+//! same number of pixels everywhere, so zooming in refines the water. The rings only depend on the zoom:
+//! tilting the camera or a bobbing deck leaves them where they are.
 //!
 //! **A patch** is a fine rectangle around a ship. A hull sits on the exact waves, so wrong water shows
 //! there first. The sea leaves the rectangle out, and the patch's edge follows the sea's own coarse
@@ -19,8 +19,8 @@ use bevy::{
 use std::f32::consts::{PI, TAU};
 
 /// The same numbers are in the shader. `RINGS` must be a multiple of 4.
-pub const RINGS: usize = 256;
-pub const SECTORS: u32 = 224;
+pub const RINGS: usize = 320;
+pub const SECTORS: u32 = 176;
 /// The share of the sectors that lies inside the view.
 const IN_VIEW: f32 = 0.875;
 /// Beyond the horizon for any camera up to 100 m high.
@@ -100,15 +100,7 @@ impl Rings {
         // A little more than the view, because waves move the water sideways.
         let half_width = (widest * 1.05 + 0.01).min(IN_VIEW * PI);
 
-        // Water closer than this is below the picture, even on the highest crest.
-        let above = view.eye.y - view.sea_level;
-        let steepest = view.rays.iter().map(|ray| -ray.y).fold(0.0, f32::max);
-        let seen_from = if view.sees_pole || above <= swell.height {
-            0.0
-        } else {
-            0.8 * (above - swell.height) * (1.0 - steepest * steepest).sqrt() / steepest.max(1e-4)
-        };
-        let radii = radii(view.pixel, swell, seen_from.min(EDGE / 4.0));
+        let radii = radii(view.pixel, swell);
         Self {
             radii: std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4])),
             center: view.eye.xz(),
@@ -119,8 +111,11 @@ impl Rings {
 }
 
 /// Spreads the rings so that each step makes about the same error, in metres close by and in pixels far
-/// away. How many pixels follows from the number of rings: with less to cover, everything gets finer.
-fn radii(pixel: f32, swell: &Swell, seen_from: f32) -> [f32; RINGS] {
+/// away. How many pixels follows from the number of rings.
+///
+/// This may only depend on the zoom and the sea. If it also followed the camera's height or tilt, all rings
+/// would move with every small motion of the camera, and distant water would visibly twitch.
+fn radii(pixel: f32, swell: &Swell) -> [f32; RINGS] {
     // Size of a step at distance `d` if the error may be `pixels`.
     let step = |d: f32, pixels: f32| {
         let error = (0.001 + pixels * pixel * d).min(NEAR_ERROR) + pixels * pixel * (d - NEAR).max(0.0);
@@ -128,9 +123,7 @@ fn radii(pixel: f32, swell: &Swell, seen_from: f32) -> [f32; RINGS] {
         let exact = (8.0 * error / swell.bend.max(1e-4)).sqrt();
         // Nothing is left to draw once whole waves are smaller than that error.
         let flat = 1.0 + (error / swell.height.max(0.05)).powi(2);
-        // A few rings are enough for water nobody sees.
-        let unseen = if d < seen_from { 30.0 } else { 1.0 };
-        exact * flat * unseen
+        exact * flat
     };
     const SAMPLES: usize = 256;
     let distances: [f32; SAMPLES + 1] =
@@ -241,6 +234,28 @@ mod tests {
                 assert!(radii.windows(2).all(|r| r[0] < r[1]), "{radii:?}");
                 assert!((radii[RINGS - 1] - EDGE).abs() < 1.0);
             }
+        }
+    }
+
+    /// Everything the shader places the sea with, as numbers.
+    fn placed(height: f32, tilt: f32) -> ([Vec4; RINGS / 4], [f32; 4]) {
+        let lens = Projection::Perspective(PerspectiveProjection { fov: 0.09, ..default() });
+        let place = Transform::from_xyz(3.0, height, -4.0).looking_to(Vec3::new(0.2, tilt, -1.0), Vec3::Y);
+        let rings = Rings::new(&View::new(&place, &lens, 1080, 0.0), &swell());
+        (rings.radii, [rings.center.x, rings.center.y, rings.middle, rings.half_width])
+    }
+
+    #[test]
+    fn the_mesh_ignores_height() {
+        for height in [-1.0, 2.0, 14.9, 15.0001, 40.0] {
+            assert_eq!(placed(15.0, -0.02), placed(height, -0.02), "height {height}");
+        }
+    }
+
+    #[test]
+    fn rings_ignore_tilt() {
+        for tilt in [0.1, 0.0, -0.021, -0.3] {
+            assert_eq!(placed(15.0, -0.02).0, placed(15.0, tilt).0, "tilt {tilt}");
         }
     }
 

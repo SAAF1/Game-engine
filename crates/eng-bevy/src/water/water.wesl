@@ -43,12 +43,12 @@ struct Patch {
     spare: vec2<f32>,
 }
 
-const RINGS: u32 = 256u;
-const SECTORS: f32 = 224.0;
+const RINGS: u32 = 320u;
+const SECTORS: f32 = 176.0;
 const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
 
 struct Rings {
-    radii: array<vec4<f32>, 64>,
+    radii: array<vec4<f32>, 80>,
     center: vec2<f32>,
     middle: f32,
     half_width: f32,
@@ -130,8 +130,8 @@ fn radius(ring: u32) -> f32 {
 
 const TAU: f32 = 6.283185307;
 /// Half of the sectors inside the view, and half of those outside it.
-const HALF_IN: f32 = 98.0;
-const HALF_OUT: f32 = 14.0;
+const HALF_IN: f32 = 77.0;
+const HALF_OUT: f32 = 11.0;
 
 /// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
 fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
@@ -152,7 +152,8 @@ fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
     let away = rest - sea.rings.center;
     let r = length(away);
     var ring = 0u;
-    for (var jump = RINGS / 2u; jump > 0u; jump /= 2u) {
+    // Starts at the largest power of two below `RINGS`.
+    for (var jump = 256u; jump > 0u; jump /= 2u) {
         if ring + jump < RINGS - 1u && radius(ring + jump) <= r {
             ring += jump;
         }
