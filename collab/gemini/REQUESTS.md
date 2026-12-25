@@ -5,7 +5,7 @@
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
 | **G15** | The ship's materials from straight above | 8 | | delivered |
-| **G11** | Our own views as photos | 4 | | **open from 2 PM** |
+| **G11** | Our own views as photos | 4 | | delivered |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
 | G04 | Nine more men | 9 sheets, 4 fronts | | delivered |
