@@ -82,7 +82,7 @@ impl<P: PhysicsApi> Runner<P> {
             floats.push(float);
         }
         let mut characters = Vec::new();
-        for Named { name, value } in &scenario.characters {
+        for Person { name, value, .. } in &scenario.characters {
             characters.push(physics.add_character(value).map_err(|e| SimError::Scenario {
                 path: path.to_owned(),
                 message: format!("character `{name}`: {e}"),

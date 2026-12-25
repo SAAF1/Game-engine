@@ -168,9 +168,9 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
 }
 
 /// Someone 1.8 m tall. The position is where they stand on the deck.
-fn person(name: &str, x: f64, z: f64) -> Named<CharacterDesc> {
+fn person(name: &str, x: f64, z: f64) -> Person {
     let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
-    Named { name: name.into(), value }
+    Person { name: name.into(), value, model: None }
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
@@ -212,7 +212,7 @@ fn final_scene(sea: &str) -> Scenario {
 
     let stand_in = |name: &str, x, y, z| {
         let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
-        Named { name: format!("stand_in_{name}"), value }
+        Person { name: format!("stand_in_{name}"), value, model: None }
     };
     scene.characters = vec![
         stand_in("walker", 1.0, 1.7, -4.0),
@@ -375,7 +375,7 @@ fn ship_and_shore(model: &str) -> String {
         vec![ship, fixed("shore", shore, 0.0, 0.0, 0.0), fixed("boathouse", boathouse(), SHORE - 13.0, 1.6, 46.0)],
     );
     let man = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: seen_from_ship(2.1, 1.7, -5.0) };
-    scene.characters = vec![Named { name: "man".into(), value: man }];
+    scene.characters = vec![Person { name: "man".into(), value: man, model: None }];
 
     let around = |p: [f64; 3]| seen_from_ship(p[0], p[1], p[2]).to_array();
     let level = || Follow::FollowPosition("ship".into());
@@ -420,7 +420,10 @@ const SWAPS: [(&str, &str); 5] = [
         That model needs colliders under water too: shallow water takes its depth from them (L8b).",
     ),
     ("(name: \"boathouse\"", "STAND-IN for the stone boathouse (L11b). As for the shore."),
-    ("(name: \"man\"", "STAND-IN, a red capsule, for the public man (C1, C2). People can't have a model yet."),
+    (
+        "(name: \"man\"",
+        "STAND-IN, a red capsule, for the public man (C1, C2). Then: model: \"../assets/cooked/public_man/public_man\" in this line.",
+    ),
 ];
 
 /// Mean wind over 10 minutes, 10 m above the water, m/s, and where it blows to, degrees clockwise from north.
