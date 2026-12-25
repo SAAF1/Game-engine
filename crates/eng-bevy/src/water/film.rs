@@ -142,6 +142,7 @@ fn dress(
 #[derive(Resource, Clone, Default)]
 pub struct Bursts(pub [Burst; BURSTS]);
 
+#[allow(clippy::too_many_arguments)]
 fn soak(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
