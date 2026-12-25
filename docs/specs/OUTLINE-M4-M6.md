@@ -6,6 +6,8 @@
 *Look track. 30 to 40 jobs. After Milestone 2's first slice.*
 
 - **Delivers:** calm to storm in one continuous sea. Sails, flags, ropes and capes that move in the same wind. Rain, wet and drying surfaces, lightning. A ship that sails by her sails.
+- **The sea follows the weather.** Today it is fixed when a scene loads.
+- **One layer for disturbed water:** a moving grid of real height and foam round ships and splashes, the same on every machine, felt by ships, boats and swimmers. It replaces the drawn wake. First a small trial: one ship, one grid, one boat in her wake. Estimates only: 5 or 6 jobs, 1 to 2 ms of one M1 core and 5 MB per 128 m. Worst risk: a ship that feels her own wave.
 - **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
 - **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
