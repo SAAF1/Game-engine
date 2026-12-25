@@ -6,6 +6,7 @@
 //! one inside the hull, and never touches water that is merely seen past or through the ship.
 //! A grid of cells keeps the count to a few triangles.
 
+use super::grid::{PATCH_BEHIND, PATCH_SIDE};
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_assets::MaskMesh;
 use std::collections::HashMap;
@@ -32,6 +33,44 @@ pub struct HullTerm {
     foam_low: Vec2,
     foam_per_metre: f32,
     first_foam: u32,
+}
+
+/// The rectangle of fine water around a ship, on the undisturbed sea.
+#[derive(ShaderType, Clone, Copy, Default, Debug)]
+pub struct Patch {
+    /// In Bevy's space.
+    pub center: Vec2,
+    /// Towards the ship's stern, as (x, z).
+    pub astern: Vec2,
+    /// Across and along the ship.
+    pub half_size: Vec2,
+    pub spare: Vec2,
+}
+
+impl Patch {
+    /// `corners` hold the hull in its own space. `position` is in Bevy's.
+    pub fn around([low, high]: [Vec3; 2], position: Vec3, rotation: Quat) -> Self {
+        let astern = (rotation * Vec3::Z).xz();
+        // A ship standing on its bow or stern has no direction, and any will do.
+        let astern = astern.try_normalize().unwrap_or(Vec2::Y);
+        let across = Vec2::new(astern.y, -astern.x);
+        let (mut from, mut to) = (Vec2::INFINITY, Vec2::NEG_INFINITY);
+        for i in 0..8 {
+            let corner = Vec3::new([low.x, high.x][i & 1], [low.y, high.y][i >> 1 & 1], [low.z, high.z][i >> 2]);
+            let flat = (rotation * corner).xz();
+            let place = Vec2::new(flat.dot(across), flat.dot(astern));
+            (from, to) = (from.min(place), to.max(place));
+        }
+        from -= PATCH_SIDE;
+        to += Vec2::new(PATCH_SIDE, PATCH_BEHIND);
+        let middle = (from + to) / 2.0;
+        Self {
+            center: position.xz() + across * middle.x + astern * middle.y,
+            astern,
+            half_size: (to - from) / 2.0,
+            spare: Vec2::ZERO,
+        }
+    }
 }
 
 /// Appends a ship to `buffer`. `waterline` is the height of calm water in the ship's own space.
@@ -100,7 +139,7 @@ pub fn pack(mask: &MaskMesh, waterline: Option<f32>, buffer: &mut Vec<Vec4>) -> 
     Ok(term)
 }
 
-fn bounds(points: &[Vec3]) -> Option<(Vec3, Vec3)> {
+pub fn bounds(points: &[Vec3]) -> Option<(Vec3, Vec3)> {
     let first = *points.first()?;
     Some(points.iter().fold((first, first), |(low, high), p| (low.min(*p), high.max(*p))))
 }

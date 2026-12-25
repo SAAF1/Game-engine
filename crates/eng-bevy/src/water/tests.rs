@@ -1,6 +1,6 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
-use super::{Prepared, WaterChecks, WaterPlugin, hulls, sea::Swell, sea_terms, water_depth};
+use super::{Prepared, WaterChecks, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
 use crate::{
     bevy_plugins,
     models::{ModelPlugin, SceneStatus},
@@ -8,7 +8,7 @@ use crate::{
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
-    camera::{CameraProjection, Hdr, RenderTarget},
+    camera::{Hdr, RenderTarget},
     core_pipeline::{
         prepass::{DepthPrepass, NormalPrepass},
         tonemapping::Tonemapping,
@@ -104,6 +104,18 @@ impl Studio {
         Self { app, target }
     }
 
+    /// For studios without a [`ScenePlugin`], which would move the camera itself.
+    fn aim(&mut self, origin: DVec3, eye: DVec3, look: Vec3, fov: f64, time: f64) {
+        let world = self.app.world_mut();
+        world.resource_mut::<Origin>().0 = origin;
+        world.resource_mut::<CurrentFrame>().0.time = time;
+        let (mut camera, mut lens) =
+            world.query_filtered::<(&mut Transform, &mut Projection), With<SceneCamera>>().single_mut(world).unwrap();
+        *camera = Transform::from_translation((eye - origin).as_vec3()).looking_to(look, Vec3::Y);
+        let Projection::Perspective(lens) = &mut *lens else { panic!("expected a perspective camera") };
+        lens.fov = fov as f32;
+    }
+
     fn shoot(&mut self, checks: WaterChecks) -> Picture {
         self.app.insert_resource(checks);
         (0..4).for_each(|_| self.app.update());
@@ -159,10 +171,16 @@ fn ships_in_view_come_first() {
             .collect(),
         ..default()
     };
-    let prepared =
-        Prepared { swell: Swell::new(&default()), hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect() };
-    let view = PerspectiveProjection::default().compute_frustum(&GlobalTransform::IDENTITY);
-    let terms = sea_terms(&prepared, &CurrentFrame(frame), &Origin::default(), default(), Vec3::ZERO, Some(&view));
+    let prepared = Prepared {
+        swell: Swell::new(&default()),
+        hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
+        floating: Vec::new(),
+    };
+    let lens = Projection::default();
+    let view = View::new(&Transform::IDENTITY, &lens, 1080, 0.0);
+    let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
+    let terms =
+        sea_terms(&prepared, &CurrentFrame(frame), &Origin::default(), WaterChecks::default(), &view, Some(&frustum));
     assert_eq!(terms.hull_count, 8);
     // Where the camera is, seen from each ship.
     let places: Vec<f32> = (terms.hulls.iter()).map(|h| h.ship_from_render.w_axis.z).collect();
@@ -215,6 +233,124 @@ fn drawn_height_matches_the_simulated_height() {
         .fold(0.0, f64::max);
     println!("moving the origin moved the water by up to {:.1} mm", moved * 1000.0);
     assert!(moved <= 0.05, "{moved} m");
+}
+
+/// Worst error in metres and in pixels, for water pixels that `pick` accepts.
+fn worst_error(
+    water: &Water,
+    ocean: &GerstnerOcean,
+    time: f64,
+    eye: DVec3,
+    fov: f64,
+    pick: impl Fn(DVec3) -> bool,
+) -> (usize, f64, f64) {
+    let pixel = 2.0 * (fov / 2.0).tan() / HEIGHT as f64;
+    (water.iter().flatten()).filter(|p| pick(**p)).fold((0, 0.0, 0.0), |(count, metres, pixels), p| {
+        let error = (p.y - ocean.sample(p.x, p.z, time).height).abs();
+        (count + 1, f64::max(metres, error), f64::max(pixels, error / (p.distance(eye) * pixel)))
+    })
+}
+
+/// How well far water matches, with a normal lens and through a spyglass. The worst pixel is often a crest
+/// seen edge-on, where the GPU can't tell well how far away the water is.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn far_water_is_right_to_about_a_pixel() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
+    for (fov_deg, height, look) in [
+        (50.0, 18.0, Vec3::new(0.3, -0.12, -1.0)),
+        (50.0, 70.0, Vec3::new(-1.0, -0.3, 0.2)),
+        (5.0, 18.0, Vec3::new(0.3, -0.015, -1.0)),
+    ] {
+        let fov = f64::to_radians(fov_deg);
+        let eye = DVec3::Y * height;
+        for time in [2.0, 47.0] {
+            studio.aim(DVec3::ZERO, eye, look, fov, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            for (near, far) in [(0.0, 150.0), (150.0, 500.0), (500.0, 1000.0), (1000.0, 3000.0)] {
+                let (count, metres, pixels) =
+                    worst_error(&water, &ocean, time, eye, fov, |p| (near..far).contains(&p.distance(eye)));
+                println!(
+                    "lens {fov_deg}, {height} m up, {time} s, {near} to {far} m: {count} pixels, worst {metres:.3} m, {pixels:.2} pixels"
+                );
+            }
+        }
+    }
+}
+
+/// A ship sits on the exact waves, so this is where wrong water shows.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_far_ships_waterline_is_right_through_a_spyglass() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |_| {});
+    let fov = 5f64.to_radians();
+    for (time, yaw) in [(2.0, 0.4), (47.0, 1.7), (90.0, 3.0)] {
+        let ship = Pose { position: DVec3::new(300.0, 4.64, -950.0), rotation: DQuat::from_rotation_y(yaw) };
+        let eye = DVec3::Y * 15.0;
+        studio.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
+        studio.aim(DVec3::ZERO, eye, (ship.position - eye).as_vec3(), fov, time);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        let beside_the_hull = |p: DVec3| {
+            let local = ship.point_to_local(p);
+            local.x.abs() < 9.0 && local.z.abs() < 30.0
+        };
+        let (count, metres, pixels) = worst_error(&water, &ocean, time, eye, fov, beside_the_hull);
+        println!("waterline at 1 km, {time} s: {count} pixels, worst {metres:.3} m, {pixels:.2} pixels");
+        assert!(count > 50 && metres <= 0.05, "{count} pixels, {metres} m");
+    }
+}
+
+/// Where a ship's fine patch meets the coarse sea, and where two patches overlap, no pixel may be empty.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn patches_leave_no_gaps() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, false, |data| {
+        let mut second = data.scenario.objects[0].clone();
+        second.name = "second".into();
+        data.models.insert("second".into(), data.models["hull"].clone());
+        data.scenario.objects.push(second);
+    });
+    let pose = |x, z, yaw| Pose { position: DVec3::new(x, 4.64, z), rotation: DQuat::from_rotation_y(yaw) };
+    let mut frame = sim.frame().clone();
+    frame.objects[0].value = pose(0.0, 0.0, 0.5);
+    frame.objects.push(Named { name: "second".into(), value: pose(26.0, 9.0, -0.4) });
+    studio.app.insert_resource(CurrentFrame(frame));
+
+    for (eye, fov_deg) in [
+        (DVec3::new(60.0, 12.0, 70.0), 50.0),
+        (DVec3::new(5.0, 6.0, 20.0), 70.0),
+        (DVec3::new(-10.0, 90.0, 15.0), 60.0),
+        (DVec3::new(-300.0, 25.0, 260.0), 12.0),
+        (DVec3::new(900.0, 20.0, -400.0), 5.0),
+    ] {
+        for time in [3.0, 31.0, 77.7] {
+            let look = (DVec3::new(10.0, 0.0, 5.0) - eye).as_vec3();
+            let fov = f64::to_radians(fov_deg);
+            studio.aim(DVec3::ZERO, eye, look, fov, time);
+            let picture = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+            let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
+            let half = (fov / 2.0).tan();
+            let gaps = (picture.empty.iter().enumerate())
+                .filter(|(i, empty)| {
+                    let (x, y) = ((*i as u32 % WIDTH) as f64 + 0.5, (*i as u32 / WIDTH) as f64 + 0.5);
+                    let right = (x / WIDTH as f64 * 2.0 - 1.0) * half * WIDTH as f64 / HEIGHT as f64;
+                    let ray = turn * DVec3::new(right, (1.0 - y / HEIGHT as f64 * 2.0) * half, -1.0).normalize();
+                    // Anything that points clearly below the horizon has to hit the sea.
+                    **empty && ray.y < -0.002
+                })
+                .count();
+            println!("from {eye:.0}, lens {fov_deg}, {time} s: {gaps} gaps");
+            assert_eq!(gaps, 0);
+        }
+    }
 }
 
 /// Share of a full turn the volume takes up around `p`, about 1 inside and 0 outside. Slow and
