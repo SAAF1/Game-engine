@@ -10,7 +10,7 @@
 The crates have tidy tests written by their own author. Before anyone builds on them, somebody else must have tried hard to break them.
 
 ## How
-For each crate, **a new agent that didn't write it**. Order: `eng-ik`, `eng-irradiance`, `eng-governor`, then `eng-cloth`, `eng-material`, `eng-aero`, `eng-ballistics`, `eng-flood`, `eng-fire`, `eng-optics`, `eng-biomech`, `eng-nav`, `eng-world`.
+For each crate, **a new agent that didn't write it**. First `eng-ik`, `eng-irradiance` and `eng-governor`, which Milestones 2 and 3 may use. **The rest only when no other lane has work left:** `eng-cloth`, `eng-material`, `eng-aero`, `eng-ballistics`, `eng-flood`, `eng-fire`, `eng-optics`, `eng-biomech`, `eng-nav`, `eng-world`.
 
 1. Write `tests/hostile.rs`: published values that the crate doesn't quote itself, extreme inputs, long runs, halving the time step, turning the whole scene by an odd angle, moving it 100 km away.
 2. **Commit the failing tests first,** so that everyone sees what was wrong. Then mend the code.

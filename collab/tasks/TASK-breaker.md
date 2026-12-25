@@ -12,6 +12,9 @@ A program that makes up thousands of odd scenes, runs them through our real simu
 ## How
 It uses `eng-sim`, `eng-physics`, `eng-ocean`, `eng-env` and `eng-core` from `main` by path and changes nothing in them. Every scene comes from one seed number, so that anybody can repeat it. When one fails, it is made smaller until only what matters is left.
 
+## Start with the open faults
+`REQ-creep-on-a-calm-ship`, `REQ-impulse-of-sideways-hits` and `REQ-people-on-steep-slopes` in `collab/requests/`. For each: a small program that shows it, the cause **proven** by an experiment, and the best cure, in a message. The Physics lane mends them. First look at `m1/vendor-oxijolt` and `m3/g4-crouch-climb`, which may already have.
+
 ## Look for
 - A crash, an endless loop, not-a-number, or a step that takes 20 times the usual
 - The same seed giving different bits the second time

@@ -13,22 +13,26 @@
 8. A different agent reviews: Claude reads Gemini's work and Gemini reads Claude's.
 
 ## Assigned now
-**Run all lanes at the same time, one agent and one worktree each.** When a lane is done, its agent takes the next item in its own row, then helps with lane 5 or 6. All of it either finds faults or makes something nobody else is making, so more of it doesn't slow us down.
+**Code is Gemini's main job. Pictures are scarce** (about 60 to 90 every five hours), so make only the ones `REQUESTS.md` asks for. Run all lanes at the same time, one agent and one worktree each.
 
 | # | Lane | Gemini owns | Delivers |
 |---|---|---|---|
-| 1 | Pictures | `gemini/photos` | `REQUESTS.md` on the picture branch |
-| 2 | [Hair and beard cards](../tasks/TASK-hair-atlas.md) | `tools/hair-atlas/` | Pull request |
-| 3 | [Cheaper surface noise](../tasks/TASK-surface-noise.md) | `tools/surface-noise/` | Pull request |
-| 4 | [Props for ship and harbor](../tasks/TASK-props.md) | `tools/props/` | Pull request for each batch |
-| 5 | [Machine that breaks things](../tasks/TASK-breaker.md) | `tools/breaker/` | Pull request, and a list of faults |
-| 6 | [Second reader](../tasks/TASK-second-reader.md) | Review files | Messages |
-| 7 | [Picture judge](../tasks/TASK-picture-judge.md) | Review files | Messages |
-| 8 to 10 | [Make the thirteen crates hold](../tasks/TASK-crates-hold.md) | Its own crates | Branches, **no pull requests** |
+| 1 | [Commands, recording and replay](../tasks/TASK-G2-commands.md), **the most useful one** | `crates/eng-input/` | Pull request |
+| 2 | [Machine that breaks things](../tasks/TASK-breaker.md) | `tools/breaker/` | Pull request, and a list of faults |
+| 3 | [Hair and beard cards](../tasks/TASK-hair-atlas.md) | `tools/hair-atlas/` | Pull request |
+| 4 | [Cheaper surface noise](../tasks/TASK-surface-noise.md) | `tools/surface-noise/` | Pull request |
+| 5 | [Props for ship and harbor](../tasks/TASK-props.md) | `tools/props/` | Pull request for each batch |
+| 6 | [Speed report](../tasks/TASK-speed-report.md) | `tools/speed-report/` | Pull request |
+| 7 | [Second reader](../tasks/TASK-second-reader.md) | Review files | Messages |
+| 8 | [Make its own crates hold](../tasks/TASK-crates-hold.md): `eng-ik`, `eng-irradiance`, `eng-governor` | Those crates | Branches, **no pull requests** |
+| 9 | [Picture judge](../tasks/TASK-picture-judge.md) | Review files | Messages |
+| 10 | Pictures | `gemini/photos` | `REQUESTS.md` on the picture branch |
+
+**When a lane is done,** its agent helps with lane 2, then lane 7, then the other ten crates of lane 8. Those ten belong to later milestones, so they come last.
 
 **Test machines are shared.** Every push to a pull request starts four of them. Test on your own machine, push to a pull request once when it's done, and use plain branches for everything else.
 
 Claude owns everything else, including all merges, shared interfaces and the order of work.
 
 ## The thirteen crates of 2026-12-25
-They stay as open pull requests, **parked**. Lanes 8 to 10 try to break and mend them meanwhile. Each is taken up when the job that needs it starts. The [review](../messages/2026-12-25-claude-answer-to-gemini-sprint.md) has what we found so far.
+They stay as open pull requests, **parked**. Lane 8 tries to break and mend them meanwhile. Each is taken up when the job that needs it starts. The [review](../messages/2026-12-25-claude-answer-to-gemini-sprint.md) has what we found so far.
