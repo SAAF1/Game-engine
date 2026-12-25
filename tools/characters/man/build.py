@@ -7,6 +7,7 @@ import pickle
 import time
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -262,6 +263,27 @@ class Man:
         vl /= np.maximum(vw, 1e-9)[:, None]
         return photo, vl, vw
 
+    def paint_back(self, cfg, tiles):
+        """Photos an image AI made of our own renders of him, laid back on his head with the cameras of those renders."""
+        folder = Path(cfg["folder"])
+        views, cams = [], []
+        for name in cfg["views"]:
+            cam = json.loads(self.file(folder / f"{name}.json").read_text())
+            picture = next(p for p in (folder / f"{name}{e}" for e in (".png", ".jpg", ".webp")) if (self.path.parent / p).exists())
+            rgb = skin.load_photo(self.file(picture))
+            views.append(SimpleNamespace(rgb=rgb))
+            cams.append(skin.camera_of(cam, rgb.shape[1]))
+        v, tri = self.h, self.htri
+        n = ict.normals(v, tri)
+        ao = np.r_[skin.ambient(v[: ict.SKIN], tri, n[: ict.SKIN]), np.ones(len(v) - ict.SKIN)]
+        away = np.r_[np.zeros(ict.SKIN), np.ones(len(v) - ict.SKIN)]
+        flat = [skin.delight(w, c, v, tri, n, ao, away)[0] for w, c in zip(views, cams)]
+        # the first view's tone is his; the others may be a little lighter or warmer
+        flat = skin.same_tone(flat, cams, v, tri)
+        # where a close picture shows him, it wins over one from farther away
+        near = [(c.f / cams[0].f) ** 2 for c in cams]
+        return [skin.blend([(c, w * k) for (c, w), k in zip(skin.lay(sheet, views, flat, cams, v, n), near)], range(len(views))) for sheet in tiles]
+
     # ---- surface ------------------------------------------------------------------------------
     def skins(self):
         s = self.r["skin"]
@@ -319,6 +341,7 @@ class Man:
         roots[:, :3] /= np.maximum(roots[:, 3:], 1e-6)
         roots[:, 3] = np.clip(roots[:, 3], 0, 0.95)
         import cv2
+        painted_back = self.paint_back(s["photos"], tiles) if "photos" in s else None
         for t, sheet in enumerate(tiles):
             if self.views:
                 c = skin.finish(sheet, *photo[t], head_log, patch, mm, seed=t)
@@ -327,9 +350,14 @@ class Man:
                 lg = sheet.bake(head_log).astype(np.float32) + d
                 if t == 0 and s.get("freckles", 0) > 0:
                     lg = lg + skin.spots(sheet, mm, s["freckles"], rng)
+                if painted_back:
+                    lg = skin.over(lg, *painted_back[t], sheet, mm)
                 c = skin.pad(np.exp(lg), sheet.mask)
             detail = np.log(np.clip(c, 0.004, 2))
-            h = skin.relief(detail, mm, s.get("relief", 1.0))
+            if painted_back:
+                h = skin.pits(detail, mm, sheet, s["photos"].get("pore_mm", 0.06), s.get("seed", 1))
+            else:
+                h = skin.relief(detail, mm, s.get("relief", 1.0))
             rt = skin.pad(sheet.bake(np.c_[roots[:, :3] * roots[:, 3:], roots[:, 3]]).astype(np.float32), sheet.mask)
             c = np.exp(np.log(np.clip(c, 0.004, 2)) * (1 - rt[..., 3:]) + rt[..., :3])
             pos = sheet.bake(v0)
@@ -368,9 +396,17 @@ class Man:
         ao = interp(ids, bary, tt, self.ao["skin"][: B.BODY]).astype(np.float32)
         orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.full_like(ao, 0.58), interp(ids, bary, tt, self.thin[: B.BODY]).astype(np.float32)], -1)), mk)
         self.mat["skin_body"] = self.pictures(c, skin.normal_map(np.float32(h), bmm), orm, metallic=0.0, extras=dict(kind="skin", sheet_mm=float(size / bmm)))
-        ec = {k: lin(x) for k, x in self.r["eyes"].items()}
+        cfg = dict(self.r["eyes"])
+        photo = None
+        if "photo" in cfg:
+            # box: left, top, right, bottom of the iris in the picture, as shares of its size
+            pic = skin.to_linear(skin.load_photo(self.file(cfg.pop("photo"))) / 255.0)
+            x0, y0, x1, y1 = (int(round(a * pic.shape[1])) for a in cfg.pop("box"))
+            photo = cv2.resize(pic[y0:y1, x0:x1], (512, 512), interpolation=cv2.INTER_AREA) * cfg.pop("shade", 1.0)
+            photo = cv2.GaussianBlur(photo, (0, 0), 1.0)
+        ec = {k: lin(x) for k, x in cfg.items()}
         for q in "rl":
-            e = eyes.sheet(q, ec, 512)
+            e = eyes.sheet(q, ec, 512, photo=photo)
             self.mat[f"eye_{q}"] = dict(color=self.u8(e), roughness=0.08, extras=dict(kind="eye", iris=eyes.iris_uv(q)))
         self.mat["mouth"] = dict(factor=[1, 1, 1, 1], roughness=0.25, extras=dict(kind="mouth"))
         log("skin and eyes painted")
@@ -399,12 +435,15 @@ class Man:
             return s
         for i, (k, f) in enumerate((("hair", hair.scalp), ("beard", hair.beard), ("brows", hair.brows), ("lashes", hair.lashes))):
             if k in self.r:
+                H.hairs = self.r[k].get("strands")
                 self.cards[k] = f(H, style(k), np.random.default_rng(self.r[k].get("seed", i + 1)))
         p = hair.strand_picture()
         img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
         a = p[..., 3] > 0.02
         img[..., :3] = self.u8(skin.pad(np.float32(np.clip(p[..., :3] * 1.3, 0, 1)), a))
+        if any(c.get("threads") for c in self.cards.values()):
+            self.mat["strands"] = dict(roughness=0.7, double=True, extras=dict(kind="strands"))
         self.mat["hair"] = dict(color=img, roughness=0.45, mask=0.4, double=True, extras=dict(kind="hair"))
         log("hair grown")
 
@@ -502,6 +541,13 @@ class Man:
                 sh = {n: d[: ict.SKIN][i] for n, d in shapes.items()}
             self.parts.append(dict(name=k, material="hair", pos=c["pos"] + self.off, normal=c["normal"], uv=c["uv"], tri=c["tri"], color=c["color"], own=c["own"],
                                    joints=j, weights=w, shapes=sh, strip=c["root"]))
+            if c.get("threads"):
+                # close up he has single hairs, farther off the cards they came from
+                self.parts[-1]["levels"] = (1, 2)
+                h = c["threads"]
+                j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
+                self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
+                                       color=h["color"], own=h["own"], joints=j, weights=w, levels=(0,)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -583,8 +629,12 @@ class Man:
         out = []
         share = {0: 1.0, 1: 0.34, 2: 0.09}[n]
         for p in self.parts:
+            if n not in p.get("levels", (0, 1, 2)):
+                continue
             q = dict(p)
-            if n and "strip" in p:
+            if "way" in p:
+                pass
+            elif n and "strip" in p:
                 if n == 2 and p["name"] == "lashes":
                     continue
                 keep_share = {1: 0.34, 2: 0.10}[n]
@@ -611,7 +661,7 @@ class Man:
                 if n == 2:
                     q.pop("shapes", None)
             use, inv = np.unique(q["tri"], return_inverse=True)
-            for a in ("pos", "normal", "uv", "joints", "weights", "color", "own"):
+            for a in ("pos", "normal", "uv", "joints", "weights", "color", "own", "way"):
                 if a in q:
                     q[a] = q[a][use]
             if q.get("shapes"):

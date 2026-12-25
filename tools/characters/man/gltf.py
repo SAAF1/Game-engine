@@ -132,6 +132,9 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
         a = dict(POSITION=w.acc(workshop_to_game(p["pos"]), "VEC3", bounds=True),
                  NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.uv(p["uv"]),
                  JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(bytes4(p["weights"]), "VEC4", U8, norm=True))
+        if "way" in p:
+            # single hairs: which way each runs, and which edge of the ribbon this is
+            a["TANGENT"] = w.acc(np.c_[workshop_to_game(p["way"][:, :3]) * 100, p["way"][:, 3]], "VEC4")
         if "color" in p:
             # hair cards carry a number of their own, 0 to 1, in the top tenth of alpha
             alpha = 1 - 0.1 * p["own"] if "own" in p else np.ones(len(p["pos"]))

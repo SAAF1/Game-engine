@@ -406,6 +406,78 @@ def normal_map(height, mm, mask=None):
     return n * 0.5 + 0.5
 
 
+def load_photo(path):
+    return cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+
+
+def camera_of(told, size):
+    """The camera of one of our own renders, as written beside it: Blender's axes and metres, he faces +X."""
+    from .raster import Camera
+    m = np.array(told["matrix"], float)
+    axes = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float)  # -> his left, up, ahead
+    turn = m[:3, :3].T @ axes.T
+    return Camera(cv2.Rodrigues(turn)[0].ravel(), -turn @ (axes @ m[:3, 3] * 100), told["lens"] / told["sensor"] * size, (size, size))
+
+
+def same_tone(images, cams, v, tri):
+    """Brings later views to the first one's colour, by the points both see."""
+    n = ict.normals(v, tri)[: ict.SKIN]
+    seen, col = [], []
+    for img, cam in zip(images, cams):
+        p = cam.project(v[: ict.SKIN])
+        to = cam.centre - v[: ict.SKIN]
+        cos = (n * to).sum(1) / np.linalg.norm(to, axis=1)
+        soft = cv2.GaussianBlur(img, (0, 0), 6)
+        c = cv2.remap(soft, np.float32(p[:, 0]), np.float32(p[:, 1]), cv2.INTER_LINEAR)
+        w, h = cam.size
+        seen.append((cos > 0.45) & (p[:, 0] > 0.04 * w) & (p[:, 0] < 0.96 * w) & (p[:, 1] > 0.04 * h) & (p[:, 1] < 0.96 * h))
+        col.append(np.log(np.clip(c.reshape(-1, 3), 0.004, 2)))
+    out, tone, have = [images[0]], col[0].copy(), seen[0].copy()
+    for img, c, s in zip(images[1:], col[1:], seen[1:]):
+        both = s & have
+        gain = np.median((tone - c)[both], 0) if both.sum() > 50 else np.zeros(3)
+        out.append((img * np.exp(gain)).astype(np.float32))
+        new = s & ~have
+        tone[new] = c[new] + gain
+        have |= s
+    return out
+
+
+def over(under, color, trust, sheet, mm):
+    """The photos where they show him. Elsewhere what was painted, moved to the photos' tone. Log colour."""
+    log = np.log(np.clip(color, 0.004, 2)).astype(np.float32)
+    known = sheet.mask & (trust > 0.05)
+    low = lambda a: cv2.GaussianBlur(a.astype(np.float32), (0, 0), 6 * mm)
+    k = low(known.astype(np.float32))[..., None]
+    shift = low((log - under) * known[..., None]) / np.maximum(k, 1e-3)
+    far = np.median((log - under)[known], 0) if known.any() else 0
+    rest = under + np.where(k > 0.02, shift, far)
+    w = cv2.GaussianBlur(np.clip((trust - 0.03) / 0.12, 0, 1).astype(np.float32) * sheet.mask, (0, 0), 0.8 * mm)[..., None]
+    w = np.minimum(w, (trust > 0.01)[..., None])
+    # the image AI likes its pores darker than skin has them
+    soft = cv2.GaussianBlur(log, (0, 0), 0.5 * mm)
+    log = soft + np.where(log < soft, -0.16 * np.tanh((soft - log) / 0.16), log - soft)
+    return (log * w + rest * (1 - w)).astype(np.float32)
+
+
+def pits(log, mm, sheet, depth, seed=0):
+    """Height in mm. A photo in even light tells where pores and fine lines are, not how deep. Small dark dots
+    and thin dark lines give the places; the depth is a rule. Freckles are wider than pores, and stay flat."""
+    g = (log @ np.float32([0.3, 0.55, 0.15])).astype(np.float32)
+    b = lambda a, s: cv2.GaussianBlur(a, (0, 0), max(s * mm, 0.45))
+    dot = np.clip(b(g, 0.38) - b(g, 0.12), 0, None)
+    spread = np.sqrt(b(dot ** 2, 4)) + 1e-4
+    place = np.clip(dot / spread - 1.0, 0, 1.6) / 1.6
+    rng = np.random.default_rng(seed)
+    pos = sheet.bake(ict.load()["neutral"])
+    x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
+    # widest on the nose and the cheeks beside it, finest on temples, lids and neck
+    region = 0.45 + 0.75 * np.exp(-(x / 3.6) ** 2 - ((y - 0.2) / 2.8) ** 2) * (z > 6) + 0.2 * np.exp(-(x / 4) ** 2 - ((y - 6.5) / 2) ** 2)
+    grain = b(rng.normal(size=g.shape).astype(np.float32), 0.16)
+    grain = np.clip(grain / grain.std(), -2, 2) * 0.10
+    return (-place * depth * region + grain * depth).astype(np.float32)
+
+
 def pores(shape, mm, seed=0):
     """A made skin surface for men without photos: pores, fine criss-cross lines. Log colour detail."""
     rng = np.random.default_rng(seed)

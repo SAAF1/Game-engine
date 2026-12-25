@@ -1,0 +1,109 @@
+// Single strands in the depth pass and in shadows. Must place and fill them exactly as `strand.wesl` does.
+import bevy_pbr::{
+    prepass::io::{VertexOutput},
+    render::{
+        mesh_functions,
+        pbr_prepass_functions::calculate_motion_vector,
+        skinning,
+        view_transformations::position_world_to_clip,
+    },
+};
+import super::ribbon::ribbon;
+import super::strands::{card_of, fill, noise};
+
+// Bevy leaves out normals and directions where only depth is wanted, but a ribbon can't be drawn without
+// its direction. `surface.rs` asks for all of these.
+struct Point {
+    @builtin(instance_index) instance_index: u32,
+    @location(0) position: vec3<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(3) normal: vec3<f32>,
+    @location(4) tangent: vec4<f32>,
+    @if(SKINNED)
+    @location(5) joint_indices: vec4<u32>,
+    @if(SKINNED)
+    @location(6) joint_weights: vec4<f32>,
+    @location(7) color: vec4<f32>,
+}
+
+struct Depth {
+    @if(MULTISAMPLED)
+    @builtin(sample_mask) mask: u32,
+    @if(NORMAL_PREPASS)
+    @location(0) normal: vec4<f32>,
+    @if(MOTION_VECTOR_PREPASS)
+    @location(1) motion_vector: vec2<f32>,
+    @if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
+    @builtin(frag_depth) frag_depth: f32,
+}
+
+@vertex
+fn vertex(v: Point) -> VertexOutput {
+    var out: VertexOutput;
+    @if(SKINNED)
+    let place = skinning::skin_model(v.joint_indices, v.joint_weights, v.instance_index);
+    @if(!SKINNED)
+    let place = mesh_functions::get_world_from_local(v.instance_index);
+    let middle = mesh_functions::mesh_position_local_to_world(place, vec4(v.position, 1.0));
+    let along = normalize((place * vec4(v.tangent.xyz, 0.0)).xyz);
+    let edge = ribbon(middle.xyz, along, v.tangent.w, v.uv.y * 0.001);
+    out.world_position = vec4(middle.xyz + edge.aside, 1.0);
+    out.position = position_world_to_clip(out.world_position.xyz);
+    @if(UNCLIPPED_DEPTH_ORTHO_EMULATION) {
+        out.unclipped_depth = out.position.z;
+        out.position.z = min(out.position.z, 1.0);
+    }
+    out.uv = vec2(v.uv.x, edge.share);
+    out.color = v.color;
+    @if(NORMAL_PREPASS_OR_DEFERRED_PREPASS) {
+        @if(SKINNED)
+        out.world_normal = skinning::skin_normals(place, v.normal);
+        @if(!SKINNED)
+        out.world_normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
+        out.world_tangent = vec4(along, v.tangent.w);
+    }
+    @if(MOTION_VECTOR_PREPASS) {
+        @if(SKINNED && HAS_PREVIOUS_SKIN)
+        let before = skinning::skin_prev_model(v.joint_indices, v.joint_weights, v.instance_index);
+        @if(!(SKINNED && HAS_PREVIOUS_SKIN))
+        let before = mesh_functions::get_previous_world_from_local(v.instance_index);
+        let middle_before = mesh_functions::mesh_position_local_to_world(before, vec4(v.position, 1.0));
+        out.previous_world_position = vec4(middle_before.xyz + edge.aside, 1.0);
+    }
+    @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = v.instance_index;
+    @if(VISIBILITY_RANGE_DITHER)
+    out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
+        v.instance_index, mesh_functions::get_world_from_local(v.instance_index)[3]);
+    return out;
+}
+
+fn hair_here(in: VertexOutput) -> u32 {
+    return fill(in.uv.y, noise(in.position.xy, card_of(in.color)));
+}
+
+@if(NORMAL_PREPASS || MOTION_VECTOR_PREPASS || UNCLIPPED_DEPTH_ORTHO_EMULATION || MULTISAMPLED)
+@fragment
+fn fragment(in: VertexOutput) -> Depth {
+    let mask = hair_here(in);
+    if mask == 0u {
+        discard;
+    }
+    var out: Depth;
+    @if(MULTISAMPLED)
+    out.mask = mask;
+    @if(NORMAL_PREPASS)
+    out.normal = vec4(normalize(in.world_normal) * 0.5 + 0.5, 1.0);
+    @if(MOTION_VECTOR_PREPASS)
+    out.motion_vector = calculate_motion_vector(in.world_position, in.previous_world_position);
+    @if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
+    out.frag_depth = in.unclipped_depth;
+    return out;
+}
+@else
+@fragment
+fn fragment(in: VertexOutput) {
+    if hair_here(in) == 0u {
+        discard;
+    }
+}
