@@ -106,7 +106,7 @@ impl Contacts {
             }
             self.touching.insert(pair);
             // Something that rests on one corner may come down hard on another.
-            let started = (!known || (hit && closing > HIT)) && !self.goes_on(&manifold, before);
+            let started = (!known || (hit && closing > HIT)) && !self.goes_on(world, &manifold, before);
             // It hit when it was nearest. What is swept can be anywhere by then, so its first contact counts.
             let swept = [pair.body1, pair.body2].iter().any(|id| before.get(id).is_some_and(|b| b.swept));
             let earlier: Option<(usize, f64)> = seen.get(&pair).copied();
@@ -163,10 +163,16 @@ impl Contacts {
 
     /// Whether this is the rest of a hit from the last step: Jolt may first only slow things down until they just get
     /// there. Then the same place on one of the two is still hitting.
-    fn goes_on(&self, manifold: &ContactManifold, before: &Before) -> bool {
+    fn goes_on(&self, world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> bool {
         let point = middle(manifold);
         let bodies = [manifold.pair.body1, manifold.pair.body2];
-        self.list.iter().filter(|last| last.started).any(|last| {
+        let mut ids = bodies.map(|id| world.body(id).map_or(0, |b| b.user_data()));
+        ids.sort_unstable();
+        // The list is sorted by these.
+        let of = |last: &Contact| [last.a.0, last.b.0];
+        let first = self.list.partition_point(|last| of(last) < ids);
+        let theirs = self.list[first..].iter().take_while(|last| of(last) == ids);
+        theirs.filter(|last| last.started).any(|last| {
             let near = |b: &Approach| point.distance(last.point + b.motion.at(last.point, b.center) * DT) < SAME_PLACE;
             bodies.iter().any(|id| before.get(id).is_some_and(near))
         })
