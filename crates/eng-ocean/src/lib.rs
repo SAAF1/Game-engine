@@ -39,19 +39,46 @@ pub struct Wave {
 
 /// Loaded from `*.sea.ron`. The renderer uses the same values and the same formula.
 /// [`SeaState::from_ron`] rejects seas that would fold over themselves.
+/// A file has to give one of the two. `(waves: [])` is a calm.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(try_from = "SeaFile")]
 pub struct SeaState {
     /// Waves written by hand. The sum of k * amplitude * steepness must be below 1.
-    #[serde(default)]
     pub waves: Vec<Wave>,
     /// Or a wind that makes the waves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wind: Option<WindSea>,
+}
+
+/// What a sea file may say. A misspelled name must not turn into a calm.
+#[derive(Deserialize)]
+#[serde(rename = "SeaState", deny_unknown_fields)]
+struct SeaFile {
+    #[serde(default, deserialize_with = "given")]
+    waves: Option<Vec<Wave>>,
+    wind: Option<WindSea>,
+}
+
+/// So that files say `waves: [..]` and not `waves: Some([..])`.
+fn given<'de, D: serde::Deserializer<'de>>(waves: D) -> Result<Option<Vec<Wave>>, D::Error> {
+    Vec::deserialize(waves).map(Some)
+}
+
+impl TryFrom<SeaFile> for SeaState {
+    type Error = OceanError;
+
+    fn try_from(file: SeaFile) -> Result<Self, OceanError> {
+        if file.waves.is_none() && file.wind.is_none() {
+            return Err(OceanError::Invalid("a sea needs `waves` or `wind`. For a calm, write `waves: []`".into()));
+        }
+        Ok(Self { waves: file.waves.unwrap_or_default(), wind: file.wind })
+    }
 }
 
 /// A sea raised by a steady wind over deep water, with swell from elsewhere. The same values always give
 /// the same waves. [`WindSea::waves`] move ships, [`WindSea::density`] has the shorter ones that only pictures show.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WindSea {
     /// Mean wind over 10 minutes, 10 m above the water, without gusts, m/s. JONSWAP takes it as it is.
     pub wind_speed_10m: f64,
@@ -69,6 +96,7 @@ pub struct WindSea {
 
 /// Long waves from a distant storm.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SwellTrain {
     /// Significant height, metres: the average of the highest third.
     pub height: f64,

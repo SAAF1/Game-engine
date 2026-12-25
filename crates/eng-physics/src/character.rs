@@ -12,8 +12,8 @@
 use crate::units::*;
 use crate::*;
 use oxijolt::{
-    BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings, CharacterSettings,
-    ExtendedUpdateSettings, GroundState, InnerBody, MotionType, PhysicsWorld, Quat, QueryFilter,
+    AllowedDofs, BodySettings, BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings,
+    CharacterSettings, ExtendedUpdateSettings, GroundState, MotionType, PhysicsWorld, Quat, QueryFilter, ShapeCast,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,6 +28,8 @@ const STEP: f64 = 0.3;
 const STRIDE: f32 = 0.1;
 /// The hardest push against a loose thing, newtons. Enough to slide one crate, not a stack.
 const STRENGTH: f64 = 300.0;
+/// Feet further inside the ground than this are put back on top, metres. Less than the air around the capsule.
+const SUNK: f64 = 0.01;
 /// Jolt keeps this much air around the capsule, metres. We make the capsule that much smaller.
 const PADDING: f64 = 0.02;
 /// Someone who stands still goes back to their spot after a nudge, unless it took them further than
@@ -43,11 +45,21 @@ const GRIP: f64 = 10.0;
 const SLIP: f64 = 1.5;
 /// People lean with the ship up to this angle, radians. Beyond it she is going over.
 const MAX_LEAN: f64 = 0.6;
+/// Someone who stands still gives way to a loose thing once it is this deep in them, metres. A 20 kg
+/// crate at 9 m/s gets to 3 cm before the solid body stops it, and must not move them.
+const HOLD: f32 = 0.08;
+/// The most that such a thing can shove them in one step, metres.
+const SHOVE: f64 = 0.15;
+/// Where air stops a fall from getting faster, m/s: about what a skydiver reaches lying flat, 53 to 56 m/s.
+const FALL: f64 = 55.0;
 /// The solid body ends this far above the feet, metres, so it doesn't press on what they stand on.
 const ANKLE: f64 = 0.05;
 
 pub struct Character {
     jolt: oxijolt::CharacterId,
+    /// What loose things bump into. Put back on the person after every step.
+    solid: oxijolt::BodyId,
+    height: f64,
     radius: f64,
     pub input: CharacterInput,
     footing: Option<Footing>,
@@ -66,6 +78,11 @@ struct Footing {
     normal: DVec3,
     /// The spot they chose to stand on.
     home: DVec3,
+}
+
+/// Jolt refuses speeds above 500 m/s, and one refusal would stop the world for everybody.
+fn speed_in(v: DVec3) -> oxijolt::Vec3 {
+    vec_in(v.clamp_length_max(499.0))
 }
 
 fn solid() -> [oxijolt::ObjectLayer; 3] {
@@ -112,14 +129,23 @@ impl Character {
         let solid_body = oxijolt::Shape::new_compound(&[solid_body]).map_err(invalid)?;
         let settings = CharacterSettings::humanoid((height - 2.0 * PADDING) as f32, (radius - PADDING) as f32)
             .map_err(invalid)?
-            .inner_body(Some(InnerBody { shape: &solid_body, object_layer: layers::person() }))
             // Jolt lifts the capsule by the padding once more.
             .shape_offset(vec_in(DVec3::Y * (height / 2.0 - PADDING)))
             .character_padding(PADDING as f32)
             .mass(mass_in(mass));
         let jolt = world.create_character(&settings, point_in(position), Quat::IDENTITY).map_err(invalid)?;
+        let solid = BodySettings::new_dynamic()
+            .mass(mass_in(mass))
+            .allowed_dofs(AllowedDofs::TRANSLATION_X | AllowedDofs::TRANSLATION_Y | AllowedDofs::TRANSLATION_Z)
+            .gravity_factor(0.0)
+            .linear_damping(0.0)
+            .object_layer(layers::person())
+            .position(point_in(position + DVec3::Y * height / 2.0));
+        let solid = world.create_body(&solid_body, &solid).map_err(invalid)?;
         let mut character = Self {
             jolt,
+            solid,
+            height,
             radius,
             input: CharacterInput::default(),
             footing: None,
@@ -175,19 +201,24 @@ impl Character {
     /// Call before the physics step: the solid body moves along with the ground, so nothing that
     /// rests against it is dragged. It never moves by walking, which would push with any force.
     pub fn brace(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
-        let Some(solid) = world.character(self.jolt).map_err(invalid)?.inner_body() else { return Ok(()) };
-        let center = point_out(world.body(solid).map_err(invalid)?.center_of_mass_position());
+        let center = point_out(world.body(self.solid).map_err(invalid)?.center_of_mass_position());
         let ground = self.footing.as_ref().and_then(|f| world.body(f.body).ok());
-        let motion = ground.map_or(Motion { linear: self.velocity, angular: DVec3::ZERO }, |ground| {
-            let motion = motion(&ground);
-            Motion { linear: motion.at(center, point_out(ground.center_of_mass_position())), ..motion }
-        });
-        let mut solid = world.body_mut(solid).map_err(invalid)?;
-        solid.set_linear_velocity(vec_in(motion.linear)).map_err(invalid)?;
-        solid.set_angular_velocity(vec_in(motion.angular)).map_err(invalid)
+        let velocity = ground
+            .map_or(self.velocity, |ground| motion(&ground).at(center, point_out(ground.center_of_mass_position())));
+        world.body_mut(self.solid).map_err(invalid)?.set_linear_velocity(speed_in(velocity)).map_err(invalid)
+    }
+
+    /// Call when someone has moved: brings their solid body along.
+    fn pull_together(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        let me = world.character(self.jolt).map_err(invalid)?;
+        let rotation = me.rotation();
+        let middle = point_out(me.position()) + rotation_out(rotation) * DVec3::Y * self.height / 2.0;
+        let mut solid = world.body_mut(self.solid).map_err(invalid)?;
+        solid.set_position_and_rotation(point_in(middle), rotation, oxijolt::Activation::DontActivate).map_err(invalid)
     }
 
     pub fn remove(self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        world.remove_body(self.solid).map_err(invalid)?;
         world.remove_character(self.jolt).map_err(invalid)
     }
 
@@ -241,7 +272,9 @@ impl Character {
             }
         } else {
             let carried = *self.carried.get_or_insert_default();
-            let fall = self.velocity.y - GRAVITY * DT;
+            // Air resists with the square of the speed. It hardly matters below 10 m/s, which takes a 5 m fall.
+            let air = (self.velocity.y.min(0.0) / FALL).powi(2);
+            let fall = self.velocity.y - GRAVITY * (1.0 - air) * DT;
             self.velocity = DVec3::new(carried.x + walk.x, fall, carried.z + walk.z);
             (before, self.velocity, false)
         };
@@ -257,15 +290,37 @@ impl Character {
         if on_ground && self.footing.is_none() {
             self.step_down(world, up, &settings)?;
         }
+        // Jolt slides on along a slope after it lands, and stops a little too deep. A fall ends where it touches.
+        // Crossing a crest, it can pull people into the ground for a step. Then they belong on top of it.
+        let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
+        let touch = if on_ground {
+            let above = self.touchdown(world, after, -up * SUNK, up)?;
+            above.filter(|touch| (*touch - after).dot(up) > SUNK)
+        } else if velocity.dot(up) < 0.0 {
+            self.touchdown(world, start, velocity * DT, up)?
+        } else {
+            None
+        };
+        if let Some(touch) = touch {
+            let found = self.footing.take();
+            self.put(world, touch)?;
+            if self.footing.is_none() {
+                // The edge of something, where nobody can stand. Stopping there would leave them hanging.
+                self.put(world, after)?;
+                self.footing = found;
+            }
+        }
         // Nobody is thrown aside, however deep something got into them. The rest follows next step.
-        let limit = if walk == DVec3::ZERO { PUSH_OUT } else { STRIDE.into() };
+        let limit = match walk {
+            _ if seen.lock().shoved => SHOVE,
+            DVec3::ZERO => PUSH_OUT,
+            _ => STRIDE.into(),
+        };
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
         let shoved = (after - start - velocity * DT).reject_from(up);
         if shoved.length() > limit {
-            let less = point_in(after - shoved + shoved.clamp_length_max(limit));
-            world.character_mut(self.jolt).map_err(invalid)?.set_position(less).map_err(invalid)?;
-            self.refresh(world)?;
-            self.footing = self.find_footing(world)?;
+            let less = after - shoved + shoved.clamp_length_max(limit);
+            self.put(world, less)?;
         }
         seen.set_ground(None);
         seen.set_planted(None);
@@ -280,7 +335,9 @@ impl Character {
         }
         let moved = (after - before) / DT;
         if on_ground {
-            self.velocity = moved;
+            // Being squeezed upwards, or lifted onto a step, isn't a speed to fly off with.
+            let own = self.carried.unwrap_or_default().y + velocity.y;
+            self.velocity = DVec3 { y: moved.y.min(own.max(0.0)), ..moved };
             if self.footing.is_none() {
                 // Walked off an edge: start to fall, whatever the last bump did.
                 self.velocity.y = self.carried.unwrap_or_default().y;
@@ -290,12 +347,45 @@ impl Character {
             let y = self.velocity.y;
             self.velocity.y = moved.y.clamp(y.min(0.0), y.max(0.0));
         }
+        self.pull_together(world)?;
         self.grip(world, !on_ground);
         if let Some(footing) = &self.footing {
             let body = footing.body;
             self.board(world, body);
         }
         Ok(())
+    }
+
+    /// Puts the feet somewhere and finds out what they stand on there.
+    fn put(&mut self, world: &mut PhysicsWorld, feet: DVec3) -> Result<(), PhysicsError> {
+        world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(feet)).map_err(invalid)?;
+        self.refresh(world)?;
+        self.footing = self.find_footing(world)?;
+        Ok(())
+    }
+
+    /// Where the feet are when someone who falls `by` from `start` first touches ground they can stand on. `None` if
+    /// something else comes first.
+    ///
+    /// Looks from a little higher up, because the ground can be there already: a deck that rises to meet them, or the
+    /// last step ended a hair above it. Not from further back, where someone who walks off an edge has just been.
+    fn touchdown(
+        &self,
+        world: &PhysicsWorld,
+        start: DVec3,
+        by: DVec3,
+        up: DVec3,
+    ) -> Result<Option<DVec3>, PhysicsError> {
+        let back = -up * STEP;
+        let (start, by) = (start - back, by + back);
+        let length = (self.height / 2.0 - self.radius).max(0.01);
+        let shape = oxijolt::Shape::new_capsule(length as f32, self.radius as f32).map_err(invalid)?;
+        let rotation = rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?;
+        let cast = ShapeCast::new(&shape, point_in(start + up * self.height / 2.0), rotation, vec_in(by));
+        let hit = world.cast_shape(&cast, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
+        let steepest = f64::from(world.character(self.jolt).map_err(invalid)?.cos_max_slope_angle());
+        let ground = hit.filter(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest);
+        Ok(ground.map(|hit| start + by * f64::from(hit.fraction)))
     }
 
     /// Looks for the ground below after someone was squeezed off it. Jolt doesn't follow the floor
@@ -368,7 +458,7 @@ impl Character {
 
     /// Moves for one step and stops at whatever is in the way.
     fn glide(&self, world: &mut PhysicsWorld, by: DVec3, how: &ExtendedUpdateSettings) -> Result<(), PhysicsError> {
-        world.character_mut(self.jolt).map_err(invalid)?.set_linear_velocity(vec_in(by)).map_err(invalid)?;
+        world.character_mut(self.jolt).map_err(invalid)?.set_linear_velocity(speed_in(by)).map_err(invalid)?;
         let filter = solid();
         let filter = QueryFilter::new().object_layers(&filter);
         world.update_character(self.jolt, DT as f32, vec_in(-DVec3::Y * GRAVITY), how, &filter).map_err(invalid)
@@ -390,10 +480,11 @@ impl Character {
             let mass = body.mass().map_or(0.0, mass_out);
             let shove = (mass * closing).clamp(0.0, STRENGTH * DT);
             let point = DVec3 { y: point_out(body.center_of_mass_position()).y, ..point_out(contact.position) };
-            body.add_impulse_at_point(force_in(away * shove), point_in(point)).map_err(invalid)?;
+            // Jolt refuses a push that would spin something tiny too fast. That must not stop the world.
+            let _ = body.add_impulse_at_point(force_in(away * shove), point_in(point));
             // The feet push back on whatever they stand on.
             if let Some(mut ground) = ground.and_then(|id| world.body_mut(id).ok()) {
-                ground.add_impulse_at_point(force_in(-away * shove), point_in(point)).map_err(invalid)?;
+                let _ = ground.add_impulse_at_point(force_in(-away * shove), point_in(point));
             }
         }
         Ok(())
@@ -422,6 +513,8 @@ struct Seen {
     loose: HashSet<oxijolt::BodyId>,
     /// What someone who stands still stands on.
     planted_on: Option<oxijolt::BodyId>,
+    /// Whether something was too deep to ignore.
+    shoved: bool,
     /// Motion and centre of mass.
     ground: Option<(Motion, DVec3)>,
 }
@@ -451,7 +544,9 @@ impl SeenFrom {
 
     /// Loose things can't move someone who stands still: they hit the solid body, which stops them.
     fn set_planted(&self, on: Option<oxijolt::BodyId>) {
-        self.lock().planted_on = on;
+        let mut seen = self.lock();
+        seen.planted_on = on;
+        seen.shoved = false;
     }
 
     pub fn listen(world: &mut PhysicsWorld) -> Arc<Self> {
@@ -463,9 +558,14 @@ impl SeenFrom {
 
 impl CharacterContactListener for SeenFrom {
     fn contact_validate(&self, _: oxijolt::CharacterId, contact: &CharacterContact) -> bool {
-        let seen = self.lock();
+        let mut seen = self.lock();
         let (Some(ground), Some(body)) = (seen.planted_on, contact.body) else { return true };
-        body == ground || !seen.loose.contains(&body)
+        if body == ground || !seen.loose.contains(&body) {
+            return true;
+        }
+        let shoved = contact.distance < -HOLD;
+        seen.shoved |= shoved;
+        shoved
     }
 
     fn contact_added(&self, _: oxijolt::CharacterId, _: &CharacterContact, settings: &mut CharacterContactSettings) {

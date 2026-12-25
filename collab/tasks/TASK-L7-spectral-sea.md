@@ -24,3 +24,19 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - Pictures: `cargo xtask shot scenarios/sea.scenario.ron --stand-ins --light sunset`. For "before", point its `sea` at `m1.sea.ron`.
 - Reference photos, public domain, NOAA: [force 5](https://commons.wikimedia.org/wiki/File:Beaufort_scale_5.jpg), [force 6](https://commons.wikimedia.org/wiki/File:Beaufort_scale_6.jpg). `m2.sea.ron` is force 6.
 - "Wind speed" means the same here and in `eng-env`: `wind_speed_10m`, 10 minute mean, 10 m up. Directions are where it blows to.
+
+## Through a spyglass: a proposal, not built
+PR #65 lets each pixel of a narrow lens follow its ray to the exact waves. That adds up every wave about 10 to 40 times per pixel, which is fine for three waves and not for 112. Until this is built, a wind's sea keeps the mesh, and misses gate 5 through a spyglass by up to about 5 pixels.
+
+**Instead, work out the waves once per picture on a grid that covers only the view,** and let the rays read the grid. Tried on a CPU, with 112 waves like those of `m2.sea.ron`, height and slopes at each point and a bicubic Hermite blend between them:
+
+| Points every | Worst error |
+|---|---|
+| 2 m | 1 mm |
+| 4 m | 11 mm |
+| 6 m | 51 mm |
+
+- Points needed for a fifth of a pixel: about 0.3 million out to 10 km at 5 degrees, 0.2 million at 2.5. That is about 30 million wave sums per picture, against billions for tracing 112 waves in each pixel.
+- Out to 40 km it is 2 to 4 million if no two points are more than 6 m apart. Far away they can be further apart, but that isn't worked out.
+- The step length needs a limit on how sharply the sea bends. If all crests met it would be 0.31 per metre; 4.5 standard deviations are 0.14. The second is quicker, and the test for hidden crests has to confirm it.
+- Not tried: waves also carry water sideways, which the grid has to hold too. No time on a real GPU.

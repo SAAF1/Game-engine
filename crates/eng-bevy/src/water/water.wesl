@@ -72,6 +72,7 @@ struct Sea {
     whitecaps: f32,
     time: f32,
     steepest: f32,
+    windy: u32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -207,9 +208,10 @@ fn inside_patches(rest: vec2<f32>) -> f32 {
     return deepest;
 }
 
-/// The sea leaves out what a patch draws, except for a narrow seam where both draw the same surface.
+/// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
+/// seam of only 0.1 m, about one pixel in six million stayed empty.
 fn covered_by_patch(in: Varyings) -> bool {
-    return in.part == 0u && inside_patches(in.rest) > 0.1;
+    return in.part == 0u && inside_patches(in.rest) > 0.5;
 }
 
 // ---------------------------------------------------------------- Ships
@@ -299,7 +301,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
     // horizon they line up in rows, so there the light comes from many made-up waves instead.
     // A wind makes enough waves by itself.
-    let windy = sea.steepest > 0.0;
+    let windy = sea.windy != 0u;
     let far = select(smoothstep(60.0, 350.0, away), 0.0, windy);
     let real_share = 1.0 - 0.75 * far;
     var out = Surface(vec2(0.0), 0.0, 0.0);
@@ -470,7 +472,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
 
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
-    let windy = sea.steepest > 0.0;
+    let windy = sea.windy != 0u;
     var slope = water.slope;
     if windy {
         slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);

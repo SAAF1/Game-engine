@@ -173,6 +173,12 @@ impl GerstnerOcean {
         p
     }
 
+    /// Each system has its own `hypot`, which would give a wind's sea other bits there. Seas written by hand
+    /// keep it, so that old simulations repeat exactly.
+    fn length(&self, x: f64, z: f64) -> f64 {
+        if self.sea.wind.is_some() { (x * x + z * z).sqrt() } else { x.hypot(z) }
+    }
+
     /// The particle that is displaced to exactly (x, z).
     fn particle_above(&self, x: f64, z: f64, t: f64) -> Particle {
         // A slope covers the last tenth of a millimetre of a wind's sea, to within a nanometre of height.
@@ -187,7 +193,7 @@ impl GerstnerOcean {
         let mut now = self.particle(px, pz, t);
         for _ in 0..MAX_STEPS {
             let (mx, mz) = miss(px, pz, &now);
-            let distance = mx.hypot(mz);
+            let distance = self.length(mx, mz);
             if distance <= CLOSE_ENOUGH {
                 break;
             }
@@ -199,12 +205,12 @@ impl GerstnerOcean {
             // Newton's method is fast but overshoots near sharp crests, so shorten its step until it
             // helps. The answer is never further away than `reach` on either side.
             let (nx, nz) = now.unsqueeze(mx, mz);
-            let longest = (2.0 * self.reach / nx.hypot(nz)).min(1.0);
+            let longest = (2.0 * self.reach / self.length(nx, nz)).min(1.0);
             let shorter = (0..24).map(|halvings| longest * 0.5f64.powi(halvings)).find_map(|step| {
                 let (qx, qz) = (px + step * nx, pz + step * nz);
                 let next = self.particle(qx, qz, t);
                 let (ex, ez) = miss(qx, qz, &next);
-                (ex.hypot(ez) <= (1.0 - 0.25 * step) * distance).then_some((qx, qz, next))
+                (self.length(ex, ez) <= (1.0 - 0.25 * step) * distance).then_some((qx, qz, next))
             });
             // Nothing helps once rounding is all that is left.
             let Some(better) = shorter else { break };

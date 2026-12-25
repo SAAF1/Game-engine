@@ -63,9 +63,12 @@ impl Ripples {
         let all = || tiles.iter().flat_map(|tile| &tile.waves);
         let have: f64 = all().map(slope).sum();
         let raised: f64 = all().map(|w| slope(w) * short(w)).sum();
-        let more = ((measured * (1.0 - TOO_SHORT) - felt - have) / raised.max(1e-9)).max(0.0);
+        let wanted = (measured * (1.0 - TOO_SHORT) - felt).max(0.0);
+        // In a light wind the spectrum is steeper than measured. Then all ripples are lowered alike.
+        let more = ((wanted - have) / raised.max(1e-9)).max(0.0);
+        let less = (wanted / have.max(1e-9)).min(1.0);
         for w in tiles.iter_mut().flat_map(|tile| &mut tile.waves) {
-            let factor = (1.0 + more * short(w)).sqrt() as f32;
+            let factor = (less * (1.0 + more * short(w))).sqrt() as f32;
             w.slope = w.slope.map(|s| s * factor);
         }
         Self { tiles, roughness: (measured * TOO_SHORT) as f32 }
@@ -310,6 +313,23 @@ mod tests {
                 let turns = tile.to_tile(k.x, k.y).dot(fits) / k.length_squared() * k.length();
                 assert!((turns * TAU / k.length() - 1.0).abs() < 1e-3, "{turns}");
             }
+        }
+    }
+
+    /// Also in a light wind, where the spectrum alone would be a quarter too steep.
+    #[test]
+    fn as_steep_as_measured_in_other_winds() {
+        for (wind_speed_10m, fetch) in [(1.0, 1000.0), (3.0, 8000.0), (8.0, 60e3), (20.0, 300e3)] {
+            let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();
+            let wind = WindSea { wind_speed_10m, fetch, swell: Vec::new(), ..sea.wind.unwrap() };
+            let felt = wind.waves().iter().map(|w| (w.amplitude * w.wavenumber()).powi(2) / 2.0).sum::<f64>();
+            let ripples = Ripples::new(&wind, felt);
+            let shown: f64 = (ripples.tiles.iter().flat_map(|tile| &tile.waves))
+                .map(|w| f64::from(w.slope[0].powi(2) + w.slope[1].powi(2)) / 2.0)
+                .sum();
+            let (total, measured) = (shown + felt + f64::from(ripples.roughness), 0.003 + 0.00512 * wind_speed_10m);
+            println!("{wind_speed_10m} m/s: slope variance {total:.4}, measured at sea {measured:.4}");
+            assert!((total / measured - 1.0).abs() < 0.02, "{total} and {measured}");
         }
     }
 

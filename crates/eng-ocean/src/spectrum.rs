@@ -15,8 +15,9 @@ const SWELL_WAVES: usize = 16;
 /// wind, Goda (1983) measured 8 to 9 for swell that had crossed an ocean.
 const WIND_GAMMA: f64 = 3.3;
 const SWELL_GAMMA: f64 = 8.0;
-/// Spread of swell in the terms of [`spread`]. As wide as Goda's `s_max` = 25, about 16 degrees.
-const SWELL_BETA: f64 = 3.3;
+/// Spread of swell in the terms of [`spread`]. As wide as Goda's `s_max` = 75, about 9 degrees, which like
+/// [`SWELL_GAMMA`] is for swell that has come a long way.
+const SWELL_BETA: f64 = 5.6;
 /// JONSWAP waves stop growing where they reach the fully developed sea of Pierson and Moskowitz (1964):
 /// 22 * X^(-1/3) = 0.855, with X = g * fetch / speed².
 const LONGEST_FETCH: f64 = 17_036.0;
@@ -40,6 +41,9 @@ impl WindSea {
                 "wind: at {speed} m/s fetch must be from 1000 to {longest:.0} m, where waves stop growing, not {fetch}"
             ));
         }
+        if swell.iter().map(|s| s.heading_deg).chain([heading_deg]).any(|h| !(-360.0..=360.0).contains(&h)) {
+            return invalid("wind: every heading_deg must be from -360 to 360".into());
+        }
         if !(0.0..=1.0).contains(&sharpness) {
             return invalid(format!("wind: sharpness must be from 0 to 1, not {sharpness}"));
         }
@@ -59,8 +63,9 @@ impl WindSea {
         // follows the bell curve. It folds at 1. Beyond 7 standard deviations is less than once in 10^11.
         let waves = self.waves();
         let squeeze = waves.iter().map(|w| (w.wavenumber() * w.amplitude * w.steepness).powi(2) / 2.0).sum::<f64>();
-        let sigmas = 1.0 / squeeze.sqrt();
-        if sigmas < 7.0 {
+        // Not as a division, because a light wind has no waves this long and squeezes nothing.
+        if squeeze * 49.0 > 1.0 {
+            let sigmas = 1.0 / squeeze.sqrt();
             return invalid(format!(
                 "wind: these waves would fold: only {sigmas:.1} standard deviations away, must be 7. Lower `sharpness`"
             ));
@@ -236,5 +241,67 @@ impl Random {
     /// From 0 up to, but not including, 1.
     fn next(&mut self) -> f64 {
         (self.bits() >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// Against published numbers, worked out by hand and not with the functions above.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wind(wind_speed_10m: f64, fetch: f64) -> WindSea {
+        WindSea { wind_speed_10m, heading_deg: 0.0, fetch, seed: 1, sharpness: 0.0, swell: Vec::new() }
+    }
+
+    fn close(got: f64, wanted: f64) {
+        assert!((got / wanted - 1.0).abs() < 0.005, "{got}, not {wanted}");
+    }
+
+    /// Hasselmann et al. 1973: the peak falls and the strength of the spectrum with the fetch.
+    #[test]
+    fn peak_and_strength_follow_the_fetch() {
+        // g * fetch / speed² = 10,000 at 10 m/s, then 1000.
+        for (fetch, peak, alpha) in [(101_937.0, 1.0018, 0.010018), (10_193.7, 2.1582, 0.016627)] {
+            let wind = wind(10.0, fetch);
+            close(wind.peak(), peak);
+            // Far above the peak only the tail is left: alpha * g² / omega^5.
+            let omega = 20.0 * wind.peak();
+            close(wind.energy(omega) * omega.powi(5) / 96.2361, alpha);
+        }
+    }
+
+    /// 3.3 times as much energy at the peak as Pierson and Moskowitz, and 0.07 and 0.09 wide.
+    #[test]
+    fn the_peak_is_as_sharp_as_published() {
+        let plain = |ratio: f64| (-1.25 / ratio.powi(4)).exp() / ratio.powi(5);
+        // 3.3^exp(-1/2) = 2.0630 one width away.
+        for (ratio, more) in [(1.0, 3.3), (0.93, 2.0630), (1.09, 2.0630)] {
+            close(jonswap_shape(ratio, 1.0, WIND_GAMMA) / plain(ratio), more);
+        }
+        close(jonswap_shape(1.0, 1.0, SWELL_GAMMA) / plain(1.0), 8.0);
+    }
+
+    /// Donelan, Hamilton and Hui 1985 give 2.28 at the peak and 1.24 at 0.56 and 1.6. Banner 1990 takes over there.
+    #[test]
+    fn spread_is_as_wide_as_published() {
+        for (ratio, beta) in [(0.3, 1.228), (0.56, 1.228), (0.9499, 2.4415), (1.0, 2.28), (1.5999, 1.2376)] {
+            close(spread(ratio), beta);
+        }
+        // 10^(-0.4 + 0.8393 * exp(-0.567 * ln(ratio²)))
+        close(spread(2.0), 0.9593);
+        close(spread(4.0), 0.5938);
+        // The standard deviation of sech² is pi / (2 * sqrt(3) * beta). Goda's cos^2s has sqrt(2 / (s + 1)).
+        close(PI / (2.0 * 3f64.sqrt() * SWELL_BETA), 0.1622);
+    }
+
+    /// Pierson and Moskowitz 1964: a fully developed sea peaks at 0.855 * g / speed.
+    #[test]
+    fn no_sea_grows_beyond_fully_developed() {
+        for speed in [5.0, 12.0, 30.0] {
+            let longest = LONGEST_FETCH * speed * speed / GRAVITY;
+            close(wind(speed, longest).peak() * speed / GRAVITY, 0.855);
+            assert!(wind(speed, longest * 0.999).validate().is_ok());
+            assert!(wind(speed, longest * 1.001).validate().is_err());
+        }
     }
 }

@@ -2,7 +2,7 @@
 //! were written for. Calm scenes are left out: they have no waves to exchange.
 
 use eng_sim::*;
-use std::path::Path;
+use std::{io::Write, path::Path};
 
 /// Plays one gate scene on `m2.sea.ron`, or on another sea with the same wind. Returns what went wrong.
 fn failures(name: &str, seed: u64) -> Vec<String> {
@@ -47,15 +47,17 @@ fn pass(name: &str, seed: u64) {
 /// failure, on any sea along the way, fails at once.
 fn pass_with_a_crate(name: &str) {
     // Those that most often work come first.
-    for seed in [7, 11, 5, 8, 3, 12, 10, 9, 1, 2, 4, 6] {
+    for seed in [7, 11, 5, 8, 3] {
         let failures = failures(name, seed);
         if failures.is_empty() {
             return;
         }
         let worse: Vec<_> = failures.iter().filter(|f| !only_missed(f)).collect();
         assert!(worse.is_empty(), "{name}, seed {seed}: {worse:?}");
+        // Straight to the terminal, because cargo hides what a passing test prints.
+        let _ = writeln!(std::io::stderr(), "SKIPPED a sea: {name}, seed {seed}: {failures:?}");
     }
-    panic!("{name}: no crate leaned on anyone in any of 12 seas");
+    panic!("{name}: no crate leaned on anyone in any of 5 seas");
 }
 
 fn only_missed(failure: &str) -> bool {

@@ -43,8 +43,9 @@ function drawn(data, cutoff, scale = 1) {
  * - `normal`: unit length again at every level.
  * - `cutoff`: keeps the drawn share of a cut-out the same, so hair doesn't thin out with distance.
  * - `size`: size of the first level, if it should differ from the image.
+ * - `most`: stop after this many levels. Neighbouring strands on a hair sheet merge in small ones.
  */
-export function mipmaps({ width, height, data }, { kind, cutoff, size = [width, height] }) {
+export function mipmaps({ width, height, data }, { kind, cutoff, size = [width, height], most = Infinity }) {
   const color = kind === 'color', normal = kind === 'normal';
   const work = new Float32Array(data.length);
   for (let i = 0; i < data.length; i += 4) {
@@ -61,7 +62,7 @@ export function mipmaps({ width, height, data }, { kind, cutoff, size = [width, 
   const levels = same ? [{ width, height, data: new Uint8Array(data) }] : [];
   const goal = cutoff === undefined ? 0 : drawn(work, cutoff);
   let level = { width, height, data: work };
-  while (!levels.length || level.width > 1 || level.height > 1) {
+  while (!levels.length || (levels.length < most && (level.width > 1 || level.height > 1))) {
     level = levels.length
       ? shrink(level, Math.max(1, level.width >> 1), Math.max(1, level.height >> 1))
       : shrink(level, ...size);

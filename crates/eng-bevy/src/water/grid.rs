@@ -1,9 +1,8 @@
 //! The water's meshes. The shader places their corners, so the vertices only hold which corner they are.
 //!
 //! **The sea** is made of rings around the camera, cut into sectors. It always has the same number of
-//! triangles. Most sectors lie inside the view, and the rings are spaced so that the error is about the
-//! same number of pixels everywhere, so zooming in refines the water. The rings only depend on the zoom:
-//! tilting the camera or a bobbing deck leaves them where they are.
+//! triangles. The rings are fixed, spaced so that the error grows with distance about as fast as things
+//! get smaller. The sectors follow the zoom: most of them lie inside the view, however narrow it is.
 //!
 //! **A patch** is a fine rectangle around a ship. A hull sits on the exact waves, so wrong water shows
 //! there first. The sea leaves the rectangle out, and the patch's edge follows the sea's own coarse
@@ -27,7 +26,7 @@ const IN_VIEW: f32 = 0.875;
 const EDGE: f32 = 40_000.0;
 /// Close by, the surface may be off by this much, in metres. Gate 5 allows 0.05.
 const NEAR_ERROR: f32 = 0.035;
-/// From here on, in metres, the error may grow with the size of a pixel.
+/// From here on, in metres, the error may grow with distance.
 const NEAR: f32 = 160.0;
 
 /// Cells of a patch, along and across the ship.
@@ -67,14 +66,12 @@ pub struct View {
     pub sea_level: f32,
     /// Directions through the corners of the picture and the middles of its edges, and straight ahead.
     pub rays: [Vec3; 9],
-    /// Angle covered by one pixel in the middle of the picture.
-    pub pixel: f32,
     /// Whether the point straight below or above the camera is in the picture.
     pub sees_pole: bool,
 }
 
 impl View {
-    pub fn new(place: &Transform, lens: &Projection, height: u32, sea_level: f32) -> Self {
+    pub fn new(place: &Transform, lens: &Projection, sea_level: f32) -> Self {
         let clip = lens.get_clip_from_view();
         let (x, y) = (1.0 / clip.x_axis.x, 1.0 / clip.y_axis.y);
         let ray = |right: f32, up: f32| (place.rotation * Vec3::new(right * x, up * y, -1.0)).normalize();
@@ -93,12 +90,13 @@ impl View {
             let v = place.rotation.inverse() * *pole;
             v.z < 0.0 && v.x.abs() <= -v.z * x && v.y.abs() <= -v.z * y
         });
-        Self { eye: place.translation, sea_level, rays, pixel: 2.0 * y / height.max(1) as f32, sees_pole }
+        Self { eye: place.translation, sea_level, rays, sees_pole }
     }
 }
 
 impl Rings {
-    pub fn new(view: &View, swell: &Swell) -> Self {
+    /// `radii` come from [`radii`].
+    pub fn new(view: &View, radii: &[Vec4; RINGS / 4]) -> Self {
         let angle = |ray: Vec3| ray.z.atan2(ray.x);
         let middle = angle(view.rays[0]);
         let widest = if view.sees_pole {
@@ -110,30 +108,31 @@ impl Rings {
         // A little more than the view, because waves move the water sideways.
         let half_width = (widest * 1.05 + 0.01).min(IN_VIEW * PI);
 
-        let (rings, sectors) = if looks_down(view, swell) { (RINGS / 2, SECTORS * 2) } else { (RINGS, SECTORS) };
-        let radii = radii(view.pixel, swell, rings);
-        Self {
-            radii: std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4])),
-            center: view.eye.xz(),
-            middle,
-            half_width,
-            rings: rings as u32,
-            sectors,
-        }
+        Self { radii: *radii, center: view.eye.xz(), middle, half_width, rings: RINGS as u32, sectors: SECTORS }
+    }
+
+    /// For when the camera [`looks_down`].
+    pub fn down(view: &View, swell: &Swell) -> Self {
+        let rings = RINGS / 2;
+        Self { rings: rings as u32, sectors: SECTORS * 2, ..Self::new(view, &spread(swell, rings)) }
     }
 }
 
-/// Spreads the rings so that each step makes about the same error, in metres close by and in pixels far
-/// away. How many pixels follows from the number of rings.
+/// Distance of each ring from the camera, four to a vector. Each step makes at most [`NEAR_ERROR`] close by, and
+/// an error that grows evenly with distance far away, so it is about the same size everywhere in a picture.
+/// How large it is follows from the number of rings.
 ///
-/// This may only depend on the zoom and the sea. If it also followed the camera's height or tilt, all rings
-/// would move with every small motion of the camera, and distant water would visibly twitch.
-///
+/// Only the sea counts here. When the rings also followed the camera's height and tilt, all of them moved with
+/// every small motion of the camera, and distant water visibly twitched.
+pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
+    spread(swell, RINGS)
+}
+
 /// Only the first `rings` are used.
-fn radii(pixel: f32, swell: &Swell, rings: usize) -> [f32; RINGS] {
-    // Size of a step at distance `d` if the error may be `pixels`.
-    let step = |d: f32, pixels: f32| {
-        let error = (0.001 + pixels * pixel * d).min(NEAR_ERROR) + pixels * pixel * (d - NEAR).max(0.0);
+fn spread(swell: &Swell, rings: usize) -> [Vec4; RINGS / 4] {
+    // Size of a step at distance `d`, if the error may grow by `growth` for each metre.
+    let step = |d: f32, growth: f32| {
+        let error = (0.001 + growth * d).min(NEAR_ERROR) + growth * (d - NEAR).max(0.0);
         // A straight edge of length `e` misses a wave by up to `e² * bend / 8`.
         let exact = (8.0 * error / swell.bend.max(1e-4)).sqrt();
         // Nothing is left to draw once whole waves are smaller than that error.
@@ -144,29 +143,30 @@ fn radii(pixel: f32, swell: &Swell, rings: usize) -> [f32; RINGS] {
     let distances: [f32; SAMPLES + 1] =
         std::array::from_fn(|i| EDGE * ((i as f32 / SAMPLES as f32 * 10.0).exp() - 1.0) / (10f32.exp() - 1.0));
     // How many steps it takes to reach each of those distances.
-    let steps = |pixels: f32| {
+    let steps = |growth: f32| {
         let mut steps = [0.0; SAMPLES + 1];
         for i in 1..=SAMPLES {
             let (from, to) = (distances[i - 1], distances[i]);
-            steps[i] = steps[i - 1] + (to - from) / step((from + to) / 2.0, pixels);
+            steps[i] = steps[i - 1] + (to - from) / step((from + to) / 2.0, growth);
         }
         steps
     };
-    let (mut fine, mut coarse) = (0.01_f32, 100.0_f32);
-    for _ in 0..16 {
+    let (mut fine, mut coarse) = (1e-6_f32, 1.0_f32);
+    for _ in 0..24 {
         let middle = (fine * coarse).sqrt();
         if steps(middle)[SAMPLES] > (rings - 1) as f32 { fine = middle } else { coarse = middle }
     }
     let steps = steps(coarse);
     let mut at = 0;
-    std::array::from_fn(|ring| {
+    let radii: [f32; RINGS] = std::array::from_fn(|ring| {
         let wanted = steps[SAMPLES] * ring.min(rings - 1) as f32 / (rings - 1) as f32;
         while at + 1 < SAMPLES && steps[at + 1] < wanted {
             at += 1;
         }
         let share = ((wanted - steps[at]) / (steps[at + 1] - steps[at])).clamp(0.0, 1.0);
         distances[at] + (distances[at + 1] - distances[at]) * share
-    })
+    });
+    std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4]))
 }
 
 /// Vertices are (sector, 0, ring). `down` is for when [`looks_down`].
@@ -223,7 +223,7 @@ mod tests {
     fn view(fov_deg: f32, look: Vec3) -> View {
         let lens = Projection::Perspective(PerspectiveProjection { fov: fov_deg.to_radians(), ..default() });
         let place = Transform::from_xyz(0.0, 15.0, 0.0).looking_to(look, Vec3::Y);
-        View::new(&place, &lens, 1080, 0.0)
+        View::new(&place, &lens, 0.0)
     }
 
     fn swell() -> Swell {
@@ -243,7 +243,7 @@ mod tests {
         for (fov, look) in [(50.0, Vec3::new(0.0, -0.1, -1.0)), (5.0, Vec3::NEG_Z), (60.0, Vec3::new(0.01, -1.0, 0.0))]
         {
             for swell in [swell(), Swell::new(&SeaState::default())] {
-                let rings = Rings::new(&view(fov, look), &swell);
+                let rings = Rings::new(&view(fov, look), &radii(&swell));
                 let radii: Vec<f32> = rings.radii.iter().flat_map(|r| r.to_array()).collect();
                 assert_eq!(radii[0], 0.0);
                 assert!(radii.windows(2).all(|r| r[0] < r[1]), "{radii:?}");
@@ -256,7 +256,7 @@ mod tests {
     fn placed(height: f32, tilt: f32) -> ([Vec4; RINGS / 4], [f32; 4]) {
         let lens = Projection::Perspective(PerspectiveProjection { fov: 0.09, ..default() });
         let place = Transform::from_xyz(3.0, height, -4.0).looking_to(Vec3::new(0.2, tilt, -1.0), Vec3::Y);
-        let rings = Rings::new(&View::new(&place, &lens, 1080, 0.0), &swell());
+        let rings = Rings::new(&View::new(&place, &lens, 0.0), &radii(&swell()));
         (rings.radii, [rings.center.x, rings.center.y, rings.middle, rings.half_width])
     }
 
@@ -268,15 +268,8 @@ mod tests {
     }
 
     #[test]
-    fn rings_ignore_tilt() {
-        for tilt in [0.1, 0.0, -0.021, -0.3] {
-            assert_eq!(placed(15.0, -0.02).0, placed(15.0, tilt).0, "tilt {tilt}");
-        }
-    }
-
-    #[test]
     fn sectors_follow_the_view() {
-        let width = |fov, look| Rings::new(&view(fov, look), &swell()).half_width;
+        let width = |fov, look| Rings::new(&view(fov, look), &radii(&swell())).half_width;
         assert!(width(5.0, Vec3::NEG_Z) < 0.1);
         assert!((0.4..0.6).contains(&width(50.0, Vec3::NEG_Z)));
         assert_eq!(width(50.0, Vec3::new(0.01, -1.0, 0.0)), IN_VIEW * PI, "looking down shows every direction");

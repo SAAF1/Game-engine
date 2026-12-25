@@ -164,7 +164,7 @@ fn every_machine_gets_the_same_sea() {
             fingerprint = (fingerprint ^ value.to_bits()).wrapping_mul(0x0000_0100_0000_01b3);
         }
     }
-    assert_eq!(fingerprint, 0x9293_7f46_5a57_455f, "{fingerprint:#x}");
+    assert_eq!(fingerprint, 0x5632_04c6_46b0_36a2, "{fingerprint:#x}");
 }
 
 #[test]
@@ -206,6 +206,36 @@ fn nothing_repeats_before_the_horizon() {
     assert!(most.0 < 0.75, "{most:?}");
 }
 
+/// A light wind, or one that has just left the coast, raises no wave long enough to move a ship.
+#[test]
+fn a_wind_without_felt_waves_is_flat_water() {
+    for (wind_speed_10m, fetch) in [(1.0, 1000.0), (5.0, 4000.0), (3.0, 7000.0)] {
+        for sharpness in [0.0, 1.0] {
+            let wind = WindSea { wind_speed_10m, fetch, sharpness, ..wind() };
+            assert!(wind.waves().is_empty());
+            let ocean = ocean(wind);
+            assert_eq!(ocean.sample(3.0, -4.0, 5.0), FlatWater::default().sample(3.0, -4.0, 5.0));
+        }
+    }
+}
+
+/// A misspelled name used to become a flat calm.
+#[test]
+fn a_sea_file_must_say_which_sea() {
+    let wind = "wind_speed_10m: 12.0, heading_deg: 0.0, fetch: 1e5, seed: 1, sharpness: 1.0";
+    for bad in [
+        "()",
+        "(wave: [])",
+        "(waves: [], wnd: None)",
+        &format!("(wnd: Some(({wind})))"),
+        &format!("(wind: Some(({wind}, swel: [])))"),
+    ] {
+        assert!(SeaState::from_ron(bad).is_err(), "{bad}");
+    }
+    assert!(SeaState::from_ron("(waves: [])").is_ok());
+    assert!(SeaState::from_ron(&format!("(wind: Some(({wind})))")).is_ok());
+}
+
 #[test]
 fn impossible_winds_are_rejected_with_a_reason() {
     let good = wind();
@@ -216,6 +246,7 @@ fn impossible_winds_are_rejected_with_a_reason() {
         (WindSea { fetch: 1e6, ..good.clone() }, "fetch"),
         (WindSea { fetch: 0.0, ..good.clone() }, "fetch"),
         (WindSea { sharpness: 1.5, ..good.clone() }, "sharpness"),
+        (WindSea { heading_deg: 1e17, ..good.clone() }, "heading"),
         (WindSea { swell: swell(1.0, 0.0), ..good.clone() }, "period"),
         (WindSea { swell: swell(9.0, 8.0), ..good.clone() }, "height"),
         (WindSea { swell: [swell(1.0, 9.0), swell(1.0, 9.0), swell(1.0, 9.0)].concat(), ..good.clone() }, "2 swells"),
