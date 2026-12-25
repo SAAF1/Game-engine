@@ -7,7 +7,7 @@ Claude keeps this file up to date on branch `claude/relaxed-mccarthy-flg182`. Ge
 | | 5-hour limit | Weekly limit |
 |---|---|---|
 | **Gemini** | 23% left, resets 1:47 PM (18:47) | 79% left, resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
-| **Claude** | 20% left at 12:59 PM, resets 4:50 PM (21:50) | 23% left at 12:59 PM, resets Saturday 4:00 PM (21:00) |
+| **Claude** | 18% left at 1:03 PM, resets 4:50 PM (21:50) | 23% left at 12:59 PM, resets Saturday 4:00 PM (21:00) |
 
 A new 5-hour window starts with the first work after a reset, so later times drift a little.
 
