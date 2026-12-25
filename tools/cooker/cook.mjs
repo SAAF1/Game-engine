@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { cook, readRecipe } from './src/cook.mjs';
+import { CookError } from './src/read.mjs';
+
+const HELP = `node tools/cooker/cook.mjs <model.glb | model.glb.gz | recipe.cook.json>... [--out folder]
+Writes <name>.glb, <name>.model.ron and <name>.report.json, plus <name>.astc.glb if the model has textures.
+--poses also writes <name>.poses.json: where the source's vertices are, for the check in Bevy.`;
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { out: { type: 'string', default: 'out/cooked' }, poses: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+});
+if (values.help || !positionals.length) {
+  console.log(HELP);
+  process.exit(values.help ? 0 : 1);
+}
+const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+for (const input of positionals) {
+  try {
+    const { report: r, seconds } = await cook(readRecipe(input), values.out, { poses: values.poses });
+    const files = Object.entries(r.cooked).filter(([f]) => f.endsWith('.glb')).map(([f, { bytes }]) => `${f} ${mb(bytes)}`);
+    console.log(`${r.name}: ${mb(r.source.bytes)} -> ${files.join(', ')} in ${seconds.toFixed(1)} s`);
+    console.log(`  ${r.source.vertices} vertices, ${r.source.triangles} triangles, ${r.source.joints} joints, ${r.source.animations} animations, ${r.source.faceShapes} face shapes, ${r.detailLevels.length || 1} detail level(s)`);
+    console.log(`  largest move ${r.largestMove.millimetres} mm over ${r.largestMove.posesCompared} poses (${r.largestMove.where})`);
+    if (r.textures.length) console.log(`  ${r.textures.length} textures: ${mb(r.textureMemory.bytes)} of graphics memory, ${mb(r.textureMemory.bytesUncompressed)} if uncompressed`);
+    r.warnings.forEach((w) => console.log(`  note: ${w}`));
+  } catch (error) {
+    console.error(error instanceof CookError ? `error: ${error.message}` : error);
+    process.exitCode = 1;
+  }
+}
