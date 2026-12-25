@@ -121,7 +121,7 @@ impl Contacts {
             // Something that rests on one corner may come down hard on another.
             let started = (!known || (hit && closing > HIT)) && !self.goes_on(world, &manifold, before);
             // It hit when it was nearest. What is swept can be anywhere by then, so its first contact counts.
-            let swept = [pair.body1, pair.body2].iter().any(|id| before.get(id).is_some_and(|b| b.swept));
+            let swept = pair.bodies.iter().any(|id| before.get(id).is_some_and(|b| b.swept));
             let earlier: Option<(usize, f64)> = seen.get(&pair).copied();
             let better =
                 earlier.is_none_or(|(i, last)| started && (!found[i].started || (!swept && last > 0.0 && gap < last)));
