@@ -70,7 +70,7 @@ ask world.query '{"data":{"components":["bevy_transform::components::transform::
 ```
 
 ## Measuring speed
-`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about 90 seconds and writes one text file to paste in chat. Nothing in it says whose machine it was.
+`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about three minutes and writes one text file to paste in chat. Nothing in it says whose machine it was.
 
 - Whole frames are timed first, with nothing extra going on except Bevy's own light timers.
 - Then the graphics card's work is timed [part by part](./src/gputime.rs), with the sea and without it. This works on Macs, where Bevy's own timers don't. It keeps the card from overlapping work, so the sum can be more than a whole frame.
