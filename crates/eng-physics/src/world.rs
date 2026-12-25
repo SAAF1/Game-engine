@@ -261,7 +261,11 @@ impl PhysicsApi for World {
     }
 
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
-        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.input = input;
+        let character = self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        if !input.walk.is_finite() {
+            return Err(invalid(format!("nobody can walk at {} m/s", input.walk)));
+        }
+        character.input = input;
         Ok(())
     }
 
