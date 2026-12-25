@@ -3,11 +3,13 @@
 
 mod file;
 mod finish;
+mod haze;
 #[cfg(test)]
 mod tests;
 
 pub use file::*;
 pub use finish::Finish;
+pub use haze::Haze;
 
 use crate::{
     look::{Look, Without, distance_to_person, is_close, sun_direction},
@@ -28,7 +30,7 @@ use bevy::{
         CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, EnvironmentMapLight,
         ShadowFilteringMethod, Skybox,
     },
-    pbr::{DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
+    pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::bloom::Bloom,
     prelude::*,
     render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
@@ -79,7 +81,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        app.add_plugins(finish::FinishPlugin)
+        app.add_plugins((finish::FinishPlugin, haze::HazePlugin))
             .init_resource::<Without>()
             // Before anything asks for a model.
             .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
@@ -195,7 +197,7 @@ fn dress_cameras(
     sky: Res<Sky>,
     cameras: Query<Entity, Added<SceneCamera>>,
 ) {
-    let Cinema { file: LookFile { film, haze, .. }, choice, sky: scan } = &*cinema;
+    let Cinema { file: LookFile { film, .. }, choice, sky: scan } = &*cinema;
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;
@@ -221,7 +223,6 @@ fn dress_cameras(
                 rotation,
                 ..default()
             },
-            haze_like(scan, haze, exposure),
             match film.tone {
                 Tone::Neutral => Tonemapping::TonyMcMapface,
                 Tone::Film => Tonemapping::AgX,
@@ -249,25 +250,18 @@ fn dress_cameras(
         if step.glare && film.glare > 0.0 {
             camera.insert(Bloom { intensity: film.glare, ..Bloom::NATURAL });
         }
+        if step.haze {
+            camera.insert(Haze {
+                sky: sky.reflections.clone(),
+                rotation,
+                nits: scan.nits,
+                visibility: choice.visibility_km * 1000.0,
+            });
+        }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
             camera.insert(Finish { grain: film.grain, corners: film.corners, sharpness: film.sharpness });
         }
-    }
-}
-
-/// Haze takes the color of the sky at the horizon, and glows below the sun.
-fn haze_like(sky: &SkyFile, haze: &Haze, exposure: Exposure) -> DistanceFog {
-    let color = |c: Vec3| Color::linear_rgb(c.x, c.y, c.z);
-    // Bevy multiplies the glow by the sunlight and the exposure, but not the color.
-    let glow = sky.sun.map_or(Vec3::ZERO, |sun| {
-        (sky.horizon_at_sun - sky.horizon).max(Vec3::ZERO) / (sun.color * sun.lux).max(Vec3::splat(1.0))
-    });
-    DistanceFog {
-        color: color(sky.horizon * exposure.exposure()),
-        directional_light_color: if glow == Vec3::ZERO { Color::NONE } else { color(glow) },
-        directional_light_exponent: haze.sun_focus,
-        falloff: FogFalloff::from_visibility(haze.visibility_km * 1000.0),
     }
 }
 

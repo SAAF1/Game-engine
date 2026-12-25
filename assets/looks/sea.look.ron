@@ -1,9 +1,10 @@
 // The look of the sea scenes. Checked by `crates/eng-bevy/src/cinema/file.rs`, which says what each number means.
 (
     skies: [
-        (light: Sunset, sky: "../skies/low_sun.sky.ron", ev100: 12.0),
-        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.7),
-        (light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 11.2, overhead_lux: 2500),
+        (light: Sunset, sky: "../skies/low_sun.sky.ron", ev100: 12.0, visibility_km: 12),
+        (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 15),
+        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.7, visibility_km: 15),
+        (light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 11.2, overhead_lux: 2500, visibility_km: 8),
     ],
     film: (
         tone: Neutral,
@@ -11,15 +12,15 @@
         saturation: 1.08,
         warmth: 0.0,
         glare: 0.12,
-        grain: 0.012,
+        grain: 0.004,
         corners: 0.12,
         sharpness: 0.35,
     ),
-    haze: (visibility_km: 30, sun_focus: 10),
     low: (
         smoothing: Edges,
         occlusion: Low,
         shadows: (size: 1024, maps: 2, first: 15, reach: 120),
+        haze: true,
         texture_samples: 4,
         glare: false,
         finish: false,
@@ -28,6 +29,7 @@
         smoothing: Frames,
         occlusion: High,
         shadows: (size: 2048, maps: 4, first: 9, reach: 200),
+        haze: true,
         texture_samples: 8,
         glare: true,
         finish: true,
