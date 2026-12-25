@@ -54,7 +54,7 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
   m.drawn?.sails.push({ name, shape });
   const { level } = m, part = m.part('surface:canvas'), s = m.surface('surface:canvas'), cloths = Math.max(2, Math.round(wide / CLOTH)), seam = 0.06 / wide;
   const normal = (u, v) => { const e = 0.004, n = cross(minus(shape(u + e, v), shape(u - e, v)), minus(shape(u, v + e), shape(u, v - e))); return size(n) > 1e-12 ? unit(n) : unit(cross(minus(shape(0.9, 0.5), shape(0.1, 0.5)), minus(shape(0.5, 0.9), shape(0.5, 0.1)))); };
-  const rows = [11, 8, 5][level], bands = level < 2 ? reefs : [], half = 0.075, lines = [...new Set([...Array.from({ length: rows + 1 }, (_, j) => j / rows), ...bands.flatMap((v) => [v - half / high, v - (half - 0.012) / high, v + (half - 0.012) / high, v + half / high])])].sort((a, b) => a - b).filter((v) => v >= 0 && v <= 1);
+  const rows = [11, 8, 5][level], bands = level < 2 ? reefs : [], half = 0.075, lines = [...new Set([...Array.from({ length: rows + 1 }, (_, j) => j / rows), ...bands.flatMap((v) => (level ? [-half * 1.4, 0, half * 1.4] : [-half, 0.012 - half, half - 0.012, half]).map((y) => v + y / high))])].sort((a, b) => a - b).filter((v) => v >= 0 && v <= 1);
   const doubled = (v) => v < 0.12 / high || v > 1 - 0.12 / high || bands.some((b) => Math.abs(v - b) < (half - 0.006) / high);
   // Hands, ropes and weather have darkened the canvas near its edges.
   const handled = (u, v) => { const far = Math.min(u * wide, (1 - u) * wide, v * high, (1 - v) * high) / 0.9; return 0.13 * Math.max(0, 1 - far) ** 1.5; };
@@ -63,7 +63,7 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
     restart(`${name} cloth ${k}`);
     const id = random(), shift = [random(), random()], [from, to] = [k / cloths, Math.min(1, (k + step) / cloths)];
     // The seam is two layers thick, so less light comes through it.
-    const across = level === 0 ? [[from, 0.17], [from + seam, 0.17], [from + seam * 1.05, 0.5], [(from + to) / 2, 0.5], [to, 0.5]] : level === 1 ? [[from, 0.17], [from + seam, 0.17], [from + seam * 1.05, 0.5], [to, 0.5]] : [[from, 0.46], [to, 0.5]];
+    const across = level === 0 ? [[from, 0.17], [from + seam, 0.17], [from + seam * 1.05, 0.5], [to, 0.5]] : level === 1 ? [[from, 0.12], [from + seam * 1.7, 0.5], [to, 0.5]] : [[from, 0.46], [to, 0.5]];
     const first = part.p.length / 3;
     for (const v of lines) for (const [u, look] of across) {
       const n = normal(u, v).map((c) => c * face);

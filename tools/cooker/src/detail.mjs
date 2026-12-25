@@ -39,9 +39,13 @@ export class Parts {
     return part.p.length / 3 - 1;
   }
 
+  /** `far` parts are only seen from tens of metres away: what is smaller than a hand there is left out. */
+  tiny(...sizes) { return this.far && Math.max(...sizes) * (this.place?.scale ?? 1) < 0.11; }
+
   /** A straight board from `from` to `to`, `width` along `side` and `thick` along `up`, both measured across its middle line. */
   board(material, from, to, side, up, width, thick, { steps, bow = 0, ...options } = {}) {
     const length = Math.hypot(...sub(to, from));
+    if (this.tiny(width, length)) return;
     steps ??= Math.max(1, Math.round((length * (this.place?.scale ?? 1)) / [0.5, 1.2, 4][this.level]));
     const lift = between(-1, 1) * bow, frames = [];
     for (let i = 0; i <= steps; i++) {
@@ -99,6 +103,7 @@ export class Parts {
   /** Turns a profile of [distance along, radius] about an axis. `sharp` profiles keep their corners. */
   lathe(material, base, axis, profile, { sides = 32, wear = 0.5, look } = {}) {
     const { level } = this;
+    if (this.tiny(Math.max(...profile.map((q) => q[1])) * 2, Math.abs(profile.at(-1)[0] - profile[0][0]))) return;
     if (level) { sides = Math.max(level === 1 ? 6 : 4, Math.round(sides / (level === 1 ? 3.6 : 7))); profile = simpler(profile, (level === 1 ? 0.012 : 0.05) / (this.place?.scale ?? 1)); }
     const part = this.part(material), s = this.surface(material), a = unit(axis), u = unit(cross(a, Math.abs(a[1]) < 0.9 ? Y : X)), v = cross(a, u), id = random(), shift = [random(), random()];
     const widest = Math.max(...profile.map((q) => q[1])), repeats = Math.max(1, Math.round((TAU * widest) / s.size));
@@ -146,6 +151,7 @@ export class Parts {
 
   /** Three strands laid round each other, as real rope is. */
   rope(points, r, { sides = 4, tarred = false, plain = false } = {}) {
+    if (this.far && r * (this.place?.scale ?? 1) < 0.012) return;
     const { level } = this, id = random(), material = tarred ? 'surface:rope/tarred' : 'surface:rope';
     if (level === 2 && r < 0.02) return;
     // Laid strands only show on rope thicker than a finger. Thin lines on a small gun are made a little stouter.
@@ -167,7 +173,7 @@ export class Parts {
   }
 
   ring(at, normal, r, bar, material = 'surface:iron', fine = 16) {
-    if (this.level === 2) return;
+    if (this.level === 2 || this.tiny(r * 2)) return;
     const steps = this.level ? 8 : fine;
     const u = unit(cross(normal, Math.abs(normal[1]) < 0.9 ? Y : X)), v = cross(unit(normal), u);
     this.tube(material, Array.from({ length: steps + 1 }, (_, i) => add(add(at, u, Math.cos((TAU * i) / steps) * r), v, Math.sin((TAU * i) / steps) * r)), bar, { closed: true, sides: this.level || fine < 16 ? 4 : 6, look: 0.6 });

@@ -56,20 +56,20 @@ const near = (z, reach) => Math.abs(z - FINE_Z) < reach;
 function planking(m, side) {
   const { level } = m;
   for (let j = 0; j < ROWS; j++) for (const [from, to, paint] of stretches(j)) {
-    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
+    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 || (copper && level) ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
       const gap = level === 2 ? 0 : copper ? -0.012 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
       const place = (u) => {
         const { p, up, out, width } = strake(u, j, side);
         // Each copper plate lies over the one below it, so its lower edge stands out.
-        const tilted = copper && level < 2 ? unit(add(out, up, -0.018)) : out;
+        const tilted = copper && !level ? unit(add(out, up, -0.018)) : out;
         return { p: add(p, out, copper ? 0.003 + (k % 2) * 0.0015 : wale + shift - PLANK / 2), side: unit(cross(tilted, cross(up, tilted))), up: tilted, width: width - gap };
       };
-      const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper && level < 2 ? 1.2 : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
+      const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper && !level ? 1.2 : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
       m.sweep(MATERIAL[paint], frames, copper ? 0.003 : PLANK, copper ? { laid: true, sheet: true, wear: 0.6 } : { laid: true, round: 0.005, wear: wale ? 0.9 : 0.7 });
       if (level) continue;
-      if (copper && side === FINE.side && near(zAt(list[k]), 7) && at(list[k], j)[1] > -0.6) {
+      if (copper && side === FINE.side && near(zAt(list[k]), 2.5) && at(list[k], j)[1] > -0.6) {
         for (let u = list[k] + 0.1; u < list[k + 1]; u += 0.2) { const f = place(u); m.lathe('surface:copper', add(add(f.p, f.side, (f.width / 2 - 0.018) * Math.sign(f.side[1])), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
         for (const q of [-0.3, 0, 0.3]) { const f = place(list[k] + 0.04); m.lathe('surface:copper', add(add(f.p, f.side, f.width * q), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
       } else if (!copper && near(zAt(list[k]), 9)) {
@@ -137,7 +137,7 @@ function deck(m) {
 
 function ports(m) {
   // Away from the finished one, guns never need more than the second level.
-  const simple = Object.assign(new Parts(m.library, Math.max(1, m.level)), { parts: m.parts });
+  const simple = Object.assign(new Parts(m.library, Math.max(1, m.level)), { parts: m.parts, far: m.far });
   for (const i of PORTS) for (const side of [-1, 1]) {
     const fine = i === FINE.port && side === FINE.side, own = fine ? m : simple, u = i + 1;
     const corner = (v, j) => mirror(at(v, j), side), [a, b] = OPENING.map((v) => i + v), [low, high] = [PORT_ROWS[0], PORT_ROWS[1] + 1];
@@ -319,7 +319,7 @@ const SECTIONS = { starboard: (m) => planking(m, 1), port: (m) => planking(m, -1
 export function extents(library) {
   const settled = new Map();
   return [0, 1, 2].map((level) => Object.fromEntries(Object.entries(SECTIONS).map(([name, build]) => {
-    const m = Object.assign(new Parts(library, level), { ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
+    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
     build(m);
     for (const { p } of m.parts.values()) p.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
     return [name, [low, high]];
@@ -340,6 +340,7 @@ export async function makeDetailedShip(library, plainBytes) {
   const triangles = [], settled = new Map();
   for (const level of [0, 1, 2]) {
     const m = Object.assign(new Parts(library, level), {
+      far: level > 0,
       ship: { rail },
       // Every level draws the same settled sail.
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
