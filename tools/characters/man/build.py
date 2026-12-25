@@ -579,9 +579,9 @@ class Man:
         for p in self.parts:
             q = dict(p)
             if n and "strip" in p:
-                if n == 2 and p["name"] in ("lashes", "brows"):
+                if n == 2 and p["name"] == "lashes":
                     continue
-                keep_share = {1: 0.40, 2: 0.10}[n]
+                keep_share = {1: 0.34, 2: 0.10}[n]
                 s = p["strip"]
                 ids = np.unique(s)
                 ids = np.random.default_rng(7).permutation(ids)[: max(int(len(ids) * keep_share), 1)]
@@ -590,16 +590,17 @@ class Man:
                 a = np.where(on)[0].reshape(-1, 2)
                 pos = p["pos"].copy()
                 mid = (pos[a[:, 0]] + pos[a[:, 1]]) / 2
-                g = {1: 1.55, 2: 2.8}[n]
+                g = {1: 1.7, 2: 2.8}[n]
                 pos[a[:, 0]], pos[a[:, 1]] = mid + (pos[a[:, 0]] - mid) * g, mid + (pos[a[:, 1]] - mid) * g
                 q["pos"] = pos
                 q["tri"] = p["tri"][on[p["tri"][:, 0]]]
+                q.pop("shapes", None)  # too small to see from here, and costly
             elif n or p["name"] == "mouth":
                 pos = np.ascontiguousarray(p["pos"], np.float32)
                 idx = np.ascontiguousarray(p["tri"].reshape(-1), np.uint32)
                 att = np.ascontiguousarray(np.c_[p["normal"], p["uv"] * 4], np.float32)
                 dst = np.zeros(len(idx), np.uint32)
-                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share * (0.35 if p["name"] == "mouth" else 1) / 3) * 3, target_error=0.05 * max(n, 0.2))
+                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share * (0.25 if p["name"] == "mouth" else 1) / 3) * 3, target_error=0.05 * max(n, 0.2))
                 q["tri"] = dst[:k].reshape(-1, 3).astype(np.int64)
                 if n == 2:
                     q.pop("shapes", None)
@@ -616,7 +617,6 @@ class Man:
         return out
 
     def write(self):
-        import cv2
         name = self.r["name"]
         (self.cache / "man.pkl").write_bytes(pickle.dumps(dict(private=self.private, parts=self.parts, sk=self.sk, mat=self.mat, hair=self.r.get("hair", {}), brows=self.r.get("brows", {}), beard=self.r.get("beard", {}))))
         rep = dict(name=name, private=self.private, inputs=self.inputs, levels=[])
@@ -624,25 +624,24 @@ class Man:
         c = self.r.get("clips")
         if c:
             clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"])
+        parts = []
         for n in range(3):
-            parts = self.level(n)
-            mats = {}
-            for k, x in self.mat.items():
-                if k not in {p["material"] for p in parts}:
-                    continue
-                x = dict(x)
-                for t in ("color", "normal", "orm"):
-                    if n and t in x:
-                        s = [max(int(a / 2 ** (1 if n == 1 else 3)), 64) for a in x[t].shape[1::-1]]
-                        x[t] = cv2.resize(x[t], s, interpolation=cv2.INTER_AREA)
-                mats[k] = x
-            f = self.out / f"{name}_lod{n}.glb"
-            gltf.write(f, parts, self.sk, mats, clips if n == 0 else None, extras=dict(private=self.private))
-            tex = sum(x[t].shape[0] * x[t].shape[1] * 4 / 3 for x in mats.values() for t in ("color", "normal", "orm") if t in x)
-            rep["levels"].append(dict(file=f.name, bytes=f.stat().st_size, triangles={p["name"]: len(p["tri"]) for p in parts}, total_triangles=sum(len(p["tri"]) for p in parts),
-                                      vertices=sum(len(p["pos"]) for p in parts), textures_mb_bc7=round(tex / 1e6, 1),
-                                      shapes_mb=round(sum(len(p["pos"]) * len(p.get("shapes") or []) * 48 for p in parts) / 1e6, 1)))
-            log(f"{f.name}: {rep['levels'][-1]['total_triangles']} triangles, {rep['levels'][-1]['textures_mb_bc7']} MB of textures (BC7), file {f.stat().st_size / 1e6:.1f} MB")
+            level = self.level(n)
+            parts += [dict(p, node=f"{p['name']}_LOD{n}") for p in level]
+            rep["levels"].append(dict(triangles={p["name"]: len(p["tri"]) for p in level}, total_triangles=sum(len(p["tri"]) for p in level),
+                                      vertices=sum(len(p["pos"]) for p in level),
+                                      shapes_mb=round(sum(len(p["pos"]) * len(p.get("shapes") or []) * 48 for p in level) / 1e6, 1)))
+        for old in self.out.glob(f"{name}_lod?.glb"):  # from before all levels shared one file
+            old.unlink()
+        f = self.out / f"{name}.glb"
+        gltf.write(f, parts, self.sk, self.mat, clips, extras=dict(private=self.private))
+        tex = sum(x[t].shape[0] * x[t].shape[1] * 4 / 3 for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
+        rep |= dict(bytes=f.stat().st_size, textures_mb_bc7=round(tex / 1e6, 1))
+        # what tools/cooker needs to know. Hair keeps few mipmaps, or neighbouring strands run together
+        side = max(x[t].shape[1] for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
+        (self.out / f"{name}.cook.json").write_text(json.dumps(dict(
+            source=f.name, forward="+X", maxTextureSize=side, lodScreenHeights=[0.45, 0.12, 0], textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
+        log(f"{f.name}: {' / '.join(str(x['total_triangles']) for x in rep['levels'])} triangles, {rep['textures_mb_bc7']} MB of textures (BC7), file {f.stat().st_size / 1e6:.1f} MB")
         (self.out / f"{name}.json").write_text(json.dumps(rep, indent=1) + "\n")
 
     def run(self):

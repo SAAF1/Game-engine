@@ -14,6 +14,7 @@ Characters that look right in any light, for any game.
 - **Eyes:** a clear front surface with the iris behind it, a wet edge and soft shadow from the lids.
 - **Hair:** a shine that runs along the strands, light passing through, soft edges, and sorting that doesn't flicker.
 - **Cloth:** weave detail, soft fuzz at the edges, and light through thin fabric.
+- Quick pictures without a GPU, using the tools from R1 and R2: many looks from one loaded man, small or cropped.
 - Cheaper versions for the Low tier and for men far away.
 - `sandboxes/portrait/`: loads one man, plays any clip, sets a face expression, and renders fixed cameras headless in four lights: low morning sun, noon, overcast, lantern. It needs no scenario or simulation, so no interface changes.
 
@@ -37,24 +38,36 @@ Characters that look right in any light, for any game.
 |---|---|
 | Skin | Light creeps round curves and past shadow edges, red farthest. Thin places such as ears let light through. A dull and a sharp shine. Repeating pores |
 | Eyes | The iris lies behind a clear front and light bends on its way in. Lids shade the ball. Wet line and lashes |
-| Hair | Two shines along the strand, light from behind, soft edges without sorting. Far away, thin hair turns partly transparent instead of vanishing |
+| Hair | Two shines along the strand, each hair its own, light from behind. A card fills as much of a pixel as its hairs cover, so cards add up without sorting. The depth pass, the shadows and the picture use one rule. Works with one sample (as the game draws) and with four |
 | Cloth | Threads up close, fuzz at the edges, some light through thin cloth |
 
 **Cost of one man** (the public man)
 
-| Level | Triangles | Textures as BC7 | Face shapes in memory |
-|---|---|---|---|
-| 0 | 166k | 16.6 MB | 5.9 MB |
-| 1 | 61k | 4.1 MB | 2.2 MB |
-| 2 | 15k | 0.3 MB | none |
+| Level | Triangles | Face shapes in memory |
+|---|---|---|
+| 0 | 127k | 4.4 MB |
+| 1 | 43k | 0.9 MB |
+| 2 | 12k | none |
 
-He is drawn in 15 parts. High skin and hair ask for shadows again themselves: skin twice more per light, hair once. One frame of the public man's face at level 0 on a cloud machine without a GPU: 637 ms high, 502 ms low, 493 ms with Bevy's plain material. That only says high costs about a quarter more there. Speed on a real M1 is **not measured**.
+His textures are 18.0 MB as BC7, shared by all levels.
+
+**Cost of each effect.** One frame of his face, 720 x 960, high detail: about 525 ms on a cloud machine without a GPU, 455 ms with Bevy's plain material. Turning one effect off at a time:
+
+| Off | Saves |
+|---|---|
+| Light sinking into skin | about 40 ms |
+| Pores, grease, eye depth, hair's white shine, cloth threads, thin cloth | less than the 15 to 25 ms that repeated runs differ by |
+| All of them (`Low`) | about 40 ms |
+
+So the only effect worth switching off for speed here is the sinking light: it asks for each light's shadow twice more. Speed on a real M1 is **not measured**.
 
 **Known limits**
-- Hair still reads as clumps up close, most of all when it is very dark. More and finer cards would help and cost triangles.
+- With one sample, hair edges are slightly grainy. The grain is fixed to the screen, so it may show when he moves. Not tried in motion. TAA would hide it.
 - The shirt is smoother and roomier than in the target.
 - Skin scatters light by a formula per point, not by blurring across the screen. Fine at these distances, not tried closer.
 - Mipmaps are made while loading if a file has none. Cooked files bring their own.
-- `Low` isn't tied to the engine's quality tiers yet: R1 owns those.
+- The game's sun has a shadow bias of 2 cm, so light leaks through noses and ears there.
+- The cooked public man is 24 MB, so only his raw file (9.9 MB) is in the repo.
+- `Low` isn't tied to the engine's quality tiers yet: Render owns those.
 
 **Next:** `@saaf1`'s answer, then whatever it asks for.

@@ -3,6 +3,7 @@
 
 mod guard;
 mod light;
+mod man;
 mod orders;
 
 use bevy::{
@@ -49,8 +50,11 @@ use std::{
 /// Pictures of one man in one light.
 #[derive(Parser, Resource, Clone)]
 struct Args {
-    /// A man made by tools/characters (.glb).
+    /// A man made by tools/characters (.glb), or one the cooker made of him (.model.ron).
     man: PathBuf,
+    /// Which of his detail levels to draw, 0 being the finest.
+    #[arg(long, default_value_t = 0)]
+    level: usize,
     #[arg(long, value_enum, default_value = "noon")]
     light: Rig,
     /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hem.
@@ -188,10 +192,13 @@ fn main() -> AppExit {
             return AppExit::error();
         }
     };
-    if let Err(refused) = guard::check(&args.man, &args.out) {
-        eprintln!("{refused}");
-        return AppExit::error();
-    }
+    let man = match man::find(&args.man, args.level, &args.out) {
+        Ok(man) => man,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
+    };
     if let Err(error) = std::fs::create_dir_all(&args.out) {
         eprintln!("{}: {error}", args.out.display());
         return AppExit::error();
@@ -229,6 +236,7 @@ fn main() -> AppExit {
         ))
         .insert_resource(detail)
         .insert_resource(args)
+        .insert_resource(man)
         .insert_resource(studio)
         .add_systems(Startup, setup)
         .add_systems(Update, direct.before(SceneSet::Camera))
@@ -250,6 +258,7 @@ fn listen() -> Receiver<String> {
 fn setup(
     mut commands: Commands,
     args: Res<Args>,
+    man: Res<man::Man>,
     server: Res<AssetServer>,
     mut studio: ResMut<Studio>,
     mut images: ResMut<Assets<Image>>,
@@ -257,9 +266,13 @@ fn setup(
     let mut image = Image::new_target_texture(args.width, args.height, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     studio.target = images.add(image);
-    let path = args.man.canonicalize().expect("checked in main");
-    studio.man = server.load(path.clone());
-    studio.him = commands.spawn(Model::load(&server, &path, Vec::new())).id();
+    studio.man = server.load(man.file.clone());
+    studio.him = commands
+        .spawn((
+            Model::load(&server, &man.file, man.lods.clone()),
+            Transform::from_rotation(Quat::from_rotation_y(man.turn)),
+        ))
+        .id();
     println!("seconds: start-up {:.1}", lap(&mut studio.since));
 }
 

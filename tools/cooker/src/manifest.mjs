@@ -10,19 +10,44 @@ function number(value) {
 const text = (value) => JSON.stringify(value);
 const list = (items, indent) => (items.length ? `[\n${items.map((i) => `${indent}    ${i},\n`).join('')}${indent}]` : '[]');
 
-export function manifestText({ gltf, astc, lods }) {
+const vector = (v) => `(${Array.from(v, number).join(', ')})`;
+const STILL = 'rotation: (0.0, 0.0, 0.0, 1.0)';
+
+/** Hull points are kept relative to the middle of each part, which keeps physics exact. */
+function hull(points) {
+  const middle = [0, 1, 2].map((k) => points.reduce((sum, p) => sum + p[k], 0) / points.length);
+  return `((position: ${vector(middle)}, ${STILL}), Hull(points: [${points.map((p) => vector(p.map((v, k) => v - middle[k]))).join(', ')}]))`;
+}
+
+function shipText({ shapes, center, float, mask, sockets }) {
+  const deep = '        ';
+  return `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),
+    center_of_mass: ${vector(center)},
+    float: (
+        drag_vertical: ${number(float.drag_vertical)}, drag_horizontal: ${number(float.drag_horizontal)},
+        columns: ${list(float.columns.map((c) => `(bottom: ${vector(c.bottom)}, height: ${number(c.height)}, area: ${number(c.area)})`), deep)},
+    ),
+    interior_mask: (
+        vertices: [${mask.vertices.map(vector).join(', ')}],
+        triangles: [${mask.triangles.map((t) => `(${t.join(', ')})`).join(', ')}],
+    ),
+    sockets: ${list(sockets.map((s) => `(name: ${text(s.name)}, pose: (position: ${vector(s.at)}, rotation: ${vector(s.rotation)}))`), '    ')},`;
+}
+
+const NO_SHIP = `    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],`;
+
+export function manifestText({ gltf, astc, lods, ship }) {
   return `#![enable(implicit_some)]
 // Written by tools/cooker. Change the recipe, not this file.
 (
     gltf_path: ${text(gltf)},
     gltf_path_astc: ${astc ? text(astc) : 'None'},
     lods: ${list(lods.map((l) => `(nodes: [${l.nodes.map(text).join(', ')}], min_screen_height: ${number(l.min_screen_height)})`), '    ')},
-    colliders: None,
-    center_of_mass: None,
-    float: None,
-    interior_mask: None,
-    sockets: [],
+${ship ? shipText(ship) : NO_SHIP}
 )
 `;
 }
-export { number, text, list };

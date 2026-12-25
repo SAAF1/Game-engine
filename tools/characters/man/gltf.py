@@ -49,7 +49,8 @@ class Glb:
         if len(i) == 0:
             i = np.array([0])
         d = dict(componentType=FLOAT, count=len(a), type="VEC3", min=np.minimum(a.min(0), 0).tolist(), max=np.maximum(a.max(0), 0).tolist())
-        d["sparse"] = dict(count=len(i), indices=dict(bufferView=self.view(i.astype("<u4").tobytes()), componentType=U32),
+        small = len(a) <= 65536
+        d["sparse"] = dict(count=len(i), indices=dict(bufferView=self.view(i.astype("<u2" if small else "<u4").tobytes()), componentType=U16 if small else U32),
                            values=dict(bufferView=self.view(a[i].astype("<f4").tobytes())))
         self.g["accessors"].append(d)
         return len(self.g["accessors"]) - 1
@@ -83,7 +84,7 @@ def bytes4(w):
 
 
 def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=None):
-    """parts: list of dict(name, material, pos, normal, uv, tri, joints, weights, color?, shapes?).
+    """parts: list of dict(name, node?, material, pos, normal, uv, tri, joints, weights, color?, shapes?).
     skeleton: [(name, parent, position)] in workshop centimetres, no rotation at rest."""
     w = Glb()
     g = w.g
@@ -143,7 +144,7 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
             mesh["extras"] = dict(targetNames=list(p["shapes"]))
         g["meshes"].append(mesh)
         g["nodes"][0]["children"].append(len(g["nodes"]))
-        g["nodes"].append(dict(name=p["name"], mesh=len(g["meshes"]) - 1, skin=0))
+        g["nodes"].append(dict(name=p.get("node", p["name"]), mesh=len(g["meshes"]) - 1, skin=0))
     for c in clips or []:
         ch, sm = [], []
         times = {}

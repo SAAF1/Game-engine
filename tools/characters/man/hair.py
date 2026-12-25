@@ -282,7 +282,7 @@ def scalp(head, style, rng):
     layer, ln = layer * (1 - 0.5 * crown), ln * (1 - 0.25 * crown)
     lift = 0.30 + 0.45 * top * (1 - crown) + rng.normal(0, 0.15, len(q0))
     messy = style.get("messy", 0.3)
-    g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=6, gravity=0.35, messy=messy, seed=11)
+    g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=4 if max(L.values()) < 4 else 6, gravity=0.35, messy=messy, seed=11)
     ok = with_neighbours(g, 0.75, 8)
     g, q0, burn, layer = g[ok], q0[ok], burn[ok], layer[ok]
     per = style.get("cards_per_clump", 4)
@@ -301,7 +301,7 @@ def scalp(head, style, rng):
     a = cards(head, s, wid, kind, base * style.get("root", 0.6), base * style.get("tip", 1.2), rng, 0.45)
     # undercoat: short, dense, close to the skin, so that hair and not paint covers the scalp
     un = style.get("undercoat", 2500)
-    ur, unn, uq = head.roots(lambda p: dens(p) ** 0.7, un, rng)
+    ur, unn, uq = head.roots(lambda p: np.clip(dens(p) - 0.3, 0, 1) ** 0.7, un, rng)
     ux, uy, uz = np.abs(uq[:, 0]), uq[:, 1], uq[:, 2]
     inside = np.clip(hairline(uq, style), 0, 1)
     ul = style.get("undercoat_length", 2.0) * (0.45 + 0.55 * inside) * np.exp(rng.normal(0, 0.2, len(uq)))

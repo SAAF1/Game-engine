@@ -4,7 +4,7 @@ Builds a man from a text recipe: head, body, skin, hair, clothes, joints and thr
 ```sh
 tools/characters/setup.sh                                  # once: Blender as a Python module, public data
 tools/characters/build tools/characters/recipes/public_man.toml   # writes out/characters/public_man
-cargo run -p portrait -- out/characters/public_man/public_man_lod0.glb --light noon --views full,face
+cargo run -p portrait -- out/characters/public_man/public_man.glb --light noon --views full,face
 ```
 
 **This repo is public.** A recipe is private unless it says `private = false`. For a private man, a recipe, input, result or picture that lies inside any git checkout is refused, by the build, by `man.preview`, `man.check` and by `portrait`. Files he is built into carry the mark. The rule lives in `man/paths.py`; its tests need only Python: `python3 -m unittest discover tools/characters/tests`.
@@ -47,6 +47,9 @@ order = [0, 1, 2]                # best view first
 ```
 
 Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **Never tune a default in the code to a private man**: put the value in his recipe.
+
+## The file
+`<name>.glb` holds all three detail levels, in nodes that end in `_LOD0`, `_LOD1` and `_LOD2`, with one set of pictures and joints. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
 
 ## Face shapes
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.

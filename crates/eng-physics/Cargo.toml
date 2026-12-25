@@ -14,3 +14,7 @@ eng-core.workspace = true
 oxijolt.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+
+# Only to float the test hull: the crates themselves don't know about each other.
+[dev-dependencies]
+eng-ocean.workspace = true

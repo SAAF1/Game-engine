@@ -46,27 +46,28 @@ Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coo
 
 | Public man | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| Triangles | 166k | 61k | 15k |
-| Textures if stored as BC7 with mipmaps, MB | 16.6 | 4.1 | 0.3 |
-| File, MB | 9.5 | 3.6 | 0.7 |
+| Triangles | 127k | 43k | 12k |
+
+One file holds all levels (9.9 MB) with one set of textures: 18.0 MB if stored as BC7 with mipmaps.
 
 Cloth in the five test poses: share of edges stretched over 1.6 times, and the worst edge.
 
 | Pose | Shirt | Trousers |
 |---|---|---|
-| Arms down | 0.2%, 2.5x | 0.0%, 1.0x |
-| Arms up | **4.5%, 8.7x** | 0.0%, 1.2x |
-| Reach | **2.3%, 5.9x** | 0.0%, 1.4x |
-| Stride | 0.1%, 2.2x | 1.7%, 4.1x |
-| Sit | 0.3%, 2.7x | 0.1%, 4.8x |
+| Arms down | 0.2%, 3.8x | 0.0%, 1.0x |
+| Arms up | **4.1%, 12.1x** | 0.0%, 1.4x |
+| Reach | **2.1%, 9.0x** | 0.0%, 1.1x |
+| Stride | 0.1%, 3.4x | 1.3%, 3.2x |
+| Sit | 0.3%, 4.7x | 0.1%, 6.5x |
 
+- His cloth is coarser than before, to keep the file under 10 MB, so his worst edges stretch more.
 - **The armpit is still open.** A raised arm pulls the check there. No hole is visible. A real fix is a gusset in the pattern, or draping again with the arm up and blending.
 - **No Colab so far.** Marigold's weights can't be reached from the cloud machine. Even studio light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
 - **Privacy.** A recipe is private unless it says `private = false`. A private man's inputs, results and pictures are refused inside any git checkout, by the workshop and by `portrait`. Built files carry the mark. Tests: `tools/characters/tests` and `cargo test -p portrait`.
 - Speed on a real M1 is not measured. Hair sparkles in plain materials, because these files have no mipmaps yet.
 
 **Follow-ups from review, not done yet**
-1. One file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes, for the cooker, agreed with the Assets lane.
+1. Done with C2: one file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes and a recipe for the cooker.
 2. Give simplification errors in millimetres. Cloth tears a little at levels 1 and 2, and level 2 loses hair on top of the head.
 3. Check a recipe before work starts, and refuse misspelt keys.
 4. Pin every Python dependency with a hash, and check the landmark model against a checksum.
