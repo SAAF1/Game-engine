@@ -129,6 +129,7 @@ def refine(v_all, views, cams, pairs, rounds=4, smooth=(60, 12), verbose=True, n
             to = cam.centre - X
             cos = (ln * to).sum(1) / np.linalg.norm(to, axis=1)
             w = np.clip((cos - 0.35) / 0.3, 0, 1) * 1.5 / (1 + (cor["spread"][good] / 0.15) ** 2)
+            w = w * np.where(cor["spread"][good] < 0.02, 6, 1)
             sets.append((cr, cw, view.lm[good], w, None))
             if view.points:
                 idx = np.array([p[0] for p in view.points])

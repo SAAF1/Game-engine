@@ -98,8 +98,26 @@ def correspondence():
         A = np.vstack([m["neutral"][t].T, [30, 30, 30]])
         w = np.clip(np.linalg.lstsq(A, np.append(med, 30), rcond=None)[0], 0, 1)
         corners[i], weights[i] = t, w / w.sum()
+    for mp_ids, ids in lid_margins(m["neutral"]):
+        corners[mp_ids], weights[mp_ids], spread[mp_ids] = ids[:, None], [1, 0, 0], 0.01
     np.savez(cache, corners=corners, weights=weights, spread=spread)
     return dict(np.load(cache))
+
+
+def lid_margins(v):
+    """The edge of each lid is a known ring of ICT vertices; the detector's lid points are matched to it
+    by how far along the eye they lie. (On bare gray heads the detector finds lids badly.)"""
+    upper, lower = np.r_[1507, np.arange(1546, 1527, -1)], np.arange(1507, 1529)
+    # outer corner to inner corner, his right eye then his left
+    mp = {"r": ([33, 246, 161, 160, 159, 158, 157, 173, 133], [7, 163, 144, 145, 153, 154, 155]),
+          "l": ([263, 466, 388, 387, 386, 385, 384, 398, 362], [249, 390, 373, 374, 380, 381, 382])}
+    frac_u, frac_l = np.linspace(0, 1, 9), np.linspace(0, 1, 9)[1:-1]
+    for side, (mu, ml) in mp.items():
+        for ids, points, frac in ((upper, mu, frac_u), (lower, ml, frac_l)):
+            if side == "l":
+                ids = np.array([np.linalg.norm(v[: ict.SKIN] - v[i] * [-1, 1, 1], axis=1).argmin() for i in ids])
+            s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(v[ids], axis=0), axis=1))]
+            yield points, ids[[np.abs(s / s[-1] - f).argmin() for f in frac]]
 
 
 def load_rgb(path):

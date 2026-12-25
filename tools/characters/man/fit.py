@@ -101,7 +101,7 @@ def fit(views, f0=None, iters=30, reg_id=0.6, reg_ex=6.0, verbose=True, inset=No
             facing = np.clip(((ln * to_cam).sum(1) - 0.15) / 0.35, 0, 1)
             if it < 5:
                 facing = np.maximum(facing, 0.05)
-            w = facing / (1 + (cor["spread"][good] / 0.2) ** 2)
+            w = facing / (1 + (cor["spread"][good] / 0.2) ** 2) * np.where(cor["spread"][good] < 0.02, 4, 1)
             sets.append((lm_base, lm_modes, view.lm[good], w * 1.0, None))
             if view.points:
                 idx = np.array([p[0] for p in view.points])
