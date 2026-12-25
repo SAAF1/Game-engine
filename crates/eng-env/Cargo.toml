@@ -1,0 +1,22 @@
+[package]
+name = "eng-env"
+description = "Wind and weather as a pure function of seed, place and time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+serde.workspace = true
+libm.workspace = true
+ron.workspace = true
+thiserror.workspace = true
+
+# `cargo bench -p eng-env`
+[[bench]]
+name = "queries"
+harness = false
