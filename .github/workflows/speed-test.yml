@@ -1,9 +1,15 @@
-# Puts the speed test on this repo's releases page, for people to download. Started by hand only, and only from `main`.
+# Puts the speed test on this repo's releases page, for people to download. Started by hand only. Without `publish` it only
+# tries everything, from any branch. With it, only from `main`.
 # It holds our two public test ships, made by this repo's scripts, with CC0 surfaces, whose download `@saaf1` agreed to on
 # 25 December 2026. And the invented man who is already public in this repo. Nothing else.
 name: Publish the speed test
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Put it on the releases page
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -14,7 +20,7 @@ jobs:
   # The detailed ship is made from the scripts and scans in the repo. The other jobs get her from here, and the last one
   # compares what was packed with this.
   ship:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || !inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -60,8 +66,8 @@ jobs:
         run: |
           file="$PWD/out/package/game-engine-macos.tar.gz"
           sum=$(shasum -a 256 "$file" | cut -d ' ' -f 1)
-          line=$(grep '^( folder=' .github/speed-test.md)
-          address=https://github.com/SAAF1/Game-engine/releases/download/speed-test/game-engine-macos.tar.gz
+          line=$(grep '^( echo' .github/speed-test.md)
+          address=https://github.com/SAAF1/Game-engine/releases/download/speed-test-2/game-engine-macos.tar.gz
           case "$line" in *"$address"*SHA256*) ;; *) echo "the line isn't as expected"; exit 1 ;; esac
           here() { echo "$line" | sed -e "s|$address|file://$file|" -e "s/SHA256/$1/"; }
           zsh -f -c "$(here "$sum")" < /dev/null 2>&1 | tee "$RUNNER_TEMP/run.log"
@@ -69,7 +75,7 @@ jobs:
           pbpaste > "$RUNNER_TEMP/pasted.txt"
           cd "$RUNNER_TEMP"
           { echo '```'; cat pasted.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          head -1 pasted.txt | grep '^Benchmark '
+          head -1 pasted.txt | grep -x 'Speed test 2'
           # Four cameras, then the detailed ship, then her with people, then the processor.
           test "$(grep -c '^camera .* FPS' pasted.txt)" = 6
           grep '^physics, on' pasted.txt
@@ -89,13 +95,12 @@ jobs:
           path: out/package/game-engine-macos.tar.gz
           if-no-files-found: error
 
-  # Separate, so that nothing we build ever runs beside a token that can write.
-  publish:
+  check:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
+    outputs:
+      sum: ${{ steps.sum.outputs.sum }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -187,21 +192,38 @@ jobs:
               summary.write("\n".join(lines) + "\n")
           print("\n".join(lines))
           sys.exit("\n".join(wrong) or 0)
+      - id: sum
+        run: echo "sum=$(sha256sum files/game-engine-macos.tar.gz | cut -d ' ' -f 1)" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  # Separate, so that nothing we build ever runs beside a token that can write.
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: speed-test-macos
+          path: files
       - name: Put it on a release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CHECKED: ${{ needs.check.outputs.sum }}
         run: |
           gh api "repos/$GH_REPO/contents/.github/speed-test.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" > text.md
           sum=$(sha256sum files/game-engine-macos.tar.gz | cut -d ' ' -f 1)
-          echo "sha256 of game-engine-macos.tar.gz: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$sum" = "$CHECKED"
           sed "s/SHA256/$sum/" text.md > notes.md
           grep -q "$sum" notes.md
           printf '\nBuilt from commit %s.\n' "$GITHUB_SHA" >> notes.md
           # Everything is ready as a draft, which only we can see, before the old release goes.
           draft="speed-test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           gh release create "$draft" files/game-engine-macos.tar.gz \
-            --draft --prerelease --title "Speed test" --notes-file notes.md --target "$GITHUB_SHA"
-          if gh release view speed-test > /dev/null 2>&1; then gh release delete speed-test --cleanup-tag --yes; fi
-          gh release edit "$draft" --tag speed-test --target "$GITHUB_SHA" --draft=false
+            --draft --prerelease --title "Speed test 2" --notes-file notes.md --target "$GITHUB_SHA"
+          if gh release view speed-test-2 > /dev/null 2>&1; then gh release delete speed-test-2 --cleanup-tag --yes; fi
+          gh release edit "$draft" --tag speed-test-2 --target "$GITHUB_SHA" --draft=false

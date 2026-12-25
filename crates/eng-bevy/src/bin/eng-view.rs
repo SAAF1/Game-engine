@@ -27,7 +27,7 @@ struct Args {
     /// changes to the picture about 8 each.
     #[arg(long, default_value_t = 12.0)]
     seconds: f32,
-    /// Instead of opening a window, measure only what the simulation costs the processor. Takes about 30 seconds.
+    /// Instead of opening a window, measure only what the simulation costs the processor. Takes about 45 seconds.
     #[arg(long, requires = "benchmark")]
     processor: bool,
     /// What enlarges the picture in the benchmark. Only `off` works so far.
@@ -62,16 +62,20 @@ fn main() -> AppExit {
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {
-    println!("Now the processor. This takes about 30 seconds, without a window.");
-    let lines = begin(report).and_then(|_alone| {
-        let text = bench_physics::measure(scenario, Duration::from_secs(5)).join("\n") + "\n";
-        std::fs::write(report, &text).map(|()| text).map_err(|e| format!("{}: {e}", report.display()))
+    println!("First the processor. This takes about 45 seconds, without a window.");
+    let save = |text: &str| std::fs::write(report, text).map_err(|e| format!("{}: {e}", report.display()));
+    let done = begin(report).and_then(|_alone| {
+        let mut text = String::new();
+        bench_physics::measure(scenario, Duration::from_secs(5), |line| {
+            println!("{line}");
+            text += &(line + "\n");
+            // Something is left if this ends too early. The last time tells whether it can be saved at all.
+            let _ = save(&format!("NOT FINISHED\n{text}"));
+        });
+        save(&text)
     });
-    match lines {
-        Ok(text) => {
-            print!("{text}");
-            AppExit::Success
-        }
+    match done {
+        Ok(()) => AppExit::Success,
         Err(problem) => {
             eprintln!("{problem}");
             AppExit::error()

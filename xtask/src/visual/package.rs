@@ -112,10 +112,10 @@ pub fn run(args: Args) -> Outcome {
     std::fs::write(folder.join("LICENSES.txt"), licenses).map_err(io)?;
     let play = format!("{SCENE} --quality low");
     if !args.speed_test {
-        script(&folder, "play", &program, &play, None, &[])?;
+        script(&folder, "play", &program, &play, None, None)?;
     }
-    let (seconds, more) = if args.speed_test { (" --seconds 8", &MORE[..]) } else { ("", &[][..]) };
-    script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}{seconds}"), Some(REPORT), more)?;
+    let own = (args.speed_test && cfg!(unix)).then(|| speed_test_script(&program));
+    script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT), own)?;
 
     let mut tar = Command::new("tar");
     // Windows opens a zip by itself. Elsewhere `tar` keeps the files runnable.
@@ -142,20 +142,63 @@ fn sources(credits: &str) -> String {
     format!("The detailed ship's surfaces and the man are made from these sources:\n{}", rows.collect::<String>())
 }
 
-/// What the speed test measures after the first scene. Each adds to the report, and none can spoil it.
-const MORE: [&str; 3] = [
-    "scenarios/benchmark-detailed.scenario.ron --quality medium --seconds 8",
-    "scenarios/benchmark-people.scenario.ron --quality medium --seconds 8",
+/// What the speed test measures, each in a run of its own, so that none can spoil another. First what needs no window
+/// and a cool machine, then what is newest.
+const PARTS: [&str; 4] = [
     "scenarios/benchmark.scenario.ron --processor",
+    "scenarios/benchmark-people.scenario.ron --quality medium --seconds 8",
+    "scenarios/benchmark-detailed.scenario.ron --quality medium --seconds 8",
+    "scenarios/benchmark.scenario.ron --quality low --seconds 8",
 ];
+
+/// The speed test's own start file for Macs and Linux. The first part is where a Mac may refuse the program.
+fn speed_test_script(program: &str) -> String {
+    let open = if cfg!(target_os = "macos") { "open -e" } else { "echo saved in" };
+    let [first, rest @ ..] = PARTS;
+    let rest: String = rest.iter().map(|options| format!("part {options}\n")).collect();
+    format!(
+        r#"#!/bin/sh
+cd "$(dirname "$0")"
+echo "----------"
+# The screen must stay on, or the window counts as hidden. This ends together with the test.
+if command -v caffeinate > /dev/null; then caffeinate -di -w $$ & fi
+good=0
+part() {{
+  rm -f part.txt
+  ./{program} "$@" --benchmark part.txt; code=$?
+  echo >> {REPORT}
+  if [ -f part.txt ]; then cat part.txt >> {REPORT}; fi
+  if [ $code = 0 ]; then good=1; else echo "NOT FINISHED, exit code $code: $*" >> {REPORT}; fi
+}}
+for try in 1 2 3; do
+  echo "Speed test 2" > {REPORT}
+  part {first}
+  case $code in 126|137) ;; *) break ;; esac
+  [ -t 0 ] || break
+  echo
+  echo "If the Mac just refused eng-view: press Done there. Open System Settings, Privacy & Security, and"
+  echo "press Open Anyway. Then come back here and press Enter."
+  read -r answer
+done
+{rest}if [ $good = 1 ]; then
+  [ ! -t 0 ] || {open} {REPORT}
+else
+  echo
+  echo "It didn't work. Copy everything below the dashes into the chat."
+  exit 1
+fi
+"#
+    )
+}
 
 fn tools_in(program: &[u8]) -> Vec<&'static str> {
     TOOLS.into_iter().filter(|text| program.windows(text.len()).any(|part| part == text.as_bytes())).collect()
 }
 
 /// A file to double-click. On a Mac those end in `.command`. Afterwards it opens the file `show`, if there is one.
-/// If anything goes wrong, even a crash, it says what to do. On a Mac it then does `more`, see [`MORE`].
-fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>, more: &[&str]) -> Outcome {
+/// If anything goes wrong, even a crash, it says what to do. `own` replaces the
+/// usual text of the file.
+fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>, own: Option<String>) -> Outcome {
     let sorry = "It didn't work. Please copy all the text in this window into the chat.";
     // The Mac may stop `eng-view` only now, after it has let this script through. Then its exit code is 126 or 137.
     let retry = "for try in 1 2 3; do\n  RUN; code=$?\n  case $code in 126|137) ;; *) break ;; esac\n  [ -t 0 ] || break\n  echo\n  \
@@ -165,17 +208,9 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
     let unix = |open: &str| {
         // Without a keyboard, as from the line for Terminal, nothing may wait for a key or open another window.
         let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("[ ! -t 0 ] || {open} {file}"));
-        let also = show.filter(|_| !more.is_empty()).map_or(String::new(), |file| {
-            let runs: String = more.iter().map(|options| format!("  also {options}\n")).collect();
-            // Whatever is measured counts, also if it ends too early.
-            format!(
-                "\n  also() {{\n    ./{program} \"$@\" --benchmark part.txt || echo \"NOT FINISHED: $1\" >> {file}\n    \
-                 {{ echo; cat part.txt; }} >> {file}\n  }}\n{runs} "
-            )
-        });
         let run = format!("./{program} {options} \"$@\"");
         let test = if cfg!(target_os = "macos") { retry.replace("RUN", &run) } else { format!("if {run}; then") };
-        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test}{also} {then}; else echo; echo \"{sorry}\"; exit 1; fi\n")
+        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test} {then}; else echo; echo \"{sorry}\"; exit 1; fi\n")
     };
     let (ending, text) = match std::env::consts::OS {
         "windows" => {
@@ -202,7 +237,7 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
         _ => ("sh", unix("")),
     };
     let file = folder.join(format!("{name}.{ending}"));
-    std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    std::fs::write(&file, own.unwrap_or(text)).map_err(|e| format!("{}: {e}", file.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -223,7 +258,7 @@ hold the right mouse button to look around, Escape to quit.
 const README: &str = "\
 SPEED TEST
 
-It takes about 5 minutes, up to 15 on a slow machine. At the end a small text opens.
+It takes about 6 minutes, up to 15 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
@@ -244,8 +279,8 @@ It holds the speed and the kind of chip, memory and screen. Nothing about you, a
 
 6. If it asks whether Terminal may use your Downloads folder, press \"Allow\".
 
-7. Three windows with ships open, one after the other. Don't cover them and don't touch anything until the text
-   opens. Before that, the Mac works for 30 seconds without a window.
+7. The Mac first works for 45 seconds without a window. Then three windows with ships open, one after the other.
+   Don't cover them and don't touch anything until the text opens.
 
 If steps 3 to 5 don't work, there is another way. It only affects this one folder:
    - Press Command and Space, type Terminal and press Enter.
@@ -258,7 +293,7 @@ If steps 3 to 5 don't work, there is another way. It only affects this one folde
 const README: &str = "\
 SPEED TEST
 
-It takes about 5 minutes, up to 15 on a slow machine. At the end a small text opens.
+It takes about 6 minutes, up to 15 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.

@@ -56,8 +56,11 @@ fn changes(kind: Kind) -> Vec<Change> {
     // If this differs from the first, the machine got slower or faster meanwhile.
     let again = change("like the first again", all);
     if kind == Kind::People {
-        let one = Change { people: Some(1), ..change("with one of the people", all) };
-        let none = Change { people: Some(0), ..change("without people, but with their close-up shadow map", all) };
+        let one = Change { people: Some(1), ..change("with one of the people in the picture", all) };
+        let none = Change {
+            people: Some(0),
+            ..change("without people in the picture (they still move, and keep their close-up shadow map)", all)
+        };
         return vec![first, large, none, one, again];
     }
     if kind == Kind::Surfaces {

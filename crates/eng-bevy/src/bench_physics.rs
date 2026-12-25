@@ -25,28 +25,29 @@ const SETTLE: u32 = 120;
 /// Even the slowest machine takes this many.
 const FEWEST_STEPS: usize = 60;
 
-/// Times the simulation for `each` in each of six cases, one after the other. Nothing else should be running.
-/// The ship and the sea are those of `scenario`. Blocks for a little over six times `each`.
-pub fn measure(scenario: &Path, each: Duration) -> Vec<String> {
+/// Times the simulation for `each` in each of seven cases, one after the other. Nothing else should be running.
+/// The ship and the sea are those of `scenario`. `tell` gets every line as soon as it is known.
+pub fn measure(scenario: &Path, each: Duration, mut tell: impl FnMut(String)) {
     let cores = std::thread::available_parallelism().map_or("unknown".into(), |cores| cores.to_string());
     let budget = DT * 1000.0;
-    let mut lines = vec![
-        format!("physics, on 1 of {cores} processor cores. A step has {budget:.1} ms at 60 steps per second"),
-        "  each step right after the last. In a game the processor rests in between, and may be slower".into(),
-    ];
-    for merged in [false, true] {
-        for crates in [10, 100] {
-            // How the game does it, and what it would save to let some of them rock for ever. See ADR-012.
-            let how = if merged { ", contacts merged" } else { "" };
-            let name = format!("ship at sea, {crates} crates{how}");
-            lines.push(line(&name, ship(scenario, crates, merged, each)));
-        }
+    tell(format!("physics, on 1 of {cores} processor cores. A step has {budget:.1} ms at 60 steps per second"));
+    tell("  each step right after the last. In a game the processor rests in between, and may be slower".into());
+    let mut crates = |crates, merged, again| {
+        // Unmerged is how the game does it. Merged would save time and let some of them rock for ever, see ADR-012.
+        let how = if merged { "merged" } else { "unmerged" };
+        let name = format!("ship at sea, {crates} crates, contacts {how}{again}");
+        tell(line(&name, ship(scenario, crates, merged, each)));
+    };
+    for count in [10, 100] {
+        crates(count, false, "");
+        crates(count, true, "");
     }
+    // If this differs from the first, the machine got slower or faster meanwhile.
+    crates(10, false, ", like the first");
     for people in [20, 50] {
         let name = format!("{people} driven bodies of {} parts, walking on the spot, held at the hips", PARTS.len());
-        lines.push(line(&name, driven(people, each)));
+        tell(line(&name, driven(people, each)));
     }
-    lines
 }
 
 fn line(name: &str, result: Result<(Vec<f64>, String)>) -> String {
@@ -317,17 +318,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_six_are_measured_and_nothing_falls() {
+    fn all_seven_are_measured_and_nothing_falls() {
         let scenario = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/benchmark.scenario.ron"));
-        let lines = measure(scenario, Duration::from_millis(100));
+        let all_lines = |scenario, each| {
+            let mut lines = Vec::new();
+            measure(scenario, each, |line| lines.push(line));
+            lines
+        };
+        let lines = all_lines(scenario, Duration::from_millis(100));
         println!("{}", lines.join("\n"));
         assert!(!lines.iter().any(|line| line.contains("NOT MEASURED")));
-        // Crates twice, because of their contacts.
+        // Crates twice, because of their contacts, and the first case once more.
         for (all, times) in
-            [(" 10 crates still", 2), (" 100 crates still", 2), (" 20 still upright", 1), (" 50 still upright", 1)]
+            [(" 10 crates still", 3), (" 100 crates still", 2), (" 20 still upright", 1), (" 50 still upright", 1)]
         {
             assert_eq!(lines.iter().filter(|line| line.contains(all)).count(), times, "{all}");
         }
-        assert!(measure(Path::new("no/such.ron"), Duration::ZERO)[2].contains("NOT MEASURED"));
+        assert!(all_lines(Path::new("no/such.ron"), Duration::ZERO)[2].contains("NOT MEASURED"));
     }
 }
