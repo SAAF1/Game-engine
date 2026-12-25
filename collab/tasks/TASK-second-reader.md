@@ -8,9 +8,11 @@
 - **Depends on:** nothing
 
 ## Goal
-Try to break work that is about to merge. In this order: #26 (ships mirrored in the sea), #42 (simpler ships in shadow maps), #38 (the shore). Skip any that has merged.
+Try to break work that has waited longest for a reader:
+1. **#29, the sea made by a wind.** Check the wave mathematics line by line against the papers named in `crates/eng-ocean/README.md`: formulas, constants and units.
+2. **Branch `m3/g6-sound`, the sound mixer.** Its reasons are in ADR-011 on that branch.
 
 ## Done when
-- [ ] For each, one file `collab/messages/<date>-gemini-review-<number>.md`, one page at most, naming the commit that was read
+- [ ] For each, one file `collab/messages/<date>-gemini-review-<name>.md`, one page at most, naming the commit that was read
 - [ ] Each fault has the file and line, an input or view that shows it, and whether it was **run** or only read
 - [ ] It says "nothing found" plainly if that is so. No style remarks, no rewrites, no code

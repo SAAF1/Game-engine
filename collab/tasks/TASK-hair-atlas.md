@@ -13,6 +13,7 @@
 ## What to deliver
 - `make.py`: one command, `bpy==5.3.1` as in `tools/characters`, CPU only, no downloads.
 - Two sets, `head` and `beard`. The `beard` set has coarser, curlier hairs with uneven tips. Copy the look from the pictures in G06 and G07 on the picture branch.
+- It grows its own strands, and also accepts strands from a file: `.npz` with `points` (strands × points × 3, meters, root first) and `radius` (strands × points, meters). The Characters lane measures real strands on `m2/strands` and will feed its own in.
 - For each set, a **shade** picture in exactly the layout of `strand_picture()`: 2048 × 1024, eight columns from dense to a single hair, roots at the top, grey shade in RGB, cover in alpha, 4 clear pixels at each column's sides.
 - For each set, a second picture of the same layout: hair direction in red and green, darkness between roots in blue, a number per strand in alpha.
 
