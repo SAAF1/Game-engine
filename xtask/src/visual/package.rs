@@ -115,15 +115,16 @@ fn tools_in(program: &[u8]) -> Vec<&'static str> {
 fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>) -> Outcome {
     let sorry = "It didn't work. Please copy all the text in this window into the chat.";
     // The Mac may stop `eng-view` only now, after it has let this script through. Then its exit code is 126 or 137.
-    let retry = "for try in 1 2 3; do\n  RUN; code=$?\n  case $code in 126|137) ;; *) break ;; esac\n  echo\n  \
+    let retry = "for try in 1 2 3; do\n  RUN; code=$?\n  case $code in 126|137) ;; *) break ;; esac\n  [ -t 0 ] || break\n  echo\n  \
                  echo \"If the Mac just refused eng-view: press Done there. Open System Settings, Privacy & Security, and\"\n  \
                  echo \"press Open Anyway. Then come back here and press Enter.\"\n  read -r answer\ndone\n\
                  if [ $code = 0 ]; then";
     let unix = |open: &str| {
-        let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("{open} {file}"));
+        // Without a keyboard, as from the line for Terminal, nothing may wait for a key or open another window.
+        let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("[ ! -t 0 ] || {open} {file}"));
         let run = format!("./{program} {options} \"$@\"");
         let test = if cfg!(target_os = "macos") { retry.replace("RUN", &run) } else { format!("if {run}; then") };
-        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test} {then}; else echo; echo \"{sorry}\"; fi\n")
+        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test} {then}; else echo; echo \"{sorry}\"; exit 1; fi\n")
     };
     let (ending, text) = match std::env::consts::OS {
         "windows" => {
@@ -171,7 +172,7 @@ hold the right mouse button to look around, Escape to quit.
 const README: &str = "\
 SPEED TEST
 
-It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens.
+It takes about 3 minutes, up to 7 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
@@ -205,7 +206,7 @@ If steps 3 to 5 don't work, there is another way. It only affects this one folde
 const README: &str = "\
 SPEED TEST
 
-It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens.
+It takes about 3 minutes, up to 7 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.

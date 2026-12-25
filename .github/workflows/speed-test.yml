@@ -12,10 +12,8 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    strategy:
-      matrix:
-        os: [macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+    # Windows comes with a later one.
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -24,41 +22,37 @@ jobs:
       - run: cargo xtask package --speed-test
         env:
           CARGO_INCREMENTAL: 0
-      # The file as people get it, unpacked somewhere else and started the way they start it.
+      # The very line people paste into Terminal, only with the file from here instead of from the release.
       - name: Run it
         shell: bash
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
-          away="$RUNNER_TEMP/away"
-          if [ "$RUNNER_OS" = Windows ]; then away=$(cygpath -u "$away"); fi
-          mkdir "$away"
-          if [ "$RUNNER_OS" = Windows ]; then
-            powershell -Command "Expand-Archive out/package/game-engine-windows.zip -DestinationPath '$(cygpath -w "$away")'"
-          else
-            tar -xzf out/package/game-engine-macos.tar.gz -C "$away"
-          fi
-          cd "$away"/game-engine-*
-          # In the background with a time limit, because both leave something open at the end: the text window with
-          # the report, and on Windows a question to press a key.
-          if [ "$RUNNER_OS" = Windows ]; then start="cmd //c benchmark.bat"; else start="./benchmark.command"; fi
-          # Shorter than for people, because these machines draw slowly and their speed says nothing.
-          $start --seconds 3 < /dev/null > run.log 2>&1 &
-          for _ in $(seq 120); do
-            sleep 5
-            if ! kill -0 $! 2> /dev/null || grep -q "Press any key" run.log; then break; fi
-          done
-          cat run.log
-          { echo "### $RUNNER_OS"; echo '```'; cat benchmark.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          head -1 benchmark.txt | grep '^Benchmark '
-          test "$(grep -c '^camera .* FPS' benchmark.txt)" = 4
+          file="$PWD/out/package/game-engine-macos.tar.gz"
+          sum=$(shasum -a 256 "$file" | cut -d ' ' -f 1)
+          line=$(grep '^( folder=' .github/speed-test.md)
+          address=https://github.com/SAAF1/Game-engine/releases/download/speed-test/game-engine-macos.tar.gz
+          case "$line" in *"$address"*SHA256*) ;; *) echo "the line isn't as expected"; exit 1 ;; esac
+          here() { echo "$line" | sed -e "s|$address|file://$file|" -e "s/SHA256/$1/"; }
+          zsh -f -c "$(here "$sum")" < /dev/null 2>&1 | tee "$RUNNER_TEMP/run.log"
+          tail -1 "$RUNNER_TEMP/run.log" | grep -x "Copied. Paste it into the chat"
+          pbpaste > "$RUNNER_TEMP/pasted.txt"
+          cd "$RUNNER_TEMP"
+          { echo '```'; cat pasted.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          head -1 pasted.txt | grep '^Benchmark '
+          test "$(grep -c '^camera .* FPS' pasted.txt)" = 4
           # Nobody covers the window here, so noticing one would be a false alarm.
-          if grep -E "can't be seen|the window was hidden|the window changed its size" run.log benchmark.txt; then exit 1; fi
+          if grep -E "can't be seen|the window was hidden|the window changed its size|ERROR|a shader doesn't work" run.log pasted.txt; then
+            exit 1
+          fi
+          # With a wrong sum nothing may start.
+          zsh -f -c "$(here "$(echo "$sum" | tr 0-9 0)")" < /dev/null > wrong.log 2>&1
+          cat wrong.log
+          if grep "Copied" wrong.log || grep "^camera" wrong.log; then exit 1; fi
+          tail -1 wrong.log | grep "It didn't work"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: speed-test-${{ matrix.os }}
-          path: |
-            out/package/game-engine-macos.tar.gz
-            out/package/game-engine-windows.zip
+          name: speed-test-macos
+          path: out/package/game-engine-macos.tar.gz
           if-no-files-found: error
 
   # Separate, so that nothing we build ever runs beside a token that can write.
@@ -78,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          import hashlib, json, os, posixpath, stat, subprocess, sys, tarfile, zipfile
+          import hashlib, json, os, posixpath, subprocess, sys, tarfile
 
           # These must be the very same files as in the repo.
           OURS = [
@@ -90,7 +84,6 @@ jobs:
           SAME = OURS + ["README.txt", "LICENSES.txt"]
           ALLOWED = {
               "game-engine-macos.tar.gz": SAME + ["benchmark.command", "eng-view"],
-              "game-engine-windows.zip": SAME + ["benchmark.bat", "eng-view.exe"],
           }
           commit, repo = os.environ["GITHUB_SHA"], os.environ["GITHUB_REPOSITORY"]
           tree = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/git/trees/{commit}?recursive=1"]))
@@ -100,16 +93,6 @@ jobs:
               wrong.append("the repo doesn't hold every file on the list")
           if sorted(os.listdir("files")) != sorted(ALLOWED):
               wrong.append(f"expected {sorted(ALLOWED)}, found {sorted(os.listdir('files'))}")
-
-          def unzipped(path):
-              archive = zipfile.ZipFile(path)
-              entries = archive.infolist()
-              if archive.comment or min(entry.header_offset for entry in entries) != 0:
-                  wrong.append(f"{path} holds more than its files")
-              for entry in entries:
-                  kind = stat.S_IFMT(entry.external_attr >> 16)
-                  plain = kind in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)
-                  yield entry.filename, entry.is_dir(), plain, b"" if entry.is_dir() else archive.read(entry)
 
           def untarred(path):
               archive = tarfile.open(path)
@@ -123,7 +106,7 @@ jobs:
                   continue
               top = name.split(".")[0]
               files, folders = {}, set()
-              for entry, folder, plain, data in (unzipped if name.endswith(".zip") else untarred)(path):
+              for entry, folder, plain, data in untarred(path):
                   if not plain:
                       wrong.append(f"{name}: {entry} isn't a plain file or folder")
                   if folder:
@@ -152,42 +135,21 @@ jobs:
               summary.write("\n".join(lines) + "\n")
           print("\n".join(lines))
           sys.exit("\n".join(wrong) or 0)
-      - name: Put both files on one release
+      - name: Put it on a release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cat > notes.md <<'NOTES'
-          **Mac: game-engine-macos.tar.gz. Windows: game-engine-windows.zip. Ignore the two "Source code" files.**
-
-          This measures how fast your computer draws our test scene. It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens: **paste all of it into the chat.** It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
-
-          ## Mac
-          1. Download **game-engine-macos.tar.gz** below and double-click it in your Downloads folder. A folder appears. If a folder is already there, just open it.
-          2. Close other programs and plug in the charger.
-          3. Open the folder and double-click **benchmark**.
-          4. The Mac says that Apple could not verify it, because it isn't signed. Press **Done**, not Move to Trash.
-          5. Open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** and confirm with your password or Touch ID. If nothing opens then, double-click **benchmark** again.
-          6. If the Mac now says the same about **eng-view**, do steps 4 and 5 for that one too. Then press **Enter** in the text window. If the text window says it didn't work while the Mac is still asking, ignore that and go on.
-          7. If it asks whether Terminal may use your Downloads folder, press **Allow**.
-          8. A window with ships opens. Leave it alone until it closes by itself.
-
-          ## Windows
-          1. Download **game-engine-windows.zip** below, right-click it and choose **Extract All**.
-          2. Double-click **benchmark** in the new folder. If a blue window appears, press **More info**, then **Run anyway**.
-          3. A window with ships opens. Leave it alone until it closes by itself.
-
-          ## What we couldn't check
-          - We haven't seen the warnings ourselves. Their words, and how often they appear, may differ a little.
-          - It ran on GitHub's test machines. Nobody has run it on a real Mac yet.
-
-          If it doesn't work, copy the text in its window into the chat.
-          NOTES
+          gh api "repos/$GH_REPO/contents/.github/speed-test.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" > text.md
+          sum=$(sha256sum files/game-engine-macos.tar.gz | cut -d ' ' -f 1)
+          echo "sha256 of game-engine-macos.tar.gz: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+          sed "s/SHA256/$sum/" text.md > notes.md
+          grep -q "$sum" notes.md
           printf '\nBuilt from commit %s.\n' "$GITHUB_SHA" >> notes.md
           # Everything is ready as a draft, which only we can see, before the old release goes.
           draft="speed-test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$draft" files/game-engine-macos.tar.gz files/game-engine-windows.zip \
+          gh release create "$draft" files/game-engine-macos.tar.gz \
             --draft --prerelease --title "Speed test" --notes-file notes.md --target "$GITHUB_SHA"
           if gh release view speed-test > /dev/null 2>&1; then gh release delete speed-test --cleanup-tag --yes; fi
           gh release edit "$draft" --tag speed-test --target "$GITHUB_SHA" --draft=false
