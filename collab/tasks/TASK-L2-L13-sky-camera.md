@@ -50,3 +50,8 @@ From `m2/l2b-golden-sky`.
 - **Waits for Ocean:** two small changes in `water.wesl`, sent to them. Without those, this branch changes no picture.
 - Checked: `check --all` before the last fix (a file name in `shaders.rs`), then lint, the `eng-bevy` tests and `shaders` again.
 - Not tested: the real man's hair. It can't trigger the change, because its alpha never exceeds 1.
+
+## For the merge into `main` (from the Sim lane)
+- If the root `Cargo.toml` ends up with `libm` twice, keep one. Git reports no conflict, but Cargo refuses the file.
+- `m3/g1-optional-sea` makes the sea optional. The skies in `assets/skies` have a sea painted below the horizon, which also lights things from
+  below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
