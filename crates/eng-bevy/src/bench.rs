@@ -1,10 +1,14 @@
-//! The fixed benchmark: every camera of a scenario for a few seconds, then a text report to paste in chat.
+//! The fixed benchmark: every camera of a scenario for a few seconds, then one of them again with some things
+//! changed, see [`extra`]. Ends with a text report to paste in chat.
+
+mod extra;
 
 use crate::{
     gputime::{GpuTimePlugin, GpuTimes, PARTS, Times},
     look::{Look, Quality},
     models::SceneStatus,
     scene::{ActiveCamera, SceneData, SceneSet},
+    shaders::WatchShaders,
     stats::{LastStats, Stats},
 };
 use bevy::{
@@ -125,7 +129,14 @@ struct Bench {
     measuring: bool,
     /// When this stretch began, to leave out passes only an earlier camera had.
     since: Instant,
-    results: Vec<Measured>,
+    /// The camera being measured.
+    result: Measured,
+    /// The report so far.
+    text: String,
+    /// Pictures the screen shows per second.
+    rate: Option<f32>,
+    /// Since the first camera.
+    running: f32,
     watch: Watch,
     /// The size every picture should have.
     size: Option<(u32, u32)>,
@@ -179,6 +190,31 @@ fn why_again(measured: bool, resized: bool) -> Option<String> {
     measured.then(|| format!("measured again, because {why}"))
 }
 
+impl Bench {
+    /// Adds to the report. It is saved each time, so that something is left if the benchmark ends too early.
+    fn add(&mut self, text: &str) {
+        print!("{text}");
+        self.text += text;
+        if let Err(error) = std::fs::write(&self.report, format!("{UNFINISHED}\n\n{}", self.text)) {
+            eprintln!("{}: {error}", self.report.display());
+        }
+    }
+
+    /// Saves the report without the line that says it isn't finished.
+    fn finish(&self) -> AppExit {
+        match std::fs::write(&self.report, &self.text) {
+            Ok(()) => {
+                println!("\nsaved in {}", self.report.display());
+                AppExit::Success
+            }
+            Err(error) => {
+                eprintln!("{}: {error}", self.report.display());
+                AppExit::error()
+            }
+        }
+    }
+}
+
 /// First line of a report until the benchmark is done.
 const UNFINISHED: &str = "NOT FINISHED. Please run the benchmark again.";
 
@@ -222,14 +258,17 @@ impl Plugin for Benchmark {
             calm: 0.0,
             measuring: false,
             since: Instant::now(),
-            results: Vec::new(),
+            result: Measured::default(),
+            text: String::new(),
+            rate: None,
+            running: 0.0,
             watch: Watch::default(),
             size: None,
             restarts: 0,
             again: Vec::new(),
         })
-        .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin))
-        .add_systems(Update, measure.before(SceneSet::Camera));
+        .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin, WatchShaders, extra::ExtraPlugin))
+        .add_systems(Update, measure.before(SceneSet::Camera).run_if(not(resource_exists::<extra::Extra>)));
         let shown = Shown::default();
         app.insert_resource(shown.clone());
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
@@ -276,36 +315,13 @@ fn measure(
         }
     }
     let (window, on) = *window;
+    bench.running += time.delta_secs();
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
-        // The one the window is on comes first.
-        let mut screens: Vec<_> = monitors.iter().collect();
-        screens.sort_by_key(|(screen, _)| on.is_none_or(|on| on.0 != *screen));
-        let rate = screens.first().and_then(|(_, screen)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
-        let screens = screens.iter().map(|(_, screen)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
-        let mut text = header(bench, &data, &look, &adapter, window, &screens);
-        if let Some(textures) = textures {
-            text += &format!("small textures: {}\n", texture_formats(textures.0));
+        for sea in &sea {
+            commands.entity(sea).insert(RenderLayers::layer(0));
         }
-        if rate.is_none() {
-            text += "The screen's rate is unknown, so nobody can tell whether it holds the machine back.\n";
-        }
-        if !gpu.supported() {
-            text += "graphics card time: this card or driver has no timer\n";
-        }
-        for result in &mut bench.results {
-            text += &describe(result, look.quality, rate);
-        }
-        print!("{text}");
-        exit.write(match std::fs::write(&bench.report, &text) {
-            Ok(()) => {
-                println!("\nsaved in {}", bench.report.display());
-                AppExit::Success
-            }
-            Err(error) => {
-                eprintln!("{}: {error}", bench.report.display());
-                AppExit::error()
-            }
-        });
+        let cameras: Vec<_> = data.scenario.cameras.iter().map(|camera| camera.name.as_str()).collect();
+        commands.insert_resource(extra::Extra::new(&cameras));
         return;
     };
     if !bench.started {
@@ -317,7 +333,7 @@ fn measure(
             commands.insert_resource(ActiveCamera(camera.name.clone()));
             let timer = gpu.supported();
             let notes = std::mem::take(&mut bench.again);
-            bench.results.push(Measured { camera: camera.name.clone(), timer, notes, ..default() });
+            bench.result = Measured { camera: camera.name.clone(), timer, notes, ..default() };
         }
         // Its `Visibility` belongs to the water, which sets it every frame. No camera looks at layer 31.
         let layer = if bench.stage == Stage::WithoutSea { 31 } else { 0 };
@@ -349,11 +365,30 @@ fn measure(
         }
         return;
     }
+    // Not sooner: only a window that is really there knows its screen.
+    if bench.text.is_empty() {
+        // The one the window is on comes first.
+        let mut screens: Vec<_> = monitors.iter().collect();
+        screens.sort_by_key(|(screen, _)| on.is_none_or(|on| on.0 != *screen));
+        bench.rate = screens.first().and_then(|(_, screen)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
+        let screens = screens.iter().map(|(_, screen)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
+        let mut text = header(bench, &data, &look, &adapter, window, &screens);
+        if let Some(textures) = textures {
+            text += &format!("small textures: {}\n", texture_formats(textures.0));
+        }
+        if bench.rate.is_none() {
+            text += "The screen's rate is unknown, so nobody can tell whether it holds the machine back.\n";
+        }
+        if !gpu.supported() {
+            text += "graphics card time: this card or driver has no timer\n";
+        }
+        bench.add(&text);
+    }
     let size = (window.physical_width(), window.physical_height());
     let resized = bench.size.replace(size).is_some_and(|before| before != size);
     if bench.watch.hidden > 0.0 || resized {
         // From the start, because everything measured since may be wrong.
-        let mut notes = std::mem::take(&mut bench.results.pop().unwrap().notes);
+        let mut notes = std::mem::take(&mut bench.result.notes);
         let measured = bench.measuring || bench.stage != Stage::Frames;
         notes.extend(why_again(measured, resized));
         bench.watch.hidden = 0.0;
@@ -361,10 +396,11 @@ fn measure(
         gpu.measure(false);
         bench.restarts += 1;
         if bench.restarts > MOST_RESTARTS {
-            println!("camera {}: {GAVE_UP}", camera.name);
-            bench.results.push(Measured { camera: camera.name.clone(), gave_up: true, ..default() });
+            bench.result = Measured { camera: camera.name.clone(), gave_up: true, ..default() };
             bench.camera += 1;
             bench.restarts = 0;
+            let text = describe(&mut bench.result, look.quality, bench.rate);
+            bench.add(&text);
         } else {
             bench.again = notes;
         }
@@ -372,7 +408,7 @@ fn measure(
     }
     bench.elapsed += frame;
     bench.calm += frame;
-    let result = bench.results.last_mut().unwrap();
+    let result = &mut bench.result;
     if !bench.measuring {
         let ready = match bench.stage {
             Stage::Frames => {
@@ -427,6 +463,8 @@ fn measure(
     if bench.stage == Stage::Frames {
         bench.camera += 1;
         bench.restarts = 0;
+        let text = describe(&mut bench.result, look.quality, bench.rate);
+        bench.add(&text);
     }
 }
 

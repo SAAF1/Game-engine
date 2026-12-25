@@ -41,6 +41,10 @@ pub struct WaterChecks {
     pub ignore_hulls: bool,
 }
 
+/// While true, no pixel of the water is left out, so it shows inside ships. Only to measure what leaving them out costs.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeepEveryPixel(pub bool);
+
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
 /// the camera, measured along the view direction. `None` if it isn't water.
 pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
@@ -52,12 +56,28 @@ pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
 const WATER_MARKER: f32 = 100.0;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
+#[bind_group_data(WaterKey)]
 struct WaterMaterial {
+    /// See [`KeepEveryPixel`].
+    keep_every_pixel: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
     #[storage(1, read_only)]
     interiors: Handle<ShaderBuffer>,
+}
+
+/// Chooses the shader without `discard`.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct WaterKey {
+    keep_every_pixel: bool,
+}
+
+impl From<&WaterMaterial> for WaterKey {
+    fn from(material: &WaterMaterial) -> Self {
+        Self { keep_every_pixel: material.keep_every_pixel }
+    }
 }
 
 #[derive(ShaderType, Clone)]
@@ -97,14 +117,19 @@ impl Material for WaterMaterial {
     }
     fn alpha_mode(&self) -> AlphaMode {
         // Tells Bevy that the shader leaves pixels out. The number isn't used.
-        AlphaMode::Mask(0.5)
+        if self.keep_every_pixel { AlphaMode::Opaque } else { AlphaMode::Mask(0.5) }
     }
     fn specialize(
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.keep_every_pixel
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("KEEP_EVERY_PIXEL".into());
+        }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
         Ok(())
@@ -148,6 +173,7 @@ impl Plugin for WaterPlugin {
         embedded_asset!(app, "water.wesl");
         app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
             .init_resource::<WaterChecks>()
+            .init_resource::<KeepEveryPixel>()
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
@@ -196,6 +222,7 @@ fn spawn(
     let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let material = materials.add(WaterMaterial {
+        keep_every_pixel: false,
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
@@ -220,19 +247,28 @@ const NOISE_PERIOD: f64 = 1024.0;
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
+#[allow(clippy::too_many_arguments)]
 fn update(
     prepared: Res<Prepared>,
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
+    keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
+    mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     mut materials: ResMut<Assets<WaterMaterial>>,
 ) {
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    // A new material, because one that is already drawn keeps its shader.
+    let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
+    if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
+        other.keep_every_pixel = keep_every_pixel.0;
+        let other = materials.add(other);
+        water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
+    }
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.

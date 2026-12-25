@@ -135,13 +135,15 @@ struct Marker {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
     sum: wgpu::Buffer,
+    /// For pictures without a depth of their own to read, which are those without corner shading.
+    no_depth: wgpu::TextureView,
     queries: Vec<wgpu::QuerySet>,
     frame: usize,
     /// Set at the start of a picture, so that one is always marked completely or not at all.
     active: Option<u32>,
 }
 
-type View<'a> = (&'a ViewTarget, &'a ViewPrepassTextures, &'a ViewShadowBindings);
+type View<'a> = (&'a ViewTarget, Option<&'a ViewPrepassTextures>, &'a ViewShadowBindings);
 
 impl Marker {
     fn new(device: &wgpu::Device) -> Self {
@@ -195,6 +197,18 @@ impl Marker {
                 usage: wgpu::BufferUsages::STORAGE,
                 mapped_at_creation: false,
             }),
+            no_depth: device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("gpu time"),
+                    size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Depth32Float,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&default()),
             queries: (0..RING)
                 .map(|_| {
                     device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -211,7 +225,10 @@ impl Marker {
 
     fn mark(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, index: usize, view: View) {
         let (target, prepass, shadows) = view;
-        let Some(depth) = prepass.depth_only_view() else { return };
+        let depth: &wgpu::TextureView = match prepass.and_then(|prepass| prepass.depth_only_view()) {
+            Some(depth) => depth,
+            None => &self.no_depth,
+        };
         let entry =
             |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -254,9 +271,6 @@ fn start(
     };
     // With two cameras it wouldn't be clear whose time is measured.
     let (true, Ok(view)) = (on, views.single()) else { return };
-    if view.1.depth_only_view().is_none() {
-        return;
-    }
     marker.active = Some(stretch);
     marker.frame += 1;
     let mut encoder = device.wgpu_device().create_command_encoder(&default());
