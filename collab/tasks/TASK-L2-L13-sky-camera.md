@@ -59,5 +59,5 @@ From `m2/l2b-golden-sky`.
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
 - Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
-- Corner darkening is stronger in every light now. Only overcast was looked at. **Look at noon and golden again.**
+- Corner darkening is stronger in every light now. Noon and golden were looked at too, and gain from it.
 - Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.

@@ -259,7 +259,6 @@ fn dress_cameras(
                 quality_level,
                 radius: cinema.file.corners.reach,
                 constant_object_thickness: cinema.file.corners.thickness,
-                ..default()
             });
         }
         if step.glare && grade.glare > 0.0 {
