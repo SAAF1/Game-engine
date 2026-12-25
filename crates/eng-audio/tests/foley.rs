@@ -495,7 +495,7 @@ fn rolling_is_silent() {
     };
     for (name, ground) in [("height map", height_map()), ("planks", planks()), ("mesh", mesh())] {
         for radius in [0.05f32, 0.1, 0.2, 0.5] {
-            for speed in [1.0, 2.0, 4.0] {
+            for speed in [1.0, 2.0, 3.7, 4.0, 6.0] {
                 for declared in [true, false] {
                     let mut scene = Scene::new(clicks(&["thud"]));
                     let id = scene.world.add_body(&fixed(ground.clone(), Pose::IDENTITY)).unwrap();
@@ -516,7 +516,8 @@ fn rolling_is_silent() {
                     }
                     let sound = scene.hear(4.0, NEAR);
                     let gone = scene.world.body(ball).unwrap().pose.position.x + 15.0;
-                    assert!(gone > speed * 2.0, "it only got {gone:.1} m on the {name}");
+                    let far = if radius < 0.2 { 2.0 } else { 2.5 };
+                    assert!(gone > speed * far, "it only got {gone:.1} m on the {name}");
                     assert_eq!(beginnings(&sound), 0, "{radius} m at {speed} m/s on a {name}, declared: {declared}");
                 }
             }
@@ -598,7 +599,7 @@ fn a_heavy_thing_does_not_muffle_its_own_landing_on_a_board() {
         for ears in [DVec3::new(0.0, 1.7, 3.62), DVec3::new(3.62, 1.7, 0.0)] {
             let less = db(above / hear(ears, thick, pivot));
             println!("{less:.1} dB less from the side than from above, pivot {pivot} m");
-            assert!(above > 10.0 * AUDIBLE && less.abs() < 1.5);
+            assert!(above > 10.0 * AUDIBLE && less.abs() < 1.0);
         }
     }
 }
@@ -677,6 +678,19 @@ fn a_paused_world_is_silent_and_nobody_counts_twice() {
     assert!((7..=9).contains(&beginnings(&heard)));
 }
 
+/// It throws the board about more than it is slowed itself, and is still the one that fell.
+#[test]
+fn a_heavy_thing_on_the_end_of_a_light_seesaw_is_heard() {
+    let mut scene = Scene::on(clicks(&["wood-on-stone"]), "grass");
+    scene.add(&fixed(block(0.05, 0.15, 0.5), at(0.0, 0.15, 0.0)), "grass");
+    scene.add(&loose(block(1.2, 0.025, 0.5), at(0.0, 0.325, 0.0), 5.0), "wood");
+    scene.hear(1.0, NEAR);
+    scene.add(&loose(block(0.3, 0.3, 0.3), at(0.8, 1.65, 0.0), 500.0), "stone");
+    let loud = loudest(&scene.hear(1.0, NEAR));
+    println!("{loud:.3}");
+    assert!(loud > 100.0 * AUDIBLE);
+}
+
 #[test]
 fn a_ball_between_two_walls_hits_both() {
     let mut scene = Scene::new(clicks(&["metal-on-stone"]));
@@ -690,4 +704,78 @@ fn a_ball_between_two_walls_hits_both() {
     let hits = beginnings(&scene.hear(1.0, DVec3::new(0.0, 7.0, 4.0)));
     println!("{hits} hits in a second");
     assert!((3..=7).contains(&hits));
+}
+
+/// Every kerb and stair is heard, and a barrel on the stairs doesn't fall silent in the middle.
+#[test]
+fn kerbs_and_stairs_are_heard() {
+    let barrel = |radius: f32, speed: f64, from: DVec3| {
+        let lying = Pose { position: from, rotation: DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2) };
+        let mut barrel = loose(Shape::Capsule { half_height: 0.3, radius }, lying, 40.0);
+        barrel.motion = Motion { linear: DVec3::X * speed, angular: DVec3::NEG_Z * speed / f64::from(radius) };
+        barrel
+    };
+    for kerb in [0.08f32, 0.12, 0.2] {
+        for start in 0..8 {
+            let mut scene = Scene::on(clicks(&["wood-on-stone"]), "stone");
+            scene.add(&fixed(block(10.0, kerb / 2.0, 3.0), at(-10.0, f64::from(kerb) / 2.0, 0.0)), "stone");
+            let from = DVec3::new(-1.0 - 0.013 * f64::from(start), f64::from(kerb) + 0.25, 0.0);
+            scene.add(&barrel(0.25, 2.0, from), "wood");
+            assert!(beginnings(&scene.hear(2.0, NEAR)) >= 1, "a kerb of {kerb} m, start {start}");
+        }
+    }
+    for (rise, tread) in [(0.08f64, 0.35), (0.18, 0.3)] {
+        let mut scene = Scene::on(clicks(&["wood-on-stone"]), "stone");
+        let top = 12.0 * rise;
+        scene.add(&fixed(block(2.0, 1.0, 2.0), at(-2.0, top - 1.0, 0.0)), "stone");
+        for i in 0..11u8 {
+            let i = f64::from(i);
+            let stair = at((i + 0.5) * tread, top - (i + 1.0) * rise - 1.0, 0.0);
+            scene.add(&fixed(block(tread as f32 / 2.0, 1.0, 2.0), stair), "stone");
+        }
+        let id = scene.add(&barrel(0.25, 1.5, DVec3::new(-0.5, top + 0.25, 0.0)), "wood");
+        let (mut heard, mut fell, mut down) = (Vec::new(), 0, 0.0);
+        while scene.world.body(id).unwrap().pose.position.x < 11.0 * tread && scene.tick < 600 {
+            let before = scene.world.body(id).unwrap().motion.linear.y;
+            heard.extend(scene.hear(DT, NEAR));
+            // A thump that nobody could miss: more than 1 m/s down, and then stopped.
+            fell += u32::from(before < -1.0 && scene.world.body(id).unwrap().motion.linear.y > -0.3);
+            down = f64::min(down, before);
+        }
+        let thumps = beginnings(&heard);
+        println!("stairs of {rise} m: {thumps} heard, {fell} thumps of more than 1 m/s, fastest {down:.1} m/s");
+        assert!(fell >= 3 && thumps as u32 >= fell);
+    }
+}
+
+/// Every event counts here, not only what can be told apart by ear. What a landing gives is the mass times the speed.
+#[test]
+fn no_landing_is_counted_twice() {
+    for width in [0.2, 6.0] {
+        for tilt_deg in [0.0f64, 1.0, 3.0, 6.0] {
+            for start in 0..10 {
+                let mut scene = Scene::new(bank());
+                for i in 0..(6.0 / width as f64).round() as i32 {
+                    let x = (f64::from(i) + 0.5) * width - 3.0;
+                    scene.add(&fixed(block(width as f32 / 2.0, 0.5, 3.0), at(x, -0.5, 0.0)), "stone");
+                }
+                let tilt = Pose {
+                    rotation: DQuat::from_rotation_z(tilt_deg.to_radians()),
+                    ..at(0.03, 1.4 + 0.011 * f64::from(start), 0.0)
+                };
+                let id = scene.add(&loose(block(0.4, 0.4, 0.4), tilt, 40.0), "wood");
+                let (mut given, mut fastest) = (0.0, 0.0f64);
+                for tick in 1..=60 {
+                    scene.world.step().unwrap();
+                    fastest = fastest.max(-scene.world.body(id).unwrap().motion.linear.y);
+                    for event in scene.foley.listen(&scene.world, &[], tick) {
+                        let Kind::Impact { impulse, .. } = event.kind else { panic!("nobody walks here") };
+                        given += impulse;
+                    }
+                }
+                let real = 40.0 * (fastest + GRAVITY * DT);
+                assert!(given > 0.4 * real && given < 1.25 * real, "{given:.0} of {real:.0} Ns, {width} m, {tilt_deg}");
+            }
+        }
+    }
 }
