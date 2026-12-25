@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as zlib from 'node:zlib'; // by name, `zstdCompressSync` stops older Node versions without a clear message
-import { TextureInfo } from '@gltf-transform/core';
+import { ExtensionProperty, TextureInfo } from '@gltf-transform/core';
 import { listTextureSlots } from '@gltf-transform/functions';
 import * as ktx from 'ktx-parse';
 import sharp from 'sharp';
@@ -24,7 +24,7 @@ const SLOTS = {
 };
 const ALPHA_MODES = ['OPAQUE', 'MASK', 'BLEND'];
 
-/** Adds separate image files to materials, as listed in the recipe. Returns the textures with a limit on mipmaps. */
+/** Adds separate image files to materials, as listed in the recipe. Returns `limits`, the most mipmaps for each limited texture, and `warnings`. */
 export async function attachTextures(document, wanted, folder) {
   const materials = document.getRoot().listMaterials();
   const loaded = new Map(), limited = [];
@@ -59,14 +59,17 @@ export async function attachTextures(document, wanted, folder) {
         throw new CookError(`textures: mesh "${mesh.getName()}" uses material "${name}" but has no texture coordinates`);
       }
     }
-  }  // Only now, when every texture is in place.
-  const most = new Map();
-  for (const [material, levels] of limited) {
-    for (const texture of document.getRoot().listTextures()) {
-      if (document.getGraph().listParentEdges(texture).some((e) => e.getParent() === material)) most.set(texture, Math.min(levels, most.get(texture) ?? Infinity));
-    }
   }
-  return most;
+  // Only now, when every texture is in place. Extensions such as clearcoat hold textures of their own.
+  const limits = new Map(), warnings = [], graph = document.getGraph();
+  const parents = (property) => graph.listParentEdges(property).map((e) => e.getParent());
+  for (const [material, levels] of limited) {
+    const textures = document.getRoot().listTextures().filter((t) => parents(t).some((p) => p === material || (p instanceof ExtensionProperty && parents(p).includes(material))));
+    if (!textures.length) warnings.push(`textures: ${material.getName()}.mipLevels does nothing, because the material has no textures`);
+    // A shared texture gets the smallest limit of all its materials.
+    for (const texture of textures) limits.set(texture, Math.min(levels, limits.get(texture) ?? Infinity));
+  }
+  return { limits, warnings };
 }
 
 /** A few threads that compress strips. Strips don't affect each other, so the result never depends on timing. */
