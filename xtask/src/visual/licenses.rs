@@ -37,12 +37,26 @@ pub fn text(root: &Path) -> Result<String, String> {
     }
 
     let (mut index, mut texts) = (Vec::new(), BTreeMap::<String, Vec<String>>::new());
-    // Ours have no source.
-    for package in seen.iter().map(|id| &packages[id]).filter(|package| !package["source"].is_null()) {
+    // Ours have no source. Neither have the copies in `vendor`, but those are others' work.
+    let vendor = root.join("vendor").canonicalize().unwrap_or_default();
+    let others = |package: &&Value| {
+        let file = Path::new(package["manifest_path"].as_str().unwrap_or_default());
+        !package["source"].is_null()
+            || (vendor.is_absolute() && file.canonicalize().is_ok_and(|f| f.starts_with(&vendor)))
+    };
+    for package in seen.iter().map(|id| &packages[id]).filter(others) {
         let name = format!("{} {}", word(&package["name"]), word(&package["version"]));
         let folder = Path::new(package["manifest_path"].as_str().unwrap_or_default()).parent().ok_or("no folder")?;
         let mut found = Vec::new();
         collect(folder, 0, &mut found);
+        if package["source"].is_null() {
+            // Beside the copy, so that the copy stays as it was published.
+            for kind in ["APACHE", "MIT"] {
+                let beside = vendor.join(format!("{}-LICENSE-{kind}", word(&package["name"])));
+                let text = std::fs::read_to_string(&beside).map_err(|e| format!("{}: {e}", beside.display()))?;
+                found.push(text.replace("\r\n", "\n").trim().to_owned());
+            }
+        }
         let license = package["license"].as_str().unwrap_or("see its text below");
         let authors: Vec<_> = list(&package["authors"]).iter().map(|a| without_address(&word(a))).collect();
         let by =
@@ -103,7 +117,7 @@ mod tests {
     #[test]
     fn every_library_is_named_with_its_text() {
         let text = text(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap();
-        for name in ["\nbevy ", "\nwgpu ", "\noxijolt", "Apache License", "Jorrit Rouwe"] {
+        for name in ["\nbevy ", "\nwgpu ", "\noxijolt 2", "\noxijolt-sys ", "Apache License", "Jorrit Rouwe"] {
             assert!(text.contains(name), "{name:?} is missing");
         }
         assert!(!text.contains("\neng-"), "our own crates aren't libraries of others");

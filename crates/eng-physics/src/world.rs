@@ -21,6 +21,8 @@ const LOOSE_SPIN_DAMPING: f32 = 0.05;
 pub struct World {
     jolt: PhysicsWorld,
     next: u64,
+    /// Whether Jolt may merge the contacts with neighbouring parts of a body.
+    merge_contacts: bool,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
     ladders: BTreeMap<LadderId, Ladder>,
@@ -60,6 +62,7 @@ impl World {
             seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
+            merge_contacts: false,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
             ladders: BTreeMap::new(),
@@ -68,6 +71,15 @@ impl World {
             arrived: BTreeSet::new(),
             targets: BTreeMap::new(),
         }
+    }
+
+    /// For games with hundreds of loose things. They take less time where they lie across several
+    /// parts of a body, but some never stop rocking there. See ADR-012.
+    ///
+    /// # Panics
+    /// Like [`World::new`].
+    pub fn with_merged_contacts() -> Self {
+        Self { merge_contacts: true, ..Self::new() }
     }
 
     /// Never 0, which is what Jolt reports for bodies that aren't ours.
@@ -154,6 +166,9 @@ impl PhysicsApi for World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure:
+            // it would cost several times as much there.
+            .manifold_reduction(self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }))
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
