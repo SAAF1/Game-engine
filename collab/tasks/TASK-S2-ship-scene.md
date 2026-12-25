@@ -62,4 +62,5 @@ Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 - Rests 1.4 mm from the calculated waterline. Back to 0.2 degrees after a 20 degree heel. 6 of 6 shots from a gun port on the plank, worst error 24 mm in the test sea.
 - Rolls to 32 degrees in the test sea, which is a lot of sea for a 30 m ship. The stacks topple in 2 to 4 s and one or two crates go over the 1.0 m rail, not through it.
 - **Crates don't come to rest on its deck, even in calm water.** A single crate keeps moving at 50 to 90 mm/s for a minute, and stacks topple after 27 to 93 s in some places. The deck's slabs differ by up to 22 mm under one crate. On the flat test hull this doesn't happen. The cause isn't known.
+- **Since then** A2 has corrected the ship (PR #16). Use 344,700 kg from now on; the numbers above are for the old one. Until Physics' fixes are in, about a third of the crates on her deck won't rest, a known failure at the joints between her deck shapes.
 - **To do once A2 is merged:** add this scene in `m1.sea.ron` as a stress case. The final scene may use a gentler sea, decided at Integration.
