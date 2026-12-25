@@ -52,9 +52,9 @@
   "textureSize": 2048,
   "color": {
     "tint": [
-      1.15,
-      1.0,
-      0.88
+      0.85,
+      0.76,
+      0.7
     ],
     "saturation": 0.6
   },
@@ -64,16 +64,16 @@
   ],
   "metal": 0,
   "look": {
-    "variation": 0.24,
-    "wear": 0.45,
+    "variation": 0.4,
+    "wear": 0.32,
     "wearColor": [
-      0.16,
       0.11,
-      0.07
+      0.08,
+      0.055
     ],
     "grime": 0.5,
     "soak": 0.35,
-    "patina": 0.15,
+    "patina": 0.04,
     "patinaColor": [
       0.2,
       0.19,

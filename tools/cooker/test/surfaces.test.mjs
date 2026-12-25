@@ -71,6 +71,12 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
   const { outputs } = await cook({ ...detailedRecipe(plain.recipe), source: join(at, 'detailed_ship.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
   const physics = (text) => text.slice(text.indexOf('colliders:'));
   assert.equal(physics(new TextDecoder().decode(outputs.get('detailed_ship.model.ron'))), physics(readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8')));
+  // Every plank and cloth has a tone of its own, from a number on its corners. The far level keeps them, or the ship changes color as it comes closer.
+  const tones = (node) => new Set(document.getRoot().listNodes().find((n) => n.getName() === node).getMesh().listPrimitives()[0].getAttribute('TEXCOORD_1').getArray().filter((_, i) => i % 2 === 0));
+  for (const part of ['canvas', 'spar_side', 'deck']) {
+    const near = tones(`${part}_LOD1`), far = [...tones(`${part}_LOD2`)], kept = far.filter((tone) => near.has(tone)).length;
+    assert.ok(kept > 0.9 * near.size, `${part}: the far level keeps ${kept} of ${near.size} tones`);
+  }
   for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
     for (const name of ['POSITION', 'NORMAL', 'TEXCOORD_0', 'TEXCOORD_1']) assert.ok(primitive.getAttribute(name).getArray().every(Number.isFinite), `${mesh.getName()} ${name}`);
     const p = primitive.getAttribute('POSITION').getArray(), n = primitive.getAttribute('NORMAL').getArray(), index = primitive.getIndices().getArray();
