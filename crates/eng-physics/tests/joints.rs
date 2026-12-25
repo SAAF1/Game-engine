@@ -116,6 +116,41 @@ fn crates_and_stacks_rest_on_every_deck() {
     check("touching stacks", PROFILES, &[0.0, 0.03], &SWELLS, stacked);
 }
 
+/// A deck that is told to stay where it is has stopped, even though rounding leaves it a tiny speed.
+#[test]
+fn crates_fall_asleep_on_a_deck_that_is_held_still() {
+    let poses: Vec<_> = (0..60).map(|i| f64::from(i) * 0.618).collect();
+    let awake: Vec<f64> = std::thread::scope(|scope| {
+        let parts = poses.chunks(15).map(|part| {
+            scope.spawn(move || {
+                let still = part.iter().filter(|turn| {
+                    // Turned anyhow, and tilted by up to 0.3 degrees.
+                    let tilt = DQuat::from_rotation_x(-0.005 * turn.cos()) * DQuat::from_rotation_z(0.005 * turn.sin());
+                    !falls_asleep(Pose { position: DVec3::Y * 0.37, rotation: tilt * DQuat::from_rotation_y(**turn) })
+                });
+                still.copied().collect::<Vec<_>>()
+            })
+        });
+        parts.collect::<Vec<_>>().into_iter().flat_map(|part| part.join().unwrap()).collect()
+    });
+    assert!(awake.is_empty(), "{} of 60 decks stay awake: {awake:.2?}", awake.len());
+}
+
+fn falls_asleep(held: Pose) -> bool {
+    let mut world = World::new();
+    let mut desc = body(BodyKind::Kinematic, Layer::Hull, cuboid(10.0, 0.1, 10.0), held, 1e6);
+    desc.center_of_mass = Some(DVec3::new(0.3, -5.0, 0.7));
+    let deck = world.add_body(&desc).unwrap();
+    let position = held.point_to_world(DVec3::new(2.0, 0.5, -3.0));
+    let pose = Pose { position, rotation: held.rotation };
+    let id = world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, 20.0)).unwrap();
+    for _ in 0..ticks(3.0) {
+        world.move_kinematic(deck, held).unwrap();
+        world.step().unwrap();
+    }
+    world.body(id).unwrap().asleep
+}
+
 /// Up to 0.01 radians either way, at random but always the same.
 fn rough<const DECK: u64>(i: usize) -> f32 {
     let mixed = (DECK * 7919 + i as u64 * 104_729).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;

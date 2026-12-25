@@ -11,6 +11,8 @@ const PENETRATION_SLOP: f32 = 0.001;
 /// Solver passes in each collision step. With Jolt's default of 10, stacks of five crates never stop
 /// rocking on a floating hull, not even in calm water.
 const VELOCITY_STEPS: u32 = 20;
+/// A body this close to its target is there, metres and radians. Jolt keeps rotations in single precision.
+const ARRIVED: f64 = 1e-5;
 /// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
 const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
@@ -26,6 +28,8 @@ pub struct World {
     moving: BTreeSet<BodyId>,
     /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
     arrived: BTreeSet<BodyId>,
+    /// The last target of each kinematic body that is being moved, and whether it still had to go there.
+    targets: BTreeMap<BodyId, (Pose, bool)>,
 }
 
 struct Body {
@@ -59,6 +63,7 @@ impl World {
             contacts: Contacts::default(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
+            targets: BTreeMap::new(),
         }
     }
 
@@ -81,12 +86,8 @@ impl World {
     /// now and then while the deck under it moves on slowly. A ship that floats needs no help: the
     /// forces of the water keep her awake, and whatever touches her too.
     fn keep_passengers_awake(&mut self) -> Result<(), PhysicsError> {
-        let mut carriers = BTreeSet::new();
-        for id in &self.arrived {
-            if is_moving(&self.body(*id)?.motion) {
-                carriers.insert(*id);
-            }
-        }
+        let moves = |id: &&BodyId| self.targets.get(id).is_some_and(|(_, moves)| *moves);
+        let carriers: BTreeSet<BodyId> = self.arrived.iter().filter(moves).copied().collect();
         if carriers.is_empty() {
             return Ok(());
         }
@@ -116,10 +117,6 @@ impl World {
         };
         self.bodies.values().filter_map(approach).collect()
     }
-}
-
-fn is_moving(motion: &Motion) -> bool {
-    motion.linear.length() > 1e-6 || motion.angular.length() > 1e-6
 }
 
 impl Default for World {
@@ -168,6 +165,7 @@ impl PhysicsApi for World {
         self.bodies.remove(&id);
         self.moving.remove(&id);
         self.arrived.remove(&id);
+        self.targets.remove(&id);
         Ok(())
     }
 
@@ -202,18 +200,28 @@ impl PhysicsApi for World {
         // A velocity set by hand lasts; one from `move_kinematic` doesn't.
         self.moving.remove(&id);
         self.arrived.remove(&id);
+        self.targets.remove(&id);
         Ok(())
     }
 
     fn move_kinematic(&mut self, id: BodyId, target: Pose) -> Result<(), PhysicsError> {
         let rotation = rotation_in(target.rotation)?;
-        self.get_mut(id)?.move_kinematic(point_in(target.position), rotation, DT as f32).map_err(invalid)?;
-        self.moving.insert(id);
+        let held = self.targets.get(&id).is_some_and(|(last, _)| *last == target) && {
+            let now = self.body(id)?.pose;
+            now.position.distance(target.position) < ARRIVED && now.rotation.angle_between(target.rotation) < ARRIVED
+        };
         let mut body = self.get_mut(id)?;
-        if is_moving(&motion(&body)) {
+        if held {
+            // Rounding would leave it a tiny speed, which keeps it and all that lies on it awake.
+            body.set_linear_velocity(oxijolt::Vec3::ZERO).map_err(invalid)?;
+            body.set_angular_velocity(oxijolt::Vec3::ZERO).map_err(invalid)?;
+        } else {
+            body.move_kinematic(point_in(target.position), rotation, DT as f32).map_err(invalid)?;
             // Restarts the sleep timer. Jolt lets slow bodies sleep, which would stop this one for a step.
             body.activate();
         }
+        self.targets.insert(id, (target, !held));
+        self.moving.insert(id);
         Ok(())
     }
 
