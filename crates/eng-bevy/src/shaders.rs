@@ -149,7 +149,7 @@ fn write(
                 continue;
             }
             let all: Vec<_> = everywhere.iter().chain(defs).cloned().collect();
-            let name = dump.names[&key.0].trim_start_matches(OURS).replace(['/', '.'], "_");
+            let name = dump.names[&key.0].trim_start_matches(OURS).replace(['/', '.', ':'], "_");
             match dump.cache.get(0, key.0, &all) {
                 Ok(text) => {
                     let file = dump.folder.join(format!("{name}-{}.wgsl", dump.seen.len()));

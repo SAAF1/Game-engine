@@ -41,3 +41,12 @@ From the branch above, which is being reviewed and stays as it is.
 - At the next merge of `main`: #23 replaced `is_close` in `look.rs`. Close-ups now get one more shadow map over the nearest 2 m, and the others
   never move. Medium in the look files already uses 4 maps, the most Bevy has, so it must go to 3 plus the close one. `cinema/mod.rs`
   (`spread`, `watch_for_close_ups`) must follow.
+
+## Third round: `m2/water-taa`, sharper water near the camera
+From `m2/l2b-golden-sky`.
+- Cause confirmed: smoothing over frames took a third of the near water's detail. Frozen water loses nothing. Ripples run over the waves, so
+  motion vectors can't follow them.
+- Cure: a surface that writes alpha 2 keeps less history (`cinema/smooth.wesl`, which replaces Bevy's `taa.wesl`), and the water draws finer ripples.
+- **Waits for Ocean:** two small changes in `water.wesl`, sent to them. Without those, this branch changes no picture.
+- Checked: `check --all` before the last fix (a file name in `shaders.rs`), then lint, the `eng-bevy` tests and `shaders` again.
+- Not tested: the real man's hair. It can't trigger the change, because its alpha never exceeds 1.
