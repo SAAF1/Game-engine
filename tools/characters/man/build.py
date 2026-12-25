@@ -600,11 +600,11 @@ class Man:
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
                 if "keep" not in self.r[k]["strands"]:
-                    self.parts[-1]["levels"] = range(1, len(LEVELS))
+                    self.parts[-1]["levels"] = range(3 if k == "hair" else 2, len(LEVELS))
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
-                                       color=h["color"], own=h["own"], joints=j, weights=w, levels=(0,)))
+                                       color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"], levels=(0, 1, 2) if k == "hair" else (0, 1)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -640,7 +640,9 @@ class Man:
                     Wc = np.clip(Wc - 0.6 * (L @ Wc), 0, None)
                     Wc = 0.5 * Wc + 0.5 * Wc[dbl].mean(1)
                 Wc /= Wc.sum(1, keepdims=True)
-            fc = cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"]
+            fc = dict(cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"])
+            if "photo" in fc:
+                fc["photo"] = self.file(fc["photo"])
             uv, s = fabric.sheets(p, fc, fc.get("size", 1024), self.ao[k], p.p[:, 1], 40 + i)
             self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
             q = lambda of: np.concatenate([np.stack([np.where(of)[0] * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
@@ -689,13 +691,20 @@ class Man:
         fn.argtypes = [ptr(ctypes.c_uint), ptr(ctypes.c_uint), size, ptr(flt), size, size, ptr(flt), size, ptr(flt), size,
                        ptr(ctypes.c_ubyte), size, flt, ctypes.c_uint, ptr(flt)]
         out = []
-        share, keep_share, g = SHARES[n]
+        share, keep_share, g, hairs, thicker = SHARES[n]
         for p in self.parts:
             if n not in p.get("levels", range(len(LEVELS))):
                 continue
             q = dict(p)
             if "way" in p:
-                pass
+                if n:
+                    # fewer single hairs, each thicker
+                    first = p["first"][p["tri"][:, 0]]
+                    ids = np.unique(first)
+                    some, wide = (hairs * 0.55, thicker * 1.35) if p["name"] == "hair_strands" else (hairs, thicker)
+                    ids = np.random.default_rng(7).permutation(ids)[: int(len(ids) * some)]
+                    q["tri"] = p["tri"][np.isin(first, ids)]
+                    q["uv"] = p["uv"] * np.float32([1, wide])
             elif n and "strip" in p:
                 if n == len(LEVELS) - 1 and p["name"] == "lashes":
                     continue
@@ -787,9 +796,11 @@ class Man:
         self.write()
 
 
-LEVELS = [0.8, 0.4, 0.12, 0.0]  # share of the picture's height at which each detail level takes over
-# of each level: share of the triangles, share of the hair cards, and how much wider those are, so he doesn't go bald
-SHARES = [(1.0, 1.0, 1.0), (0.5, 0.62, 1.25), (0.3, 0.30, 1.8), (0.08, 0.10, 2.8)]
+LEVELS = [3.5, 1.5, 0.9, 0.25, 0.0]  # share of the picture's height at which each detail level takes over
+# One face filling half the picture; the nearest man; a few metres away; across the deck; far off.
+# Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
+# same for single hairs.
+SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.48, 1.4), (0.47, 0.62, 1.25, 0.26, 2.0), (0.3, 0.30, 1.8, 0, 0), (0.08, 0.10, 2.8, 0, 0)]
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
 NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 
