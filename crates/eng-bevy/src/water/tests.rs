@@ -185,6 +185,7 @@ fn ships_in_view_come_first() {
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
         sides: default(),
+        masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),

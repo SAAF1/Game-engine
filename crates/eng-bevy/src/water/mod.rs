@@ -31,13 +31,14 @@ use bevy::{
     },
     shader::ShaderRef,
 };
+use eng_assets::MaskMesh;
 use eng_core::DVec3;
 use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
-use spray::{BURSTS, Burst, SprayMaterial};
+use spray::{BURSTS, Bow, Burst, SprayMaterial};
 use std::collections::HashMap;
 use wake::WakeTerm;
 
@@ -144,6 +145,7 @@ struct SeaTerms {
     wakes: [WakeTerm; MAX_HULLS],
     shore: ShoreTerm,
     bursts: [Burst; BURSTS],
+    bows: [Bow; MAX_HULLS],
     /// The camera, for spray around it.
     eye: Vec3,
     spare: f32,
@@ -206,6 +208,8 @@ struct Prepared {
     floating: Vec<(String, [Vec3; 2])>,
     /// Where the water touches each of them, see [`film`].
     sides: HashMap<String, film::Sides>,
+    /// Interiors as the models have them, by object name.
+    masks: HashMap<String, MaskMesh>,
     /// The simulation's sea.
     ocean: Box<dyn WaterSurface>,
     /// The sea floor and where it starts in the buffer.
@@ -297,7 +301,10 @@ fn spawn(
         Ok(ocean) => Box::new(ocean),
         Err(_) => Box::new(FlatWater::default()),
     };
+    let masks =
+        (data.models.iter()).filter_map(|(name, model)| Some((name.clone(), model.interior_mask.clone()?))).collect();
     let prepared = Prepared {
+        masks,
         radii: grid::radii(&swell),
         swell,
         hulls,
@@ -364,7 +371,7 @@ fn update(
     let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
-    terms.bursts = bursts.0;
+    (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
     }
@@ -457,6 +464,7 @@ fn sea_terms(
         wakes,
         shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),
         bursts: [Burst::default(); BURSTS],
+        bows: [Bow::default(); MAX_HULLS],
         eye: view.eye,
         spare: 0.0,
     }
