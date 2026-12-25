@@ -68,18 +68,11 @@ Starting budgets, not measurements. They get replaced once someone runs the benc
 | Fog | Distance fog | Volumetric fog | Higher quality | Highest quality |
 | Anti-aliasing | TAA or SMAA | TAA | TAA / DLSS | TAA / DLSS |
 
+After Milestone 1, [ADR-009](./decisions/ADR-009-the-look-comes-first.md) replaces the Ocean and reflections rows: every machine has the same waves, and the sea uses a planar reflection. On the M1, **Smooth** keeps Low's limits. **Beautiful** keeps Medium's, but Low's 384 MB of textures until we know the Mac's memory.
+
 Clustered Forward+ is the starting renderer on the M1. MetalFX and FSR upscaling are not in Bevy 0.20.1, so they are open work, not a given. Neither are volumetric clouds.
 
 ## Roadmap
-Each milestone ends in something playable and gets its own spec first. Order after Milestone 1 can change with `@saaf1`'s feedback.
-
-| Milestone | Delivers |
-|---|---|
-| **1. [Sea Legs & Iron](./specs/SPEC-M1-sea-legs-and-iron.md)** | Floating hull, dry interior, crates, walking character, cannon, cooker, agent tools |
-| **2. Weather & sea** | FFT ocean, wind, storms, wetness, foam and wakes, quality tiers |
-| **3. Sails & destruction** | `eng-aero`, `eng-cloth`, `eng-destruction`, particles |
-| **4. Crew & sound** | Animation, foot placement on moving decks, ragdolls, spatial audio, crew navigation |
-| **5. World** | Terrain and islands, streaming, save/load, in-game UI building blocks |
-| **6. Flight proof** | Glider sandbox on the same crates, clouds |
+[Milestone 1](./specs/SPEC-M1-sea-legs-and-iron.md): floating hull, dry interior, crates, walking character, cannon, cooker, agent tools. **Everything after it is in [the look plan](./specs/LOOK-PLAN.md#roadmap)**, accepted 2026-12-25 ([ADR-009](./decisions/ADR-009-the-look-comes-first.md)). Each milestone gets its own spec first.
 
 The naval-game repo can start using the engine once Milestone 1 passes.
