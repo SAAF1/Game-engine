@@ -1,16 +1,17 @@
 # Requests
 
-**Round 3, in this order.** At most 2 retries for each job. Make G12, G09 and G10 before the window ends at 1:47 PM New York time.
+**Round 4, from 2 PM New York time, in this order:** G15, G11, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G12** | Eyebrows and stubble from very close | 4 | | **open, first** |
-| **G09** | Irises | 2 sheets | | **open** |
-| **G10** | Cloth from straight above | 6 | | **open** |
+| **G15** | The ship's materials from straight above | 8 | | **open, first** |
 | **G11** | Our own views as photos | 4 | | **open from 2 PM** |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
 | G04 | Nine more men | 9 sheets, 4 fronts | | delivered |
+| G12 | Eyebrows and stubble from very close | 4 | | accepted. `brow_side` came from the front again, not from 45 degrees; no need to repeat it |
+| G09 | Irises | 2 sheets | | accepted |
+| G10 | Cloth from straight above | 6 | | accepted |
 | G08 | The public man from close up | 4 | | accepted, on his 3D head already |
 | G01 | Test: one view alone against four views in one | 2 | | accepted. **Sheets win:** views in one sheet agree far better |
 | G02 | The public man, all round | 6 | | accepted |
@@ -70,6 +71,17 @@ They show what our pictures still lack. Take them from branch `m1/evidence`: `si
 
 ## G12 Eyebrows and stubble from very close
 No input. An invented man with black hair, about 30, flat even light, no shine, sharp everywhere. `brow_front`: his left eyebrow from straight ahead, 6 cm wide. `brow_side`: the same one from 45 degrees. `stubble_jaw`: three days of beard on jaw and cheek, 6 cm wide, with the soft edge where it thins out. `stubble_lip`: upper lip and chin, 6 cm wide. We copy how the hairs lie, their number, thickness and color.
+
+## G15 The ship's materials from straight above
+No input, output `photos/G15/`. Sails without seams or wear are the biggest gap between our ship and the target pictures. One picture each: a flat piece of exactly the size given fills the whole square, seen from straight above. Flat even light, no shadow, no folds, nothing lying on it, no text. A small warship about 1800, handmade, months at sea, well kept.
+- `sail_seam` (1 × 1 m): heavy off-white flax canvas, two widths sewn together from top to bottom with a flat double seam in the middle.
+- `sail_reef` (1 × 1 m): the same canvas with a sewn reinforcing band across it and two rows of small eyelets with short cords.
+- `sail_patch` (1 × 1 m): the same canvas with one sewn patch, faint water stains and rust marks.
+- `sail_weave` (10 × 10 cm): the same canvas from very close.
+- `hull_black` (1 × 1 m): tarred black planks, level, about 25 cm wide, with caulked seams and a little salt.
+- `hull_ochre` (1 × 1 m): the same planks in ochre paint, faded, rubbed and cracked in places.
+- `deck` (1 × 1 m): scrubbed pale oak planks, about 20 cm wide, with black pitch seams and wooden plugs.
+- `rope_tarred` (20 × 20 cm): thick tarred hemp ropes lying side by side, filling the picture.
 
 ## G13 and G14
 Each opens when its inputs are on this branch. The board says so.
