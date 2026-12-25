@@ -7,11 +7,14 @@ use std::collections::BTreeMap;
 
 /// A hit changes the speed of a thing by at least this, m/s: a fall of a good centimetre. Less is settling.
 const HIT: f64 = 0.35;
-/// What already lay on the same side needs a change of this much, m/s: a kerb of 9 cm. Rolling over the edges of
-/// triangles and between planks gives up to 1.24.
-const ROLLING: f64 = 1.3;
+/// What already lay on the same side has to come down at least this fast, m/s. Off a kerb of 8 cm it does. Rolling
+/// over the edges of triangles and between planks, things hop, and come down with up to 0.66.
+const DROP: f64 = 0.75;
 /// For so many steps after it last touched something, a thing still counts as lying there.
 const HOP: u64 = 9;
+/// How much of a new contact's direction goes into what a thing counts as lying on, in each step. Little, because the
+/// contact tilts for a moment at every edge that something rolls over.
+const TURNS: f64 = 0.05;
 /// How far off the surface sounds start, metres. More than rays leave out at their end, so that the surface itself
 /// can muffle what happens on its other side.
 const LIFT: f64 = 0.15;
@@ -36,8 +39,10 @@ pub struct Foley {
     feet: BTreeMap<CharacterId, Feet>,
     /// Things that can be pushed, and their speed after the last step once it is known.
     loose: BTreeMap<BodyId, Option<DVec3>>,
-    /// Where things were touched of late: the way from the thing to the other, and when.
+    /// Where things were touched of late: the way from the thing to the other, on average, and when.
     touched: BTreeMap<BodyId, Vec<(DVec3, u64)>>,
+    /// The hits that sounded in the last step: the thing that fell, and the way to what it hit.
+    sounded: Vec<(BodyId, DVec3)>,
     /// Contacts of the last step whose hit hadn't begun yet.
     waiting: Vec<Hit>,
     now: u64,
@@ -64,9 +69,11 @@ struct Feet {
 struct Hit {
     contact: Contact,
     before: [Option<DVec3>; 2],
-    /// Whether each of them already lay on something that way.
-    lay: [bool; 2],
-    /// Seen in the step before this one.
+    /// If one of them already lay on something on that side: the way to it.
+    lay: [Option<DVec3>; 2],
+    /// Steps since then.
+    steps: u32,
+    /// Seen in the step before this one, so there is no more waiting.
     waited: bool,
 }
 
@@ -80,8 +87,8 @@ impl Foley {
     pub fn new(bank: &Bank) -> Self {
         let pairs = bank.impacts.iter().flat_map(|i| [&i.between.0, &i.between.1]);
         let known = pairs.chain(bank.steps.iter().flat_map(|s| s.on.keys())).cloned().collect();
-        let (materials, feet, loose, touched, waiting) = Default::default();
-        Self { steps: bank.steps.clone(), known, materials, feet, loose, touched, waiting, now: 0, tick: None }
+        let (materials, feet, loose, touched, sounded, waiting) = Default::default();
+        Self { steps: bank.steps.clone(), known, materials, feet, loose, touched, sounded, waiting, now: 0, tick: None }
     }
 
     /// Says what a body is made of. Refuses a material that the bank never mentions, because that is a typing mistake.
@@ -128,14 +135,24 @@ impl Foley {
         let mut hits = std::mem::take(&mut self.waiting);
         for contact in world.contacts().iter().filter(|c| c.started) {
             let before = [contact.a, contact.b].map(|id| self.loose.get(&id).copied().flatten());
-            let lay = [(contact.a, contact.normal), (contact.b, -contact.normal)].map(|(id, way)| {
-                self.touched.get(&id).is_some_and(|all| all.iter().any(|(old, _)| same_side(*old, way)))
-            });
-            hits.push(Hit { contact: *contact, before, lay, waited: false });
+            let lay = [(contact.a, contact.normal), (contact.b, -contact.normal)]
+                .map(|(id, way)| self.touched.get(&id)?.iter().map(|(old, _)| *old).find(|old| same_side(*old, way)));
+            hits.push(Hit { contact: *contact, before, lay, steps: 1, waited: false });
         }
-        for hit in hits {
+        let sounded = std::mem::take(&mut self.sounded);
+        for mut hit in hits {
+            // What sounded in the last step already took its share, so only the change since then is left.
+            let ways = [(hit.contact.a, 1.0), (hit.contact.b, -1.0)];
+            let took = |(id, side): (BodyId, f64)| {
+                let way = side * hit.contact.normal;
+                sounded.iter().find(|(fell, old)| *fell == id && same_side(*old, way)).map(|(_, old)| *old)
+            };
+            if hit.steps > 1 && ways.into_iter().any(|way| took(way).is_some()) {
+                hit.before = ways.map(|(id, _)| self.loose.get(&id).copied().flatten());
+                (hit.steps, hit.lay) = (1, ways.map(took));
+            }
             let Some((strength, falling)) = blow(world, &hit) else {
-                self.waiting.push(Hit { waited: true, ..hit });
+                self.waiting.push(Hit { waited: true, steps: 2, ..hit });
                 continue;
             };
             if strength <= 0.0 {
@@ -167,6 +184,7 @@ impl Foley {
             let position = contact.point + away * (LIFT + contact.depth.max(0.0) / 2.0);
             let kind = Kind::Impact { materials: [self.material(falling), struck], impulse: strength * most / sum };
             heard.push((position, kind, vec![falling]));
+            self.sounded.push((falling, -away));
         }
         // Those that collisions can't move need no watching. Those nobody declared are watched from their first contact.
         for contact in world.contacts().iter().filter(|c| c.started) {
@@ -183,7 +201,7 @@ impl Foley {
                 }
                 let all = self.touched.entry(id).or_default();
                 match all.iter_mut().find(|(old, _)| same_side(*old, way)) {
-                    Some(known) => *known = (way, now),
+                    Some((old, then)) => (*old, *then) = (old.lerp(way, TURNS).normalize_or(way), now),
                     None => all.push((way, now)),
                 }
             }
@@ -269,7 +287,7 @@ fn same_side(a: DVec3, b: DVec3) -> bool {
 /// hit really gave is the change of the thing's own speed. Contacts can be reported just before the two touch, and
 /// then that change comes in the next step.
 fn blow(world: &impl PhysicsApi, hit: &Hit) -> Option<(f64, BodyId)> {
-    let Contact { a, b, normal, impulse, .. } = hit.contact;
+    let Contact { a, b, point, normal, impulse, .. } = hit.contact;
     let (Ok(body_a), Ok(body_b)) = (world.body(a), world.body(b)) else {
         // Something the hit destroyed is gone by now, but it still made the sound.
         return Some((impulse, if world.body(a).is_err() { a } else { b }));
@@ -284,7 +302,7 @@ fn blow(world: &impl PhysicsApi, hit: &Hit) -> Option<(f64, BodyId)> {
         // One of them is new, so nobody knows how it came here.
         return Some((estimate, if mass_b <= mass_a { b } else { a }));
     }
-    let gravity = DVec3::NEG_Y * GRAVITY * DT * if hit.waited { 2.0 } else { 1.0 };
+    let gravity = DVec3::NEG_Y * GRAVITY * DT * f64::from(hit.steps);
     // How much a body's speed along the normal changed, and how much of its speed the hit took. What can't be pushed
     // never fell. Gravity isn't in here, or whatever carries a thing that rests or rolls would count as a hit.
     let change = |body: &BodyState, before: Option<DVec3>| {
@@ -299,8 +317,14 @@ fn blow(world: &impl PhysicsApi, hit: &Hit) -> Option<(f64, BodyId)> {
     // when a deck comes up under a crate, it is the one that was thrown about more.
     let a_fell = if lost_a.max(lost_b) >= HIT { lost_a > lost_b } else { of_a > of_b };
     let (falling, mass, change) = if a_fell { (a, mass_a, of_a) } else { (b, mass_b, of_b) };
-    let rolls = hit.lay[usize::from(!a_fell)];
-    if change < if rolls { ROLLING } else { HIT } {
+    // How fast it came down on what it lay on. Not towards the edge it rolls into, because it always runs against that.
+    // What can't be pushed keeps its speed, so that needs no memory.
+    let was =
+        |body: &BodyState, before: Option<DVec3>| before.unwrap_or_else(|| body.motion.at(point, body.center_of_mass));
+    let closing = was(&body_a, hit.before[0]) - was(&body_b, hit.before[1]);
+    let (lay, closing) = if a_fell { (hit.lay[0], closing) } else { (hit.lay[1], -closing) };
+    let rolls = lay.is_some_and(|way| closing.dot(way) < DROP);
+    if rolls || change < HIT {
         return if hit.waited || estimate == 0.0 { Some((0.0, falling)) } else { None };
     }
     // What the hit gave is the change and what gravity did meanwhile.
