@@ -102,16 +102,19 @@ fn fit_mirror(
     }
 }
 
-/// Chooses the shader without `discard`.
+/// Chooses between versions of the shader.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct WaterKey {
+    /// Without `discard`.
     keep_every_pixel: bool,
+    /// Each pixel follows its own ray to the water, as through a spyglass. A normal lens doesn't pay for it.
+    traced: bool,
 }
 
 impl From<&WaterMaterial> for WaterKey {
     fn from(material: &WaterMaterial) -> Self {
-        Self { keep_every_pixel: material.keep_every_pixel }
+        Self { keep_every_pixel: material.keep_every_pixel, traced: material.sea.pixel > 0.0 }
     }
 }
 
@@ -136,6 +139,9 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
+    top: f32,
+    pixel: f32,
 }
 
 impl Material for WaterMaterial {
@@ -168,6 +174,12 @@ impl Material for WaterMaterial {
         }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
+        if key.bind_group_data.traced {
+            descriptor.vertex.shader_defs.push("TRACED".into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("TRACED".into());
+            }
+        }
         Ok(())
     }
 }
@@ -288,12 +300,15 @@ fn spawn(
 /// The foam pattern repeats after this many metres. The same number is in the shader.
 const NOISE_PERIOD: f64 = 1024.0;
 
+/// How many pictures use the spyglass's shader at the start, whatever the lens.
+pub(crate) const SPYGLASS_FIRST: u32 = 10;
+
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
 #[allow(clippy::too_many_arguments)]
 fn update(
-    prepared: Res<Prepared>,
+    (prepared, mut drawn): (Res<Prepared>, Local<u32>),
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
@@ -306,8 +321,16 @@ fn update(
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
+    // arrives after a few pictures and needs another version of it.
+    if *drawn < SPYGLASS_FIRST {
+        *drawn += 1;
+        terms.pixel = view.pixel;
+    }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
+    // Traced water is exact everywhere, so it needs no patches. The mirror still asks them where ships are.
+    let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
     let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
     if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
@@ -316,7 +339,7 @@ fn update(
         water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
     }
     for (water, mut visibility, material) in &mut water {
-        visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if water.0 <= drawn_patches { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
         if water.0 == 0
             && let Some(mut material) = materials.get_mut(&material.0)
@@ -396,5 +419,7 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        top: swell.height,
+        pixel: if view.traced() { view.pixel } else { 0.0 },
     }
 }
