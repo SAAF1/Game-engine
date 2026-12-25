@@ -2,8 +2,8 @@
 
 use crate::model::{
     BUDGET_30_MS, BUDGET_60_MS, BenchmarkRun, BudgetVerdict, CameraSample, CameraSummary, ConfigKey, CostSource,
-    Diagnostic, DiagnosticKind, KNOWN_GPU_PARTS, ParsedDocument, ResolutionSummary, RunMeta, Severity, SingleReport,
-    SubsystemCost,
+    Diagnostic, DiagnosticKind, ExtraEntryKind, FrameStats, GpuBreakdown, KNOWN_GPU_PARTS, ParsedDocument, PictureInfo,
+    ResolutionSummary, RunMeta, Severity, SingleReport, SubsystemCost,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -98,6 +98,68 @@ pub fn analyze(doc: &ParsedDocument) -> SingleReport {
     let mut total_baseline_runs = 0usize;
     let mut total_ablation_runs = 0usize;
 
+    // Owned synthetic CameraSamples constructed from `bench/extra.rs` baseline & resolution lines.
+    let mut extra_cam_samples: Vec<(ConfigKey, bool, CameraSample)> = Vec::new();
+    for run in &doc.runs {
+        let Some(extra) = &run.extra else { continue };
+        let light = run.meta.picture.as_ref().and_then(|p| p.light.clone());
+        let base_size = extra
+            .entries
+            .iter()
+            .find(|e| e.kind == ExtraEntryKind::Baseline)
+            .and_then(|e| e.actual_size.or(e.requested_size))
+            .unwrap_or((1920, 1080));
+
+        for entry in &extra.entries {
+            match entry.kind {
+                ExtraEntryKind::Baseline | ExtraEntryKind::RepeatBaseline => {
+                    if entry.frame_ms.is_none() && entry.unmeasured_reason.is_none() && entry.skipped_reason.is_none() {
+                        continue;
+                    }
+                    let size = entry.actual_size.or(entry.requested_size).unwrap_or(base_size);
+                    let pic = PictureInfo {
+                        width: Some(size.0),
+                        height: Some(size.1),
+                        quality: Some(extra.quality.clone()),
+                        light: light.clone(),
+                        vsync_note: None,
+                    };
+                    let cfg = ConfigKey::from_picture(Some(&pic));
+                    let is_first = entry.kind == ExtraEntryKind::Baseline;
+                    extra_cam_samples.push((cfg, is_first, extra_entry_to_camera(&extra.camera, entry)));
+                }
+                ExtraEntryKind::Resolution => {
+                    if entry.frame_ms.is_none() && entry.unmeasured_reason.is_none() && entry.skipped_reason.is_none() {
+                        continue;
+                    }
+                    let size = entry.actual_size.or(entry.requested_size).unwrap_or(base_size);
+                    let pic = PictureInfo {
+                        width: Some(size.0),
+                        height: Some(size.1),
+                        quality: Some(extra.quality.clone()),
+                        light: light.clone(),
+                        vsync_note: None,
+                    };
+                    let cfg = ConfigKey::from_picture(Some(&pic));
+                    extra_cam_samples.push((cfg, true, extra_entry_to_camera(&extra.camera, entry)));
+                }
+                ExtraEntryKind::Ablation => {
+                    if entry.frame_ms.is_some() || entry.frame_delta_ms.is_some() {
+                        let pic = PictureInfo {
+                            width: Some(base_size.0),
+                            height: Some(base_size.1),
+                            quality: Some(extra.quality.clone()),
+                            light: light.clone(),
+                            vsync_note: None,
+                        };
+                        let cfg = ConfigKey::from_picture(Some(&pic));
+                        *ablation_runs_per_config.entry(cfg).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+    }
+
     for run in &doc.runs {
         let cfg = ConfigKey::from_picture(run.meta.picture.as_ref());
         let run_is_ablation = !run.off_parts.is_empty();
@@ -128,6 +190,17 @@ pub fn analyze(doc: &ParsedDocument) -> SingleReport {
                 ablation_samples.entry((cfg.clone(), off_label, cam.name.clone())).or_default().push(cam);
             }
         }
+    }
+
+    for (cfg, counts_as_run, cam) in &extra_cam_samples {
+        if *counts_as_run || !baseline_runs_per_config.contains_key(cfg) {
+            *baseline_runs_per_config.entry(cfg.clone()).or_insert(0) += 1;
+        }
+        let order = camera_order_per_config.entry(cfg.clone()).or_default();
+        if !order.contains(&cam.name) {
+            order.push(cam.name.clone());
+        }
+        baseline_samples.entry((cfg.clone(), cam.name.clone())).or_default().push(cam);
     }
 
     // Build ResolutionSummary list (all configs that appeared in baseline or ablation).
@@ -206,8 +279,9 @@ pub fn analyze(doc: &ParsedDocument) -> SingleReport {
         });
     }
 
-    // Compute isolated subsystems from ablation runs (`baseline - without_X`).
+    // Compute isolated subsystems from ablation runs (`baseline - without_X`) and `bench/extra.rs` entries.
     let mut isolated_subsystems = compute_ablation_subsystems(&ablation_samples, &baseline_lookup, &resolutions);
+    isolated_subsystems.extend(compute_extra_ablation_subsystems(doc));
 
     // Compute GPU passes and built-in `bench.rs` sea-off isolated cost from baseline samples.
     let (gpu_passes, sea_off_costs) = compute_gpu_and_sea_costs(&baseline_samples, &resolutions);
@@ -356,7 +430,7 @@ fn compute_ablation_subsystems(
 
         out.push(SubsystemCost {
             name: off_label,
-            config_label: cfg.size_label(),
+            config_label: cfg.size_quality_label(),
             source: CostSource::Ablation,
             cost_ms,
             share_60_pct: share_60_pct(cost_ms),
@@ -433,7 +507,7 @@ fn compute_gpu_and_sea_costs(
 
         sea_costs.push(SubsystemCost {
             name: "sea".to_owned(),
-            config_label: cfg.size_label(),
+            config_label: cfg.size_quality_label(),
             source: CostSource::SeaOff,
             cost_ms,
             share_60_pct: share_60_pct(cost_ms),
@@ -469,7 +543,7 @@ fn compute_gpu_and_sea_costs(
 
         gpu_passes.push(SubsystemCost {
             name: part,
-            config_label: cfg.size_label(),
+            config_label: cfg.size_quality_label(),
             source: CostSource::GpuPass,
             cost_ms,
             share_60_pct: share_60_pct(cost_ms),
@@ -534,7 +608,7 @@ fn compute_top_expensive(
             if let Some(p50) = cam.p50_ms {
                 fallbacks.push(SubsystemCost {
                     name: format!("camera {}", cam.camera),
-                    config_label: res.config.size_label(),
+                    config_label: res.config.size_quality_label(),
                     source: CostSource::CameraFallback,
                     cost_ms: p50,
                     share_60_pct: share_60_pct(p50),
@@ -611,10 +685,10 @@ fn run_diagnostics(
     // VSync / refresh-rate cap detection.
     detect_vsync(doc, meta, resolutions, ablation_samples, baseline_lookup, &mut diags);
 
-    // Thermal throttling / heat drift detection.
-    detect_thermal_drift(resolutions, &mut diags);
+    // Thermal throttling / heat drift detection (multi-run repeats AND `extra.rs` "like the first again").
+    detect_thermal_drift(doc, resolutions, &mut diags);
 
-    // Window disturbances & over-budget checks from camera notes/verdicts.
+    // Window disturbances, shader-not-ready notes, & over-budget checks from camera notes/verdicts and `extra.rs`.
     let mut window_notes: BTreeSet<String> = BTreeSet::new();
     let mut over_budget: BTreeSet<String> = BTreeSet::new();
     for run in &doc.runs {
@@ -624,6 +698,26 @@ fn run_diagnostics(
             }
             if let Some(BudgetVerdict::Over(details)) = &cam.budget {
                 over_budget.insert(format!("{}: {details}", cam.name));
+            }
+        }
+        if let Some(extra) = &run.extra {
+            for entry in &extra.entries {
+                if let (Some((rw, rh)), Some((aw, ah))) = (entry.requested_size, entry.actual_size)
+                    && (rw, rh) != (aw, ah)
+                {
+                    window_notes.insert(format!(
+                        "{} ({}): requested {rw}x{rh}, window didn't fit — measured {aw}x{ah}",
+                        extra.quality, entry.name
+                    ));
+                }
+                if entry.never_got_steady {
+                    window_notes.insert(format!("{} ({}): never got steady", extra.quality, entry.name));
+                }
+                if let Some(reason) = &entry.unmeasured_reason
+                    && reason.to_ascii_lowercase().contains("shader")
+                {
+                    window_notes.insert(format!("{} ({}): {reason}", extra.quality, entry.name));
+                }
             }
         }
     }
@@ -776,14 +870,75 @@ fn detect_vsync(
         }
     }
 
-    // 3. Check `bench.rs`'s own `MAYBE HELD BACK` markers.
-    let bench_flagged_cams: BTreeSet<String> =
+    // 2b. Check `bench/extra.rs` ablation invariance (toggling off SSAO/SMAA/shadows/sky light/etc. doesn't lower frame time).
+    let mut extra_held_back_entries: BTreeSet<String> = BTreeSet::new();
+    for run in &doc.runs {
+        let Some(extra) = &run.extra else { continue };
+        let first = extra.entries.iter().find(|e| e.kind == ExtraEntryKind::Baseline);
+        let first_frame = first.and_then(|e| e.frame_ms);
+        let first_gpu = first.and_then(|e| e.gpu_ms);
+        let mut extra_inv_names: BTreeSet<String> = BTreeSet::new();
+        let mut extra_gpu_dropped = false;
+        let mut extra_near_refresh = first_frame
+            .is_some_and(|f| closest_refresh_target(f, &candidate_targets, 0.03).is_some())
+            || first.is_some_and(|e| e.held_back_hz.is_some());
+
+        for entry in &extra.entries {
+            if entry.held_back_hz.is_some() {
+                extra_held_back_entries.insert(format!("{} ({})", extra.quality, entry.name));
+                if entry.kind == ExtraEntryKind::Baseline {
+                    extra_near_refresh = true;
+                }
+            }
+            if entry.kind != ExtraEntryKind::Ablation {
+                continue;
+            }
+            let frame_drop = match (first_frame, entry.frame_ms, entry.frame_delta_ms) {
+                (Some(f0), Some(f), _) => Some(f0 - f),
+                (_, _, Some(d)) => Some(-d),
+                _ => None,
+            };
+            let gpu_drop = match (first_gpu, entry.gpu_ms, entry.gpu_delta_ms) {
+                (Some(g0), Some(g), _) => Some(g0 - g),
+                (_, _, Some(d)) => Some(-d),
+                _ => None,
+            };
+            let Some(drop_ms) = frame_drop else { continue };
+            let base_ref = first_frame.unwrap_or(16.67);
+            let negligible = drop_ms.abs() <= 0.4 || (base_ref > 0.0 && drop_ms.abs() / base_ref <= 0.02);
+            if negligible && (extra_near_refresh || gpu_drop.is_some_and(|d| d >= 0.5)) {
+                if let Some(sub) = &entry.subsystem {
+                    extra_inv_names.insert(sub.clone());
+                }
+                if gpu_drop.is_some_and(|d| d >= 0.5) {
+                    extra_gpu_dropped = true;
+                }
+            }
+        }
+
+        if extra_inv_names.len() >= 2 || extra_gpu_dropped {
+            strong_vsync = true;
+            let names: Vec<String> = extra_inv_names.into_iter().collect();
+            let gpu_note = if extra_gpu_dropped { " even though GPU time dropped" } else { "" };
+            evidence.push(format!(
+                "{} ({}): disabling {} did not lower frame time (|delta| <= 0.4 ms{})",
+                extra.quality,
+                extra.camera,
+                names.join(", "),
+                gpu_note,
+            ));
+        }
+    }
+
+    // 3. Check `bench.rs`'s own `MAYBE HELD BACK` markers (and `extra.rs`'s `. Maybe held back by...`).
+    let mut bench_flagged_cams: BTreeSet<String> =
         doc.runs.iter().flat_map(|r| r.cameras.iter()).filter(|c| c.bench_held_back).map(|c| c.name.clone()).collect();
+    bench_flagged_cams.extend(extra_held_back_entries);
 
     if strong_vsync {
         if !bench_flagged_cams.is_empty() {
             let cams: Vec<String> = bench_flagged_cams.into_iter().collect();
-            evidence.push(format!("bench.rs also printed MAYBE HELD BACK on {}", cams.join(", ")));
+            evidence.push(format!("bench.rs also flagged MAYBE HELD BACK on {}", cams.join(", ")));
         }
         diags.push(Diagnostic {
             severity: Severity::Warning,
@@ -878,8 +1033,8 @@ fn is_tightly_clustered(cam: &CameraSummary, target_ms: f64) -> bool {
     cam.p50_spread_ms.is_some_and(|s| s / target_ms <= 0.02)
 }
 
-/// Detects thermal throttling / heat drift when later repeats are systematically slower than earlier repeats.
-fn detect_thermal_drift(resolutions: &[ResolutionSummary], diags: &mut Vec<Diagnostic>) {
+/// Detects thermal throttling / heat drift across repeats AND via `bench/extra.rs`'s `"like the first again"` check.
+fn detect_thermal_drift(doc: &ParsedDocument, resolutions: &[ResolutionSummary], diags: &mut Vec<Diagnostic>) {
     let mut findings: Vec<String> = Vec::new();
 
     for res in resolutions {
@@ -925,7 +1080,6 @@ fn detect_thermal_drift(resolutions: &[ResolutionSummary], diags: &mut Vec<Diagn
         }
 
         if !cam_drifts.is_empty() {
-            // Summarize the strongest and average thermal drift across cameras in this config.
             cam_drifts.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
             let worst = &cam_drifts[0];
             let cam_list: Vec<&str> = cam_drifts.iter().map(|(c, _, _, _, _, _)| c.as_str()).collect();
@@ -954,6 +1108,31 @@ fn detect_thermal_drift(resolutions: &[ResolutionSummary], diags: &mut Vec<Diagn
         }
     }
 
+    // Check `bench/extra.rs`'s end-of-run drift check (`like the first again` vs `1920 x 1080`).
+    for run in &doc.runs {
+        let Some(extra) = &run.extra else { continue };
+        let first = extra.entries.iter().find(|e| e.kind == ExtraEntryKind::Baseline);
+        let again = extra.entries.iter().find(|e| e.kind == ExtraEntryKind::RepeatBaseline);
+        let (Some(first), Some(again)) = (first, again) else { continue };
+        let (Some(f0), Some(f1)) = (first.frame_ms, again.frame_ms) else { continue };
+        if f0 <= 0.0 {
+            continue;
+        }
+        let delta = f1 - f0;
+        let rel = delta / f0;
+        if delta >= 0.5 && rel >= 0.05 {
+            findings.push(format!(
+                "{} ({}): \"like the first again\" slowed by +{:.1} ms (+{:.1}%, {:.1} -> {:.1} ms)",
+                extra.quality,
+                extra.camera,
+                delta,
+                rel * 100.0,
+                f0,
+                f1,
+            ));
+        }
+    }
+
     if !findings.is_empty() {
         diags.push(Diagnostic {
             severity: Severity::Warning,
@@ -962,4 +1141,120 @@ fn detect_thermal_drift(resolutions: &[ResolutionSummary], diags: &mut Vec<Diagn
             detail: format!("later repeats systematically slower than earlier repeats: {}", findings.join("; ")),
         });
     }
+}
+
+/// Converts a baseline or resolution `ExtraEntry` into a `CameraSample` so it integrates cleanly into
+/// the whole-frame table, GPU pass breakdown, and diff engine.
+fn extra_entry_to_camera(camera: &str, entry: &crate::model::ExtraEntry) -> CameraSample {
+    let frame = entry.frame_ms.map(|m| FrameStats {
+        median_ms: Some(m),
+        p95_ms: None,
+        p99_ms: None,
+        worst_ms: None,
+        truncated: false,
+    });
+    let gpu = if entry.gpu_ms.is_some() || !entry.gpu_parts_ms.is_empty() {
+        Some(GpuBreakdown {
+            total_ms: entry.gpu_ms,
+            pictures: None,
+            parts_ms: entry.gpu_parts_ms.clone(),
+            sea_isolated_ms: None,
+            sea_unmeasured_reason: None,
+        })
+    } else {
+        None
+    };
+    CameraSample {
+        name: camera.to_owned(),
+        frame,
+        gpu,
+        bench_held_back: entry.held_back_hz.is_some(),
+        bench_held_back_hz: entry.held_back_hz,
+        unmeasured_reason: entry.unmeasured_reason.clone().or_else(|| entry.skipped_reason.clone()),
+        ..CameraSample::default()
+    }
+}
+
+struct ExtraAblationBucket {
+    camera: String,
+    quality: String,
+    frame_costs: Vec<f64>,
+    gpu_costs: Vec<f64>,
+    base_frames: Vec<f64>,
+}
+
+/// Extracts isolated subsystem costs from `bench/extra.rs` ablation lines (`without shadows`, `without SSAO`, etc.).
+fn compute_extra_ablation_subsystems(doc: &ParsedDocument) -> Vec<SubsystemCost> {
+    let mut buckets: BTreeMap<(String, String), ExtraAblationBucket> = BTreeMap::new();
+
+    for run in &doc.runs {
+        let Some(extra) = &run.extra else { continue };
+        let first = extra.entries.iter().find(|e| e.kind == ExtraEntryKind::Baseline);
+        let first_frame = first.and_then(|e| e.frame_ms);
+        let first_gpu = first.and_then(|e| e.gpu_ms);
+        let base_size = first.and_then(|e| e.actual_size.or(e.requested_size)).unwrap_or((1920, 1080));
+        let cfg_label = format!("{}x{} {}", base_size.0, base_size.1, extra.quality);
+
+        for entry in &extra.entries {
+            if entry.kind != ExtraEntryKind::Ablation {
+                continue;
+            }
+            let Some(sub_name) = &entry.subsystem else { continue };
+            // `extra.rs` prints `frame - first`, so isolated cost of the removed subsystem is `first - frame = -delta`.
+            let frame_cost = match (first_frame, entry.frame_ms, entry.frame_delta_ms) {
+                (Some(f0), Some(f), _) => Some(f0 - f),
+                (_, _, Some(d)) => Some(-d),
+                _ => None,
+            };
+            let Some(cost_ms) = frame_cost else { continue };
+            let gpu_cost = match (first_gpu, entry.gpu_ms, entry.gpu_delta_ms) {
+                (Some(g0), Some(g), _) => Some(g0 - g),
+                (_, _, Some(d)) => Some(-d),
+                _ => None,
+            };
+
+            let bucket = buckets.entry((cfg_label.clone(), sub_name.clone())).or_insert_with(|| ExtraAblationBucket {
+                camera: extra.camera.clone(),
+                quality: extra.quality.clone(),
+                frame_costs: Vec::new(),
+                gpu_costs: Vec::new(),
+                base_frames: Vec::new(),
+            });
+            bucket.frame_costs.push(cost_ms);
+            if let Some(gc) = gpu_cost {
+                bucket.gpu_costs.push(gc);
+            }
+            if let Some(f0) = first_frame {
+                bucket.base_frames.push(f0);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for ((cfg_label, sub_name), bucket) in buckets {
+        let Some(cost_ms) = median(&bucket.frame_costs) else { continue };
+        let base_med = median(&bucket.base_frames);
+        let gpu_med = median(&bucket.gpu_costs);
+        let share_frame_pct = base_med.filter(|&b| b > 0.0).map(|b| (cost_ms / b) * 100.0);
+        let note = match gpu_med {
+            Some(g) => Some(format!("{} {}; gpu {g:.2}ms", bucket.camera, bucket.quality)),
+            None => Some(format!("{} {}", bucket.camera, bucket.quality)),
+        };
+
+        out.push(SubsystemCost {
+            name: sub_name,
+            config_label: cfg_label,
+            source: CostSource::Ablation,
+            cost_ms,
+            share_60_pct: share_60_pct(cost_ms),
+            share_30_pct: share_30_pct(cost_ms),
+            share_frame_pct,
+            peak_camera: Some(bucket.camera),
+            peak_ms: Some(cost_ms),
+            camera_count: 1,
+            spread_ms: repeat_spread(&bucket.frame_costs),
+            note,
+        });
+    }
+    out
 }

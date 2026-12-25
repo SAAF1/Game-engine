@@ -46,6 +46,59 @@ pub struct BenchmarkRun {
     pub off_parts: Vec<String>,
     pub meta: RunMeta,
     pub cameras: Vec<CameraSample>,
+    /// Optional one-change-at-a-time Medium section emitted by `crates/eng-bevy/src/bench/extra.rs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<ExtraSection>,
+}
+
+/// One-change-at-a-time section emitted by `bench/extra.rs` (`camera <name> again, in Medium...`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExtraSection {
+    pub camera: String,
+    pub quality: String,
+    pub entries: Vec<ExtraEntry>,
+}
+
+/// Category of a line inside `bench/extra.rs`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExtraEntryKind {
+    /// First baseline entry (typically `1920 x 1080`).
+    #[default]
+    Baseline,
+    /// Resolution scaling test (e.g. `2560 x 1600`).
+    Resolution,
+    /// End-of-run repeat of the baseline (`like the first again`) to detect drift.
+    RepeatBaseline,
+    /// Single-feature switch-off ablation (`without ...`, `sea without discard`, `surfaces without their noise`).
+    Ablation,
+}
+
+/// One parsed line from `bench/extra.rs`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExtraEntry {
+    pub name: String,
+    pub kind: ExtraEntryKind,
+    /// Canonical subsystem name when `kind == ExtraEntryKind::Ablation`.
+    pub subsystem: Option<String>,
+    /// Requested physical resolution if this line specifies one (e.g. `1920 x 1080` or `2560 x 1600`).
+    pub requested_size: Option<(u32, u32)>,
+    /// Actual physical resolution if `. Really W x H, the window didn't fit` appeared.
+    pub actual_size: Option<(u32, u32)>,
+    /// Median whole-frame time in milliseconds.
+    pub frame_ms: Option<f64>,
+    /// Signed delta vs first line reported by `extra.rs` (`frame - first`).
+    pub frame_delta_ms: Option<f64>,
+    /// Median GPU total time in milliseconds, when timed.
+    pub gpu_ms: Option<f64>,
+    /// Signed GPU delta vs first line reported by `extra.rs` (`gpu - first_gpu`).
+    pub gpu_delta_ms: Option<f64>,
+    /// Per-stage GPU times (`its parts p0 p1 p2 p3 p4`) mapped to `KNOWN_GPU_PARTS`.
+    pub gpu_parts_ms: BTreeMap<String, f64>,
+    pub gpu_not_measured: bool,
+    pub never_got_steady: bool,
+    pub held_back_hz: Option<f64>,
+    pub skipped_reason: Option<String>,
+    pub unmeasured_reason: Option<String>,
 }
 
 /// Machine, display, and scene metadata parsed from a run's header.
@@ -234,6 +287,11 @@ impl ConfigKey {
             (None, Some(h)) => format!("?x{h}"),
             (None, None) => "unknown size".to_owned(),
         }
+    }
+
+    pub fn size_quality_label(&self) -> String {
+        let size = self.size_label();
+        if self.quality == "unknown" { size } else { format!("{size} {}", self.quality) }
     }
 
     pub fn label(&self) -> String {

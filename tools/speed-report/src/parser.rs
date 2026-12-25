@@ -5,8 +5,9 @@
 //! extracting everything readable and explicitly recording every missing or cut-off item.
 
 use crate::model::{
-    BENCHMARK_SCENARIO_CAMERAS, BenchmarkRun, BudgetVerdict, CameraSample, FrameStats, GpuBreakdown, KNOWN_GPU_PARTS,
-    MissingItem, ParsedDocument, PictureInfo, RunMeta, SceneStats, ScreenInfo,
+    BENCHMARK_SCENARIO_CAMERAS, BenchmarkRun, BudgetVerdict, CameraSample, ExtraEntry, ExtraEntryKind, ExtraSection,
+    FrameStats, GpuBreakdown, KNOWN_GPU_PARTS, MissingItem, ParsedDocument, PictureInfo, RunMeta, SceneStats,
+    ScreenInfo,
 };
 use std::collections::BTreeSet;
 
@@ -15,7 +16,9 @@ pub fn parse_document(input: &str) -> ParsedDocument {
     let mut doc = ParsedDocument::default();
     let mut current_run: Option<BenchmarkRun> = None;
     let mut current_camera: Option<CameraSample> = None;
+    let mut current_extra: Option<ExtraSection> = None;
     let mut in_gpu_section = false;
+    let mut in_physics_section = false;
     let mut pending_repeat: Option<usize> = None;
     let mut pending_off: Vec<String> = Vec::new();
     let mut pending_picture_hint: Option<(u32, u32)> = None;
@@ -42,6 +45,90 @@ pub fn parse_document(input: &str) -> ParsedDocument {
             continue;
         }
 
+        // Start of a new `Benchmark` / `Benchmark 2` / `Benchmark 3` block.
+        if let Some(version) = parse_benchmark_header(trimmed) {
+            flush_run(&mut doc, &mut current_run, &mut current_camera, &mut current_extra);
+            in_gpu_section = false;
+            in_physics_section = false;
+            let run_index = doc.runs.len() + 1;
+            let mut run = BenchmarkRun {
+                run_index,
+                repeat_hint: pending_repeat.take(),
+                format_version: version,
+                has_header: true,
+                off_parts: dedup_parts(std::mem::take(&mut pending_off)),
+                meta: RunMeta::default(),
+                cameras: Vec::new(),
+                extra: None,
+            };
+            if let Some((w, h)) = pending_picture_hint.take() {
+                run.meta.picture = Some(PictureInfo { width: Some(w), height: Some(h), ..PictureInfo::default() });
+            }
+            current_run = Some(run);
+            continue;
+        }
+
+        // Start of `bench_physics.rs` processor section (gracefully skip so combined reports parse cleanly).
+        if trimmed.to_ascii_lowercase().starts_with("physics, on ") {
+            if let Some(extra) = current_extra.take() {
+                ensure_run(
+                    &mut current_run,
+                    &mut doc,
+                    &mut pending_repeat,
+                    &mut pending_off,
+                    &mut pending_picture_hint,
+                );
+                current_run.as_mut().unwrap().extra = Some(extra);
+            }
+            in_gpu_section = false;
+            in_physics_section = true;
+            doc.ignored_lines += 1;
+            continue;
+        }
+
+        // Start of `bench/extra.rs` section (`camera deck again, in Medium. Each line changes one thing...`).
+        // Must be checked BEFORE `parse_camera_header` because it starts with `camera ` and ends with `:`.
+        if let Some(extra_hdr) = parse_extra_header(trimmed) {
+            ensure_run(&mut current_run, &mut doc, &mut pending_repeat, &mut pending_off, &mut pending_picture_hint);
+            if let Some(prev) = current_camera.take() {
+                current_run.as_mut().unwrap().cameras.push(prev);
+            }
+            if let Some(prev_extra) = current_extra.take() {
+                current_run.as_mut().unwrap().extra = Some(prev_extra);
+            }
+            in_gpu_section = false;
+            in_physics_section = false;
+            current_extra = Some(extra_hdr);
+            continue;
+        }
+
+        // Inside `bench/extra.rs`: parse `  <change name>: frame ...` / `SKIPPED, ...` / `NOT MEASURED, ...` lines
+        // BEFORE checking `parse_section_divider` (since `without shadows: frame ...` starts with `without `).
+        if let Some(extra) = current_extra.as_mut() {
+            let ends_extra = is_framed_divider(trimmed)
+                || is_run_header_key(trimmed)
+                || trimmed.to_ascii_lowercase().starts_with("camera ");
+            if !ends_extra {
+                if parse_extra_entry(trimmed, extra, line_no, &mut doc.missing) {
+                    continue;
+                }
+            } else if let Some(done_extra) = current_extra.take() {
+                current_run.as_mut().unwrap().extra = Some(done_extra);
+            }
+        }
+
+        if in_physics_section {
+            if is_framed_divider(trimmed)
+                || is_run_header_key(trimmed)
+                || trimmed.to_ascii_lowercase().starts_with("camera ")
+            {
+                in_physics_section = false;
+            } else {
+                doc.ignored_lines += 1;
+                continue;
+            }
+        }
+
         // Section divider / label lines placed between runs (e.g. `--- repeat 2 ---`, `# without shadows`).
         if let Some(divider) = parse_section_divider(trimmed) {
             if let Some(r) = divider.repeat {
@@ -53,36 +140,15 @@ pub fn parse_document(input: &str) -> ParsedDocument {
             if let Some(res) = divider.resolution {
                 pending_picture_hint = Some(res);
             }
-            // If we already have a camera in progress and a divider explicitly introduces a new repeat/ablation,
-            // flush the current run so subsequent bare cameras or headers form a distinct run.
             if current_run.is_some()
-                && (current_camera.is_some() || !current_run.as_ref().unwrap().cameras.is_empty())
+                && (current_camera.is_some()
+                    || current_extra.is_some()
+                    || !current_run.as_ref().unwrap().cameras.is_empty())
                 && (divider.repeat.is_some() || !pending_off.is_empty() || divider.resolution.is_some())
             {
-                flush_run(&mut doc, &mut current_run, &mut current_camera);
+                flush_run(&mut doc, &mut current_run, &mut current_camera, &mut current_extra);
                 in_gpu_section = false;
             }
-            continue;
-        }
-
-        // Start of a new `Benchmark` / `Benchmark 2` / `Benchmark 3` block.
-        if let Some(version) = parse_benchmark_header(trimmed) {
-            flush_run(&mut doc, &mut current_run, &mut current_camera);
-            in_gpu_section = false;
-            let run_index = doc.runs.len() + 1;
-            let mut run = BenchmarkRun {
-                run_index,
-                repeat_hint: pending_repeat.take(),
-                format_version: version,
-                has_header: true,
-                off_parts: dedup_parts(std::mem::take(&mut pending_off)),
-                meta: RunMeta::default(),
-                cameras: Vec::new(),
-            };
-            if let Some((w, h)) = pending_picture_hint.take() {
-                run.meta.picture = Some(PictureInfo { width: Some(w), height: Some(h), ..PictureInfo::default() });
-            }
-            current_run = Some(run);
             continue;
         }
 
@@ -97,24 +163,40 @@ pub fn parse_document(input: &str) -> ParsedDocument {
             continue;
         }
 
-        // Try camera-body lines first when inside a camera block (or even if a camera header was cut off!).
+        // Try camera-body lines first when inside a camera block.
         if let Some(cam) = current_camera.as_mut()
             && parse_camera_body_line(trimmed, cam, &mut in_gpu_section, line_no, &mut doc.missing)
         {
             continue;
         }
 
-        // Check if this is a run-header line. If we were already inside cameras of a previous run and
-        // encounter a new `scene:` / `commit:` / `system:` / `picture:` line without a `Benchmark` header,
-        // start a new implicit run (handles pasted runs where the `Benchmark 3` first line was cut off!).
+        // Run-header lines (`scene:`, `graphics:`, `picture:`, ...).
         if is_run_header_key(trimmed) {
-            if current_camera.is_some() {
-                flush_run(&mut doc, &mut current_run, &mut current_camera);
+            if current_camera.is_some() || current_extra.is_some() {
+                flush_run(&mut doc, &mut current_run, &mut current_camera, &mut current_extra);
                 in_gpu_section = false;
             }
             ensure_run(&mut current_run, &mut doc, &mut pending_repeat, &mut pending_off, &mut pending_picture_hint);
             let run = current_run.as_mut().unwrap();
             if parse_header_line(trimmed, run, line_no, &mut doc.missing) {
+                continue;
+            }
+        }
+
+        // Orphan `extra.rs` entry pasted without its `camera <name> again, in Medium...` header line!
+        if looks_like_extra_entry(trimmed) {
+            ensure_run(&mut current_run, &mut doc, &mut pending_repeat, &mut pending_off, &mut pending_picture_hint);
+            if let Some(prev) = current_camera.take() {
+                current_run.as_mut().unwrap().cameras.push(prev);
+            }
+            let mut extra =
+                ExtraSection { camera: "unknown".to_owned(), quality: "Medium".to_owned(), entries: Vec::new() };
+            doc.missing.push(MissingItem {
+                scope: "extra".to_owned(),
+                detail: format!("extra section header missing before line {line_no}"),
+            });
+            if parse_extra_entry(trimmed, &mut extra, line_no, &mut doc.missing) {
+                current_extra = Some(extra);
                 continue;
             }
         }
@@ -144,7 +226,7 @@ pub fn parse_document(input: &str) -> ParsedDocument {
         }
     }
 
-    flush_run(&mut doc, &mut current_run, &mut current_camera);
+    flush_run(&mut doc, &mut current_run, &mut current_camera, &mut current_extra);
     audit_missing(&mut doc);
     doc
 }
@@ -166,6 +248,7 @@ fn ensure_run(
             off_parts: dedup_parts(std::mem::take(pending_off)),
             meta: RunMeta::default(),
             cameras: Vec::new(),
+            extra: None,
         };
         if let Some((w, h)) = pending_picture_hint.take() {
             run.meta.picture = Some(PictureInfo { width: Some(w), height: Some(h), ..PictureInfo::default() });
@@ -178,13 +261,15 @@ fn flush_run(
     doc: &mut ParsedDocument,
     current_run: &mut Option<BenchmarkRun>,
     current_camera: &mut Option<CameraSample>,
+    current_extra: &mut Option<ExtraSection>,
 ) {
     if let Some(mut run) = current_run.take() {
         if let Some(cam) = current_camera.take() {
             run.cameras.push(cam);
         }
-        // Inherit metadata from the previous baseline run if this run is a headerless continuation?
-        // No — never fabricate missing metadata silently; keep missing fields honest!
+        if let Some(extra) = current_extra.take() {
+            run.extra = Some(extra);
+        }
         doc.runs.push(run);
     }
 }
@@ -1211,7 +1296,7 @@ fn audit_missing(doc: &mut ParsedDocument) {
             });
         }
 
-        if run.cameras.is_empty() {
+        if run.cameras.is_empty() && run.extra.is_none() {
             doc.missing.push(MissingItem {
                 scope: scope.clone(),
                 detail: "no camera measurements found in this run".to_owned(),
@@ -1219,80 +1304,104 @@ fn audit_missing(doc: &mut ParsedDocument) {
             continue;
         }
 
-        // Check if standard benchmark.scenario.ron cameras are missing (e.g. paste cut off at bottom).
-        if run.meta.scene.as_deref().is_some_and(|s| s.contains("benchmark.scenario.ron")) {
-            let present: BTreeSet<&str> = run.cameras.iter().map(|c| c.name.as_str()).collect();
-            let absent: Vec<&str> =
-                BENCHMARK_SCENARIO_CAMERAS.iter().copied().filter(|c| !present.contains(c)).collect();
-            if !absent.is_empty() {
-                doc.missing.push(MissingItem {
-                    scope: scope.clone(),
-                    detail: format!("missing cameras from benchmark.scenario.ron: {}", absent.join(", ")),
-                });
+        if !run.cameras.is_empty() {
+            // Check if standard benchmark.scenario.ron cameras are missing (e.g. paste cut off at bottom).
+            if run.meta.scene.as_deref().is_some_and(|s| s.contains("benchmark.scenario.ron")) {
+                let present: BTreeSet<&str> = run.cameras.iter().map(|c| c.name.as_str()).collect();
+                let absent: Vec<&str> =
+                    BENCHMARK_SCENARIO_CAMERAS.iter().copied().filter(|c| !present.contains(c)).collect();
+                if !absent.is_empty() {
+                    doc.missing.push(MissingItem {
+                        scope: scope.clone(),
+                        detail: format!("missing cameras from benchmark.scenario.ron: {}", absent.join(", ")),
+                    });
+                }
             }
-        }
 
-        let mut cameras_with_gpu = 0usize;
-        let mut cameras_with_sea = 0usize;
-        for cam in &run.cameras {
-            let cam_scope = if multi {
-                format!("run {} / camera {}", run.run_index, cam.name)
-            } else {
-                format!("camera {}", cam.name)
-            };
-            if let Some(reason) = &cam.unmeasured_reason {
-                doc.missing.push(MissingItem { scope: cam_scope, detail: reason.clone() });
-                continue;
-            }
-            if cam.frame.is_none() {
-                doc.missing.push(MissingItem {
-                    scope: cam_scope.clone(),
-                    detail: "whole frame timing line missing".to_owned(),
-                });
-            }
-            if let Some(reason) = &cam.gpu_unmeasured_reason {
-                doc.missing.push(MissingItem {
-                    scope: cam_scope.clone(),
-                    detail: format!("GPU timing unavailable: {reason}"),
-                });
-            }
-            if let Some(gpu) = &cam.gpu {
-                cameras_with_gpu += 1;
-                if gpu.sea_isolated_ms.is_some() {
-                    cameras_with_sea += 1;
-                } else if let Some(reason) = &gpu.sea_unmeasured_reason {
+            let mut cameras_with_gpu = 0usize;
+            let mut cameras_with_sea = 0usize;
+            for cam in &run.cameras {
+                let cam_scope = if multi {
+                    format!("run {} / camera {}", run.run_index, cam.name)
+                } else {
+                    format!("camera {}", cam.name)
+                };
+                if let Some(reason) = &cam.unmeasured_reason {
+                    doc.missing.push(MissingItem { scope: cam_scope, detail: reason.clone() });
+                    continue;
+                }
+                if cam.frame.is_none() {
                     doc.missing.push(MissingItem {
                         scope: cam_scope.clone(),
-                        detail: format!("isolated sea cost unavailable: {reason}"),
+                        detail: "whole frame timing line missing".to_owned(),
+                    });
+                }
+                if let Some(reason) = &cam.gpu_unmeasured_reason {
+                    doc.missing.push(MissingItem {
+                        scope: cam_scope.clone(),
+                        detail: format!("GPU timing unavailable: {reason}"),
+                    });
+                }
+                if let Some(gpu) = &cam.gpu {
+                    cameras_with_gpu += 1;
+                    if gpu.sea_isolated_ms.is_some() {
+                        cameras_with_sea += 1;
+                    } else if let Some(reason) = &gpu.sea_unmeasured_reason {
+                        doc.missing.push(MissingItem {
+                            scope: cam_scope.clone(),
+                            detail: format!("isolated sea cost unavailable: {reason}"),
+                        });
+                    }
+                }
+            }
+
+            if run.meta.gpu_timer_supported == Some(false) {
+                doc.missing.push(MissingItem {
+                    scope: scope.clone(),
+                    detail: "GPU pass timings unavailable (card or driver has no timer)".to_owned(),
+                });
+            } else if run.off_parts.is_empty() && cameras_with_gpu == 0 {
+                doc.missing.push(MissingItem {
+                    scope: scope.clone(),
+                    detail: "GPU pass timings absent (no `graphics card:` section)".to_owned(),
+                });
+            } else if cameras_with_gpu > 0 && cameras_with_gpu < run.cameras.len() {
+                doc.missing.push(MissingItem {
+                    scope: scope.clone(),
+                    detail: format!(
+                        "GPU pass timings present on only {cameras_with_gpu} of {} cameras",
+                        run.cameras.len()
+                    ),
+                });
+            }
+
+            if cameras_with_gpu > 0 && cameras_with_sea == 0 {
+                let already_noted = doc.missing.iter().any(|m| m.detail.contains("isolated sea cost"));
+                if !already_noted {
+                    doc.missing.push(MissingItem {
+                        scope: scope.clone(),
+                        detail: "isolated sea cost (`of all that is the sea`) absent".to_owned(),
                     });
                 }
             }
         }
 
-        if run.meta.gpu_timer_supported == Some(false) {
-            doc.missing.push(MissingItem {
-                scope: scope.clone(),
-                detail: "GPU pass timings unavailable (card or driver has no timer)".to_owned(),
-            });
-        } else if run.off_parts.is_empty() && cameras_with_gpu == 0 {
-            doc.missing.push(MissingItem {
-                scope: scope.clone(),
-                detail: "GPU pass timings absent (no `graphics card:` section)".to_owned(),
-            });
-        } else if cameras_with_gpu > 0 && cameras_with_gpu < run.cameras.len() {
-            doc.missing.push(MissingItem {
-                scope: scope.clone(),
-                detail: format!("GPU pass timings present on only {cameras_with_gpu} of {} cameras", run.cameras.len()),
-            });
-        }
-
-        if cameras_with_gpu > 0 && cameras_with_sea == 0 {
-            let already_noted = doc.missing.iter().any(|m| m.detail.contains("isolated sea cost"));
-            if !already_noted {
-                doc.missing.push(MissingItem {
-                    scope: scope.clone(),
-                    detail: "isolated sea cost (`of all that is the sea`) absent".to_owned(),
-                });
+        // Audit `bench/extra.rs` section for skipped, unmeasured, or missing GPU entries.
+        if let Some(extra) = &run.extra {
+            for entry in &extra.entries {
+                let extra_scope = if multi {
+                    format!("run {} / {} ({})", run.run_index, extra.quality, entry.name)
+                } else {
+                    format!("{} ({})", extra.quality, entry.name)
+                };
+                if let Some(reason) = &entry.skipped_reason {
+                    doc.missing.push(MissingItem { scope: extra_scope, detail: reason.clone() });
+                } else if let Some(reason) = &entry.unmeasured_reason {
+                    doc.missing.push(MissingItem { scope: extra_scope, detail: reason.clone() });
+                } else if entry.gpu_not_measured {
+                    doc.missing
+                        .push(MissingItem { scope: extra_scope, detail: "graphics card NOT MEASURED".to_owned() });
+                }
             }
         }
     }
@@ -1300,4 +1409,217 @@ fn audit_missing(doc: &mut ParsedDocument) {
     // Deduplicate identical missing entries while preserving order.
     let mut seen = BTreeSet::new();
     doc.missing.retain(|item| seen.insert((item.scope.clone(), item.detail.clone())));
+}
+
+fn is_framed_divider(trimmed: &str) -> bool {
+    trimmed.starts_with("---")
+        || trimmed.starts_with("===")
+        || trimmed.starts_with('#')
+        || (trimmed.starts_with('[') && trimmed.ends_with(']'))
+}
+
+/// Parses `camera <name> again, in <Quality>. Each line changes one thing against the first:`.
+fn parse_extra_header(trimmed: &str) -> Option<ExtraSection> {
+    let rest = strip_prefix_ci(trimmed, "camera ")?;
+    let lower = rest.to_ascii_lowercase();
+    let again_pos = lower.find(" again, in ")?;
+    let camera = rest[..again_pos].trim();
+    if camera.is_empty() {
+        return None;
+    }
+    let after_in = rest[again_pos + " again, in ".len()..].trim();
+    let quality = after_in.split(['.', ':', ',']).next().unwrap_or("Medium").trim();
+    let quality = if quality.is_empty() { "Medium" } else { quality };
+    Some(ExtraSection { camera: camera.to_owned(), quality: quality.to_owned(), entries: Vec::new() })
+}
+
+fn looks_like_extra_entry(trimmed: &str) -> bool {
+    let Some((_, body)) = trimmed.split_once(':') else { return false };
+    let body_lower = body.trim().to_ascii_lowercase();
+    body_lower.starts_with("frame ") || body_lower.starts_with("skipped,")
+}
+
+/// Parses one line of `bench/extra.rs`:
+/// `  <change name>: frame X.X ms (+Y.Y), graphics card A.AA ms (+B.BB), its parts p0 p1 p2 p3 p4. ...`
+/// or `  <change name>: SKIPPED, <why>` or `  <change name>: NOT MEASURED, ...`.
+fn parse_extra_entry(trimmed: &str, extra: &mut ExtraSection, line_no: usize, missing: &mut Vec<MissingItem>) -> bool {
+    let Some((raw_name, raw_body)) = trimmed.split_once(':') else { return false };
+    let name = collapse_spaces(raw_name.trim());
+    let body = raw_body.trim();
+    if name.is_empty() {
+        return false;
+    }
+
+    let mut entry = classify_extra_name(&name, extra.entries.is_empty());
+    let body_lower = body.to_ascii_lowercase();
+
+    if body_lower.starts_with("skipped") {
+        entry.skipped_reason = Some(body.to_owned());
+        extra.entries.push(entry);
+        return true;
+    }
+
+    if body_lower.contains("not measured") && !body_lower.starts_with("frame ") {
+        entry.unmeasured_reason = Some(body.to_owned());
+        extra.entries.push(entry);
+        return true;
+    }
+
+    if !body_lower.starts_with("frame ") {
+        return false;
+    }
+
+    // Parse `frame X.X ms [(+Y.Y)]`
+    let after_frame = body["frame ".len()..].trim_start();
+    if let Some(frame_ms) = parse_leading_f64(after_frame).filter(|&v| v >= 0.0) {
+        entry.frame_ms = Some(frame_ms);
+        entry.frame_delta_ms = parse_paren_delta_before(after_frame, &[',', '.']);
+    } else {
+        missing.push(MissingItem {
+            scope: format!("{} ({})", extra.quality, entry.name),
+            detail: format!("extra line frame time truncated on line {line_no}"),
+        });
+    }
+
+    // Parse `, graphics card ...`
+    if let Some(pos) = body_lower.find("graphics card") {
+        let after_gc = body[pos + "graphics card".len()..].trim_start();
+        let after_gc_lower = after_gc.to_ascii_lowercase();
+        if after_gc_lower.starts_with("not measured") {
+            entry.gpu_not_measured = true;
+        } else if let Some(gpu_ms) = parse_leading_f64(after_gc).filter(|&v| v >= 0.0) {
+            entry.gpu_ms = Some(gpu_ms);
+            entry.gpu_delta_ms = parse_paren_delta_before(after_gc, &[',', '.']);
+        } else {
+            missing.push(MissingItem {
+                scope: format!("{} ({})", extra.quality, entry.name),
+                detail: format!("extra line graphics card time truncated on line {line_no}"),
+            });
+        }
+    }
+
+    // Parse `, its parts p0 p1 p2 p3 p4`
+    if let Some(pos) = body_lower.find("its parts") {
+        let after_parts = body[pos + "its parts".len()..].trim_start();
+        // Stop at the first `. ` sentence boundary (NOT at decimal points inside numbers!).
+        let parts_slice = split_before_sentence_boundary(after_parts);
+        let mut parsed_count = 0usize;
+        for (idx, token) in parts_slice.split_whitespace().enumerate() {
+            let clean_tok = token.trim_end_matches([',', '.']);
+            let Ok(val) = clean_tok.parse::<f64>() else { break };
+            if !val.is_finite() || val < 0.0 {
+                break;
+            }
+            if let Some(&part_name) = KNOWN_GPU_PARTS.get(idx) {
+                entry.gpu_parts_ms.insert(part_name.to_owned(), val);
+                parsed_count += 1;
+            }
+        }
+        if parsed_count < KNOWN_GPU_PARTS.len() {
+            missing.push(MissingItem {
+                scope: format!("{} ({})", extra.quality, entry.name),
+                detail: format!(
+                    "extra line GPU parts truncated on line {line_no} ({parsed_count} of {} parts read)",
+                    KNOWN_GPU_PARTS.len()
+                ),
+            });
+        }
+    }
+
+    // Parse `. Really W x H, the window didn't fit`
+    if let Some(pos) = body_lower.find("really ")
+        && let Some((w, h, _)) = parse_dimensions_anywhere(&body[pos + "really ".len()..])
+    {
+        entry.actual_size = Some((w, h));
+    }
+
+    // Parse `. Never got steady`
+    if body_lower.contains("never got steady") {
+        entry.never_got_steady = true;
+    }
+
+    // Parse `. Maybe held back by the screen's N Hz`
+    if let Some(pos) = body_lower.find("maybe held back") {
+        let tail = &body[pos..];
+        let tail_lower = tail.to_ascii_lowercase();
+        if let Some(hz_pos) = tail_lower.find("hz") {
+            let before = tail[..hz_pos].trim();
+            if let Some(hz) = before.split_whitespace().last().and_then(|t| t.parse::<f64>().ok())
+                && hz.is_finite()
+                && hz > 0.0
+            {
+                entry.held_back_hz = Some(hz);
+            }
+        }
+    }
+
+    extra.entries.push(entry);
+    true
+}
+
+fn classify_extra_name(name: &str, is_first: bool) -> ExtraEntry {
+    let lower = name.to_ascii_lowercase();
+    let mut entry = ExtraEntry { name: name.to_owned(), ..ExtraEntry::default() };
+
+    if lower.contains("like the first") {
+        entry.kind = ExtraEntryKind::RepeatBaseline;
+        return entry;
+    }
+
+    if !lower.contains("without")
+        && let Some((w, h, _)) = parse_dimensions_anywhere(name)
+    {
+        entry.requested_size = Some((w, h));
+        entry.kind = if is_first { ExtraEntryKind::Baseline } else { ExtraEntryKind::Resolution };
+        return entry;
+    }
+
+    if let Some(rest) = strip_prefix_ci(name, "without ") {
+        entry.kind = ExtraEntryKind::Ablation;
+        entry.subsystem = Some(rest.trim().to_owned());
+        return entry;
+    }
+
+    if let Some(pos) = lower.find(" without ") {
+        let left = name[..pos].trim();
+        let right = name[pos + " without ".len()..].trim();
+        let right_clean = strip_prefix_ci(right, "their ")
+            .or_else(|| strip_prefix_ci(right, "its "))
+            .or_else(|| strip_prefix_ci(right, "the "))
+            .unwrap_or(right)
+            .trim();
+        entry.kind = ExtraEntryKind::Ablation;
+        entry.subsystem = Some(format!("{left} {right_clean}"));
+        return entry;
+    }
+
+    if is_first {
+        entry.kind = ExtraEntryKind::Baseline;
+    } else {
+        entry.kind = ExtraEntryKind::Ablation;
+        entry.subsystem = Some(name.to_owned());
+    }
+    entry
+}
+
+/// Extracts `(+Y.Y)` or `(-Y.Y)` appearing before the next `,` or `. ` clause boundary.
+fn parse_paren_delta_before(slice: &str, _stops: &[char]) -> Option<f64> {
+    // Only inspect up to the next `,` or `. ` (sentence boundary).
+    let comma_end = slice.find(',').unwrap_or(slice.len());
+    let sent_end = split_before_sentence_boundary(slice).len();
+    let window = &slice[..comma_end.min(sent_end)];
+    let open = window.find('(')?;
+    let inside = &window[open + 1..];
+    parse_leading_f64(inside)
+}
+
+/// Returns the prefix before `. ` followed by an ASCII letter (e.g., `. Really`, `. Never`, `. Maybe`).
+fn split_before_sentence_boundary(s: &str) -> &str {
+    let bytes = s.as_bytes();
+    for i in 0..bytes.len().saturating_sub(2) {
+        if bytes[i] == b'.' && bytes[i + 1] == b' ' && bytes[i + 2].is_ascii_alphabetic() {
+            return &s[..i];
+        }
+    }
+    s
 }

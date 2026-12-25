@@ -127,26 +127,30 @@ pub fn render_single(source_label: &str, report: &SingleReport) -> String {
         }
     }
 
-    // 5. ISOLATED SUBSYSTEM COSTS (part-off ablation runs + bench.rs sea-off pass).
+    // 5. ISOLATED SUBSYSTEM COSTS (part-off ablation runs + bench/extra.rs + bench.rs sea-off pass).
     if !report.isolated_subsystems.is_empty() {
         writeln!(out).unwrap();
         writeln!(out, "ISOLATED SUBSYSTEMS (from runs with that part switched off)").unwrap();
         writeln!(
             out,
-            "  {:<24} {:<10} {:>8} {:>8} {:>8} {:>8}  Basis",
-            "Subsystem", "Size", "Cost ms", "%16.7ms", "%33.3ms", "%Frame"
+            "  {:<26} {:<17} {:>8} {:>8} {:>8} {:>8}  Basis",
+            "Subsystem", "Size / Quality", "Cost ms", "%16.7ms", "%33.3ms", "%Frame"
         )
         .unwrap();
         for item in &report.isolated_subsystems {
             let basis = match item.source {
                 CostSource::Ablation => {
-                    let peak = item
-                        .peak_camera
-                        .as_deref()
-                        .zip(item.peak_ms)
-                        .map(|(c, m)| format!(", peak {c} {m:.1}ms"))
-                        .unwrap_or_default();
-                    format!("off: {} ({} cam{}){peak}", item.name, item.camera_count, plural(item.camera_count))
+                    if let Some(note) = &item.note {
+                        format!("extra: {note}")
+                    } else {
+                        let peak = item
+                            .peak_camera
+                            .as_deref()
+                            .zip(item.peak_ms)
+                            .map(|(c, m)| format!(", peak {c} {m:.1}ms"))
+                            .unwrap_or_default();
+                        format!("off: {} ({} cam{}){peak}", item.name, item.camera_count, plural(item.camera_count))
+                    }
                 }
                 CostSource::SeaOff => {
                     format!("bench.rs sea-off ({} cam{})", item.camera_count, plural(item.camera_count))
@@ -155,7 +159,7 @@ pub fn render_single(source_label: &str, report: &SingleReport) -> String {
             };
             writeln!(
                 out,
-                "  {:<24} {:<10} {:>8.2} {:>7.1}% {:>7.1}% {:>8}  {}",
+                "  {:<26} {:<17} {:>8.2} {:>7.1}% {:>7.1}% {:>8}  {}",
                 item.name,
                 item.config_label,
                 item.cost_ms,
@@ -172,8 +176,12 @@ pub fn render_single(source_label: &str, report: &SingleReport) -> String {
     if !report.gpu_passes.is_empty() {
         writeln!(out).unwrap();
         writeln!(out, "GPU PASSES (median across timed cameras)").unwrap();
-        writeln!(out, "  {:<40} {:<10} {:>8} {:>8} {:>8}  Note", "Pass", "Size", "Cost ms", "%16.7ms", "%33.3ms")
-            .unwrap();
+        writeln!(
+            out,
+            "  {:<40} {:<17} {:>8} {:>8} {:>8}  Note",
+            "Pass", "Size / Quality", "Cost ms", "%16.7ms", "%33.3ms"
+        )
+        .unwrap();
         for item in &report.gpu_passes {
             let note = item.note.clone().unwrap_or_else(|| {
                 item.peak_camera
@@ -184,7 +192,7 @@ pub fn render_single(source_label: &str, report: &SingleReport) -> String {
             });
             writeln!(
                 out,
-                "  {:<40} {:<10} {:>8.2} {:>7.1}% {:>7.1}%  {}",
+                "  {:<40} {:<17} {:>8.2} {:>7.1}% {:>7.1}%  {}",
                 item.name, item.config_label, item.cost_ms, item.share_60_pct, item.share_30_pct, note,
             )
             .unwrap();

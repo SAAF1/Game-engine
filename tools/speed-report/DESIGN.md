@@ -22,7 +22,7 @@
 |---|---|---|
 | `Benchmark` (v1) | `origin/main` / `m1/evidence` | `frame time: median ...`, `triangles ...`, budget verdict |
 | `Benchmark 2` | Early L1 CI runs (`51754750661`) | `whole frame:`, `graphics card:` 5 GPU pass stages (`gputime.rs`), `passes ... pixels shaded` |
-| `Benchmark 3` | Latest `origin/m2/l1-benchmark` | `power:`, `waiting for the screen:`, `MAYBE HELD BACK:`, `of all that is the sea` sea-off pass, `the sea alone: NOT MEASURED`, `kinds of passes Bevy names:`, `NOT FINISHED`, `ERROR, NOT MEASURED` |
+| `Benchmark 3` + `extra.rs` | `origin/m2/l1-benchmark` (`8cd302a`) | `power:`, `waiting for the screen:`, `MAYBE HELD BACK:`, `of all that is the sea`, `camera <name> again, in Medium...` one-change-at-a-time lines (`1920 x 1080`, `2560 x 1600`, `without ...`, `sea without discard`, `surfaces without their noise`, `like the first again`, `its parts p0..p4`, `. Really W x H, the window didn't fit`, `. Never got steady`, `. Maybe held back by the screen's N Hz`, `SKIPPED`, `NOT MEASURED`), plus graceful skip of `bench_physics.rs` (`physics, on ...`) |
 | Multi-run / ablation | Concatenated reports or dividers | Multiple resolutions (`1280x720`, `1920x1080`, `2560x1600`), repeats (`--- repeat N ---` / repeated `Benchmark` blocks), part-off runs (`--- without shadows ---`, `off: post`, `flags: --off sea`, `camera deck (without sea): ...`) |
 
 ### Line cleaning & graceful degradation
@@ -83,6 +83,7 @@ Evaluated strictly across chronological **repeats of the same `(ConfigKey, camer
   - relative slowdown (first-to-last OR late-half vs early-half) $\ge 5\%$,
   - at least $60\%$ of consecutive repeat steps are non-decreasing (within $-0.05\text{ ms}$).
 - For $k = 2$ repeats with $\ge 2$ cameras: trigger only if **every** camera slowed by $\ge 5\%$ and $\ge 0.5\text{ ms}$ with median slowdown $\ge 7\%$, explicitly noting `only 2 repeats — confirm with 3+`.
+- **Single-run drift via `bench/extra.rs`**: `extra.rs` re-measures the Medium `1920 x 1080` baseline at the end as `"like the first again"`. If `again - first >= 0.5 ms` and `(again - first) / first >= 5%`, flag `THERMAL THROTTLING / HEAT DRIFT` directly even in a single-run report.
 - Cooling-down runs ($\hat{\beta} < 0$) and single-spike noisy runs (low $r$) are cleanly rejected.
 
 ---

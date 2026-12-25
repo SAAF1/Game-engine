@@ -126,7 +126,7 @@ fn multi_resolution_repeats_and_ablation_subsystem_isolation() {
     let sea_1080 = report
         .isolated_subsystems
         .iter()
-        .find(|s| s.name == "sea" && s.source == CostSource::SeaOff && s.config_label == "1920x1080")
+        .find(|s| s.name == "sea" && s.source == CostSource::SeaOff && s.config_label == "1920x1080 Low")
         .expect("1080p sea-off cost should exist");
     assert!((sea_1080.cost_ms - 3.80).abs() < 1e-9, "got {}", sea_1080.cost_ms);
 
