@@ -35,7 +35,7 @@ pub struct Wave {
 }
 
 /// Loaded from `*.sea.ron`. The renderer uses the same values and the same formula.
-/// Loading rejects seas that would fold: the sum of k * amplitude * steepness must be below 1.
+/// [`SeaState::from_ron`] rejects seas that would fold: the sum of k * amplitude * steepness must be below 1.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SeaState {
     pub waves: Vec<Wave>,
@@ -50,6 +50,7 @@ pub struct FloatColumn {
 }
 
 /// Drag is per second: each column resists with drag * (hull mass / column count) * relative speed.
+/// Drag fades in evenly while less than a tenth of the column's length is wet, and is 0 when it is dry.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HullFloat {
     pub columns: Vec<FloatColumn>,
@@ -82,7 +83,6 @@ mod tests {
     #[test]
     fn m1_sea_file_parses() {
         let text = include_str!("../../../scenarios/m1.sea.ron");
-        let sea: SeaState = ron::from_str(text).unwrap();
-        assert_eq!(sea.waves.len(), 3);
+        assert_eq!(SeaState::from_ron(text).unwrap().waves.len(), 3);
     }
 }

@@ -1,0 +1,126 @@
+//! What a picture costs: triangles, draws and texture memory, for the quality budgets.
+
+use crate::scene::SceneCamera;
+use bevy::{
+    pbr::RenderMeshInstances,
+    platform::collections::HashSet,
+    prelude::*,
+    render::{
+        Extract, Render, RenderApp, RenderSystems,
+        mesh::{RenderMesh, RenderMeshBufferInfo},
+        render_asset::RenderAssets,
+        render_resource::{Extent3d, TextureUsages},
+        sync_world::{MainEntity, RenderEntity},
+        texture::GpuImage,
+        view::{RenderShadowMapVisibleEntities, RenderVisibleEntities},
+    },
+};
+use serde::Serialize;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Cost {
+    pub triangles: u64,
+    /// Different mesh and material pairs. Copies of the same pair are drawn together.
+    pub draws: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Stats {
+    /// What the camera sees, before anything hidden behind something else is skipped. Opaque things are
+    /// drawn once more, depth only, for ambient occlusion. That isn't counted.
+    pub view: Cost,
+    /// All shadow maps together.
+    pub shadows: Cost,
+    /// Textures from files and code, with mipmaps. Screen-sized buffers aren't included.
+    pub texture_bytes: u64,
+}
+
+/// Costs of the last picture drawn by the [`SceneCamera`].
+#[derive(Resource, Clone, Default)]
+pub struct LastStats(Arc<Mutex<Stats>>);
+
+impl LastStats {
+    pub fn get(&self) -> Stats {
+        *self.0.lock().unwrap()
+    }
+}
+
+pub struct StatsPlugin;
+
+impl Plugin for StatsPlugin {
+    fn build(&self, app: &mut App) {
+        let stats = LastStats::default();
+        app.insert_resource(stats.clone());
+        // There is none without graphics, as in tests.
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render
+            .insert_resource(stats)
+            .init_resource::<Watched>()
+            .add_systems(ExtractSchedule, find_camera)
+            .add_systems(Render, count.after(RenderSystems::Render));
+    }
+}
+
+#[derive(Resource, Default)]
+struct Watched(Option<Entity>);
+
+fn find_camera(mut watched: ResMut<Watched>, camera: Extract<Query<RenderEntity, With<SceneCamera>>>) {
+    watched.0 = camera.iter().next();
+}
+
+fn count(
+    watched: Res<Watched>,
+    views: Query<&RenderVisibleEntities>,
+    lights: Query<&RenderShadowMapVisibleEntities>,
+    instances: Res<RenderMeshInstances>,
+    meshes: Res<RenderAssets<RenderMesh>>,
+    images: Res<RenderAssets<GpuImage>>,
+    last: Res<LastStats>,
+) {
+    let cost = |visible: &RenderVisibleEntities| {
+        let mut pairs = HashSet::new();
+        let mut triangles = 0;
+        let Some(class) = visible.get::<Mesh3d>() else { return Cost::default() };
+        let seen = class.entities_cpu_culling.iter().map(|(_, e)| *e).chain(class.entities_gpu_culling.keys().copied());
+        for entity in seen {
+            let entity: MainEntity = entity;
+            let Some(instance) = instances.render_mesh_queue_data(entity) else { continue };
+            let id = instance.mesh_asset_id();
+            let Some(mesh) = meshes.get(id) else { continue };
+            let corners = match mesh.buffer_info {
+                RenderMeshBufferInfo::Indexed { count, .. } => count,
+                RenderMeshBufferInfo::NonIndexed => mesh.vertex_count,
+            };
+            triangles += corners as u64 / 3;
+            let material = instance.material_bindings_index();
+            pairs.insert((id, *material.group, *material.slot));
+        }
+        Cost { triangles, draws: pairs.len() as u64 }
+    };
+    let view = watched.0.and_then(|camera| views.get(camera).ok()).map(cost).unwrap_or_default();
+    let shadows = lights.iter().flat_map(|l| l.subviews.values()).map(|(_, visible)| cost(visible)).fold(
+        Cost::default(),
+        |sum, one| Cost { triangles: sum.triangles + one.triangles, draws: sum.draws + one.draws },
+    );
+    let texture_bytes = images
+        .iter()
+        .map(|(_, image)| &image.texture_descriptor)
+        .filter(|texture| !texture.usage.contains(TextureUsages::RENDER_ATTACHMENT))
+        .map(|texture| {
+            let mips = 0..texture.mip_level_count;
+            let layers = texture.array_layer_count() as u64;
+            // Block sizes matter for compressed textures, where 4 x 4 pixels share one block.
+            let block = texture.format.block_copy_size(None).unwrap_or(4) as u64;
+            let (wide, high) = texture.format.block_dimensions();
+            let mip = |level| texture.mip_level_size(level).unwrap_or_default();
+            // Only a 3D texture's mips have a depth of their own.
+            let blocks = |size: Extent3d| {
+                let depth = if layers == 1 { size.depth_or_array_layers as u64 } else { 1 };
+                size.width.div_ceil(wide) as u64 * size.height.div_ceil(high) as u64 * depth
+            };
+            mips.map(|level| blocks(mip(level))).sum::<u64>() * layers * block
+        })
+        .sum();
+    *last.0.lock().unwrap() = Stats { view, shadows, texture_bytes };
+}
