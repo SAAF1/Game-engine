@@ -10,7 +10,7 @@ const DEFAULTS = {
   waterline: 0, metacentricHeight: 1.5, columns: [6, 24], dragVertical: 0.8, dragHorizontal: 0.15, maskMargin: 0.1,
 };
 const LISTS = ['hull', 'decks', 'hatches', 'ladders', 'posts', 'blocks', 'sockets'];
-const KEYS = [...LISTS, ...Object.keys(DEFAULTS), 'floatTop', 'mass', 'centerOfMass', 'solids'];
+const KEYS = [...LISTS, ...Object.keys(DEFAULTS), 'floatTop', 'mass', 'centerOfMass', 'solids', 'smoothDecks'];
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
@@ -194,35 +194,129 @@ function walls(form, { wall, wallTolerance }) {
   return parts;
 }
 
-/** Slabs that follow a deck's rounding, with its hatches open and its edges reaching into the walls. */
+/**
+ * Which grid lines to keep so that straight lines between them stay within `tolerance` of every value.
+ * `lines[i][k]` may be NaN where nothing is known.
+ */
+function straightCuts(lines, tolerance) {
+  const found = [0], last = lines.length - 1;
+  const fits = (from, to) => {
+    for (let i = from + 1; i < to; i++) for (let k = 0; k < lines[i].length; k++) {
+      if (Math.abs(lines[i][k] - lerp(lines[from][k], lines[to][k], (i - from) / (to - from))) > tolerance) return false;
+    }
+    return true;
+  };
+  while (found.at(-1) < last) {
+    let to = found.at(-1) + 1;
+    while (to < last && fits(found.at(-1), to + 1)) to++;
+    found.push(to);
+  }
+  return found;
+}
+
+/** The part of a flat, convex polygon where `side(point)` isn't negative. `side` must be linear. */
+function clip(polygon, side) {
+  const out = [];
+  polygon.forEach((p, i) => {
+    const q = polygon[(i + 1) % polygon.length], [a, b] = [side(p), side(q)];
+    if (a >= 0) out.push(p);
+    if ((a > 0 && b < 0) || (a < 0 && b > 0)) out.push(mix(p, q, a / (a - b)));
+  });
+  return out;
+}
+
+/** What is left of a flat polygon outside a rectangle in x and z, as convex pieces. */
+function cutOut(polygon, { x, z }) {
+  const pieces = [];
+  let rest = polygon;
+  for (const outside of [(p) => x[0] - p[0], (p) => p[0] - x[1], (p) => z[0] - p[2], (p) => p[2] - z[1]]) {
+    pieces.push(clip(rest, outside));
+    rest = clip(rest, (p) => -outside(p));
+  }
+  return pieces;
+}
+
+/** Covers all marked cells with rectangles. */
+function rectangles(marked) {
+  const found = [];
+  for (let i = 0; i < marked.length; i++) for (let j = 0; j < marked[i].length; j++) {
+    if (!marked[i][j]) continue;
+    let [i1, j1] = [i, j];
+    while (marked[i][j1 + 1]) j1++;
+    while (marked[i1 + 1]?.slice(j, j1 + 1).every(Boolean)) i1++;
+    for (let a = i; a <= i1; a++) marked[a].fill(false, j, j1 + 1);
+    found.push([i, i1, j, j1]);
+  }
+  return found;
+}
+
+/**
+ * Slabs that follow a deck's rounding. First one surface of flat tiles that share whole edges, so there
+ * are no steps for a crate to rock on. Then that surface is trimmed at the planking and the hatches.
+ */
 function deckSlabs(name, triangles, form, hatches, { deck, deckCell, deckTolerance, wall }) {
   const flat = triangles.flat(), reach = (k) => [Math.min(...flat.map((p) => p[k])), Math.max(...flat.map((p) => p[k]))];
   const [z0, z1] = reach(2), half = Math.ceil((Math.max(...reach(0).map(Math.abs)) + 1) / deckCell);
   const rows = Math.max(1, Math.round((z1 - z0) / deckCell)), dz = (z1 - z0 - 2e-3) / rows;
   const raster = new Raster([z0 + 1e-3, z1, dz], [-half * deckCell, half * deckCell, deckCell]);
   for (const t of triangles) raster.triangle(...t.map(([x, y, z]) => [z, x, y]));
-  // Every row has the same number of points, from planking to planking, so long slabs fit a curved edge.
-  const points = [];
+  const xAt = (j) => raster.v0 + j * deckCell, zAt = (i) => raster.u0 + i * dz;
+
+  const known = [], filled = [], edges = [[], []], open = [];
   for (let i = 0; i <= rows; i++) {
-    const z = raster.u0 + i * dz, heights = Array.from(raster.data.subarray(i * raster.nv, (i + 1) * raster.nv));
-    const first = heights.findIndex(Number.isFinite), last = heights.findLastIndex(Number.isFinite);
-    if (first < 0) { points.push(new Array(2 * half + 1).fill(null)); continue; }
-    const ends = [first, last].map((k) => {
-      // Carry on from the drawn edge into the planking, but never through it.
-      const drawn = Math.abs(raster.v0 + k * deckCell), edge = form.width(z, heights[k]) - 0.4 * wall;
-      return Math.sign(raster.v0 + k * deckCell) * (edge < 0 ? drawn : Math.min(edge, drawn + 1));
-    });
-    points.push(Array.from({ length: 2 * half + 1 }, (_, j) => {
-      const x = lerp(ends[0], ends[1], j / (2 * half)), at = Math.max(first, Math.min(last, (x - raster.v0) / deckCell));
-      const k = Math.min(last, Math.floor(at)), next = Math.min(last, k + 1);
-      if (!Number.isFinite(heights[k]) || !Number.isFinite(heights[next])) return null;
-      if (hatches.some((h) => h.deck === name && x > h.x[0] && x < h.x[1] && z > h.z[0] && z < h.z[1])) return null;
-      return [x, lerp(heights[k], heights[next], at - k), z];
+    const row = Array.from(raster.data.subarray(i * raster.nv, (i + 1) * raster.nv), (y) => (Number.isFinite(y) ? y : NaN));
+    const has = row.flatMap((y, j) => (Number.isNaN(y) ? [] : [j])), [first, last] = [has[0], has.at(-1)];
+    if (first === undefined) throw new CookError(`ship: deck "${name}" has a gap from side to side; split it into two nodes`);
+    known.push(row);
+    open.push(row.map((y, j) => j > first && j < last && Number.isNaN(y)));
+    // The tiles need a height everywhere. In holes and beyond the edges it only has to carry on smoothly.
+    filled.push(row.map((y, j) => {
+      if (!Number.isNaN(y)) return y;
+      let after = has.findIndex((k) => k > j);
+      after = Math.max(1, after < 0 ? has.length - 1 : after);
+      const [a, b] = [has[after - 1] ?? first, has[after] ?? last];
+      return a === b ? row[a] : lerp(row[a], row[b], (j - a) / (b - a));
     }));
+    [first, last].forEach((k, side) => {
+      // Carry on from the drawn edge into the planking, but never through it.
+      const drawn = Math.abs(xAt(k)), edge = form.width(zAt(i), row[k]) - 0.4 * wall;
+      edges[side].push((side ? 1 : -1) * (edge < 0 ? drawn : Math.min(edge, drawn + 1)));
+    });
   }
-  // Sideways, a slab may reach a little further into the wall or its neighbour.
-  const fits = (gap) => Math.abs(gap[1]) <= deckTolerance && Math.hypot(gap[0], gap[2]) <= 0.3 * wall;
-  return patches(points, fits).map((c) => ({ kind: 'deck', points: [...c, ...c.map(([x, y, z]) => [x, y - deck, z])] }));
+  const turned = (grid) => grid[0].map((_, j) => grid.map((row) => row[j]));
+  const pick = (grid) => grid.map((row, i) => row.map((y, j) => (Number.isNaN(known[i][j]) ? NaN : y)));
+  const surface = pick(filled), zs = straightCuts(surface, deckTolerance), xs = straightCuts(turned(surface), deckTolerance);
+  const bends = straightCuts(edges[0].map((x, i) => [x, edges[1][i]]), 0.1 * wall);
+  const holes = [
+    ...hatches.filter((h) => h.deck === name),
+    ...rectangles(open).map(([i0, i1, j0, j1]) => ({ x: [xAt(j0 - 0.5), xAt(j1 + 0.5)], z: [zAt(i0 - 0.5), zAt(i1 + 0.5)] })),
+  ];
+
+  const tops = [];
+  for (let i = 0; i + 1 < zs.length; i++) for (let j = 0; j + 1 < xs.length; j++) {
+    const [a, b, c, d] = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]].map(([p, q]) => [xAt(xs[q]), filled[zs[p]][xs[q]], zAt(zs[p])]);
+    // Jolt rests a body on one face of a hull at a time. A twisted tile has two faces on top, and a crate
+    // over the fold between them rocks for ever. So every tile is flat: twisted ones become two triangles.
+    const twisted = Math.abs(a[1] + c[1] - b[1] - d[1]) > 1e-6;
+    let pieces = twisted ? [[a, b, c], [a, c, d]] : [[a, b, c, d]];
+    const inside = (p) => edges.every((edge, side) => (side ? edge[p] >= Math.max(b[0], c[0]) : edge[p] <= a[0]));
+    let whole = true;
+    for (let k = zs[i]; k <= zs[i + 1]; k++) whole &&= inside(k);
+    if (!whole) {
+      pieces = pieces.flatMap((piece) => bends.slice(1).map((to, k) => {
+        const [from, z2, z3] = [bends[k], zAt(bends[k]), zAt(to)];
+        if (z3 <= a[2] || z2 >= d[2]) return [];
+        let part = clip(clip(piece, (p) => p[2] - z2), (p) => z3 - p[2]);
+        edges.forEach((edge, side) => { part = clip(part, (p) => (side ? 1 : -1) * (lerp(edge[from], edge[to], (p[2] - z2) / (z3 - z2)) - p[0])); });
+        return part;
+      }));
+    }
+    for (const hole of holes) pieces = pieces.flatMap((piece) => cutOut(piece, hole));
+    tops.push(...pieces);
+  }
+  // Slivers hold nobody up.
+  const area = (p) => Math.abs(p.reduce((sum, [x, , z], i) => { const q = p[(i + 1) % p.length]; return sum + x * q[2] - q[0] * z; }, 0)) / 2;
+  return tops.filter((p) => p.length > 2 && area(p) > 1e-3).map((p) => ({ kind: 'deck', points: [...p, ...p.map(([x, y, z]) => [x, y - deck, z])] }));
 }
 
 const boxAt = (center, half) => [-1, 1].flatMap((i) => [-1, 1].flatMap((j) => [-1, 1].map((k) => [center[0] + i * half[0], center[1] + j * half[1], center[2] + k * half[2]])));
@@ -401,9 +495,10 @@ export function buildShip(recipe, parts, turn) {
     return { deck, x: span(a, b, 0), z: span(a, b, 2) };
   });
   const deckParts = s.decks.length ? named(s.decks, 'decks') : [];
-  const shapes = s.solids ? s.solids.map((solid, i) => readySolid(solid, i, turn)) : [
+  const slabs = () => deckParts.flatMap((p) => deckSlabs(p.name, p.triangles, form, hatches, s));
+  const shapes = s.solids ? [...s.solids.map((solid, i) => readySolid(solid, i, turn)), ...(s.smoothDecks ? slabs() : [])] : [
     ...walls(form, s),
-    ...deckParts.flatMap((p) => deckSlabs(p.name, p.triangles, form, hatches, s)),
+    ...slabs(),
     ...s.ladders.flatMap((l) => ladderSteps({ width: l.width, foot: turn(l.foot), head: turn(l.head) })),
     ...s.posts.map((p) => post({ radius: p.radius, foot: turn(p.foot), head: turn(p.head) })),
     ...s.blocks.map((b) => ({ kind: 'block', points: boxAt(turn(b.center), turn(b.half).map(Math.abs)) })),

@@ -2,6 +2,7 @@
 //!
 //! Private ships are checked with the same code:
 //! `SHIP=x.model.ron MASS=4.2e6 PLACES="deck:0,6,3; hold:0,-6,2" cargo test -p eng-assets --test ship -- --ignored --nocapture`
+//! Add `DECKS="7.8, 5.3"` to also drop crates on the decks at those heights.
 
 use eng_assets::AssetManifest;
 use eng_core::*;
@@ -63,6 +64,73 @@ fn leaks(world: &World, eye: DVec3) -> f64 {
         }
     }
     out as f64 / all as f64
+}
+
+/// Drops crates all over the decks of a ship that has settled in calm water. Returns for each its place
+/// and its largest speed relative to the deck, in mm/s, between 5 and 15 seconds later.
+fn crates_at_rest(
+    manifest: &AssetManifest,
+    mass: f64,
+    decks: &[f64],
+    half: f64,
+    ends: (f64, f64),
+) -> Vec<(DVec3, f64)> {
+    let hull = manifest.float.as_ref().expect("a ship has float data");
+    let mut world = World::new();
+    let line = hull.waterline(mass).expect("she floats");
+    let ship = world.add_body(&body(manifest, BodyKind::Dynamic, mass, DQuat::IDENTITY, -line)).unwrap();
+    let mut forces = Vec::new();
+    let mut run = |world: &mut World, seconds: f64, each: &mut dyn FnMut(&World)| {
+        for _ in 0..(seconds / DT) as usize {
+            let state = world.body(ship).unwrap();
+            let water = FlatWater::default();
+            buoyancy(&water, hull, mass, &state.pose, state.center_of_mass, &state.motion, 0.0, &mut forces);
+            for force in &forces {
+                world.add_force(ship, *force).unwrap();
+            }
+            world.step().unwrap();
+            each(world);
+        }
+    };
+    run(&mut world, 60.0, &mut |_| ());
+
+    let pose = world.body(ship).unwrap().pose;
+    let steps = |from: f64, to: f64, by: f64| (0..=((to - from) / by) as usize).map(move |i| from + by * i as f64);
+    let mut crates = Vec::new();
+    for &y in decks {
+        for (z, x) in steps(ends.0, ends.1, 1.37).flat_map(|z| steps(-half, half, 1.6).map(move |x| (z, x))) {
+            // Only where the whole crate finds a floor: not over a hatch, a step or the edge.
+            let mut tops = Vec::new();
+            for (dx, dz) in (0..9).map(|i| ((i % 3 - 1) as f64 * 0.45, (i / 3 - 1) as f64 * 0.45)) {
+                let at = |up: f64| pose.point_to_world(DVec3::new(x + dx, y + up, z + dz));
+                tops.extend(world.cast_ray(at(0.9), at(-0.3), &[]).map(|hit| pose.point_to_local(hit.point).y));
+            }
+            let (low, high) = tops.iter().fold((f64::MAX, f64::MIN), |(l, h), &t| (l.min(t), h.max(t)));
+            if tops.len() < 9 || high - low > 0.09 {
+                continue;
+            }
+            let position = pose.point_to_world(DVec3::new(x, high + 0.405, z));
+            let desc = BodyDesc {
+                layer: Layer::Prop,
+                shape: Shape::Box { half: Vec3::splat(0.4) },
+                pose: Pose { position, rotation: pose.rotation },
+                mass: 20.0,
+                center_of_mass: None,
+                ..body(manifest, BodyKind::Dynamic, 20.0, DQuat::IDENTITY, 0.0)
+            };
+            crates.push((world.add_body(&desc).unwrap(), DVec3::new(x, y, z), 0.0_f64));
+        }
+    }
+    run(&mut world, 5.0, &mut |_| ());
+    run(&mut world, 10.0, &mut |world| {
+        let deck = world.body(ship).unwrap();
+        for (id, _, fastest) in &mut crates {
+            let state = world.body(*id).unwrap();
+            let slip = state.motion.linear - deck.motion.at(state.pose.position, deck.center_of_mass);
+            *fastest = fastest.max(slip.length() * 1000.0);
+        }
+    });
+    crates.into_iter().map(|(_, place, fastest)| (place, fastest)).collect()
 }
 
 /// Lets her go at a 20 degree heel in calm water. Returns the largest tilt after `seconds`, and her height.
@@ -160,6 +228,15 @@ fn she_floats_upright_and_comes_back_from_a_heel() {
     float(&ship, 364_000.0, 60.0);
 }
 
+/// Gate 6 asks this of the simple test hull. Here the deck is rounded and made of many shapes.
+#[test]
+fn crates_come_to_rest_anywhere_on_her_decks() {
+    let crates = crates_at_rest(&test_ship(), 364_000.0, &[1.6, -0.5], 2.7, (-12.0, 13.0));
+    assert!(crates.len() > 80, "only {} crates found a place", crates.len());
+    let restless: Vec<_> = crates.iter().filter(|(_, speed)| *speed > 5.0).collect();
+    assert!(restless.is_empty(), "{} of {} crates don't rest: {restless:.1?}", restless.len(), crates.len());
+}
+
 #[test]
 #[ignore = "needs SHIP, MASS and PLACES"]
 fn a_private_ship() {
@@ -177,5 +254,14 @@ fn a_private_ship() {
         println!("{name}: stands at {feet:.3}, after a short walk at {end:.3}; {:.2}% of rays get out", gaps * 100.0);
         assert!((end.y - feet.y).abs() < 0.5, "{name}: fell from {feet} to {end}");
     }
-    float(&ship, get("MASS").parse().unwrap(), 120.0);
+    let mass = get("MASS").parse().unwrap();
+    float(&ship, mass, 120.0);
+    if let Ok(decks) = std::env::var("DECKS") {
+        let decks: Vec<f64> = decks.split(',').map(|n| n.trim().parse().unwrap()).collect();
+        for deck in decks {
+            let crates = crates_at_rest(&ship, mass, &[deck], 5.0, (-24.0, 24.0));
+            let restless = crates.iter().filter(|(_, speed)| *speed > 5.0).count();
+            println!("deck at y = {deck}: {restless} of {} crates move faster than 5 mm/s", crates.len());
+        }
+    }
 }

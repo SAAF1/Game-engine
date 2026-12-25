@@ -23,8 +23,8 @@
       "sha256": "0f59497e626c822562994a77b40691a87d525faf6f981b2347dedf59e6097fae"
     },
     "test_ship.model.ron": {
-      "bytes": 228326,
-      "sha256": "845c03cdf12203cf12987dfd1f3136e7ac15ce7a386ff1c434ab581386c1333d"
+      "bytes": 240725,
+      "sha256": "24ee029797f7cdba0e99ae3bc4969ee39e8af2da0bb4c898085ffeedff3adbea"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
@@ -42,9 +42,9 @@
   "textures": [],
   "ship": {
     "shapes": {
-      "total": 238,
+      "total": 273,
       "walls": 191,
-      "decks": 34,
+      "decks": 69,
       "ladders": 10,
       "posts": 2,
       "blocks": 1,
