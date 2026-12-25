@@ -1,0 +1,114 @@
+# A man made only from public parts, for tests and pictures in this repo. No photos.
+name = "man05"
+private = false
+jpeg = true                      # smaller files; private men keep lossless pictures
+
+[head]
+seed = 523
+variety = 0.95
+expression = { eyeBlink_L = 0.07, eyeBlink_R = 0.07, eyeSquint_L = 0.30, eyeSquint_R = 0.30 }
+
+[skin]
+size = 1024
+tone = [118, 78, 56]            # sRGB, like every colour here
+red = 0.9
+freckles = 0
+beard_shade = 0.05
+scalp_shade = 0.7
+tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
+dirty_feet = 0.3
+photos = { folder = "/home/user/paint/man05", views = ["front", "left45", "right45", "chinup"] }
+
+[clips]
+made = ["stand", "walk"]          # movements made by rule, from man/moves.py
+
+[eyes]
+photo = "/home/user/photos/G05/irises.jpg"
+box = [0.026, 0.023, 0.473, 0.47]
+shade = 0.8
+iris = [50, 33, 21]
+inner = [72, 47, 27]
+ring = [20, 14, 11]
+white = [148, 134, 124]
+
+[body]
+muscle = 0.6
+weight = 0.7
+age = 0.6
+height = 0.5
+
+[hair]                           # lengths in centimetres
+colors = [[12, 10, 9], [40, 32, 27]]
+length = { top = 3.0, fringe = 2.4, side = 1.0, nape = 1.0, sideburn = 0.9 }
+clumps = 720
+cards_per_clump = 4
+card_width = [0.16, 0.42]
+tuft = 0.4                       # how wide a clump stands
+messy = 0.2
+volume = 0.6
+sweep = [-0.2, 0, 0.8]            # which way the top is combed: to his left, up, ahead
+side_back = -1.2                 # and the sides
+temple = 0
+top_density = 1.2
+streaks = 0.15
+root = 0.7                       # shade of roots and tips
+tip = 1.1
+loose = 200                      # single hairs that break the outline
+undercoat = 2600                 # short hair close to the skin
+undercoat_length = 1.0
+strands = { per_card = 9, radius = 0.0040, loose = 0.04, spread = 1.15, steps = 6, under = 1.2 }
+
+[beard]
+colors = [[14, 11, 10], [48, 38, 32]]
+length = { cheek = 0.13, lip = 0.2, chin = 0.22, neck = 0.12 }
+cards = 2000
+messy = 0.35
+fade = 0.4
+moustache = 0.4                  # how much denser the lip is, and how bare below it and on the neck
+under_lip_gap = 0.3
+neck_gap = 0.8
+strands = { count = 24000, radius = 0.0036, loose = 0.02, steps = 2, tone = 0.3 }
+
+[brows]
+colors = [[12, 10, 9], [34, 27, 22]]
+cards = 300
+thick = 0.45
+length = 1.2
+strands = { count = 750, radius = 0.0036, loose = 0.04, steps = 5, tone = 0.35 }
+
+[lashes]
+colors = [[14, 11, 9], [30, 24, 20]]
+strands = { per_card = 1, radius = 0.0045, steps = 5 }
+
+[clothes.trousers]
+pitch = 1.9                      # size of the cloth's cells
+waist = 50
+hip = 60
+thigh = 38
+hem = 31
+rise = 28
+inseam = 65
+fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 66], rough = 0.92, wear = 0.1, sheen = 0.3 }
+buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
+
+[clothes.shirt]
+pitch = 1.65
+width = 74
+length = 66
+sleeve_width = 27
+sleeve_length = 24
+neck = 15
+slit = 14
+fall = 8
+fabric = { color = [176, 168, 150], size = 1024, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
+
+[clothes.kerchief]
+drop = 9
+ends = 15
+fabric = { color = [126, 92, 40], size = 512, rough = 0.7, crumple = 0.5, wear = 0.2, stitch = [0.3], sheen = 0.6 }
+
+[shapes]
+blink_l = { eyeBlink_L = 1 }
+blink_r = { eyeBlink_R = 1 }
+jaw_open = { jawOpen = 1 }
+smile = { mouthSmile_L = 1, mouthSmile_R = 1 }
