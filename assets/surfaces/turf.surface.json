@@ -26,11 +26,11 @@
     ],
     "grime": 0.3,
     "soak": 0.7,
-    "patina": 0,
+    "patina": 0.12,
     "patinaColor": [
-      0,
-      0,
-      0
+      0.15,
+      0.105,
+      0.065
     ],
     "translucent": 0.25,
     "untile": true

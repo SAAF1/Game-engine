@@ -118,9 +118,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var rough = pbr.material.perceptual_roughness;
 
     // No two pieces have aged alike: brightness, then a little towards warm or cold.
+    let ground = f32(terms.untile != 0u);
     let tone = fract(piece * 7.31) - 0.5;
     color *= 1.0 + terms.variation * (2.0 * (piece - 0.5) + 0.9 * (broad - 0.5));
     color *= 1.0 + terms.variation * tone * vec3(0.35, 0.0, -0.4);
+
+    // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.
+    if terms.untile != 0u {
+        let field = rough_noise(at * 0.05 + 60.0, pixel * 0.05);
+        let spots = rough_noise(at * 0.31 + 30.0, pixel * 0.31);
+        let dry = smoothstep(0.38, 0.62, field * 0.6 + spots * 0.4);
+        color = mix(color, color * mix(vec3(0.62, 0.74, 0.62), vec3(1.4, 1.12, 0.72), dry), saturate(terms.variation * 1.6));
+        color *= 0.72 + 0.56 * spots;
+    }
 
     // Wear follows edges, plank ends and places that hands and ropes reach. Some stretches are far gone and others
     // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
@@ -147,16 +157,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let steep = 1.0 - abs(up);
     let run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
     let runs = smoothstep(0.55, 0.8, run + (broad - 0.5) * 0.5) * steep;
-    let dirt = saturate(terms.grime * (corner * 1.3 + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
+    let dirt = saturate(terms.grime * (corner * 1.3 * (1.0 - ground) + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);
 
-    // Patina: green on copper, rust on iron, green growth on wood. It starts in corners and in the runs, on some pieces first.
+    // Patina: green on copper, rust on iron, green growth on wood, earth or sand on ground. It starts in corners and in the runs, on some pieces first.
     if terms.patina > 0.0 {
-        let grown = terms.patina * 1.1 + corner * 0.4 + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
-        let patina = smoothstep(0.0, 0.35, grown) * 0.85;
+        let grown = terms.patina * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
+        // Nothing grows in the dark inside, where everything counts as a corner. On ground it is what lies underneath.
+        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
         color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
         rough = mix(rough, 0.85, patina);
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.6 * patina * ground));
         pbr.material.metallic *= 1.0 - patina;
     }
 

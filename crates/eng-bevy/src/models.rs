@@ -5,6 +5,7 @@ use bevy::{
     asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
     camera::primitives::Aabb,
     gltf::GltfLoaderSettings,
+    image::ImageSamplerDescriptor,
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
@@ -54,7 +55,13 @@ impl Model {
     fn open(assets: &AssetServer, file: &Path, lods: Vec<Lod>, pictures: RenderAssetUsages) -> (Self, Visibility) {
         // Bevy would look for a relative path in its own `assets` folder.
         let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
-        let settings = move |s: &mut GltfLoaderSettings| s.load_materials = pictures;
+        let settings = move |s: &mut GltfLoaderSettings| {
+            s.load_materials = pictures;
+            // Decks, beaches and walls are mostly seen at a slant, where a plain sampler smears them.
+            let mut slanted = ImageSamplerDescriptor::linear();
+            slanted.set_anisotropic_filter(8);
+            s.default_sampler = Some(slanted);
+        };
         // Only the file. Asking for its scene here as well would make Bevy read everything a second time and
         // replace the meshes and images while they are in use, with anything prepared in them.
         let file = assets.load_builder().with_settings(settings).load(AssetPath::from_path_buf(full));
