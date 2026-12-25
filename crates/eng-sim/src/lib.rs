@@ -156,15 +156,6 @@ pub struct Projectile {
     pub radius: f64,
 }
 
-/// Enough to choose and place a step without looking at earlier frames.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Stride {
-    /// They want to walk, and get somewhere.
-    pub walking: bool,
-    /// Metres walked since the start, over what they stand on.
-    pub distance: f64,
-}
-
 /// See [`Frame::lost`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lost {

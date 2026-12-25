@@ -9,10 +9,12 @@ mod ground;
 mod ladder;
 mod layers;
 mod shape;
+mod stride;
 mod units;
 mod world;
 
 pub use ground::HeightGround;
+pub use stride::{Stride, StrideCounter};
 pub use world::World;
 
 use eng_core::*;

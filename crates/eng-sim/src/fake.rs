@@ -13,6 +13,7 @@ pub struct FakeSim {
     ticks: u64,
     walked: Vec<DVec3>,
     facings: Vec<Facing>,
+    strides: Vec<StrideCounter>,
     shots: Vec<(Projectile, DVec3)>,
     frame: Frame,
 }
@@ -78,7 +79,7 @@ impl FakeSim {
             })
             .collect();
         let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
-        let strides = self.facings.iter().map(|facing| facing.stride).collect();
+        let strides = self.strides.iter().map(|counter| counter.stride).collect();
         self.frame =
             Frame { time: t, objects, characters, strides, projectiles, impacts: Vec::new(), lost: Vec::new() };
     }
@@ -89,7 +90,8 @@ impl SimApi for FakeSim {
         let scenario = Scenario::load(path)?;
         let sea = scenario.sea.as_ref().map(|sea| read_ron(&Scenario::beside(path, sea))).transpose()?;
         let models = load_models(path, &scenario)?;
-        let walked = vec![DVec3::ZERO; scenario.characters.len()];
+        let people = scenario.characters.len();
+        let walked = vec![DVec3::ZERO; people];
         let mut sim = Self {
             scenario,
             sea,
@@ -97,6 +99,7 @@ impl SimApi for FakeSim {
             ticks: 0,
             walked,
             facings: Vec::new(),
+            strides: vec![StrideCounter::default(); people],
             shots: Vec::new(),
             frame: Frame::default(),
         };
@@ -133,7 +136,9 @@ impl SimApi for FakeSim {
             });
             let walk = input.map_or(DVec3::ZERO, |i| i.walk);
             self.walked[i] += walk * DT;
-            self.facings[i].step(walk, self.frame.characters[i].value.position, hull);
+            self.facings[i].step(walk, hull.map(|(id, pose)| (id, pose.rotation)));
+            let feet = self.frame.characters[i].value.position;
+            self.strides[i].step(walk, feet, hull.map(|(id, _)| id), |_| hull.map(|(_, pose)| pose));
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for event in &self.scenario.events {

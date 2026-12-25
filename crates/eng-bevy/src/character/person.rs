@@ -3,7 +3,7 @@
 use super::Moves;
 use crate::scene::{CurrentFrame, SceneSet};
 use bevy::prelude::*;
-use eng_sim::Stride;
+use eng_physics::Stride;
 
 /// Put this beside the [`Model`](crate::models::Model) of a person, with the entity that follows the
 /// simulation as parent. The model faces -Z, has its origin at the feet and the clips `stand` and `walk`.
@@ -37,6 +37,7 @@ fn moves(name: &str, stride: Stride) -> Moves {
     let start = f64::from(start) * 0.1;
     if stride.walking {
         // The distance moves the clip on, not the clock, so feet don't slide.
+        // In the air it stands still, until there is a clip for jumping (G5).
         Moves { start: start + stride.distance / WALK_SPEED, speed: 0.0, ..Moves::new("walk") }
     } else {
         Moves { start, ..Moves::new("stand") }

@@ -31,6 +31,7 @@ pub struct Runner<P> {
     characters: Vec<CharacterId>,
     inputs: Vec<CharacterInput>,
     facings: Vec<Facing>,
+    strides: Vec<StrideCounter>,
     /// Everything launched so far, by projectile id.
     flights: Vec<Flight>,
     /// Below this height things have fallen out of the world, see [`Frame::lost`].
@@ -145,6 +146,7 @@ impl<P: PhysicsApi> Runner<P> {
             floats,
             characters,
             inputs,
+            strides: vec![StrideCounter::default(); facings.len()],
             facings,
             flights: Vec::new(),
             bottom: lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH),
@@ -369,7 +371,7 @@ impl<P: PhysicsApi> Runner<P> {
                 self.frame.lost.push(Lost::Character(slot.name.clone()));
             }
         }
-        self.frame.strides = self.facings.iter().map(|facing| facing.stride).collect();
+        self.frame.strides = self.strides.iter().map(|counter| counter.stride).collect();
         self.frame.projectiles.clear();
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
@@ -488,11 +490,11 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.tick += 1;
         for (i, id) in self.characters.iter().enumerate() {
             let person = self.physics.character(*id)?;
-            let ground = match person.ground {
-                Some(body) => Some((body, self.physics.body(body)?.pose)),
-                None => None,
-            };
-            self.facings[i].step(self.inputs[i].walk, person.position, ground);
+            let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
+            let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
+            let walk = self.inputs[i].walk;
+            self.facings[i].step(walk, ground);
+            self.strides[i].step(walk, person.position, person.ground, pose);
         }
         self.update_frame()?;
         self.find_impacts(&balls);
