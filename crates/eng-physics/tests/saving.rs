@@ -151,7 +151,7 @@ fn a_loaded_world_goes_on_like_the_one_that_was_saved() {
         let (mut other, exact) = Scene::load(&text, ship, HALF);
         let [(place, speed), (people, pace)] = apart(&scene, &other);
         assert!(place.max(speed).max(people).max(pace) < 1e-6, "ship {ship}: it isn't the same right after loading");
-        assert!(!exact || scene.all() == other.all(), "ship {ship}: it isn't exactly the same right after loading");
+        assert!(exact && scene.all() == other.all(), "ship {ship}: it isn't exactly the same right after loading");
         if exact {
             assert!(other.world.save().unwrap() == text, "ship {ship}: saving it again gives another file");
         }
@@ -181,11 +181,9 @@ fn go_on_in_a_new_process() {
     std::fs::write(format!("{file}.end"), scene.all()).unwrap();
 }
 
-/// KNOWN FAILURE: gate 3 for physics isn't met with `oxijolt` as published, see ADR-012. Once it is,
-/// this test goes red: then remove `should_panic` and "known_failure".
+/// Gate 3 for physics.
 #[test]
-#[should_panic = "not the same after 60 s"]
-fn gate_3_known_failure_a_new_process_ends_exactly_the_same() {
+fn gate_3_a_new_process_ends_exactly_the_same() {
     let mut different = Vec::new();
     for name in ["ship", "land"] {
         let mut scene = Scene::new(name == "ship");
@@ -207,6 +205,22 @@ fn gate_3_known_failure_a_new_process_ends_exactly_the_same() {
         }
     }
     assert!(different.is_empty(), "not the same after 60 s: {different:?}");
+}
+
+/// Another version of Jolt, or another kind of processor, can't use what this one remembers of the last step.
+#[test]
+fn a_save_from_elsewhere_goes_on_nearly_the_same() {
+    let mut scene = Scene::new(false);
+    scene.run(HALF);
+    let text = scene.world.save().unwrap();
+    assert!(text.contains("made_by: \"oxijolt"));
+    let text = mend(&text.replacen("made_by: \"oxijolt", "made_by: \"another oxijolt", 1));
+    let (mut other, exact) = Scene::load(&text, false, HALF);
+    assert!(!exact);
+    scene.run(60);
+    other.run(60);
+    let [(place, _), (people, _)] = apart(&scene, &other);
+    assert!(place.max(people) < 0.1, "{place} m and {people} m apart after a second");
 }
 
 /// Jolt counts how often it used each place for a body, up to 256.

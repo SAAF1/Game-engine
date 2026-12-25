@@ -28,6 +28,7 @@ const PLACE_BITS: u32 = 23;
 #[serde(deny_unknown_fields)]
 struct Saved {
     next_id: u64,
+    merge_contacts: bool,
     /// The last number each of Jolt's places for a body had, and the places that are free again: the
     /// last one is used first.
     places: Vec<Raw>,
@@ -240,6 +241,7 @@ impl Saved {
         let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
         Ok(Self {
             next_id: world.next,
+            merge_contacts: world.merge_contacts,
             places: world.places.last.clone(),
             free: world.places.free.clone(),
             bodies: bodies.collect::<Result<_, PhysicsError>>()?,
@@ -256,7 +258,7 @@ impl Saved {
     }
 
     fn build(self) -> Result<Loaded, PhysicsError> {
-        let mut world = World::new();
+        let mut world = if self.merge_contacts { World::with_merged_contacts() } else { World::new() };
         let places = Places { last: self.places, free: self.free };
         let bodies: BTreeMap<Raw, &SavedBody> = self.bodies.iter().map(|body| (body.raw, body)).collect();
         let people: BTreeMap<Raw, &SavedCharacter> = self.characters.iter().map(|who| (who.raw, who)).collect();
@@ -268,7 +270,7 @@ impl Saved {
         }
         let (places, there) = places.rebuild(&mut world.jolt, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
-                return World::create(jolt, body.id, &body.desc);
+                return World::create(jolt, body.id, &body.desc, self.merge_contacts);
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
             Character::check(&who.desc, who.height)?;

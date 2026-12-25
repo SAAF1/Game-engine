@@ -23,6 +23,8 @@ pub struct World {
     pub(crate) jolt: PhysicsWorld,
     pub(crate) next: u64,
     pub(crate) places: Places,
+    /// Whether Jolt may merge the contacts with neighbouring parts of a body.
+    pub(crate) merge_contacts: bool,
     pub(crate) bodies: BTreeMap<BodyId, Body>,
     pub(crate) characters: BTreeMap<CharacterId, Character>,
     pub(crate) ladders: BTreeMap<LadderId, Ladder>,
@@ -72,6 +74,7 @@ impl World {
             jolt,
             next: 0,
             places: Places::default(),
+            merge_contacts: false,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
             ladders: BTreeMap::new(),
@@ -80,6 +83,15 @@ impl World {
             arrived: BTreeSet::new(),
             targets: BTreeMap::new(),
         }
+    }
+
+    /// For games with hundreds of loose things. They take less time where they lie across several
+    /// parts of a body, but some never stop rocking there. See ADR-012.
+    ///
+    /// # Panics
+    /// Like [`World::new`].
+    pub fn with_merged_contacts() -> Self {
+        Self { merge_contacts: true, ..Self::new() }
     }
 
     /// Never 0, which is what Jolt reports for bodies that aren't ours.
@@ -101,6 +113,7 @@ impl World {
         jolt: &mut PhysicsWorld,
         id: BodyId,
         desc: &BodyDesc,
+        merge_contacts: bool,
     ) -> Result<oxijolt::BodyId, PhysicsError> {
         let shape = shape::build(desc)?;
         let mut settings = match desc.kind {
@@ -124,6 +137,9 @@ impl World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure:
+            // it would cost several times as much there.
+            .manifold_reduction(merge_contacts || !matches!(desc.shape, Shape::Compound { .. }))
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
@@ -176,7 +192,7 @@ impl Default for World {
 impl PhysicsApi for World {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
         let id = BodyId(self.next_id());
-        let jolt = Self::create(&mut self.jolt, id, desc)?;
+        let jolt = Self::create(&mut self.jolt, id, desc, self.merge_contacts)?;
         self.places.taken(jolt);
         self.bodies.insert(id, Body::new(jolt, desc));
         Ok(id)

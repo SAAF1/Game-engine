@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "sandboxes/*", "tools/cooker/load-check", "tools/shader-check", "xtask"]
+exclude = ["vendor"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
   "crates/eng-core", "crates/eng-env", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
@@ -30,7 +31,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out", "hlsl-out"] }
 # Pure Rust maths, so every machine gets the same bits. The standard library uses the system's own.
 libm = "0.2.16"
-oxijolt = { version = "=2.0.1", features = ["double-precision", "glam033"] }
+# Our patched copy, see ADR-012. A path and not `[patch.crates-io]`, which games would not inherit.
+oxijolt = { path = "vendor/oxijolt", version = "=2.0.1", features = ["double-precision", "glam033"] }
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
