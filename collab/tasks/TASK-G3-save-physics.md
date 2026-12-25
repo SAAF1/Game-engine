@@ -15,9 +15,19 @@ A physics world goes into one versioned file, comes back in another process, and
 
 Static meshes and height maps stay out of the save. `World::load` asks for them and compares a checksum.
 
-The first review found saves that couldn't be loaded and one case that wasn't exact. All of it is fixed and tested, except the body that a failed `add_character` leaves behind, which is being fixed on `main`.
+### The first review (of 549f9e0), fixed in 0bb2b91
+1. Done. Saves with something at Jolt's top speed couldn't be loaded.
+2. Done. `exact` was true after slow bending, but the world went on differently. Changed `vendor/oxijolt` and its patch.
+3. Done. Loading took 3.2 s after many volleys, now 80 ms.
+4. Done. `set_pose` just before saving is exact now.
+5. **Open.** A failed `add_character` leaves something behind. #73 mends it on `main`, where the order is the other way round. When merging it into `Character::new`: keep this branch's order, remove the solid body if `create` fails, and both if anything after that fails. The test `a_refused_person_leaves_nothing_behind` in `world.rs` tells whether it worked.
+6. Done. Silly numbers and compounds nested over 8 deep are refused.
+7. Done. A save names its operating system too.
 
-Left to do: wait for #39 and #40, merge `main`, run all checks again, then open the PR.
+### Next
+1. `m1/fix-falling` and #41 are in through #40. After #39, #40 and #73: merge `main`, do 5, run all checks.
+2. Second review, then the PR.
+3. For the next speed test: 10 and 100 crates with merged contacts on and off, in `m2/bench-physics`.
 
 ## What `eng-sim` must store itself
 - The text from `World::save`, whole.
