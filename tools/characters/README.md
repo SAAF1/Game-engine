@@ -7,7 +7,7 @@ tools/characters/build tools/characters/recipes/public_man.toml   # writes out/c
 cargo run -p portrait -- out/characters/public_man/public_man.glb --light noon --views full,face
 ```
 
-**This repo is public.** A recipe is private unless it says `private = false`. For a private man, a recipe, input, result or picture that lies inside any git checkout is refused, by the build, by `man.preview`, `man.check` and by `portrait`. Files he is built into carry the mark. The rule lives in `man/paths.py`; its tests need only Python: `python3 -m unittest discover tools/characters/tests`.
+**This repo is public.** A recipe is private unless it says `private = false`. For a private man, a recipe, input, result or picture that lies inside any git checkout is refused, by the build, by `man.preview`, `man.check` and by `portrait`. Files he is built into carry the mark. The rule lives in `man/paths.py`; its tests need only Python, and `cargo xtask check` runs them. That check also refuses any `.glb` in the repo that comes from the workshop, cooked or not, without `private: false`.
 
 ## How a man is made
 | Step | File | What happens |
@@ -40,13 +40,15 @@ pairs = [[0, 1], [0, 2]]         # views that see the same skin, to find depth
 [[head.view]]
 file = "front.jpg"               # plain backdrop, even light, mouth closed
 yaw = 0                          # degrees he is turned
-contour = [[100, 400, 200, 500]] # boxes in pixels (left, top, right, bottom) where his outline is bare skin
+contour = [[40, 900, 90, 990]]   # boxes in pixels (left, top, right, bottom) where his outline is bare skin
 
 [skin]
 order = [0, 1, 2]                # best view first
+# What counts as hair in his photos, from "no" to "surely", against his own cheek. Tune it by looking.
+hair_signs = { stubble = [1, 3], busy = [2, 5], red = [0.1, 0.5], dark = [0.5, 1.0] }
 ```
 
-Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **Never tune a default in the code to a private man**: put the value in his recipe.
+Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **The code holds no values that describe a man.** What a recipe leaves out has no effect, comes from those landmarks, or stops the build.
 
 ## The file
 `<name>.glb` holds all three detail levels, in nodes that end in `_LOD0`, `_LOD1` and `_LOD2`, with one set of pictures and joints. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.

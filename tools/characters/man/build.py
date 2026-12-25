@@ -119,7 +119,7 @@ class Man:
     # ---- body ---------------------------------------------------------------------------------
     def body(self):
         b = self.r["body"]
-        sh = B.shape(b.get("muscle", 0.6), b.get("weight", 0.5), b.get("age", 0.5), b.get("height", 0.5), b.get("details"))
+        sh = B.shape(b.get("muscle", 0.5), b.get("weight", 0.5), b.get("age", 0.5), b.get("height", 0.5), b.get("details"))
         sh[:, 1] -= sh[: B.BODY, 1].min()
         own, names, W = B.rig(sh)
         sk = self.r.get("skeleton")
@@ -246,7 +246,7 @@ class Man:
         for t, sheet in enumerate(tiles):
             L = skin.lay(sheet, self.views, imgs, self.cams, v, n)
             c, w = skin.blend(L, s["order"])
-            hole = skin.hair_mask(sheet, c, w, self.zones(sheet), mm, self.r["skin"].get("hair_signs")) if t == 0 else (w < 0.02) | (self.zones(sheet)["scalp"] > 0.2)
+            hole = skin.hair_mask(sheet, c, w, self.zones(sheet), mm, self.r["skin"]["hair_signs"]) if t == 0 else (w < 0.02) | (self.zones(sheet)["scalp"] > 0.2)
             if t:
                 hole |= sheet.bake(hair.hairline(v0, self.r.get("hair", {}))) > 0.02
             photo.append((c, w, hole))
@@ -288,15 +288,15 @@ class Man:
         local = (head_log[rim][ii] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
         body_log = local * k + near * (1 - k)
         arm = np.max([self.bw[:, self.tn.index(f"{b}_{q}")] for q in "lr" for b in ("lowerarm", "lowerarm_tw", "hand", *B.FINGERS)], 0)
-        body_log = body_log + arm[:, None] * np.array(s.get("tan", [-0.10, -0.12, -0.12]))
+        body_log = body_log + arm[:, None] * np.array(s.get("tan", [0, 0, 0]))
         red = np.zeros(len(self.b))
         for j, r_, g in [(f"{f}_{i:02d}_{q}", 1.0, 0.30) for f in ("index", "middle", "ring", "pinky") for i in (1, 2, 3) for q in "lr"] + [(f"lowerarm_{q}", 4.5, 0.25) for q in "lr"] + [(f"ball_{q}", 5, 0.25) for q in "lr"]:
             red += g * np.exp(-((np.linalg.norm(self.b - self.J[j], axis=1)) / r_ / 1.4) ** 2)
         body_log = body_log + red[:, None] * np.array([-0.06, -0.55, -0.5])
         self.mat = {}
-        tint_hair = np.array(s.get("scalp_shade", 0.6)) if "hair" in self.r else 0.0
+        tint_hair = np.array(s.get("scalp_shade", 0)) if "hair" in self.r else 0.0
         hz = hair.hairline(v0, self.r.get("hair", {})) * tint_hair
-        bz = hair.beard_zone(v0, self.r.get("beard", {})) * (s.get("beard_shade", 0.2) if "beard" in self.r else 0.0)
+        bz = hair.beard_zone(v0, self.r.get("beard", {})) * (s.get("beard_shade", 0) if "beard" in self.r else 0.0)
         # the shade begins a little inside the hairline, and softly, or it shows as a painted edge
         from .refine import laplacian
         L = laplacian(self.htri, ict.SKIN)
@@ -356,7 +356,7 @@ class Man:
         vein = np.clip(fabric._fbm((size, size), bmm * 10, rng, [6, 2], [0.7, 0.5]), -2, 2)[..., None] * np.float32([0.02, 0.045, 0.045])
         lg = interp(ids, bary, tt, body_log).astype(np.float32) + 0.8 * det + vein
         foot = interp(ids, bary, tt, np.exp(-np.maximum(self.b[:, 1], 0) / 2.5)[:, None])[..., 0]
-        lg = lg - np.float32(s.get("dirty_feet", 0.7)) * np.float32(foot * (0.6 + 0.4 * vein[..., 0] / 0.02))[..., None] * np.float32([0.8, 0.9, 1.0])
+        lg = lg - np.float32(s.get("dirty_feet", 0)) * np.float32(foot * (0.6 + 0.4 * vein[..., 0] / 0.02))[..., None] * np.float32([0.8, 0.9, 1.0])
         c = skin.pad(np.exp(lg), mk)
         h = skin.relief(np.float32(det), bmm, 0.9)
         ao = interp(ids, bary, tt, self.ao["skin"][: B.BODY]).astype(np.float32)
@@ -533,7 +533,7 @@ class Man:
                 Wc /= Wc.sum(1, keepdims=True)
             fc = cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"]
             uv, s = fabric.sheets(p, fc, fc.get("size", 1024), self.ao[k], p.p[:, 1], 40 + i)
-            self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0.4), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
+            self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
             q = np.concatenate([np.stack([np.arange(len(p.q)) * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
             add(k, k, p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q, Wc)
         # A shape costs memory for every point of a part, so each part keeps only those that move it (cm).

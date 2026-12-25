@@ -25,6 +25,8 @@ pub enum Order {
     Set(String, f32),
     Detail(CharacterDetail),
     Samples(Samples),
+    /// Degrees he turns each frame, ending where he stands still: shows what smoothing does to movement.
+    Spin(f32),
     /// Frames to time after each picture.
     Time(u32),
     /// Take the pictures. A name goes in front of their file names.
@@ -66,6 +68,7 @@ fn order(text: &str) -> Result<Order, String> {
         ("detail", ["high"]) => Order::Detail(CharacterDetail::High),
         ("detail", ["low"]) => Order::Detail(CharacterDetail::Low),
         ("samples", [name]) => Order::Samples(Samples::from_str(name, true)?),
+        ("spin", [degrees]) => Order::Spin(number(degrees)?),
         ("time", [frames]) => Order::Time(frames.parse().map_err(|_| format!("`{frames}` isn't a number of frames"))?),
         ("shoot", []) => Order::Shoot(None),
         ("shoot", [name]) if name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => {

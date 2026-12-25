@@ -179,6 +179,7 @@ struct Studio {
     /// Still to take, with their file names.
     pictures: VecDeque<(String, PathBuf)>,
     time: u32,
+    spin: f32,
     since: Instant,
     frame: Instant,
 }
@@ -224,6 +225,7 @@ fn main() -> AppExit {
         views: Vec::new(),
         pictures: VecDeque::new(),
         time: 0,
+        spin: 0.0,
         since: Instant::now(),
         frame: Instant::now(),
     };
@@ -291,6 +293,7 @@ struct Stage<'w, 's> {
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<StandardMaterial>>,
     eye: ResMut<'w, Eye>,
+    places: Query<'w, 's, &'static mut Transform, With<Model>>,
 }
 
 impl Stage<'_, '_> {
@@ -391,6 +394,7 @@ impl Rigging<'_, '_> {
 #[allow(clippy::too_many_arguments)]
 fn direct(
     args: Res<Args>,
+    man: Res<man::Man>,
     mut studio: ResMut<Studio>,
     mut stage: Stage,
     mut rig: Rigging,
@@ -467,6 +471,10 @@ fn direct(
                     *detail = new;
                     Ok(())
                 }
+                Order::Spin(degrees) => {
+                    studio.spin = degrees;
+                    Ok(())
+                }
                 Order::Time(frames) => {
                     studio.time = frames;
                     Ok(())
@@ -517,7 +525,14 @@ fn direct(
                 },
             );
         }
-        Step::Settle(left) => studio.step = Step::Settle(left - 1),
+        Step::Settle(left) => {
+            studio.step = Step::Settle(left - 1);
+            // The last frame before the picture is the one where he arrives.
+            let turn = man.turn + (studio.spin * (left - 1) as f32).to_radians();
+            if let Ok(mut place) = stage.places.get_mut(studio.him) {
+                place.rotation = Quat::from_rotation_y(turn);
+            }
+        }
         Step::Timing(0, all) => {
             // Only good for comparing pictures taken on the same machine.
             let each = studio.frame.elapsed().as_secs_f32() * 1000. / all as f32;

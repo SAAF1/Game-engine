@@ -170,7 +170,7 @@ def rolled_cuff(ring, inward, height=5.5, bulk=1.5, turns=3, seed=0):
     return s
 
 
-def collar(path, collider, fall=6.5, reach=2.15, over=1.0, pitch=0.7, steps=60):
+def collar(path, collider, fall, reach=2.15, over=1.0, pitch=0.7, steps=60):
     """A folded collar that turns over the neck cloth. path: closed path round the neck (see kerchief_path).
     reach: how far round it comes, in radians from the nape. over: how much it has to clear."""
     a0 = np.linspace(-np.pi, np.pi, len(path))
@@ -263,7 +263,7 @@ def kerchief_band(p, collider, width=3.6, depth=1.7, seed=2):
     return tube(p, width, depth, nn, 4, 1.0, seed, taper=0.62 + 0.38 * k)
 
 
-def kerchief(p, collider, end_len=21.0, seed=2):
+def kerchief(p, collider, end_len, seed=2):
     """The whole neck cloth on a settled path: band, knot and two loose ends."""
     band = kerchief_band(p, collider, seed=seed)
     knot = (p[0] + p[-1]) / 2 + np.array([0, -0.2, 0.7])
