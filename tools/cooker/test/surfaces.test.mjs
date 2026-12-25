@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import sharp from 'sharp';
@@ -30,10 +31,22 @@ test('every surface in the library can be read', () => {
   for (const name of names) assert.ok(readSurface(library, name).size > 0);
 });
 
-test('a spelling mistake in a surface is an error', async () => {
-  const { folder, write } = await small();
-  write({ colour: {} });
-  assert.throws(() => readSurface(folder, 'flat'), /colour/);
+test('mistakes in a surface are named', async () => {
+  const { folder, write } = await small(), { look, color } = readSurface(library, 'deck');
+  const wrong = [
+    [{ colour: {} }, /unknown setting `colour`/], [{ color: { ...color, tnit: [1, 1, 1] } }, /unknown setting `color.tnit`/], [{ look: { ...look, wear: 5 } }, /`look.wear` is 5; it must be a number from 0 to 1/],
+    [{ look: { ...look, wear: 'a lot' } }, /look.wear/], [{ look: { ...look, grime: -3 } }, /look.grime/], [{ look: { ...look, soak: null } }, /look.soak/], [{ look: { ...look, wearColor: [0.5] } }, /look.wearColor/],
+    [{ look: { ...look, patina: undefined } }, /`look.patina` is missing/], [{ look: 3 }, /look must hold settings/], [{ metal: 7 }, /metal/], [{ boards: [[0.9, 0.1]] }, /boards/], [{ boards: [] }, /boards/],
+    [{ textureSize: 33 }, /textureSize/], [{ textureSize: -4 }, /textureSize/], [{ roughness: 0.5 }, /roughness/], [{ size: '1' }, /size/], [{ scan: undefined }, /`scan` is missing/], [{ grain: 'x' }, /grain/],
+  ];
+  for (const [change, message] of wrong) { write(change); assert.throws(() => readSurface(folder, 'flat'), message, JSON.stringify(change)); }
+});
+
+test('the library is found from any folder', () => {
+  const script = fileURLToPath(new URL('../cook-surfaces.mjs', import.meta.url)), at = mkdtempSync(join(tmpdir(), 'elsewhere-'));
+  const run = spawnSync(process.execPath, [script, '--where'], { cwd: at, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(resolve(run.stdout.trim()), resolve(library));
 });
 
 test('an unchanged surface is not cooked again, a changed one is', async () => {

@@ -16,6 +16,7 @@
 - The coordinator agreed to turn the decision scene's wind and waves towards about 210 degrees, over her starboard quarter. The old wind was closer than a square-rigged ship can sail.
 
 ## Open
+- **Next in line:** plank rows that repeat evenly on the hull, and an empty deck near the helm.
 - Proportions follow Steel (1794) as quoted on a model builders' forum. The book itself couldn't be opened from here.
 - The bow's plan can't get rounder without changing the hull, and so her collisions.
 - Yards, sails and topmasts have no collisions.
