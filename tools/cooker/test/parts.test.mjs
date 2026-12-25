@@ -3,6 +3,7 @@ import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
+import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
 import sharp from 'sharp';
 import { cook, readRecipe } from '../src/cook.mjs';
 import { differences, snapshot } from '../src/contents.mjs';
@@ -145,6 +146,75 @@ test('what the character workshop relies on is kept', async (t) => {
   assert.deepEqual([...part.getAttribute('TANGENT').getArray()], tangents);
   assert.ok(part.getAttribute('TEXCOORD_1') && part.getAttribute('COLOR_0'));
   await assert.rejects(cook({ source: join(at, 'man.glb'), folder: at, textures: { paint: { mipLevels: 0 } } }, join(at, 'out')), /mipLevels must be a whole number/);
+});
+
+test('the topmost node never claims more than the file does', async (t) => {
+  const at = folder(t), io = await newIO();
+  const top = async (notes) => {
+    const document = triangles(notes.map((_, i) => `part${i}`));
+    document.getRoot().listNodes().forEach((node, i) => node.setExtras(notes[i]));
+    writeFileSync(join(at, 'man.glb'), await io.writeBinary(document));
+    const { report, outputs } = await cook({ source: join(at, 'man.glb'), folder: at, forward: '+X' }, join(at, 'out'));
+    const [node] = (await io.readBinary(outputs.get('man.glb'))).getRoot().listScenes()[0].listChildren();
+    assert.equal(node.getName(), 'to_engine_axes');
+    return [node.getExtras(), report.warnings];
+  };
+  assert.deepEqual(await top([{}]), [{}, []]);
+  assert.deepEqual(await top([{ private: true }]), [{ private: true }, []]);
+  assert.deepEqual(await top([{ private: false }]), [{ private: false }, []]);
+  const [notes, warnings] = await top([{ private: false }, {}]);
+  assert.deepEqual(notes, {});
+  assert.match(warnings.join(), /topmost node has no notes.* 2 root nodes/);
+});
+
+test('one part that is not public makes the whole not public', async (t) => {
+  const at = folder(t), io = await newIO();
+  const write = async (file, notes) => {
+    const document = triangles([file]);
+    document.getRoot().listNodes()[0].setExtras(notes);
+    writeFileSync(join(at, `${file}.glb`), await io.writeBinary(document));
+  };
+  await write('open', { private: false, by: 'us' });
+  await write('open2', { private: false });
+  await write('unmarked', {});
+  await write('odd', { private: 'false' });
+  await write('secret', { private: true });
+  for (const forward of ['-Z', '+X']) {
+    const marks = async (source, include) => {
+      const { report, outputs } = await cook({ source: join(at, `${source}.glb`), name: 'all', folder: at, forward, include: include.map((f) => `${f}.glb`) }, join(at, 'out'));
+      const nodes = (await io.readBinary(outputs.get('all.glb'))).getRoot().listNodes();
+      return { claims: nodes.filter((n) => n.getExtras().private === false).length, nodes, warning: report.warnings.find((w) => w.includes('not marked public')) };
+    };
+    for (const other of ['unmarked', 'odd', 'secret']) {
+      const { claims, nodes, warning } = await marks('open', ['open2', other]);
+      assert.equal(claims, 0, `${other} ${forward}`);
+      assert.match(warning, new RegExp(`: ${other}.glb$`));
+      assert.equal(nodes.find((n) => n.getName() === 'open').getExtras().by, 'us');
+      assert.equal(nodes.some((n) => n.getExtras().private === true), other === 'secret');
+      assert.equal((await marks(other, ['open'])).claims, 0, `${other} first, ${forward}`);
+    }
+    const open = await marks('open', ['open2']);
+    assert.deepEqual([open.claims, open.warning], [2, undefined]);
+  }
+});
+
+test('a shared texture gets the smallest limit on its levels', async (t) => {
+  const at = folder(t), io = await newIO(), document = triangles(['a', 'b', 'c']);
+  // One material each, in any order of their settings; `c` never sets a limit.
+  document.getRoot().listNodes().forEach((node) => node.getMesh().listPrimitives()[0].setMaterial(document.createMaterial(node.getName())));
+  const pixels = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#503020' } }).png().toBuffer();
+  writeFileSync(join(at, 'hair.png'), pixels);
+  const clearcoat = document.createExtension(KHRMaterialsClearcoat);
+  const coat = document.createTexture('coat').setImage(await sharp({ create: { width: 64, height: 64, channels: 4, background: '#808080' } }).png().toBuffer()).setMimeType('image/png');
+  document.getRoot().listMaterials().find((m) => m.getName() === 'a').setExtension('KHR_materials_clearcoat', clearcoat.createClearcoat().setClearcoatTexture(coat));
+  writeFileSync(join(at, 'man.glb'), await io.writeBinary(document));
+  const baseColor = 'hair.png', cooked = async (textures) => (await cook({ source: join(at, 'man.glb'), folder: at, textures }, join(at, 'out'))).report;
+  for (const [a, b] of [[2, 4], [4, 2]]) {
+    const { textures } = await cooked({ a: { baseColor, mipLevels: a }, b: { baseColor, mipLevels: b }, c: { baseColor } });
+    assert.deepEqual(textures.map((x) => [x.kind === 'color', x.levels]).sort(), [[false, a], [true, 2]]);
+  }
+  const { warnings } = await cooked({ b: { mipLevels: 4 } });
+  assert.match(warnings.join(), /b.mipLevels does nothing/);
 });
 
 test('forward becomes -Z', async (t) => {
