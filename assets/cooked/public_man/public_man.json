@@ -1,0 +1,80 @@
+{
+ "name": "public_man",
+ "private": false,
+ "inputs": {},
+ "levels": [
+  {
+   "file": "public_man_lod0.glb",
+   "bytes": 9502884,
+   "triangles": {
+    "face": 18168,
+    "neck": 2886,
+    "eye_r": 1536,
+    "eye_l": 1536,
+    "tears": 652,
+    "mouth": 7099,
+    "body": 11664,
+    "hair": 50400,
+    "beard": 16200,
+    "brows": 4800,
+    "lashes": 2400,
+    "kerchief": 7952,
+    "shirt": 29398,
+    "trousers": 15234,
+    "buttons": 960
+   },
+   "total_triangles": 170885,
+   "vertices": 143638,
+   "textures_mb_bc7": 16.6,
+   "shapes_mb": 6.0
+  },
+  {
+   "file": "public_man_lod1.glb",
+   "bytes": 3567636,
+   "triangles": {
+    "face": 6176,
+    "neck": 980,
+    "eye_r": 522,
+    "eye_l": 522,
+    "tears": 220,
+    "mouth": 2413,
+    "body": 3965,
+    "hair": 20184,
+    "beard": 6480,
+    "brows": 1920,
+    "lashes": 960,
+    "kerchief": 2702,
+    "shirt": 9994,
+    "trousers": 5178,
+    "buttons": 325
+   },
+   "total_triangles": 62541,
+   "vertices": 54936,
+   "textures_mb_bc7": 4.1,
+   "shapes_mb": 2.2
+  },
+  {
+   "file": "public_man_lod2.glb",
+   "bytes": 745448,
+   "triangles": {
+    "face": 1635,
+    "neck": 259,
+    "eye_r": 138,
+    "eye_l": 138,
+    "tears": 57,
+    "mouth": 754,
+    "body": 1049,
+    "hair": 5048,
+    "beard": 1620,
+    "kerchief": 715,
+    "shirt": 2644,
+    "trousers": 1371,
+    "buttons": 86
+   },
+   "total_triangles": 15514,
+   "vertices": 13686,
+   "textures_mb_bc7": 0.3,
+   "shapes_mb": 0.0
+  }
+ ]
+}

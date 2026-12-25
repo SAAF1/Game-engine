@@ -1,0 +1,10 @@
+// Beaufort 1 to 2. Thick fog that lifts during the morning.
+(
+  surface: Land(roughness_m: 0.03),
+  changes: (amount: 0.2, hours: 2.0, patch_km: 5.0),
+  timeline: [
+    (hour: 0.0, wind_speed_10m: 1.0, wind_heading_deg: 45.0, cloud_cover: 1.0, rain_mm_h: 0.0, clear_visibility_m: 150.0, temperature_c: 6.0, humidity: 1.0),
+    (hour: 3.0, wind_speed_10m: 1.0, wind_heading_deg: 45.0, cloud_cover: 1.0, rain_mm_h: 0.0, clear_visibility_m: 200.0, temperature_c: 7.0, humidity: 1.0),
+    (hour: 6.0, wind_speed_10m: 3.0, wind_heading_deg: 60.0, cloud_cover: 0.4, rain_mm_h: 0.0, clear_visibility_m: 15000.0, temperature_c: 12.0, humidity: 0.75),
+  ],
+)
