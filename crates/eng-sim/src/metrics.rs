@@ -17,6 +17,8 @@ const ON_TARGET: f64 = 0.10;
 const MOVING: f64 = 0.1;
 /// Overlap that gate 6 allows only for an instant, metres.
 const DEEP: f64 = 0.020;
+/// A box this near to someone touches them, metres. Physics keeps 2 cm of air around people.
+const TOUCH: f64 = 0.03;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
@@ -49,6 +51,8 @@ pub struct FloatReport {
     /// The furthest it got from `calm_height`.
     pub max_error_m: Option<f64>,
     pub max_heel_deg: Option<f64>,
+    /// From the very start, before the first step.
+    pub max_heel_from_start_deg: f64,
     pub final_heel_deg: f64,
 }
 
@@ -60,10 +64,21 @@ pub struct PropReport {
     pub asleep: bool,
     /// Relative to the moving deck, once settled.
     pub max_speed: Option<f64>,
-    /// Lowest position of its centre in the deck's own space, from the start. Shows whether it fell through or off.
+    /// Lowest position of its centre in the deck's own space, from the start, while it was aboard.
     pub lowest: f64,
+    /// Set once it leaves the ship. Nothing else is measured after that.
+    pub overboard: Option<Overboard>,
     /// Furthest from where it was once settled, in the deck's own space.
     pub max_slide_m: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Overboard {
+    pub at_s: f64,
+    /// Height of its centre in the deck's own space, as it crossed the ship's outline.
+    pub height: f64,
+    /// It crossed too low to have gone over the top of the side.
+    pub through_the_side: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -72,8 +87,8 @@ pub struct ContactReport {
     pub moving: Depths,
     /// Everything once settled, moving or not.
     pub settled: Depths,
-    /// Longest time any pair stayed more than 20 mm deep.
-    pub longest_over_20mm_s: f64,
+    /// Longest time any pair stayed more than 20 mm deep. `None` if nothing touched.
+    pub longest_over_20mm_s: Option<f64>,
 }
 
 /// One sample per touching pair per step: its deepest point, in millimetres.
@@ -116,8 +131,21 @@ pub struct CharacterReport {
     pub lowest: f64,
     /// Worst movement across the deck in any 30 s of standing still, once settled.
     pub standing_drift_m: Option<f64>,
+    /// Distance covered across the deck while told to walk.
+    pub walked_m: f64,
+    /// Times they stood still, once settled.
+    pub stands: usize,
+    /// How many of those had a box touching them at some point, and for how long in all.
+    pub stands_touched: usize,
+    pub touched_s: f64,
+    /// The deepest a box got into them, from the start, walking or not. Shows whether things pass through
+    /// people. For information: no gate limits it. `None` if none came near.
+    pub deepest_box_m: Option<f64>,
     /// The longest standing time that covers, up to 30 s.
     pub standing_s: f64,
+    /// Furthest anyone slid across the deck in the half second after a walk or jump ends, which
+    /// `standing_drift_m` leaves out. For information: no gate limits it.
+    pub stopping_slide_m: Option<f64>,
     /// Share of ticks, from the start.
     pub not_grounded: f64,
 }
@@ -158,6 +186,8 @@ pub struct Recorder {
     /// Steps in a row that a pair has been too deep.
     deep: BTreeMap<(BodyId, BodyId), u64>,
     longest_deep: u64,
+    /// Whether any prop has touched anything yet.
+    touched: bool,
 }
 
 struct FloatTrack {
@@ -167,12 +197,17 @@ struct FloatTrack {
     samples: u64,
     max_error: f64,
     max_heel: f64,
+    max_heel_from_start: f64,
 }
 
 struct PropTrack {
     object: usize,
     deck: Option<usize>,
     lowest: f64,
+    /// The ship's outline in her own space, and half the prop's smallest side.
+    outline: Option<(DVec3, DVec3)>,
+    half: f64,
+    overboard: Option<Overboard>,
     /// Across the deck, after the last step.
     speed: f64,
     /// The faster of before and after the last step: a crate that lands was moving when it hit.
@@ -187,6 +222,17 @@ struct CharacterTrack {
     lowest: f64,
     airborne: u64,
     stopped: u64,
+    /// Where the last walk or jump ended.
+    stopped_at: Option<DVec3>,
+    slide: Option<f64>,
+    walked: f64,
+    last: DVec3,
+    stands: usize,
+    stands_touched: usize,
+    touched: u64,
+    deepest: Option<f64>,
+    /// Whether a box has touched them during this stand.
+    touched_now: bool,
     standing: VecDeque<DVec3>,
     longest: usize,
     drift: f64,
@@ -196,8 +242,17 @@ impl Recorder {
     pub fn new<P: PhysicsApi + Default>(sim: &Runner<P>) -> Self {
         let scenario = sim.scenario();
         let floats = sim.floats().iter().enumerate().filter_map(|(object, float)| {
-            let calm = calm_height(float.as_ref()?, scenario.objects[object].body.mass);
-            Some(FloatTrack { object, calm, sum: 0.0, samples: 0, max_error: 0.0, max_heel: 0.0 })
+            let calm = float.as_ref()?.waterline(scenario.objects[object].body.mass).map(|line| -line);
+            let start = heel_deg(&sim.frame().objects[object].value);
+            Some(FloatTrack {
+                object,
+                calm,
+                sum: 0.0,
+                samples: 0,
+                max_error: 0.0,
+                max_heel: 0.0,
+                max_heel_from_start: start,
+            })
         });
         let props = scenario.objects.iter().enumerate().filter(|(_, o)| o.body.layer == Layer::Prop).map(|(i, o)| {
             let deck = deck_below(sim, o.body.pose.position);
@@ -206,6 +261,9 @@ impl Recorder {
                 object: i,
                 deck,
                 lowest,
+                outline: deck.and_then(|deck| outline(collider(sim, deck)?)),
+                half: collider(sim, i).and_then(outline).map_or(0.0, |(low, high)| (high - low).min_element() / 2.0),
+                overboard: None,
                 speed: 0.0,
                 step_speed: 0.0,
                 max_speed: 0.0,
@@ -215,9 +273,26 @@ impl Recorder {
         });
         let characters = scenario.characters.iter().map(|c| {
             let deck = deck_below(sim, c.value.position);
-            let lowest = in_deck(sim, deck, c.value.position).y;
+            let start = in_deck(sim, deck, c.value.position);
             let standing = VecDeque::new();
-            CharacterTrack { deck, lowest, airborne: 0, stopped: 0, standing, longest: 0, drift: 0.0 }
+            CharacterTrack {
+                walked: 0.0,
+                last: start,
+                stands: 0,
+                stands_touched: 0,
+                deepest: None,
+                touched: 0,
+                touched_now: false,
+                deck,
+                lowest: start.y,
+                airborne: 0,
+                stopped: 0,
+                stopped_at: None,
+                slide: None,
+                standing,
+                longest: 0,
+                drift: 0.0,
+            }
         });
         Self {
             hash: DefaultHasher::new(),
@@ -229,6 +304,7 @@ impl Recorder {
             settled: Vec::new(),
             deep: BTreeMap::new(),
             longest_deep: 0,
+            touched: false,
         }
     }
 
@@ -237,17 +313,30 @@ impl Recorder {
         let settled = sim.tick() >= SETTLED;
         self.hash_frame(sim.frame());
 
-        for track in self.floats.iter_mut().filter(|_| settled) {
+        for track in &mut self.floats {
             let pose = sim.frame().objects[track.object].value;
+            track.max_heel_from_start = track.max_heel_from_start.max(heel_deg(&pose));
+            if !settled {
+                continue;
+            }
             track.sum += pose.position.y;
             track.samples += 1;
             track.max_error = track.max_error.max((pose.position.y - track.calm.unwrap_or(0.0)).abs());
             track.max_heel = track.max_heel.max(heel_deg(&pose));
         }
 
-        for track in &mut self.props {
+        for track in self.props.iter_mut().filter(|track| track.overboard.is_none()) {
             let prop = sim.physics().body(sim.bodies()[track.object])?;
             let local = in_deck(sim, track.deck, prop.pose.position);
+            if let Some((low, high)) = track.outline
+                && (local.x < low.x || local.x > high.x || local.z < low.z || local.z > high.z)
+            {
+                // Something resting on the edge has its centre half its size above the top. Allow it to dig in a bit.
+                let through_the_side = local.y < high.y + 0.75 * track.half;
+                track.overboard = Some(Overboard { at_s: sim.frame().time, height: local.y, through_the_side });
+                track.step_speed = 0.0;
+                continue;
+            }
             track.lowest = track.lowest.min(local.y);
             let deck_velocity = match track.deck {
                 Some(deck) => {
@@ -273,16 +362,41 @@ impl Recorder {
             let local = in_deck(sim, track.deck, state.position);
             track.lowest = track.lowest.min(local.y);
             track.airborne += u64::from(!state.grounded);
-            if input.walk != DVec3::ZERO || input.jump || !settled {
+            let gap = nearest_box(sim, i, state.position, track.deck);
+            let touching = gap.is_some_and(|gap| gap <= TOUCH);
+            if let Some(gap) = gap.filter(|_| touching) {
+                track.deepest = Some(track.deepest.unwrap_or(0.0).max(-gap));
+            }
+            let here = DVec3::new(local.x, 0.0, local.z);
+            let busy = input.walk != DVec3::ZERO || input.jump;
+            let moved = here.distance(DVec3::new(track.last.x, 0.0, track.last.z));
+            track.last = local;
+            if input.walk != DVec3::ZERO {
+                track.walked += moved;
+            }
+            if busy {
+                track.stopped_at = Some(here);
+            } else if !settled {
+                track.stopped_at = None;
+            }
+            if busy || !settled {
                 track.stopped = 0;
+                track.touched_now = false;
                 track.standing.clear();
                 continue;
             }
             track.stopped += 1;
+            track.stands += usize::from(track.stopped == 1);
+            if touching {
+                track.touched += 1;
+                track.stands_touched += usize::from(!std::mem::replace(&mut track.touched_now, true));
+            }
             if track.stopped <= STOPPING {
+                if let Some(from) = track.stopped_at {
+                    track.slide = Some(track.slide.unwrap_or(0.0).max(here.distance(from)));
+                }
                 continue;
             }
-            let here = DVec3::new(local.x, 0.0, local.z);
             track.standing.push_back(here);
             if track.standing.len() > DRIFT_WINDOW + 1 {
                 track.standing.pop_front();
@@ -308,6 +422,7 @@ impl Recorder {
                 *depth = depth.max(contact.depth);
             }
         }
+        self.touched |= !pairs.is_empty();
         let fast = self.props.iter().filter(|p| p.step_speed > MOVING);
         let fast: Vec<BodyId> = fast.map(|p| sim.bodies()[p.object]).collect();
         self.moving.extend(pairs.iter().filter(|((a, b), _)| fast.contains(a) || fast.contains(b)).map(|(_, d)| d));
@@ -345,6 +460,7 @@ impl Recorder {
                 mean_error_m: mean.zip(t.calm).map(|(mean, calm)| mean - calm),
                 max_error_m: t.calm.and(when_settled(t.max_error)),
                 max_heel_deg: when_settled(t.max_heel),
+                max_heel_from_start_deg: t.max_heel_from_start,
                 final_heel_deg: heel_deg(&sim.frame().objects[t.object].value),
             }
         });
@@ -356,6 +472,7 @@ impl Recorder {
                 asleep: sim.physics().body(sim.bodies()[t.object])?.asleep,
                 max_speed: t.settled_at.map(|_| t.max_speed),
                 lowest: t.lowest,
+                overboard: t.overboard,
                 max_slide_m: t.settled_at.map(|_| t.max_slide),
             });
         }
@@ -364,7 +481,13 @@ impl Recorder {
             deck: deck_name(t.deck),
             lowest: t.lowest,
             standing_drift_m: (t.longest > 0).then_some(t.drift),
+            walked_m: t.walked,
+            stands: t.stands,
+            stands_touched: t.stands_touched,
+            touched_s: t.touched as f64 * DT,
+            deepest_box_m: t.deepest,
             standing_s: t.longest as f64 * DT,
+            stopping_slide_m: t.slide,
             not_grounded: t.airborne as f64 / self.ticks.max(1) as f64,
         });
         Ok(Report {
@@ -377,7 +500,7 @@ impl Recorder {
             prop_contacts: ContactReport {
                 moving: depths(&self.moving),
                 settled: depths(&self.settled),
-                longest_over_20mm_s: self.longest_deep as f64 * DT,
+                longest_over_20mm_s: self.touched.then_some(self.longest_deep as f64 * DT),
             },
             shots: shots(sim.scenario(), sim.flights()),
             characters: characters.collect(),
@@ -419,6 +542,43 @@ fn depths(samples: &[f64]) -> Depths {
     Depths { samples: sorted.len(), p99_mm: Some(p99 * 1000.0), max_mm: Some(max * 1000.0) }
 }
 
+/// The shape an object collides with, from the scenario or its model.
+fn collider<P: PhysicsApi + Default>(sim: &Runner<P>, object: usize) -> Option<&Shape> {
+    let object = &sim.scenario().objects[object];
+    match &object.body.shape {
+        Shape::FromModel => sim.model(&object.name)?.colliders.as_ref(),
+        shape => Some(shape),
+    }
+}
+
+/// The lowest and highest corner of the box around a shape, in its own space.
+fn outline(shape: &Shape) -> Option<(DVec3, DVec3)> {
+    let around = |points: &mut dyn Iterator<Item = DVec3>| {
+        points.map(|p| (p, p)).reduce(|(low, high), (p, _)| (low.min(p), high.max(p)))
+    };
+    let half = |half: DVec3| Some((-half, half));
+    match shape {
+        Shape::Box { half: size } => half(size.as_dvec3()),
+        Shape::Sphere { radius } => half(DVec3::splat((*radius).into())),
+        Shape::Capsule { half_height, radius } => {
+            let radius = f64::from(*radius);
+            half(DVec3::new(radius, radius + f64::from(*half_height), radius))
+        }
+        Shape::Hull { points } | Shape::Mesh { vertices: points, .. } => {
+            around(&mut points.iter().map(|p| p.as_dvec3()))
+        }
+        Shape::Compound { parts } => {
+            let corners = parts.iter().filter_map(|(pose, part)| {
+                let (low, high) = outline(part)?;
+                let pick = move |i: usize, bit: usize, axis: usize| if i & bit == 0 { low[axis] } else { high[axis] };
+                Some((0..8).map(move |i| pose.point_to_world(DVec3::new(pick(i, 1, 0), pick(i, 2, 1), pick(i, 4, 2)))))
+            });
+            around(&mut corners.flatten())
+        }
+        Shape::FromModel => None,
+    }
+}
+
 /// Degrees between the object's own up and the world's.
 fn heel_deg(pose: &Pose) -> f64 {
     (pose.rotation * DVec3::Y).angle_between(DVec3::Y).to_degrees()
@@ -443,27 +603,40 @@ fn deck_below<P: PhysicsApi + Default>(sim: &Runner<P>, position: DVec3) -> Opti
     nearest(Layer::Hull).or_else(|| nearest(Layer::World))
 }
 
-fn in_deck<P: PhysicsApi + Default>(sim: &Runner<P>, deck: Option<usize>, world: DVec3) -> DVec3 {
-    deck.map_or(world, |deck| sim.frame().objects[deck].value.point_to_local(world))
+/// Distance from someone to the nearest box-shaped prop, negative if it is inside them. People aren't in the contact list, so this works it out
+/// from the shapes. Physics leans people with their deck, so their capsule is square to it.
+fn nearest_box<P: PhysicsApi + Default>(sim: &Runner<P>, who: usize, feet: DVec3, deck: Option<usize>) -> Option<f64> {
+    let person = &sim.scenario().characters[who].value;
+    let up = deck.map_or(DVec3::Y, |deck| sim.frame().objects[deck].value.rotation * DVec3::Y);
+    let (low, high) = (feet + up * person.radius, feet + up * (person.height - person.radius));
+    let props = sim.scenario().objects.iter().zip(&sim.frame().objects).filter(|(o, _)| o.body.layer == Layer::Prop);
+    let gaps = props.filter_map(|(object, now)| match object.body.shape {
+        Shape::Box { half } => {
+            let (a, b) = (now.value.point_to_local(low), now.value.point_to_local(high));
+            Some(line_to_box(a, b, half.as_dvec3()) - person.radius)
+        }
+        _ => None,
+    });
+    gaps.reduce(f64::min)
 }
 
-/// Height of the origin when an upright object rests in calm water at height 0.
-fn calm_height(float: &HullFloat, mass: f64) -> Option<f64> {
-    let lifted = |y: f64| -> f64 {
-        let depth = |c: &FloatColumn| (-(y + c.bottom.y)).clamp(0.0, c.height);
-        float.columns.iter().map(|c| WATER_DENSITY * c.area * depth(c)).sum()
+/// Shortest distance between the line from `a` to `b` and a box around the origin.
+fn line_to_box(a: DVec3, b: DVec3, half: DVec3) -> f64 {
+    let gap = |share: f64| {
+        let point = a.lerp(b, share);
+        point.distance(point.clamp(-half, half))
     };
-    // Between just touching the water and completely under it, less water is moved the higher it sits.
-    let mut high = float.columns.iter().map(|c| -c.bottom.y).reduce(f64::max)?;
-    let mut low = float.columns.iter().map(|c| -c.bottom.y - c.height).reduce(f64::min)?;
-    if lifted(low) < mass {
-        return None;
+    // The distance to a convex shape along a line has a single valley, so thirds close in on it.
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..40 {
+        let (one, two) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
+        if gap(one) <= gap(two) { high = two } else { low = one }
     }
-    for _ in 0..60 {
-        let middle = (low + high) / 2.0;
-        *if lifted(middle) > mass { &mut low } else { &mut high } = middle;
-    }
-    Some((low + high) / 2.0)
+    gap((low + high) / 2.0)
+}
+
+fn in_deck<P: PhysicsApi + Default>(sim: &Runner<P>, deck: Option<usize>, world: DVec3) -> DVec3 {
+    deck.map_or(world, |deck| sim.frame().objects[deck].value.point_to_local(world))
 }
 
 #[cfg(test)]
@@ -471,13 +644,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn calm_height_matches_the_test_hull() {
-        // 56 x 14 x 9 m and 3,500 t floats 4.36 m deep.
-        let column = FloatColumn { bottom: DVec3::new(0.0, -9.0, 0.0), height: 9.0, area: 56.0 * 14.0 / 4.0 };
-        let mut float = HullFloat { columns: vec![column; 4], drag_vertical: 1.0, drag_horizontal: 1.0 };
-        assert!((calm_height(&float, 3.5e6).unwrap() - 4.645).abs() < 0.001);
-        float.columns.truncate(1);
-        assert_eq!(calm_height(&float, 3.5e6), None);
+    fn distance_from_a_person_to_a_box() {
+        let half = DVec3::splat(0.4);
+        let gap = |a: [f64; 3], b: [f64; 3]| line_to_box(a.into(), b.into(), half);
+        // Beside it, above it, off its corner, leaning over it, and through it.
+        assert!((gap([1.0, -0.1, 0.0], [1.0, 1.1, 0.0]) - 0.6).abs() < 1e-9);
+        assert!((gap([0.0, 0.9, 0.0], [0.0, 2.0, 0.0]) - 0.5).abs() < 1e-6);
+        assert!((gap([0.7, 0.0, 0.8], [0.7, 1.0, 0.8]) - 0.5).abs() < 1e-9);
+        assert!((gap([1.0, 0.0, 0.0], [0.6, 0.4, 0.0]) - 0.2).abs() < 1e-6);
+        assert!(gap([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn outline_of_a_turned_part() {
+        let quarter = DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2);
+        let part = Shape::Box { half: Vec3::new(1.0, 2.0, 3.0) };
+        let pose = Pose { position: DVec3::new(10.0, 0.0, 0.0), rotation: quarter };
+        let (low, high) = outline(&Shape::Compound { parts: vec![(pose, part)] }).unwrap();
+        assert!((low - DVec3::new(7.0, -2.0, -1.0)).length() < 1e-6, "{low}");
+        assert!((high - DVec3::new(13.0, 2.0, 1.0)).length() < 1e-6, "{high}");
     }
 
     #[test]

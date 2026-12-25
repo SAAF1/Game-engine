@@ -81,7 +81,8 @@ impl Scenario {
                         say("walk", "`walk` must be finite numbers".into());
                     }
                 }
-                Event::Fire { at, from, offset, direction, speed, radius, mass } => {
+                Event::Fire { at, from, offset, speed, radius, mass, .. }
+                | Event::FireAt { at, from, offset, speed, radius, mass, .. } => {
                     has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
@@ -89,15 +90,27 @@ impl Scenario {
                     if !offset.is_finite() {
                         say("offset", "`offset` must be finite numbers".into());
                     }
-                    if direction.try_normalize().is_none() {
-                        say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
-                    }
                     for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
                         if !positive(number) {
                             say(field, format!("`{field}` must be more than 0, not {number}"));
                         }
                     }
                 }
+            }
+            match event {
+                Event::Fire { direction, .. } if direction.try_normalize().is_none() => {
+                    say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
+                }
+                Event::FireAt { target, .. } if !objects.contains(&target.as_str()) => {
+                    say("target", missing("object", target, &objects));
+                }
+                Event::FireAt { from, target, .. } if from == target => {
+                    say("target", format!("`{from}` can't fire at itself"));
+                }
+                Event::FireAt { point, .. } if !point.is_finite() => {
+                    say("point", "`point` must be finite numbers".into());
+                }
+                _ => {}
             }
         }
 
