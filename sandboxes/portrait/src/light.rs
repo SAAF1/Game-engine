@@ -98,8 +98,13 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
     let sun = |lux: f32, color: Color| {
         (
             DirectionalLight { illuminance: lux, color, shadow_maps_enabled: true, ..default() },
-            CascadeShadowConfigBuilder { num_cascades: 2, first_cascade_far_bound: 1.6, maximum_distance: 9.0, ..default() }
-                .build(),
+            CascadeShadowConfigBuilder {
+                num_cascades: 2,
+                first_cascade_far_bound: 1.6,
+                maximum_distance: 9.0,
+                ..default()
+            }
+            .build(),
             Transform::default().looking_to(-to_sun, Vec3::Y),
         )
     };
