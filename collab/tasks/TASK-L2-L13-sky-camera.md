@@ -36,3 +36,5 @@ From the branch above, which is being reviewed and stays as it is.
   detailed ship: no sail is burnt out.
 - Seen there, not mine: ropes thinner than a pixel break into dashes. Shaded sails let no sunlight through.
 - `@saaf1` chooses between the two evenings.
+- `cargo xtask check --all` and `shaders` passed. Pictures: `render/l2b/` on `m1/evidence`.
+- Next: open the PR after the one for `m2/l2-l13-sky-camera`.
