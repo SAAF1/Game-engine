@@ -9,7 +9,7 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `m2_breeze.sea.ron`, `m2_breeze_wind.sea.ron` | Its sea, as waves and as a wind. |
 | `m1_gentle.sea.ron` | `m1.sea.ron` with lower waves, for the brigs |
 | `raft.scenario.ron` | The small example from the interfaces |
-| `m1.scenario.ron` | The Milestone 1 scene people see: two brigs, ten crates, a broadside, and red capsules where people will be. Ten views and a film |
+| `m1.scenario.ron` | The Milestone 1 scene people see: two brigs, ten crates, a broadside and three people. Ten views and a film |
 | `m1_stress.scenario.ron` | The same in the full test sea, which rolls the brigs to 32 degrees |
 | `gates/` | One scene per physics gate. `cargo xtask sim` plays them all |
 | `test-hull.model.ron`, `target-hull.model.ron` | The fixed test ships. The second carries the plank |
