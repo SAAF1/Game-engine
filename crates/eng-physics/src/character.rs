@@ -48,6 +48,8 @@ const MAX_LEAN: f64 = 0.6;
 const HOLD: f32 = 0.08;
 /// The most that such a thing can shove them in one step, metres.
 const SHOVE: f64 = 0.15;
+/// Where air stops a fall from getting faster, m/s: about what a skydiver reaches lying flat, 53 to 56 m/s.
+const FALL: f64 = 55.0;
 /// The solid body ends this far above the feet, metres, so it doesn't press on what they stand on.
 const ANKLE: f64 = 0.05;
 
@@ -74,6 +76,11 @@ struct Footing {
     normal: DVec3,
     /// The spot they chose to stand on.
     home: DVec3,
+}
+
+/// Jolt refuses speeds above 500 m/s, and one refusal would stop the world for everybody.
+fn speed_in(v: DVec3) -> oxijolt::Vec3 {
+    vec_in(v.clamp_length_max(499.0))
 }
 
 fn solid() -> [oxijolt::ObjectLayer; 3] {
@@ -196,7 +203,7 @@ impl Character {
         let ground = self.footing.as_ref().and_then(|f| world.body(f.body).ok());
         let velocity = ground
             .map_or(self.velocity, |ground| motion(&ground).at(center, point_out(ground.center_of_mass_position())));
-        world.body_mut(self.solid).map_err(invalid)?.set_linear_velocity(vec_in(velocity)).map_err(invalid)
+        world.body_mut(self.solid).map_err(invalid)?.set_linear_velocity(speed_in(velocity)).map_err(invalid)
     }
 
     /// Call when someone has moved: brings their solid body along.
@@ -263,7 +270,9 @@ impl Character {
             }
         } else {
             let carried = *self.carried.get_or_insert_default();
-            let fall = self.velocity.y - GRAVITY * DT;
+            // Air resists with the square of the speed. It hardly matters below 10 m/s, which takes a 5 m fall.
+            let air = (self.velocity.y.min(0.0) / FALL).powi(2);
+            let fall = self.velocity.y - GRAVITY * (1.0 - air) * DT;
             self.velocity = DVec3::new(carried.x + walk.x, fall, carried.z + walk.z);
             (before, self.velocity, false)
         };
@@ -397,7 +406,7 @@ impl Character {
 
     /// Moves for one step and stops at whatever is in the way.
     fn glide(&self, world: &mut PhysicsWorld, by: DVec3, how: &ExtendedUpdateSettings) -> Result<(), PhysicsError> {
-        world.character_mut(self.jolt).map_err(invalid)?.set_linear_velocity(vec_in(by)).map_err(invalid)?;
+        world.character_mut(self.jolt).map_err(invalid)?.set_linear_velocity(speed_in(by)).map_err(invalid)?;
         let filter = solid();
         let filter = QueryFilter::new().object_layers(&filter);
         world.update_character(self.jolt, DT as f32, vec_in(-DVec3::Y * GRAVITY), how, &filter).map_err(invalid)
@@ -419,10 +428,11 @@ impl Character {
             let mass = body.mass().map_or(0.0, mass_out);
             let shove = (mass * closing).clamp(0.0, STRENGTH * DT);
             let point = DVec3 { y: point_out(body.center_of_mass_position()).y, ..point_out(contact.position) };
-            body.add_impulse_at_point(force_in(away * shove), point_in(point)).map_err(invalid)?;
+            // Jolt refuses a push that would spin something tiny too fast. That must not stop the world.
+            let _ = body.add_impulse_at_point(force_in(away * shove), point_in(point));
             // The feet push back on whatever they stand on.
             if let Some(mut ground) = ground.and_then(|id| world.body_mut(id).ok()) {
-                ground.add_impulse_at_point(force_in(-away * shove), point_in(point)).map_err(invalid)?;
+                let _ = ground.add_impulse_at_point(force_in(-away * shove), point_in(point));
             }
         }
         Ok(())
