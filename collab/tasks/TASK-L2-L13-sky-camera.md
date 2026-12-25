@@ -55,3 +55,39 @@ From `m2/l2b-golden-sky`.
 - If the root `Cargo.toml` ends up with `libm` twice, keep one. Git reports no conflict, but Cargo refuses the file.
 - `m3/g1-optional-sea` makes the sea optional. The skies in `assets/skies` have a sea painted below the horizon, which also lights things from
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
+
+## Fourth round: `m2/l2c-overcast`, beside plate 9
+From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
+- Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
+- Corner darkening is stronger in every light now. Noon and golden were looked at too, and gain from it.
+- Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.
+
+## Next: review of `m2/l2-l13-sky-camera` at 1e798f2 (fix there, then merge up through the branches)
+The coordinator paused this on 2026-12-25 to save usage. PR #69 is a draft until the MUST points are fixed.
+
+MUST
+- [ ] **The studio gives wrong pictures in a scene with a look.** `cinema/mod.rs` sets the sun once at `PostStartup`, but turns the sky with the
+  light that is asked for. `snap --light noon` leaves the ship in evening sun, `--off shadows` keeps shadows, and Low then `--quality medium`
+  gets no lead-up (15% of pixels differ). Load sky and sun again together, or refuse. Run `light_the_world` again when `Look` or `Without`
+  changes. Decide `run_up` per picture in `capture.rs`.
+- [ ] **Sky files accept broken suns:** lux NaN or negative, color 0, elevation NaN. They must be finite and in range, and the height check
+  must fail on NaN (`cinema/mod.rs`, `cinema/file.rs`).
+- [x] Merge `main`. Medium has three shadow maps, plus the one for close-ups.
+
+SHOULD
+- [ ] When the origin moves, smoothing starts over: one frame of brighter ropes, and water detail jumps by 38%. Shift last frame's camera and
+  objects by the same step.
+- [ ] A shot depends on what was asked before it (1.5% of pixels), and time 0 has no motion. Replay the lead-up, or warn in `shots.json`.
+- [ ] "99% of the water's detail" holds only against one frame. Against 9 times the pixels it is 67%. Correct the evidence and wherever it is
+  repeated.
+- [ ] `m2/water-taa`: a small test that water keeps less history. The value 2 stands by hand in both shaders.
+
+Water: don't use `water.patch` from the evidence where there is a shore. Alpha 2 draws dark streaks in the shallows, so Ocean adds alpha up
+instead. Ocean's `m2/l8b-richer-water` still lacks the finer ripples (1.5 instead of 0.5 times `view.mip_bias`).
+
+Then the light, the biggest gap in the picture (`sim/together/r2-a-golden-beside-target.jpg` on `m1/evidence`, against plate 1):
+- The sun low behind her on the left in view A, a bright hazy horizon, big lit clouds all round. Ours is lit from the front under plain blue.
+  Horizon at left (158,163,166), the plate's (234,204,163). Find a CC0 scan like that.
+- A paler `sun_color` than (1.65, 0.89, 0.21). Haze that brightens the horizon and softens the far hills.
+- Overcast: the review saw it before the fourth round (too bright, too pink, top of the sky 207 against 195). Compare again. It suggests
+  `ev100` near 11.2.

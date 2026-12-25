@@ -212,7 +212,11 @@ fn dress_cameras(
         step.occlusion = Occlusion::Off;
     }
     step.glare &= !without.glow;
-    let rotation = turn_to_sun(sun_direction(look.light));
+    let rotation = match scan.sun {
+        Some(_) => turn_to_sun(sun_direction(look.light)),
+        None => Quat::from_rotation_y(choice.turn.to_radians()),
+    };
+    let grade = choice.grade.as_ref().unwrap_or(&film.grade);
     let exposure = Exposure { ev100: choice.ev100 };
     for camera in &cameras {
         let mut camera = commands.entity(camera);
@@ -233,7 +237,7 @@ fn dress_cameras(
                 Tone::Neutral => Tonemapping::TonyMcMapface,
                 Tone::Film => Tonemapping::AgX,
             },
-            grade(film),
+            color(grade),
         ));
         match step.smoothing {
             Smoothing::Off => {}
@@ -251,10 +255,14 @@ fn dress_cameras(
             Occlusion::Ultra => Some(ScreenSpaceAmbientOcclusionQualityLevel::Ultra),
         };
         if let Some(quality_level) = occlusion {
-            camera.insert(ScreenSpaceAmbientOcclusion { quality_level, ..default() });
+            camera.insert(ScreenSpaceAmbientOcclusion {
+                quality_level,
+                radius: cinema.file.corners.reach,
+                constant_object_thickness: cinema.file.corners.thickness,
+            });
         }
-        if step.glare && film.glare > 0.0 {
-            camera.insert(Bloom { intensity: film.glare, ..Bloom::NATURAL });
+        if step.glare && grade.glare > 0.0 {
+            camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });
         }
         if step.haze {
             camera.insert(Haze {
@@ -266,7 +274,7 @@ fn dress_cameras(
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
-            camera.insert(Finish { grain: film.grain, corners: film.corners, sharpness: film.sharpness });
+            camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness: film.sharpness });
         }
     }
 }
@@ -274,7 +282,7 @@ fn dress_cameras(
 /// What a grey card reflects. Contrast leaves it as it is.
 const MIDDLE_GREY: f32 = 0.18;
 
-fn grade(film: &Film) -> ColorGrading {
+fn color(film: &Grade) -> ColorGrading {
     // Bevy's own contrast cuts dark colors off to black. A power curve bends them like film does.
     let part = ColorGradingSection {
         gamma: 1.0 / film.contrast,

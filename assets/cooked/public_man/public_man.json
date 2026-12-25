@@ -1,7 +1,31 @@
 {
  "name": "public_man",
  "private": false,
- "inputs": {},
+ "inputs": {
+  "front.json": "7984d58deb787f9976e9ddb353fafc90e8d305700a3da9f5dc2fbf196bfcce4c",
+  "front.jpg": "7a09ccd3b82ea231c23f04b76a23e1979d71aa2aa48916eeefe9e9517586d4c1",
+  "left45.json": "6dc4c67e966f4b6a79520bc50b9663ed7e93042562454aa83185e5654b992b2d",
+  "left45.jpg": "b6fb39bc0a7713c8250ab8b166e6a0407685c98ec8b3d0ae874efe96f9fb7c8a",
+  "right45.json": "436eaff597930eb8c50bfd4cf63de8946719f8a6f0a8045e144ff573bc574e97",
+  "right45.jpg": "be66c46f7600565bbbddbe11cab1af39f2be2150f602cb9edf59f6bff39e5e78",
+  "chinup.json": "a413400816072d202db5a476663fa918a18def606880411b0a569b789ddc4a24",
+  "chinup.jpg": "d6fa667a222e743568680436905c5268664dcc284427d5c94dc09015d5833b59",
+  "left90.json": "ac2a791ef540144b5b19a720cbe37902f545d2651d554d1c4921cf9739901e81",
+  "left90.jpg": "c2829bc662ce04b35f2c476d6bbc450d4a023d9bd5d3f233e1f366e04777e46e",
+  "right90.json": "d0abc24afcc902db63dfd33da5c8d7147cd8bd28062cd00556c0409dae493332",
+  "right90.jpg": "9fb6b7c847771680b16d3f1b43f421dabea07cadbaad7730af1673a7d4e83265",
+  "back.json": "80211bbeb425bac3ab70e3aa7811e8125daa35125231bc805508289e01ecf884",
+  "back.jpg": "dc01991bd6ce4e02688c2014496337a99db0aa4a7211b41da512562317a23261",
+  "forehead.json": "c6b2ab555ed5440147899b0003940e3c4292d6b646cde907b3518f186a99b1f1",
+  "forehead.jpg": "d558ab057eac173c1c64081b1125b8dc5d9c572e9ab53629d9a1cd8a57c41bdd",
+  "left_cheek.json": "8030b87550c3136e4ee2e9884bb68caa708aa34a6da3a756a30fa37d0d7d0267",
+  "left_cheek.jpg": "d38680c26ecf40709f7d0b4dbde3a47a3fe31c5f62bbb3840107a58368678b0e",
+  "right_cheek.json": "2f4726250fc15e657c85d9d20984da08dce31f1a48233f5b07ada64e757fcae1",
+  "right_cheek.jpg": "43a61ffe7ae7ae014c7e1bad3814a845d70ca53442ce5ac7180980831f50457b",
+  "mouth.json": "abc3cdba23a40f23e4bed23872f9c6bcdb007158cb358f23ea9bfa58fb06ed9b",
+  "mouth.jpg": "34c700c50ddcc5d3b03fd2615238af7d60bab89d4d0ebb0f186abe3c564410fb",
+  "irises.jpg": "451ac2a86f71996c3e424956fafba113eac19ebcd52c56633b338dbd1a2bef5b"
+ },
  "levels": [
   {
    "triangles": {
@@ -12,7 +36,7 @@
     "tears": 652,
     "mouth": 5103,
     "body": 11510,
-    "hair": 30384,
+    "hair": 34784,
     "beard": 8000,
     "brows": 4800,
     "lashes": 2400,
@@ -21,8 +45,8 @@
     "trousers": 8984,
     "buttons": 960
    },
-   "total_triangles": 126007,
-   "vertices": 103986,
+   "total_triangles": 130407,
+   "vertices": 110586,
    "shapes_mb": 4.0
   },
   {
@@ -34,7 +58,7 @@
     "tears": 221,
     "mouth": 1723,
     "body": 3912,
-    "hair": 10360,
+    "hair": 11804,
     "beard": 2720,
     "brows": 1632,
     "lashes": 816,
@@ -43,8 +67,8 @@
     "trousers": 3054,
     "buttons": 326
    },
-   "total_triangles": 42854,
-   "vertices": 35912,
+   "total_triangles": 44298,
+   "vertices": 38104,
    "shapes_mb": 0.9
   },
   {
@@ -56,7 +80,7 @@
     "tears": 58,
     "mouth": 759,
     "body": 1035,
-    "hair": 3080,
+    "hair": 3528,
     "beard": 800,
     "brows": 480,
     "kerchief": 728,
@@ -64,11 +88,11 @@
     "trousers": 807,
     "buttons": 86
    },
-   "total_triangles": 11890,
-   "vertices": 10508,
+   "total_triangles": 12338,
+   "vertices": 11176,
    "shapes_mb": 0.0
   }
  ],
- "bytes": 9865260,
- "textures_mb_bc7": 18.0
+ "bytes": 10697792,
+ "textures_mb_bc7": 20.1
 }

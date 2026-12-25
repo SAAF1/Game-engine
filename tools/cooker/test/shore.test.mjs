@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { before, test } from 'node:test';
-import { HOUSE, ground, heights, makeShore, shoreRecipe } from '../make-shore.mjs';
+import { HOUSE, ground, heights, makeShore, rockCorners, shoreRecipe, solidRocks } from '../make-shore.mjs';
 import { cook } from '../src/cook.mjs';
 import { newIO } from '../src/read.mjs';
 import { folder } from './helpers.mjs';
@@ -47,6 +47,29 @@ test('the ground\'s collisions follow it without holes, down to 8 m under the se
     if (Math.abs(z - HOUSE[2]) > 6) worst = Math.max(worst, Math.abs(top - ground(x, z)));
   }
   assert.ok(worst < 0.2, `${worst} m off`);
+});
+
+test('a rock is as solid as it is drawn', () => {
+  // How far a set of points reaches in a direction; a convex shape is all of these together.
+  const reach = (points, d) => Math.max(...points.map((p) => p[0] * d[0] + p[1] * d[1] + p[2] * d[2]));
+  const ways = Array.from({ length: 60 }, (_, i) => { const y = 1 - (2 * i + 1) / 60, a = i * 2.39996, r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+  const rocks = solidRocks(), all = [...made.solids.shore, ...made.solids.beach].map((s) => s.hull);
+  assert.ok(rocks.length > 60);
+  for (const { k, r, close } of rocks) {
+    assert.ok(all.every((h) => !h || h.length <= 200));
+  // The finest it is ever drawn: 3 close to the camera of view C, 1 on the hills.
+    const drawn = rockCorners(k, close ? 3 : 1), solid = all.find((h) => h && drawn.some((p) => p.every((v, i) => v === h[0][i])));
+    assert.ok(solid, `rock ${k} has no collision shape`);
+    for (const d of ways) assert.ok(Math.abs(reach(drawn, d) - reach(solid, d)) < 0.06 * r, `rock ${k}, ${r.toFixed(1)} m: ${(reach(drawn, d) - reach(solid, d)).toFixed(3)} m between picture and collision`);
+  }
+});
+
+test('far levels of the beach draw only what they should', async (t) => {
+  const at = folder(t);
+  writeFileSync(join(at, 'beach.glb'), made.models.beach);
+  const { report } = await cook({ ...shoreRecipe('beach', made.solids.beach), source: join(at, 'beach.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
+  assert.deepEqual(report.detailLevels.map((l) => l.triangles), made.counts.beach);
+  assert.ok(report.detailLevels[2].triangles < 5000);
 });
 
 test('things that stand still get collisions but don\'t float', async (t) => {

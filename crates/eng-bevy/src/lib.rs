@@ -3,15 +3,18 @@
 //! | Module | Lane |
 //! |---|---|
 //! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
+//! | `bench_physics` | Physics |
 //! | `water` | Ocean |
 //! | `cinema` | Sky and camera |
 //! | `character` | Characters |
 //! | `surface` | Assets |
 
 pub mod bench;
+pub mod bench_physics;
 pub mod capture;
 pub mod character;
 pub mod cinema;
+pub mod gputime;
 pub mod look;
 mod marks;
 pub mod models;

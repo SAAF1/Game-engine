@@ -258,7 +258,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
     let view = View::new(&Transform::IDENTITY, &lens, 0.0);
     let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
     let (origin, checks) = (Origin::default(), WaterChecks::default());
-    let terms = sea_terms(&prepared, &CurrentFrame(frame), &origin, &trails, 34.5, checks, &view, Some(&frustum));
+    let terms = sea_terms(&prepared, &CurrentFrame(frame), &origin, &trails, 0.0, checks, &view, Some(&frustum));
     assert_eq!((terms.patch_count, terms.wake_count), (0, 1));
 }
 
