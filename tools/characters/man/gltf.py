@@ -52,7 +52,7 @@ class Glb:
     def picture(self, img, jpeg=False):
         """img: uint8 rgb(a), top row first."""
         a = img[..., ::-1] if img.shape[2] == 3 else img[..., [2, 1, 0, 3]]
-        ok, data = cv2.imencode(".jpg", a, [cv2.IMWRITE_JPEG_QUALITY, 92]) if jpeg else cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 8])
+        ok, data = cv2.imencode(".jpg", a, [cv2.IMWRITE_JPEG_QUALITY, 92]) if jpeg else cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 4])
         self.g["images"].append(dict(bufferView=self.view(data.tobytes()), mimeType="image/jpeg" if jpeg else "image/png"))
         self.g["textures"].append(dict(sampler=0, source=len(self.g["images"]) - 1))
         return len(self.g["textures"]) - 1

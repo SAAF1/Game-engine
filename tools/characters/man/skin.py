@@ -48,6 +48,7 @@ def ambient(v, tri, n, rays=48, reach=6.0):
     ph = np.arange(rays) * 2.399963
     d = np.stack([np.sqrt(u) * np.cos(ph), np.sqrt(u) * np.sin(ph), np.sqrt(1 - u)], 1)
     out = np.zeros(len(v))
+    n = np.nan_to_num(n) + 1e-6
     for i in range(len(v)):
         a = np.cross(n[i], [0.31, 0.95, 0.07])
         a /= np.linalg.norm(a)
