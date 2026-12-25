@@ -1,5 +1,5 @@
 # Cooker
-Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost.
+Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost. Needs Node 22.15 or newer.
 
 ```sh
 npm ci --prefix tools/cooker                                    # once
@@ -7,7 +7,7 @@ node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
 npm test --prefix tools/cooker
 ```
 
-It writes `<name>.glb`, `<name>.model.ron` ([`AssetManifest`](../../crates/eng-assets/README.md)) and `<name>.report.json`. A model with textures also gets `<name>.astc.glb`: the first file has BC7 textures (PC), the second ASTC (Mac). The source is never changed, and nothing is written if a vertex moved more than 1 mm or anything went missing.
+It writes `<name>.glb`, `<name>.model.ron` ([`AssetManifest`](../../crates/eng-assets/README.md)) and `<name>.report.json`. A model with textures also gets `<name>.astc.glb`: the first file has BC7 textures (PC), the second ASTC (Mac). The source is never changed, and files the cooker did not write are never replaced. Nothing is written if a vertex moved more than 1 mm, or if anything else in the model changed or went missing.
 
 ## Recipe
 A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own folder:

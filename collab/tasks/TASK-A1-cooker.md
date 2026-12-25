@@ -20,7 +20,7 @@ One command that turns existing models into files Bevy 0.20.1 loads, and proves 
 - `eng-assets`: load and check the agreed `AssetManifest`, with errors that say what to fix. The cooker fills in the paths and detail levels; A2 adds the rest.
 
 ## Done when
-- [ ] The test character passes gate 3 in CI, with no downloads (passes here; the cooker's own tests still need a CI step from the coordinator)
+- [ ] The test character passes gate 3 in CI, with no downloads (passes here; waiting for CI)
 - [x] A picture of it, showing one detail level, is attached to the PR
 - [x] Cooking twice gives identical files
 
@@ -45,7 +45,7 @@ Done, in review. How to use it: [cooker README](../../tools/cooker/README.md). P
 | Victory, interior: 357,327 vertices | 0.004 mm |
 | The game's 139 sailor clips, 696 poses | 0.001 mm |
 
-- Bevy compares a sample of the vertices; the cooker itself compares all of them, in the same poses.
+- Bevy compares a sample of the vertices, chosen so that losing any joint or face shape shows. The cooker compares every vertex in the same poses, and also normals, texture coordinates, colors, triangles, materials, texture links and animation keys.
 - Cooking takes under 1 s for each Victory file and 2 s for the character. A 2K texture takes about 6 s.
 - Textures use a quarter of the graphics memory. The game's 2K sailor head (color, normal, roughness): 16.8 MB instead of 67.1 MB.
 - `load-check` runs without a GPU, so BC7 and ASTC were loaded and measured, but **ASTC was never drawn by a real Mac GPU**. BC7 was drawn by Lavapipe.

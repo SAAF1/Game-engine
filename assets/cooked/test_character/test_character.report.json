@@ -20,18 +20,18 @@
   "cooked": {
     "test_character.glb": {
       "bytes": 4486372,
-      "sha256": "3c51dffdc4056b3e5a29c595155aaf45477ebc08f8c623f59057927065f79c67"
+      "sha256": "3772e54a2a0a5ee92905f89eb3b8d6d588b4343954a442636e9b7cf5bb773fca"
     },
     "test_character.astc.glb": {
       "bytes": 4486372,
-      "sha256": "e85d762d3a240cd6919550a94155e640d393df24e55ee7ce1204488155c1547f"
+      "sha256": "91ae2b3efecd8acfc2bc8112ffcffc4563d2d7429df3a5a3e0e97656b18a780a"
     },
     "test_character.model.ron": {
       "bytes": 587,
       "sha256": "b03f40850a492a80772568011d698c7569d5d5e45621bd8d00b95a6a6b563ee8"
     }
   },
-  "kept": "every node, mesh, vertex, material, texture, skin, joint, animation and face shape",
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
   "largestMove": {
     "millimetres": 0.000028,
     "where": "head_LOD1, walk at 0.089 s",

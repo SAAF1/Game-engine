@@ -1,9 +1,9 @@
 // Turns every texture into KTX2 with mipmaps, once as BC7 (PC) and once as ASTC 4x4 (Mac).
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { zstdCompressSync } from 'node:zlib';
+import * as zlib from 'node:zlib'; // by name, `zstdCompressSync` stops older Node versions without a clear message
 import { TextureInfo } from '@gltf-transform/core';
 import { listTextureSlots } from '@gltf-transform/functions';
 import * as ktx from 'ktx-parse';
@@ -42,8 +42,9 @@ export async function attachTextures(document, wanted, folder) {
         const path = join(folder, value);
         if (!existsSync(path)) throw new CookError(`textures: ${name}.${key}: no file ${path}`);
         if (!loaded.has(path)) {
-          const image = new Uint8Array(await sharp(path).png({ compressionLevel: 0 }).toBuffer());
-          loaded.set(path, document.createTexture(value).setImage(image).setMimeType('image/png'));
+          const image = new Uint8Array(readFileSync(path)), { format } = await sharp(image).metadata();
+          if (!['png', 'jpeg', 'webp'].includes(format)) throw new CookError(`textures: ${path} is ${format}; use PNG, WebP or JPEG`);
+          loaded.set(path, document.createTexture(value).setImage(image).setMimeType(`image/${format}`));
         }
         matches.forEach((m) => SLOTS[key](m, loaded.get(path)));
       } else {
@@ -115,7 +116,7 @@ function container(format, srgb, width, height, levels, zstd) {
   file.pixelHeight = height;
   file.levelCount = levels.length;
   file.supercompressionScheme = zstd ? ktx.KHR_SUPERCOMPRESSION_ZSTD : ktx.KHR_SUPERCOMPRESSION_NONE;
-  file.levels = levels.map((l) => ({ levelData: zstd ? new Uint8Array(zstdCompressSync(l)) : l, uncompressedByteLength: l.length }));
+  file.levels = levels.map((l) => ({ levelData: zstd ? new Uint8Array(zlib.zstdCompressSync(l)) : l, uncompressedByteLength: l.length }));
   const [description] = file.dataFormatDescriptor;
   Object.assign(description, {
     colorModel: bc7 ? 134 : 162, // KHR_DF_MODEL_BC7, KHR_DF_MODEL_ASTC
@@ -159,7 +160,8 @@ export async function cookTextures(document, { maxTextureSize, textureQuality = 
   try {
     for (const texture of textures) {
       const { kind, alpha, cutoff } = use(document, texture);
-      const source = sharp(texture.getImage());
+      // Normals and roughness are numbers, not colors, so a color profile must not change them.
+      const source = sharp(texture.getImage(), { ignoreIcc: kind !== 'color' });
       const { width, height } = await source.metadata();
       const [w, h] = cookedSize(width, height, maxTextureSize);
       const data = new Uint8Array(await source.toColourspace('srgb').ensureAlpha().raw({ depth: 'uchar' }).toBuffer());

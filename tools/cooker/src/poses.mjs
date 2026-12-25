@@ -177,18 +177,48 @@ export function comparePoses(source, cooked, steps) {
   return { ...worst, poses };
 }
 
-/** Where some of the source's vertices are in every pose, for `load-check` to compare with Bevy. */
-export function expectedPoses(source, { skins, textures, allowed }, perPart = 16) {
+/** The vertex that a face shape moves most, and how far. */
+function mostMoved(deltas) {
+  let best = 0, far = 0;
+  for (let v = 0; v < deltas.length; v += 3) {
+    const d = Math.hypot(deltas[v], deltas[v + 1], deltas[v + 2]);
+    if (d > far) [best, far] = [v / 3, d];
+  }
+  return { vertex: best, millimetres: far * 1000 };
+}
+
+/** For every joint that moves this part, the vertex it holds most. */
+function mostHeld({ joints, weights }) {
+  const best = new Map();
+  weights?.forEach((w, i) => { if (w > (best.get(joints[i])?.w ?? 0)) best.set(joints[i], { w, vertex: Math.floor(i / 4) }); });
+  return [...best.values()].map((b) => b.vertex);
+}
+
+/**
+ * Where some of the source's vertices are in every pose, for `load-check` to compare with Bevy.
+ * Chosen so that losing any joint or face shape shows, plus a few spread over each part.
+ */
+export function expectedPoses(source, { skins, textures, allowed }, spread = 8) {
   const round = (v) => Math.round(v * 1e6) / 1e6;
-  const parts = source.parts.filter((p) => p.primitive === 0);
+  const parts = source.parts.filter((p) => p.primitive === 0).map((part) => {
+    const count = part.position.length / 3, some = Array.from({ length: Math.min(spread, count) }, (_, i) => Math.floor((i * count) / Math.min(spread, count)));
+    const moved = part.targets.map((deltas, i) => {
+      const { vertex, millimetres } = mostMoved(deltas ?? []);
+      if (millimetres > 0 && millimetres <= allowed) {
+        throw new Error(`face shape ${i} of "${part.name}" moves nothing more than ${millimetres.toFixed(2)} mm, so a check with ${allowed} mm allowed wouldn't notice losing it`);
+      }
+      return vertex;
+    });
+    return { part, count, some, moved, held: mostHeld(part) };
+  });
   const moments = [...source.moments()].map((moment) => {
     const posed = source.pose(moment), wanted = {};
-    for (const part of moment.target === undefined ? parts : parts.filter((p) => p.targets.length)) {
-      const points = posed[source.parts.indexOf(part)], vertices = points.length / 3, step = Math.max(1, vertices / perPart);
+    for (const { part, count, some, moved, held } of parts) {
+      if (moment.target !== undefined && !(moment.target < part.targets.length)) continue;
+      const points = posed[source.parts.indexOf(part)], chosen = moment.target === undefined ? [...some, ...held] : [...some, moved[moment.target]];
       wanted[part.name] = {
-        joints: part.skin?.joints.length ?? 0, face_shapes: part.targets.length, vertices,
-        points: Array.from({ length: Math.min(perPart, vertices) }, (_, i) => Math.floor(i * step))
-          .map((v) => [v, Array.from(points.subarray(v * 3, v * 3 + 3), round)]),
+        joints: part.skin?.joints.length ?? 0, face_shapes: part.targets.length, vertices: count,
+        points: [...new Set(chosen)].map((v) => [v, Array.from(points.subarray(v * 3, v * 3 + 3), round)]),
       };
     }
     return {
