@@ -1,12 +1,14 @@
-//! Turns a scenario and its [`Frame`]s into Bevy entities. Collision shapes stand in for models.
+//! Turns a scenario and its [`Frame`]s into Bevy entities: models, or collision shapes without one.
 
+use crate::{models::Model, shapes};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use eng_assets::AssetManifest;
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
-use eng_sim::{Follow, Frame, Light, Scenario, SimApi};
+use eng_sim::{Follow, Frame, Scenario, SimApi};
+use std::path::{Path, PathBuf};
 
 /// What doesn't change while a scenario plays. Insert it before the app starts.
 #[derive(Resource)]
@@ -15,14 +17,23 @@ pub struct SceneData {
     pub sea: SeaState,
     /// Manifests by object name.
     pub models: HashMap<String, AssetManifest>,
+    /// The glTF files of `models`, also by object name.
+    files: HashMap<String, PathBuf>,
 }
 
 impl SceneData {
-    pub fn new(sim: &impl SimApi) -> Self {
+    /// `path` is the scenario file `sim` was loaded from. Models are found beside it.
+    pub fn new(sim: &impl SimApi, path: &Path) -> Self {
         let scenario = sim.scenario().clone();
-        let models =
-            scenario.objects.iter().filter_map(|o| Some((o.name.clone(), sim.model(&o.name)?.clone()))).collect();
-        Self { scenario, sea: sim.sea().clone(), models }
+        let (mut models, mut files) = (HashMap::default(), HashMap::default());
+        for object in &scenario.objects {
+            if let (Some(name), Some(manifest)) = (&object.model, sim.model(&object.name)) {
+                let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
+                files.insert(object.name.clone(), Scenario::beside(&manifest_file, &manifest.gltf_path));
+                models.insert(object.name.clone(), manifest.clone());
+            }
+        }
+        Self { scenario, sea: sim.sea().clone(), models, files }
     }
 }
 
@@ -30,21 +41,53 @@ impl SceneData {
 #[derive(Resource, Default)]
 pub struct CurrentFrame(pub Frame);
 
-/// World position of Bevy's (0, 0, 0). Bevy works in `f32`, so this stays close to the camera.
+/// Something a projectile hit, in the space of the object it hit.
+#[derive(Clone, Debug)]
+pub struct Hit {
+    pub time: f64,
+    pub object: String,
+    pub point: DVec3,
+    pub normal: DVec3,
+    /// Of the projectile.
+    pub radius: f64,
+}
+
+/// Every hit so far, oldest first. Effects can remember how many they have already shown.
+#[derive(Resource, Default)]
+pub struct Hits(pub Vec<Hit>);
+
+/// World position of Bevy's (0, 0, 0). Bevy works in `f32`, so this stays within a kilometre of the
+/// camera. It moves in whole kilometres and therefore rarely, which keeps shadow edges still.
 #[derive(Resource, Default)]
 pub struct Origin(pub DVec3);
 
-/// Name of the scenario camera to look through.
-#[derive(Resource)]
+const ORIGIN_STEP: f64 = 1000.0;
+
+/// Where the camera is and which way it looks, in the world.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct Eye {
+    pub position: DVec3,
+    pub rotation: DQuat,
+    pub fov_deg: f64,
+}
+
+impl Default for Eye {
+    fn default() -> Self {
+        Self { position: DVec3::ZERO, rotation: DQuat::IDENTITY, fov_deg: 50.0 }
+    }
+}
+
+/// What [`Eye`] follows. Without this resource, whoever moves `Eye` has full control.
+#[derive(Resource, Clone, Debug, PartialEq)]
 pub struct ActiveCamera(pub String);
 
-/// Marks the Bevy camera that follows [`ActiveCamera`].
+/// Marks the Bevy camera that shows what [`Eye`] sees.
 #[derive(Component)]
 pub struct SceneCamera;
 
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SceneSet {
-    /// Places the camera and moves [`Origin`].
+    /// Moves [`Eye`], the camera and [`Origin`].
     Camera,
     /// Places everything else relative to [`Origin`].
     Draw,
@@ -55,13 +98,18 @@ pub struct ScenePlugin;
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CurrentFrame>()
+            .init_resource::<Hits>()
             .init_resource::<Origin>()
+            .init_resource::<Eye>()
             .init_resource::<Balls>()
-            .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain().run_if(resource_exists::<SceneData>))
+            .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain())
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
-                (place_camera.in_set(SceneSet::Camera), (place_things, place_balls).in_set(SceneSet::Draw)),
+                (
+                    (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
+                    (place_things, place_balls, mark_hits).in_set(SceneSet::Draw),
+                ),
             );
     }
 }
@@ -80,12 +128,14 @@ enum Thing {
 #[derive(Resource, Default)]
 struct Balls {
     look: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    mark: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
     drawn: HashMap<u64, Entity>,
 }
 
 fn spawn_scene(
     mut commands: Commands,
     data: Res<SceneData>,
+    assets: Res<AssetServer>,
     mut balls: ResMut<Balls>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -93,20 +143,33 @@ fn spawn_scene(
     let mut paint = |r, g, b| {
         materials.add(StandardMaterial { base_color: Color::srgb(r, g, b), perceptual_roughness: 0.85, ..default() })
     };
-    let (hull, prop, person, iron) =
-        (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25), paint(0.08, 0.08, 0.09));
+    let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
+    let (iron, hole) = (paint(0.08, 0.08, 0.09), paint(0.03, 0.025, 0.02));
 
     for object in &data.scenario.objects {
+        let thing =
+            commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
+        if let Some(file) = data.files.get(&object.name) {
+            if file.is_file() {
+                let lods = data.models[&object.name].lods.clone();
+                commands.spawn((Model::load(&assets, file, lods), ChildOf(thing)));
+                continue;
+            }
+            warn!("{} doesn't exist, so `{}` is drawn as its collision shape", file.display(), object.name);
+        }
         let shape = match &object.body.shape {
-            Shape::FromModel => data.models.get(&object.name).and_then(|m| m.colliders.as_ref()),
-            shape => Some(shape),
+            Shape::FromModel => {
+                data.models.get(&object.name).and_then(|m| m.colliders.as_ref()).unwrap_or(&Shape::FromModel)
+            }
+            shape => shape,
         };
         let look = if object.body.layer == Layer::Hull { &hull } else { &prop };
-        let thing = commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default()));
-        let parent = thing.id();
-        match shape {
-            Some(shape) => draw_shape(&mut commands, &mut meshes, look, parent, shape, Transform::IDENTITY),
-            None => warn!("object `{}` has no shape to draw", object.name),
+        let (parts, problems) = shapes::meshes(shape);
+        for (mesh, at) in parts {
+            commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing)));
+        }
+        for problem in problems {
+            warn!("can't draw part of `{}`: {problem}", object.name);
         }
     }
 
@@ -122,61 +185,10 @@ fn spawn_scene(
     }
 
     balls.look = Some((meshes.add(Sphere::new(1.0)), iron));
-
-    let (direction, lux, color, sky) = match data.scenario.light {
-        Light::Noon => {
-            (Vec3::new(-0.4, -1.0, 0.3), 10_000.0, Color::srgb(1.0, 0.97, 0.92), Color::srgb(0.5, 0.68, 0.85))
-        }
-        Light::Morning => {
-            (Vec3::new(-1.0, -0.35, 0.2), 6_000.0, Color::srgb(1.0, 0.85, 0.7), Color::srgb(0.7, 0.75, 0.8))
-        }
-        Light::Sunset => {
-            (Vec3::new(1.0, -0.12, 0.2), 4_000.0, Color::srgb(1.0, 0.6, 0.35), Color::srgb(0.85, 0.6, 0.45))
-        }
-        Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 1_500.0, Color::WHITE, Color::srgb(0.7, 0.73, 0.76)),
-    };
-    commands.insert_resource(ClearColor(sky));
-    commands.insert_resource(GlobalAmbientLight { color: sky, brightness: 900.0, ..default() });
-    commands.spawn((
-        DirectionalLight { illuminance: lux, color, shadow_maps_enabled: true, ..default() },
-        Transform::default().looking_to(direction, Vec3::Y),
-    ));
+    balls.mark = Some((meshes.add(Circle::new(1.0)), hole));
 }
 
-fn draw_shape(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    look: &Handle<StandardMaterial>,
-    parent: Entity,
-    shape: &Shape,
-    at: Transform,
-) {
-    let mesh: Mesh = match shape {
-        Shape::Box { half } => Cuboid::from_size(*half * 2.0).into(),
-        Shape::Sphere { radius } => Sphere::new(*radius).into(),
-        Shape::Capsule { half_height, radius } => Capsule3d::new(*radius, half_height * 2.0).into(),
-        Shape::Compound { parts } => {
-            for (pose, part) in parts {
-                let local = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
-                draw_shape(commands, meshes, look, parent, part, at * local);
-            }
-            return;
-        }
-        Shape::Hull { .. } | Shape::Mesh { .. } | Shape::FromModel => {
-            warn!("this kind of collision shape can't be drawn yet (task R1)");
-            return;
-        }
-    };
-    commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(parent)));
-}
-
-fn place_camera(
-    data: Res<SceneData>,
-    frame: Res<CurrentFrame>,
-    active: Option<Res<ActiveCamera>>,
-    mut origin: ResMut<Origin>,
-    mut camera: Query<(&mut Transform, &mut Projection), With<SceneCamera>>,
-) {
+fn follow(data: Res<SceneData>, frame: Res<CurrentFrame>, active: Option<Res<ActiveCamera>>, mut eye: ResMut<Eye>) {
     let Some(view) = active.and_then(|a| data.scenario.cameras.iter().find(|c| c.name == a.0)) else { return };
     let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
     let base = match &view.follow {
@@ -184,13 +196,29 @@ fn place_camera(
         Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
         Follow::FollowPose(name) => object(name),
     };
-    let eye = base.point_to_world(view.position);
-    let target = base.point_to_world(view.look_at);
-    origin.0 = eye;
+    let looking = Transform::default().looking_to((view.look_at - view.position).as_vec3(), Vec3::Y);
+    *eye = Eye {
+        position: base.point_to_world(view.position),
+        rotation: base.rotation * looking.rotation.as_dquat(),
+        fov_deg: view.fov_deg,
+    };
+}
+
+fn place_camera(
+    eye: Res<Eye>,
+    mut origin: ResMut<Origin>,
+    mut camera: Query<(&mut Transform, &mut Projection), With<SceneCamera>>,
+) {
+    let near = (eye.position / ORIGIN_STEP).round() * ORIGIN_STEP;
+    // A little slack, so a camera halfway between two steps doesn't switch back and forth.
+    if (eye.position - origin.0).abs().max_element() > ORIGIN_STEP * 0.6 {
+        origin.0 = near;
+    }
     for (mut transform, mut projection) in &mut camera {
-        *transform = Transform::default().looking_to((target - eye).as_vec3(), (base.rotation * DVec3::Y).as_vec3());
+        transform.translation = to_render(eye.position, &origin);
+        transform.rotation = eye.rotation.as_quat();
         if let Projection::Perspective(lens) = &mut *projection {
-            lens.fov = (view.fov_deg as f32).to_radians();
+            lens.fov = (eye.fov_deg as f32).to_radians();
         }
     }
 }
@@ -209,7 +237,7 @@ fn place_things(frame: Res<CurrentFrame>, origin: Res<Origin>, mut things: Query
 }
 
 fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Origin>, mut balls: ResMut<Balls>) {
-    let Balls { look: Some((mesh, material)), drawn } = &mut *balls else { return };
+    let Balls { look: Some((mesh, material)), drawn, .. } = &mut *balls else { return };
     drawn.retain(|id, entity| {
         let alive = frame.0.projectiles.iter().any(|p| p.id == *id);
         if !alive {
@@ -230,4 +258,25 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
             }
         }
     }
+}
+
+/// A dark hole wherever something was hit, fixed to what was hit.
+fn mark_hits(
+    mut commands: Commands,
+    hits: Res<Hits>,
+    balls: Res<Balls>,
+    things: Query<(Entity, &Thing)>,
+    mut marked: Local<usize>,
+) {
+    let Some((mesh, material)) = &balls.mark else { return };
+    for hit in &hits.0[*marked..] {
+        let target = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(name) if *name == hit.object));
+        let Some((target, _)) = target else { continue };
+        let normal = hit.normal.as_vec3().normalize_or(Vec3::Y);
+        let at = Transform::from_translation(hit.point.as_vec3() + normal * 0.005)
+            .with_rotation(Quat::from_rotation_arc(Vec3::Z, normal))
+            .with_scale(Vec3::splat(hit.radius as f32 * 1.3));
+        commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at, ChildOf(target)));
+    }
+    *marked = hits.0.len();
 }

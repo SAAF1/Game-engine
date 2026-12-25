@@ -2,17 +2,20 @@
 
 use bevy::app::AppExit;
 use clap::Parser;
-use eng_bevy::capture::{CaptureSettings, capture};
-use eng_sim::{Sim, SimApi, SimError, fake::FakeSim};
-use std::path::{Path, PathBuf};
+use eng_bevy::{
+    capture::{CaptureSettings, capture},
+    options::SceneOptions,
+    shifted::Shifted,
+};
+use eng_core::DVec3;
+use eng_sim::{Sim, SimApi, fake::FakeSim};
+use std::path::PathBuf;
 
 /// Render every shot of a scenario to PNG, without a window.
 #[derive(Parser)]
 struct Args {
-    scenario: PathBuf,
-    /// Use made-up motion instead of the real simulation.
-    #[arg(long)]
-    fake: bool,
+    #[command(flatten)]
+    scene: SceneOptions,
     #[arg(long, default_value = "out/shot")]
     out: PathBuf,
     #[arg(long, default_value_t = 1280)]
@@ -22,24 +25,24 @@ struct Args {
     /// Also write the engine's shaders as plain WGSL into this folder.
     #[arg(long)]
     dump_shaders: Option<PathBuf>,
+    /// Play everything this many metres further east and south. The pictures shouldn't change.
+    #[arg(long, default_value_t = 0.0)]
+    shift: f64,
 }
 
 fn main() -> AppExit {
-    let Args { scenario, fake, out, width, height, dump_shaders } = Args::parse();
-    let settings = CaptureSettings { out, width, height, dump_shaders };
-    if fake { run::<FakeSim>(&scenario, settings) } else { run::<Sim>(&scenario, settings) }
+    let args = Args::parse();
+    if args.scene.fake { run::<FakeSim>(args) } else { run::<Sim>(args) }
 }
 
-fn run<S: SimApi + Send + Sync + 'static>(scenario: &Path, settings: CaptureSettings) -> AppExit {
-    match load::<S>(scenario) {
-        Ok(sim) => capture(sim, settings),
+fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
+    let Args { scene, out, width, height, dump_shaders, shift } = args;
+    let settings = CaptureSettings { out, width, height, quality: scene.quality, light: scene.light, dump_shaders };
+    match S::load(&scene.scenario) {
+        Ok(sim) => capture(Shifted::new(sim, DVec3::new(shift, 0.0, shift)), &scene.scenario, settings),
         Err(error) => {
             eprintln!("{error}");
             AppExit::error()
         }
     }
-}
-
-fn load<S: SimApi>(scenario: &Path) -> Result<S, SimError> {
-    S::load(scenario)
 }

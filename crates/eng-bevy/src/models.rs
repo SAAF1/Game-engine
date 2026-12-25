@@ -1,0 +1,206 @@
+//! Cooked models: loading, knowing when they are ready, and choosing a detail level.
+
+use crate::scene::{SceneCamera, SceneSet};
+use bevy::{asset::AssetPath, camera::primitives::Aabb, prelude::*, world_serialization::WorldInstanceReady};
+use eng_assets::Lod;
+use std::path::Path;
+
+/// Whether everything in the scene can be drawn. Pictures must wait for this, not for a number of frames.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub enum SceneStatus {
+    #[default]
+    Loading,
+    Ready,
+    /// What went wrong and in which file.
+    Failed(String),
+}
+
+/// Put this on an entity to draw a glTF file as its child, one detail level at a time.
+#[derive(Component)]
+#[require(Transform, Visibility)]
+pub struct Model {
+    /// Asked for along with the scene, so textures and materials count as loading too.
+    file: Handle<Gltf>,
+    lods: Vec<Lod>,
+    parts: Option<Parts>,
+}
+
+struct Parts {
+    /// Every mesh, with a flag per detail level that shows it.
+    meshes: Vec<(Entity, Vec<bool>)>,
+    /// A sphere around the model, in its own space.
+    center: Vec3,
+    radius: f32,
+    level: Option<usize>,
+}
+
+impl Model {
+    /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
+    pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, WorldAssetRoot) {
+        let path = AssetPath::from_path_buf(file.to_owned());
+        let scene = GltfAssetLabel::Scene(0).from_asset(path.clone());
+        (
+            Self { file: assets.load_builder().override_unapproved().load(path), lods, parts: None },
+            WorldAssetRoot(assets.load_builder().override_unapproved().load(scene)),
+        )
+    }
+
+    /// The detail level being drawn, 0 being the finest.
+    pub fn level(&self) -> Option<usize> {
+        self.parts.as_ref()?.level
+    }
+}
+
+pub struct ModelPlugin;
+
+impl Plugin for ModelPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SceneStatus>()
+            .add_observer(find_parts)
+            .add_systems(PreUpdate, check_status)
+            .add_systems(Update, choose_levels.after(SceneSet::Draw));
+    }
+}
+
+fn check_status(models: Query<&Model>, assets: Res<AssetServer>, mut status: ResMut<SceneStatus>) {
+    if matches!(*status, SceneStatus::Failed(_)) {
+        return;
+    }
+    let mut now = SceneStatus::Ready;
+    for model in &models {
+        if let Some(bevy::asset::RecursiveDependencyLoadState::Failed(error)) =
+            assets.get_recursive_dependency_load_state(&model.file)
+        {
+            now = SceneStatus::Failed(error.to_string());
+            break;
+        }
+        if model.parts.is_none() || !assets.is_loaded_with_dependencies(&model.file) {
+            now = SceneStatus::Loading;
+        }
+    }
+    status.set_if_neq(now);
+}
+
+/// Runs once per model, when its entities exist.
+fn find_parts(
+    ready: On<WorldInstanceReady>,
+    mut models: Query<&mut Model>,
+    nodes: Query<(Option<&Name>, &Transform, Option<&Children>, Option<&Aabb>, Has<Mesh3d>)>,
+    mut status: ResMut<SceneStatus>,
+    assets: Res<AssetServer>,
+) {
+    let Ok(mut model) = models.get_mut(ready.entity) else { return };
+    let levels = model.lods.len();
+    let mut found: Vec<Vec<bool>> = model.lods.iter().map(|lod| vec![false; lod.nodes.len()]).collect();
+    let mut meshes = Vec::new();
+    let mut boxes = Vec::new();
+    let mut todo: Vec<(Entity, Transform, Vec<bool>)> = nodes
+        .get(ready.entity)
+        .ok()
+        .and_then(|(_, _, children, _, _)| children)
+        .into_iter()
+        .flatten()
+        .map(|&child| (child, Transform::IDENTITY, vec![levels == 0; levels.max(1)]))
+        .collect();
+    while let Some((entity, parent, mut shown)) = todo.pop() {
+        let Ok((name, local, children, bounds, has_mesh)) = nodes.get(entity) else { continue };
+        for (level, lod) in model.lods.iter().enumerate() {
+            if let Some(name) = name
+                && let Some(i) = lod.nodes.iter().position(|n| n == name.as_str())
+            {
+                found[level][i] = true;
+                shown[level] = true;
+            }
+        }
+        let place = parent * *local;
+        if has_mesh {
+            meshes.push((entity, shown.clone()));
+            if let Some(bounds) = bounds {
+                let corner = |sign: Vec3| place * (Vec3::from(bounds.center) + Vec3::from(bounds.half_extents) * sign);
+                boxes.extend((0..8).map(|i| {
+                    corner(Vec3::new((i & 1) as f32, (i >> 1 & 1) as f32, (i >> 2) as f32) * 2.0 - Vec3::ONE)
+                }));
+            }
+        }
+        todo.extend(children.into_iter().flatten().map(|&child| (child, place, shown.clone())));
+    }
+
+    let missing: Vec<_> = model
+        .lods
+        .iter()
+        .zip(&found)
+        .flat_map(|(lod, found)| lod.nodes.iter().zip(found).filter(|(_, found)| !**found).map(|(name, _)| name))
+        .collect();
+    if !missing.is_empty() || meshes.is_empty() {
+        let file = assets.get_path(&model.file).map(|p| p.to_string()).unwrap_or_default();
+        let what =
+            if meshes.is_empty() { "contains no meshes".into() } else { format!("has no nodes named {missing:?}") };
+        *status = SceneStatus::Failed(format!("{file} {what}"));
+        return;
+    }
+    let (low, high) =
+        boxes.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), &corner| (low.min(corner), high.max(corner)));
+    let (center, radius) =
+        if boxes.is_empty() { (Vec3::ZERO, 1.0) } else { ((low + high) / 2.0, (high - low).length() / 2.0) };
+    model.parts = Some(Parts { meshes, center, radius, level: None });
+}
+
+fn choose_levels(
+    camera: Query<(&Transform, &Projection), With<SceneCamera>>,
+    places: TransformHelper,
+    mut models: Query<(Entity, &mut Model)>,
+    mut commands: Commands,
+) {
+    let Ok((eye, projection)) = camera.single() else { return };
+    let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
+    for (entity, mut model) in &mut models {
+        let Model { lods, parts: Some(parts), .. } = &mut *model else { continue };
+        let Ok(place) = places.compute_global_transform(entity) else { continue };
+        let distance = place.transform_point(parts.center).distance(eye.translation);
+        let height = screen_height(parts.radius * place.scale().max_element(), distance, fov);
+        let limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
+        let level = choose(&limits, height, parts.level);
+        if parts.level != Some(level) {
+            parts.level = Some(level);
+            for (mesh, shown) in &parts.meshes {
+                let now = if shown[level] { Visibility::Inherited } else { Visibility::Hidden };
+                commands.entity(*mesh).insert(now);
+            }
+        }
+    }
+}
+
+/// How much of the picture's height a ball covers, where 1 is all of it.
+fn screen_height(radius: f32, distance: f32, fov: f32) -> f32 {
+    if distance <= radius { f32::INFINITY } else { radius / (distance * (fov / 2.0).tan()) }
+}
+
+/// The first level whose limit is met, or the last one. A level is kept until the size is 10% past
+/// its limit, so that a ship bobbing at the edge doesn't flicker.
+fn choose(limits: &[f32], height: f32, current: Option<usize>) -> usize {
+    let pick = |height: f32| limits.iter().position(|&l| height >= l).unwrap_or(limits.len().saturating_sub(1));
+    match current {
+        Some(current) if (pick(height * 1.1)..=pick(height / 1.1)).contains(&current) => current,
+        _ => pick(height),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detail_falls_with_size_and_holds_near_a_limit() {
+        let limits = [0.5, 0.2, 0.05];
+        assert_eq!([0.9, 0.3, 0.1, 0.01].map(|h| choose(&limits, h, None)), [0, 1, 2, 2]);
+        assert_eq!((choose(&limits, 0.48, Some(0)), choose(&limits, 0.48, Some(1))), (0, 1));
+        assert_eq!((choose(&limits, 0.44, Some(0)), choose(&limits, 0.56, Some(1))), (1, 0));
+        assert_eq!(choose(&[], 0.3, None), 0);
+    }
+
+    #[test]
+    fn a_ball_that_fills_the_picture() {
+        assert!((screen_height(1.0, 1.0 / 0.5f32.tan(), 1.0) - 1.0).abs() < 1e-6);
+        assert_eq!(screen_height(2.0, 1.0, 1.0), f32::INFINITY);
+    }
+}
