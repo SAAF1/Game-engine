@@ -7,8 +7,8 @@ mod metrics;
 mod sim;
 
 pub use metrics::{
-    CharacterReport, ContactReport, Depths, FloatReport, PropReport, Recorder, Report, ShotReport, ShotsReport,
-    StepTime, play,
+    CharacterReport, ContactReport, Depths, FloatReport, Overboard, PropReport, Recorder, Report, ShotReport,
+    ShotsReport, StepTime, play,
 };
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 

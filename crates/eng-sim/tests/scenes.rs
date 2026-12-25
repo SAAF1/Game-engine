@@ -209,7 +209,7 @@ fn files() -> Vec<(String, String)> {
     let mut people = scene("../m1.sea.ron", 300.0, with_crates(ship("../test-hull", level), DECK, -8.0));
     people.characters =
         vec![person("sailor", 0.0, 6.0), person("by_the_side", 6.35, 12.0), person("by_the_crates", 0.0, -8.0)];
-    // Fore, aft, into the starboard side, into the port side: 6 s each, then 34 s of standing.
+    // 6 s of walking each, then 34 s of standing. The directions are the world's, and the ship turns under them.
     let ways = [(0.0, -1.4), (0.0, 1.4), (1.4, 0.0), (-1.4, 0.0), (0.0, 1.4), (1.4, 0.0), (0.0, -1.4)];
     people.events = (0..7u8)
         .zip(ways)

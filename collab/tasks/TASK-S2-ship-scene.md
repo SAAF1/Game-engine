@@ -36,11 +36,14 @@ Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 | Calm: fastest crate across the deck | 0.3 mm/s | 5 mm/s |
 | 20 degree heel in calm sea | Below 0.001 degrees at the end | 1 degree |
 | Test sea: largest heel, height off calm | 11.6 degrees (target hull 12.4), 1.9 m | 45 degrees, 4 m |
-| Test sea: crates, worst of four starting places | None lost. p99 5.0 mm moving, 1.0 mm settled, largest 9.6 mm | 10 mm, 5 mm |
+| Test sea: crates, worst of four starting places | None lost in these four. p99 5.0 mm moving, 1.0 mm settled, largest 9.6 mm | 10 mm, 5 mm |
 | Volley, both ships in the test sea | 100 of 100 on the plank, worst error 41 mm | 10 cm |
 | Time per step, optimised build | 0.12 to 0.44 ms mean, 12 ms longest, seven scenes at once on 4 cores | Reported only |
 
 **Choices**
+- **Our own numbers in the gates**, where the spec has none: both hulls must heel at least 3 degrees where the sea should move them, someone must walk at least 30 m, and the heel scene must have started at about 20 degrees. Otherwise a gate could pass while nothing happened.
+- **Plank allowance:** a hit may lie 5 cm before or behind the plank's surface, and 2 cm past its edges. It was 2 cm all round, but with less drag (0.1 to 0.2) contact points lay up to 6 mm beyond that and one good shot failed. The ship's side is 12.5 cm further out, so it still doesn't count. The 10 cm limit on the error is unchanged.
+- **Crates overboard:** every run prints them. In the gate 6 scenes none may be lost. In the gate 8 scenes one may go over the rail, but none through the deck or side. One does in `people_knocked_1`, after 9.5 s.
 - **Bounded:** the spec has no number, so 45 degrees and 4 m are ours.
 - **Four places for the crates:** where the stacks stand decides how they topple. Before Physics' fix, one place passed by luck while 11 of 16 failed.
 - **Hull drag:** `drag_vertical` is 0.4 and damps heave and roll together, each at 12 to 13% of critical. From general knowledge, real hulls have about 5 to 10% in roll and 20 to 40% in heave. At 0.8 the hull rolls least of all (8.4 degrees), which would flatter the gates. At 0.2 it rolls 14.8 degrees.

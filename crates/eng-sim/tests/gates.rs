@@ -94,15 +94,65 @@ fn report(name: &str, seconds: f64) -> Report {
     play(&mut Sim::load(&path).unwrap(), seconds).unwrap().0
 }
 
+fn failures(name: &str, report: &Report) -> String {
+    (gates::find(name).unwrap().check)(report).join("\n")
+}
+
 #[test]
 fn nothing_measured_is_not_a_pass() {
-    let mut report = report("calm", 6.0);
-    report.prop_contacts =
+    let mut calm = report("calm", 6.0);
+    calm.prop_contacts =
         ContactReport { moving: Depths::default(), settled: Depths::default(), longest_over_20mm_s: None };
-    let calm = (gates::find("calm").unwrap().check)(&report).join("\n");
-    assert_eq!(calm.matches("wasn't measured").count(), 2, "{calm}");
-    let waves = (gates::find("waves_1").unwrap().check)(&report).join("\n");
-    assert_eq!(waves.matches("wasn't measured").count(), 3, "{waves}");
+    assert_eq!(failures("calm", &calm).matches("wasn't measured").count(), 2);
+    assert_eq!(failures("waves_1", &calm).matches("wasn't measured").count(), 3);
+}
+
+#[test]
+fn a_scene_without_its_ship_fails() {
+    // As when her float data is missing: she sinks, and there is nothing to report about floating.
+    let (mut calm, mut volley) = (report("calm", 6.0), report("volley", 6.0));
+    calm.floats.clear();
+    volley.floats.pop();
+    for name in gates::GATES.iter().map(|gate| gate.name).filter(|name| *name != "volley") {
+        assert!(failures(name, &calm).contains("floating hulls are [], not [\"hull\"]"), "{name}");
+    }
+    assert!(failures("volley", &volley).contains("floating hulls are [\"hull\"], not"));
+}
+
+#[test]
+fn a_still_ship_proves_nothing_about_a_moving_one() {
+    let mut calm = report("calm", 6.0);
+    for name in ["waves_1", "volley", "people", "people_leaned_on_1", "people_knocked_1"] {
+        assert!(failures(name, &calm).contains("she hardly moved"), "{name}");
+    }
+    assert!(failures("heel", &calm).contains("only ever heeled 0.0 degrees"));
+    calm.floats[0].max_heel_from_start_deg = 20.0;
+    assert_eq!(failures("heel", &calm), "");
+}
+
+#[test]
+fn nobody_walking_proves_nothing_about_walking() {
+    let mut report = report("people", 32.0);
+    // One walk of 6 s at 1.4 m/s so far.
+    let walked = report.characters[0].walked_m;
+    assert!((8.0..8.6).contains(&walked), "walked {walked} m");
+    assert!(failures("people", &report).contains("nobody walked further than 8."));
+    report.characters[0].walked_m = 40.0;
+    assert!(!failures("people", &report).contains("nobody walked"));
+}
+
+#[test]
+fn crates_may_go_over_the_side_but_not_through_it() {
+    let mut report = report("waves_1", 60.0);
+    assert_eq!(failures("waves_1", &report), "");
+    let gone = |through_the_side| Some(Overboard { at_s: 9.7, height: 2.0, through_the_side });
+    report.props[9].overboard = gone(false);
+    assert_eq!(failures("waves_1", &report), "crate_09 went overboard");
+    assert!(!failures("people", &report).contains("crate_09"));
+    report.props[9].overboard = gone(true);
+    assert!(failures("people", &report).contains("crate_09 went through the side at 9.7 s"));
+    report.props[9].lowest = -3.0;
+    assert!(failures("people", &report).contains("crate_09 went through the deck"));
 }
 
 #[test]

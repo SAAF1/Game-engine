@@ -2,7 +2,7 @@
 
 use crate::Outcome;
 use eng_sim::gates::{self, GATES};
-use eng_sim::{Report, Sim, SimApi, SimError, StepTime, play};
+use eng_sim::{PropReport, Report, Sim, SimApi, SimError, StepTime, play};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -53,11 +53,23 @@ pub fn run(task: Task) -> Outcome {
         match output {
             Ok(output) => {
                 println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
+                if let Some(gate) = gate(path).filter(|gate| output.report.seconds < gate.needs_s - 0.1) {
+                    eprintln!(
+                        "{}: SHORT RUN, {:.0} s of the {:.0} s this gate needs. Use --soak",
+                        path.display(),
+                        output.report.seconds,
+                        gate.needs_s
+                    );
+                }
+                if !output.report.props.is_empty() {
+                    eprintln!("{}: {}", path.display(), lost(&output.report.props));
+                }
                 for person in &output.report.characters {
                     eprintln!(
-                        "{}: {} stood {} times, {} of them touched by a crate, for {:.0} s in all, at most {:.3} m deep",
+                        "{}: {} walked {:.0} m and stood {} times, {} of them touched by a crate, for {:.0} s in all, at most {:.3} m deep",
                         path.display(),
                         person.name,
+                        person.walked_m,
                         person.stands,
                         person.stands_touched,
                         person.touched_s,
@@ -86,6 +98,18 @@ pub fn run(task: Task) -> Outcome {
         }
     }
     if problems.is_empty() { Ok(()) } else { Err(problems.join("\n  ")) }
+}
+
+/// One line about everything loose that didn't stay aboard.
+fn lost(props: &[PropReport]) -> String {
+    let gone = props.iter().filter_map(|prop| {
+        let gone = prop.overboard?;
+        let way = if gone.through_the_side { "THROUGH the side" } else { "over the side" };
+        Some(format!("{} {way} at {:.1} s", prop.name, gone.at_s))
+    });
+    let sunk = props.iter().filter(|p| p.lowest <= 0.0).map(|p| format!("{} THROUGH the deck", p.name));
+    let list: Vec<_> = gone.chain(sunk).collect();
+    if list.is_empty() { "none lost".into() } else { format!("lost {}", list.join(", ")) }
 }
 
 fn measure(path: &Path, soak: bool) -> Result<Output, SimError> {
