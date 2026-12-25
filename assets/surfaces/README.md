@@ -12,7 +12,7 @@ Eight scanned materials that all models share, so a second ship costs no more me
 | `boards`, `grain` | Where single boards lie in the scan (0 to 1), and which way they run. A plank shows one board |
 | `textureSize` | Pixels, a multiple of 4 |
 | `color`, `roughness`, `metal` | Changes made while cooking |
-| `look` | `variation` between planks, `wear` and its `wearColor`, `grime`, `soak`: how much water darkens it, and `patina` with `patinaColor`: green on copper, rust on iron. All 0 to 1 |
+| `look` | `variation` between planks, `wear` and its `wearColor`, `grime`, `soak`: how much water darkens it, and `patina` with `patinaColor`: green on copper, rust on iron. `translucent` lets light through, for canvas. All 0 to 1 |
 
 **Use one:** name the material `surface:deck`, or `surface:painted/red` for a tinted one, and give the recipe
 `"surfaces": { "from": "<this folder>", "link": "<cooked surfaces, seen from the cooked model>" }`.

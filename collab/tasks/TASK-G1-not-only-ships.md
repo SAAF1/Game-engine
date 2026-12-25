@@ -1,6 +1,6 @@
 # G1: Not only ships
 
-- **Status:** IN PROGRESS
+- **Status:** IN REVIEW (first part)
 - **Owner:** Sim lane
 - **Owns:** `crates/eng-sim/`, `scenarios/`, `sandboxes/naval/`
 - **Spec:** [SPEC-M3](../../docs/specs/SPEC-M3-any-game.md), gate 1

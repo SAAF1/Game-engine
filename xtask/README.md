@@ -14,6 +14,6 @@
 | `video <scenario> --camera <name>` | An MP4 that plays on phones |
 | `reopen <file>.snapshot.ron` | Draws a view that F9 saved again and checks that it matches |
 | `package` | What people download, in `out/package`. Fails if it contains tools for agents |
-| `sim` | Stub, task S1 |
+| `sim [scenario] [--soak]` | Plays the physics gates in `scenarios/gates`. `--soak` plays 10 minutes each |
 
 xtask never depends on Bevy. Commands that draw start a program from `eng-bevy`.

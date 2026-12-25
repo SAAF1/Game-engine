@@ -83,6 +83,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         projectiles,
         // Events, not motion: `Hits` collects them once per step.
         impacts: Vec::new(),
+        lost: Vec::new(),
     }
 }
 

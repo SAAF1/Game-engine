@@ -37,6 +37,8 @@ pub struct Report {
     pub shots: ShotsReport,
     /// Gate 8.
     pub characters: Vec<CharacterReport>,
+    /// Everything that fell out of the world, in order.
+    pub lost: Vec<Lost>,
 }
 
 /// Heights are of the object's origin. Means and maxima start once settled, and are `None` in shorter runs.
@@ -177,6 +179,7 @@ pub fn play<P: PhysicsApi + Default>(sim: &mut Runner<P>, seconds: f64) -> Resul
 /// Watches a run. Call [`Recorder::observe`] after every step.
 pub struct Recorder {
     hash: DefaultHasher,
+    lost: Vec<Lost>,
     ticks: u64,
     floats: Vec<FloatTrack>,
     props: Vec<PropTrack>,
@@ -296,6 +299,7 @@ impl Recorder {
         });
         Self {
             hash: DefaultHasher::new(),
+            lost: Vec::new(),
             ticks: 0,
             floats: floats.collect(),
             props: props.collect(),
@@ -312,6 +316,7 @@ impl Recorder {
         self.ticks += 1;
         let settled = sim.tick() >= SETTLED;
         self.hash_frame(sim.frame());
+        self.lost.extend(sim.frame().lost.iter().cloned());
 
         for track in &mut self.floats {
             let pose = sim.frame().objects[track.object].value;
@@ -504,6 +509,7 @@ impl Recorder {
             },
             shots: shots(sim.scenario(), sim.flights()),
             characters: characters.collect(),
+            lost: self.lost.clone(),
         })
     }
 }
@@ -552,7 +558,7 @@ fn collider<P: PhysicsApi + Default>(sim: &Runner<P>, object: usize) -> Option<&
 }
 
 /// The lowest and highest corner of the box around a shape, in its own space.
-fn outline(shape: &Shape) -> Option<(DVec3, DVec3)> {
+pub(crate) fn outline(shape: &Shape) -> Option<(DVec3, DVec3)> {
     let around = |points: &mut dyn Iterator<Item = DVec3>| {
         points.map(|p| (p, p)).reduce(|(low, high), (p, _)| (low.min(p), high.max(p)))
     };

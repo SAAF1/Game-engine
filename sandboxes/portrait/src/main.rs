@@ -60,7 +60,7 @@ struct Args {
     level: usize,
     #[arg(long, value_enum, default_value = "noon")]
     light: Rig,
-    /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hem.
+    /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hand, hem.
     #[arg(long, default_value = "full,bust,face")]
     views: String,
     /// A clip in the man's file.
@@ -140,6 +140,7 @@ fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
         "hair" => (55., Vec3::new(0.03, 1.68, 0.), 0.9, 18.),
         "collar" => (28., Vec3::new(0.08, 1.45, -0.04), 0.75, 20.),
         "cuff" => (60., Vec3::new(0.05, 1.2, -0.36), 0.75, 20.),
+        "hand" => (75., Vec3::new(0.08, 0.86, -0.28), 1.1, 24.),
         "hem" => (40., Vec3::new(0.04, 0.10, -0.18), 0.8, 20.),
         _ => return None,
     })
@@ -274,7 +275,7 @@ fn setup(
     studio.man = server.load(man.file.clone());
     studio.him = commands
         .spawn((
-            Model::load(&server, &man.file, man.lods.clone()),
+            Model::load_person(&server, &man.file, man.lods.clone()),
             Transform::from_rotation(Quat::from_rotation_y(man.turn)),
         ))
         .id();

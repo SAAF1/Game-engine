@@ -30,7 +30,7 @@ pub struct Scenario {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
-    pub characters: Vec<Named<CharacterDesc>>,
+    pub characters: Vec<Person>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
@@ -52,6 +52,16 @@ pub enum Light {
 pub struct Named<T> {
     pub name: String,
     pub value: T,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Person {
+    pub name: String,
+    pub value: CharacterDesc,
+    /// Name of a cooked model, loaded as `<name>.model.ron`, with its origin at the feet and facing -Z. `None` draws
+    /// a capsule. Only changes the pictures, never the simulation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -145,6 +155,15 @@ pub struct Projectile {
     pub radius: f64,
 }
 
+/// See [`Frame::lost`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lost {
+    Object(String),
+    Character(String),
+    /// By [`Projectile::id`].
+    Projectile(u64),
+}
+
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impact {
@@ -164,6 +183,9 @@ pub struct Frame {
     pub characters: Vec<Named<Pose>>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
+    /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
+    /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
+    pub lost: Vec<Lost>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -180,8 +202,8 @@ pub enum SimError {
 pub trait SimApi: Sized {
     fn load(scenario: &Path) -> Result<Self, SimError>;
     fn scenario(&self) -> &Scenario;
-    /// The manifest of an object's model, if it has one.
-    fn model(&self, object: &str) -> Option<&AssetManifest>;
+    /// The manifest of an object's or a person's model, if it has one. All their names differ.
+    fn model(&self, name: &str) -> Option<&AssetManifest>;
     /// `None` for a scene on land.
     fn sea(&self) -> Option<&SeaState>;
     fn step(&mut self) -> Result<(), SimError>;

@@ -1,5 +1,6 @@
 mod men;
 mod words;
+mod vendored;
 
 use crate::{Outcome, cargo, run as start};
 use serde_json::Value;
@@ -21,12 +22,13 @@ pub fn run(args: Args) -> Outcome {
     step("no Bevy in simulation crates", no_bevy)?;
     step("no private men", men::check)?;
     step("no game words in the engine", words::check)?;
+    step("vendored code", vendored::check)?;
 
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
     let mut test = vec!["test", "--locked", "--quiet"];
     if args.all {
         for command in [&mut clippy, &mut test] {
-            command.extend(["--workspace", "--features", "eng-bevy/dev"]);
+            command.extend(["--workspace", "--features", "eng-bevy/dev,eng-audio/speakers"]);
         }
     }
     clippy.extend(["--", "-D", "warnings"]);

@@ -4,6 +4,7 @@ use eng_core::*;
 use eng_ocean::*;
 use eng_physics::fake::FakeWorld;
 use eng_physics::*;
+use eng_sim::fake::FakeSim;
 use eng_sim::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -178,6 +179,12 @@ impl PhysicsApi for TestWorld {
         let point = from.lerp(to, share);
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
+    }
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        self.inner.add_ladder(body, desc)
+    }
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.inner.remove_ladder(id)
     }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
@@ -413,6 +420,23 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 }
 
 #[test]
+fn a_person_can_have_a_model() {
+    let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
+    let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
+    let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
+    assert!(missing.contains("man.model.ron"), "{missing}");
+    let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
+        interior_mask: None, sockets: [])";
+    std::fs::write(path.with_file_name("man.model.ron"), text).unwrap();
+    let sim = calm(&path, TestWorld::default());
+    assert_eq!(sim.model("sailor").unwrap().gltf_path, Path::new("man.glb"));
+    // The model is only for pictures: the raft is still the only thing added.
+    assert_eq!(sim.physics().added.len(), sim.scenario().objects.len());
+}
+
+#[test]
 fn people_are_measured_against_the_deck_they_stand_on() {
     // Make the crate a second hull. Its origin is nearer to the sailor, but the raft is what is below.
     let path = edited(&[("layer: Prop", "layer: Hull"), ("characters: []", SAILOR)]);
@@ -437,9 +461,40 @@ fn a_scene_on_land_needs_no_sea() {
 
 #[test]
 fn nothing_floats_without_a_sea() {
-    let error = |edits: &[(&str, &str)]| Sim::load(&edited(edits)).err().unwrap().to_string();
-    let without = error(&[("sea: \"m1.sea.ron\",", "")]);
-    assert!(without.contains("object `raft`") && without.contains("no `sea`"), "{without}");
+    let path = edited(&[("sea: \"m1.sea.ron\",", "")]);
+    // The made-up simulation refuses it as well.
+    let errors = [Sim::load(&path).err().unwrap(), FakeSim::load(&path).err().unwrap()].map(|e| e.to_string());
+    assert!(errors.iter().all(|e| e.contains("object `raft`") && e.contains("no `sea`")), "{errors:?}");
+}
+
+#[test]
+fn falling_out_of_the_world_is_reported_once() {
+    let text = std::fs::read_to_string(scenario("land.scenario.ron")).unwrap();
+    // The walker starts beside the field, and a crate throws a ball over the edge.
+    let text = text.replace("position: (0.0, 0.05, 2.0)", "position: (0.0, 0.05, 70.0)").replace(
+        "events: [",
+        "events: [Fire(at: 0.0, from: \"crate\", offset: (0.0, 1.5, 0.0), direction: (0.8, 0.6, 0.0), speed: 60.0, radius: 0.1, mass: 1.0),",
+    );
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("edge.scenario.ron");
+    std::fs::write(&path, text).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let mut lost = Vec::new();
+    for _ in 0..600 {
+        sim.step().unwrap();
+        lost.extend(sim.frame().lost.iter().cloned());
+    }
+    assert_eq!(lost.len(), 2, "{lost:?}");
+    assert!(lost.contains(&Lost::Character("walker".into())) && lost.contains(&Lost::Projectile(0)), "{lost:?}");
+    assert!(sim.frame().projectiles.is_empty());
+}
+
+#[test]
+fn old_names_of_events_still_load() {
+    let fire = "at: 1.0, from: \"raft\", offset: (0.0, 1.5, -8.0), speed: 9.0, radius: 0.1, mass: 1.0";
+    let fire = format!("Fire({fire}, direction: (0.0, 0.0, -1.0)), FireAt({fire}, target: \"crate\", point: (0.0, 0.0, 0.0)),");
+    let sim = Sim::load(&edited(&[("events: [", &format!("events: [{fire}"))])).unwrap();
+    let events = &sim.scenario().events;
+    assert!(matches!(events[..2], [Event::Launch { .. }, Event::LaunchAt { .. }]), "{events:?}");
 }
 
 #[test]

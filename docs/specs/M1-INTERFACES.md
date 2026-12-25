@@ -253,7 +253,7 @@ pub struct Scenario {
     /// Left out for a scene on land.
     pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
-    pub characters: Vec<Named<CharacterDesc>>,
+    pub characters: Vec<Person>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,

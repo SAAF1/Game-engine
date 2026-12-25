@@ -1,7 +1,7 @@
 //! Sun, sky, haze, exposure and picture quality. Works without a scenario too: insert a [`Look`]
 //! and spawn a camera with [`SceneCamera`].
 
-use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, SceneSet};
+use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
@@ -56,6 +56,8 @@ pub struct Without {
     pub occlusion: bool,
     pub smoothing: bool,
     pub glow: bool,
+    /// The light that comes from the whole sky, which is worked out again for every picture. A clear sky stays visible.
+    pub sky_light: bool,
 }
 
 /// The sun and the air, which are made again when [`Look`] changes.
@@ -100,7 +102,7 @@ fn light_the_world(
     mut commands: Commands,
     look: Res<Look>,
     without: Res<Without>,
-    data: Option<Res<SceneData>>,
+    water: Option<Res<WaterChecks>>,
     old: Query<Entity, With<Weather>>,
     mut media: ResMut<Assets<ScatteringMedium>>,
 ) {
@@ -128,7 +130,7 @@ fn light_the_world(
     ));
     if look.light != Light::Overcast {
         // Beyond the drawn water or land the planet shows, so it is as dark as the sea or as grass.
-        let land = data.is_some_and(|data| data.sea.is_none());
+        let land = water.is_none();
         let air = Atmosphere {
             ground_albedo: if land { Vec3::new(0.10, 0.12, 0.05) } else { Vec3::new(0.03, 0.05, 0.06) },
             ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
@@ -185,12 +187,13 @@ fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     eye.distance(feet + DVec3::Y * height)
 }
 
-/// How far below height 0 the sky's planet starts, so that no wave trough and no valley is under ground.
+/// How far below height 0 the sky's planet starts, so that no wave trough and no valley is under ground. A valley
+/// deeper than that would show the planet instead of its own ground. Without the water plugin a scene is on land.
 const BELOW_SEA: f32 = 20.0;
 const BELOW_LAND: f32 = 200.0;
 
-fn keep_sea_level(origin: Res<Origin>, data: Option<Res<SceneData>>, mut air: Query<(&Atmosphere, &mut Transform)>) {
-    let below = if data.is_some_and(|data| data.sea.is_none()) { BELOW_LAND } else { BELOW_SEA };
+fn keep_sea_level(origin: Res<Origin>, water: Option<Res<WaterChecks>>, mut air: Query<(&Atmosphere, &mut Transform)>) {
+    let below = if water.is_none() { BELOW_LAND } else { BELOW_SEA };
     for (air, mut transform) in &mut air {
         transform.translation.y = -(air.inner_radius + below + origin.0.y as f32);
     }
@@ -240,7 +243,10 @@ fn dress_cameras(
                 },
             ));
         } else {
-            camera.insert((AtmosphereSettings::default(), AtmosphereEnvironmentMapLight::default()));
+            camera.insert(AtmosphereSettings::default());
+            if !without.sky_light {
+                camera.insert(AtmosphereEnvironmentMapLight::default());
+            }
         }
     }
 }

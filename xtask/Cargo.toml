@@ -20,4 +20,5 @@ image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # Reads the engine's public names.
+proc-macro2 = "1"
 syn = { version = "2", features = ["full", "visit"] }

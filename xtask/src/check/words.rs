@@ -1,6 +1,7 @@
 //! Keeps one game's words out of the engine's public names. Ships, guns and sailors belong in a game or in `sandboxes/`.
 
 use crate::Outcome;
+use proc_macro2::{TokenStream, TokenTree};
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 
@@ -95,11 +96,48 @@ impl Names {
             self.0.push(name.to_string());
         }
     }
+
+    /// `pub use Thing as Cannon`. Without `as`, the name is found where it is made.
+    fn add_renamed(&mut self, seen: &syn::Visibility, tree: &syn::UseTree) {
+        match tree {
+            syn::UseTree::Path(i) => self.add_renamed(seen, &i.tree),
+            syn::UseTree::Rename(i) => self.add(seen, &i.rename),
+            syn::UseTree::Group(i) => i.items.iter().for_each(|tree| self.add_renamed(seen, tree)),
+            syn::UseTree::Name(_) | syn::UseTree::Glob(_) => {}
+        }
+    }
+
+    /// A macro's body isn't parsed, so this looks for `pub`, perhaps some keywords, and a name.
+    fn add_from_macro(&mut self, tokens: TokenStream) {
+        const KEYWORDS: [&str; 12] =
+            ["fn", "struct", "enum", "union", "trait", "type", "const", "static", "mod", "unsafe", "async", "mut"];
+        let mut after_pub = false;
+        for token in tokens {
+            match token {
+                TokenTree::Ident(name) if name == "pub" => after_pub = true,
+                TokenTree::Ident(name) if after_pub && KEYWORDS.iter().any(|keyword| name == keyword) => {}
+                TokenTree::Ident(name) if after_pub => {
+                    self.0.push(name.to_string());
+                    after_pub = false;
+                }
+                TokenTree::Group(group) => {
+                    after_pub = false;
+                    self.add_from_macro(group.stream());
+                }
+                _ => after_pub = false,
+            }
+        }
+    }
+}
+
+fn only_for_tests(attribute: &syn::Attribute) -> bool {
+    attribute.path().is_ident("cfg") && attribute.parse_args::<syn::Path>().is_ok_and(|what| what.is_ident("test"))
 }
 
 impl<'a> Visit<'a> for Names {
     fn visit_item(&mut self, item: &'a syn::Item) {
         match item {
+            syn::Item::Mod(i) if i.attrs.iter().any(only_for_tests) => return,
             syn::Item::Const(i) => self.add(&i.vis, &i.ident),
             syn::Item::Static(i) => self.add(&i.vis, &i.ident),
             syn::Item::Type(i) => self.add(&i.vis, &i.ident),
@@ -117,10 +155,20 @@ impl<'a> Visit<'a> for Names {
             syn::Item::Trait(i) => {
                 self.add(&i.vis, &i.ident);
                 for part in &i.items {
-                    if let syn::TraitItem::Fn(part) = part {
-                        self.add(&i.vis, &part.sig.ident);
+                    match part {
+                        syn::TraitItem::Fn(part) => self.add(&i.vis, &part.sig.ident),
+                        syn::TraitItem::Const(part) => self.add(&i.vis, &part.ident),
+                        syn::TraitItem::Type(part) => self.add(&i.vis, &part.ident),
+                        _ => {}
                     }
                 }
+            }
+            syn::Item::Union(i) => self.add(&i.vis, &i.ident),
+            syn::Item::Use(i) => self.add_renamed(&i.vis, &i.tree),
+            // Whether a macro is public is told by an attribute or by a `pub use` elsewhere, so each name counts.
+            syn::Item::Macro(i) => {
+                self.0.extend(i.ident.iter().map(ToString::to_string));
+                self.add_from_macro(i.mac.tokens.clone());
             }
             _ => {}
         }
@@ -154,6 +202,21 @@ mod tests {
             impl ShipYard { pub fn relationship(&self) {} pub fn cannons(&self) {} fn brig(&self) {} }",
         );
         assert_eq!(found.unwrap(), ["ShipYard", "deck", "FireCannon", "muzzle", "crew", "cannons"]);
+    }
+
+    #[test]
+    fn finds_names_made_in_other_ways() {
+        let found = game_words(
+            "pub use thing::{Thing as Cannon, Thing as Shipping, Brig};
+            use thing::Thing as Boat;
+            pub trait Api { const GUNS: u8; type Crew; }
+            pub union Muzzle { a: u8 }
+            macro_rules! pirate { () => { pub const fn sailor() {} fn captain() {} pub(crate) fn boat() {} } }
+            make! { pub struct Deck { pub gunner: u8 } }
+            #[cfg(test)]
+            mod tests { pub fn ship() {} }",
+        );
+        assert_eq!(found.unwrap(), ["Cannon", "GUNS", "Crew", "Muzzle", "pirate", "sailor", "Deck", "gunner"]);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use crate::metrics::outline;
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -7,9 +8,10 @@ pub type Buoyancy = fn(&dyn WaterSurface, &HullFloat, f64, &Pose, DVec3, &Motion
 /// Ocean and physics running a scenario together.
 pub type Sim = Runner<World>;
 
-/// Launched things are removed this far below calm water, or below where they started if there is no sea.
-const SINK_DEPTH: f64 = 50.0;
-const FALL_DEPTH: f64 = 1000.0;
+/// The world ends this far below calm water and below the lowest thing that can't move.
+const DEPTH: f64 = 50.0;
+/// Without either of those. Something has to end a fall.
+const NO_GROUND: f64 = -1000.0;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
@@ -29,6 +31,11 @@ pub struct Runner<P> {
     inputs: Vec<CharacterInput>,
     /// Everything launched so far, by projectile id.
     flights: Vec<Flight>,
+    /// Below this height things have fallen out of the world, see [`Frame::lost`].
+    bottom: f64,
+    /// By place in the scenario, those that already have.
+    lost_objects: Vec<usize>,
+    lost_people: Vec<usize>,
     forces: Vec<ForceAt>,
     frame: Frame,
 }
@@ -79,22 +86,25 @@ impl<P: PhysicsApi> Runner<P> {
         let models = load_models(path, &scenario)?;
 
         let (mut bodies, mut floats) = (Vec::new(), Vec::new());
+        let mut lowest = sea.as_ref().map(|_| 0.0);
         for object in &scenario.objects {
             let fail = |message: String| SimError::Scenario {
                 path: path.to_owned(),
                 message: format!("object `{}`: {message}", object.name),
             };
             let (body, float) = with_model(object, models.get(&object.name)).map_err(fail)?;
-            if float.is_some() && sea.is_none() {
-                return Err(fail(
-                    "it has float data, but the scenario has no `sea`; add one, or use `kind: Static`".into(),
-                ));
+            // On land, a boat's model is a loose thing like any other.
+            let float = float.filter(|_| sea.is_some());
+            if body.kind == BodyKind::Static
+                && let Some((low, _)) = outline(&Shape::Compound { parts: vec![(body.pose, body.shape.clone())] })
+            {
+                lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
             bodies.push(physics.add_body(&body).map_err(|e| fail(e.to_string()))?);
             floats.push(float);
         }
         let mut characters = Vec::new();
-        for Named { name, value } in &scenario.characters {
+        for Person { name, value, .. } in &scenario.characters {
             characters.push(physics.add_character(value).map_err(|e| SimError::Scenario {
                 path: path.to_owned(),
                 message: format!("character `{name}`: {e}"),
@@ -122,6 +132,9 @@ impl<P: PhysicsApi> Runner<P> {
             characters,
             inputs,
             flights: Vec::new(),
+            bottom: lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH),
+            lost_objects: Vec::new(),
+            lost_people: Vec::new(),
             forces: Vec::new(),
             frame,
         };
@@ -323,21 +336,30 @@ impl<P: PhysicsApi> Runner<P> {
             let fine = pose.position.is_finite() && pose.rotation.is_finite();
             if fine { Ok(()) } else { Err(SimError::Broken { name: name.to_owned(), time }) }
         };
-        for (slot, id) in self.frame.objects.iter_mut().zip(&self.bodies) {
+        self.frame.lost.clear();
+        for (i, (slot, id)) in self.frame.objects.iter_mut().zip(&self.bodies).enumerate() {
             slot.value = self.physics.body(*id)?.pose;
             check(&slot.name, &slot.value)?;
+            if slot.value.position.y < self.bottom && !self.lost_objects.contains(&i) {
+                self.lost_objects.push(i);
+                self.frame.lost.push(Lost::Object(slot.name.clone()));
+            }
         }
-        for (slot, id) in self.frame.characters.iter_mut().zip(&self.characters) {
+        for (i, (slot, id)) in self.frame.characters.iter_mut().zip(&self.characters).enumerate() {
             slot.value.position = self.physics.character(*id)?.position;
             check(&slot.name, &slot.value)?;
+            if slot.value.position.y < self.bottom && !self.lost_people.contains(&i) {
+                self.lost_people.push(i);
+                self.frame.lost.push(Lost::Character(slot.name.clone()));
+            }
         }
         self.frame.projectiles.clear();
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
             let pose = self.physics.body(body)?.pose;
             check(&format!("projectile {id}"), &pose)?;
-            let gone = if self.sea.is_some() { -SINK_DEPTH } else { flight.start.y - FALL_DEPTH };
-            if pose.position.y < gone {
+            if pose.position.y < self.bottom {
+                self.frame.lost.push(Lost::Projectile(id as u64));
                 self.physics.remove_body(body)?;
                 flight.body = None;
             } else {

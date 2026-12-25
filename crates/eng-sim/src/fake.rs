@@ -69,7 +69,7 @@ impl FakeSim {
             })
             .collect();
         let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
-        self.frame = Frame { time: t, objects, characters, projectiles, impacts: Vec::new() };
+        self.frame = Frame { time: t, objects, characters, projectiles, impacts: Vec::new(), lost: Vec::new() };
     }
 }
 
