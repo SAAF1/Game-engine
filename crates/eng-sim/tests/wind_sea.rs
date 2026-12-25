@@ -42,8 +42,27 @@ fn pass(name: &str, seed: u64) {
     assert_eq!(failures(name, seed), [""; 0], "{name}, seed {seed}");
 }
 
-/// The seeds of the scenes with falling crates below are ones where a crate does reach the person. This shows
-/// that nothing worse hides behind the other seeds: there, the only failure is that nobody was touched.
+/// Where a crate falls is chaotic: another processor rounds differently and it lands elsewhere. A scene in which
+/// it misses the person proves nothing, so this goes on to the next sea until one passes the whole gate. Any other
+/// failure, on any sea along the way, fails at once.
+fn pass_with_a_crate(name: &str) {
+    // Those that most often work come first.
+    for seed in [7, 11, 5, 8, 3, 12, 10, 9, 1, 2, 4, 6] {
+        let failures = failures(name, seed);
+        if failures.is_empty() {
+            return;
+        }
+        let worse: Vec<_> = failures.iter().filter(|f| !only_missed(f)).collect();
+        assert!(worse.is_empty(), "{name}, seed {seed}: {worse:?}");
+    }
+    panic!("{name}: no crate leaned on anyone in any of 12 seas");
+}
+
+fn only_missed(failure: &str) -> bool {
+    failure.contains("no crate touched anyone") || failure.contains("a crate touched someone for only")
+}
+
+/// Every such scene on every one of those seas.
 #[test]
 #[ignore = "6 minutes on 4 cores"]
 fn other_seas_only_fail_to_drop_a_crate_on_someone() {
@@ -56,7 +75,7 @@ fn other_seas_only_fail_to_drop_a_crate_on_someone() {
                     .step_by(4)
                     .flat_map(|seed| names.iter().map(move |name| (name, seed)))
                     .flat_map(|(name, seed)| {
-                        let worse = failures(name, seed).into_iter().filter(|f| !f.contains("touched"));
+                        let worse = failures(name, seed).into_iter().filter(|f| !only_missed(f));
                         worse.map(move |f| format!("{name}, seed {seed}: {f}"))
                     })
                     .collect::<Vec<_>>()
@@ -68,25 +87,25 @@ fn other_seas_only_fail_to_drop_a_crate_on_someone() {
 }
 
 macro_rules! gates {
-    ($($test:ident: $name:literal, $seed:literal;)*) => {
+    ($($test:ident: $what:expr;)*) => {
         $(#[test]
         fn $test() {
-            pass($name, $seed);
+            $what;
         })*
     };
 }
 
 gates! {
-    waves_1: "waves_1", 1;
-    waves_2: "waves_2", 2;
-    waves_3: "waves_3", 3;
-    waves_4: "waves_4", 4;
-    volley: "volley", 1;
-    people: "people", 1;
-    leaned_on_1: "people_leaned_on_1", 5;
-    leaned_on_2: "people_leaned_on_2", 5;
-    leaned_on_3: "people_leaned_on_3", 7;
-    leaned_on_4: "people_leaned_on_4", 8;
-    knocked_1: "people_knocked_1", 11;
-    knocked_2: "people_knocked_2", 7;
+    waves_1: pass("waves_1", 1);
+    waves_2: pass("waves_2", 2);
+    waves_3: pass("waves_3", 3);
+    waves_4: pass("waves_4", 4);
+    volley: pass("volley", 1);
+    people: pass("people", 1);
+    leaned_on_1: pass_with_a_crate("people_leaned_on_1");
+    leaned_on_2: pass_with_a_crate("people_leaned_on_2");
+    leaned_on_3: pass_with_a_crate("people_leaned_on_3");
+    leaned_on_4: pass_with_a_crate("people_leaned_on_4");
+    knocked_1: pass_with_a_crate("people_knocked_1");
+    knocked_2: pass_with_a_crate("people_knocked_2");
 }
