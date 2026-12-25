@@ -6,9 +6,11 @@ use crate::{
 };
 use bevy::prelude::*;
 
-/// How far the drawn surface is searched before and behind the contact point, in metres. A collision shape may
-/// be 15 cm off what is drawn, and more along a slanting path.
-const REACH: f32 = 0.5;
+/// How far from the contact point the drawn surface may be, in metres, straight out from it. A collision shape may be
+/// 15 cm off what is drawn.
+const DEEP: f32 = 0.3;
+/// The longest search along the path, before and behind the contact point. Only very flat hits need it.
+const LONGEST: f32 = 6.0;
 
 pub struct MarkPlugin;
 
@@ -64,10 +66,12 @@ fn mark_hits(
                 let place = place.reparented_to(&places.compute_global_transform(target).ok()?);
                 Some(mesh.triangles().ok()?.map(move |t| t.vertices.map(|corner| place.transform_point(corner))))
             });
-            // What is drawn can have no surface there, such as at a gun port. Then the contact point has to do.
-            if let Some(found) = surface(hit, triangles.flatten()) {
-                (point, normal) = found;
-            }
+            // An open gun port may be closed for the collision. A mark would hang in the air there.
+            let Some(found) = surface(hit, triangles.flatten()) else {
+                *marked += 1;
+                continue;
+            };
+            (point, normal) = found;
         }
         let at = Transform::from_translation(point + normal * 0.005)
             .with_rotation(Quat::from_rotation_arc(Vec3::Z, normal))
@@ -78,10 +82,13 @@ fn mark_hits(
 }
 
 /// Where the projectile first met one of `triangles` on its way in, and the way that surface faces: always
-/// against the projectile.
+/// against the projectile. Only surfaces that face about the same way as what was hit count, not a gun or a rail that
+/// the path happens to cross further out.
 fn surface(hit: &Hit, triangles: impl Iterator<Item = [Vec3; 3]>) -> Option<(Vec3, Vec3)> {
     let along = hit.path.as_vec3();
-    let from = hit.point.as_vec3() - along * REACH;
+    let facing = hit.normal.as_vec3().normalize_or(-along);
+    let reach = (DEEP / along.dot(facing).abs().max(1e-3)).min(LONGEST);
+    let from = hit.point.as_vec3() - along * reach;
     let first = triangles
         .filter_map(|[a, b, c]| {
             let (ab, ac) = (b - a, c - a);
@@ -94,12 +101,13 @@ fn surface(hit: &Hit, triangles: impl Iterator<Item = [Vec3; 3]>) -> Option<(Vec
             let up = (from - a).cross(ab);
             let v = along.dot(up) / size;
             let distance = ac.dot(up) / size;
-            let inside = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && (0.0..=2.0 * REACH).contains(&distance);
-            inside.then(|| (distance, ab.cross(ac)))
+            let inside = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && (0.0..=2.0 * reach).contains(&distance);
+            let normal = ab.cross(ac).normalize_or_zero();
+            let normal = if normal.dot(along) > 0.0 { -normal } else { normal };
+            (inside && normal.dot(facing) > 0.5).then_some((distance, normal))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))?;
-    let normal = first.1.try_normalize()?;
-    Some((from + along * first.0, if normal.dot(along) > 0.0 { -normal } else { normal }))
+    Some((from + along * first.0, first.1))
 }
 
 #[cfg(test)]
@@ -111,22 +119,42 @@ mod tests {
         [Vec3::new(x, -1.0, -1.0), Vec3::new(x, 3.0, -1.0), Vec3::new(x, -1.0, 3.0)]
     }
 
-    #[test]
-    fn a_mark_lies_on_the_outer_planks() {
-        let hit = Hit {
+    /// A hit on a ship's side at x = -3.7, by something that flew along `path`.
+    fn hit(path: DVec3) -> Hit {
+        Hit {
             time: 0.0,
             object: "ship".into(),
             point: DVec3::new(-3.7, 0.0, 0.0),
             normal: DVec3::NEG_X,
-            path: DVec3::X,
+            path: path.normalize(),
             radius: 0.08,
-        };
+        }
+    }
+
+    #[test]
+    fn a_mark_lies_on_the_outer_planks() {
         // Something far in front, the outer planks, the inner planks.
         let ship = [wall(-5.0), wall(-3.85), wall(-3.6)];
-        let (point, normal) = surface(&hit, ship.into_iter()).unwrap();
+        let (point, normal) = surface(&hit(DVec3::X), ship.into_iter()).unwrap();
         assert!((point - Vec3::new(-3.85, 0.0, 0.0)).length() < 1e-5, "{point}");
         assert_eq!(normal, Vec3::NEG_X);
-        assert_eq!(surface(&hit, [wall(-5.0)].into_iter()), None);
-        assert_eq!(surface(&hit, [wall(-3.85).map(|p| p + Vec3::Y * 9.0)].into_iter()), None);
+    }
+
+    #[test]
+    fn a_flat_hit_is_searched_further() {
+        // Three degrees off the planks. They are 15 cm away, but almost 3 m along the path.
+        let flat = DVec3::new(3f64.to_radians().sin(), 0.0, 3f64.to_radians().cos());
+        let planks = wall(-3.85).map(|p| p * Vec3::new(1.0, 5.0, 5.0));
+        let (point, _) = surface(&hit(flat), [planks].into_iter()).unwrap();
+        assert!((point.x + 3.85).abs() < 1e-3 && (-3.0..-2.7).contains(&point.z), "{point}");
+    }
+
+    #[test]
+    fn an_open_gun_port_gets_no_mark() {
+        assert_eq!(surface(&hit(DVec3::X), [wall(-5.0), wall(-3.0)].into_iter()), None, "too far in front and behind");
+        let beside = wall(-3.85).map(|p| p + Vec3::Y * 9.0);
+        // The side of a gun, which faces along the ship.
+        let gun = [Vec3::new(-4.0, -1.0, 0.1), Vec3::new(-3.0, -1.0, -0.1), Vec3::new(-3.5, 2.0, 0.0)];
+        assert_eq!(surface(&hit(DVec3::X), [beside, gun].into_iter()), None);
     }
 }
