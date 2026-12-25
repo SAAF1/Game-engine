@@ -8,7 +8,7 @@
 ## Problem
 On the test ship in calm water, crates move about 17 to 24 mm a minute across the upper deck, and 7 to 14 mm the other way below. They all go together, too slowly to see. They don't on a deck moved with `move_kinematic`.
 
-**Likely cause.** Jolt leaves out any rotation of less than 0.000001 radians in a step (`Body::AddRotationStep`). With four collision steps per `DT`, that is any turn slower than 0.24 mrad/s. The ship reported 0.239 mrad/s, just under it, while her tilt stayed about the same. So she has a speed but doesn't move, and friction carries the crates along with that speed. Not proven by changing Jolt.
+**Likely cause.** Jolt leaves out any rotation of less than 0.000001 radians in a step (`Body::AddRotationStep`). With four collision steps per `DT`, that is any turn slower than 0.24 mrad/s. The ship reported 0.239 mrad/s at the end of the minute, just under it. A minute of that would tilt her by 0.8 degrees, but she was only 0.05 degrees off level. So she seems to have a speed without moving, and friction carries the crates along with that speed. Not proven by changing Jolt.
 
 In waves she turns much faster than that, so this shouldn't matter there. Not measured. No Milestone 1 gate is affected.
 

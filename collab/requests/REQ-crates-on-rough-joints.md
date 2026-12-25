@@ -18,7 +18,7 @@ About 1 to 2% of single crates never come to rest where a deck's flat parts meet
 | Same, other places | 23 of 101, up to 204 mm/s | 1 of 101, 6 mm/s |
 | First places, after 40 s | 25 of 94, up to 205 mm/s | 2 of 94, up to 22 mm/s |
 
-**What the last few do.** They don't rock. They twitch: one step at 5 to 21 mm/s, moving well under 0.1 mm, and then lie still again. Over the next minute, with the same 94 crates:
+**What the last few do.** They don't rock. They twitch: one step at 5 to 21 mm/s, which is at most 0.35 mm, and then lie still again. Over the next minute, with the same 94 crates:
 
 | | Now | With the line below |
 |---|---|---|
@@ -26,7 +26,7 @@ About 1 to 2% of single crates never come to rest where a deck's flat parts meet
 | Times it happened | 2,250, for 22 steps on average | 17, for one step each |
 | Share of all the crates' time | 14.8% | 0.005% |
 
-In the one twitch traced step by step, a corner of the crate was just short of touching, and Jolt gave that contact a direction 3 to 5 degrees off the deck's. The test counts a single step over 5 mm/s as not resting. Nobody would see these.
+In the one twitch traced step by step, a corner of the crate was just short of touching, and Jolt gave that contact a direction about 5 degrees off the deck's. The test counts a single step over 5 mm/s as not resting. Nobody would see these.
 
 **The cure is one line.** The library that `oxijolt` links already reads the switch from its settings. In `PhysicsWorld::new` in `oxijolt/src/world.rs`, next to `physics.penetrationSlop = ...`:
 
