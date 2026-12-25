@@ -104,7 +104,7 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
     g["skins"].append(dict(joints=[at[n] for n in names], skeleton=1, inverseBindMatrices=w.acc(ibm.reshape(-1, 16), "MAT4", target=None)))
     index = {}
     for name, m in materials.items():
-        pbr = dict(metallicFactor=1.0 if "orm" in m else 0.0, roughnessFactor=m.get("roughness", 1.0))
+        pbr = dict(metallicFactor=m.get("metallic", 1.0 if "orm" in m else 0.0), roughnessFactor=m.get("roughness", 1.0))
         d = dict(name=name, pbrMetallicRoughness=pbr)
         if "color" in m:
             pbr["baseColorTexture"] = dict(index=w.picture(m["color"], m.get("jpeg", False)))
@@ -118,6 +118,8 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
             d["normalTexture"] = dict(index=w.picture(m["normal"], m.get("jpeg", False)))
         if m.get("mask"):
             d |= dict(alphaMode="MASK", alphaCutoff=m["mask"])
+        if m.get("blend"):
+            d["alphaMode"] = "BLEND"
         if m.get("double"):
             d["doubleSided"] = True
         if "extras" in m:

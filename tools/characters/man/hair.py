@@ -220,7 +220,8 @@ def scalp(head, style, rng):
     whorl = np.array(style.get("whorl", [1.2, 12.6, -4.5]))
     dens = lambda p: hairline(p, style)
     clumps = style.get("clumps", 1100)
-    root, nor, q0 = head.roots(dens, clumps, rng)
+    thick = lambda p: dens(p) * (1 + style.get("top_density", 0.8) * _step(p[:, 1], 6.0, 9.5))
+    root, nor, q0 = head.roots(thick, clumps, rng)
     offset = head.v[np.argmin(np.linalg.norm(head.v0 - whorl, axis=1))]
     part = np.array(style.get("sweep", [0.15, 0, 0.35]))
 

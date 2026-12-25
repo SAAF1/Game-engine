@@ -98,6 +98,8 @@ def build(d, M=None, shapes=None, gray=False, offset=(0, 90, 0), tmp="/tmp"):
                 src = x.outputs[0]
                 nt.links.new(t.outputs[1], b.inputs["Alpha"])
             nt.links.new(src, b.inputs["Base Color"])
+        elif kind == "tears":
+            b.inputs["Alpha"].default_value = 0.06
         elif not gray:
             t = nt.nodes.new("ShaderNodeTexImage")
             t.image = image(m["color"], k)

@@ -22,7 +22,8 @@ use bevy::{
     winit::WinitPlugin,
     world_serialization::WorldInstanceReady,
 };
-use clap::Parser;
+use clap::{Parser, ValueEnum};
+use eng_bevy::character::CharacterDetail;
 use eng_bevy::shaders::{ShaderProblems, WatchShaders};
 use light::Rig;
 use std::{path::PathBuf, time::Duration};
@@ -46,12 +47,22 @@ struct Args {
     /// Face shapes, such as smile=0.6. May be repeated.
     #[arg(long)]
     shape: Vec<String>,
+    /// How his skin, eyes, hair and cloth are drawn: high, low, or Bevy's plain material to compare with.
+    #[arg(long, value_enum, default_value = "high")]
+    detail: Detail,
     #[arg(long, default_value = "out/portrait")]
     out: PathBuf,
     #[arg(long, default_value_t = 720)]
     width: u32,
     #[arg(long, default_value_t = 960)]
     height: u32,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Detail {
+    High,
+    Low,
+    Plain,
 }
 
 /// Camera: degrees round him from the front towards his left, what it looks at, distance, opening in degrees.
@@ -96,6 +107,11 @@ fn main() -> AppExit {
         eprintln!("{} or {}: {error}", args.man.display(), args.out.display());
         return AppExit::error();
     }
+    let detail = match args.detail {
+        Detail::High => CharacterDetail::High,
+        Detail::Low => CharacterDetail::Low,
+        Detail::Plain => CharacterDetail::Plain,
+    };
     App::new()
         .add_plugins((
             DefaultPlugins
@@ -108,6 +124,7 @@ fn main() -> AppExit {
             eng_bevy::character::CharacterPlugin,
             WatchShaders,
         ))
+        .insert_resource(detail)
         .insert_resource(args)
         .add_systems(Startup, setup)
         .add_systems(Update, (spawn_man, take_pictures).chain())

@@ -180,6 +180,7 @@ class Man:
         for n, p in self.wear.items():
             self.ao[n] = ao[k: k + len(p.p)]
             k += len(p.p)
+        self.thin = self.kept("thin", key, lambda: self.thinness(N[: len(self.skin_v)]))
         self.hidden = np.zeros(len(self.skin_v), bool)
         if self.wear:
             V2 = np.concatenate([p.p for p in self.wear.values()])
@@ -208,6 +209,23 @@ class Man:
             bare = cKDTree(self.skin_v[~covered & (self.ao["skin"] > 0.25)])
             self.hidden |= (covered | (self.ao["skin"] < 0.25)) & (np.arange(len(self.skin_v)) < B.BODY) & (bare.query(self.skin_v)[0] > self.r["clothes"].get("margin", 6.0))
         log(f"shaded; {self.hidden.mean():.0%} of the skin lies hidden under cloth")
+
+    def thinness(self, n):
+        """1 where light would come through (ears, nose wings, webs of the fingers), 0 where he is solid."""
+        import bpy  # noqa: F401
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+        tree = BVHTree.FromPolygons(self.skin_v.tolist(), self.skin_t.tolist())
+        out = np.zeros(len(self.skin_v))
+        rng = np.random.default_rng(0)
+        for i, (p, q) in enumerate(zip(self.skin_v, np.nan_to_num(n) + 1e-6)):
+            d = []
+            for _ in range(5):
+                r = -q + rng.normal(0, 0.35, 3)
+                hit = tree.ray_cast(Vector(p + r * 0.02), Vector(r), 4.0)
+                d.append(hit[3] if hit[0] is not None else 4.0)
+            out[i] = np.exp(-(np.mean(d) / 0.55) ** 1.5)
+        return out
 
     def lay_photos(self, s, mm, tiles, v0):
         tri = self.htri
@@ -273,9 +291,9 @@ class Man:
         bz = hair.beard_zone(v0, {}) * (s.get("beard_shade", 0.2) if "beard" in self.r else 0.0)
         # under hair the skin takes some of the hair's own dark, as it does through real roots
         roots = np.zeros((ict.SKIN, 4))
-        for z_, k_ in ((hz, "hair"), (bz, "beard")):
+        for z_, k_, deep in ((hz, "hair", 0.5), (bz, "beard", 1.0)):
             if k_ in self.r:
-                dark = np.log(np.maximum(np.float64(lin(self.r[k_]["colors"][0])) * 1.1, 0.004))
+                dark = np.log(np.maximum(np.float64(lin(self.r[k_]["colors"][0])) * deep, 0.004))
                 roots[:, :3] += z_[:, None] * dark
                 roots[:, 3] += z_
         roots[:, :3] /= np.maximum(roots[:, 3:], 1e-6)
@@ -298,10 +316,11 @@ class Man:
             x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
             oil = np.exp(-(x / 2.2) ** 2 - ((y - 0.5) / 2.6) ** 2) * (z > 9) + 0.6 * np.exp(-(x / 4) ** 2 - ((y - 6.5) / 2) ** 2) + 0.35 * np.exp(-(x / 1.6) ** 2 - ((y + 6.6) / 1.2) ** 2)
             lips = skin.zones(sheet)["lips"]
-            rough = 0.56 - 0.15 * np.clip(oil, 0, 1) - 0.16 * lips - np.clip(h * 6, -0.06, 0.06)
+            grown = skin.zones(sheet)["scalp"] if "hair" in self.r else 0.0
+            rough = 0.56 + 0.3 * grown - 0.15 * np.clip(oil, 0, 1) - 0.16 * lips - np.clip(h * 6, -0.06, 0.06)
             ao = sheet.bake(self.ao["skin"][B.BODY:]).astype(np.float32)
-            orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), 0 * rough], -1)), sheet.mask)
-            self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), extras=dict(kind="skin", texel_mm=1 / mm))
+            orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
+            self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
         # body sheet
         f, ft, vt = bd["f"][self.bkeep], bd["ft"][self.bkeep], bd["vt"]
         P = np.c_[vt[:, 0] * size, (1 - vt[:, 1]) * size, np.ones(len(vt))]
@@ -327,12 +346,12 @@ class Man:
         c = skin.pad(np.exp(lg), mk)
         h = skin.relief(np.float32(det), bmm, 0.9)
         ao = interp(ids, bary, tt, self.ao["skin"][: B.BODY]).astype(np.float32)
-        orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.full_like(ao, 0.58), 0 * ao], -1)), mk)
-        self.mat["skin_body"] = self.pictures(c, skin.normal_map(np.float32(h), bmm), orm, extras=dict(kind="skin", texel_mm=1 / bmm))
+        orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.full_like(ao, 0.58), interp(ids, bary, tt, self.thin[: B.BODY]).astype(np.float32)], -1)), mk)
+        self.mat["skin_body"] = self.pictures(c, skin.normal_map(np.float32(h), bmm), orm, metallic=0.0, extras=dict(kind="skin", sheet_mm=float(size / bmm)))
         ec = {k: lin(x) for k, x in self.r["eyes"].items()}
         for q in "rl":
             e = eyes.sheet(q, ec, 512)
-            self.mat[f"eye_{q}"] = dict(color=self.u8(e), roughness=0.08, extras=dict(kind="eye", iris_degrees=eyes.IRIS_ANGLE))
+            self.mat[f"eye_{q}"] = dict(color=self.u8(e), roughness=0.08, extras=dict(kind="eye", iris=eyes.iris_uv(q)))
         self.mat["mouth"] = dict(factor=[1, 1, 1, 1], roughness=0.25, extras=dict(kind="mouth"))
         log("skin and eyes painted")
 
@@ -417,10 +436,20 @@ class Man:
         back = m["mats"] == "M_BackHead"
         ict_part("face", "skin_face", sk & ~back & ~covered)
         ict_part("neck", "skin_neck", sk & back & ~covered, 1)
+        look_v = np.concatenate([np.arange(*ict.VERTS[f"sclera_{s}"]) for s in "rl"])
+        lids = self.lid_shade(look_v, nh)
+        shade = np.ones((len(self.h), 3), np.float32)
+        shade[look_v] = lids[:, None] ** np.float32([0.8, 1.0, 1.05])
         for s, M in (("r", "M_ScleraRight"), ("l", "M_ScleraLeft")):
             We = np.zeros_like(W)
             We[:, self.tn.index(f"eye_{s}")] = 1
-            ict_part(f"eye_{s}", f"eye_{s}", m["mats"] == M, 0, We)
+            ict_part(f"eye_{s}", f"eye_{s}", m["mats"] == M, 0, We, color=shade)
+        wet = np.zeros(len(f), bool)
+        for q in ("tear_l", "tear_r"):
+            a, b = ict.VERTS[q]
+            wet |= (f.min(1) >= a) & (f.max(1) < b)
+        ict_part("tears", "tears", wet)
+        self.mat["tears"] = dict(factor=[1, 1, 1, 0.06], roughness=0.05, blend=True, extras=dict(kind="tears"))
         col = np.tile(np.float32(lin([200, 96, 88])), (len(self.h), 1))
         a, b = ict.VERTS["teeth"]
         col[a:b] = lin([214, 200, 172])
@@ -474,13 +503,33 @@ class Man:
                 Wc /= Wc.sum(1, keepdims=True)
             fc = cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"]
             uv, s = fabric.sheets(p, fc, fc.get("size", 1024), self.ao[k], p.p[:, 1], 40 + i)
-            self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0.4)))
+            self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0.4), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
             q = np.concatenate([np.stack([np.arange(len(p.q)) * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
             add(k, k, p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q, Wc)
         for p in self.parts:
             if p.get("shapes") is None:
                 p.pop("shapes", None)
         log("parts:", {p["name"]: len(p["tri"]) for p in self.parts})
+
+    def lid_shade(self, ids, nh):
+        """How much light reaches each point of the eyeballs past lids and brow."""
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+        tree = BVHTree.FromPolygons(self.h[: ict.SKIN].tolist(), self.htri.tolist())
+        i = np.arange(64)
+        ph, u = i * 2.399963, (i + 0.5) / 64
+        d = np.stack([np.sqrt(u) * np.cos(ph), np.sqrt(u) * np.sin(ph), np.sqrt(1 - u)], 1)
+        out = np.ones(len(ids))
+        for k, j in enumerate(ids):
+            n = nh[j]
+            if n[2] < 0.1:
+                continue
+            a = np.cross(n, [0.31, 0.95, 0.07])
+            a /= np.linalg.norm(a)
+            w = d @ np.stack([a, np.cross(n, a), n])
+            o = Vector(self.h[j] + n * 0.03)
+            out[k] = sum(tree.ray_cast(o, Vector(q), 5.0)[0] is None for q in w) / 64
+        return np.clip(0.25 + 1.15 * out, 0.25, 1)
 
     # ---- detail levels ------------------------------------------------------------------------
     def level(self, n):

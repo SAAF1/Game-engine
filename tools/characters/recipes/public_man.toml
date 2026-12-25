@@ -68,7 +68,7 @@ sleeve_width = 23
 sleeve_length = 21
 neck = 17
 fall = 6
-fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, rough = 0.93, wear = 0.10, sheen = 0.4 }
+fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
 
 [clothes.kerchief]
 drop = 13
