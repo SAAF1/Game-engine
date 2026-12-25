@@ -413,6 +413,21 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 }
 
 #[test]
+fn a_person_can_have_a_model() {
+    let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
+    let path = edited(&[("characters: []", &sailor)]);
+    let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
+    assert!(missing.contains("man.model.ron"), "{missing}");
+    let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
+        interior_mask: None, sockets: [])";
+    std::fs::write(path.with_file_name("man.model.ron"), text).unwrap();
+    let sim = calm(&path, TestWorld::default());
+    assert_eq!(sim.model("sailor").unwrap().gltf_path, Path::new("man.glb"));
+    // The model is only for pictures: the raft is still the only thing added.
+    assert_eq!(sim.physics().added.len(), sim.scenario().objects.len());
+}
+
+#[test]
 fn people_are_measured_against_the_deck_they_stand_on() {
     // Make the crate a second hull. Its origin is nearer to the sailor, but the raft is what is below.
     let path = edited(&[("layer: Prop", "layer: Hull"), ("characters: []", SAILOR)]);
