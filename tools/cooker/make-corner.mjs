@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Document } from '@gltf-transform/core';
+import sharp from 'sharp';
 import { newIO } from './src/read.mjs';
 import { readSurface } from './src/surfaces.mjs';
 
@@ -370,6 +371,25 @@ export async function makeCorner(library) {
   seed = 20261225;
   const m = new Parts(library);
   buildDeck(m); buildSide(m); buildLid(m); buildGun(m); buildFittings(m);
+  return (await newIO()).writeBinary(assemble(m));
+}
+
+/** One plank with tiny pictures of its own: enough to run the surface shader in checks without the library. */
+export async function makePlank(library) {
+  seed = 1;
+  const m = new Parts(library), side = 32;
+  m.board('surface:deck', [0, 0, -0.6], [0, 0, 0.6], X, Y, 0.3, 0.06);
+  const document = assemble(m), [material] = document.getRoot().listMaterials();
+  const picture = async (name, pixel) => document.createTexture(name).setMimeType('image/png').setImage(await sharp(Buffer.from(Array.from({ length: side * side }, (_, i) => pixel(i % side, random())).flat()), { raw: { width: side, height: side, channels: 3 } }).png().toBuffer());
+  const shades = await picture('orm', (_, r) => [255, 170 + 60 * r, 0].map(Math.round));
+  material.setName('plank').setExtras({ surface: readSurface(library, 'deck').look })
+    .setBaseColorTexture(await picture('color', (x, r) => [0.62, 0.55, 0.45].map((c) => Math.round(c * (180 + 40 * Math.sin(x) + 30 * r)))))
+    .setNormalTexture(await picture('normal', (x) => [Math.round(128 + 20 * Math.cos(x)), 128, 254]))
+    .setMetallicRoughnessTexture(shades).setOcclusionTexture(shades);
+  return (await newIO()).writeBinary(document);
+}
+
+function assemble(m) {
   const document = new Document(), buffer = document.createBuffer(), scene = document.createScene('corner');
   const store = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   for (const [name, part] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -380,7 +400,7 @@ export async function makeCorner(library) {
       .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
     scene.addChild(document.createNode(name.replace('surface:', '')).setMesh(document.createMesh(name).addPrimitive(primitive)));
   }
-  return (await newIO()).writeBinary(document);
+  return document;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -388,5 +408,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'corner.glb'), bytes);
   writeFileSync(join(out, 'corner.cook.json'), `${JSON.stringify({ source: 'corner.glb', surfaces: { from: '../../assets/surfaces', link: '../surfaces' } }, null, 2)}\n`);
+  writeFileSync(join(out, 'plank.glb'), await makePlank(join(here, 'assets/surfaces')));
+  writeFileSync(join(out, 'plank.cook.json'), `${JSON.stringify({ source: 'plank.glb' }, null, 2)}\n`);
   console.log(`corner.glb: ${(bytes.length / 1e6).toFixed(1)} MB`);
 }

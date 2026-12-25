@@ -66,3 +66,8 @@ test('the corner is sound, and its materials link to the shared files', async ()
   assert.equal(json.images[json.textures[red.pbrMetallicRoughness.baseColorTexture.index].source ?? json.textures[red.pbrMetallicRoughness.baseColorTexture.index].extensions.KHR_texture_basisu.source].uri, '../surfaces/painted_color.bc7.ktx2');
   assert.deepEqual(red.extras.surface, readSurface(library, 'painted').look);
 });
+
+test('the committed plank has the settings the deck has now', async () => {
+  const plank = await (await newIO()).read(fileURLToPath(new URL('../../../assets/cooked/test_surface/plank.glb', import.meta.url)));
+  assert.deepEqual(plank.getRoot().listMaterials()[0].getExtras().surface, readSurface(library, 'deck').look, 'run `npm run commit-assets`');
+});
