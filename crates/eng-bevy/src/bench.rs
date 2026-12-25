@@ -8,7 +8,7 @@ use crate::{
     stats::{LastStats, Stats},
 };
 use bevy::{
-    camera::visibility::NoFrustumCulling,
+    camera::visibility::{NoFrustumCulling, RenderLayers},
     diagnostic::{DiagnosticsStore, SystemInfo},
     image::{CompressedImageFormatSupport, CompressedImageFormats},
     light::NotShadowCaster,
@@ -134,7 +134,7 @@ fn measure(
     textures: Option<Res<CompressedImageFormatSupport>>,
     window: Single<&Window, With<PrimaryWindow>>,
     monitors: Query<(&Monitor, Has<PrimaryMonitor>)>,
-    mut sea: Query<&mut Visibility, Sea>,
+    sea: Query<Entity, Sea>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -185,9 +185,11 @@ fn measure(
             commands.insert_resource(ActiveCamera(camera.name.clone()));
             bench.results.push(Measured { camera: camera.name.clone(), ..default() });
         }
-        // Not `Inherited`: someone may have hidden it on purpose, but not in a benchmark.
-        let shown = if bench.stage == Stage::WithoutSea { Visibility::Hidden } else { Visibility::Inherited };
-        sea.iter_mut().for_each(|mut sea| *sea = shown);
+        // Its `Visibility` belongs to the water, which sets it every frame. No camera looks at layer 31.
+        let layer = if bench.stage == Stage::WithoutSea { 31 } else { 0 };
+        for sea in &sea {
+            commands.entity(sea).insert(RenderLayers::layer(layer));
+        }
         return;
     }
     let frame = time.delta_secs().max(f32::EPSILON);
@@ -230,7 +232,10 @@ fn measure(
             Stage::WithoutSea
         }
         Stage::WithoutSea => {
-            result.without_sea = gpu.take().0;
+            // If nothing disappeared, the difference would only be noise.
+            if stats.get().view.triangles < result.stats.view.triangles {
+                result.without_sea = gpu.take().0;
+            }
             Stage::Frames
         }
     };
@@ -352,6 +357,8 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
         }
         if let Some((_, without)) = middles(&result.without_sea) {
             writeln!(text, "    {:6.2} of all that is the sea", whole - without).unwrap();
+        } else {
+            writeln!(text, "    the sea alone: NOT MEASURED, it couldn't be hidden").unwrap();
         }
     }
     if result.unusable > 0 {
@@ -407,6 +414,12 @@ mod tests {
         let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low, None);
         assert!(text.contains("graphics card: 5.00 ms") && text.contains("2.50 of all that is the sea"), "{text}");
         assert!(text.contains("passes 2, pixels shaded outside shadows: 1.50 million"), "{text}");
+    }
+
+    #[test]
+    fn a_sea_that_could_not_be_hidden_gets_no_time() {
+        let text = describe(&mut Measured { parts: vec![[1.0; PARTS.len()]; 3], ..result() }, Quality::Low, None);
+        assert!(text.contains("the sea alone: NOT MEASURED"), "{text}");
     }
 
     #[test]
