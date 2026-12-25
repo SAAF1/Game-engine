@@ -242,18 +242,21 @@ fn start(
     views: Query<View>,
 ) {
     marker.active = None;
-    let shared = times.0.lock().unwrap();
+    // Not locked any longer than this: `submit` hands out older results, which takes the lock too.
+    let (on, stretch) = {
+        let shared = times.0.lock().unwrap();
+        (shared.on, shared.stretch)
+    };
     // With two cameras it wouldn't be clear whose time is measured.
-    let (true, Ok(view)) = (shared.on && view_is_complete(&views), views.single()) else { return };
-    marker.active = Some(shared.stretch);
+    let (true, Ok(view)) = (on, views.single()) else { return };
+    if view.1.depth_only_view().is_none() {
+        return;
+    }
+    marker.active = Some(stretch);
     marker.frame += 1;
     let mut encoder = device.wgpu_device().create_command_encoder(&default());
     marker.mark(device.wgpu_device(), &mut encoder, 0, view);
     queue.submit([encoder.finish()]);
-}
-
-fn view_is_complete(views: &Query<View>) -> bool {
-    views.single().is_ok_and(|(_, prepass, _)| prepass.depth_only_view().is_some())
 }
 
 fn mark<const INDEX: usize>(marker: Res<Marker>, view: Query<View>, mut context: RenderContext) {

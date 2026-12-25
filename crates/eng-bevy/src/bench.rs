@@ -11,6 +11,7 @@ use bevy::{
     camera::visibility::NoFrustumCulling,
     diagnostic::{DiagnosticsStore, SystemInfo},
     light::NotShadowCaster,
+    platform::time::Instant,
     prelude::*,
     render::{diagnostic::RenderDiagnosticsPlugin, renderer::RenderAdapterInfo},
     time::Real,
@@ -78,6 +79,8 @@ struct Bench {
     stage: Stage,
     started: bool,
     elapsed: f32,
+    /// When this stretch began, to leave out passes only an earlier camera had.
+    since: Instant,
     results: Vec<Measured>,
 }
 
@@ -92,6 +95,7 @@ impl Plugin for Benchmark {
             stage: Stage::Frames,
             started: false,
             elapsed: 0.0,
+            since: Instant::now(),
             results: Vec::new(),
         })
         .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin))
@@ -132,13 +136,14 @@ fn measure(
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
         let mut screens: Vec<_> = monitors.iter().collect();
         screens.sort_by_key(|(_, main)| !main);
+        let rate = screens.first().and_then(|(screen, _)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
         let screens = screens.iter().map(|(screen, _)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
         let mut text = header(bench, &data, &look, &adapter, &window, &screens);
         if !gpu.supported() {
             text += "graphics card time: this card or driver has no timer\n";
         }
         for result in &mut bench.results {
-            text += &describe(result, look.quality);
+            text += &describe(result, look.quality, rate);
         }
         print!("{text}");
         exit.write(match std::fs::write(&bench.report, &text) {
@@ -156,6 +161,7 @@ fn measure(
     if !bench.started {
         bench.started = true;
         bench.elapsed = 0.0;
+        bench.since = Instant::now();
         if bench.stage == Stage::Frames {
             println!("camera {} of {}: {}", bench.camera + 1, data.scenario.cameras.len(), camera.name);
             commands.insert_resource(ActiveCamera(camera.name.clone()));
@@ -184,7 +190,7 @@ fn measure(
     bench.stage = match bench.stage {
         Stage::Frames => {
             result.stats = stats.get();
-            result.passes = passes(&diagnostics);
+            result.passes = passes(&diagnostics, bench.since);
             if gpu.supported() { Stage::Parts } else { Stage::Frames }
         }
         Stage::Parts => {
@@ -203,10 +209,13 @@ fn measure(
     }
 }
 
-/// Every pass Bevy timed in the last pictures.
-fn passes(diagnostics: &DiagnosticsStore) -> BTreeMap<String, Option<f64>> {
+/// Every pass Bevy has timed after `since`.
+fn passes(diagnostics: &DiagnosticsStore, since: Instant) -> BTreeMap<String, Option<f64>> {
     let mut passes = BTreeMap::new();
     for diagnostic in diagnostics.iter() {
+        if diagnostic.measurement().is_none_or(|measured| measured.time < since) {
+            continue;
+        }
         let path = diagnostic.path().as_str();
         let Some((name, what)) = path.strip_prefix("render/").and_then(|path| path.rsplit_once('/')) else { continue };
         let pixels = passes.entry(name.to_owned()).or_insert(None);
@@ -281,7 +290,8 @@ fn middles(times: &Times) -> Option<([f32; PARTS.len()], f32)> {
     })
 }
 
-fn describe(result: &mut Measured, quality: Quality) -> String {
+/// `rate` is how many pictures the screen shows per second.
+fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> String {
     let frames = &mut result.frames;
     if frames.is_empty() {
         return format!("\ncamera {}: NOT MEASURED, not one frame was finished\n", result.camera);
@@ -293,6 +303,9 @@ fn describe(result: &mut Measured, quality: Quality) -> String {
     let (half, most, nearly, worst) =
         (share(frames, 0.5), share(frames, 0.95), share(frames, 0.99), share(frames, 1.0));
     writeln!(text, "  whole frame: median {half:.1} ms, 95% {most:.1}, 99% {nearly:.1}, worst {worst:.1}").unwrap();
+    if let Some(rate) = rate.filter(|rate| (half * rate / 1000.0 - 1.0).abs() < 0.03) {
+        writeln!(text, "  HELD BACK: exactly the screen's {rate:.0} Hz. The machine may be faster").unwrap();
+    }
     if let Some((parts, whole)) = middles(&result.parts) {
         writeln!(text, "  graphics card: {whole:.2} ms, median of {} pictures", result.parts.len()).unwrap();
         for (name, part) in PARTS.iter().zip(parts) {
@@ -318,7 +331,7 @@ fn describe(result: &mut Measured, quality: Quality) -> String {
         _ if shaded.is_empty() => "this card doesn't count them".into(),
         sum => format!("{:.2} million", sum / 1e6),
     };
-    writeln!(text, "  passes {}, pixels shaded: {pixels}", result.passes.len()).unwrap();
+    writeln!(text, "  passes {}, pixels shaded outside shadows: {pixels}", result.passes.len()).unwrap();
     let over = result.stats.over_budget(quality);
     let verdict = if over.is_empty() { "within budget".into() } else { format!("OVER BUDGET: {}", over.join("; ")) };
     writeln!(text, "  {verdict}").unwrap();
@@ -339,24 +352,26 @@ mod tests {
 
     #[test]
     fn a_report_shows_slow_frames_and_broken_budgets() {
-        let text = describe(&mut result(), Quality::Low);
+        let text = describe(&mut result(), Quality::Low, None);
         assert!(text.contains("90.9 FPS") && text.contains("median 10.0 ms") && text.contains("worst 110.0"), "{text}");
         assert!(text.contains("OVER BUDGET: 500000 triangles, budget 400000"), "{text}");
         assert!(text.contains("this card doesn't count them") && !text.contains("graphics card:"), "{text}");
-        assert!(describe(&mut result(), Quality::Medium).contains("within budget"));
+        assert!(describe(&mut result(), Quality::Medium, None).contains("within budget"));
+        assert!(describe(&mut result(), Quality::Low, Some(100.0)).contains("HELD BACK"));
+        assert!(!describe(&mut result(), Quality::Low, Some(60.0)).contains("HELD BACK"));
     }
 
     #[test]
     fn a_report_shows_the_cards_work_and_the_seas_share() {
         let (parts, without_sea) = (vec![[1.0; PARTS.len()]; 3], vec![[0.5; PARTS.len()]; 3]);
         let passes = [("a".into(), Some(1.5e6)), ("b".into(), None)].into();
-        let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low);
+        let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low, None);
         assert!(text.contains("graphics card: 6.00 ms") && text.contains("3.00 of all that is the sea"), "{text}");
-        assert!(text.contains("passes 2, pixels shaded: 1.50 million"), "{text}");
+        assert!(text.contains("passes 2, pixels shaded outside shadows: 1.50 million"), "{text}");
     }
 
     #[test]
     fn a_camera_without_frames_is_said_to_be_unmeasured() {
-        assert!(describe(&mut Measured::default(), Quality::Low).contains("NOT MEASURED"));
+        assert!(describe(&mut Measured::default(), Quality::Low, None).contains("NOT MEASURED"));
     }
 }
