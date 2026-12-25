@@ -246,7 +246,7 @@ fn final_scene(sea: &str) -> Scenario {
     scene.cameras = vec![
         camera("both", level("brig"), [8.0, 12.0, 52.0], [23.0, 3.0, 0.0], 48.0),
         camera("waterline", level("brig"), [-16.0, 1.6, -20.0], [0.0, 2.0, -4.0], 50.0),
-        camera("deck", aboard("brig"), [-2.6, 4.2, 12.5], [0.3, 1.8, -6.0], 65.0),
+        camera("deck", aboard("brig"), [1.9, 4.6, 14.6], [-0.3, 1.6, -4.0], 62.0),
         camera("below", aboard("brig"), [0.0, 1.1, 11.0], [0.0, 0.3, -6.0], 70.0),
         camera("crates", aboard("brig"), [0.2, 3.4, -1.0], [-1.5, 2.0, 5.0], 60.0),
         camera("above", level("brig"), [25.0, 70.0, 0.1], [25.0, 0.0, 0.0], 50.0),
