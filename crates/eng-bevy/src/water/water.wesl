@@ -224,20 +224,21 @@ fn random(cell: vec2<i32>, period: i32) -> f32 {
     return f32(h >> 8u) / 16777216.0;
 }
 
-/// Thin, torn lines of bubbles. More of them as `amount` goes from 0 to 1.
+/// How much of the water is covered in bubbles, from 0 to 1. Thin foam is torn into lines.
 fn foam(rest: vec2<f32>, amount: f32, pixel: f32) -> f32 {
-    if amount <= 0.0 {
+    if amount <= 0.003 {
         return 0.0;
     }
-    let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 1.6;
-    let at = rest + drift + vec2(0.13, 0.07) * sea.time;
+    let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 1.6 + vec2(0.13, 0.07) * sea.time;
+    let at = rest + drift;
     let lines = 1.0 - abs(noise(at, 1.0) - 0.5) * 2.0;
     let fine = 1.0 - abs(noise(at + 11.0, 4.0) - 0.5) * 2.0;
-    let pattern = lines * 0.65 + fine * 0.35;
-    let edge = 1.0 - 0.75 * amount;
-    let near = smoothstep(edge - 0.12, edge + 0.12, pattern);
+    let bubbles = noise(at + 23.0, 16.0);
+    let pattern = lines * 0.55 + fine * 0.3 + bubbles * 0.15;
+    let edge = 1.0 - 0.8 * amount;
+    let near = smoothstep(edge - 0.15, edge + 0.25, pattern) * (0.45 + 0.55 * amount);
     // Too far to see lines, so show how much of the water they cover.
-    return mix(near, amount * amount * 0.6, smoothstep(0.3, 1.5, pixel));
+    return mix(near, amount * amount * 0.4, smoothstep(0.15, 1.0, pixel));
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water.
@@ -270,9 +271,10 @@ fn fragment(in: Varyings, @builtin(front_facing) from_above: bool) -> @location(
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     var normal = normalize(vec3(-water.slope.x, 1.0, -water.slope.y));
 
-    // Crests break where the big waves pile up, unevenly. Water also churns along a hull.
-    let uneven = noise(in.rest, 1.0 / 8.0) * 0.6 + noise(in.rest, 1.0 / 32.0) * 0.4 - 0.5;
-    let breaking = smoothstep(0.62, 1.1, water.crest + uneven) * sea.whitecaps;
+    // Crests break where the big waves pile up, but only here and there: three waves alone would
+    // break in a pattern that visibly repeats. Water also churns along a hull.
+    let patches = noise(in.rest, 1.0 / 64.0) * 0.45 + noise(in.rest, 1.0 / 16.0) * 0.35 + noise(in.rest, 1.0 / 4.0) * 0.2;
+    let breaking = smoothstep(1.18, 1.6, water.crest + patches) * sea.whitecaps;
     let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.75 + 0.5 * noise(in.rest, 0.25));
     let bubbles = foam(in.rest, saturate(max(breaking, churned)), max(length(dx), length(dy)));
 
