@@ -112,6 +112,31 @@ fn seas_on_the_edge_of_folding_still_solve() {
     }
 }
 
+/// Where several sharp crests meet, plain Newton steps jump back and forth without ever arriving.
+#[test]
+fn meeting_crests_on_the_edge_of_folding_still_solve() {
+    // A sine peaks a quarter turn in, so this phase puts a crest of every wave at the origin.
+    let wave = |wavelength: f64, heading_deg, fold: f64| Wave {
+        amplitude: fold * wavelength / TAU,
+        wavelength,
+        heading_deg,
+        steepness: 1.0,
+        phase: TAU / 4.0,
+    };
+    for turn in [0.0, 40.0] {
+        let waves = vec![wave(90.0, 0.0, 0.4), wave(31.0, turn, 0.35), wave(7.0, -turn, 0.2499)];
+        let sea = SeaState { waves };
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        for i in -150..150 {
+            for j in -150..150 {
+                let expected = displaced(&sea, i as f64 * 0.1, j as f64 * 0.1, 0.0);
+                let got = ocean.sample(expected.x, expected.z, 0.0).height;
+                assert!((got - expected.y).abs() < 1e-3, "turn {turn}, at {expected}: got height {got}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_sea_without_waves_is_flat() {
     let calm = GerstnerOcean::new(SeaState::default()).unwrap();
