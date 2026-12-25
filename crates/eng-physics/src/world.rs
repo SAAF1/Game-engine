@@ -1,5 +1,5 @@
 use crate::character::Character;
-use crate::contacts::{Contacts, Swept};
+use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
@@ -7,9 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
 const PENETRATION_SLOP: f32 = 0.001;
-/// Passes that push overlapping bodies apart. Jolt's default of 2 let crates tumbling on a rolling deck
-/// overlap by up to 14 mm (99th percentile) while they moved; 8 keeps that at 7 mm.
-const POSITION_STEPS: u32 = 8;
 /// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
 const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
@@ -20,8 +17,6 @@ pub struct World {
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
     contacts: Contacts,
-    /// Dynamic bodies with continuous collision, and their mass in kilograms.
-    swept: BTreeMap<BodyId, f64>,
     /// Kinematic bodies given a target for the next step.
     moving: BTreeSet<BodyId>,
     /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
@@ -31,6 +26,9 @@ pub struct World {
 struct Body {
     jolt: oxijolt::BodyId,
     kind: BodyKind,
+    /// Kilograms.
+    mass: f64,
+    swept: bool,
 }
 
 impl World {
@@ -40,17 +38,15 @@ impl World {
         let settings = oxijolt::WorldSettings::default()
             .gravity(vec_in(-DVec3::Y * GRAVITY))
             .penetration_slop(PENETRATION_SLOP)
-            .position_steps(POSITION_STEPS)
             .layers(layers::table());
         let mut jolt = PhysicsWorld::new(settings).expect("Jolt accepts our fixed settings");
-        jolt.set_event_settings(EventSettings::default().persisted_contacts(true).collision_estimates(true));
+        jolt.set_event_settings(EventSettings::default().persisted_contacts(true));
         Self {
             jolt,
             next: 0,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
             contacts: Contacts::default(),
-            swept: BTreeMap::new(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
         }
@@ -71,14 +67,22 @@ impl World {
         self.jolt.body_mut(jolt).map_err(invalid)
     }
 
-    fn swept_before_step(&self) -> Swept {
-        let awake = |(id, mass): (&BodyId, &f64)| {
-            let jolt = self.bodies.get(id)?.jolt;
-            let body = self.jolt.body(jolt).ok().filter(|b| b.is_active())?;
-            Some((jolt, (*mass, vec_out(body.linear_velocity()) - DVec3::Y * GRAVITY * DT)))
+    fn before_step(&self) -> Before {
+        let approach = |b: &Body| {
+            let body = self.jolt.body(b.jolt).ok().filter(|_| b.kind != BodyKind::Static)?;
+            let mut motion = motion(&body);
+            if b.kind == BodyKind::Dynamic && body.is_active() {
+                motion.linear -= DVec3::Y * GRAVITY * DT;
+            }
+            let mass = (b.kind == BodyKind::Dynamic).then_some(b.mass);
+            Some((b.jolt, Approach { motion, center: point_out(body.center_of_mass_position()), mass, swept: b.swept }))
         };
-        self.swept.iter().filter_map(awake).collect()
+        self.bodies.values().filter_map(approach).collect()
     }
+}
+
+fn motion(body: &oxijolt::BodyRef<'_>) -> Motion {
+    Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) }
 }
 
 impl Default for World {
@@ -117,10 +121,7 @@ impl PhysicsApi for World {
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
         let jolt = self.jolt.create_body(&shape, &settings).map_err(invalid)?;
-        self.bodies.insert(id, Body { jolt, kind: desc.kind });
-        if swept {
-            self.swept.insert(id, desc.mass);
-        }
+        self.bodies.insert(id, Body { jolt, kind: desc.kind, mass: desc.mass, swept });
         Ok(id)
     }
 
@@ -128,7 +129,6 @@ impl PhysicsApi for World {
         let jolt = self.get(id)?.jolt;
         self.jolt.remove_body(jolt).map_err(invalid)?;
         self.bodies.remove(&id);
-        self.swept.remove(&id);
         self.moving.remove(&id);
         self.arrived.remove(&id);
         Ok(())
@@ -138,7 +138,7 @@ impl PhysicsApi for World {
         let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
         Ok(BodyState {
             pose: Pose { position: point_out(body.position()), rotation: rotation_out(body.rotation()) },
-            motion: Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) },
+            motion: motion(&body),
             center_of_mass: point_out(body.center_of_mass_position()),
             asleep: body.is_sleeping(),
         })
@@ -146,6 +146,10 @@ impl PhysicsApi for World {
 
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         let rotation = rotation_in(pose.rotation)?;
+        if self.moving.remove(&id) {
+            // It was on its way somewhere, at a speed that made sense from its old place.
+            self.set_motion(id, Motion::default())?;
+        }
         self.get_mut(id)?
             .set_position_and_rotation(point_in(pose.position), rotation, Activation::Activate)
             .map_err(invalid)
@@ -222,10 +226,10 @@ impl PhysicsApi for World {
                 self.set_motion(id, Motion::default())?;
             }
         }
-        let swept = self.swept_before_step();
-        let report = self.jolt.step(DT as f32).map_err(invalid)?;
+        let before = self.before_step();
+        let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
-        self.contacts.update(&mut self.jolt, &swept);
+        self.contacts.update(&mut self.jolt, &before);
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }

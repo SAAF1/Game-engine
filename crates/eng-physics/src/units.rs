@@ -16,10 +16,6 @@ pub fn force_in(v: DVec3) -> oxijolt::Vec3 {
     vec_in(v / KG_PER_UNIT)
 }
 
-pub fn impulse_out(units: f32) -> f64 {
-    f64::from(units) * KG_PER_UNIT
-}
-
 pub fn vec_in(v: DVec3) -> oxijolt::Vec3 {
     v.as_vec3().into()
 }
