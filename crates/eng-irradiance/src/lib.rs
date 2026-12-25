@@ -753,7 +753,8 @@ mod tests {
 
         let cfg = BakeConfig { samples_per_probe: 16, bounce_sky_samples: 4, ..BakeConfig::default() };
         let grid = bake_probe_grid(&bvh, DVec3::ZERO, DVec3::ONE, [2, 2, 2], &cfg).unwrap();
-        let mut wrong_out = LitProbeGrid { origin: DVec3::ZERO, extent: DVec3::ONE, dims: [3, 2, 2], probes: vec![] };
+        let mut wrong_out =
+            LitProbeGrid { origin: DVec3::ZERO, extent: DVec3::ONE, dims: [3, 2, 2], probes: vec![], oct_dist: vec![] };
         assert!(matches!(
             relight_grid_into(&grid, &LightEnvironment::default(), &mut wrong_out),
             Err(IrradianceError::GridDimensionMismatch { .. })
