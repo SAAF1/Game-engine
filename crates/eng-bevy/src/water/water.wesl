@@ -601,7 +601,7 @@ struct Swash {
 fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let depth = max(sea.level - ground.height, 0.0);
     // Crests are never quite straight, nor equally high all along.
-    let uneven = noise(place, 1.0 / 32.0) * 0.45 + noise(place, 1.0 / 8.0) * 0.08;
+    let uneven = noise(place, 1.0 / 64.0) * 0.6 + noise(place, 1.0 / 16.0) * 0.4 + noise(place, 1.0 / 4.0) * 0.07;
     // 256 more, because a moment ago can lie before the count began again.
     let turns = 256.0 + sea.shore.turns + sea.shore.rate * (ground.time - ago) + uneven;
     let number = floor(turns);
@@ -610,13 +610,13 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let next = noise(place + 97.0 * ((number + 1.0) % 8.0), 1.0 / 16.0);
     let size = 0.55 + 0.9 * mix(one, next, smoothstep(0.3, 0.7, part));
     // A beach that faces away from the waves gets only what bends around.
-    let faces = 0.35 + 0.65 * saturate(0.3 + dot(ground.way, sea.shore.travel));
+    let faces = 0.55 + 0.45 * saturate(0.3 + dot(ground.way, sea.shore.travel));
     let offshore = sea.shore.height * size * faces;
     // Green's law: they grow as they slow down, until they stand too tall for the water and fall over.
     let grown = offshore * clamp(pow(4.0 / max(depth, 0.3), 0.25), 0.8, 1.5);
     let most = 0.55 * depth + sea.shore.run_up * size * faces;
     let height = min(grown, most);
-    let broken = smoothstep(0.75, 1.15, grown / max(0.75 * depth, 0.01)) * smoothstep(0.02, 0.1, sea.shore.height);
+    let broken = smoothstep(0.55, 1.05, grown / max(0.75 * depth, 0.01)) * smoothstep(0.02, 0.1, sea.shore.height);
     // The front gets ever steeper. On the beach the water rushes up and takes its time to run back.
     let front = mix(mix(0.42, 0.16, smoothstep(3.0, 0.8, depth)), 0.3, smoothstep(0.4, 0.0, depth));
     let bent = select(0.5 * part / (1.0 - front), 0.5 + 0.5 * (part - 1.0 + front) / front, part > 1.0 - front);
@@ -866,7 +866,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         let front = smoothstep(0.86, 0.97, here.since);
         let trail = exp(-here.since * 4.5) * (0.35 + 0.9 * noise(in.rest, 0.25));
         let edge = (1.0 - smoothstep(0.02, 0.16, depth)) * (0.45 + 0.4 * smoothstep(0.5, 0.1, here.since) + 0.4 * front);
-        surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.12 + 0.68 * trail), 0.8 * edge);
+        surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.24 + 0.6 * trail), 0.9 * edge);
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // The water carries its foam up the beach and back.
         carried = -ground.way * ground.share * clamp(5.0 * here.height, -3.0, 4.0);
@@ -909,7 +909,9 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     // How much the water hides of what lies under it. Light goes down to the ground at a steep angle, because
     // water bends it.
     let down = sqrt(1.0 - (1.0 - to_eye.y * to_eye.y) / 1.77);
-    let murk = 1.0 - exp(-0.8 * max(depth, 0.0) * (1.0 + 1.0 / down) * 0.5);
+    // Mostly by how deep it is here without waves: a trough in front of a crest would otherwise look like a hole.
+    let usual = max(sea.level - ground.height, 0.0) + 0.1;
+    let murk = 1.0 - exp(-0.9 * mix(max(depth, 0.0), min(usual, 2.5 * max(depth, 0.0)), 0.7) * (1.0 + 1.0 / down) * 0.5);
     let hides = select(max(mix(1.0, murk, ground.share), bubbles), 1.0, to_eye.y <= 0.0);
 
     var pbr = pbr_input_new();
