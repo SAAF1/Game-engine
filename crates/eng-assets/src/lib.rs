@@ -1,5 +1,7 @@
 //! The model manifest: written by the cooker, read by simulation, rendering and the water mask.
 
+mod check;
+
 use eng_core::*;
 use eng_ocean::*;
 use eng_physics::*;
@@ -11,6 +13,10 @@ use std::path::{Path, PathBuf};
 pub struct AssetManifest {
     /// Relative to the manifest.
     pub gltf_path: PathBuf,
+    /// The same model with ASTC textures instead of BC7. `None` if it has no textures.
+    /// Use [`AssetManifest::gltf_for`] to choose.
+    #[serde(default)]
+    pub gltf_path_astc: Option<PathBuf>,
     /// Most detailed first. Empty means "draw the whole file".
     pub lods: Vec<Lod>,
     /// `None` for models that are only drawn.
@@ -50,33 +56,21 @@ pub struct AssetError {
 }
 
 impl AssetManifest {
-    /// Reads `<name>.model.ron`. Task A1 adds checks of the contents.
+    /// Reads `<name>.model.ron` and checks what it says. Doesn't look at the glTF file: a simulation
+    /// doesn't need it. See [`AssetManifest::check_gltf`].
     pub fn load(path: &Path) -> Result<Self, AssetError> {
         let fail = |message: String| AssetError { path: path.to_owned(), message };
         let text = std::fs::read_to_string(path).map_err(|e| fail(e.to_string()))?;
-        ron::from_str(&text).map_err(|e| fail(e.to_string()))
+        let manifest: Self = ron::from_str(&text).map_err(|e| fail(e.to_string()))?;
+        manifest.check().map_err(fail)?;
+        Ok(manifest)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fake_hull_manifest_loads_with_a_closed_mask() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake-hull.model.ron");
-        let mask = AssetManifest::load(&path).unwrap().interior_mask.unwrap();
-        // Closed and consistently wound: every edge is used once in each direction.
-        let mut edges = std::collections::HashSet::new();
-        for [a, b, c] in &mask.triangles {
-            for edge in [(a, b), (b, c), (c, a)] {
-                assert!(edges.insert(edge), "edge {edge:?} used twice");
-            }
+    /// The glTF file to draw, relative to the manifest. `bc7`: whether the GPU reads BC textures.
+    pub fn gltf_for(&self, bc7: bool) -> &Path {
+        match &self.gltf_path_astc {
+            Some(astc) if !bc7 => astc,
+            _ => &self.gltf_path,
         }
-        assert!(edges.iter().all(|&(a, b)| edges.contains(&(b, a))));
-        // Faces point outwards, so the enclosed volume is positive.
-        let v = |i: &u32| mask.vertices[*i as usize];
-        let volume: f32 = mask.triangles.iter().map(|[a, b, c]| v(a).dot(v(b).cross(v(c))) / 6.0).sum();
-        assert!(volume > 0.0);
     }
 }

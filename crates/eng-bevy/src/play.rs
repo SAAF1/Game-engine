@@ -1,0 +1,210 @@
+//! Plays a simulation: fixed steps in, smooth pictures out.
+
+use crate::{
+    models::SceneStatus,
+    scene::{CurrentFrame, Hit, Hits, SceneSet},
+};
+use bevy::prelude::*;
+use eng_core::{DT, Pose};
+use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
+use std::sync::Mutex;
+
+/// A running simulation and the frame before the newest one.
+pub struct Player<S> {
+    sim: S,
+    previous: Frame,
+}
+
+impl<S: SimApi> Player<S> {
+    pub fn new(sim: S) -> Self {
+        Self { previous: sim.frame().clone(), sim }
+    }
+
+    pub fn sim(&self) -> &S {
+        &self.sim
+    }
+
+    /// One fixed step. Everything that was hit during it is added to `hits`.
+    pub fn step(&mut self, hits: &mut Hits) -> Result<(), SimError> {
+        self.previous = self.sim.frame().clone();
+        self.sim.step()?;
+        hits.0.extend(new_hits(self.sim.frame()));
+        Ok(())
+    }
+
+    /// Steps until the newest frame is the one closest to `time`.
+    pub fn run_to(&mut self, time: f64, hits: &mut Hits) -> Result<(), SimError> {
+        while self.sim.frame().time < time - DT / 2.0 {
+            self.step(hits)?;
+        }
+        Ok(())
+    }
+
+    /// The moment `part` (0 to 1) of the way from the previous frame to the newest.
+    pub fn between(&self, part: f64) -> Frame {
+        interpolate(&self.previous, self.sim.frame(), part)
+    }
+}
+
+/// Blends two neighbouring frames. Things that are only in one of them don't slide in from nowhere:
+/// new objects appear, and new projectiles stay hidden, until `b` is reached.
+pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
+    if part >= 1.0 {
+        return b.clone();
+    }
+    let poses = |a: &[Named<Pose>], b: &[Named<Pose>]| {
+        b.iter()
+            .enumerate()
+            .map(|(i, new)| {
+                // Usually the same order in both, so look there first.
+                let old = a.get(i).filter(|o| o.name == new.name).or_else(|| a.iter().find(|o| o.name == new.name));
+                let value = old.map_or(new.value, |old| Pose {
+                    position: old.value.position.lerp(new.value.position, part),
+                    rotation: old.value.rotation.slerp(new.value.rotation, part),
+                });
+                Named { name: new.name.clone(), value }
+            })
+            .collect()
+    };
+    let projectiles = b
+        .projectiles
+        .iter()
+        .filter_map(|new| {
+            let old = a.projectiles.iter().find(|old| old.id == new.id)?;
+            Some(Projectile { position: old.position.lerp(new.position, part), ..*new })
+        })
+        .collect();
+    Frame {
+        time: a.time + (b.time - a.time) * part,
+        objects: poses(&a.objects, &b.objects),
+        characters: poses(&a.characters, &b.characters),
+        projectiles,
+        // Events, not motion: `Hits` collects them once per step.
+        impacts: Vec::new(),
+    }
+}
+
+/// This frame's impacts, in the space of what was hit, so a mark can stay on a moving ship.
+fn new_hits(frame: &Frame) -> impl Iterator<Item = Hit> + '_ {
+    frame.impacts.iter().map(|impact| {
+        let object = frame.objects.iter().find(|o| o.name == impact.object).map(|o| o.value).unwrap_or_default();
+        let radius = frame.projectiles.iter().find(|p| p.id == impact.projectile).map_or(0.1, |p| p.radius);
+        Hit {
+            time: frame.time,
+            object: impact.object.clone(),
+            point: object.point_to_local(impact.point),
+            normal: object.rotation.inverse() * impact.normal,
+            radius,
+        }
+    })
+}
+
+/// Runs the simulation in real time, for a window.
+pub struct PlayPlugin<S: SimApi>(Mutex<Option<S>>);
+
+impl<S: SimApi> PlayPlugin<S> {
+    pub fn new(sim: S) -> Self {
+        Self(Mutex::new(Some(sim)))
+    }
+}
+
+#[derive(Resource)]
+struct Playing<S: Send + 'static> {
+    /// A `Mutex` only so the simulation doesn't have to be `Sync`.
+    player: Mutex<Player<S>>,
+    /// Seconds not simulated yet, always less than one step.
+    waiting: f64,
+}
+
+impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
+    fn build(&self, app: &mut App) {
+        let sim = self.0.lock().unwrap().take().expect("this plugin is only added once");
+        app.insert_resource(CurrentFrame(sim.frame().clone()))
+            .insert_resource(Playing { player: Mutex::new(Player::new(sim)), waiting: 0.0 })
+            .add_systems(Update, advance::<S>.before(SceneSet::Camera));
+    }
+}
+
+/// After a long pause, such as loading, the simulation continues instead of catching up.
+const LONGEST_CATCH_UP: f64 = 0.1;
+
+fn advance<S: SimApi + Send + 'static>(
+    time: Res<Time>,
+    mut playing: ResMut<Playing<S>>,
+    mut frame: ResMut<CurrentFrame>,
+    mut hits: ResMut<Hits>,
+    status: Res<SceneStatus>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    match &*status {
+        SceneStatus::Ready => {}
+        // Nothing should happen before it can be seen.
+        SceneStatus::Loading => return,
+        SceneStatus::Failed(problem) => {
+            eprintln!("the scene can't be drawn: {problem}");
+            exit.write(AppExit::error());
+            return;
+        }
+    }
+    let Playing { player, waiting } = &mut *playing;
+    let player = player.get_mut().expect("nothing panics while holding this");
+    *waiting += time.delta_secs_f64().min(LONGEST_CATCH_UP);
+    while *waiting >= DT {
+        *waiting -= DT;
+        if let Err(problem) = player.step(&mut hits) {
+            error!("simulation failed at {:.3} s: {problem}", player.sim().frame().time);
+            exit.write(AppExit::error());
+            return;
+        }
+    }
+    frame.0 = player.between(*waiting / DT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eng_core::{DQuat, DVec3};
+    use eng_sim::Impact;
+
+    fn frame(time: f64, x: f64, turn: f64, balls: &[(u64, f64)]) -> Frame {
+        Frame {
+            time,
+            objects: vec![Named {
+                name: "ship".into(),
+                value: Pose { position: DVec3::new(x, 0.0, 0.0), rotation: DQuat::from_rotation_y(turn) },
+            }],
+            projectiles: balls.iter().map(|&(id, z)| Projectile { id, position: DVec3::Z * z, radius: 0.08 }).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn halfway_is_halfway() {
+        let now = interpolate(&frame(1.0, 0.0, 0.0, &[(7, 0.0)]), &frame(2.0, 4.0, 1.0, &[(7, 6.0)]), 0.5);
+        assert_eq!((now.time, now.objects[0].value.position.x, now.projectiles[0].position.z), (1.5, 2.0, 3.0));
+        assert!(now.objects[0].value.rotation.angle_between(DQuat::from_rotation_y(0.5)) < 1e-6);
+    }
+
+    #[test]
+    fn a_new_ball_waits_and_a_removed_one_goes() {
+        let (a, b) = (frame(0.0, 0.0, 0.0, &[(1, 0.0)]), frame(1.0, 0.0, 0.0, &[(2, 0.0)]));
+        assert!(interpolate(&a, &b, 0.5).projectiles.is_empty());
+        assert_eq!(interpolate(&a, &b, 1.0).projectiles[0].id, 2);
+    }
+
+    #[test]
+    fn a_hit_is_remembered_in_the_space_of_the_ship() {
+        let mut now = frame(0.0, 10.0, std::f64::consts::FRAC_PI_2, &[(1, 0.0)]);
+        now.impacts.push(Impact {
+            projectile: 1,
+            object: "ship".into(),
+            point: DVec3::new(10.0, 2.0, -3.0),
+            normal: DVec3::NEG_Z,
+            impulse: 1.0,
+        });
+        let hit = new_hits(&now).next().unwrap();
+        assert!(hit.point.distance(DVec3::new(3.0, 2.0, 0.0)) < 1e-9, "{:?}", hit.point);
+        assert!(hit.normal.distance(DVec3::X) < 1e-9);
+        assert_eq!(hit.radius, 0.08);
+    }
+}
