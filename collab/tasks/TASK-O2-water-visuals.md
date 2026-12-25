@@ -38,9 +38,12 @@ Branch `m1/O2-water-visuals`, stacked on O1 and R1. How it works is in the [wate
 | Same water before and after the origin moves 1 km | Within 3 mm |
 | Gate 9, three cameras at four moments, moving hull | 0 water pixels inside, 0 missing outside |
 | Same, curved hull at up to a 69° list, 100 km out, also seen from inside | 0 inside, 0 missing |
-| 3 s film at 12 frames per second | No popping: change per frame stays between 2.6 and 4.3 of 255 |
+| Same, overlapping and mirrored mask parts, and the mask of A2's test ship (3,890 triangles, tried once) | 0 inside, 0 missing |
+| Holes left where water is hidden, with the game's depth prepass | 0 |
+| 2 s film at 12 frames per second | No popping: change per frame stays between 2.3 and 3.8 of 255 |
 
-- The mask test is a point-in-volume count in the shader instead of back faces or entry and exit depth. It needs no extra passes and has no special case for a camera inside.
+- Beyond 150 m the drawn surface is less exact, see the README. Whether gate 5 may be limited to 150 m is with the coordinator.
+- The mask test is a signed point-in-volume count in the shader instead of back faces or entry and exit depth. It needs no extra passes and has no special case for a camera inside.
 - Pixels within 2 cm of the mask's surface aren't judged, because rounding decides those.
 - The last box is for the reviewer: do the pictures pass?
 - Built and measured on R1's branch, with its sky, `bevy_plugins()` and `SceneStatus`. Water takes part in the depth prepass, moved by the same waves.

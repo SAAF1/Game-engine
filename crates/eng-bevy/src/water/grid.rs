@@ -1,5 +1,7 @@
 //! The water's mesh: rings around the camera, finer nearby. It has no seams or levels, so nothing
-//! can pop, and the error it makes in a wave's shape stays below a pixel.
+//! can pop. The mesh gets coarser with distance, so its waves are less exact there: within 5 cm up to
+//! 150 m away, then more. Seen through a normal lens that is up to 2 pixels between 500 and 1000 m, and
+//! ten times that in a spyglass that magnifies ten times.
 
 use bevy::{
     asset::RenderAssetUsages,

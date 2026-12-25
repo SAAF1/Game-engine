@@ -20,7 +20,7 @@ struct Wave {
     phase: f32,
     amplitude: f32,
     sideways: f32,
-    spare: vec2<f32>,
+    groups: vec2<f32>,
 }
 
 struct Hull {
@@ -37,11 +37,12 @@ struct Hull {
 }
 
 struct Sea {
-    waves: array<Wave, 64>,
+    waves: array<Wave, 80>,
     hulls: array<Hull, 8>,
     noise_origin: vec2<f32>,
-    real_waves: u32,
-    all_waves: u32,
+    real_end: u32,
+    distant_end: u32,
+    ripple_end: u32,
     hull_count: u32,
     show_depth: u32,
     roughness: f32,
@@ -69,7 +70,7 @@ fn vertex(in: Vertex) -> Varyings {
     let spacing = max(sea.finest, sea.coarsening * length(in.position.xz));
 
     var world = vec3(rest.x, center.y, rest.y);
-    for (var i = 0u; i < sea.real_waves; i++) {
+    for (var i = 0u; i < sea.real_end; i++) {
         let w = sea.waves[i];
         let drawn = 1.0 - smoothstep(1.05, 2.1, w.k * spacing);
         let angle = w.k * dot(w.direction, rest) + w.phase;
@@ -104,22 +105,23 @@ fn check_ships(world: vec3<f32>) -> Ships {
     return result;
 }
 
-/// Inside a closed volume, an odd number of its triangles is straight above.
+/// Looking up from inside a closed volume, more of its triangles lead out than in.
 fn is_inside(i: u32, p: vec3<f32>) -> bool {
     let cells = sea.hulls[i].cells;
     let cell = min(vec2<u32>(max(floor((p.xz - sea.hulls[i].low.xz) * sea.hulls[i].cells_per_metre), vec2(0.0))), cells - 1u);
     let list = interiors[sea.hulls[i].first_cell + cell.y * cells.x + cell.x];
     let end = u32(list.x) + 3u * u32(list.y);
-    var inside = false;
+    var out = 0.0;
     for (var at = u32(list.x); at < end; at += 3u) {
         let ab = interiors[at];
         let c = interiors[at + 1u];
         let below = (crosses(p.xz, ab.xy, ab.zw) != crosses(p.xz, ab.zw, c.xy)) != crosses(p.xz, c.xy, ab.xy);
-        if below && interiors[at + 2u].x + dot(c.zw, p.xz - ab.xy) > p.y {
-            inside = !inside;
+        let height_and_way = interiors[at + 2u].xy;
+        if below && height_and_way.x + dot(c.zw, p.xz - ab.xy) > p.y {
+            out += height_and_way.y;
         }
     }
-    return inside;
+    return out != 0.0;
 }
 
 /// Whether a line from `p` towards +x crosses the edge. Two triangles that share an edge get exactly
@@ -163,46 +165,69 @@ struct Surface {
     crest: f32,
 }
 
-/// `dx` and `dy` are how far one pixel reaches over the water.
-fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Surface {
+/// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye.
+fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface {
     // Gusts make some patches rougher than others.
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
-    // Bends the ripples a little, each in its own way. Perfectly straight ones look woven.
-    let wide = vec2(noise(rest, 1.0 / 32.0), noise(rest + 71.0, 1.0 / 32.0)) * 8.0 - 4.0;
-    let narrow = vec2(noise(rest + 19.0, 0.25), noise(rest + 53.0, 0.25)) * 0.8 - 0.4;
+    // The simulation has only a few waves. Close by they must be seen as they are, but toward the
+    // horizon they line up in rows, so there the light comes from many made-up waves instead.
+    let far = smoothstep(60.0, 350.0, away);
+    let real_share = 1.0 - 0.75 * far;
     var out = Surface(vec2(0.0), 0.0, 0.0);
     var squeeze = vec3(0.0);
     var steepest = 0.0;
     var crest = 0.0;
-    for (var i = 0u; i < sea.all_waves; i++) {
+
+    for (var i = 0u; i < sea.real_end; i++) {
         let w = sea.waves[i];
-        let real = i < sea.real_waves;
-        var bend = select(wide, narrow, w.k > 2.0);
-        bend = select(bend, vec2(-bend.y, bend.x), (i & 1u) == 1u);
-        bend *= select(f32(i & 2u) - 1.0, 0.0, real);
-        let angle = w.k * dot(w.direction, rest + bend) + w.phase;
-        let step = w.k * vec2(dot(w.direction, dx), dot(w.direction, dy));
-        // Average over the pixel instead of picking one point, or distant water would flicker.
-        let seen = exp(-0.35 * dot(step, step));
-        let steep = w.k * w.amplitude * select(gusts, 1.0, real);
-        out.slope += w.direction * steep * cos(angle) * seen;
+        let d = w.direction;
+        let angle = w.k * dot(d, rest) + w.phase;
+        let seen = seen_share(w, dx, dy);
+        let steep = w.k * w.amplitude;
+        out.slope += d * steep * real_share * cos(angle) * seen;
         out.hidden += 0.5 * steep * steep * (1.0 - seen * seen);
-        if real {
-            let d = w.direction;
-            squeeze += w.k * w.sideways * sin(angle) * seen * vec3(d.x * d.x, d.x * d.y, d.y * d.y);
-            crest += steep * sin(angle);
-            steepest += steep;
+        squeeze += w.k * w.sideways * sin(angle) * seen * vec3(d.x * d.x, d.x * d.y, d.y * d.y);
+        crest += steep * real_share * sin(angle);
+        steepest += steep;
+    }
+    // The real waves also bunch the water up sideways, which steepens their slopes.
+    let a = 1.0 - squeeze.x;
+    let b = -squeeze.y;
+    let c = 1.0 - squeeze.z;
+    out.slope = vec2(c * out.slope.x - b * out.slope.y, a * out.slope.y - b * out.slope.x) / (a * c - b * b);
+
+    for (var i = sea.real_end; i < sea.ripple_end; i++) {
+        let w = sea.waves[i];
+        let distant = i < sea.distant_end;
+        if distant && far == 0.0 {
+            continue;
         }
-        if i + 1u == sea.real_waves {
-            // The real waves also bunch the water up sideways, which steepens their slopes.
-            let a = 1.0 - squeeze.x;
-            let b = -squeeze.y;
-            let c = 1.0 - squeeze.z;
-            out.slope = vec2(c * out.slope.x - b * out.slope.y, a * out.slope.y - b * out.slope.x) / (a * c - b * b);
+        let steep = w.k * w.amplitude * select(gusts, far, distant);
+        let seen = seen_share(w, dx, dy);
+        out.hidden += 0.5 * steep * steep * (1.0 - seen * seen);
+        if seen < 0.02 {
+            continue;
+        }
+        let d = w.direction;
+        let side = vec2(-d.y, d.x);
+        // `GROUPS` in `sea.rs`. The factor keeps the average steepness the same.
+        let slow = w.k * vec2(dot(0.11 * d + 0.17 * side, rest), dot(0.13 * d - 0.19 * side, rest)) + w.groups;
+        let group = 2.48 * (0.55 + 0.45 * sin(slow.x)) * (0.55 + 0.45 * sin(slow.y));
+        let angle = w.k * dot(d, rest) + w.phase;
+        out.slope += d * steep * group * cos(angle) * seen;
+        if distant {
+            crest += steep * group * sin(angle);
         }
     }
-    out.crest = crest / max(steepest, 1e-6);
+    out.crest = clamp(crest / max(steepest, 1e-6), -1.0, 1.0);
     return out;
+}
+
+/// How much of a wave is left after averaging it over one pixel. Picking a single point instead would
+/// make distant water flicker.
+fn seen_share(w: Wave, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let step = w.k * vec2(dot(w.direction, dx), dot(w.direction, dy));
+    return exp(-0.7 * dot(step, step));
 }
 
 /// Smooth noise from 0 to 1, `scale` cells per metre. The scale must be a power of two, so that the
@@ -238,14 +263,22 @@ fn foam(rest: vec2<f32>, amount: f32, pixel: f32) -> f32 {
     }
     let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 1.6 + vec2(0.13, 0.07) * sea.time;
     let at = rest + drift;
-    let lines = 1.0 - abs(noise(at, 1.0) - 0.5) * 2.0;
-    let fine = 1.0 - abs(noise(at + 11.0, 4.0) - 0.5) * 2.0;
-    let bubbles = noise(at + 23.0, 16.0);
-    let pattern = lines * 0.55 + fine * 0.3 + bubbles * 0.15;
+    // Far away, larger and larger tears take over from the ones too small to see. Noise needs a power
+    // of two, so this blends between the two nearest.
+    let level = clamp(log2(8.0 * pixel), 0.0, 5.0);
+    let scale = exp2(-floor(level));
+    let pattern = mix(torn(at, scale, pixel), torn(at, scale * 0.5, pixel), fract(level));
     let edge = 1.0 - 0.8 * amount;
     let near = smoothstep(edge - 0.15, edge + 0.25, pattern) * (0.45 + 0.55 * amount);
-    // Too far to see lines, so show how much of the water they cover.
-    return mix(near, amount * amount * 0.4, smoothstep(0.15, 1.0, pixel));
+    // Beyond that, show how much of the water the tears cover.
+    return mix(near, amount * amount * 0.4, smoothstep(3.0, 8.0, pixel));
+}
+
+fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
+    let lines = 1.0 - abs(noise(at, scale) - 0.5) * 2.0;
+    let fine = 1.0 - abs(noise(at + 11.0, scale * 4.0) - 0.5) * 2.0;
+    let bubbles = mix(noise(at + 23.0, scale * 16.0), 0.5, smoothstep(0.03, 0.1, pixel * scale));
+    return lines * 0.55 + fine * 0.3 + bubbles * 0.15;
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -276,7 +309,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         return vec4(floor(depth), floor(part), fract(part), 100.0);
     }
 
-    let water = surface(in.rest, dx, dy);
+    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     var normal = normalize(vec3(-water.slope.x, 1.0, -water.slope.y));
 
@@ -285,7 +318,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
     let breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
     let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.35 + 0.6 * noise(in.rest, 0.5) + 0.6 * noise(in.rest, 0.125));
-    let bubbles = foam(in.rest, saturate(max(breaking, churned)), max(length(dx), length(dy)));
+    let bubbles = foam(in.rest, saturate(max(breaking, churned)), sqrt(length(dx) * length(dy)));
 
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.

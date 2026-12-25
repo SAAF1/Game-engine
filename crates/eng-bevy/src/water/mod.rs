@@ -9,7 +9,10 @@ mod tests;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
-    camera::visibility::NoFrustumCulling,
+    camera::{
+        primitives::{Frustum, Sphere},
+        visibility::NoFrustumCulling,
+    },
     light::NotShadowCaster,
     mesh::MeshVertexBufferLayoutRef,
     pbr::{MaterialPipeline, MaterialPipelineKey},
@@ -20,7 +23,7 @@ use bevy::{
     },
     shader::ShaderRef,
 };
-use eng_core::{DVec3, Pose};
+use eng_core::DVec3;
 use hulls::{HullTerm, MAX_HULLS};
 use sea::{MAX_WAVES, Swell, WaveTerm};
 
@@ -61,9 +64,10 @@ struct SeaTerms {
     hulls: [HullTerm; MAX_HULLS],
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
-    /// Waves that move the surface, then all waves including ripples.
-    real_waves: u32,
-    all_waves: u32,
+    /// See [`Swell`]: where the real waves end, then the distant ones, then the ripples.
+    real_end: u32,
+    distant_end: u32,
+    ripple_end: u32,
     hull_count: u32,
     show_depth: u32,
     roughness: f32,
@@ -156,7 +160,14 @@ fn spawn(
         Water,
         Mesh3d(meshes.add(grid::mesh())),
         MeshMaterial3d(materials.add(WaterMaterial {
-            sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), Vec3::ZERO),
+            sea: sea_terms(
+                &prepared,
+                &CurrentFrame::default(),
+                &Origin::default(),
+                WaterChecks::default(),
+                Vec3::ZERO,
+                None,
+            ),
             interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
         })),
         // The shader moves the mesh, so Bevy can't know where it is.
@@ -169,17 +180,22 @@ fn spawn(
 /// The foam pattern repeats after this many metres. The same number is in the shader.
 const NOISE_PERIOD: f64 = 1024.0;
 
+/// Lets Bevy see that the camera and the water are never the same entity.
+type CameraOnly = (With<SceneCamera>, Without<Water>);
+
 fn update(
     prepared: Res<Prepared>,
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
-    camera: Query<&Transform, (With<SceneCamera>, Without<Water>)>,
+    camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&mut Transform, &MeshMaterial3d<WaterMaterial>), With<Water>>,
     mut materials: ResMut<Assets<WaterMaterial>>,
 ) {
-    let eye = camera.iter().next().map_or(Vec3::ZERO, |c| c.translation);
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, eye);
+    let (eye, view) = camera.iter().next().map_or((Vec3::ZERO, None), |(place, lens)| {
+        (place.translation, Some(lens.compute_frustum(&GlobalTransform::from(*place))))
+    });
+    let terms = sea_terms(&prepared, &frame, &origin, *checks, eye, view.as_ref());
     for (mut transform, material) in &mut water {
         let sea_level = to_render(DVec3::ZERO, &origin).y;
         transform.translation = Vec3::new(eye.x, sea_level, eye.z);
@@ -189,10 +205,18 @@ fn update(
     }
 }
 
-/// `eye` is the camera's place in Bevy's space.
-fn sea_terms(prepared: &Prepared, frame: &CurrentFrame, origin: &Origin, checks: WaterChecks, eye: Vec3) -> SeaTerms {
+/// `eye` is the camera's place in Bevy's space, `view` what it can see.
+fn sea_terms(
+    prepared: &Prepared,
+    frame: &CurrentFrame,
+    origin: &Origin,
+    checks: WaterChecks,
+    eye: Vec3,
+    view: Option<&Frustum>,
+) -> SeaTerms {
     let Prepared { swell, hulls } = prepared;
-    let mut ships: Vec<(HullTerm, Pose)> = Vec::new();
+    // Ships with whether they are out of view, and how far away.
+    let mut ships: Vec<(bool, f32, HullTerm)> = Vec::new();
     if !checks.ignore_hulls {
         for (name, hull) in hulls {
             let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
@@ -200,14 +224,19 @@ fn sea_terms(prepared: &Prepared, frame: &CurrentFrame, origin: &Origin, checks:
             let offset = inverse * (origin.0 - object.value.position);
             let mut hull = *hull;
             hull.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
-            ships.push((hull, object.value));
+            let center = to_render(object.value.position, origin);
+            let sphere = Sphere { center: center.into(), radius: hull.radius() };
+            let unseen = view.is_some_and(|view| !view.intersects_sphere(&sphere, false));
+            ships.push((unseen, center.distance(eye), hull));
         }
-        let distance = |pose: &Pose| to_render(pose.position, origin).distance_squared(eye);
-        ships.sort_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1)));
+        ships.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        if ships.get(MAX_HULLS).is_some_and(|(unseen, ..)| !unseen) {
+            warn_once!("more than {MAX_HULLS} ships are in view, so water will show inside the furthest ones");
+        }
         ships.truncate(MAX_HULLS);
     }
     let mut slots = [HullTerm::default(); MAX_HULLS];
-    for (slot, (ship, _)) in slots.iter_mut().zip(&ships) {
+    for (slot, (.., ship)) in slots.iter_mut().zip(&ships) {
         *slot = *ship;
     }
     let t = frame.0.time;
@@ -215,8 +244,9 @@ fn sea_terms(prepared: &Prepared, frame: &CurrentFrame, origin: &Origin, checks:
         waves: swell.terms(origin.0, t),
         hulls: slots,
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
-        real_waves: swell.real as u32,
-        all_waves: swell.count() as u32,
+        real_end: swell.real as u32,
+        distant_end: swell.distant as u32,
+        ripple_end: swell.count() as u32,
         hull_count: ships.len() as u32,
         show_depth: checks.show_depth as u32,
         roughness: swell.roughness,

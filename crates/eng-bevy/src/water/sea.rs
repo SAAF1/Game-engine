@@ -1,14 +1,16 @@
 //! Turns a [`SeaState`] into the numbers the shader needs, and adds the small ripples that only
 //! exist in pictures.
 
+use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
 use eng_ocean::{SeaState, Wave};
-use std::f64::consts::{PI, TAU};
+use std::{f64::consts::TAU, ops::Range};
 
 /// The shader's array size.
-pub const MAX_WAVES: usize = 64;
-const RIPPLES: usize = 48;
+pub const MAX_WAVES: usize = 80;
+const RIPPLES: usize = 54;
+const DISTANT: usize = 10;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -18,14 +20,22 @@ pub struct WaveTerm {
     pub amplitude: f32,
     /// Largest sideways displacement.
     pub sideways: f32,
-    pub spare: Vec2,
+    /// Phases of the wave's groups, see [`GROUPS`].
+    pub groups: Vec2,
 }
 
-/// Every wave that is drawn. The first [`Swell::real`] of them move the surface and match the
-/// simulation. The rest only tilt the light, so nothing in the simulation is missing.
+/// Made-up waves come and go in groups, like real ones, instead of as endless stripes. Two slow waves
+/// scale each of them. These are their (x, z) as shares of the wave's own direction and its right-hand
+/// side, times the wave's own `k`. The same numbers are in the shader.
+const GROUPS: [[f64; 2]; 2] = [[0.11, 0.17], [0.13, -0.19]];
+
+/// Every wave that is drawn, in three parts. The first [`Swell::real`] of them move the surface and match
+/// the simulation. The others only tilt the light. Up to [`Swell::distant`] they replace the shading of
+/// the real ones far away, where so few waves would line up in rows. The rest are ripples.
 pub struct Swell {
     waves: Vec<Wave>,
     pub real: usize,
+    pub distant: usize,
     /// Slope variance of everything too small to draw one by one.
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
@@ -35,7 +45,7 @@ pub struct Swell {
 impl Swell {
     pub fn new(sea: &SeaState) -> Self {
         let mut waves = sea.waves.clone();
-        let most = MAX_WAVES - RIPPLES;
+        let most = MAX_WAVES - RIPPLES - DISTANT;
         if waves.len() > most {
             error!("the sea has {} waves, but only the first {most} can be drawn", waves.len());
             waves.truncate(most);
@@ -46,8 +56,21 @@ impl Swell {
         let wind = (height * GRAVITY / 0.21).sqrt().max(1.5);
         // Slope variance of a wind-blown sea (Cox and Munk), shared between ripples and roughness.
         let slopes = 0.003 + 0.00512 * wind;
-        waves.extend(ripples(&waves, slopes * 0.55));
-        Self { waves, real, roughness: (slopes * 0.25) as f32, whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32 }
+        let mut random = Random(0x9e37_79b9);
+        let wind_deg = wind_direction(&waves);
+        // As steep as the real waves they stand in for.
+        let steep = waves.iter().map(|w| (w.wavenumber() * w.amplitude).powi(2) / 2.0).sum::<f64>();
+        waves.extend(made_up(&mut random, DISTANT, 120.0..16.0, wind_deg, 70.0..100.0, steep));
+        let distant = waves.len();
+        let longest = sea.waves.iter().map(|w| w.wavelength / 2.5).fold(14.0, f64::min).max(0.5);
+        waves.extend(made_up(&mut random, RIPPLES, longest..0.04, wind_deg, 100.0..180.0, slopes * 1.2));
+        Self {
+            waves,
+            real,
+            distant,
+            roughness: (slopes * 0.05) as f32,
+            whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+        }
     }
 
     /// The waves as seen from `origin`. Phases are worked out here in `f64`, so the shader only ever
@@ -57,14 +80,20 @@ impl Swell {
         for (term, w) in terms.iter_mut().zip(&self.waves) {
             let [dx, dz] = w.direction();
             let k = w.wavenumber();
-            let phase = w.phase + k * (dx * origin.x + dz * origin.z) - w.angular_frequency() * t;
+            let omega = w.angular_frequency();
+            let phase = w.phase + k * (dx * origin.x + dz * origin.z) - omega * t;
+            // Groups of waves travel at half the speed of the waves in them.
+            let groups = DVec2::from(GROUPS.map(|[along, across]| {
+                let (x, z) = (along * dx - across * dz, along * dz + across * dx);
+                (3.0 * w.phase + k * (x * origin.x + z * origin.z) - along * omega / 2.0 * t).rem_euclid(TAU)
+            }));
             *term = WaveTerm {
                 direction: Vec2::new(dx as f32, dz as f32),
                 k: k as f32,
                 phase: phase.rem_euclid(TAU) as f32,
                 amplitude: w.amplitude as f32,
                 sideways: (w.amplitude * w.steepness) as f32,
-                spare: Vec2::ZERO,
+                groups: groups.as_vec2(),
             };
         }
         terms
@@ -75,38 +104,51 @@ impl Swell {
     }
 }
 
-/// Small waves around the direction of the big ones. Their lengths and directions share no common
-/// multiple, so the pattern never visibly repeats.
-fn ripples(sea: &[Wave], slope_variance: f64) -> Vec<Wave> {
+fn wind_direction(sea: &[Wave]) -> f64 {
     let (mut x, mut z) = (0.0, 0.0);
     for w in sea {
         let [dx, dz] = w.direction();
         (x, z) = (x + dx * w.amplitude, z + dz * w.amplitude);
     }
-    let wind_deg = f64::atan2(x, -z).to_degrees();
-    let longest = sea.iter().map(|w| w.wavelength / 2.5).fold(14.0, f64::min);
-    let shortest = 0.3_f64;
-    // Always the same made-up sequence, so pictures can be compared.
-    let mut seed = 0x9e37_79b9_u32;
-    let mut random = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        seed as f64 / u32::MAX as f64
-    };
-    (0..RIPPLES)
+    f64::atan2(x, -z).to_degrees()
+}
+
+/// Always the same made-up sequence, so pictures can be compared.
+struct Random(u32);
+
+impl Random {
+    /// From 0 to 1.
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        self.0 as f64 / u32::MAX as f64
+    }
+}
+
+/// Waves of every length in `lengths`, longest first, spread around the wind by up to `spread` degrees.
+/// Lengths and directions share no common multiple, so the pattern never visibly repeats.
+fn made_up(
+    random: &mut Random,
+    count: usize,
+    lengths: Range<f64>,
+    wind_deg: f64,
+    spread: Range<f64>,
+    slope_variance: f64,
+) -> Vec<Wave> {
+    (0..count)
         .map(|i| {
-            let step = (i as f64 + random()) / RIPPLES as f64;
-            let wavelength = longest * (shortest / longest).powf(step);
-            // Three random numbers together gather around the middle. Short ripples spread wider.
-            let spread = (random() + random() + random()) / 1.5 - 1.0;
-            let slope = (2.0 * slope_variance / RIPPLES as f64).sqrt();
+            let step = (i as f64 + random.next()) / count as f64;
+            let wavelength = lengths.start * (lengths.end / lengths.start).powf(step);
+            // Three random numbers together gather around the middle.
+            let turn = (random.next() + random.next() + random.next()) / 1.5 - 1.0;
+            let slope = (2.0 * slope_variance / count as f64).sqrt();
             Wave {
                 amplitude: slope * wavelength / TAU,
                 wavelength,
-                heading_deg: wind_deg + spread * (100.0 + 80.0 * step),
+                heading_deg: wind_deg + turn * (spread.start + (spread.end - spread.start) * step),
                 steepness: 0.0,
-                phase: random() * 2.0 * PI,
+                phase: random.next() * TAU,
             }
         })
         .collect()
@@ -122,13 +164,21 @@ mod tests {
         let swell = Swell::new(&sea);
         let (from, to) = (DVec3::new(1e5, 3.0, -1e5), DVec3::new(1e5 + 640.0, -2.0, -1e5 - 310.0));
         let place = DVec3::new(1e5 + 200.0, 0.0, -1e5 - 100.0);
-        let angle = |origin: DVec3, i: usize| {
+        // The wave itself, then its two groups, worked out the way the shader does.
+        let angles = |origin: DVec3, i: usize| {
             let w = swell.terms(origin, 4321.0)[i];
-            let p = (place - origin).as_vec3();
-            w.k * w.direction.dot(Vec2::new(p.x, p.z)) + w.phase
+            let p = (place - origin).as_vec3().xz();
+            let d = w.direction;
+            let group = |[along, across]: [f64; 2]| d * along as f32 + d.perp() * across as f32;
+            let slow = GROUPS.map(|g| w.k * group(g).dot(p));
+            [w.k * d.dot(p) + w.phase, slow[0] + w.groups.x, slow[1] + w.groups.y].map(f32::sin)
         };
-        for i in 0..swell.real {
-            assert!((angle(from, i).sin() - angle(to, i).sin()).abs() < 1e-3, "wave {i}");
+        for i in 0..swell.count() {
+            // Rounding matters more for the shortest ripples, which are only drawn close by.
+            let allowed = 1e-3_f32.max(swell.waves[i].wavenumber() as f32 * 3e-4);
+            for (a, b) in angles(from, i).into_iter().zip(angles(to, i)) {
+                assert!((a - b).abs() < allowed, "wave {i}: {a} and {b}");
+            }
         }
     }
 

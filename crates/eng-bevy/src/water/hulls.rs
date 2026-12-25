@@ -1,7 +1,8 @@
 //! Packs each ship's closed `interior_mask` for the shader, which tests every water pixel against it.
 //!
-//! The test counts how many mask triangles lie straight above the pixel, in the ship's own space: an
-//! odd number means inside. It only depends on where the water is, so it works from any camera, also
+//! The test looks straight up from the pixel, in the ship's own space, and counts the mask triangles
+//! it leaves through minus the ones it enters through. Anything but zero means inside, also where
+//! parts of a mask overlap. It only depends on where the water is, so it works from any camera, also
 //! one inside the hull, and never touches water that is merely seen past or through the ship.
 //! A grid of cells keeps the count to a few triangles.
 
@@ -9,7 +10,7 @@ use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_assets::MaskMesh;
 use std::collections::HashMap;
 
-/// The shader's array size. With more ships than this, the nearest ones are used.
+/// The shader's array size. With more ships than this, the nearest ones in view are used.
 pub const MAX_HULLS: usize = 8;
 const CELLS_ALONG: f32 = 48.0;
 /// Foam is drawn up to this far from the hull, in metres.
@@ -76,7 +77,7 @@ pub fn pack(mask: &MaskMesh, waterline: Option<f32>, buffer: &mut Vec<Vec4>) -> 
         let tilt = Vec2::new(-n.x, -n.z) / n.y;
         buffer.push(Vec4::new(a.x, a.z, b.x, b.z));
         buffer.push(Vec4::new(c.x, c.z, tilt.x, tilt.y));
-        buffer.push(Vec4::new(a.y, 0.0, 0.0, 0.0));
+        buffer.push(Vec4::new(a.y, n.y.signum(), 0.0, 0.0));
     }
 
     let mut term = HullTerm { low, high, cells_per_metre, first_cell, cells, ..default() };
@@ -106,8 +107,12 @@ fn bounds(points: &[Vec3]) -> Option<(Vec3, Vec3)> {
 
 /// Counting triangles only works if there are no holes.
 fn check_closed(mask: &MaskMesh) -> Result<(), String> {
+    if !mask.vertices.iter().all(|v| v.is_finite()) {
+        return Err("a corner isn't a finite number".into());
+    }
     // Cookers may repeat a corner for each triangle, so compare places instead of indices.
-    let place = |i: u32| mask.vertices.get(i as usize).map(|v| v.to_array().map(f32::to_bits));
+    // Adding 0.0 turns -0.0, which mirroring leaves behind, into 0.0.
+    let place = |i: u32| mask.vertices.get(i as usize).map(|v| v.to_array().map(|part| (part + 0.0).to_bits()));
     let mut edges: HashMap<_, i32> = HashMap::new();
     for [a, b, c] in &mask.triangles {
         for (from, to) in [(a, b), (b, c), (c, a)] {
@@ -123,6 +128,13 @@ fn check_closed(mask: &MaskMesh) -> Result<(), String> {
     }
     let open = edges.values().filter(|count| **count != 0).count();
     if open == 0 { Ok(()) } else { Err(format!("it isn't closed: {open} edges have no matching neighbour")) }
+}
+
+impl HullTerm {
+    /// A sphere around the ship's origin that holds the whole mask.
+    pub fn radius(&self) -> f32 {
+        self.low.abs().max(self.high.abs()).length()
+    }
 }
 
 /// Where the mask's surface crosses the height `y`, as line pieces seen from above.
@@ -177,6 +189,27 @@ mod tests {
         let mut open = cube();
         open.triangles.pop();
         assert!(pack(&open, None, &mut buffer).unwrap_err().contains("closed"));
+    }
+
+    #[test]
+    fn corners_are_compared_by_value() {
+        let mut buffer = Vec::new();
+        // Zero and minus zero are the same place. Each triangle gets its own corners, as cookers write them.
+        let mut mirrored = MaskMesh { vertices: Vec::new(), triangles: Vec::new() };
+        for (n, triangle) in cube().triangles.iter().enumerate() {
+            let sign = if n % 2 == 0 { 1.0 } else { -1.0 };
+            let first = mirrored.vertices.len() as u32;
+            mirrored.vertices.extend(triangle.map(|i| {
+                let v = cube().vertices[i as usize];
+                Vec3::from(v.to_array().map(|part| if part == 0.0 { 0.0 * sign } else { part }))
+            }));
+            mirrored.triangles.push([first, first + 1, first + 2]);
+        }
+        assert!(pack(&mirrored, None, &mut buffer).is_ok());
+
+        let mut broken = cube();
+        broken.vertices[3].y = f32::NAN;
+        assert!(pack(&broken, None, &mut buffer).unwrap_err().contains("number"));
     }
 
     #[test]
