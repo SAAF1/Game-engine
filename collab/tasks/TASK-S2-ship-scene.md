@@ -1,6 +1,6 @@
 # S2: Ships, crates and cannon
 
-- **Status:** CLAIMED
+- **Status:** IN REVIEW
 - **Owner:** Sim lane, same thread as S1
 - **Gates:** 4, 6, 7
 - **Owns:** `crates/eng-sim/`, `scenarios/`
@@ -26,7 +26,7 @@ The Milestone 1 scene running as pure simulation, passing its physics gates.
 - The test hull needs its ballast. With the centre of mass 5 m below the deck it recovered from a 20° heel to level. At 3 m below it settled at 24°, and at deck height it capsized.
 
 ## Progress and result
-Built on the P1, O1 and P2 branches; the PR waits for those to merge. `cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs most of them for half a minute to two simulated minutes. CI runs both.
+`cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs most of them for half a minute to two simulated minutes. CI runs both.
 
 Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 
