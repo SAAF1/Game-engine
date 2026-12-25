@@ -24,6 +24,8 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 
 - `forward`: where the source's front points. The cooked model faces the engine's -Z.
 - `textures`: by material name. Slots: `baseColor`, `normal`, `occlusion`, `metallicRoughness`, `emissive`.
+- `private: false` in a topmost node's notes marks a file as public. With `include`, the result keeps that mark only if every file has it on all its topmost nodes; the report names the files that don't.
+- `mipLevels`, beside the slots: at most this many levels for that material's textures, for example 4 for hair sheets. A texture shared by several materials gets the smallest limit any of them sets.
 - `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
@@ -62,6 +64,8 @@ See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and
 - Texture sides are rounded to multiples of 4, which Bevy needs.
 - Refused, with advice: Draco, textures that are already GPU-compressed, more than 4 joints per vertex, more than 256 joints or face shapes.
 - A 2K texture takes about 6 s on 4 cores.
+
+- Kept as they are: notes (`extras`) on nodes, meshes and materials, names of face shapes, tangents, vertex colors and every set of texture coordinates.
 
 ## Checks in Bevy
 `load-check` is a small Bevy program. The first build takes long.
