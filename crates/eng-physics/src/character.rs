@@ -13,7 +13,7 @@ use crate::units::*;
 use crate::*;
 use oxijolt::{
     AllowedDofs, BodySettings, BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings,
-    CharacterSettings, ExtendedUpdateSettings, GroundState, MotionType, PhysicsWorld, Quat, QueryFilter,
+    CharacterSettings, ExtendedUpdateSettings, GroundState, MotionType, PhysicsWorld, Quat, QueryFilter, ShapeCast,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,6 +28,8 @@ const STEP: f64 = 0.3;
 const STRIDE: f32 = 0.1;
 /// The hardest push against a loose thing, newtons. Enough to slide one crate, not a stack.
 const STRENGTH: f64 = 300.0;
+/// Feet further inside the ground than this are put back on top, metres. Less than the air around the capsule.
+const SUNK: f64 = 0.01;
 /// Jolt keeps this much air around the capsule, metres. We make the capsule that much smaller.
 const PADDING: f64 = 0.02;
 /// Someone who stands still goes back to their spot after a nudge, unless it took them further than
@@ -288,6 +290,24 @@ impl Character {
         if on_ground && self.footing.is_none() {
             self.step_down(world, up, &settings)?;
         }
+        // Jolt slides on along a slope after it lands, and stops a little too deep. A fall ends where it touches.
+        // Crossing a crest, it can pull people into the ground for a step. Then they belong on top of it.
+        let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
+        let touch = if on_ground {
+            let above = self.touchdown(world, after, -up * SUNK, up)?;
+            above.filter(|touch| (*touch - after).dot(up) > SUNK)
+        } else if velocity.dot(up) < 0.0 {
+            self.touchdown(world, start, velocity * DT, up)?
+        } else {
+            None
+        };
+        if let Some(touch) = touch {
+            self.put(world, touch)?;
+            if self.footing.is_none() {
+                // The edge of something, where nobody can stand. Stopping there would leave them hanging.
+                self.put(world, after)?;
+            }
+        }
         // Nobody is thrown aside, however deep something got into them. The rest follows next step.
         let limit = match walk {
             _ if seen.lock().shoved => SHOVE,
@@ -297,10 +317,8 @@ impl Character {
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
         let shoved = (after - start - velocity * DT).reject_from(up);
         if shoved.length() > limit {
-            let less = point_in(after - shoved + shoved.clamp_length_max(limit));
-            world.character_mut(self.jolt).map_err(invalid)?.set_position(less).map_err(invalid)?;
-            self.refresh(world)?;
-            self.footing = self.find_footing(world)?;
+            let less = after - shoved + shoved.clamp_length_max(limit);
+            self.put(world, less)?;
         }
         seen.set_ground(None);
         seen.set_planted(None);
@@ -334,6 +352,38 @@ impl Character {
             self.board(world, body);
         }
         Ok(())
+    }
+
+    /// Puts the feet somewhere and finds out what they stand on there.
+    fn put(&mut self, world: &mut PhysicsWorld, feet: DVec3) -> Result<(), PhysicsError> {
+        world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(feet)).map_err(invalid)?;
+        self.refresh(world)?;
+        self.footing = self.find_footing(world)?;
+        Ok(())
+    }
+
+    /// Where the feet are when someone who falls `by` from `start` first touches ground they can stand on. `None` if
+    /// something else comes first.
+    ///
+    /// Looks from a little further back, because the ground can be there already: a deck that rises to meet them, or
+    /// the last step ended a hair above it.
+    fn touchdown(
+        &self,
+        world: &PhysicsWorld,
+        start: DVec3,
+        by: DVec3,
+        up: DVec3,
+    ) -> Result<Option<DVec3>, PhysicsError> {
+        let back = by.normalize_or(-up) * STEP;
+        let (start, by) = (start - back, by + back);
+        let length = (self.height / 2.0 - self.radius).max(0.01);
+        let shape = oxijolt::Shape::new_capsule(length as f32, self.radius as f32).map_err(invalid)?;
+        let rotation = rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?;
+        let cast = ShapeCast::new(&shape, point_in(start + up * self.height / 2.0), rotation, vec_in(by));
+        let hit = world.cast_shape(&cast, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
+        let steepest = f64::from(world.character(self.jolt).map_err(invalid)?.cos_max_slope_angle());
+        let ground = hit.filter(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest);
+        Ok(ground.map(|hit| start + by * f64::from(hit.fraction)))
     }
 
     /// Looks for the ground below after someone was squeezed off it. Jolt doesn't follow the floor

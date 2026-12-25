@@ -95,8 +95,8 @@ fn standing_still_means_still() {
 #[test]
 fn walking_neither_catches_nor_hops() {
     for (name, ground) in [("flat", slope(0.0)), ("hills", hilly())] {
-        // Along the cells, along their diagonals both ways, and at odd angles.
-        for heading in [0.0f64, 45.0, 90.0, 135.0, 17.0, 71.0, 160.0, 200.0, 317.0] {
+        // All round, so that no lucky direction can hide a bad step over an edge.
+        for heading in (0..360).step_by(10).map(f64::from) {
             for speed in [1.5, 5.0] {
                 let mut world = world_with(&ground);
                 let id = person(&mut world, &ground, 0.13, 0.21);
@@ -127,7 +127,7 @@ fn walking_neither_catches_nor_hops() {
                     covered * 100.0,
                     worst_pace * 100.0
                 );
-                // Where two triangles meet, a single step can be shorter. A triangle mesh does the same.
+                // Where two triangles meet, a single step can be shorter.
                 assert!(airborne == 0 && worst_gap < 0.03, "{name}, {heading} deg, {speed} m/s");
                 assert!(covered > 0.99 && uneven * 50 < count, "{name}, {heading} deg, {speed} m/s");
             }
@@ -223,7 +223,7 @@ fn fast_balls_never_go_through() {
 }
 
 #[test]
-fn falling_crates_and_people_never_go_through() {
+fn falling_crates_never_go_through() {
     // How fast a crate can land without the sweep that balls get.
     let ground = hilly();
     let mut limit = 0.0;
@@ -256,23 +256,105 @@ fn falling_crates_and_people_never_go_through() {
     }
     println!("crates that aren't swept hold up to {limit} m/s");
     assert!(limit >= 20.0);
+}
 
-    for (x, z) in WEAK {
-        let mut world = world_with(&ground);
-        let position = DVec3::new(x, ground.height(x, z).unwrap() + 60.0, z);
-        let id = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
-        let mut dipped = 0;
-        for _ in 0..300 {
-            world.step().unwrap();
-            // Next to the border the slope can take them over it.
-            let p = world.character(id).unwrap().position;
-            let above = ground.height(p.x, p.z).map_or(0.0, |y| p.y - y);
-            // At this speed, 34 m/s, they dip in for one step. A triangle mesh does the same.
-            dipped += u32::from(above < -0.02);
-            assert!(above > -0.06 && dipped <= 1, "fell 60 m at {x}, {z}: {above:.3} m above the ground");
+/// Drops people from 5 to 200 m, 0.41 m apart so that they land at every moment within a step, and returns how deep
+/// the feet ever got into the ground. `height` is that of the ground below a place at a time.
+fn deepest_landing(
+    world: &mut World,
+    walk: DVec3,
+    mut before: impl FnMut(&mut World),
+    height: impl Fn(&World, DVec3) -> Option<f64>,
+) -> f64 {
+    let people: Vec<_> = (0..475)
+        .map(|i| {
+            let (x, z) = WEAK[i % 4];
+            let place = DVec3::new(x + (i / 4 % 5) as f64 * 1.3, 0.0, z - (i / 20 % 5) as f64 * 1.7);
+            let position = place + DVec3::Y * (height(world, place).unwrap() + 5.0 + 0.41 * i as f64);
+            let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position };
+            let id = world.add_character(&desc).unwrap();
+            world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+            (id, place)
+        })
+        .collect();
+    let (mut deepest, mut landed) = (0.0f64, std::collections::HashSet::new());
+    for _ in 0..500 {
+        before(world);
+        world.step().unwrap();
+        for (id, _) in &people {
+            let person = world.character(*id).unwrap();
+            if let Some(ground) = height(world, person.position) {
+                deepest = deepest.max(ground - person.position.y);
+            }
+            if person.grounded {
+                landed.insert(*id);
+            }
         }
-        let inside = x.abs().max(z.abs()) < 49.0;
-        assert!(!inside || world.character(id).unwrap().grounded, "{x}, {z}");
+    }
+    assert_eq!(landed.len(), people.len(), "not everybody landed");
+    deepest
+}
+
+#[test]
+fn landings_stop_at_the_surface() {
+    let ground = hilly();
+    let mesh = {
+        let side = ground.side;
+        let at = |i: u32| Vec3::new((i % side) as f32 - 50.0, ground.heights[i as usize], (i / side) as f32 - 50.0);
+        let cells = (0..side * (side - 1)).filter(|i| i % side < side - 1);
+        let triangles = cells.flat_map(|i| [[i, i + side, i + side + 1], [i, i + side + 1, i + 1]]).collect();
+        Shape::Mesh { vertices: (0..side * side).map(at).collect(), triangles }
+    };
+    let below = |_: &World, p: DVec3| ground.height(p.x, p.z);
+    for walk in [DVec3::ZERO, DVec3::new(3.0, 0.0, 2.0)] {
+        for (name, shape) in [("height map", Shape::Ground(ground.clone())), ("mesh", mesh.clone())] {
+            let mut world = World::new();
+            world.add_body(&body(BodyKind::Static, Layer::World, shape, Pose::IDENTITY, 0.0)).unwrap();
+            let deepest = deepest_landing(&mut world, walk, |_| {}, below);
+            println!("{name}, walking {walk}: at most {:.1} mm into the ground", deepest * 1e3);
+            assert!(deepest < 0.005, "{name}: {deepest}");
+        }
+        // A deck that rolls 15 degrees and heaves by 2 m, up to 1.6 m/s.
+        let mut world = World::new();
+        let deck = world
+            .add_body(&body(BodyKind::Kinematic, Layer::Hull, cuboid(60.0, 0.5, 60.0), at(0.0, 0.0, 0.0), 1e6))
+            .unwrap();
+        let mut step = 0.0;
+        let sway = |world: &mut World| {
+            step += DT;
+            let rotation = DQuat::from_rotation_z(15f64.to_radians() * (step * 0.9).sin());
+            world.move_kinematic(deck, Pose { position: DVec3::Y * 2.0 * (step * 0.8).sin(), rotation }).unwrap();
+        };
+        let top = |world: &World, p: DVec3| {
+            let pose = world.body(deck).unwrap().pose;
+            let (normal, origin) = (pose.rotation * DVec3::Y, pose.point_to_world(DVec3::Y * 0.5));
+            Some(origin.y - ((p - origin) * DVec3::new(1.0, 0.0, 1.0)).dot(normal) / normal.y)
+        };
+        let deepest = deepest_landing(&mut world, walk, sway, top);
+        println!("moving deck, walking {walk}: at most {:.1} mm into the deck", deepest * 1e3);
+        assert!(deepest < 0.005, "deck: {deepest}");
+    }
+}
+
+#[test]
+fn nobody_hangs_on_an_edge() {
+    for height in [0.2, 0.3, 1.0, 3.0] {
+        for aside in 0..60 {
+            let mut world = World::new();
+            world.add_body(&floor()).unwrap();
+            let block = cuboid(1.0, height / 2.0, 1.0);
+            world
+                .add_body(&body(BodyKind::Static, Layer::World, block, at(0.0, f64::from(height) / 2.0, 0.0), 0.0))
+                .unwrap();
+            // From standing over the block to falling just past it.
+            let position = DVec3::new(0.75 + 0.01 * f64::from(aside), f64::from(height) + 4.0, 0.0);
+            let id = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
+            steps(&mut world, 240);
+            let end = world.character(id).unwrap();
+            // They may well stand on the very edge, a little lower than the top.
+            let height = f64::from(height);
+            assert!(end.grounded && end.position.y < height + 0.01, "hangs beside a {height} m block: {end:?}");
+        }
     }
 }
 
