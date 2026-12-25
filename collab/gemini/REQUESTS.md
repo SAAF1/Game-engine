@@ -4,7 +4,7 @@
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G04** | Nine more men | 9 sheets, then 9 fronts | | **open** |
+| **G04** | Nine more men | 9 sheets | | **open** |
 | G08 | The public man from close up | 4 | | delivered |
 | G01 | Test: one view alone against four views in one | 2 | | accepted. **Sheets win:** views in one sheet agree far better |
 | G02 | The public man, all round | 6 | | accepted |
@@ -49,7 +49,7 @@ We measure the real bumps in skin from how light falls on them, so **nothing but
 ## G04 More men
 Inputs: `inputs/man01/` to `man09/`; each README has a line about him. Output: `photos/G04/man01/` and so on.
 1. **First the `sheet` of every man, man01 to man09:** `sheet.png` with the rules above and the line about him, plus: *"Four views of one man. Keep each view in its own quarter, exactly in place, with the same marks on his skin, the same brightness and the same color in all four. No shine."* Save as `sheet`.
-2. **Only when all nine sheets are pushed,** the `front` of each man: `front.png` with the rules above, and his finished `sheet` as the reference for his skin. Save as `front`.
+2. **Then stop.** Pictures are scarce. We first put the sheets on the men, and then ask only for the views that are missing.
 
 If you already made some fronts, keep and push them, and use them as the reference for that man's sheet. Give each man his own skin: age, tone, scars, freckles, sunburn.
 

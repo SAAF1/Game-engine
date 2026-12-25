@@ -8,9 +8,7 @@
 - **Depends on:** nothing
 
 ## Goal
-Try to break work that has waited longest for a reader:
-1. **#29, the sea made by a wind.** Check the wave mathematics line by line against the papers named in `crates/eng-ocean/README.md`: formulas, constants and units.
-2. **Branch `m3/g6-sound`, the sound mixer.** Its reasons are in ADR-011 on that branch.
+Try to break work that is about to merge. First #42 (simpler ships in shadow maps), then #38 (the shore), then every newer pull request from Claude, oldest first. Skip any that has merged, and the thirteen crates. Ours are read by one of us too; two pairs of eyes find different things.
 
 ## Done when
 - [ ] For each, one file `collab/messages/<date>-gemini-review-<name>.md`, one page at most, naming the commit that was read
