@@ -600,11 +600,11 @@ class Man:
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
                 if "keep" not in self.r[k]["strands"]:
-                    self.parts[-1]["levels"] = range(3 if k == "hair" else 2, len(LEVELS))
+                    self.parts[-1]["levels"] = range(4 if k == "hair" else 2, len(LEVELS))
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
-                                       color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"], levels=(0, 1, 2) if k == "hair" else (0, 1)))
+                                       color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"], levels=(0, 1, 2, 3) if k == "hair" else (0, 1)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -800,7 +800,7 @@ LEVELS = [3.5, 1.5, 0.9, 0.25, 0.0]  # share of the picture's height at which ea
 # One face filling half the picture; the nearest man; a few metres away; across the deck; far off.
 # Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
 # same for single hairs.
-SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.48, 1.4), (0.47, 0.62, 1.25, 0.26, 2.0), (0.3, 0.30, 1.8, 0, 0), (0.08, 0.10, 2.8, 0, 0)]
+SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.48, 1.4), (0.47, 0.62, 1.25, 0.26, 2.0), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
 NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 

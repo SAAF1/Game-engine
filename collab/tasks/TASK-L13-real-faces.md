@@ -15,12 +15,19 @@
 - Strands ignore face shapes (`smile`, `jaw_open`). Speed on an M1 isn't measured.
 - **Many men work.** Four men (man01, man03, man05, man07) were built from Gemini's G04 sheets in 52 to 73 seconds each, plus one sheet of pictures per man. Picture, recipes and scripts: branch `m1/evidence`, `characters/bakeoff/crew/` (the paths in them are from the cloud machine). Not reviewed blind.
 
+## Detail levels (on `m2/paint-back`)
+259,000 triangles while a face fills about half the picture; 109,000 for the nearest man; 60,000 from about 1.25 m; 34,000 from about 2 m; 10,000 far off. All but the last have single hairs on the head, fewer and thicker each time, so hardly anything jumps between them. Cards for the mass of the hair looked clearly worse at the same cost. An M1 hasn't drawn any of this.
+
+## Fourth blind review
+Four of our pictures, all "computer picture" (90 to 98% sure); the photo-like target passed (90%). Best: the close-up, skin 7 of 10. Worst everywhere: hair (speckled, painted scalp), eyes (whites too bright, no lid shadow, dry), speckled brows and stubble. Waxy: yes on the dark-skinned man and the public man from farther off. The blank backdrop and flat light count against all of them.
+
 ## Next, in this order
-1. Head hair as single strands within the budget: about 150,000 triangles now, so the committed man still has cards there. The scalp shows through black hair.
-2. Eyes: a wet lid edge and a clear highlight. Stiff stares.
-3. Cloth from the G10 pictures, creases, a pose that isn't stiff.
-4. A blind review on deck, not against a blank wall.
-5. Inputs for Gemini: hands, clothes, and `close.png` for each man.
-6. Follow-ups of #35, from the coordinator's review.
+1. Judge him on deck in real light. The blank wall spoils every picture.
+2. Hair speckle: thin hairs are drawn as a share of the pixels, and smoothing over frames doesn't settle them.
+3. Eyes: darker whites under the upper lid, a wet edge, eyes that look at something, lids that follow.
+4. Skin shine on dark skin: broken up, not one soft patch.
+5. Creases, and a pose that isn't stiff. A jagged scarf edge under man01's collar.
+6. Inputs for Gemini: hands, clothes, and `close.png` for each man.
+7. Follow-ups of #35, from the coordinator's review.
 
 **To start again:** recipes and scripts of the other men are on `m1/evidence`, `characters/bakeoff/crew/`. Their photos are on `gemini/photos`, G04.
