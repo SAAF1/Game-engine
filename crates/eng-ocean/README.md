@@ -1,5 +1,19 @@
 # eng-ocean
 Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics engines or rendering.
 
-- `FlatWater` works. `GerstnerOcean` accepts only a sea with no waves, and `buoyancy` isn't written, until task O1.
+| Need | Use |
+|---|---|
+| Read and check a sea file | `SeaState::from_ron` |
+| Height, normal and velocity of the water anywhere | `GerstnerOcean::sample`, or `FlatWater` in tests |
+| The forces on a hull for one step | `buoyancy` |
+| Columns for a box-like hull | `HullFloat::box_columns` |
+| Where calm water should reach on the hull | `HullFloat::waterline` |
+| A wave's direction, wavenumber and frequency, for the shader | Methods on `Wave` |
+
 - The wave formula is shared with the water shader. It is in the [interfaces](../../docs/specs/M1-INTERFACES.md#eng-ocean).
+- `velocity` is that of the water itself, not of the wave shape.
+- Lift always points straight up. The water around a whole column moves as it does at the surface; real water moves less further down.
+- Drag fades in over the first tenth of a column, so touching the water doesn't jerk the hull.
+- Columns are lines without width, so a hull lying at exactly 90° gets or loses each column's lift in one jump.
+- `drag_vertical` is also what damps rolling. Too little makes a hull roll hard in waves near its own rhythm.
+- `cargo bench -p eng-ocean` times the work for a 60-column hull.

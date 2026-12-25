@@ -1,9 +1,13 @@
-use crate::{HullFloat, WaterSurface};
+use crate::{FloatColumn, HullFloat, WaterSurface};
 use eng_core::*;
 
+/// Drag fades in over this share of a column, so a column touching the water isn't jerked.
+const DRAG_FADE: f64 = 0.1;
+
 /// Pure function: no physics engine needed, so it can be tested alone.
-/// `mass` is the body's mass. `center_of_mass` is in world space, like `BodyState::center_of_mass`. Each force acts at the centre of the column's submerged part,
-/// not at its bottom. Replaces the contents of `out`.
+/// `mass` is the body's mass. `center_of_mass` is in world space, like `BodyState::center_of_mass`.
+/// Each force acts at the centre of the column's submerged part, not at its bottom.
+/// Replaces the contents of `out`, with one force for each column that touches the water.
 #[allow(clippy::too_many_arguments)]
 pub fn buoyancy(
     water: &dyn WaterSurface,
@@ -15,7 +19,78 @@ pub fn buoyancy(
     t: f64,
     out: &mut Vec<ForceAt>,
 ) {
-    let _ = (water, hull, mass, pose, center_of_mass, motion, t);
     out.clear();
-    todo!("task O1")
+    let mass_share = mass / hull.columns.len() as f64;
+    for column in &hull.columns {
+        let bottom = pose.point_to_world(column.bottom);
+        let top = pose.point_to_world(column.bottom + DVec3::Y * column.height);
+        let at_bottom = water.sample(bottom.x, bottom.z, t);
+        let at_top = water.sample(top.x, top.z, t);
+        let (bottom_depth, top_depth) = (at_bottom.height - bottom.y, at_top.height - top.y);
+        // Not-a-number would otherwise look like a dry column.
+        debug_assert!(bottom_depth.is_finite() && top_depth.is_finite(), "the hull or the water has no valid position");
+        let Some((from, to)) = wet_part(bottom_depth, top_depth) else { continue };
+
+        let share = to - from;
+        let middle = (from + to) / 2.0;
+        let point = bottom.lerp(top, middle);
+        let lift = WATER_DENSITY * GRAVITY * column.area * column.height * share;
+
+        let water_velocity = at_bottom.velocity.lerp(at_top.velocity, middle);
+        let slip = motion.at(point, center_of_mass) - water_velocity;
+        let (sideways, up) = (hull.drag_horizontal, hull.drag_vertical);
+        let drag = -slip * DVec3::new(sideways, up, sideways) * mass_share * (share / DRAG_FADE).min(1.0);
+        out.push(ForceAt { force: DVec3::Y * lift + drag, point });
+    }
+}
+
+/// Which part of a column is under water, as shares of its length from the bottom end.
+/// Takes the depth of both ends, so a capsized hull works too.
+fn wet_part(bottom_depth: f64, top_depth: f64) -> Option<(f64, f64)> {
+    let crossing = || bottom_depth / (bottom_depth - top_depth);
+    match (bottom_depth > 0.0, top_depth > 0.0) {
+        (true, true) => Some((0.0, 1.0)),
+        (true, false) => Some((0.0, crossing())),
+        (false, true) => Some((crossing(), 1.0)),
+        (false, false) => None,
+    }
+}
+
+impl HullFloat {
+    /// Evenly spaced columns that fill the box from `min` to `max`, in body space: `across` of them
+    /// along x and `along` along z. More columns make rolling and pitching more exact.
+    pub fn box_columns(min: DVec3, max: DVec3, across: usize, along: usize) -> Vec<FloatColumn> {
+        let size = max - min;
+        let (dx, dz) = (size.x / across as f64, size.z / along as f64);
+        let bottom = |ix, iz| min + DVec3::new((ix as f64 + 0.5) * dx, 0.0, (iz as f64 + 0.5) * dz);
+        (0..along)
+            .flat_map(|iz| (0..across).map(move |ix| (ix, iz)))
+            .map(|(ix, iz)| FloatColumn { bottom: bottom(ix, iz), height: size.y, area: dx * dz })
+            .collect()
+    }
+
+    /// Body-space height of calm water when the upright hull carries `mass` at rest.
+    /// `None` if the hull would sink, or if `mass` isn't positive.
+    pub fn waterline(&self, mass: f64) -> Option<f64> {
+        let wanted = mass / WATER_DENSITY;
+        if wanted.is_nan() || wanted <= 0.0 {
+            return None;
+        }
+        // Heights where the area being filled changes, from the keel upwards.
+        let mut changes: Vec<(f64, f64)> =
+            (self.columns.iter()).flat_map(|c| [(c.bottom.y, c.area), (c.bottom.y + c.height, -c.area)]).collect();
+        changes.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let (mut area, mut volume) = (0.0, 0.0);
+        for pair in changes.windows(2) {
+            let (from, to) = (pair[0].0, pair[1].0);
+            area += pair[0].1;
+            let layer = area * (to - from);
+            if layer > 0.0 && volume + layer >= wanted {
+                return Some(from + (wanted - volume) / area);
+            }
+            volume += layer;
+        }
+        None
+    }
 }
