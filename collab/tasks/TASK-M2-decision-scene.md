@@ -32,5 +32,5 @@ Each swap was tried on 2026-12-25 with the other branch merged locally. Pictures
 | Man | `model: "../assets/cooked/public_man/public_man"` in his line | The field is there. Characters is drawing it on `m2/l12-people` |
 
 ## Open
-- **She heels too far on the wind's sea:** 17.7 degrees within 30 s, and `the_ship_sails_along_the_shore` allows 15. 15.6 without the swell, so mostly the wind waves. The limit stays.
+- **She heels too far on the wind's sea:** 17.2 degrees within 30 s, and `the_ship_sails_along_the_shore` allows 15. The limit stays. Not the cause: the swell (without it 15.6), the push (she doesn't roll in calm water), missing sails (without them 17.7). Lying still in the same sea she reaches 7.4. Her roll period is 7 s, and with the sea on her quarter many waves reach her at nearly that pace. Next idea: a moving keel resists rolling, which the hull forces leave out.
 - **`m2/together`** has every branch merged with this scene. Its merge commits say how each clash was solved. Pictures: `sim/together/` on `m1/evidence`.

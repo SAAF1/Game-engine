@@ -432,6 +432,8 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 fn a_person_can_have_a_model() {
     let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
     let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
     let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
     assert!(missing.contains("man.model.ron"), "{missing}");
     let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
@@ -452,4 +454,29 @@ fn people_are_measured_against_the_deck_they_stand_on() {
         play(&mut sim, 0.1).unwrap().0.characters[0].deck.clone().unwrap()
     };
     assert_eq!((deck(Some(0)).as_str(), deck(None).as_str()), ("raft", "crate"));
+}
+
+#[test]
+fn sails_only_hold_back_turning() {
+    let with = |motion: &str, sails: &str| {
+        let push = format!("model: None, push: (force: (0.0, 0.0, 0.0), at: (0.0, 0.0, 0.0){sails}),");
+        let path = edited(&[
+            ("model: None,", &push),
+            ("motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0))", motion),
+            ("events: [Fire", "events: [], cameras: [], shots: [], light: Noon) /* ("),
+        ]);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, format!("{text} */")).unwrap();
+        let mut sim = Sim::load(&path).unwrap();
+        sim.step().unwrap();
+        sim.physics().body(sim.bodies()[0]).unwrap().motion
+    };
+    let sails = ", sails: (wind: 5.0, coefficient: 1.2, each: [(at: (0.0, 10.0, 0.0), area: (100.0, 0.0, 0.0))])";
+    let rolling = "motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.5))";
+    // 1.225 * 1.2 * 5 * 100 * (10 m * 0.5 rad/s) = 3,675 N to starboard, 10 m up.
+    let (free, held) = (with(rolling, "").angular.z, with(rolling, sails).angular.z);
+    assert!(held < free, "{held} should be slower than {free}");
+    let sliding = "motion: (linear: (2.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0))";
+    let (free, held) = (with(sliding, "").linear.x, with(sliding, sails).linear.x);
+    assert!((free - held).abs() < 1e-6, "{held} should be as fast as {free}");
 }
