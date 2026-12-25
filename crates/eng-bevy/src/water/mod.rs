@@ -25,7 +25,8 @@ use bevy::{
     prelude::*,
     render::{
         render_resource::{
-            AsBindGroup, BlendState, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+            AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, RenderPipelineDescriptor, ShaderType,
+            SpecializedMeshPipelineError,
         },
         storage::ShaderBuffer,
     },
@@ -182,7 +183,14 @@ impl Material for WaterMaterial {
             && let Some(Some(target)) = descriptor.fragment.as_mut().and_then(|f| f.targets.first_mut())
             && !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass"))
         {
-            target.blend = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+            // Alpha above 1 tells smoothing over frames to keep less history, because ripples run across the water.
+            // Adding it up gives solid water 2, like `fragment` writes without blending.
+            let alpha = BlendComponent {
+                src_factor: BlendFactor::One,
+                dst_factor: BlendFactor::One,
+                operation: BlendOperation::Add,
+            };
+            target.blend = Some(BlendState { alpha, ..BlendState::PREMULTIPLIED_ALPHA_BLENDING });
         }
         Ok(())
     }

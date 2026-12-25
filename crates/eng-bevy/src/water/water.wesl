@@ -842,7 +842,10 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if hides >= 0.995 {
-        return main_pass_post_lighting_processing(pbr, light);
+        var out = main_pass_post_lighting_processing(pbr, light);
+        // See `specialize` in `mod.rs`. With a shore, blending adds this up.
+        out.a = select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u);
+        return out;
     }
     // What is reflected can't come up from the ground.
     let shown = (1.0 - hides) * (1.0 - 0.02 - 0.98 * edge);
