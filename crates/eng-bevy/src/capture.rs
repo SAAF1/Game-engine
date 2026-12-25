@@ -392,6 +392,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                     return;
                 }
             };
+            commands.insert_resource(player.trails().clone());
             match &take.from {
                 From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),
                 From::Eye(fixed) => {
