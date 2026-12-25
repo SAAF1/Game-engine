@@ -26,7 +26,10 @@ pub fn buoyancy(
         let top = pose.point_to_world(column.bottom + DVec3::Y * column.height);
         let at_bottom = water.sample(bottom.x, bottom.z, t);
         let at_top = water.sample(top.x, top.z, t);
-        let Some((from, to)) = wet_part(at_bottom.height - bottom.y, at_top.height - top.y) else { continue };
+        let (bottom_depth, top_depth) = (at_bottom.height - bottom.y, at_top.height - top.y);
+        // Not-a-number would otherwise look like a dry column.
+        debug_assert!(bottom_depth.is_finite() && top_depth.is_finite(), "the hull or the water has no valid position");
+        let Some((from, to)) = wet_part(bottom_depth, top_depth) else { continue };
 
         let share = to - from;
         let middle = (from + to) / 2.0;
