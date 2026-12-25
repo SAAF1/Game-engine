@@ -50,6 +50,7 @@ pub struct FloatColumn {
 }
 
 /// Drag is per second: each column resists with drag * (hull mass / column count) * relative speed.
+/// Drag fades in evenly while less than a tenth of the column's length is wet, and is 0 when it is dry.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HullFloat {
     pub columns: Vec<FloatColumn>,

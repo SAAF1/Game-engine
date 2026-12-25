@@ -74,13 +74,7 @@ impl SimApi for FakeSim {
     fn load(path: &Path) -> Result<Self, SimError> {
         let scenario = Scenario::load(path)?;
         let sea = read_ron(&Scenario::beside(path, &scenario.sea))?;
-        let mut models = BTreeMap::new();
-        for object in &scenario.objects {
-            if let Some(model) = &object.model {
-                let file = Scenario::beside(path, format!("{model}.model.ron"));
-                models.insert(object.name.clone(), read_ron(&file)?);
-            }
-        }
+        let models = load_models(path, &scenario)?;
         let walked = vec![DVec3::ZERO; scenario.characters.len()];
         let mut sim = Self { scenario, sea, models, ticks: 0, walked, shots: Vec::new(), frame: Frame::default() };
         sim.build_frame();
@@ -112,13 +106,25 @@ impl SimApi for FakeSim {
             });
             self.walked[i] += input.map_or(DVec3::ZERO, |i| i.walk * DT);
         }
+        let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for event in &self.scenario.events {
-            let Event::Fire { at, from, offset, direction, speed, radius, .. } = event else { continue };
+            let (at, from, offset, speed, radius) = match event {
+                Event::Walk { .. } => continue,
+                Event::Fire { at, from, offset, speed, radius, .. }
+                | Event::FireAt { at, from, offset, speed, radius, .. } => (at, from, offset, speed, radius),
+            };
             if (at / DT).round() as u64 == self.ticks
-                && let Some(ship) = self.frame.objects.iter().find(|o| o.name == *from)
+                && let Some(ship) = place(from)
             {
-                let position = ship.value.point_to_world(*offset);
-                let velocity = ship.value.rotation * direction.normalize() * *speed;
+                let position = ship.point_to_world(*offset);
+                let aim = match event {
+                    Event::Fire { direction, .. } => ship.rotation * *direction,
+                    Event::FireAt { target, point, .. } => {
+                        place(target).unwrap_or_default().point_to_world(*point) - position
+                    }
+                    Event::Walk { .. } => continue,
+                };
+                let velocity = aim.normalize() * *speed;
                 let id = self.shots.len() as u64;
                 self.shots.push((Projectile { id, position, radius: *radius }, velocity));
             }

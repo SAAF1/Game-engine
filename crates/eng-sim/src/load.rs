@@ -1,0 +1,425 @@
+//! Reading scenario files. Every error names the file, the line and what was expected.
+
+use crate::*;
+use ron::value::RawValue;
+use std::collections::BTreeMap;
+
+impl Scenario {
+    /// Reads a `*.scenario.ron` and checks that its contents make sense.
+    pub fn load(path: &Path) -> Result<Self, SimError> {
+        let text = read_text(path)?;
+        let (scenario, unknown) = parse::<Self>(path, &text)?;
+        let layout = Layout::of(&text);
+        let mut problems: Vec<Problem> = unknown.iter().map(|field| Problem::unknown_field(field)).collect();
+        scenario.check(&mut problems);
+        report(path, problems.iter().map(|p| (layout.line(&text, p), p.message.clone())).collect())?;
+        Ok(scenario)
+    }
+
+    /// Where a path or model file named in the scenario at `scenario_path` lives.
+    pub fn beside(scenario_path: &Path, file: impl AsRef<Path>) -> PathBuf {
+        scenario_path.parent().unwrap_or(Path::new("")).join(file)
+    }
+
+    fn check(&self, problems: &mut Vec<Problem>) {
+        let mut say = |place, field, message: String| problems.push(Problem { place, field, message });
+        if !(self.duration > 0.0 && self.duration.is_finite()) {
+            say(Place::File, "duration", format!("`duration` must be more than 0 seconds, not {}", self.duration));
+        }
+
+        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
+        let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
+        let cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
+
+        for (i, object) in self.objects.iter().enumerate() {
+            let mut say = |field, message| say(Place::Item("objects", i), field, message);
+            if objects[..i].contains(&objects[i]) {
+                say("name", format!("there is already an object called `{}`; names must differ", object.name));
+            }
+            object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+        }
+
+        for (i, Named { name, value }) in self.characters.iter().enumerate() {
+            let mut say = |field, message| say(Place::Item("characters", i), field, message);
+            if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
+                say("name", format!("something is already called `{name}`; names must differ"));
+            }
+            if !value.position.is_finite() {
+                say("position", format!("character `{name}`: `position` must be finite numbers"));
+            }
+            for (field, number) in [("radius", value.radius), ("mass", value.mass)] {
+                if !positive(number) {
+                    say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
+                }
+            }
+            if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
+                say("height", format!("character `{name}`: `height` must be at least twice the radius"));
+            }
+        }
+
+        let in_time = |at: f64| {
+            let fine = (0.0..=self.duration).contains(&at);
+            (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
+        };
+        // An event happens in the step that starts at its time, and no step starts at the very end.
+        let last = (self.duration / DT).round() - 1.0;
+        let has_step = |at: f64| {
+            let fine = at >= 0.0 && (at / DT).round() <= last;
+            (!fine).then(|| {
+                format!("`at` must be at least 0 and before the end (`duration` is {}), not {at}", self.duration)
+            })
+        };
+        for (i, event) in self.events.iter().enumerate() {
+            let mut say = |field, message| say(Place::Item("events", i), field, message);
+            match event {
+                Event::Walk { at, character, input } => {
+                    has_step(*at).into_iter().for_each(|m| say("at", m));
+                    if !characters.contains(&character.as_str()) {
+                        say("character", missing("character", character, &characters));
+                    }
+                    if !input.walk.is_finite() {
+                        say("walk", "`walk` must be finite numbers".into());
+                    }
+                }
+                Event::Fire { at, from, offset, speed, radius, mass, .. }
+                | Event::FireAt { at, from, offset, speed, radius, mass, .. } => {
+                    has_step(*at).into_iter().for_each(|m| say("at", m));
+                    if !objects.contains(&from.as_str()) {
+                        say("from", missing("object", from, &objects));
+                    }
+                    if !offset.is_finite() {
+                        say("offset", "`offset` must be finite numbers".into());
+                    }
+                    for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
+                        if !positive(number) {
+                            say(field, format!("`{field}` must be more than 0, not {number}"));
+                        }
+                    }
+                }
+            }
+            match event {
+                Event::Fire { direction, .. } if direction.try_normalize().is_none() => {
+                    say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
+                }
+                Event::FireAt { target, .. } if !objects.contains(&target.as_str()) => {
+                    say("target", missing("object", target, &objects));
+                }
+                Event::FireAt { from, target, .. } if from == target => {
+                    say("target", format!("`{from}` can't fire at itself"));
+                }
+                Event::FireAt { point, .. } if !point.is_finite() => {
+                    say("point", "`point` must be finite numbers".into());
+                }
+                _ => {}
+            }
+        }
+
+        for (i, camera) in self.cameras.iter().enumerate() {
+            let name = &camera.name;
+            let mut say = |field, message| say(Place::Item("cameras", i), field, message);
+            if cameras[..i].contains(&cameras[i]) {
+                say("name", format!("there is already a camera called `{name}`; names must differ"));
+            }
+            if let Follow::FollowPosition(target) | Follow::FollowPose(target) = &camera.follow
+                && !objects.contains(&target.as_str())
+            {
+                say("follow", missing("object", target, &objects));
+            }
+            if (camera.look_at - camera.position).try_normalize().is_none() {
+                say("look_at", format!("camera `{name}`: `look_at` must differ from `position`, in finite numbers"));
+            }
+            if !(1.0..180.0).contains(&camera.fov_deg) {
+                say(
+                    "fov_deg",
+                    format!("camera `{name}`: `fov_deg` must be from 1 to below 180, not {}", camera.fov_deg),
+                );
+            }
+        }
+        for (i, shot) in self.shots.iter().enumerate() {
+            let mut say = |field, message| say(Place::Item("shots", i), field, message);
+            in_time(shot.at).into_iter().for_each(|m| say("at", m));
+            if !cameras.contains(&shot.camera.as_str()) {
+                say("camera", missing("camera", &shot.camera, &cameras));
+            }
+        }
+    }
+}
+
+impl Object {
+    fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
+        let body = &self.body;
+        if !body.pose.position.is_finite() {
+            say("position", "`position` must be finite numbers".into());
+        }
+        if !(0.999..1.001).contains(&body.pose.rotation.length()) {
+            say(
+                "rotation",
+                "`rotation` must be a quaternion (x, y, z, w) of length 1; (0.0, 0.0, 0.0, 1.0) is upright".into(),
+            );
+        }
+        if !(body.motion.linear.is_finite() && body.motion.angular.is_finite()) {
+            say("motion", "`motion` must be finite numbers".into());
+        }
+        if body.center_of_mass.is_some_and(|c| !c.is_finite()) {
+            say("center_of_mass", "`center_of_mass` must be finite numbers".into());
+        }
+        if body.kind == BodyKind::Dynamic && !(positive(body.mass) && body.mass <= 1e7) {
+            say("mass", format!("`mass` must be more than 0 and at most 10,000,000 kg, not {}", body.mass));
+        }
+        if !(body.friction >= 0.0 && body.restitution >= 0.0) {
+            say("friction", "`friction` and `restitution` can't be negative".into());
+        }
+        if matches!(body.shape, Shape::FromModel) && self.model.is_none() {
+            say("shape", "`shape: FromModel` needs a `model`".into());
+        }
+        if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
+            say("shape", "a `Mesh` shape is only for `kind: Static`; use `Hull` or `Compound` parts".into());
+        }
+        if let Some(float) = &self.float {
+            if body.kind != BodyKind::Dynamic {
+                say("float", "only `kind: Dynamic` can float; use `float: None` or change the kind".into());
+            }
+            if let Err(message) = check_float(float) {
+                say("columns", message);
+            }
+        }
+    }
+}
+
+/// Float data that would make forces meaningless.
+pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
+    if float.columns.is_empty() {
+        return Err("`float` needs at least one column".into());
+    }
+    if let Some(i) =
+        float.columns.iter().position(|c| !(c.bottom.is_finite() && positive(c.height) && positive(c.area)))
+    {
+        return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
+    }
+    if !(float.drag_vertical >= 0.0 && float.drag_horizontal >= 0.0) {
+        return Err("float drag can't be negative".into());
+    }
+    Ok(())
+}
+
+fn positive(number: f64) -> bool {
+    number > 0.0 && number.is_finite()
+}
+
+fn missing(what: &str, name: &str, known: &[&str]) -> String {
+    let known = if known.is_empty() { "none".into() } else { known.join(", ") };
+    format!("there is no {what} called `{name}`; this scenario has: {known}")
+}
+
+struct Problem {
+    place: Place,
+    field: &'static str,
+    message: String,
+}
+
+enum Place {
+    File,
+    /// The numbered item of one of the scenario's lists.
+    Item(&'static str, usize),
+    /// A field this format doesn't have, by its last name.
+    Unknown(Option<(String, usize)>, String),
+}
+
+impl Problem {
+    /// `path` looks like `objects.0.body.centre_of_mass`.
+    fn unknown_field(path: &str) -> Self {
+        let mut parts = path.split('.');
+        let (list, index) = (parts.next(), parts.next().and_then(|i| i.parse().ok()));
+        let last = path.rsplit('.').next().unwrap_or(path).to_owned();
+        let place = Place::Unknown(list.map(str::to_owned).zip(index), last);
+        Self { place, field: "", message: unknown_message(path) }
+    }
+}
+
+fn unknown_message(path: &str) -> String {
+    format!("unknown field `{path}`: check the spelling, or remove it")
+}
+
+/// The source text of each item in a scenario, for finding line numbers after parsing.
+#[derive(Default, Deserialize)]
+struct Layout<'a> {
+    #[serde(borrow)]
+    objects: Vec<&'a RawValue>,
+    #[serde(borrow)]
+    characters: Vec<&'a RawValue>,
+    #[serde(borrow)]
+    events: Vec<&'a RawValue>,
+    #[serde(borrow)]
+    cameras: Vec<&'a RawValue>,
+    #[serde(borrow)]
+    shots: Vec<&'a RawValue>,
+}
+
+impl<'a> Layout<'a> {
+    fn of(text: &'a str) -> Self {
+        ron::from_str(text).unwrap_or_default()
+    }
+
+    fn item(&self, list: &str, index: usize) -> Option<&'a str> {
+        let items = match list {
+            "objects" => &self.objects,
+            "characters" => &self.characters,
+            "events" => &self.events,
+            "cameras" => &self.cameras,
+            _ => &self.shots,
+        };
+        items.get(index).map(|raw| raw.trim().get_ron())
+    }
+
+    fn line(&self, text: &'a str, problem: &Problem) -> usize {
+        let (item, field) = match &problem.place {
+            Place::File => (None, problem.field),
+            Place::Item(list, index) => (self.item(list, *index), problem.field),
+            Place::Unknown(item, field) => {
+                (item.as_ref().and_then(|(list, index)| self.item(list, *index)), field.as_str())
+            }
+        };
+        let item = item.unwrap_or(text);
+        // `item` is a piece of `text`, so the distance between them is where it starts.
+        let start = item.as_ptr() as usize - text.as_ptr() as usize;
+        line_at(text, start + find_field(item, field).unwrap_or(0))
+    }
+}
+
+/// Where `field:` is written in a piece of RON.
+fn find_field(text: &str, field: &str) -> Option<usize> {
+    let part_of_name = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(field)
+        .map(|(i, _)| i)
+        .find(|&i| !text[..i].ends_with(part_of_name) && text[i + field.len()..].trim_start().starts_with(':'))
+}
+
+fn line_at(text: &str, offset: usize) -> usize {
+    text[..offset].matches('\n').count() + 1
+}
+
+/// Turns problems with line numbers into one error, or nothing if there are none.
+fn report(path: &Path, mut problems: Vec<(usize, String)>) -> Result<(), SimError> {
+    if problems.is_empty() {
+        return Ok(());
+    }
+    problems.sort();
+    let message = problems.iter().map(|(line, m)| format!("line {line}: {m}")).collect::<Vec<_>>().join("\n  ");
+    Err(SimError::Scenario { path: path.to_owned(), message })
+}
+
+fn read_text(path: &Path) -> Result<String, SimError> {
+    std::fs::read_to_string(path).map_err(|e| SimError::Scenario { path: path.to_owned(), message: e.to_string() })
+}
+
+/// Parses text, and lists the fields it has that `T` doesn't. Serde would skip those silently, so
+/// a misspelt optional field would count as left out.
+fn parse<T: serde::de::DeserializeOwned>(path: &Path, text: &str) -> Result<(T, Vec<String>), SimError> {
+    let fail = |e: ron::error::SpannedError| SimError::Scenario {
+        path: path.to_owned(),
+        message: format!("line {}, column {}: {}", e.span.start.line, e.span.start.col, e.code),
+    };
+    let mut unknown = Vec::new();
+    let mut source = ron::Deserializer::from_str(text).map_err(fail)?;
+    let value = serde_ignored::deserialize(&mut source, |field| {
+        // Options show up in the path as `?`.
+        unknown.push(field.to_string().split('.').filter(|part| *part != "?").collect::<Vec<_>>().join("."));
+    })
+    .map_err(|e| fail(source.span_error(e)))?;
+    source.end().map_err(|e| fail(source.span_error(e)))?;
+    Ok((value, unknown))
+}
+
+/// Reads any text file, with the path and line in the error.
+pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, SimError> {
+    let text = read_text(path)?;
+    let (value, unknown) = parse(path, &text)?;
+    let line = |field: &str| {
+        let last = field.rsplit('.').next().unwrap_or(field);
+        line_at(&text, find_field(&text, last).unwrap_or(0))
+    };
+    report(path, unknown.iter().map(|field| (line(field), unknown_message(field))).collect())?;
+    Ok(value)
+}
+
+/// The manifests a scenario's objects use, by object name.
+pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
+    let mut models = BTreeMap::new();
+    for object in &scenario.objects {
+        if let Some(model) = &object.model {
+            let file = Scenario::beside(path, format!("{model}.model.ron"));
+            // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
+            read_ron::<AssetManifest>(&file)?;
+            let manifest =
+                AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
+            models.insert(object.name.clone(), manifest);
+        }
+    }
+    Ok(models)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RAFT: &str = include_str!("../../../scenarios/raft.scenario.ron");
+
+    /// Loads the example with one thing changed, and returns the error.
+    fn broken(from: &str, to: &str) -> String {
+        assert!(RAFT.contains(from), "{from}");
+        // One file per test case, because tests run side by side.
+        let hash = to.bytes().fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(b.into()));
+        let path = std::env::temp_dir().join(format!("eng-sim-{}-{hash}.scenario.ron", std::process::id()));
+        std::fs::write(&path, RAFT.replacen(from, to, 1)).unwrap();
+        let result = Scenario::load(&path);
+        std::fs::remove_file(&path).unwrap();
+        result.err().unwrap_or_else(|| panic!("{to} was accepted")).to_string()
+    }
+
+    fn line_of(text: &str) -> String {
+        format!("line {}", line_at(RAFT, RAFT.find(text).unwrap()))
+    }
+
+    #[test]
+    fn mistakes_name_the_file_the_line_and_the_fix() {
+        let cases = [
+            // (what to change, into what, part of the error)
+            ("duration: 10.0", "duration: 0.0", "more than 0 seconds"),
+            ("duration: 10.0", "duration: \"long\"", "Expected float"),
+            ("mass: 20.0", "mass: -20.0", "object `crate`: `mass` must be more than 0"),
+            ("name: \"crate\"", "name: \"raft\"", "already an object called `raft`"),
+            ("from: \"raft\"", "from: \"boat\"", "no object called `boat`; this scenario has: raft, crate"),
+            // The last step starts one 60th of a second earlier.
+            ("at: 2.0", "at: 10.0", "before the end (`duration` is 10), not 10"),
+            ("at: 5.0", "at: 11.0", "between 0 and `duration` (10), not 11"),
+            ("at: 2.0", "at: 12.0", "before the end (`duration` is 10), not 12"),
+            ("direction: (0.0, 0.0, -1.0)", "direction: (0.0, 0.0, 0.0)", "`direction` needs a length"),
+            ("camera: \"side\"", "camera: \"top\"", "this scenario has: side, aboard"),
+            ("FollowPose(\"raft\")", "FollowPose(\"boat\")", "no object called `boat`"),
+            ("kind: Dynamic", "kind: Floating", "Floating"),
+        ];
+        for (from, to, expected) in cases {
+            let error = broken(from, to);
+            assert!(error.contains(".scenario.ron"), "{error}");
+            assert!(error.contains(expected), "{error}");
+            assert!(error.contains(&line_of(from)), "{from} is on {}, but: {error}", line_of(from));
+        }
+    }
+
+    #[test]
+    fn a_misspelt_optional_field_is_not_skipped() {
+        // Both are optional, so without the check these would silently mean "left out".
+        let error = broken("mass: 20.0, center_of_mass", "mass: 20.0, centre_of_mass");
+        assert!(error.contains("unknown field `objects.1.body.centre_of_mass`"), "{error}");
+        assert!(error.contains(&line_of("mass: 20.0")), "{error}");
+        assert!(broken("float: (", "flaot: (").contains(&line_of("float: (")));
+    }
+
+    #[test]
+    fn every_problem_is_listed_at_once() {
+        let error = broken("mass: 20.0", "mass: 0.0");
+        assert_eq!(error.matches("line ").count(), 1, "{error}");
+        let error = broken("speed: 400.0, radius: 0.08", "speed: 0.0, radius: 0.0");
+        assert_eq!(error.matches("line ").count(), 2, "{error}");
+    }
+}
