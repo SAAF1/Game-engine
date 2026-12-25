@@ -617,3 +617,43 @@ fn cut_out_exactly(mask: MaskMesh) {
         }
     }
 }
+
+/// `bevy_metalfx` 0.5.0 stops working when this query finds two views (`metalfx_upscale` in its
+/// `node.rs`). It also draws the scene smaller and shifts it a little every frame, so this does the same.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_mirror_is_no_second_camera() {
+    use super::{WaterMirror, mirror::LastMirrorCost};
+    use bevy::{
+        camera::MainPassResolutionOverride, core_pipeline::prepass::MotionVectorPrepass, render::camera::TemporalJitter,
+    };
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert((
+        MotionVectorPrepass,
+        TemporalJitter { offset: Vec2::new(0.3, -0.2) },
+        MainPassResolutionOverride(UVec2::new(WIDTH, HEIGHT) * 2 / 3),
+    ));
+    studio.app.insert_resource(ActiveCamera("outside".into()));
+    studio.app.insert_resource(WaterMirror(false));
+    let without = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+    studio.app.insert_resource(WaterMirror(true));
+    let with = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+    assert!(with == without, "the mirror may not change the waves");
+
+    let cost = *studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap();
+    println!("{cost:?}");
+    assert!(cost.draws > 0 && cost.size == UVec2::new(WIDTH, HEIGHT) / 2, "{cost:?}");
+    assert_eq!(cost.views, 1);
+
+    // An ordinary reflection camera is what it refuses.
+    let mut image = Image::new_target_texture(64, 64, TextureFormat::Rgba16Float, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
+    (0..4).for_each(|_| studio.app.update());
+    assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
+}
