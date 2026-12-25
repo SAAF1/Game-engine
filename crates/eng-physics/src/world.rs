@@ -42,6 +42,9 @@ impl World {
             .gravity(vec_in(-DVec3::Y * GRAVITY))
             .penetration_slop(PENETRATION_SLOP)
             .velocity_steps(VELOCITY_STEPS)
+            // Results are the same with Jolt's thread pool, but for a ship and ten crates it takes
+            // twice as long, and under load it prints warnings to standard output.
+            .single_threaded()
             .layers(layers::table());
         let mut jolt = PhysicsWorld::new(settings).expect("Jolt accepts our fixed settings");
         jolt.set_event_settings(EventSettings::default().persisted_contacts(true));
