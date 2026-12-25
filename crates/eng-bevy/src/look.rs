@@ -5,7 +5,7 @@ use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
-    camera::{Exposure, Hdr},
+    camera::{Exposure, Hdr, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     light::{
         Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
@@ -22,21 +22,45 @@ use bevy::{
 };
 use eng_core::DVec3;
 use eng_sim::Light;
+use serde::{Deserialize, Serialize};
 
 /// The Milestone 1 presets. Budgets are in the blueprint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Quality {
     Low,
     #[default]
     Medium,
 }
 
+impl Quality {
+    /// The most triangles, draws and texture bytes a picture may use, shadows included.
+    pub fn budget(self) -> (u64, u64, u64) {
+        match self {
+            Quality::Low => (400_000, 150, 384 << 20),
+            Quality::Medium => (650_000, 200, 512 << 20),
+        }
+    }
+}
+
 /// What the light and picture quality should be. Read when a [`SceneCamera`] appears.
-#[derive(Resource, Clone, Copy, Debug, Default)]
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Look {
     pub light: Light,
     pub quality: Quality,
 }
+
+/// Effects to leave out, to see what they do or to draw faster. All are on unless named here.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Without {
+    pub shadows: bool,
+    pub occlusion: bool,
+    pub smoothing: bool,
+    pub glow: bool,
+}
+
+/// The sun and the air, which are made again when [`Look`] changes.
+#[derive(Component)]
+struct Weather;
 
 pub struct LookPlugin;
 
@@ -44,8 +68,8 @@ impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
         // The sky lights everything, so there is no extra flat light.
         app.insert_resource(GlobalAmbientLight::NONE)
-            .add_systems(PostStartup, light_the_world.run_if(resource_exists::<Look>))
-            .add_systems(PreUpdate, dress_cameras.run_if(resource_exists::<Look>))
+            .init_resource::<Without>()
+            .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(resource_exists::<Look>))
             .add_systems(
                 Update,
                 (keep_sea_level, watch_for_close_ups.run_if(resource_exists::<Look>)).in_set(SceneSet::Draw),
@@ -72,20 +96,33 @@ fn sun(light: Light) -> Sun {
     Sun { direction, lux, ev100 }
 }
 
-fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<Assets<ScatteringMedium>>) {
+fn light_the_world(
+    mut commands: Commands,
+    look: Res<Look>,
+    without: Res<Without>,
+    old: Query<Entity, With<Weather>>,
+    mut media: ResMut<Assets<ScatteringMedium>>,
+) {
+    if !look.is_changed() && !without.is_changed() {
+        return;
+    }
+    old.iter().for_each(|entity| commands.entity(entity).despawn());
     let sun = sun(look.light);
     let size = if look.quality == Quality::Low { 1024 } else { 2048 };
     commands.insert_resource(DirectionalLightShadowMap { size });
     commands.spawn((
+        Weather,
+        // Also for the studio, where one object can be alone on layer 1.
+        RenderLayers::from_layers(&[0, 1]),
         DirectionalLight {
             illuminance: sun.lux,
-            shadow_maps_enabled: true,
+            shadow_maps_enabled: !without.shadows,
             // Bevy's 2 cm swallows the shadow of a nose. Don't lower the normal bias as well: at 0.8 a deck in
             // low sun gets stripes.
             shadow_depth_bias: 0.002,
             ..default()
         },
-        shadow_maps(look.quality, false),
+        shadow_maps(look.quality, f64::INFINITY),
         Transform::default().looking_to(sun.direction, Vec3::Y),
     ));
     if look.light != Light::Overcast {
@@ -94,25 +131,35 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
             ground_albedo: Vec3::new(0.03, 0.05, 0.06),
             ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
         };
-        commands.spawn((Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
+        commands.spawn((Weather, Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
     }
 }
 
-/// How the shadow maps are spread over the distance. `close` spends the first one on the nearest 2 m, or it
-/// would be too coarse for a face. That blurs shadows further away, so it is only for close-ups.
-fn shadow_maps(quality: Quality, close: bool) -> CascadeShadowConfig {
+/// How the shadow maps are spread over the distance, while the nearest person is `distance` metres away.
+fn shadow_maps(quality: Quality, distance: f64) -> CascadeShadowConfig {
     let (count, reach) = match quality {
         Quality::Low => (2, 150.0),
         Quality::Medium => (3, 250.0),
     };
-    CascadeShadowConfigBuilder {
+    let mut maps = CascadeShadowConfigBuilder {
         num_cascades: count,
-        // With only two, everything beyond the first would suffer too much.
-        first_cascade_far_bound: if close && count > 2 { 2.0 } else { 20.0 },
+        first_cascade_far_bound: 20.0,
         maximum_distance: reach,
         ..default()
     }
-    .build()
+    .build();
+    if let Some(reach) = close_up(distance).filter(|_| quality == Quality::Medium) {
+        maps.bounds.insert(0, reach);
+    }
+    maps
+}
+
+/// Near a person one more shadow map covers the nearest metres, because the others are too coarse for a face. They
+/// stay as they are, so no shadow further away changes. Only the distance counts, not what was drawn before: the
+/// same view must always look the same.
+fn close_up(distance: f64) -> Option<f32> {
+    // It grows from almost nothing, so nobody sees it arrive.
+    (distance < 3.0).then(|| 0.3 + 1.7 * ((3.0 - distance) / 1.5).min(1.0) as f32)
 }
 
 fn watch_for_close_ups(
@@ -120,15 +167,12 @@ fn watch_for_close_ups(
     eye: Res<Eye>,
     frame: Res<CurrentFrame>,
     mut suns: Query<&mut CascadeShadowConfig, With<DirectionalLight>>,
-    mut close: Local<bool>,
 ) {
     let nearest = frame.0.characters.iter().map(|c| distance_to_person(eye.position, c.value.position));
-    let now = is_close(nearest.fold(f64::INFINITY, f64::min), *close);
-    let changed = std::mem::replace(&mut *close, now) != now;
+    let wanted = shadow_maps(look.quality, nearest.fold(f64::INFINITY, f64::min));
     for mut maps in &mut suns {
-        // A new sun starts without knowing about a close-up.
-        if changed || maps.is_added() {
-            *maps = shadow_maps(look.quality, now);
+        if maps.bounds != wanted.bounds {
+            *maps = wanted.clone();
         }
     }
 }
@@ -137,11 +181,6 @@ fn watch_for_close_ups(
 fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     let height = (eye.y - feet.y).clamp(0.0, 1.8);
     eye.distance(feet + DVec3::Y * height)
-}
-
-/// Starts at 1.5 m and ends at 2 m, so that it doesn't switch back and forth.
-fn is_close(distance: f64, was: bool) -> bool {
-    distance < if was { 2.0 } else { 1.5 }
 }
 
 /// How far below sea level the sky's planet starts, so that no wave trough is under ground.
@@ -156,6 +195,7 @@ fn keep_sea_level(origin: Res<Origin>, mut air: Query<(&Atmosphere, &mut Transfo
 fn dress_cameras(
     mut commands: Commands,
     look: Res<Look>,
+    without: Res<Without>,
     cameras: Query<Entity, Added<SceneCamera>>,
     mut images: ResMut<Assets<Image>>,
 ) {
@@ -171,10 +211,14 @@ fn dress_cameras(
             Tonemapping::TonyMcMapface,
             // Ambient occlusion can't be combined with multisampling.
             Msaa::Off,
-            Smaa { preset: smaa },
-            ScreenSpaceAmbientOcclusion { quality_level: occlusion, ..default() },
         ));
-        if look.quality == Quality::Medium {
+        if !without.smoothing {
+            camera.insert(Smaa { preset: smaa });
+        }
+        if !without.occlusion {
+            camera.insert(ScreenSpaceAmbientOcclusion { quality_level: occlusion, ..default() });
+        }
+        if look.quality == Quality::Medium && !without.glow {
             camera.insert(Bloom::NATURAL);
         }
         if look.light == Light::Overcast {
@@ -246,16 +290,40 @@ fn half(value: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_core::Pose;
+    use eng_sim::{Frame, Named};
 
     #[test]
-    fn a_close_up_starts_and_ends_at_different_distances() {
+    fn a_close_up_adds_a_shadow_map_and_changes_no_other() {
         let feet = DVec3::new(10.0, 4.0, 0.0);
         let face = distance_to_person(DVec3::new(10.0, 5.7, 1.0), feet);
         assert!((face - 1.0).abs() < 1e-9, "at eye height only the horizontal distance counts: {face}");
         assert!((distance_to_person(DVec3::new(10.0, 6.8, 0.0), feet) - 1.0).abs() < 1e-9);
-        assert_eq!([1.4, 1.7, 2.1].map(|d| is_close(d, false)), [true, false, false]);
-        assert_eq!([1.4, 1.7, 2.1].map(|d| is_close(d, true)), [true, true, false]);
-        assert!(!is_close(f64::INFINITY, true), "nobody there");
+        assert_eq!([0.5, 1.5, 3.0, f64::INFINITY].map(close_up), [Some(2.0), Some(2.0), None, None]);
+        let (near, far) = (shadow_maps(Quality::Medium, 1.0), shadow_maps(Quality::Medium, 9.0));
+        assert_eq!(near.bounds[1..], far.bounds, "shadows further away must not change");
+        assert_eq!(shadow_maps(Quality::Low, 1.0).bounds.len(), 2);
+    }
+
+    #[test]
+    fn shadows_dont_depend_on_the_view_before() {
+        let mut world = World::new();
+        world.insert_resource(Look::default());
+        let feet = DVec3::new(10.0, 4.0, 0.0);
+        let person = Named { name: "sailor".into(), value: Pose { position: feet, ..Pose::IDENTITY } };
+        world.insert_resource(CurrentFrame(Frame { characters: vec![person], ..Default::default() }));
+        let mut bounds_after = |distances: &[f64]| {
+            let sun = world.spawn((DirectionalLight::default(), shadow_maps(Quality::Medium, f64::INFINITY))).id();
+            for distance in distances {
+                world.insert_resource(Eye { position: feet + DVec3::new(*distance, 1.7, 0.0), ..default() });
+                world.run_system_once(watch_for_close_ups).unwrap();
+            }
+            world.get::<CascadeShadowConfig>(sun).unwrap().bounds.clone()
+        };
+        assert_eq!(bounds_after(&[1.7]), bounds_after(&[1.0, 1.7]));
+        assert_eq!(bounds_after(&[1.7]), bounds_after(&[9.0, 1.7]));
+        assert_ne!(bounds_after(&[1.7]), bounds_after(&[9.0]));
     }
 
     #[test]

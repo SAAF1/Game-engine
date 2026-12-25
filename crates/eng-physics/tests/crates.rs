@@ -87,13 +87,12 @@ fn restless(first: f64, second: f64, z: f64, seconds: f64) -> f64 {
 
 #[test]
 fn crates_stay_put_on_a_hull_in_calm_water() {
-    for (first, second, z) in
-        [(-2.0, 2.0, 0.0), (3.0, 5.0, 0.0), (-5.0, -4.0, 20.0), (0.0, 1.0, -24.0), (5.0, 6.0, 25.0)]
-    {
+    let places = [(-2.0, 2.0, 0.0), (3.0, 5.0, 0.0), (-5.0, -4.0, 20.0), (0.0, 1.0, -24.0), (5.0, 6.0, 25.0)];
+    side_by_side(places, |(first, second, z)| {
         let fastest = restless(first, second, z, 20.0) * 1e3;
         println!("calm water, crates at {first}, {second}, {z}: up to {fastest:.2} mm/s");
         assert!(fastest <= 5.0);
-    }
+    });
 }
 
 /// Overlaps in metres, one for each contact and step.
@@ -187,9 +186,7 @@ fn check([moving, settled]: [f64; 2]) {
 
 #[test]
 fn crates_on_a_rolling_deck() {
-    for start in [0.0, 1.0, 2.3, 3.7, 5.0, 6.1, 7.9, 9.0] {
-        check(rolling_deck(start, 30.0));
-    }
+    side_by_side([0.0, 1.0, 2.3, 3.7, 5.0, 6.1, 7.9, 9.0], |start| check(rolling_deck(start, 30.0)));
 }
 
 #[test]

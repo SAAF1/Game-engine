@@ -1,13 +1,15 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
+mod camera;
 pub mod fake;
+pub mod gates;
 mod load;
 mod metrics;
 mod sim;
 
 pub use metrics::{
-    CharacterReport, ContactReport, Depths, FloatReport, PropReport, Recorder, Report, ShotReport, ShotsReport,
-    StepTime, play,
+    CharacterReport, ContactReport, Depths, FloatReport, Overboard, PropReport, Recorder, Report, ShotReport,
+    ShotsReport, StepTime, play,
 };
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
@@ -80,6 +82,18 @@ pub enum Event {
         radius: f64,
         mass: f64,
     },
+    /// Like `Fire`, but aimed by a perfect gunner: allows for gravity and for both ships' motion,
+    /// so the ball meets `point`, which is in the space of object `target`.
+    FireAt {
+        at: f64,
+        from: String,
+        offset: DVec3,
+        target: String,
+        point: DVec3,
+        speed: f64,
+        radius: f64,
+        mass: f64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -96,6 +110,19 @@ pub enum Follow {
 pub struct Camera {
     pub name: String,
     pub follow: Follow,
+    pub position: DVec3,
+    pub look_at: DVec3,
+    pub fov_deg: f64,
+    /// For a moving camera: where it is at each time, instead of the three fields above. Ask
+    /// [`Camera::view`], which also works for cameras that stand still.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<CameraKey>,
+}
+
+/// One point of a camera's path. `position` and `look_at` mean the same as in [`Camera`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CameraKey {
+    pub at: f64,
     pub position: DVec3,
     pub look_at: DVec3,
     pub fov_deg: f64,

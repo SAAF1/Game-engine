@@ -52,6 +52,11 @@ impl Model {
         )
     }
 
+    /// The meshes of the finest detail level, or `None` while the model is loading.
+    pub(crate) fn finest(&self) -> Option<impl Iterator<Item = Entity> + '_> {
+        Some(self.parts.as_ref()?.meshes.iter().filter(|(_, shown)| shown[0]).map(|(mesh, _)| *mesh))
+    }
+
     /// The detail level being drawn, 0 being the finest.
     pub fn level(&self) -> Option<usize> {
         self.parts.as_ref()?.level

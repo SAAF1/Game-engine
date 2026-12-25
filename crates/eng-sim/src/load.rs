@@ -81,7 +81,8 @@ impl Scenario {
                         say("walk", "`walk` must be finite numbers".into());
                     }
                 }
-                Event::Fire { at, from, offset, direction, speed, radius, mass } => {
+                Event::Fire { at, from, offset, speed, radius, mass, .. }
+                | Event::FireAt { at, from, offset, speed, radius, mass, .. } => {
                     has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
@@ -89,15 +90,27 @@ impl Scenario {
                     if !offset.is_finite() {
                         say("offset", "`offset` must be finite numbers".into());
                     }
-                    if direction.try_normalize().is_none() {
-                        say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
-                    }
                     for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
                         if !positive(number) {
                             say(field, format!("`{field}` must be more than 0, not {number}"));
                         }
                     }
                 }
+            }
+            match event {
+                Event::Fire { direction, .. } if direction.try_normalize().is_none() => {
+                    say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
+                }
+                Event::FireAt { target, .. } if !objects.contains(&target.as_str()) => {
+                    say("target", missing("object", target, &objects));
+                }
+                Event::FireAt { from, target, .. } if from == target => {
+                    say("target", format!("`{from}` can't fire at itself"));
+                }
+                Event::FireAt { point, .. } if !point.is_finite() => {
+                    say("point", "`point` must be finite numbers".into());
+                }
+                _ => {}
             }
         }
 
@@ -114,6 +127,18 @@ impl Scenario {
             }
             if (camera.look_at - camera.position).try_normalize().is_none() {
                 say("look_at", format!("camera `{name}`: `look_at` must differ from `position`, in finite numbers"));
+            }
+            for (n, key) in camera.path.iter().enumerate() {
+                let who = format!("camera `{name}`, point {n} of its path");
+                if !(key.at >= 0.0 && key.at.is_finite()) || n > 0 && key.at <= camera.path[n - 1].at {
+                    say("path", format!("{who}: `at` must be at least 0 and later than the point before"));
+                }
+                if (key.look_at - key.position).try_normalize().is_none() {
+                    say("path", format!("{who}: `look_at` must differ from `position`, in finite numbers"));
+                }
+                if !(1.0..180.0).contains(&key.fov_deg) {
+                    say("path", format!("{who}: `fov_deg` must be from 1 to below 180, not {}", key.fov_deg));
+                }
             }
             if !(1.0..180.0).contains(&camera.fov_deg) {
                 say(

@@ -17,6 +17,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `look` | Sun, sky, haze, exposure and the quality presets |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
+| `bench` | Frame times of every camera, as a text report |
 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
 
@@ -35,8 +36,33 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 - **Quality:** both presets use SMAA, not the TAA planned in the blueprint: water has no motion vectors yet, so TAA
   would smear it. Medium has no screen-space reflections, which Bevy only offers with deferred rendering, and no
   volumetric fog.
-- **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, the first map
-  therefore covers only 2 m while the camera is within 1.5 m of one of the scenario's characters.
+- **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
+  therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
+  change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
-- Feature `dev` adds Bevy Remote Protocol. Never in a build people play.
+
+## Tools for agents (feature `dev`)
+Never in a build people play: `cargo xtask package` fails if it finds them.
+
+- **Studio:** the quickest way to try something out. A new picture takes about 2 s without a GPU, a new light 5 s.
+
+```sh
+cargo xtask studio scenarios/fake.scenario.ron --fake &     # wait for "the studio is ready"
+cargo xtask snap out/a.png --camera deck --at 3 --size 640x360
+cargo xtask snap out/b.png --light sunset --focus sailor    # the rest stays as it was
+cargo xtask snap out/c.png --paint sailor --color 0.1,0.3,0.9 --roughness 0.4
+cargo xtask snap out/d.png --only hull --off shadows,occlusion
+cargo xtask snap --close
+```
+  `--paint` only changes plain materials, not our own shaders. Use `shot` for pictures in a PR.
+- **F9** in `view` silently saves a picture and a `.snapshot.ron` in `out/snapshots`. Check it with
+  `cargo xtask reopen <file>`, or look around from there with `cargo xtask view <file>`.
+- **Remote access** to a running `view`, from the same machine only and with the token it writes when it starts:
+
+```sh
+ask() { curl -s localhost:15712 -H "Authorization: Bearer $(cat out/remote-15712.token)" -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
+ask world.get_resources '{"resource":"eng_bevy::scene::Eye"}'     # where the camera is
+ask world.mutate_resources '{"resource":"eng_bevy::scene::ActiveCamera","path":".0","value":"deck"}'
+ask world.query '{"data":{"components":["bevy_transform::components::transform::Transform"]}}'
+```

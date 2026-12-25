@@ -2,21 +2,29 @@
 //!
 //! | Module | Lane |
 //! |---|---|
-//! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
+//! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `water` | Ocean |
 //! | `character` | Characters |
 
+pub mod bench;
 pub mod capture;
 pub mod character;
 pub mod look;
+mod marks;
 pub mod models;
 pub mod options;
 pub mod play;
+#[cfg(feature = "dev")]
+pub mod remote;
 pub mod scene;
 pub mod shaders;
 pub mod shapes;
 pub mod shifted;
+#[cfg(feature = "dev")]
+pub mod snapshot;
 pub mod stats;
+#[cfg(feature = "dev")]
+pub mod studio;
 pub mod view;
 pub mod water;
 
@@ -41,6 +49,7 @@ impl PluginGroup for EnginePlugins {
             .add(scene::ScenePlugin)
             .add(look::LookPlugin)
             .add(models::ModelPlugin)
+            .add(marks::MarkPlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)
