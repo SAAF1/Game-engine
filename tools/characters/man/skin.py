@@ -202,14 +202,14 @@ def _step(x, lo, hi):
     return t * t * (3 - 2 * t)
 
 
-# Middle of the brow on the neutral head, outer end to inner end: sideways and up. Half a centimetre under
-# ICT-FaceKit's own brow landmarks, which mark the upper edge. A recipe may give its man's own line.
-BROW = [[5.6, 4.9], [4.7, 5.4], [3.6, 5.6], [2.4, 5.5], [1.3, 5.2]]
+def brow_line():
+    """The brow on the neutral head, outer end to inner end, sideways and up: ICT-FaceKit's five brow landmarks."""
+    return np.abs(ict.load()["neutral"][LM68[17:22]])[:, :2]
 
 
 def brow_dist(p, line=None):
     q = np.stack([np.abs(p[..., 0]), p[..., 1]], -1)
-    return np.where(p[..., 2] > 4, _seg_dist(q, np.array(line or BROW), (1, 1)), 99)
+    return np.where(p[..., 2] > 4, _seg_dist(q, brow_line() if line is None else np.array(line, float), (1, 1)), 99)
 
 
 def beard_top(x, line=None):
@@ -246,14 +246,10 @@ def zones(sheet, brow_line=None, beard_line=None):
     return {"brow": _step(brow, 0.95, 0.65) * m, "beard": beard * m, "scalp": scalp * m, "lips": _step(lips, 0.2, 0.05) * m}
 
 
-# What counts as hair in a photo, each from "no" to "surely", against the man's own cheek: how busy the
-# picture is where hair may grow at all (stubble) and elsewhere (busy), how much less red, how much darker.
-HAIR_SIGNS = {"stubble": [1.2, 1.6], "busy": [2.0, 3.0], "red": [0.2, 0.3], "dark": [0.4, 0.6]}
-
-
-def hair_mask(sheet, color, trust, z, mm, signs=None):
-    """Texels where the photo shows hair instead of skin. mm: texels per millimetre."""
-    sign = HAIR_SIGNS | (signs or {})
+def hair_mask(sheet, color, trust, z, mm, sign):
+    """Texels where the photo shows hair instead of skin. mm: texels per millimetre. sign: from "no" to "surely",
+    against the man's own cheek: how busy the picture is where hair may grow at all (stubble) and elsewhere
+    (busy), how much less red, how much darker. Depends on the photos, so the recipe says."""
     log = np.log(np.maximum(color @ np.float32([0.3, 0.5, 0.2]), 1e-3)).astype(np.float32)
     hi = log - cv2.GaussianBlur(log, (0, 0), 1.2 * mm)
     busy = np.sqrt(cv2.GaussianBlur(hi * hi, (0, 0), 1.5 * mm))

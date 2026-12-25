@@ -53,7 +53,7 @@ test('cooking twice gives the same bytes, and they are the committed ones', asyn
   for (const [file, bytes] of a.outputs) {
     assert.ok(Buffer.from(bytes).equals(b.outputs.get(file)), `${file} differs between two runs`);
     assert.ok(Buffer.from(bytes).equals(readFileSync(new URL(file, COMMITTED))),
-      `${file} isn't what this code makes. Run \`npm run character:commit\` in tools/cooker and commit the result`);
+      `${file} isn't what this code makes. Run \`npm run commit-assets\` in tools/cooker and commit the result`);
   }
 });
 

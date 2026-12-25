@@ -80,7 +80,7 @@ def sheets(piece, cfg, size, ao, body_y, seed=0):
     if "check" in cfg:
         c = cfg["check"]
         pale, line = (to_linear(np.float32(c[k]) / 255) for k in ("pale", "line"))
-        per, wide = c.get("period", 1.15), c.get("gap", 0.25)
+        per, wide = c["period"], c["gap"]
         a, b = _lines(U[..., 0], per, wide, soft), _lines(U[..., 1], per, wide, soft)
         k = 0.5 * (a + b)[..., None]
         col = col * (1 - k) + pale * k
@@ -96,14 +96,14 @@ def sheets(piece, cfg, size, ao, body_y, seed=0):
         slub += cv2.remap(n, coord, other, cv2.INTER_LINEAR)
     slub *= 0.7 + 0.5 * _fbm((size, size), px, rng, [1.2], [1])
     fade = _fbm((size, size), px, rng, [9, 3, 0.8], [0.6, 0.4, 0.25])
-    lg = 0.035 * cfg.get("slub", 1.0) * slub + 0.05 * fade + cfg.get("wear", 0.12) * wear
+    lg = 0.035 * cfg.get("slub", 1.0) * slub + 0.05 * fade + cfg.get("wear", 0) * wear
     edge = np.exp(-(E / 0.25) ** 2)
-    lg = lg + cfg.get("wear", 0.12) * 1.2 * edge * (0.6 + 0.4 * fade)
+    lg = lg + cfg.get("wear", 0) * 1.2 * edge * (0.6 + 0.4 * fade)
     col = col * np.exp(lg)[..., None]
     if cfg.get("dirt", 0) > 0:
         tar = np.clip(_fbm((size, size), px, rng, [3.0, 1.0, 0.3], [0.7, 0.5, 0.3]) - 1.0, 0, 1.2)
         thigh = np.exp(-((Y - 60) / 28) ** 2) + 0.5 * np.exp(-((Y - 14) / 8) ** 2)
-        brown = to_linear(np.float32(cfg.get("dirt_color", [104, 84, 60])) / 255)
+        brown = to_linear(np.float32(cfg["dirt_color"]) / 255)
         grime = np.clip(cfg["dirt"] * (0.55 * tar * thigh + 0.16 * np.clip(-wear, 0, 1) + 0.22 * np.exp(-((Y - 10) / 7) ** 2) + 0.10 * np.clip(fade, 0, 2)), 0, 0.85)[..., None]
         col = col * (1 - grime) + brown * grime
         # drops of tar
@@ -125,6 +125,6 @@ def sheets(piece, cfg, size, ao, body_y, seed=0):
     h = cv2.GaussianBlur(h.astype(np.float32), (0, 0), 0.7)
     mm = px / 10
     normal = normal_map(h, mm, mask)
-    rough = np.clip(cfg.get("rough", 0.9) + 0.05 * fade, 0.05, 1)
+    rough = np.clip(cfg["rough"] + 0.05 * fade, 0.05, 1)
     orm = np.stack([np.clip(AO, 0, 1), rough, np.zeros_like(rough)], -1)
     return uv, dict(sheet_cm=size / px, color=pad(np.clip(col, 0, 1), mask), normal=np.float32(normal), orm=pad(np.float32(orm), mask))

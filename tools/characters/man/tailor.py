@@ -26,7 +26,7 @@ class Flat:
         return self
 
 
-def shirt(width=70.0, length=62.0, sleeve_width=25.0, sleeve_length=26.0, neck=18.0, slit=20.0, pitch=1.0):
+def shirt(width, length, sleeve_width, sleeve_length, neck, slit, pitch):
     """Laid flat, x across, y down from the shoulder line. Sleeves are part of the same sheet, seams are lines."""
     f = Flat(pitch)
     W, K, S = round(width / 2 / pitch), round(sleeve_width / pitch), round(slit / pitch)
@@ -62,7 +62,7 @@ def shirt(width=70.0, length=62.0, sleeve_width=25.0, sleeve_length=26.0, neck=1
     return f
 
 
-def trousers(waist=48.0, hip=58.0, thigh=36.0, hem=27.0, rise=30.0, inseam=66.0, splay=9.5, pitch=1.1):
+def trousers(waist, hip, thigh, hem, rise, inseam, splay, pitch):
     """Laid flat, y down from the waistband. thigh, hem: width of one leg laid flat."""
     f = Flat(pitch)
     C, L = round(rise / pitch), round((rise + inseam) / pitch)

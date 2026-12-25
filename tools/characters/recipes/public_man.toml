@@ -13,8 +13,10 @@ size = 1024
 tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
 freckles = 0.1
-beard_shade = 0.1
-scalp_shade = 0.45
+beard_shade = 0.15
+scalp_shade = 0.5
+tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
+dirty_feet = 0.3
 
 [eyes]
 iris = [84, 58, 36]
@@ -30,53 +32,69 @@ height = 0.5
 
 [hair]                           # lengths in centimetres
 colors = [[20, 15, 12], [74, 54, 40]]
-length = { top = 3.2, fringe = 2.6, side = 2.0, nape = 1.8, sideburn = 1.4 }
+length = { top = 3.6, fringe = 3.2, side = 1.6, nape = 1.2, sideburn = 0.9 }
 clumps = 850
 cards_per_clump = 4
-card_width = [0.16, 0.36]
-messy = 0.16
+card_width = [0.14, 0.4]
+tuft = 0.4                       # how wide a clump stands
+messy = 0.2
 volume = 0.6
-loose = 300
-undercoat = 2100
+sweep = [-0.6, 0, 0.5]            # which way the top is combed: to his left, up, ahead
+side_back = -1.2                 # and the sides
+temple = 0
 top_density = 1.2
+streaks = 0.15
+root = 0.7                       # shade of roots and tips
+tip = 1.1
+loose = 300                      # single hairs that break the outline
+undercoat = 1500                 # short hair close to the skin
+undercoat_length = 1.5
 
 [beard]
 colors = [[22, 16, 12], [84, 60, 44]]
-length = { cheek = 0.45, lip = 0.6, chin = 0.7, neck = 0.4 }
+length = { cheek = 0.35, lip = 0.5, chin = 0.6, neck = 0.3 }
 cards = 2700
+messy = 0.35
+moustache = 0.4                  # how much denser the lip is, and how bare below it and on the neck
+under_lip_gap = 0.3
+neck_gap = 0.8
 
 [brows]
 colors = [[22, 17, 14], [48, 36, 28]]
 cards = 300
+thick = 0.45
+length = 1.2
 
 [lashes]
 colors = [[14, 11, 9], [30, 24, 20]]
 
 [clothes.trousers]
-pitch = 1.4
-thigh = 34
-hem = 26
-hip = 51
-waist = 46
-fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, rough = 0.92, sheen = 0.3 }
+pitch = 1.4                      # size of the cloth's cells
+waist = 50
+hip = 60
+thigh = 38
+hem = 31
+rise = 28
+inseam = 65
+fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 66], rough = 0.92, wear = 0.1, sheen = 0.3 }
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]
 pitch = 1.3
-width = 66
-length = 52
-sleeve_width = 23
-sleeve_length = 21
-neck = 17
-fall = 6
-fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
+width = 74
+length = 60
+sleeve_width = 27
+sleeve_length = 30
+neck = 20
+slit = 26
+fall = 8
+fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
 
 [clothes.kerchief]
-drop = 13
-ends = 18
+drop = 9
+ends = 15
 fabric = { color = [120, 30, 26], size = 512, rough = 0.7, crumple = 0.5, wear = 0.2, stitch = [0.3], sheen = 0.6 }
 
-# What his face can do: fewer shapes than a game man has, to keep the test file small.
 [shapes]
 blink_l = { eyeBlink_L = 1 }
 blink_r = { eyeBlink_R = 1 }

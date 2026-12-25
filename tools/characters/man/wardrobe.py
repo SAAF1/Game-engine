@@ -1,4 +1,4 @@
-"""Dress a man: shirt, trousers, neckerchief. Sizes in centimetres come from the recipe."""
+"""Dress a man: shirt, trousers, neckerchief. Sizes in centimetres come from the recipe; there are none here."""
 import numpy as np
 
 from . import drape as D
@@ -22,12 +22,12 @@ def _solid(*pieces):
 def dress(body, body_tri, torso, joints, cut, log=print):
     """body: skin points (with head), torso: body points without the head. Returns {name: Piece}."""
     J = joints
-    ct, cs, ck = cut.get("trousers", {}), cut.get("shirt", {}), cut.get("kerchief", {})
+    ct, cs, ck = cut["trousers"], cut["shirt"], cut.get("kerchief")
     skin = (body, body_tri)
     col = _solid(skin)
 
     # trousers, held at the hip bones
-    tr = tailor.trousers(**{k: ct[k] for k in ("waist", "hip", "thigh", "hem", "rise", "inseam", "pitch") if k in ct})
+    tr = tailor.trousers(**{k: ct[k] for k in ("waist", "hip", "thigh", "hem", "rise", "inseam", "pitch")}, splay=abs(J["thigh_l"][0]))
     p = tailor.dress_trousers(tr, J, _section(torso, J["pelvis"][1] + 2, 24))
     e, l, s = D.cloth_springs(tr.quads, tr.corner, bend=ct.get("bend", 1.2))
     top = np.where(tr.flat[:, 1] == 0)[0]
@@ -52,12 +52,12 @@ def dress(body, body_tri, torso, joints, cut, log=print):
     waist = p[top][:, 1].mean()
 
     # shirt, tucked in, blousing over the band
-    sh = tailor.shirt(**{k: cs[k] for k in ("width", "length", "sleeve_width", "sleeve_length", "neck", "slit", "pitch") if k in cs})
+    sh = tailor.shirt(**{k: cs[k] for k in ("width", "length", "sleeve_width", "sleeve_length", "neck", "slit", "pitch")})
     q = tailor.dress_shirt(sh, J, _section(torso, J["upperarm_l"][1] - 15, 20))
     e, l, s = D.cloth_springs(sh.quads, sh.corner, bend=cs.get("bend", 1.6))
     nk = J["neck_01"]
     under = [skin, (legs.p, legs.q)]
-    tie = (nk + [0, 1.5, -8.0], nk + [0, -ck.get("drop", 13.0), 10.5])
+    tie = (nk + [0, 1.5, -8.0], nk + [0, -(ck["drop"] if ck else 10.0), 10.5])
     path = sew.kerchief_path(col, *tie)
     if ck:  # round the bare neck first, so the shirt closes over it
         roll = sew.kerchief_band(path, col)
@@ -86,11 +86,11 @@ def dress(body, body_tri, torso, joints, cut, log=print):
     around = [skin, (r, sh.quads)]
     if ck:
         path = sew.kerchief_path(col3, *tie, start=path)
-        ker = sew.kerchief(path, col3, ck.get("ends", 21.0))
+        ker = sew.kerchief(path, col3, ck["ends"])
         out["kerchief"] = ker
         around.append((ker.p, ker.q))
     col4 = _solid(*around)
-    neck = sew.thicken(sew.collar(path, col4, cs.get("fall", 6.5), over=1.4 if ck else 0.45), 0.22, 30)
+    neck = sew.thicken(sew.collar(path, col4, cs["fall"], over=1.4 if ck else 0.45), 0.22, 30)
     neck.sleeve[:] = 0
     x, y = sh.flat[:, 0], sh.flat[:, 1]
     ends = np.abs(x) >= (sh.W + sh.A) * sh.h - 0.01

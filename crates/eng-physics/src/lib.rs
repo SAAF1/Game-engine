@@ -1,7 +1,12 @@
 //! Rigid bodies, contacts and characters. The only crate that may touch `oxijolt`.
 //! Everything in and out is in metres, kilograms, newtons and seconds.
 
+mod character;
+mod contacts;
 pub mod fake;
+mod layers;
+mod shape;
+mod units;
 mod world;
 
 pub use world::World;
@@ -83,15 +88,21 @@ pub struct BodyState {
     pub asleep: bool,
 }
 
-/// Contacts from the last step, in a deterministic order. `impulse` is in real newton-seconds.
+/// Contacts from the last step, in a deterministic order. A pair of compound bodies can touch in
+/// several places, with one contact each. Sleeping bodies report none.
 #[derive(Clone, Copy, Debug)]
 pub struct Contact {
     pub a: BodyId,
     pub b: BodyId,
     pub point: DVec3,
+    /// Points from `a` to `b`.
     pub normal: DVec3,
+    /// How far they overlap, metres. Slightly negative when they are about to touch.
     pub depth: f64,
+    /// The blow of a new contact, newton-seconds: an estimate for the two bodies alone.
+    /// 0 for contacts that last, because Jolt doesn't report the force of resting weight.
     pub impulse: f64,
+    /// These two weren't touching here before this step.
     pub started: bool,
 }
 
@@ -142,7 +153,8 @@ pub trait PhysicsApi {
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError>;
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError>;
     fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError>;
-    /// Moves a kinematic body so it arrives at `target` after the next step.
+    /// Moves a kinematic body so it arrives at `target` after the next step, then stops there
+    /// unless it gets another target.
     fn move_kinematic(&mut self, id: BodyId, target: Pose) -> Result<(), PhysicsError>;
     /// Lasts for the next step only.
     fn add_force(&mut self, id: BodyId, force: ForceAt) -> Result<(), PhysicsError>;

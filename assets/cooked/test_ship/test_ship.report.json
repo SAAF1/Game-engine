@@ -1,0 +1,74 @@
+{
+  "name": "test_ship",
+  "source": {
+    "file": "test_ship.glb",
+    "bytes": 871292,
+    "unzippedBytes": 871292,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 32064,
+    "triangles": 16032,
+    "attributes": 16,
+    "materials": 7,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "test_ship.glb": {
+      "bytes": 871292,
+      "sha256": "010bf09cdfbee4d66553dad939d7e642f5754a4fcdf3bd54c3d96d4466b95e10"
+    },
+    "test_ship.model.ron": {
+      "bytes": 238417,
+      "sha256": "f72f84b3f16ae184932862d6e7339448058a0d8f3c7d0da93e32801d820e09fd"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "ship": {
+    "shapes": {
+      "total": 248,
+      "walls": 132,
+      "decks": 103,
+      "ladders": 10,
+      "posts": 2,
+      "blocks": 1,
+      "ready": 0
+    },
+    "massTonnes": 344.723,
+    "tonnesAtDrawnWaterline": 344.723,
+    "waterline": 0,
+    "drawnWaterline": 0,
+    "centerOfMass": [
+      0,
+      0.412,
+      -0.286
+    ],
+    "metacentricHeight": 0.9,
+    "rightingArmMetres": {
+      "10": 0.152,
+      "20": 0.196,
+      "30": 0.233,
+      "40": 0.208
+    },
+    "floatColumns": 136,
+    "dryVolumeCubicMetres": 560.764,
+    "maskTriangles": 3956
+  },
+  "warnings": []
+}

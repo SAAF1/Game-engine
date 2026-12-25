@@ -1,12 +1,13 @@
 """Hair, brows, beard and lashes: strands grown on the head, then narrow cards that carry them.
 
-Every rule is written in the neutral head's space, so one recipe fits any man. Lengths in cm."""
+Every rule is written in the neutral head's space, so one recipe fits any man. Lengths in cm.
+What describes one man's hair is in his recipe. Left out, it has no effect or comes from landmarks of the head."""
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
 from . import ict
-from .skin import BROW, LIPS, LM68, NOSE_BASE, TRAGUS, _seg_dist, _step, beard_top, brow_dist
+from .skin import LIPS, LM68, NOSE_BASE, TRAGUS, _seg_dist, _step, beard_top, brow_dist, brow_line
 
 KINDS = 8  # columns of the strand picture: dense, medium, sparse, wisps
 
@@ -215,9 +216,10 @@ def hairline(p, style):
     x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
     line = np.array(style.get("front") or front_line(), float)
     front = np.interp(x, line[:, 0], line[:, 1]) + style.get("recede", 0.0)
-    tragus = ict.load()["neutral"][TRAGUS]
-    burn, nape = style.get("sideburn", tragus[1]), style.get("nape", -4.5)
-    wide = tragus[2] + style.get("sideburn_width", 3.0)
+    v0 = ict.load()["neutral"]
+    tragus = v0[TRAGUS]
+    burn, nape = style.get("sideburn", tragus[1]), style.get("nape", v0[LM68[4]][1])  # corner of the jaw
+    wide = tragus[2] + style.get("sideburn_width", v0[LM68[1]][2] - tragus[2])
     top = _step(y - front, -0.35, 0.35)
     # beside the ear: a strip in front of it, and everything behind
     strip = _step(z, wide, wide - 1) * _step(z, tragus[2], tragus[2] + 0.5) * _step(y, burn, burn + 1.0)
@@ -228,16 +230,23 @@ def hairline(p, style):
     return np.where(ear, 0, out) * _step(z + 0.35 * y, -14, -12)
 
 
+def crown_point():
+    """The point of the head farthest up and back, on the middle line."""
+    v = ict.load()["neutral"][: ict.SKIN]
+    v = v[np.abs(v[:, 0]) < 0.1]
+    return v[np.argmax(v[:, 1] - v[:, 2])]
+
+
 def scalp(head, style, rng):
     """style: length, colors, whorl, messy ... see the recipe."""
     L = style["length"]
-    whorl = np.array(style.get("whorl", [1.0, 13.0, -4.0]))
+    whorl = np.array(style["whorl"] if "whorl" in style else crown_point())
     dens = lambda p: hairline(p, style)
-    clumps = style.get("clumps", 1100)
-    thick = lambda p: dens(p) * (1 + style.get("top_density", 0.5) * _step(p[:, 1], 6.0, 9.5))
+    clumps = style["clumps"]
+    thick = lambda p: dens(p) * (1 + style.get("top_density", 0) * _step(p[:, 1], 6.0, 9.5))
     root, nor, q0 = head.roots(thick, clumps, rng)
     offset = head.v[np.argmin(np.linalg.norm(head.v0 - whorl, axis=1))]
-    part = np.array(style.get("sweep", [0, 0, 0.4]))
+    part = np.array(style.get("sweep", [0, 0, 0]))
 
     def comb(p, n):
         d = p - offset
@@ -245,7 +254,7 @@ def scalp(head, style, rng):
         near = np.exp(-np.linalg.norm(p - offset, axis=1) / 3)[:, None]
         d = _unit(d) * (1 - 0.6 * near) + 1.1 * np.cross(n, _unit(d)) * near
         side = _step(np.abs(p[:, 0]), 4.5, 7.0)[:, None]
-        d = d + part * (1 - side) * (1 - near) + side * np.array([0, -0.9, style.get("side_back", -0.5)])
+        d = d + part * (1 - side) * (1 - near) + side * np.array([0, -0.9, style.get("side_back", 0)])
         return _unit(d - n * (d * n).sum(1, keepdims=True))
 
     x, y, z = np.abs(q0[:, 0]), q0[:, 1], q0[:, 2]
@@ -258,37 +267,37 @@ def scalp(head, style, rng):
     ln = ln * (1 - low) + L["nape"] * low
     ln = ln * (1 - burn) + L["sideburn"] * burn
     temple = _step(x, 3.6, 5.2) * _step(z, 2.0, 4.0) * _step(y, 3.5, 5.0)
-    ln = ln * (1 - style.get("temple", 0.3) * temple)
+    ln = ln * (1 - style.get("temple", 0) * temple)
     edge = np.clip(hairline(q0, style), 0, 1)
     ln = ln * (0.7 + 0.3 * edge) * np.exp(rng.normal(0, 0.16 + 0.12 * fringe, len(q0)))
-    vol = style.get("volume", 1.0)
+    vol = style["volume"]
     layer = vol * (0.40 + 0.75 * top + 0.35 * (1 - top) * (1 - low)) * (1 - 0.75 * burn) * rng.uniform(0.35, 1.25, len(q0))
     crown = np.exp(-(np.linalg.norm(root - offset, axis=1) / 2.6) ** 2)
     layer, ln = layer * (1 - 0.5 * crown), ln * (1 - 0.25 * crown)
     lift = 0.30 + 0.45 * top * (1 - crown) + rng.normal(0, 0.15, len(q0))
-    messy = style.get("messy", 0.3)
+    messy = style["messy"]
     g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=6, gravity=0.35, messy=messy, seed=11)
-    per = style.get("cards_per_clump", 4)
-    s = children(g, per, np.full(len(g), style.get("tuft", 0.25)), 0.45, rng, 0.07)
+    per = style["cards_per_clump"]
+    s = children(g, per, np.full(len(g), style["tuft"]), 0.45, rng, 0.07)
     n = len(s)
     kind = rng.choice([0, 1, 2, 3, 4, 5], n, p=[0.10, 0.12, 0.16, 0.24, 0.22, 0.16])
-    wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * (1 - 0.35 * np.repeat(burn, per))
-    base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(rng.normal(0, style.get("streaks", 0.2), (n, 1)))
+    wid = rng.uniform(*style["card_width"], n) * (1 - 0.35 * np.repeat(burn, per))
+    base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(rng.normal(0, style.get("streaks", 0), (n, 1)))
     under = np.repeat(layer, per)
     base *= (0.72 + 0.35 * _step(under, 0.2, 1.0))[:, None]
-    a = cards(head, s, wid, kind, base * style.get("root", 0.6), base * style.get("tip", 1.2), rng, 0.45)
+    a = cards(head, s, wid, kind, base * style.get("root", 1), base * style.get("tip", 1), rng, 0.45)
     # undercoat: short, dense, close to the skin, so that hair and not paint covers the scalp
-    un = style.get("undercoat", 2500)
+    un = style["undercoat"]
     ur, unn, uq = head.roots(lambda p: dens(p) ** 0.7, un, rng)
     ux, uy, uz = np.abs(uq[:, 0]), uq[:, 1], uq[:, 2]
     inside = np.clip(hairline(uq, style), 0, 1)
-    ul = style.get("undercoat_length", 2.0) * (0.45 + 0.55 * inside) * np.exp(rng.normal(0, 0.2, len(uq)))
+    ul = style["undercoat_length"] * (0.45 + 0.55 * inside) * np.exp(rng.normal(0, 0.2, len(uq)))
     us = grow(head, ur, unn, comb, ul, np.full(len(uq), 0.12), np.full(len(uq), 0.10), rng, steps=2, gravity=0.3, messy=0.12, seed=13)
     c = tint(len(uq), style["colors"], rng, 0.2) * 0.62
     ukind = np.where(rng.random(len(uq)) < inside * inside, rng.integers(0, 3, len(uq)), rng.integers(3, 6, len(uq)))
     under_ = cards(head, us, rng.uniform(0.34, 0.60, len(uq)), ukind, c * 0.8, c * 1.1, rng, 0.12)
     # loose single hairs that break the outline
-    m = style.get("loose", 900)
+    m = style["loose"]
     pick = rng.integers(0, len(g), m)
     f = children(g[pick], 1, np.full(m, 0.38), 0.0, rng, 0.35)
     c = tint(m, style["colors"], rng) * 1.15
@@ -304,16 +313,16 @@ def beard_zone(p, style):
     top = beard_top(x, style.get("line"))
     d = _step(top - y, -0.25, 0.5) * _step(lips, 0.16, 0.32) * (~mouth)
     d = d * _step(z, 1.4, 2.4) * _step(y + 0.15 * z, -10.6, -8.2)
-    philtrum = 1 + style.get("moustache", 1.0) * _step(y, -3.4, -2.7) * _step(x, 3.0, 2.2) - 0.6 * np.exp(-(x / 0.35) ** 2) * (y > -2.6)
-    under_lip = 1 - style.get("under_lip_gap", 0.5) * _step(x, 0.7, 1.2) * _step(x, 2.6, 2.0) * _step(y, -5.6, -5.0) * (y < -4.2)
-    neck = 1 - style.get("neck_gap", 0.5) * _step(z + 0.55 * y, 4.2, 2.0) * _step(y, -6.8, -8.0)
+    philtrum = 1 + style.get("moustache", 0) * _step(y, -3.4, -2.7) * _step(x, 3.0, 2.2) - 0.6 * np.exp(-(x / 0.35) ** 2) * (y > -2.6)
+    under_lip = 1 - style.get("under_lip_gap", 0) * _step(x, 0.7, 1.2) * _step(x, 2.6, 2.0) * _step(y, -5.6, -5.0) * (y < -4.2)
+    neck = 1 - style.get("neck_gap", 0) * _step(z + 0.55 * y, 4.2, 2.0) * _step(y, -6.8, -8.0)
     return d * philtrum * under_lip * neck
 
 
 def beard(head, style, rng, photo_density=None):
     dens0 = lambda p: beard_zone(p, style)
     dens = dens0 if photo_density is None else (lambda p: dens0(p) * photo_density(p))
-    n = style.get("cards", 5200)
+    n = style["cards"]
     root, nor, q = head.roots(dens, n, rng)
     x, y, z = q[:, 0], q[:, 1], q[:, 2]
 
@@ -336,7 +345,7 @@ def beard(head, style, rng, photo_density=None):
     ln = ln * (0.55 + 0.45 * np.minimum(d, 1))
     lift = rng.uniform(0.35, 0.95, len(q)) * (1 - 0.45 * lip)
     s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=3, gravity=0.15,
-             messy=style.get("messy", 0.45), stiff=0.7, seed=23)
+             messy=style["messy"], stiff=0.7, seed=23)
     kind = np.where(rng.random(len(q)) < 0.55 + 0.35 * d, rng.integers(5, 7, len(q)), 7)
     kind = np.where((rng.random(len(q)) < 0.35 * d) & (chin + lip > 0.4), rng.integers(3, 5, len(q)), kind)
     wid = np.where(kind == 7, 0.055, np.where(kind < 5, 0.24, 0.20)) * rng.uniform(0.8, 1.25, len(q))
@@ -349,7 +358,7 @@ def beard(head, style, rng, photo_density=None):
 
 
 def brows(head, style, rng):
-    line = np.array(style.get("line") or BROW)
+    line = np.array(style.get("line") or brow_line().tolist())
     parts = []
     for side in (-1, 1):
         def along(p):
@@ -358,10 +367,10 @@ def brows(head, style, rng):
 
         def dens(p, side=side):
             u = along(p)
-            half = style.get("thick", 0.4) * (0.40 + 0.70 * _step(u, 0.0, 0.5) - 0.15 * _step(u, 0.85, 1.0))
+            half = style["thick"] * (0.40 + 0.70 * _step(u, 0.0, 0.5) - 0.15 * _step(u, 0.85, 1.0))
             return _step(brow_dist(p, line.tolist()), half * 1.4, half * 0.5) * (p[:, 0] * side > 0.7)
 
-        root, nor, q = head.roots(dens, style.get("cards", 420), rng)
+        root, nor, q = head.roots(dens, style["cards"], rng)
         u = along(q)
 
         def comb(p, n, side=side):
@@ -369,7 +378,7 @@ def brows(head, style, rng):
             d = np.concatenate([side * (0.8 + 0.2 * k), 0.35 * (1 - k) - 0.06 * k, 0 * k], 1)
             return _unit(d - n * (d * n).sum(1, keepdims=True))
 
-        ln = style.get("length", 0.8) * (0.6 + 0.5 * _step(u, 0, 0.5)) * np.exp(rng.normal(0, 0.18, len(q)))
+        ln = style["length"] * (0.6 + 0.5 * _step(u, 0, 0.5)) * np.exp(rng.normal(0, 0.18, len(q)))
         st = grow(head, root, nor, comb, ln, rng.uniform(0.1, 0.4, len(q)), np.full(len(q), 0.12), rng, steps=4,
                   gravity=0.0, messy=0.16, stiff=0.6, seed=31)
         kind = np.where(rng.random(len(q)) < 0.45, rng.integers(5, 7, len(q)), 7)
