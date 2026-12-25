@@ -392,12 +392,12 @@ fn ship_and_shore(model: &str, shore_models: bool, views: &[&str]) -> String {
     scene.characters =
         vec![Person { name: "man".into(), value: man, model: Some("../assets/cooked/public_man/public_man".into()) }];
 
-    // Half a step at the start turns him from the bow towards view B and the sea.
+    // Half a step at the start turns him from the bow, three quarters towards view B.
     let walk = |at: f64, way: DVec3| {
         let input = CharacterInput { walk: way, jump: false };
         Event::Walk { at, character: "man".into(), input }
     };
-    scene.events = vec![walk(0.0, seen_from_ship(0.6, 0.0, 0.8)), walk(0.25, DVec3::ZERO)];
+    scene.events = vec![walk(0.0, seen_from_ship(0.29, 0.0, 0.96)), walk(0.25, DVec3::ZERO)];
 
     let around = |p: [f64; 3]| seen_from_ship(p[0], p[1], p[2]).to_array();
     let level = || Follow::FollowPosition("ship".into());
