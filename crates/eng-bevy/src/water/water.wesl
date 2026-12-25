@@ -43,8 +43,6 @@ struct Patch {
     spare: vec2<f32>,
 }
 
-const RINGS: u32 = 320u;
-const SECTORS: f32 = 176.0;
 const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
 
 struct WakeTerm {
@@ -60,13 +58,16 @@ struct Rings {
     center: vec2<f32>,
     middle: f32,
     half_width: f32,
+    rings: u32,
+    sectors: u32,
 }
 
 struct Sea {
-    waves: array<Wave, 80>,
+    waves: array<Wave, 128>,
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
+    tiles: array<vec4<f32>, 3>,
     noise_origin: vec2<f32>,
     level: f32,
     real_end: u32,
@@ -79,6 +80,7 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    steepest: f32,
     wakes: array<WakeTerm, 8>,
 }
 
@@ -86,6 +88,10 @@ struct Sea {
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> interiors: array<vec4<f32>>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var mirror_picture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var mirror_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var ripples_0: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripple_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var ripples_1: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var ripples_2: texture_2d<f32>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -141,41 +147,46 @@ fn radius(ring: u32) -> f32 {
 }
 
 const TAU: f32 = 6.283185307;
-/// Half of the sectors inside the view, and half of those outside it.
-const HALF_IN: f32 = 77.0;
-const HALF_OUT: f32 = 11.0;
+/// Half of the sectors inside the view, as a share of all of them. The rest lie outside it.
+const HALF_IN_SHARE: f32 = 0.4375;
 
 /// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
 fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
+    let sectors = f32(sea.rings.sectors);
+    let half_in = sectors * HALF_IN_SHARE;
+    let half_out = sectors * 0.5 - half_in;
     // Sectors count from the middle of the view, to both sides.
-    let s = sector - SECTORS / 2.0;
+    let s = sector - sectors / 2.0;
     let wide = sea.rings.half_width;
-    let outside = max(abs(s) - HALF_IN, 0.0) / HALF_OUT;
-    let angle = min(abs(s), HALF_IN) / HALF_IN * wide + outside * (TAU / 2.0 - wide);
-    let turn = select(wide / HALF_IN, (TAU / 2.0 - wide) / HALF_OUT, outside > 0.0);
+    let outside = max(abs(s) - half_in, 0.0) / half_out;
+    let angle = min(abs(s), half_in) / half_in * wide + outside * (TAU / 2.0 - wide);
+    let turn = select(wide / half_in, (TAU / 2.0 - wide) / half_out, outside > 0.0);
     let r = radius(ring);
-    let gap = max(radius(min(ring + 1u, RINGS - 1u)) - r, r - radius(max(ring, 1u) - 1u));
+    let gap = max(radius(min(ring + 1u, sea.rings.rings - 1u)) - r, r - radius(max(ring, 1u) - 1u));
     let bearing = sea.rings.middle + sign(s) * angle;
     return vec3(sea.rings.center + r * vec2(cos(bearing), sin(bearing)), max(gap, r * turn));
 }
 
 /// The sea mesh's surface at any undisturbed place: finds the triangle there and blends its corners.
 fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
+    let sectors = f32(sea.rings.sectors);
+    let half_in = sectors * HALF_IN_SHARE;
+    let half_out = sectors * 0.5 - half_in;
     let away = rest - sea.rings.center;
     let r = length(away);
     var ring = 0u;
-    // Starts at the largest power of two below `RINGS`.
+    // Starts at the largest power of two below the most rings there can be.
     for (var jump = 256u; jump > 0u; jump /= 2u) {
-        if ring + jump < RINGS - 1u && radius(ring + jump) <= r {
+        if ring + jump < sea.rings.rings - 1u && radius(ring + jump) <= r {
             ring += jump;
         }
     }
     let bearing = atan2(away.y, away.x) - sea.rings.middle;
     let turned = bearing - TAU * round(bearing / TAU);
     let wide = sea.rings.half_width;
-    let inside = min(abs(turned), wide) / wide * HALF_IN;
-    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * HALF_OUT;
-    let sector = clamp(floor(sign(turned) * (inside + outside) + SECTORS / 2.0), 0.0, SECTORS - 1.0);
+    let inside = min(abs(turned), wide) / wide * half_in;
+    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * half_out;
+    let sector = clamp(floor(sign(turned) * (inside + outside) + sectors / 2.0), 0.0, sectors - 1.0);
 
     let a = sea_corner(ring, sector);
     let b = sea_corner(ring, sector + 1.0);
@@ -300,7 +311,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
     // horizon they line up in rows, so there the light comes from many made-up waves instead.
-    let far = smoothstep(60.0, 350.0, away);
+    // A wind makes enough waves by itself.
+    let windy = sea.steepest > 0.0;
+    let far = select(smoothstep(60.0, 350.0, away), 0.0, windy);
     let real_share = 1.0 - 0.75 * far;
     var out = Surface(vec2(0.0), 0.0, 0.0);
     var squeeze = vec3(0.0);
@@ -348,8 +361,27 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
             crest += steep * group * sin(angle);
         }
     }
-    out.crest = clamp(crest / max(steepest, 1e-6), -1.0, 1.0);
+    if windy {
+        for (var i = 0u; i < 3u; i++) {
+            let ripple = tile(i, rest, dx, dy);
+            out.slope += gusts * ripple.xy;
+            out.hidden += gusts * gusts * max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
+        }
+    }
+    out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
+}
+
+/// Average slope of the ripples in one pixel, and of its square. `ripples.rs` lays the tiles out.
+fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let t = sea.tiles[i];
+    let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+    let at = turn * rest + t.xy;
+    switch i {
+        case 0u: { return textureSampleGrad(ripples_0, ripple_sampler, at, turn * dx, turn * dy); }
+        case 1u: { return textureSampleGrad(ripples_1, ripple_sampler, at, turn * dx, turn * dy); }
+        default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
+    }
 }
 
 /// How much of a wave is left after averaging it over one pixel. Picking a single point instead would
@@ -408,6 +440,17 @@ fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
     let fine = 1.0 - abs(noise(at + 11.0, scale * 4.0) - 0.5) * 2.0;
     let bubbles = mix(noise(at + 23.0, scale * 16.0), 0.5, smoothstep(0.03, 0.1, pixel * scale));
     return lines * 0.55 + fine * 0.3 + bubbles * 0.15;
+}
+
+/// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
+/// So on average, water it can't resolve seems to lean toward it, and mirrors higher, darker sky. Each slope
+/// counts by the area it shows (Bruneton, Neyret and Holzschuch 2010). `variance` is that along one direction.
+fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
+    let flat_angle = length(to_eye.xz) / max(abs(to_eye.y), 0.001);
+    let deviation = sqrt(variance);
+    let lean = deviation * flat_angle;
+    // Exact for small and for large `lean`, where only the sides facing the eye are left.
+    return normalize(to_eye.xz + vec2(1e-6, 0.0)) * deviation * lean / (1.0 + 0.8 * lean);
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -580,14 +623,23 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let pixel = sqrt(length(dx) * length(dy));
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
     let passed = wakes(in.world.xz, ships.distance, pixel);
-    let slope = water.slope + passed.slope;
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
+    let windy = sea.steepest > 0.0;
+    var slope = water.slope + passed.slope;
+    if windy {
+        slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
+    }
     var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
     // break in a pattern that visibly repeats. Water also churns along a hull.
     let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
-    let breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
+    var breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
+    if windy {
+        // A hundred waves already break in no pattern, so small patches only tear up the edges.
+        let torn_edge = noise(in.rest, 0.125) * 0.45 + noise(in.rest, 0.5) * 0.35 + noise(in.rest, 2.0) * 0.2;
+        breaking = smoothstep(0.62, 0.95, water.crest + 1.1 * (torn_edge - 0.5)) * sea.whitecaps;
+    }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
     let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;

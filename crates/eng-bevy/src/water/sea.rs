@@ -1,14 +1,17 @@
 //! Turns a [`SeaState`] into the numbers the shader needs, and adds the small ripples that only
 //! exist in pictures.
 
+use super::ripples::Ripples;
 use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
-use eng_ocean::{SeaState, Wave};
+use eng_ocean::{SeaState, Wave, WindSea};
 use std::{f64::consts::TAU, ops::Range};
 
-/// The shader's array size.
-pub const MAX_WAVES: usize = 80;
+/// The shader's array size: the waves of a wind with two swells.
+pub const MAX_WAVES: usize = 128;
+/// How many waves of a sea written by hand can be drawn.
+const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
 
@@ -43,12 +46,20 @@ pub struct Swell {
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
     pub whitecaps: f32,
+    /// For a wind's sea: how steep the waves together are at a sharp crest. 0 for a sea written by hand,
+    /// where the shader works out what all crests together would be.
+    pub steepest: f32,
+    /// Only for a wind's sea. Other seas have ripples among their waves.
+    pub ripples: Option<Ripples>,
 }
 
 impl Swell {
     pub fn new(sea: &SeaState) -> Self {
+        if let Some(wind) = &sea.wind {
+            return Self::from_wind(wind);
+        }
         let mut waves = sea.waves.clone();
-        let most = MAX_WAVES - RIPPLES - DISTANT;
+        let most = BY_HAND;
         if waves.len() > most {
             error!("the sea has {} waves, but only the first {most} can be drawn", waves.len());
             waves.truncate(most);
@@ -77,6 +88,33 @@ impl Swell {
             height: highest,
             roughness: (slopes * 0.05) as f32,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            steepest: 0.0,
+            ripples: None,
+        }
+    }
+
+    /// Has so many waves that nothing has to stand in for them far away.
+    fn from_wind(wind: &WindSea) -> Self {
+        let waves = wind.waves();
+        let real = waves.len();
+        // All crests of a hundred waves never meet, so these are what the waves reach together: a sum of many
+        // independent waves follows the bell curve.
+        let deviation = |size: fn(&Wave) -> f64| waves.iter().map(|w| size(w).powi(2) / 2.0).sum::<f64>().sqrt();
+        let bend = 3.5 * deviation(|w| w.amplitude * w.wavenumber().powi(2));
+        let height = 3.5 * deviation(|w| w.amplitude);
+        let steep = deviation(|w| w.amplitude * w.wavenumber());
+
+        let ripples = Ripples::new(wind, steep * steep);
+        Self {
+            waves,
+            real,
+            distant: real,
+            bend: bend as f32,
+            height: height as f32,
+            roughness: ripples.roughness,
+            whitecaps: ((wind.wind_speed_10m - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            steepest: (3.5 * steep) as f32,
+            ripples: Some(ripples),
         }
     }
 

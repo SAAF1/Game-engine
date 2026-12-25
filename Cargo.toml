@@ -25,6 +25,7 @@ bevy = { version = "=0.20.1", default-features = false, features = ["3d", "png",
 clap = { version = "4", features = ["derive"] }
 glam = { version = "0.33", features = ["f64", "serde"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+libm = "0.2"
 # The version Bevy 0.20.1 uses, so our check translates shaders the way the game does.
 naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out", "hlsl-out"] }
 oxijolt = { version = "=2.0.1", features = ["double-precision", "glam033"] }

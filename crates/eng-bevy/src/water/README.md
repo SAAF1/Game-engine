@@ -4,6 +4,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | File | Does |
 |---|---|
 | `sea.rs` | Wave phases in `f64`, relative to the render origin. Adds distant waves and ripples that only tilt the light |
+| `ripples.rs` | The short waves of a wind's sea: three tiles of slopes, transformed on the CPU each frame |
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `ENG_MIRROR=1` or `WaterMirror(true)` |
@@ -21,4 +22,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **The sea's few waves would line up in rows toward the horizon.** From 60 m on, the light therefore gradually comes from made-up waves instead. Only the shading changes, never the surface. Ripples, down to 4 cm, are made up too.
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
 - **Wakes** follow from a ship's recorded path, never from earlier pictures. They change light and foam only, not the surface.
+- **A sea made by a wind** ([how](../../../eng-ocean/README.md#a-sea-made-by-a-wind)) needs no made-up waves. Its long waves are the simulation's, and `ripples.rs` adds the rest of the same spectrum. Every pixel adds up 112 long waves, against 67 waves of any kind for the sea of three, plus three texture reads. Not measured on a real GPU.
+- **Through a ten times narrower lens a wind's sea is coarser**: 99% of pixels within 4.0 pixels, against 3.0 for the sea of three waves, with the same triangles.
+- **Looking straight down from above 45 m**, a wind's sea switches to a mesh with twice the sectors and half the rings, with as many triangles. With the usual one it was 133 mm off from 100 m up; now 35 mm.
 - Not here yet: people in reflections, spray, a bow wave with real height, and a view from under water.

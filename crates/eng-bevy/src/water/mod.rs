@@ -3,6 +3,7 @@
 mod grid;
 mod hulls;
 pub mod mirror;
+mod ripples;
 mod sea;
 #[cfg(test)]
 mod tests;
@@ -66,6 +67,14 @@ struct WaterMaterial {
     #[texture(2)]
     #[sampler(3)]
     mirror: Handle<Image>,
+    /// Slopes of the ripples of a wind's sea, see [`ripples`].
+    #[texture(4)]
+    #[sampler(5)]
+    ripples_0: Handle<Image>,
+    #[texture(6)]
+    ripples_1: Handle<Image>,
+    #[texture(7)]
+    ripples_2: Handle<Image>,
 }
 
 /// Whether the water reflects ships. Off by default, on if the environment variable `ENG_MIRROR` is set.
@@ -114,6 +123,8 @@ struct SeaTerms {
     hulls: [HullTerm; MAX_HULLS],
     patches: [Patch; MAX_HULLS],
     rings: Rings,
+    /// Where each tile of ripples lies, see [`ripples::Ripples::places`].
+    tiles: [Vec4; 3],
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
     /// Bevy's height of the sea's middle level.
@@ -129,6 +140,7 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    steepest: f32,
     /// One for each patch, in the same order.
     wakes: [WakeTerm; MAX_HULLS],
 }
@@ -170,12 +182,19 @@ fn shader() -> ShaderRef {
 #[derive(Component)]
 struct Water(u32);
 
+/// The sea's mesh, and the one for looking down, see [`grid::looks_down`].
+#[derive(Resource)]
+struct SeaMeshes {
+    ahead: Handle<Mesh>,
+    down: Handle<Mesh>,
+}
+
 /// What stays the same while a scene plays.
 #[derive(Resource)]
 struct Prepared {
     swell: Swell,
     /// See [`grid::radii`].
-    radii: [Vec4; grid::RINGS / 4],
+    radii: grid::Radii,
     /// Interiors by object name.
     hulls: Vec<(String, HullTerm)>,
     /// Lowest and highest corner of everything that floats, by object name.
@@ -253,8 +272,14 @@ fn spawn(
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
+    let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
+    let [ripples_0, ripples_1, ripples_2] =
+        std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let material = materials.add(WaterMaterial {
         mirror,
+        ripples_0,
+        ripples_1,
+        ripples_2,
         sea: sea_terms(
             &prepared,
             &CurrentFrame::default(),
@@ -266,7 +291,7 @@ fn spawn(
         ),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
-    let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
+    let (sea, patch) = (meshes.add(grid::sea_mesh(false)), meshes.add(grid::patch_mesh()));
     for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
         commands.spawn((
             Water(number),
@@ -278,6 +303,7 @@ fn spawn(
             NotShadowCaster,
         ));
     }
+    commands.insert_resource(SeaMeshes { ahead: sea, down: meshes.add(grid::sea_mesh(true)) });
     commands.insert_resource(prepared);
 }
 
@@ -288,26 +314,38 @@ const NOISE_PERIOD: f64 = 1024.0;
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
 fn update(
-    prepared: Res<Prepared>,
+    (prepared, meshes): (Res<Prepared>, Res<SeaMeshes>),
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     camera: Query<(&Transform, &Projection), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
-    mut materials: ResMut<Assets<WaterMaterial>>,
+    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
+    (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
 ) {
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
     terms.show_mirror = mirror.0 as u32;
-    for (water, mut visibility, material) in &mut water {
+    let wanted = if grid::looks_down(&view, &prepared.radii) { &meshes.down } else { &meshes.ahead };
+    for (water, mut visibility, material, mut mesh) in &mut water {
+        if water.0 == 0 && mesh.0 != *wanted {
+            mesh.0 = wanted.clone();
+        }
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
         if water.0 == 0
             && let Some(mut material) = materials.get_mut(&material.0)
         {
             material.sea = terms.clone();
+            if let Some(ripples) = &prepared.swell.ripples {
+                let handles = [&material.ripples_0, &material.ripples_1, &material.ripples_2];
+                for (handle, data) in handles.into_iter().zip(ripples.pictures(frame.0.time)) {
+                    if let Some(mut image) = images.get_mut(handle) {
+                        image.data = Some(data);
+                    }
+                }
+            }
         }
     }
 }
@@ -375,6 +413,7 @@ fn sea_terms(
         hulls: slots,
         patches: patch_slots,
         rings: Rings::new(view, radii),
+        tiles: swell.ripples.as_ref().map(|r| r.places(origin.0)).unwrap_or_default(),
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
         level: view.sea_level,
         real_end: swell.real as u32,
@@ -387,6 +426,7 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        steepest: swell.steepest,
         wakes,
     }
 }

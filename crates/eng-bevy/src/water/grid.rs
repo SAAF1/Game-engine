@@ -17,7 +17,7 @@ use bevy::{
 };
 use std::f32::consts::{PI, TAU};
 
-/// The same numbers are in the shader. `RINGS` must be a multiple of 4.
+/// `RINGS` must be a multiple of 8, and the length of the radii in the shader is a quarter of it.
 pub const RINGS: usize = 320;
 pub const SECTORS: u32 = 176;
 /// The share of the sectors that lies inside the view.
@@ -46,6 +46,23 @@ pub struct Rings {
     pub middle: f32,
     /// How far the view reaches to either side of `middle`.
     pub half_width: f32,
+    /// How many there are: [`RINGS`] and [`SECTORS`], or half and twice as many, see [`looks_down`].
+    pub rings: u32,
+    pub sectors: u32,
+}
+
+/// Distance of each ring from the camera, in both meshes, see [`radii`].
+pub struct Radii {
+    pub ahead: [Vec4; RINGS / 4],
+    /// For when [`looks_down`]. Only a wind's sea has it.
+    pub down: Option<[Vec4; RINGS / 4]>,
+}
+
+/// Straight down from high up, every direction is in view, so sectors are at their widest, while most rings
+/// lie out of view. There, short waves need [`sea_mesh`] with twice the sectors and half the rings.
+pub fn looks_down(view: &View, radii: &Radii) -> bool {
+    const HIGH: f32 = 45.0;
+    radii.down.is_some() && view.sees_pole && view.eye.y - view.sea_level > HIGH
 }
 
 /// What the camera sees, as far as the water cares.
@@ -86,7 +103,7 @@ impl View {
 
 impl Rings {
     /// `radii` come from [`radii`].
-    pub fn new(view: &View, radii: &[Vec4; RINGS / 4]) -> Self {
+    pub fn new(view: &View, radii: &Radii) -> Self {
         let angle = |ray: Vec3| ray.z.atan2(ray.x);
         let middle = angle(view.rays[0]);
         let widest = if view.sees_pole {
@@ -98,7 +115,11 @@ impl Rings {
         // A little more than the view, because waves move the water sideways.
         let half_width = (widest * 1.05 + 0.01).min(IN_VIEW * PI);
 
-        Self { radii: *radii, center: view.eye.xz(), middle, half_width }
+        let (radii, rings, sectors) = match &radii.down {
+            Some(down) if looks_down(view, radii) => (down, RINGS / 2, SECTORS * 2),
+            _ => (&radii.ahead, RINGS, SECTORS),
+        };
+        Self { radii: *radii, center: view.eye.xz(), middle, half_width, rings: rings as u32, sectors }
     }
 }
 
@@ -108,7 +129,12 @@ impl Rings {
 ///
 /// Only the sea counts here. When the rings also followed the camera's height and tilt, all of them moved with
 /// every small motion of the camera, and distant water visibly twitched.
-pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
+pub fn radii(swell: &Swell) -> Radii {
+    Radii { ahead: spread(swell, RINGS), down: swell.ripples.is_some().then(|| spread(swell, RINGS / 2)) }
+}
+
+/// Only the first `rings` are used.
+fn spread(swell: &Swell, rings: usize) -> [Vec4; RINGS / 4] {
     // Size of a step at distance `d`, if the error may grow by `growth` for each metre.
     let step = |d: f32, growth: f32| {
         let error = (0.001 + growth * d).min(NEAR_ERROR) + growth * (d - NEAR).max(0.0);
@@ -133,12 +159,12 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     let (mut fine, mut coarse) = (1e-6_f32, 1.0_f32);
     for _ in 0..24 {
         let middle = (fine * coarse).sqrt();
-        if steps(middle)[SAMPLES] > (RINGS - 1) as f32 { fine = middle } else { coarse = middle }
+        if steps(middle)[SAMPLES] > (rings - 1) as f32 { fine = middle } else { coarse = middle }
     }
     let steps = steps(coarse);
     let mut at = 0;
     let radii: [f32; RINGS] = std::array::from_fn(|ring| {
-        let wanted = steps[SAMPLES] * ring as f32 / (RINGS - 1) as f32;
+        let wanted = steps[SAMPLES] * ring.min(rings - 1) as f32 / (rings - 1) as f32;
         while at + 1 < SAMPLES && steps[at + 1] < wanted {
             at += 1;
         }
@@ -148,14 +174,14 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4]))
 }
 
-/// Vertices are (sector, 0, ring).
-pub fn sea_mesh() -> Mesh {
-    let rings = RINGS as u32;
-    let corners = (0..rings).flat_map(|ring| (0..SECTORS).map(move |s| [s as f32, 0.0, ring as f32]));
-    let vertex = |ring: u32, sector: u32| ring * SECTORS + sector % SECTORS;
+/// Vertices are (sector, 0, ring). `down` is for when [`looks_down`].
+pub fn sea_mesh(down: bool) -> Mesh {
+    let (rings, sectors) = if down { (RINGS as u32 / 2, SECTORS * 2) } else { (RINGS as u32, SECTORS) };
+    let corners = (0..rings).flat_map(|ring| (0..sectors).map(move |s| [s as f32, 0.0, ring as f32]));
+    let vertex = |ring: u32, sector: u32| ring * sectors + sector % sectors;
     let mut indices = Vec::new();
     for ring in 0..rings - 1 {
-        for s in 0..SECTORS {
+        for s in 0..sectors {
             // The shader splits cells the same way in `sea_surface`.
             let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
             let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));
@@ -212,7 +238,7 @@ mod tests {
     #[test]
     fn triangles_stay_far_below_the_low_budget() {
         let count = |mesh: Mesh| mesh.indices().unwrap().len() / 3;
-        let (sea, patch) = (count(sea_mesh()), count(patch_mesh()));
+        let (sea, patch) = (count(sea_mesh(false)).max(count(sea_mesh(true))), count(patch_mesh()));
         println!("sea {sea} triangles, each patch {patch}");
         assert!(sea < 120_000 && patch < 8_000, "{sea}, {patch}");
     }

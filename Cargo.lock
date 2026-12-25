@@ -2724,6 +2724,7 @@ dependencies = [
  "eng-ocean",
  "eng-physics",
  "eng-sim",
+ "half",
  "robust",
  "serde",
  "serde_json",
@@ -2742,6 +2743,7 @@ name = "eng-ocean"
 version = "0.1.0"
 dependencies = [
  "eng-core",
+ "libm",
  "ron",
  "serde",
  "thiserror 2.0.24",

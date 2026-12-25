@@ -1,0 +1,36 @@
+#![enable(implicit_some)]
+// Only for looking at the sea: from water level, from a deck and from high up.
+(
+    seed: 1,
+    duration: 20.0,
+    sea: "m2.sea.ron",
+    objects: [
+        (
+            name: "hull",
+            body: (
+                kind: Dynamic, layer: Hull, shape: FromModel,
+                pose: (position: (0.0, 4.64, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+                mass: 3500000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
+            ),
+            float: None,
+            model: "test-hull",
+        ),
+    ],
+    characters: [],
+    events: [],
+    cameras: [
+        // Low over open water, across the wind.
+        (name: "water", follow: World, position: (60.0, 2.2, 0.0), look_at: (160.0, 1.0, -60.0), fov_deg: 50.0),
+        (name: "deck", follow: FollowPose("hull"), position: (3.5, 2.2, 6.0), look_at: (40.0, -3.0, -34.0), fov_deg: 55.0),
+        (name: "deck_away", follow: FollowPose("hull"), position: (-5.5, 2.6, -6.0), look_at: (-45.0, -4.0, 34.0), fov_deg: 55.0),
+        (name: "high", follow: World, position: (60.0, 60.0, 0.0), look_at: (400.0, 0.0, -200.0), fov_deg: 50.0),
+    ],
+    shots: [
+        (at: 12.0, camera: "water"),
+        (at: 12.0, camera: "deck"),
+        (at: 12.0, camera: "deck_away"),
+        (at: 12.0, camera: "high"),
+    ],
+    light: Noon,
+)
