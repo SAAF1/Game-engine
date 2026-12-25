@@ -26,7 +26,7 @@ Jobs L2 and L13 of `docs/specs/SPEC-M2-one-breathtaking-scene.md` (on `m1/plan-a
 ## Next
 1. Merge into `main`. `m2/l2b-golden-sky` (golden evening, haze, Morning) and `m2/water-taa` (sharper near water) build on this.
 2. Ask `@saaf1`: the scanned low sun is white-yellow, the old computed one was orange. `film.warmth` or another scan changes that.
-3. The studio can't change the light of a scene with a look: the sky stays the one it started with.
+3. A walking person's step depends on earlier pictures: `character/person.rs`, for whoever owns it.
 4. When the sea of L7 lands, its shader needs last picture's positions too, as `phases_before` gives them now.
 
 ## Second round: `m2/l2b-golden-sky`
@@ -63,22 +63,22 @@ From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corn
 - Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.
 
 ## Next: review of `m2/l2-l13-sky-camera` at 1e798f2 (fix there, then merge up through the branches)
-The coordinator paused this on 2026-12-25 to save usage. PR #69 is a draft until the MUST points are fixed.
+Fixed in PR #69, except the open box.
 
 MUST
-- [ ] **The studio gives wrong pictures in a scene with a look.** `cinema/mod.rs` sets the sun once at `PostStartup`, but turns the sky with the
+- [x] **The studio gives wrong pictures in a scene with a look.** `cinema/mod.rs` sets the sun once at `PostStartup`, but turns the sky with the
   light that is asked for. `snap --light noon` leaves the ship in evening sun, `--off shadows` keeps shadows, and Low then `--quality medium`
   gets no lead-up (15% of pixels differ). Load sky and sun again together, or refuse. Run `light_the_world` again when `Look` or `Without`
   changes. Decide `run_up` per picture in `capture.rs`.
-- [ ] **Sky files accept broken suns:** lux NaN or negative, color 0, elevation NaN. They must be finite and in range, and the height check
+- [x] **Sky files accept broken suns:** lux NaN or negative, color 0, elevation NaN. They must be finite and in range, and the height check
   must fail on NaN (`cinema/mod.rs`, `cinema/file.rs`).
 - [x] Merge `main`. Medium has three shadow maps, plus the one for close-ups.
 
 SHOULD
-- [ ] When the origin moves, smoothing starts over: one frame of brighter ropes, and water detail jumps by 38%. Shift last frame's camera and
+- [x] When the origin moves, smoothing starts over: one frame of brighter ropes, and water detail jumps by 38%. Shift last frame's camera and
   objects by the same step.
-- [ ] A shot depends on what was asked before it (1.5% of pixels), and time 0 has no motion. Replay the lead-up, or warn in `shots.json`.
-- [ ] "99% of the water's detail" holds only against one frame. Against 9 times the pixels it is 67%. Correct the evidence and wherever it is
+- [x] A shot depends on what was asked before it (1.5% of pixels), and time 0 has no motion. Replay the lead-up, or warn in `shots.json`.
+- [x] "99% of the water's detail" holds only against one frame. Against 9 times the pixels it is 67%. Correct the evidence and wherever it is
   repeated.
 - [ ] `m2/water-taa`: a small test that water keeps less history. The value 2 stands by hand in both shaders.
 

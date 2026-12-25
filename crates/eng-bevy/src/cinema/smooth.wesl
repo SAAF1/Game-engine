@@ -10,7 +10,7 @@
 /// Controls how much to blend between the current and past samples
 /// Lower numbers = less of the current sample and more of the past sample = more smoothing
 /// Values chosen empirically
-const DEFAULT_HISTORY_BLEND_RATE: f32 = 0.1; // Default blend rate to use when no confidence in history
+const MOVING_CONFIDENCE: f32 = 10.0; // What moves is blended as if it had been seen this many times
 const MIN_HISTORY_BLEND_RATE: f32 = 0.015; // Minimum blend rate allowed, to ensure at least some of the current sample is used
 
 /// Surfaces whose shading moves on its own, such as ripples running over the water, can't be followed by motion
@@ -179,17 +179,16 @@ fn taa(@location(0) uv: vec2<f32>) -> Output {
     history_confidence = textureSample(history, nearest_sampler, uv).a;
     let pixel_motion_vector = abs(closest_motion_vector) * texture_size;
     if pixel_motion_vector.x < 0.01 && pixel_motion_vector.y < 0.01 {
-        // Increment when pixels are not moving
-        history_confidence += 10.0;
+        // One more picture of the same thing. After a cut this averages all of them evenly.
+        history_confidence += 1.0;
     } else {
-        // Else reset
-        history_confidence = 1.0;
+        history_confidence = MOVING_CONFIDENCE;
     }
 
     // Blend current and past sample
     // Use more of the history if we're confident in it (reduces noise when there is no motion)
     // https://hhoppe.com/supersample.pdf, section 4.1
-    var current_color_factor = clamp(1.0 / history_confidence, MIN_HISTORY_BLEND_RATE, DEFAULT_HISTORY_BLEND_RATE);
+    var current_color_factor = max(1.0 / history_confidence, MIN_HISTORY_BLEND_RATE);
 
     if restless {
         current_color_factor = max(current_color_factor, RESTLESS_BLEND_RATE);
@@ -208,7 +207,7 @@ fn taa(@location(0) uv: vec2<f32>) -> Output {
     // Write output to history and view target
     var out: Output;
 @if(RESET)
-    history_confidence = 1.0 / MIN_HISTORY_BLEND_RATE;
+    history_confidence = 1.0;
     out.history = vec4(current_color, history_confidence);
 @if(TONEMAP)
     current_color = reverse_tonemap(current_color);

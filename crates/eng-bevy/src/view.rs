@@ -1,9 +1,8 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    EnginePlugins,
     bench::Benchmark,
-    bevy_plugins,
+    bevy_plugins, engine_plugins,
     look::Look,
     models::CameraCut,
     options::{SceneOptions, cinema},
@@ -50,14 +49,17 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     if let Some(cinema) = cinema {
         app.insert_resource(cinema);
     }
-    app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
-        .insert_resource(look)
-        .insert_resource(Wetness(scene.wet))
-        .insert_resource(WaterMirror(scene.mirror))
-        .insert_resource(data)
-        .add_systems(Startup, |mut commands: Commands| {
-            commands.spawn((SceneCamera, Camera3d::default()));
-        });
+    app.add_plugins((
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
+        engine_plugins(&data),
+    ))
+    .insert_resource(look)
+    .insert_resource(Wetness(scene.wet))
+    .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(data)
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn((SceneCamera, Camera3d::default()));
+    });
     match (start, sim.scenario().cameras.first()) {
         (Some((_, eye)), _) => {
             app.insert_resource(eye);

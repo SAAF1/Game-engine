@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 /// hull stiffly, characters walk, and cannonballs fly. Nothing collides.
 pub struct FakeSim {
     scenario: Scenario,
-    sea: SeaState,
+    sea: Option<SeaState>,
     models: BTreeMap<String, AssetManifest>,
     ticks: u64,
     walked: Vec<DVec3>,
@@ -16,7 +16,10 @@ pub struct FakeSim {
 }
 
 /// How far the made-up sea has moved a hull from where it started.
-fn rocking(t: f64) -> (DVec3, DQuat) {
+fn rocking(t: f64, sea: bool) -> (DVec3, DQuat) {
+    if !sea {
+        return (DVec3::ZERO, DQuat::IDENTITY);
+    }
     let bob = DVec3::Y * 0.4 * (t * 0.9).sin();
     let roll = DQuat::from_rotation_z(5f64.to_radians() * (t * 0.7).sin());
     let pitch = DQuat::from_rotation_x(2f64.to_radians() * (t * 0.5).sin());
@@ -31,7 +34,7 @@ impl FakeSim {
     /// Where something that started at `start` is now, if it is fixed to the first hull.
     fn carried(&self, start: Pose, t: f64) -> Pose {
         let pivot = self.first_hull().map_or(DVec3::ZERO, |h| h.body.pose.position);
-        let (bob, turn) = rocking(t);
+        let (bob, turn) = rocking(t, self.sea.is_some());
         Pose { position: pivot + bob + turn * (start.position - pivot), rotation: turn * start.rotation }
     }
 
@@ -45,7 +48,7 @@ impl FakeSim {
                 let pose = match (o.body.kind, o.body.layer) {
                     (BodyKind::Static, _) => o.body.pose,
                     (_, Layer::Hull) => {
-                        let (bob, turn) = rocking(t);
+                        let (bob, turn) = rocking(t, self.sea.is_some());
                         Pose { position: o.body.pose.position + bob, rotation: turn * o.body.pose.rotation }
                     }
                     _ => self.carried(o.body.pose, t),
@@ -73,7 +76,7 @@ impl FakeSim {
 impl SimApi for FakeSim {
     fn load(path: &Path) -> Result<Self, SimError> {
         let scenario = Scenario::load(path)?;
-        let sea = read_ron(&Scenario::beside(path, &scenario.sea))?;
+        let sea = scenario.sea.as_ref().map(|sea| read_ron(&Scenario::beside(path, sea))).transpose()?;
         let models = load_models(path, &scenario)?;
         let walked = vec![DVec3::ZERO; scenario.characters.len()];
         let mut sim = Self { scenario, sea, models, ticks: 0, walked, shots: Vec::new(), frame: Frame::default() };
@@ -89,8 +92,8 @@ impl SimApi for FakeSim {
         self.models.get(object)
     }
 
-    fn sea(&self) -> &SeaState {
-        &self.sea
+    fn sea(&self) -> Option<&SeaState> {
+        self.sea.as_ref()
     }
 
     fn step(&mut self) -> Result<(), SimError> {

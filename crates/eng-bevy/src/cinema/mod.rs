@@ -25,20 +25,21 @@ use bevy::{
     },
     asset::AssetPath,
     camera::{Exposure, Hdr, visibility::RenderLayers},
-    core_pipeline::{prepass::PreviousViewData, tonemapping::Tonemapping},
+    core_pipeline::tonemapping::Tonemapping,
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
     light::{
         CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, EnvironmentMapLight,
         ShadowFilteringMethod, Skybox,
     },
-    math::Vec3A,
-    pbr::{PreviousGlobalTransform, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
+    pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::bloom::Bloom,
     prelude::*,
-    render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
+    render::{
+        render_resource::TextureViewDimension,
+        view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
+    },
 };
-use eng_core::DVec3;
 use eng_sim::Light;
 use std::path::{Path, PathBuf};
 
@@ -109,9 +110,7 @@ impl Plugin for CinemaPlugin {
                     .chain()
                     .run_if(on),
             )
-            .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on))
-            // After whatever moves the origin, and before anything is drawn.
-            .add_systems(PostUpdate, move_the_past.run_if(resource_exists_and_changed::<Origin>));
+            .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
     }
 }
 
@@ -151,13 +150,24 @@ fn load_sky(mut commands: Commands, cinema: Res<Cinema>, assets: Res<AssetServer
     });
 }
 
-fn wait_for_sky(sky: Res<Sky>, assets: Res<AssetServer>, mut status: ResMut<SceneStatus>) {
-    let ready = [&sky.background, &sky.reflections, &sky.diffuse].iter().all(|image| assets.is_loaded(*image));
-    if !ready && *status == SceneStatus::Ready {
+fn wait_for_sky(sky: Res<Sky>, assets: Res<AssetServer>, images: Res<Assets<Image>>, mut status: ResMut<SceneStatus>) {
+    let parts = [&sky.background, &sky.reflections, &sky.diffuse];
+    // Anything but six square faces would stop the graphics card.
+    if let Some(flat) = parts.iter().find(|part| images.get(**part).is_some_and(|image| !is_cubemap(image))) {
+        let file = assets.get_path(*flat).map(|path| path.to_string()).unwrap_or_default();
+        *status = SceneStatus::Failed(format!("{file} isn't a cubemap"));
+    } else if *status == SceneStatus::Ready && !parts.iter().all(|part| assets.is_loaded(*part)) {
         *status = SceneStatus::Loading;
     }
 }
 
+fn is_cubemap(image: &Image) -> bool {
+    let size = image.texture_descriptor.size;
+    let view = image.texture_view_descriptor.as_ref().and_then(|view| view.dimension);
+    size.width == size.height && size.depth_or_array_layers == 6 && view == Some(TextureViewDimension::Cube)
+}
+
+/// Only counts for textures that load after it, so another quality keeps the samples the program started with.
 /// Without a renderer, as in tests, there is no sampler to set.
 fn filter_textures(cinema: Res<Cinema>, look: Res<Look>, sampler: Option<Res<DefaultGltfImageSampler>>) {
     let samples = cinema.file.step(look.quality).texture_samples;
@@ -237,32 +247,11 @@ fn watch_for_close_ups(
     }
 }
 
-/// Old frames don't fit after the camera jumps.
-fn forget_after_cuts(cut: Res<CameraCut>, mut cameras: Query<&mut TemporalAntiAliasing>) {
-    if cut.0 {
+/// Old frames don't fit after the camera jumps, or after everything moves with [`Origin`]. Shifting them along isn't
+/// possible from here: Bevy keeps the last positions of meshes on the graphics card.
+fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Query<&mut TemporalAntiAliasing>) {
+    if cut.0 || origin.is_changed() {
         cameras.iter_mut().for_each(|mut camera| camera.reset = true);
-    }
-}
-
-/// Everything drawn moves when [`Origin`] does. Where things were in the last picture must move along, or they seem
-/// to have jumped a kilometre and smoothing starts over.
-fn move_the_past(
-    origin: Res<Origin>,
-    mut last: Local<Option<DVec3>>,
-    mut things: Query<&mut PreviousGlobalTransform>,
-    mut cameras: Query<&mut PreviousViewData>,
-) {
-    let step = (last.replace(origin.0).unwrap_or(origin.0) - origin.0).as_vec3();
-    if step == Vec3::ZERO {
-        return;
-    }
-    things.iter_mut().for_each(|mut thing| thing.0.translation += Vec3A::from(step));
-    let (there, back) = (Mat4::from_translation(step), Mat4::from_translation(-step));
-    for mut camera in &mut cameras {
-        camera.view_from_world *= back;
-        camera.clip_from_world *= back;
-        camera.unjittered_clip_from_world *= back;
-        camera.world_from_clip = there * camera.world_from_clip;
     }
 }
 
@@ -302,19 +291,21 @@ fn dress_cameras(
             Msaa::Off,
             exposure,
             Skybox { image: Some(sky.background.clone()), brightness: scan.nits, rotation },
-            EnvironmentMapLight {
-                diffuse_map: sky.diffuse.clone(),
-                specular_map: sky.reflections.clone(),
-                intensity: scan.nits,
-                rotation,
-                ..default()
-            },
             match film.tone {
                 Tone::Neutral => Tonemapping::TonyMcMapface,
                 Tone::Film => Tonemapping::AgX,
             },
             color(grade),
         ));
+        if !without.sky_light {
+            camera.insert(EnvironmentMapLight {
+                diffuse_map: sky.diffuse.clone(),
+                specular_map: sky.reflections.clone(),
+                intensity: scan.nits,
+                rotation,
+                ..default()
+            });
+        }
         match step.smoothing {
             Smoothing::Off => {}
             Smoothing::Edges => {

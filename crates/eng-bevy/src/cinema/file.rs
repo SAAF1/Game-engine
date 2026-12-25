@@ -228,8 +228,9 @@ impl LookFile {
             if !(1..=MOST_MAPS).contains(&maps) {
                 return wrong("shadows.maps must be 1 to 3");
             }
-            if !(first > 0.5 && reach > first && reach <= 2000.0) {
-                return wrong("shadows.first must be above 0.5 and below shadows.reach, which may be 2000 at most");
+            // A person close by gets a map of up to 2 m in front of the first.
+            if !(first > 2.0 && reach > first && reach <= 2000.0) {
+                return wrong("shadows.first must be above 2 and below shadows.reach, which may be 2000 at most");
             }
         }
         Ok(())

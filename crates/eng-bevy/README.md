@@ -49,6 +49,10 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. `shots.json` says if some of them
   stood still, because the scenario hadn't begun. To judge smearing, film
   `look-motion.scenario.ron` with `cargo xtask video`.
+- **Known gaps:** smoothing starts over when the origin moves, every kilometre, so one picture there has rougher edges. Things
+  that stand still on screen are only half smoothed in shots, because Bevy trusts the first frame after a cut too much. A
+  walking person's step depends on the pictures before (`character/person.rs`). Another quality in the studio keeps the
+  texture samples it started with.
 - Contrast isn't Bevy's own, which cuts dark colors off to black.
 - **Not here:** light bounced between surfaces, clouds that move, rays of light, and shadows from clouds.
 
