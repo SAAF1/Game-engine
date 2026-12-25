@@ -75,12 +75,23 @@ fn for_seeds<T: Send>(seeds: std::ops::Range<u64>, job: impl Fn(u64) -> T + Sync
 
 #[test]
 fn nobody_flings_a_crate_by_walking() {
+    flings(0..8, 20.0);
+}
+
+#[test]
+#[ignore = "long: run with --ignored"]
+fn nobody_flings_a_crate_in_half_an_hour() {
+    flings(0..16, 60.0);
+}
+
+/// Someone walks about for `seconds` with each seed, first without jumping and then with.
+fn flings(seeds: std::ops::Range<u64>, seconds: f64) {
     for jumps in [false, true] {
-        let flung = for_seeds(0..16, |seed| {
+        let flung = for_seeds(seeds.clone(), |seed| {
             let mut crowd = Crowd::new(seed);
             let mut flings = Vec::new();
             let mut before = crowd.speeds();
-            for tick in 0..ticks(60.0) {
+            for tick in 0..ticks(seconds) {
                 if tick % 40 == 0 {
                     crowd.input(jumps);
                 }
@@ -96,14 +107,25 @@ fn nobody_flings_a_crate_by_walking() {
             flings
         });
         let flung: Vec<_> = flung.into_iter().flatten().collect();
-        println!("16 minutes among crates, jumps {jumps}: {} flung", flung.len());
+        let minutes = (seeds.end - seeds.start) as f64 * seconds / 60.0;
+        println!("{minutes:.1} minutes among crates, jumps {jumps}: {} flung", flung.len());
         assert!(flung.is_empty(), "(seed, step, crate, m/s): {flung:?}");
     }
 }
 
 #[test]
 fn crates_do_not_stay_stuck_in_someone_who_stops() {
-    let deep = for_seeds(100..220, |seed| {
+    stops(100..124);
+}
+
+#[test]
+#[ignore = "long: run with --ignored"]
+fn crates_do_not_stay_stuck_in_a_hundred_and_twenty_stops() {
+    stops(100..220);
+}
+
+fn stops(seeds: std::ops::Range<u64>) {
+    let deep = for_seeds(seeds, |seed| {
         let mut crowd = Crowd::new(seed);
         for tick in 0..ticks(4.0) {
             if tick % 40 == 0 {

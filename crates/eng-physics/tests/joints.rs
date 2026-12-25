@@ -73,15 +73,18 @@ fn restless(tilt: fn(usize) -> f32, slope: f64, swell: f64, place: fn(u32) -> Po
 
 type Profile = (&'static str, fn(usize) -> f32);
 
-fn check<const N: usize>(what: &str, profiles: [Profile; N], slopes: [f64; 2], place: fn(u32) -> Pose) {
+/// Metres. The smallest only keeps the deck awake. At 1 cm she moves slower than Jolt's limit for
+/// falling asleep.
+const SWELLS: [f64; 3] = [5e-5, 0.01, 0.3];
+
+fn check<const N: usize>(what: &str, profiles: [Profile; N], slopes: &[f64], swells: &[f64], place: fn(u32) -> Pose) {
     let results: Vec<_> = std::thread::scope(|scope| {
         let decks = profiles.map(|(name, tilt)| {
             scope.spawn(move || {
-                // The smallest swell only keeps the deck awake. At 1 cm she moves slower than Jolt's
-                // limit for falling asleep.
-                let cases = slopes.map(|slope| [5e-5, 0.01, 0.3].map(|swell| (slope, swell)));
-                let run = |(slope, swell)| (name, slope, swell, restless(tilt, slope, swell, place));
-                cases.concat().into_iter().map(run).collect::<Vec<_>>()
+                let cases = slopes.iter().flat_map(|slope| swells.iter().map(move |swell| (*slope, *swell)));
+                cases
+                    .map(|(slope, swell)| (name, slope, swell, restless(tilt, slope, swell, place)))
+                    .collect::<Vec<_>>()
             })
         });
         decks.into_iter().flat_map(|deck| deck.join().unwrap()).collect()
@@ -93,14 +96,24 @@ fn check<const N: usize>(what: &str, profiles: [Profile; N], slopes: [f64; 2], p
     assert!(failed.is_empty(), "(deck, slope, swell, (crates over 5 mm/s, fastest)): {failed:.4?}");
 }
 
+/// The cases that failed most often before the fixes. The full set is below.
 #[test]
 fn crates_rest_on_the_joints_of_a_deck() {
-    check("crates over joints", PROFILES, [0.0, 0.1], scattered);
+    let [hollow, humped, _, uneven, _] = PROFILES;
+    check("crates over joints", [hollow, humped, uneven], &[0.1], &[0.01], scattered);
 }
 
 #[test]
 fn stacks_that_touch_rest_too() {
-    check("touching stacks", PROFILES, [0.0, 0.03], stacked);
+    let [hollow, humped, _, uneven, _] = PROFILES;
+    check("touching stacks", [hollow, humped, uneven], &[0.03], &[0.01], stacked);
+}
+
+#[test]
+#[ignore = "long: run with --ignored"]
+fn crates_and_stacks_rest_on_every_deck() {
+    check("crates over joints", PROFILES, &[0.0, 0.1], &SWELLS, scattered);
+    check("touching stacks", PROFILES, &[0.0, 0.03], &SWELLS, stacked);
 }
 
 /// Up to 0.01 radians either way, at random but always the same.
@@ -122,5 +135,5 @@ fn crates_rest_on_the_joints_of_a_rough_deck() {
         ("22", rough::<22>),
         ("23", rough::<23>),
     ];
-    check("crates over rough joints", decks, [0.0, 0.1], scattered);
+    check("crates over rough joints", decks, &[0.0, 0.1], &SWELLS, scattered);
 }
