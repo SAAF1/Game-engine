@@ -4,6 +4,7 @@ import bevy_pbr::render::{
     shadows::fetch_directional_shadow,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings::view,
+    pbr_lighting::F_AB,
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
@@ -985,7 +986,9 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
     let thin = smoothstep(-0.2, 1.0, crest) * (1.0 - 0.7 * abs(to_eye.y));
-    let clear = mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
+    // Beside a hull less light gets in: she covers half of the sky, and shades the water under her.
+    let lit = mix(0.35, 1.0, smoothstep(0.0, 6.0, ships.distance));
+    let clear = lit * mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
     let shoal = mix(clear, vec3(0.03, 0.15, 0.13), ground.share * exp(-0.25 * max(depth, 0.0)));
     let body = mix(shoal, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
@@ -1026,7 +1029,9 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     }
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
-    light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
+    // The same share as of the sky she hides. With more, her dark side would not darken the water.
+    let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
+    light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if hides >= 0.995 {
         var out = main_pass_post_lighting_processing(pbr, light);
