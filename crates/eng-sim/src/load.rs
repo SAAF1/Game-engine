@@ -194,6 +194,13 @@ impl Object {
             if !(push.force.is_finite() && push.at.is_finite()) {
                 say("push", "`push` must be finite numbers".into());
             }
+            if let Some(sails) = &push.sails {
+                let good = |n: f64| n >= 0.0 && n.is_finite();
+                let each = |s: &Sail| s.at.is_finite() && s.area.to_array().into_iter().all(good);
+                if !(good(sails.wind) && good(sails.coefficient) && sails.each.iter().all(each)) {
+                    say("sails", "`sails` must be finite numbers, and only `at` may be negative".into());
+                }
+            }
         }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
