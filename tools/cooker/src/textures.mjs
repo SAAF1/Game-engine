@@ -73,7 +73,7 @@ export async function attachTextures(document, wanted, folder) {
 }
 
 /** A few threads that compress strips. Strips don't affect each other, so the result never depends on timing. */
-class Pool {
+export class Pool {
   #waiting = new Map(); #next = 0;
   constructor(size = availableParallelism()) {
     this.workers = Array.from({ length: size }, () => {
@@ -162,6 +162,23 @@ export function cookedSize(width, height, largest = Infinity) {
   return [fit(width), fit(height)];
 }
 
+/** One image with its mipmaps, as a file for each format. */
+export async function packImage(pool, image, { kind, cutoff, size, most, quality = 2, zstd = true }) {
+  const srgb = kind === 'color', levels = mipmaps(image, { kind, cutoff, size, most }), [{ width, height }] = levels;
+  const packed = await Promise.all(levels.map((level) => compress(pool, level, srgb, quality)));
+  const file = (format) => container(format, srgb, width, height, packed.map((p) => p[format]), zstd);
+  const squared = packed[0].squared / packed[0].values;
+  return {
+    bc7: file('bc7'), astc: file('astc'),
+    report: {
+      levels: levels.length,
+      gpuBytes: packed.reduce((sum, p) => sum + p.bc7.length, 0),
+      gpuBytesUncompressed: levels.reduce((sum, l) => sum + l.width * l.height * 4, 0),
+      psnrDb: squared ? Math.round(100 * Math.log10(255 ** 2 / squared)) / 10 : null,
+    },
+  };
+}
+
 /**
  * Compresses all textures. Returns the files for each format and a report line for each texture.
  * The document itself still has its old images: `useTextures` swaps them.
@@ -180,17 +197,9 @@ export async function cookTextures(document, { maxTextureSize, textureQuality = 
       const data = new Uint8Array(await source.toColourspace('srgb').ensureAlpha().raw({ depth: 'uchar' }).toBuffer());
       if (!alpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
 
-      const srgb = kind === 'color';
-      const levels = mipmaps({ width, height, data }, { kind, cutoff, size: [w, h], most: most.get(texture) });
-      const packed = await Promise.all(levels.map((level) => compress(pool, level, srgb, textureQuality)));
-      for (const format of ['bc7', 'astc']) files[format].push(container(format, srgb, w, h, packed.map((p) => p[format]), zstd));
-      const squared = packed[0].squared / packed[0].values;
-      report.push({
-        name: texture.getName() || texture.getURI(), kind, source: [width, height], cooked: [w, h], levels: levels.length,
-        gpuBytes: packed.reduce((sum, p) => sum + p.bc7.length, 0),
-        gpuBytesUncompressed: levels.reduce((sum, l) => sum + l.width * l.height * 4, 0),
-        psnrDb: squared ? Math.round(100 * Math.log10(255 ** 2 / squared)) / 10 : null,
-      });
+      const packed = await packImage(pool, { width, height, data }, { kind, cutoff, size: [w, h], most: most.get(texture), quality: textureQuality, zstd });
+      for (const format of ['bc7', 'astc']) files[format].push(packed[format]);
+      report.push({ name: texture.getName() || texture.getURI(), kind, source: [width, height], cooked: [w, h], ...packed.report });
     }
   } finally { await pool.close(); }
 
