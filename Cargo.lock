@@ -2731,10 +2731,12 @@ dependencies = [
  "eng-ocean",
  "eng-physics",
  "eng-sim",
+ "oxijolt",
  "robust",
  "ron",
  "serde",
  "serde_json",
+ "wgpu",
 ]
 
 [[package]]
