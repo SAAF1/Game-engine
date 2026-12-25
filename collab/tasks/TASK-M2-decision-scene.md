@@ -12,11 +12,13 @@ The scene Milestone 2 is judged on, with stand-ins that the look jobs swap out o
 - [x] Three fixed views: the ship from the water, on deck at eye level, the shore without a ship
 - [x] Low sun, noon and overcast, with `--light sunset`, `noon` or `overcast`
 - [x] Every stand-in marked in `scenarios/m2.scenario.ron`, with the line that replaces it
-- [ ] View A framed on the detailed part, once Assets says where on her side it is
+- [ ] View A framed on the finished gun, at the fourth starboard port
 - [ ] Every stand-in replaced
 
 ## Where it stands
 She sails west-southwest at almost 4 m/s along a shore to port, so the low western sun strikes her starboard side at an angle. `push`, a new field, stands in for her sails.
+
+**Wind:** 8 m/s (mean at 10 m) towards 210 degrees, over her starboard quarter and slanting onto the shore, as decided by the coordinator. It is two constants in `tests/scenes.rs`, and both seas follow from them. The sea floor goes down to -8 m for shallow water (L8b).
 
 Each swap was tried on 2026-12-25 with the other branch merged locally. Pictures: `sim/m2-*.jpg` on `m1/evidence`.
 
@@ -25,7 +27,7 @@ Each swap was tried on 2026-12-25 with the other branch merged locally. Pictures
 | Sea | `sea: "m2_breeze_wind.sea.ron"` | Works with L7. Same ship, up to 7 degrees of heel |
 | Sky | one more line, `look: "../assets/looks/sea.look.ron"` | Works with L2, except its film shader, which doesn't compile yet |
 | Wake, mirror | none; the mirror still needs `ENG_MIRROR=1` | Works with L8a |
-| Ship | `model` in her line | Waits for L11a on the whole ship |
+| Ship | Use `m2_detailed.scenario.ron`, after `npm run detailed-ship` in `tools/cooker` | Being tried, needs PR #25 |
 | Shore, boathouse | `shape: FromModel` and `model` in their lines | Waits for L11b |
 | Man | not possible yet: the renderer draws every person as a capsule | Needs a decision, see below |
 

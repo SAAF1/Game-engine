@@ -3,11 +3,11 @@
 // Written by crates/eng-sim/tests/scenes.rs. Change it there.
 (
     waves: [
-        (amplitude: 0.2, wavelength: 34.0, heading_deg: 120.0, steepness: 0.8, phase: 0.0),
-        (amplitude: 0.17, wavelength: 25.0, heading_deg: 145.0, steepness: 0.8, phase: 1.9),
-        (amplitude: 0.13, wavelength: 18.0, heading_deg: 98.0, steepness: 0.8, phase: 4.2),
-        (amplitude: 0.1, wavelength: 13.0, heading_deg: 131.0, steepness: 0.8, phase: 0.7),
-        (amplitude: 0.07, wavelength: 9.0, heading_deg: 160.0, steepness: 0.8, phase: 2.8),
-        (amplitude: 0.05, wavelength: 6.5, heading_deg: 110.0, steepness: 0.8, phase: 5.1),
+        (amplitude: 0.2, wavelength: 34.0, heading_deg: 205.0, steepness: 0.8, phase: 0.0),
+        (amplitude: 0.17, wavelength: 25.0, heading_deg: 230.0, steepness: 0.8, phase: 1.9),
+        (amplitude: 0.13, wavelength: 18.0, heading_deg: 183.0, steepness: 0.8, phase: 4.2),
+        (amplitude: 0.1, wavelength: 13.0, heading_deg: 216.0, steepness: 0.8, phase: 0.7),
+        (amplitude: 0.07, wavelength: 9.0, heading_deg: 245.0, steepness: 0.8, phase: 2.8),
+        (amplitude: 0.05, wavelength: 6.5, heading_deg: 195.0, steepness: 0.8, phase: 5.1),
     ],
 )

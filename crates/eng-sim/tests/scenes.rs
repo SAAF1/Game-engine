@@ -310,7 +310,7 @@ fn seen_from_ship(x: f64, y: f64, z: f64) -> DVec3 {
 /// Water's edge, metres to port of the ship's course.
 const SHORE: f64 = -70.0;
 
-/// Six-sided blocks between a front and a back edge, each a line of points `z, y` at a given x, down to y = -8.
+/// Six-sided blocks between a front and a back edge, each a line of points `z, y` at a given x, down to y = -12.
 fn ground(edges: &[(f64, [f64; 5])]) -> Shape {
     let along = [-260.0, -130.0, -20.0, 90.0, 260.0];
     let mut parts = Vec::new();
@@ -318,7 +318,7 @@ fn ground(edges: &[(f64, [f64; 5])]) -> Shape {
         for i in 0..4 {
             let corner = |(x, heights): &(f64, [f64; 5]), i: usize| DVec3::new(*x, heights[i], along[i]);
             let top = [corner(&pair[0], i), corner(&pair[0], i + 1), corner(&pair[1], i), corner(&pair[1], i + 1)];
-            let points = top.iter().chain(&top.map(|p| DVec3::new(p.x, -8.0, p.z))).map(|p| p.as_vec3()).collect();
+            let points = top.iter().chain(&top.map(|p| DVec3::new(p.x, -12.0, p.z))).map(|p| p.as_vec3()).collect();
             parts.push((Pose::IDENTITY, Shape::Hull { points }));
         }
     }
@@ -342,7 +342,8 @@ fn boathouse() -> Shape {
     }
 }
 
-fn ship_and_shore() -> String {
+/// Both ships have the same collisions, balance and floating, so the same run. Only the picture differs.
+fn ship_and_shore(model: &str) -> String {
     let fixed = |name: &str, shape: Shape, x: f64, y: f64, z: f64| {
         let pose = Pose { position: seen_from_ship(x, y, z), rotation: heading() };
         let thing = object(name.into(), Layer::World, shape, pose, 0.0);
@@ -350,6 +351,7 @@ fn ship_and_shore() -> String {
     };
     // Heights at five places along the shore: below the water, its edge, the top of the beach, a bank, a hill.
     let shore = ground(&[
+        (SHORE + 44.0, [-8.0; 5]),
         (SHORE + 16.0, [-3.0; 5]),
         (SHORE, [-0.1, 0.2, 0.0, 0.1, -0.2]),
         (SHORE - 16.0, [2.4, 2.0, 2.2, 2.6, 2.2]),
@@ -359,9 +361,8 @@ fn ship_and_shore() -> String {
     ]);
 
     let speed = 3.5;
-    let mass = 344_700.0;
-    let ship =
-        hull("ship", "../assets/cooked/test_ship/test_ship", Pose { position: DVec3::ZERO, rotation: heading() });
+    let mass = 344_723.0;
+    let ship = hull("ship", model, Pose { position: DVec3::ZERO, rotation: heading() });
     let motion = Motion { linear: seen_from_ship(0.0, 0.0, -speed), angular: DVec3::ZERO };
     // Balances the water's drag of 0.15 per second.
     let push = Push { force: DVec3::new(0.0, 0.0, -0.15 * mass * speed), at: DVec3::new(0.0, 0.411813, -0.286077) };
@@ -411,30 +412,62 @@ const SWAPS: [(&str, &str); 6] = [
     ),
     (
         "(name: \"ship\"",
-        "STAND-IN for the ship with a detailed starboard side (L11a). Then change `model` in this line.
+        "m2.scenario.ron has the plain ship, m2_detailed.scenario.ron the detailed one of PR #25, which has to be
+        made first: `npm run detailed-ship` in tools/cooker. Nothing else differs.
         `push` stands in for her sails: it keeps her at 3.5 to 4 m/s.",
     ),
-    ("(name: \"shore\"", "STAND-IN for the shore (L11b). Then: shape: FromModel and a `model` in this line."),
+    (
+        "(name: \"shore\"",
+        "STAND-IN for the shore (L11b). Then: shape: FromModel and a `model` in this line.
+        That model needs colliders under water too: shallow water takes its depth from them (L8b).",
+    ),
     ("(name: \"boathouse\"", "STAND-IN for the stone boathouse (L11b). As for the shore."),
     ("(name: \"man\"", "STAND-IN, a red capsule, for the public man (C1, C2). People can't have a model yet."),
     ("light:", "The scanned skies (L2) come with one more line here: look: \"../assets/looks/sea.look.ron\","),
 ];
 
-/// About 8 m/s of wind over 40 km: 1.0 m from trough to crest for the highest third.
+/// Mean wind over 10 minutes, 10 m above the water, m/s, and where it blows to, degrees clockwise from north.
+/// Both seas follow from these two. She heads 240, so it comes over her starboard quarter, slanting onto the shore.
+const WIND_SPEED_10M: f64 = 8.0;
+const WIND_HEADING: f64 = 210.0;
+
+/// What that wind raises over 40 km, as a few waves: 0.9 m from trough to crest for the highest third.
 fn breeze() -> SeaState {
-    let wave =
-        |amplitude, wavelength, heading_deg, phase| Wave { amplitude, wavelength, heading_deg, steepness: 0.8, phase };
-    // The wind comes over her starboard side and blows onto the shore at a slant.
+    let wave = |amplitude: f64, wavelength, off_the_wind: f64, phase| Wave {
+        // Waves grow with the square of the wind.
+        amplitude: amplitude * (WIND_SPEED_10M / 8.0).powi(2),
+        wavelength,
+        heading_deg: WIND_HEADING + off_the_wind,
+        steepness: 0.8,
+        phase,
+    };
     SeaState {
         waves: vec![
-            wave(0.20, 34.0, 120.0, 0.0),
-            wave(0.17, 25.0, 145.0, 1.9),
-            wave(0.13, 18.0, 98.0, 4.2),
-            wave(0.10, 13.0, 131.0, 0.7),
-            wave(0.07, 9.0, 160.0, 2.8),
-            wave(0.05, 6.5, 110.0, 5.1),
+            wave(0.20, 34.0, -5.0, 0.0),
+            wave(0.17, 25.0, 20.0, 1.9),
+            wave(0.13, 18.0, -27.0, 4.2),
+            wave(0.10, 13.0, 6.0, 0.7),
+            wave(0.07, 9.0, 35.0, 2.8),
+            wave(0.05, 6.5, -15.0, 5.1),
         ],
     }
+}
+
+/// The same wind for the spectral sea of L7, as text, because its type isn't in `main` yet.
+fn breeze_as_wind() -> String {
+    format!(
+        "// The same wind as m2_breeze.sea.ron, for the spectral sea. Only loads once L7 has landed.
+// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+(wind: Some((
+    wind_speed_10m: {WIND_SPEED_10M:?},
+    heading_deg: {WIND_HEADING:?},
+    fetch: 40000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 0.4, period: 8.0, heading_deg: 185.0)],
+)))
+"
+    )
 }
 
 fn files() -> Vec<(String, String)> {
@@ -507,7 +540,9 @@ fn files() -> Vec<(String, String)> {
             "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
-        ("m2.scenario.ron".into(), ship_and_shore()),
+        ("m2.scenario.ron".into(), ship_and_shore("../assets/cooked/test_ship/test_ship")),
+        ("m2_detailed.scenario.ron".into(), ship_and_shore("../out/detailed_ship/detailed_ship")),
+        ("m2_breeze_wind.sea.ron".into(), breeze_as_wind()),
         ("m2_breeze.sea.ron".into(), text("A fresh breeze near a shore, about 1 m high.", 2, &breeze())),
         (
             "m1_gentle.sea.ron".into(),
