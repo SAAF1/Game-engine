@@ -13,6 +13,7 @@ pub struct LookFile {
     /// One for each light a scenario may ask for.
     pub skies: Vec<SkyChoice>,
     pub film: Film,
+    pub corners: Corners,
     pub low: Step,
     pub medium: Step,
 }
@@ -31,6 +32,11 @@ pub struct SkyChoice {
     pub overhead_lux: f32,
     /// Kilometres after which only 5% of the contrast is left. The rest is the color of the sky at the horizon.
     pub visibility_km: f32,
+    /// Degrees to turn a sky without a sun by, to the left. One with a sun is turned to where our sun is.
+    #[serde(default)]
+    pub turn: f32,
+    /// In place of the film's own.
+    pub grade: Option<Grade>,
 }
 
 /// What a camera and its film add. 1 or 0 changes nothing, depending on the number.
@@ -38,18 +44,48 @@ pub struct SkyChoice {
 #[serde(deny_unknown_fields)]
 pub struct Film {
     pub tone: Tone,
+    pub grade: Grade,
+    /// Strength of the grain in the middle tones, as a share of white.
+    pub grain: f32,
+    /// How much darker the edges of the picture are.
+    pub dark_edges: f32,
+    /// Brings back edges that smoothing over several frames softens.
+    pub sharpness: f32,
+}
+
+/// How things darken each other's corners, in metres. The picture shows only the front of things.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Corners {
+    pub reach: f32,
+    /// How deep everything is taken to be. Too little, and walls let the sky shine through them. Too much, and ropes
+    /// cast wide dark bands.
+    pub thickness: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Grade {
     pub contrast: f32,
     pub saturation: f32,
     /// Above 0 is warmer.
     pub warmth: f32,
-    /// Share of the light that spreads in the lens.
+    /// Share of the light that spreads in the lens. A wide bright sky lifts all blacks with it.
     pub glare: f32,
-    /// Strength of the grain in the middle tones, as a share of white.
-    pub grain: f32,
-    /// How much darker the corners are.
-    pub corners: f32,
-    /// Brings back edges that smoothing over several frames softens.
-    pub sharpness: f32,
+}
+
+impl Grade {
+    fn check(&self) -> Result<(), String> {
+        within("contrast", self.contrast, 0.5, 2.0)?;
+        within("saturation", self.saturation, 0.0, 2.0)?;
+        within("warmth", self.warmth, -1.0, 1.0)?;
+        within("glare", self.glare, 0.0, 0.5)
+    }
+}
+
+fn within(name: &str, value: f32, low: f32, high: f32) -> Result<(), String> {
+    let fine = (low..=high).contains(&value);
+    fine.then_some(()).ok_or_else(|| format!("{name} is {value}, but must be between {low} and {high}"))
 }
 
 /// How bright light rolls off to white.
@@ -72,7 +108,7 @@ pub struct Step {
     /// How many samples a texture seen at a flat angle may take: 1, 2, 4, 8 or 16.
     pub texture_samples: u16,
     pub glare: bool,
-    /// Grain, corners and sharpness. They share one pass.
+    /// Grain, dark edges and sharpness. They share one pass.
     pub finish: bool,
 }
 
@@ -150,11 +186,9 @@ impl LookFile {
     }
 
     fn check(&self) -> Result<(), String> {
-        let within = |name: &str, value: f32, low: f32, high: f32| {
-            let fine = (low..=high).contains(&value);
-            fine.then_some(()).ok_or_else(|| format!("{name} is {value}, but must be between {low} and {high}"))
-        };
         for (i, choice) in self.skies.iter().enumerate() {
+            choice.grade.map_or(Ok(()), |grade| grade.check())?;
+            within("turn", choice.turn, -360.0, 360.0)?;
             within("ev100", choice.ev100, 0.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
@@ -163,12 +197,11 @@ impl LookFile {
             }
         }
         let film = &self.film;
-        within("film.contrast", film.contrast, 0.5, 2.0)?;
-        within("film.saturation", film.saturation, 0.0, 2.0)?;
-        within("film.warmth", film.warmth, -1.0, 1.0)?;
-        within("film.glare", film.glare, 0.0, 0.5)?;
+        film.grade.check()?;
+        within("corners.reach", self.corners.reach, 0.1, 10.0)?;
+        within("corners.thickness", self.corners.thickness, 0.01, 10.0)?;
         within("film.grain", film.grain, 0.0, 0.1)?;
-        within("film.corners", film.corners, 0.0, 0.8)?;
+        within("film.dark_edges", film.dark_edges, 0.0, 0.8)?;
         within("film.sharpness", film.sharpness, 0.0, 1.0)?;
         for (name, step) in [("low", &self.low), ("medium", &self.medium)] {
             let wrong = |problem: &str| Err(format!("{name}: {problem}"));

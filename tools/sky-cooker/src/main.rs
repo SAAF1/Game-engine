@@ -42,8 +42,24 @@ struct Recipe {
     sky_lux: f32,
     /// Instead of the scan's own, when a cloud hides the sun.
     sun_color: Option<[f32; 3]>,
+    /// For what a camera made flat or tinted. Above 1 makes dark clouds darker and bright ones brighter.
+    #[serde(default = "one")]
+    cloud_contrast: f32,
+    /// 0 is gray, 1 the scan's own colors.
+    #[serde(default = "one")]
+    color: f32,
+    #[serde(default = "white")]
+    tint: [f32; 3],
     /// Pixels along one side of the background's six faces.
     size: usize,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn white() -> [f32; 3] {
+    [1.0; 3]
 }
 
 struct Scan {
@@ -73,6 +89,21 @@ impl Scan {
             self.pixels[((y0 + dy) as usize).min(self.height - 1) * self.width + column]
         };
         pixel(0.0, 0.0).lerp(pixel(1.0, 0.0), x - x0).lerp(pixel(0.0, 1.0).lerp(pixel(1.0, 1.0), x - x0), y - y0)
+    }
+
+    fn develop(&mut self, recipe: &Recipe) {
+        if (recipe.cloud_contrast, recipe.color, recipe.tint) == (1.0, 1.0, white()) {
+            return;
+        }
+        let above = &self.pixels[..self.pixels.len() / 2];
+        // The middle in steps of light, which the few brightest pixels don't pull up.
+        let middle = (above.iter().map(|c| lum(*c).max(1e-6).ln()).sum::<f32>() / above.len() as f32).exp();
+        let tint = Vec3::from_array(recipe.tint);
+        for pixel in &mut self.pixels {
+            let light = lum(*pixel).max(1e-6);
+            let gray = Vec3::splat(light);
+            *pixel = gray.lerp(*pixel, recipe.color) * tint * (light / middle).powf(recipe.cloud_contrast - 1.0);
+        }
     }
 
     /// Bearing and elevation of the brightest spot.
@@ -108,9 +139,10 @@ const MOST_STRETCH: f32 = 16.0;
 fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     let file = recipe.source.rsplit('/').next().unwrap_or_default();
     let path = args.from.join(file);
-    let scan = Scan::load(&path)
+    let mut scan = Scan::load(&path)
         .map_err(|e| format!("{e}\ndownload it with: curl --create-dirs -o {} {}", path.display(), recipe.source))?;
     let (turn, scan_sun) = scan.sun();
+    scan.develop(recipe);
     let wanted = recipe.sun_elevation.map(f32::to_radians);
     if let Some(wanted) = wanted
         && (wanted - scan_sun).abs().to_degrees() > MOST_STRETCH

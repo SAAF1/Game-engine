@@ -33,6 +33,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   `sea.look.ron` only in its evening: warmer, with broken clouds.
 - **Skies** come from [`tools/sky-cooker`](../../tools/sky-cooker/README.md). Background, light and reflections are one
   sky, so the sea mirrors what is above it. Its sun must be as high as the one in `look.rs`.
+- **Each light may have its own `grade`**, in place of the film's. Under cloud, glare and haze lift blacks most, because all of
+  the sky is bright: 3% of it already turns black into dark gray.
+- **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
   over the picture, not Bevy's fog, which knows only one color.
 - **Order of effects:** scene, haze, smoothing over frames, glare, tone mapping, then `finish` (sharpness, corners, grain).
