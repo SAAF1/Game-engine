@@ -219,21 +219,22 @@ fn files() -> Vec<(String, String)> {
         })
         .collect();
 
-    // Falling crates come to rest against these people. Each scene starts at another moment of the sea, which
-    // decides where the stacks fall. The sailor stands where a review of P2 found trouble, the other where a
-    // crate stays against them for minutes.
+    // Falling crates hit these people, and some stay there. Each scene starts at another moment of the sea, which
+    // decides where the stacks fall. One person each, because they would shield each other.
     let beside_crates = [
-        (39.0, (4.0, 0.3), (0.0, 0.0)),
-        (65.0, (2.75, 0.3), (4.5, -0.3)),
-        (52.0, (3.0, 0.0), (5.5, 0.0)),
-        (0.0, (3.0, 0.0), (4.5, -0.3)),
+        ("leaned_on_1", 39.0, 0.0, 0.0),
+        ("leaned_on_2", 65.0, 2.75, 0.3),
+        ("leaned_on_3", 52.0, 5.5, 0.0),
+        ("leaned_on_4", 0.0, 4.5, -0.3),
+        ("knocked_1", 52.0, 3.0, 0.0),
+        ("knocked_2", 0.0, 3.0, 0.0),
     ];
-    let beside_crates = beside_crates.map(|(start, sailor, other)| {
+    let beside_crates = beside_crates.map(|(name, start, x, z)| {
         let sea = format!("m1_from_{start}s.sea.ron");
         let objects = std::iter::once(ship("../test-hull", level)).chain(crates(DECK, 2.0, 0.0)).collect();
         let mut scene = scene(&sea, 300.0, objects);
-        scene.characters = vec![person("sailor", sailor.0, sailor.1), person("leaned_on", other.0, other.1)];
-        (sea, sea_from(start), scene)
+        scene.characters = vec![person("sailor", x, z)];
+        (name, sea, sea_from(start), scene)
     });
 
     let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
@@ -272,10 +273,10 @@ fn files() -> Vec<(String, String)> {
     ];
     let waves = [("1", -18.0), ("2", -6.0), ("3", 6.0), ("4", 18.0)].map(|(n, z)| (n, waves(z)));
     let about = "Gates 4 and 6: hull and crates in the test sea. The four differ in where the crates stand.";
-    for (i, (sea_file, sea, scene)) in beside_crates.into_iter().enumerate() {
+    for (name, sea_file, sea, scene) in beside_crates {
         files.push((["gates/", &sea_file].concat(), text("m1.sea.ron, but it starts later.", 2, &sea)));
-        let name = format!("gates/people_beside_crates_{}.scenario.ron", i + 1);
-        files.push((name, text("Gate 8: crates fall against someone and stay there.", 2, &scene)));
+        let name = format!("gates/people_{name}.scenario.ron");
+        files.push((name, text("Gate 8: crates fall against someone.", 2, &scene)));
     }
     files.extend(waves.map(|(n, scene)| (["gates/waves_", n, ".scenario.ron"].concat(), text(about, 2, &scene))));
     files

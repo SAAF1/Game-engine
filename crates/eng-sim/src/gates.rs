@@ -22,7 +22,7 @@ const fn person_gate(name: &'static str, check: fn(&Report) -> Vec<String>) -> G
     Gate { known_failure: Some("waits for task P2, a person on a moving deck"), ..gate(name, check) }
 }
 
-pub const GATES: [Gate; 12] = [
+pub const GATES: [Gate; 14] = [
     gate("calm", calm),
     gate("heel", heel),
     gate("waves_1", waves),
@@ -31,10 +31,12 @@ pub const GATES: [Gate; 12] = [
     gate("waves_4", waves),
     gate("volley", volley),
     person_gate("people", people),
-    person_gate("people_beside_crates_1", people_beside_crates),
-    person_gate("people_beside_crates_2", people_beside_crates),
-    person_gate("people_beside_crates_3", people_beside_crates),
-    person_gate("people_beside_crates_4", people_beside_crates),
+    person_gate("people_leaned_on_1", people_leaned_on),
+    person_gate("people_leaned_on_2", people_leaned_on),
+    person_gate("people_leaned_on_3", people_leaned_on),
+    person_gate("people_leaned_on_4", people_leaned_on),
+    person_gate("people_knocked_1", people_knocked),
+    person_gate("people_knocked_2", people_knocked),
 ];
 
 pub fn find(name: &str) -> Option<&'static Gate> {
@@ -157,14 +159,19 @@ fn people(report: &Report) -> Vec<String> {
     failures.0
 }
 
-/// The same with crates resting against someone. Without real contact it would prove nothing.
-fn people_beside_crates(report: &Report) -> Vec<String> {
-    let mut failures = Failures(people(report));
-    let stands: usize = report.characters.iter().map(|person| person.stands_touched).sum();
+/// The same with a crate resting against someone. Without real contact it would prove nothing.
+fn people_leaned_on(report: &Report) -> Vec<String> {
+    let mut failures = Failures(people_knocked(report));
     let seconds = report.characters.iter().map(|person| person.touched_s).fold(0.0, f64::max);
     // As long as the drift is measured over.
-    failures.require(stands > 0 && seconds >= 30.0, || {
-        format!("crates touched {stands} stands, the longest for {seconds:.0} s: too little contact to prove anything")
-    });
+    failures.require(seconds >= 30.0, || format!("a crate touched someone for only {seconds:.0} s, not 30"));
+    failures.0
+}
+
+/// The same with crates that fall against someone and may move on.
+fn people_knocked(report: &Report) -> Vec<String> {
+    let mut failures = Failures(people(report));
+    let stands: usize = report.characters.iter().map(|person| person.stands_touched).sum();
+    failures.require(stands > 0, || "no crate touched anyone who stood still".into());
     failures.0
 }

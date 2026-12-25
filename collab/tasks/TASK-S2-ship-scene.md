@@ -51,7 +51,7 @@ Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 - Crates in calm sea creep along the deck by about 0.4 mm/s, 22 cm in 10 minutes. It is within the gate, and unexplained.
 - Things that fall overboard sink for ever, because only hulls have float data.
 - **Gate 8 fails**, and is marked as a known failure until P2 is done. `people.scenario.ron` has three people for 5 minutes: one walks and stops around the deck, one stands against the side, one between the crate stacks. Worst drift in 30 s of standing: 42, 50 and 76 cm, against 5 cm. Nobody fell through the deck. Every stand counts, except the first 5 s of the run and the first half second after a walk, whose slide is reported separately as `stopping_slide_m`.
-- **People with crates against them:** `people_beside_crates_1` to `4`, at four moments of the sea. They fail if no crate rested against anyone for 30 s, and every run prints how many stands were touched. The first person in each stands where the review of P2 found trouble.
+- **People and crates:** in `people_leaned_on_1` to `4` a crate must rest against someone for 30 s or more, and in `people_knocked_1` and `2` one must hit them, or the scene fails. Every run prints how many stands were touched. Each has one person, because several shield each other. Three of the places come from the review of P2. Its fourth, (4, 0.3) from 39 s, is left out: in our runs nothing touches that person.
 - `known_failure` in `gates.rs` keeps such a gate visible: `cargo xtask sim` prints it as KNOWN FAILURE but still succeeds, and says PASSES NOW once the mark can go. Its test shows as ignored.
 - Jolt sometimes prints "No jobs available, stalling" to standard output, ahead of our JSON, when several scenes run at once.
 

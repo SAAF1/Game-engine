@@ -1,10 +1,10 @@
 #![enable(implicit_some)]
-// Gate 8: crates fall against someone and stay there.
+// Gate 8: crates fall against someone.
 // Written by crates/eng-sim/tests/scenes.rs. Change it there.
 (
     seed: 1,
     duration: 300.0,
-    sea: "m1_from_0s.sea.ron",
+    sea: "m1_from_52s.sea.ron",
     objects: [
         (name: "hull", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 4.64, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 3500000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../test-hull"),
         (name: "crate_00", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-2.0, 5.04, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
@@ -20,7 +20,6 @@
     ],
     characters: [
         (name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (3.0, 4.64, 0.0))),
-        (name: "leaned_on", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (4.5, 4.64, -0.3))),
     ],
     events: [],
     cameras: [

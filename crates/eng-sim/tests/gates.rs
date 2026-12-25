@@ -50,8 +50,7 @@ fn a_hundred_shots_between_moving_ships() {
 #[test]
 #[ignore = "known failure until task P2 is done; `cargo xtask sim` plays it"]
 fn people_on_a_moving_deck() {
-    pass("people");
-    (1..=4).for_each(|i| pass(&format!("people_beside_crates_{i}")));
+    gates::GATES.iter().filter(|gate| gate.name.starts_with("people")).for_each(|gate| pass(gate.name));
 }
 
 #[test]
