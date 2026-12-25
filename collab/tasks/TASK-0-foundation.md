@@ -7,7 +7,7 @@
 - **Depends on:** Plan approval
 
 ## Goal
-A skeleton that builds, so five lanes can start at once without waiting for each other.
+A skeleton that builds, so every lane can start at once without waiting for each other.
 
 ## Build
 - Cargo workspace, Rust 1.97.1 and Bevy `=0.20.1` pins, build settings from the [build plan](../../docs/specs/M1-BUILD-PLAN.md#measured-on-a-cloud-machine-2026-12-24).

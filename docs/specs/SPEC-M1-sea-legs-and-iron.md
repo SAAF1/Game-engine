@@ -14,6 +14,8 @@ How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and 
 - Bevy Remote Protocol, dev builds and localhost only.
 - A silent dev-only snapshot key (F9): writes a PNG and a text file with camera, seed, time, scene, settings and commit. Nothing appears on screen. A command reopens that view.
 
+**Beside the milestone:** the one-sailor test ([C1](../../collab/tasks/TASK-C1-character-workshop.md), [C2](../../collab/tasks/TASK-C2-character-rendering.md)). No gate depends on it.
+
 **Out of scope:** FFT ocean, sails, breaking wood, weather, audio, crew AI, feedback UI.
 
 ## Gates
