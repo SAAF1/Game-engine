@@ -80,7 +80,7 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 - **The mirror draws the ship a second time.** To fit 3 ms it is half size, uses the simple version of the ship and has no shadows of its own. Smooth mirrors only the sky and a captured picture.
 - **What gives way, in this order:** mirror resolution, shadow distance, then the resolution of the whole picture. Never the waves.
 - **Clouds must fit 2 ms** or stay a sky picture on the M1. `@gemini` expects 1 to 2.5.
-- **Memory:** the Mac has 8 or 16 GB, shared by everything. Until we know which, plan for 8: at most about 384 MB of textures.
+- **Memory:** the Mac has 16 GB, shared by everything. Keep to about 384 MB of textures until the benchmark has run on it.
 
 ## Roadmap
 
@@ -94,7 +94,6 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 That is about 260 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 330 to 470**. A job is about one agent-hour plus review.
 
 ## What only `@saaf1` can do
-- Say whether the Mac has **8 or 16 GB** of memory.
 - Run the ready-made benchmark at three checkpoints on that Mac, and once on the 4090. One double-click, one file to paste back.
 - Pick 5 to 10 pictures or games that look right. "This light", "this water".
 - Say yes or no at the decision point.

@@ -8,19 +8,20 @@
 |---|---|---|---|---|
 | 1 | Architecture | **Pass** | No simulation crate reaches Bevy. The external project builds through git and draws the engine's water | `cargo xtask check` and `cargo xtask external` |
 | 2 | CI | **Pass** | All six jobs green on S2's code ([run](https://github.com/SAAF1/Game-engine/actions/runs/51730267469)): Linux, macOS arm64, Windows, `metal` and `dxc`. The Mac runner has a usable virtual GPU ([ADR-004](../decisions/ADR-004-gpu-less-dev-and-fidelity-tiers.md)). Runs on `main` are sometimes cut short by scarce Mac machines | CI |
-| 3 | Cooker | **Pass**, Victory not rerun | 26 of 26 cooker tests. The test character is at most 0.001 mm off in Bevy, Victory 0.008 mm: both from [A1](../../collab/tasks/TASK-A1-cooker.md), Victory in a private thread | `npm test --prefix tools/cooker` and `cargo xtask check --all` |
+| 3 | Cooker | **Pass**, Victory not rerun | 36 of 36 cooker tests. The test character is at most 0.001 mm off in Bevy, Victory 0.008 mm: both from [A1](../../collab/tasks/TASK-A1-cooker.md), Victory in a private thread | `npm test --prefix tools/cooker` and `cargo xtask check --all` |
 | 4 | Buoyancy | **Pass** | 0.3 mm from the waterline (limit 15 cm). 10 minutes in the test sea: at most 12.4° of heel and 2.1 m off calm, no NaNs | `cargo xtask sim --soak` |
-| 5 | Water agreement | **Pass within 150 m, FAIL beyond** | Within 150 m of the camera: worst 23 mm (limit 5 cm), also 100 km out, and 1.4 mm beside a ship at 1 km. Open water beyond 150 m: up to 0.23 m off to 500 m and 1.9 m at 1 to 3 km, plus a single pixel 10 m off on a crest seen edge-on. Through a normal lens that is under a third of a pixel. The gate has no distance limit; the owner decides | `cargo test -p eng-bevy water -- --nocapture` |
+| 5 | Water agreement | **Pass for a normal lens, FAIL through a spyglass** | In the milestone's sea: 23 mm within 150 m of the camera and 41 mm beside hulls (limit 5 cm), and 0.92 pixels everywhere else (limit 1). Through a spyglass up to 9.4 pixels at 5 degrees and 18.8 at 2.5. A steep breeze and a long swell have misses of their own: [REQ-gate-5-water](../../collab/requests/REQ-gate-5-water.md) | `cargo test -p eng-bevy --lib -- --ignored --nocapture every_lens every_sea` |
 | 6 | Crates, static deck | **Pass** | All ten asleep within 10 s | `cargo test -p eng-physics --test crates` |
 | 6 | Crates, calm sea | **Pass** | 0.3 mm/s (limit 5) | `cargo xtask sim --soak` |
 | 6 | Crates, rolling deck | **Pass** | Moving p99 4.1 mm (limit 10), settled p99 1.0 mm (limit 5), largest 18.1 mm, never over 20 mm. 10 minutes: the same | `cargo test -p eng-physics --test crates -- --include-ignored --nocapture` |
 | 6 | Crates, test sea | **Pass** | Four starting places: moving p99 at most 5.0 mm, settled 1.0 mm, largest 9.6 mm, none lost | `cargo xtask sim --soak` |
 | 7 | Cannon | **Pass** | 100 of 100 on the plank, worst error 41 mm (limit 10 cm), both hulls moving | `cargo xtask sim --soak` |
-| 8 | Character | **Pass** | Seven scenes of 10 minutes: no measurable drift (limit 5 cm), 0% of ticks not grounded, nobody fell | `cargo xtask sim --soak` |
+| 8 | Character | **Pass** | Seven scenes of 10 minutes: no measurable drift (limit 5 cm), 0% of ticks not grounded, nobody fell. In `people_knocked_1` one crate goes over the rail after 9.6 s | `cargo xtask sim --soak` |
 | 9 | Dry hull | **Pass** | 0 water pixels inside, also below deck and at a 69° list | `cargo test -p eng-bevy water -- --nocapture` |
-| 10 | Agent tools | **Not yet in `main`** | `shot` works. `compare` and reopening a snapshot are in PR #13 | `cargo xtask shot scenarios/m1.scenario.ron` |
-| 11 | M1 readiness | **Not measured** | The Mac build and benchmark are in PR #13. Real M1 speed waits for `@saaf1` and doesn't block the milestone | |
+| 10 | Agent tools | **Pass** | `shot`, `compare`, `video` and reopening a snapshot work | `cargo xtask shot scenarios/m1.scenario.ron` |
+| 11 | M1 readiness | **Not measured** | The benchmark is in PR #31. Real M1 speed waits for `@saaf1` and doesn't block the milestone | |
 
+Gates 7 and 8 run in the full test sea, `m1.sea.ron`. No gate uses the gentle sea of the scene below.
 Gates 4, 6, 7 and 8 use the fixed test hull. The brig below is what people see, not what the gates judge.
 
 ## The final scene
@@ -34,7 +35,7 @@ Gates 4, 6, 7 and 8 use the fixed test hull. The brig below is what people see, 
 | People, drift while standing | None measurable | None measurable |
 
 - **Contact sheet:** `cargo xtask shot scenarios/m1.scenario.ron` draws ten views: both ships, waterline, deck, below deck, crates, from above, broadside, hits, far water, and a spyglass.
-- **Video:** the camera `film` flies a 25 s path. The command comes with PR #13: `cargo xtask video scenarios/m1.scenario.ron --camera film --seconds 25`.
+- **Video:** the camera `film` flies a 25 s path. `cargo xtask video scenarios/m1.scenario.ron --camera film --seconds 25`.
 
 ### What is missing or doesn't fit yet
 - **People are stand-ins:** red capsules named `stand_in_*`, until the Characters lane's sailor lands.
