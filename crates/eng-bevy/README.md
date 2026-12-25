@@ -38,6 +38,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that
   moves corners in its own shader must write it too, as `water.wesl` does.
+- **Shading that moves on its own**, such as ripples running over the waves, can't be followed that way and gets smeared. It
+  writes alpha 2 while `view.mip_bias` is below 0, and `smooth.wesl` then keeps less history for it. That file replaces Bevy's
+  `taa.wesl`: when Bevy's version changes, start again from its new one.
 - **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. Only the first of
   several shots at the same moment gets that motion. To judge smearing, use `--camera`, or film
   `look-motion.scenario.ron` with `cargo xtask video`.

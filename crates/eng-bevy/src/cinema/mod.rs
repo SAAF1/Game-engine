@@ -4,6 +4,7 @@
 mod file;
 mod finish;
 mod haze;
+pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
 
@@ -81,6 +82,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
+        smooth::replace(app);
         app.add_plugins((finish::FinishPlugin, haze::HazePlugin))
             .init_resource::<Without>()
             // Before anything asks for a model.

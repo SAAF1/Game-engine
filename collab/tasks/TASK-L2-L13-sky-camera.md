@@ -36,3 +36,22 @@ From the branch above, which is being reviewed and stays as it is.
   detailed ship: no sail is burnt out.
 - Seen there, not mine: ropes thinner than a pixel break into dashes. Shaded sails let no sunlight through.
 - `@saaf1` chooses between the two evenings.
+- `cargo xtask check --all` and `shaders` passed. Pictures: `render/l2b/` on `m1/evidence`.
+- Next: open the PR after the one for `m2/l2-l13-sky-camera`.
+- At the next merge of `main`: #23 replaced `is_close` in `look.rs`. Close-ups now get one more shadow map over the nearest 2 m, and the others
+  never move. Medium in the look files already uses 4 maps, the most Bevy has, so it must go to 3 plus the close one. `cinema/mod.rs`
+  (`spread`, `watch_for_close_ups`) must follow.
+
+## Third round: `m2/water-taa`, sharper water near the camera
+From `m2/l2b-golden-sky`.
+- Cause confirmed: smoothing over frames took a third of the near water's detail. Frozen water loses nothing. Ripples run over the waves, so
+  motion vectors can't follow them.
+- Cure: a surface that writes alpha 2 keeps less history (`cinema/smooth.wesl`, which replaces Bevy's `taa.wesl`), and the water draws finer ripples.
+- **Waits for Ocean:** two small changes in `water.wesl`, sent to them. Without those, this branch changes no picture.
+- Checked: `check --all` before the last fix (a file name in `shaders.rs`), then lint, the `eng-bevy` tests and `shaders` again.
+- Not tested: the real man's hair. It can't trigger the change, because its alpha never exceeds 1.
+
+## For the merge into `main` (from the Sim lane)
+- If the root `Cargo.toml` ends up with `libm` twice, keep one. Git reports no conflict, but Cargo refuses the file.
+- `m3/g1-optional-sea` makes the sea optional. The skies in `assets/skies` have a sea painted below the horizon, which also lights things from
+  below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
