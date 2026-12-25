@@ -23,6 +23,17 @@ const REACH: f64 = 1950.0;
 /// Finer than this the triangles are smaller than what Jolt can tell apart, metres.
 const CLOSEST: f32 = 0.01;
 
+impl Shape {
+    /// Whether it is, or contains, the ground of a map.
+    pub(crate) fn has_ground(&self) -> bool {
+        match self {
+            Shape::Ground(_) => true,
+            Shape::Compound { parts } => parts.iter().any(|(_, part)| part.has_ground()),
+            _ => false,
+        }
+    }
+}
+
 impl HeightGround {
     /// A square one. Asks `height` for every crossing, by its x and z in the body's space.
     pub fn from_fn(side: u32, spacing: f32, height: impl Fn(f64, f64) -> f64) -> Self {
