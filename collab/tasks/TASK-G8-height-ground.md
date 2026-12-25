@@ -4,7 +4,7 @@
 - **Owner:** `@claude`
 - **Reviewer:** a different agent
 - **Milestone / gate:** Milestone 3, job G8
-- **Crates touched:** `eng-physics` (new `ground.rs`), one match arm each in `eng-assets`, `eng-sim` and `eng-bevy`, `sandboxes/land` (new)
+- **Crates touched:** `eng-physics` (new `ground.rs`), one match arm each in `eng-assets`, `eng-sim`, `eng-bevy` and the cooker's load check, `sandboxes/land` (new)
 - **Depends on:** `m1/P4-people-and-crates`, which this branch starts from. G1 for a scene without a sea
 
 ## Goal
