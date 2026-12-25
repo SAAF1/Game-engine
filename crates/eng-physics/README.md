@@ -18,6 +18,9 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
 - **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
+- People can be told to walk at up to 100 m/s; more is cut to that.
+- People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
+- No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Ground from a height map
@@ -26,8 +29,9 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
 - **Starting under it:** a person up to 0.4 m under comes up. From about 1 m they fall for ever. In between they may come up, fall, or hang there and count as grounded; on hills that was seen down to 1.2 m. So place people by `HeightGround::height`, never by guess.
 - **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
-- **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to half as long. A triangle mesh does the same.
-- **On sharp ground** feet can move 2 to 10 cm up or down in a single step, again as on a triangle mesh. A camera should smooth its height.
+- **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
+- **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
+- **On sharp ground** feet can still move a few centimetres up or down in a single step. A camera should smooth its height.
 - **Fast things:** swept balls hold at 499 m/s, and 20 kg crates that aren't swept at 100 m/s, also on edges, corners and next to the border.
 - **Size:** at most 3.9 km wide, with points at least 1 cm apart. `cargo bench -p eng-physics --bench ground` on one cloud core:
 
