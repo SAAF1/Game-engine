@@ -209,7 +209,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Cloth is never clean or flat: old stains, thin and thick places, and small folds that catch the light.
         let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
         let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
-        color *= mix(vec3(1.0), vec3(0.74, 0.68, 0.58), old) * mix(1.0, 0.86, damp);
+        color *= mix(vec3(1.04), vec3(0.6, 0.55, 0.49), old) * mix(1.0, 0.82, damp);
         pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
         let h = folds(at, pixel);
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;

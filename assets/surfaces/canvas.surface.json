@@ -5,9 +5,9 @@
   "textureSize": 1024,
   "color": {
     "tint": [
-      1.52,
-      1.36,
-      1.06
+      1.4,
+      1.27,
+      1.02
     ],
     "saturation": 0.0
   },
@@ -17,7 +17,7 @@
   ],
   "metal": 0,
   "look": {
-    "variation": 0.24,
+    "variation": 0.34,
     "wear": 0,
     "wearColor": [
       0.7,
