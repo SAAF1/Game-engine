@@ -123,6 +123,7 @@ pub fn run(args: Args) -> AppExit {
 #[derive(Resource)]
 struct Waiting(AssetManifest);
 
+#[allow(clippy::too_many_arguments)]
 fn setup(
     mut commands: Commands,
     args: Res<Args>,
