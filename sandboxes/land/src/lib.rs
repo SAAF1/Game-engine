@@ -103,7 +103,7 @@ impl Land {
             self.path.pop();
         }
         let walk = self.path.last().map_or(DVec3::ZERO, |next| (flat(*next) - here).normalize_or_zero() * 1.5);
-        self.world.set_character_input(self.person, CharacterInput { walk, jump: false })?;
+        self.world.set_character_input(self.person, CharacterInput { walk, ..Default::default() })?;
         self.world.step()
     }
 

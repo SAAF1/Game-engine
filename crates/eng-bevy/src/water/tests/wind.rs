@@ -11,7 +11,7 @@ fn wind_sea(seed: u64) -> SeaState {
 
 fn studio(sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
     Studio::new(sim, false, |data| {
-        data.sea = sea.clone();
+        data.sea = Some(sea.clone());
         if !with_ship {
             data.scenario.objects.clear();
         }

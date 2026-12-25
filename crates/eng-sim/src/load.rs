@@ -332,7 +332,9 @@ fn parse<T: serde::de::DeserializeOwned>(path: &Path, text: &str) -> Result<(T, 
         message: format!("line {}, column {}: {}", e.span.start.line, e.span.start.col, e.code),
     };
     let mut unknown = Vec::new();
-    let mut source = ron::Deserializer::from_str(text).map_err(fail)?;
+    // Files may leave out both `Some(..)` and the line that allows it.
+    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let mut source = ron::Deserializer::from_str_with_options(text, &options).map_err(fail)?;
     let value = serde_ignored::deserialize(&mut source, |field| {
         // Options show up in the path as `?`.
         unknown.push(field.to_string().split('.').filter(|part| *part != "?").collect::<Vec<_>>().join("."));
