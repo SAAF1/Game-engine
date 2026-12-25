@@ -4,15 +4,17 @@
 //! many pictures are drawn. Only light and foam change. The surface keeps the simulation's height.
 
 use crate::{
-    play::{TRAIL_POINTS, TrailPoint},
+    play::{TRAIL_POINTS, TRAIL_STEP, TrailPoint},
     scene::{Origin, to_render},
 };
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::Pose;
 use std::collections::VecDeque;
 
-/// The shader's array size: every recorded point and the ship's place right now.
-pub const POINTS: usize = TRAIL_POINTS + 1;
+/// A wake is smooth enough with every third recorded point.
+const EVERY: u64 = 3;
+/// The shader's array size: those points and the ship's place right now.
+pub const POINTS: usize = TRAIL_POINTS / EVERY as usize + 1;
 
 #[derive(ShaderType, Clone, Copy, Debug)]
 pub struct WakeTerm {
@@ -47,9 +49,11 @@ impl WakeTerm {
             term.reach = term.reach.max((place - here).xz().length());
         };
         add(here, 0.0);
+        // Always the same ones, so the path doesn't shift from picture to picture.
+        let used = |p: &&TrailPoint| ((p.time / TRAIL_STEP).round() as u64).is_multiple_of(EVERY);
         // A point from this very moment has no direction to offer, and one from the future none at all.
-        for point in trail.iter().rev().filter(|p| p.time < time - 0.05).take(TRAIL_POINTS) {
-            add(to_render(point.position, origin), time - point.time);
+        for point in trail.iter().rev().filter(|p| p.time < time - 0.05).filter(used).take(POINTS - 1) {
+            add(to_render(point.pose.position, origin), time - point.time);
         }
         term.reach = term.reach * 1.1 + 2.0 * half.z + 20.0;
         term
@@ -63,9 +67,12 @@ mod tests {
 
     #[test]
     fn a_trail_counts_back_from_now() {
-        let at = |time: f64| TrailPoint { time, position: DVec3::new(0.0, 0.0, -4.0 * time) };
-        let trail = VecDeque::from([at(0.0), at(1.5), at(3.0), at(4.5)]);
-        let now = Pose { position: at(4.0).position, ..Pose::IDENTITY };
+        let at = |time: f64| TrailPoint {
+            time,
+            pose: Pose { position: DVec3::new(0.0, 0.0, -4.0 * time), ..Pose::IDENTITY },
+        };
+        let trail = VecDeque::from([at(0.0), at(0.5), at(1.0), at(1.5), at(3.0), at(4.5)]);
+        let now = at(4.0).pose;
         let term = WakeTerm::new([Vec3::NEG_ONE, Vec3::ONE], now, 4.0, &trail, &Origin::default());
         // The point after now is left out.
         assert_eq!(term.count, 4);

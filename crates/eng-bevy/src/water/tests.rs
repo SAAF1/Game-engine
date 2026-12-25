@@ -199,6 +199,10 @@ fn ships_in_view_come_first() {
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
+        sides: default(),
+        ocean: Box::new(eng_ocean::FlatWater::default()),
+        floor: None,
+        ground: Vec::new(),
     };
     let lens = Projection::default();
     let view = View::new(&Transform::IDENTITY, &lens, 0.0);

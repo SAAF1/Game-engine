@@ -56,6 +56,10 @@ pub struct Swell {
     pub steepest: f32,
     /// Only for a wind's sea. Other seas have ripples among their waves.
     pub ripples: Option<Ripples>,
+    /// Height of the highest third of the real waves, from trough to crest.
+    pub significant: f32,
+    /// The wave that carries the most.
+    pub main: Wave,
 }
 
 impl Swell {
@@ -70,6 +74,8 @@ impl Swell {
             waves.truncate(most);
         }
         let real = waves.len();
+        let small = Wave { amplitude: 0.0, wavelength: 12.0, heading_deg: 0.0, steepness: 0.0, phase: 0.0 };
+        let main = waves.iter().copied().max_by(|a, b| a.amplitude.total_cmp(&b.amplitude)).unwrap_or(small);
         let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
         let highest = waves.iter().map(|w| w.amplitude).sum::<f64>() as f32;
         // The wind that would raise waves of this height, from the Pierson-Moskowitz spectrum.
@@ -92,6 +98,8 @@ impl Swell {
             bend,
             height: highest,
             roughness: (slopes * 0.05) as f32,
+            significant: height as f32,
+            main,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: 0.0,
             ripples: None,
@@ -109,6 +117,8 @@ impl Swell {
         let height = 3.5 * deviation(|w| w.amplitude);
         let steep = deviation(|w| w.amplitude * w.wavenumber());
 
+        let significant = (4.0 * deviation(|w| w.amplitude)) as f32;
+        let main = *waves.iter().max_by(|a, b| a.amplitude.total_cmp(&b.amplitude)).expect("a wind makes waves");
         let ripples = Ripples::new(wind, steep * steep);
         Self {
             waves,
@@ -119,6 +129,8 @@ impl Swell {
             roughness: ripples.roughness,
             whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
             steepest: (3.5 * steep) as f32,
+            significant,
+            main,
             ripples: Some(ripples),
         }
     }

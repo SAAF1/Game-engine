@@ -209,7 +209,7 @@ impl HullTerm {
 }
 
 /// Where the mask's surface crosses the height `y`, as line pieces seen from above.
-fn outline(mask: &MaskMesh, y: f32) -> Vec<[Vec2; 2]> {
+pub fn outline(mask: &MaskMesh, y: f32) -> Vec<[Vec2; 2]> {
     let mut pieces = Vec::new();
     for corners in mask.triangles.iter().map(|t| t.map(|i| mask.vertices[i as usize])) {
         let crossings: Vec<Vec2> = [(0, 1), (1, 2), (2, 0)]
