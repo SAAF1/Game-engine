@@ -27,7 +27,7 @@ async function small() {
 
 test('every surface in the library can be read', () => {
   const names = listSurfaces(library);
-  assert.deepEqual(names, ['canvas', 'copper', 'deck', 'iron', 'painted', 'rope', 'spar', 'tarred']);
+  assert.deepEqual(names, ['canvas', 'copper', 'deck', 'iron', 'painted', 'pebbles', 'rock', 'rope', 'slate', 'spar', 'stone', 'tarred', 'turf']);
   for (const name of names) assert.ok(readSurface(library, name).size > 0);
 });
 
