@@ -27,7 +27,7 @@ Each function in `src/wind.rs`, `src/gusts.rs` and `src/air.rs` names its source
 | Gust strength | Panofsky and Dutton 1984, Hanna 1982 | 93 to 98 % along, 94 to 97 % across, 86 to 98 % up |
 | Gust spectrum | Kaimal, as in IEC 61400-1 | 0.82 to 1.18 times, 0.008 to 1.6 Hz |
 | Slope for small eddies | Kolmogorov 1941: -1.67 | -1.58 |
-| Likeness 3 to 60 m apart | Coherence in IEC 61400-1 | Within 0.03 |
+| Likeness 3 to 60 m apart | Coherence in IEC 61400-1 | Within 0.04 |
 | Strongest 3 s in 10 minutes | Davenport 1964: 1.24 at sea, 1.36 over grass | 1.23 and 1.34 |
 
 ## Cost
