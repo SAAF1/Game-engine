@@ -1,9 +1,17 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
 pub mod fake;
+mod load;
+mod metrics;
 mod sim;
 
-pub use sim::Sim;
+pub use metrics::{
+    CharacterReport, ContactReport, Depths, FloatReport, PropReport, Recorder, Report, ShotReport, ShotsReport,
+    StepTime, play,
+};
+pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
+
+pub(crate) use load::{load_models, read_ron};
 
 use eng_assets::*;
 use eng_core::*;
@@ -134,6 +142,9 @@ pub enum SimError {
     Scenario { path: PathBuf, message: String },
     #[error(transparent)]
     Physics(#[from] PhysicsError),
+    /// Something went to NaN or infinity. Stopping here keeps the cause close to the symptom.
+    #[error("`{name}` has a position or rotation that isn't a number, {time:.3} s into the run")]
+    Broken { name: String, time: f64 },
 }
 
 pub trait SimApi: Sized {
@@ -144,23 +155,4 @@ pub trait SimApi: Sized {
     fn sea(&self) -> &SeaState;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
-}
-
-impl Scenario {
-    /// Reads and parses a `*.scenario.ron`. Task S1 adds checks of the contents.
-    pub fn load(path: &Path) -> Result<Self, SimError> {
-        read_ron(path)
-    }
-
-    /// Where a path or model file named in the scenario at `scenario_path` lives.
-    pub fn beside(scenario_path: &Path, file: impl AsRef<Path>) -> PathBuf {
-        scenario_path.parent().unwrap_or(Path::new("")).join(file)
-    }
-}
-
-/// Reads any text file, with the path, line and column in the error.
-pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, SimError> {
-    let fail = |message: String| SimError::Scenario { path: path.to_owned(), message };
-    let text = std::fs::read_to_string(path).map_err(|e| fail(e.to_string()))?;
-    ron::from_str(&text).map_err(|e| fail(e.to_string()))
 }
