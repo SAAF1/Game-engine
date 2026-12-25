@@ -1,23 +1,71 @@
 //! The fixed benchmark: every camera of a scenario for a few seconds, then a text report to paste in chat.
 
 use crate::{
-    look::Look,
+    gputime::{GpuTimePlugin, GpuTimes, PARTS, Times},
+    look::{Look, Quality},
     models::SceneStatus,
     scene::{ActiveCamera, SceneData, SceneSet},
     stats::{LastStats, Stats},
 };
-use bevy::{prelude::*, render::renderer::RenderAdapterInfo, time::Real, window::PrimaryWindow};
-use std::{fmt::Write, path::PathBuf};
+use bevy::{
+    camera::visibility::NoFrustumCulling,
+    diagnostic::{DiagnosticsStore, SystemInfo},
+    light::NotShadowCaster,
+    prelude::*,
+    render::{diagnostic::RenderDiagnosticsPlugin, renderer::RenderAdapterInfo},
+    time::Real,
+    window::{Monitor, PrimaryMonitor, PrimaryWindow},
+};
+use clap::ValueEnum;
+use std::{collections::BTreeMap, fmt::Write, path::PathBuf};
 
-/// Before each measurement, so that shaders and textures are ready.
+/// Before a camera is measured, so that shaders and textures are ready.
 const SETTLE: f32 = 2.0;
+/// How long the graphics card's work is timed, with the sea and again without it.
+const PARTS_SECONDS: f32 = 3.0;
+const PARTS_SETTLE: f32 = 0.5;
+
+/// What makes a full-size picture from a smaller one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum Upscaler {
+    #[default]
+    Off,
+    /// Apple's. Not built in yet, so asking for it fails.
+    Metalfx,
+}
 
 pub struct Benchmark {
     pub report: PathBuf,
-    /// Measured per camera.
+    /// How long whole frames are timed, per camera.
     pub seconds: f32,
+    pub upscaler: Upscaler,
     /// What is played, for the report.
     pub scene: String,
+}
+
+/// The stretches of time each camera gets.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Stage {
+    /// Whole frames, with nothing extra going on.
+    #[default]
+    Frames,
+    /// The graphics card's work, part by part.
+    Parts,
+    /// The same without the sea. The difference is what the sea costs.
+    WithoutSea,
+}
+
+#[derive(Default)]
+struct Measured {
+    camera: String,
+    /// Milliseconds.
+    frames: Vec<f32>,
+    parts: Times,
+    without_sea: Times,
+    unusable: usize,
+    stats: Stats,
+    /// Name of each pass, and how many pixels it shaded if the card counts them.
+    passes: BTreeMap<String, Option<f64>>,
 }
 
 #[derive(Resource)]
@@ -25,10 +73,12 @@ struct Bench {
     scene: String,
     report: PathBuf,
     seconds: f32,
+    upscaler: Upscaler,
     camera: usize,
+    stage: Stage,
+    started: bool,
     elapsed: f32,
-    frames: Vec<f32>,
-    results: Vec<(String, Vec<f32>, Stats)>,
+    results: Vec<Measured>,
 }
 
 impl Plugin for Benchmark {
@@ -37,14 +87,20 @@ impl Plugin for Benchmark {
             scene: self.scene.clone(),
             report: self.report.clone(),
             seconds: self.seconds,
+            upscaler: self.upscaler,
             camera: 0,
+            stage: Stage::Frames,
+            started: false,
             elapsed: 0.0,
-            frames: Vec::new(),
             results: Vec::new(),
         })
+        .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin))
         .add_systems(Update, measure.before(SceneSet::Camera));
     }
 }
+
+/// Only the sea is drawn everywhere and yet casts no shadow.
+type Sea = (With<Mesh3d>, With<NoFrustumCulling>, With<NotShadowCaster>);
 
 #[allow(clippy::too_many_arguments)]
 fn measure(
@@ -53,9 +109,13 @@ fn measure(
     data: Res<SceneData>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
+    gpu: Res<GpuTimes>,
+    diagnostics: Res<DiagnosticsStore>,
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
     window: Single<&Window, With<PrimaryWindow>>,
+    monitors: Query<(&Monitor, Has<PrimaryMonitor>)>,
+    mut sea: Query<&mut Visibility, Sea>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -70,31 +130,20 @@ fn measure(
     }
     let bench = &mut *bench;
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
-        let mut text = format!(
-            "Benchmark\nscene: {}\nmodels missing, drawn as collision shapes: {}\ncommit: {}\nsystem: {} {}\ngraphics: {} ({}, {:?})\npicture: {} x {}, {:?}, {:?}\n",
-            bench.scene,
-            if data.stand_ins.is_empty() { "none".into() } else { data.stand_ins.join(", ") },
-            option_env!("ENG_COMMIT").unwrap_or("unknown"),
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            adapter.name,
-            adapter.backend,
-            adapter.device_type,
-            window.physical_width(),
-            window.physical_height(),
-            look.quality,
-            look.light,
-        );
-        if format!("{:?}", adapter.device_type) == "Cpu" {
-            text += "NOT A SPEED MEASUREMENT: this machine draws without a graphics card.\n";
+        let mut screens: Vec<_> = monitors.iter().collect();
+        screens.sort_by_key(|(_, main)| !main);
+        let screens = screens.iter().map(|(screen, _)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
+        let mut text = header(bench, &data, &look, &adapter, &window, &screens);
+        if !gpu.supported() {
+            text += "graphics card time: this card or driver has no timer\n";
         }
-        for (name, frames, stats) in &mut bench.results {
-            text += &describe(name, frames, stats, look.quality);
+        for result in &mut bench.results {
+            text += &describe(result, look.quality);
         }
         print!("{text}");
         exit.write(match std::fs::write(&bench.report, &text) {
             Ok(()) => {
-                println!("saved in {}", bench.report.display());
+                println!("\nsaved in {}", bench.report.display());
                 AppExit::Success
             }
             Err(error) => {
@@ -104,29 +153,159 @@ fn measure(
         });
         return;
     };
-    if bench.elapsed == 0.0 {
-        commands.insert_resource(ActiveCamera(camera.name.clone()));
-    }
-    bench.elapsed += time.delta_secs().max(f32::EPSILON);
-    if bench.elapsed > SETTLE {
-        bench.frames.push(time.delta_secs() * 1000.0);
-    }
-    if bench.elapsed > SETTLE + bench.seconds {
-        bench.results.push((camera.name.clone(), std::mem::take(&mut bench.frames), stats.get()));
-        bench.camera += 1;
+    if !bench.started {
+        bench.started = true;
         bench.elapsed = 0.0;
+        if bench.stage == Stage::Frames {
+            println!("camera {} of {}: {}", bench.camera + 1, data.scenario.cameras.len(), camera.name);
+            commands.insert_resource(ActiveCamera(camera.name.clone()));
+            bench.results.push(Measured { camera: camera.name.clone(), ..default() });
+        }
+        // Not `Inherited`: someone may have hidden it on purpose, but not in a benchmark.
+        let shown = if bench.stage == Stage::WithoutSea { Visibility::Hidden } else { Visibility::Inherited };
+        sea.iter_mut().for_each(|mut sea| *sea = shown);
+        return;
+    }
+    let (settle, seconds) = match bench.stage {
+        Stage::Frames => (SETTLE, bench.seconds),
+        _ => (PARTS_SETTLE, PARTS_SECONDS),
+    };
+    let settled = bench.elapsed >= settle;
+    bench.elapsed += time.delta_secs().max(f32::EPSILON);
+    let result = bench.results.last_mut().unwrap();
+    if bench.stage == Stage::Frames && settled {
+        result.frames.push(time.delta_secs() * 1000.0);
+    } else if bench.stage != Stage::Frames && !settled && bench.elapsed >= settle {
+        gpu.measure(true);
+    }
+    if bench.elapsed < settle + seconds {
+        return;
+    }
+    bench.stage = match bench.stage {
+        Stage::Frames => {
+            result.stats = stats.get();
+            result.passes = passes(&diagnostics);
+            if gpu.supported() { Stage::Parts } else { Stage::Frames }
+        }
+        Stage::Parts => {
+            (result.parts, result.unusable) = gpu.take();
+            Stage::WithoutSea
+        }
+        Stage::WithoutSea => {
+            result.without_sea = gpu.take().0;
+            Stage::Frames
+        }
+    };
+    gpu.measure(false);
+    bench.started = false;
+    if bench.stage == Stage::Frames {
+        bench.camera += 1;
     }
 }
 
-/// `frames` are in milliseconds.
-fn describe(name: &str, frames: &mut [f32], stats: &Stats, quality: crate::look::Quality) -> String {
+/// Every pass Bevy timed in the last pictures.
+fn passes(diagnostics: &DiagnosticsStore) -> BTreeMap<String, Option<f64>> {
+    let mut passes = BTreeMap::new();
+    for diagnostic in diagnostics.iter() {
+        let path = diagnostic.path().as_str();
+        let Some((name, what)) = path.strip_prefix("render/").and_then(|path| path.rsplit_once('/')) else { continue };
+        let pixels = passes.entry(name.to_owned()).or_insert(None);
+        if what == "fragment_shader_invocations" {
+            *pixels = diagnostic.value();
+        }
+    }
+    passes
+}
+
+fn describe_screen(screen: &Monitor) -> String {
+    // Not its name, which can hold a serial number.
+    let rate = screen.refresh_rate_millihertz.map_or("unknown rate".into(), |r| format!("{:.0} Hz", r as f32 / 1000.0));
+    format!("{} x {} at {rate}, scale {}", screen.physical_width, screen.physical_height, screen.scale_factor)
+}
+
+/// About the machine and the scene. Nothing that tells who owns it: this text is pasted in public.
+fn header(
+    bench: &Bench,
+    data: &SceneData,
+    look: &Look,
+    adapter: &RenderAdapterInfo,
+    window: &Window,
+    screens: &str,
+) -> String {
+    let machine = SystemInfo::default();
+    let missing = if data.stand_ins.is_empty() { "none".into() } else { data.stand_ins.join(", ") };
+    let mut text = format!(
+        "Benchmark 2\nscene: {}\nmodels missing, drawn as collision shapes: {missing}\ncommit: {}\n",
+        bench.scene,
+        option_env!("ENG_COMMIT").unwrap_or("unknown"),
+    );
+    text += &format!(
+        "system: {} {}\nchip: {}, {} cores\nmemory: {}\n",
+        machine.os.trim(),
+        std::env::consts::ARCH,
+        machine.cpu.trim(),
+        machine.core_count,
+        machine.memory,
+    );
+    text += &format!("graphics: {} ({}, {:?})\n", adapter.name, adapter.backend, adapter.device_type);
+    text += &format!(
+        "screen: {screens}\npicture: {} x {}, {:?}, {:?}\nupscaler: {:?}\n",
+        window.physical_width(),
+        window.physical_height(),
+        look.quality,
+        look.light,
+        bench.upscaler,
+    );
+    if format!("{:?}", adapter.device_type) == "Cpu" {
+        text += "NOT A SPEED MEASUREMENT: this machine draws without a graphics card.\n";
+    } else if adapter.name.to_lowercase().contains("virtual") {
+        text += "NOT A SPEED MEASUREMENT: this is a virtual machine's graphics card.\n";
+    }
+    text
+}
+
+/// The value that `part` of `sorted` stays below.
+fn share(sorted: &[f32], part: f32) -> f32 {
+    sorted[((sorted.len() - 1) as f32 * part).round() as usize]
+}
+
+/// The middle value of each part, and of the whole.
+fn middles(times: &Times) -> Option<([f32; PARTS.len()], f32)> {
+    let middle = |mut values: Vec<f32>| {
+        values.sort_by(f32::total_cmp);
+        share(&values, 0.5)
+    };
+    (!times.is_empty()).then(|| {
+        let parts = std::array::from_fn(|part| middle(times.iter().map(|picture| picture[part]).collect()));
+        (parts, middle(times.iter().map(|picture| picture.iter().sum()).collect()))
+    })
+}
+
+fn describe(result: &mut Measured, quality: Quality) -> String {
+    let frames = &mut result.frames;
+    if frames.is_empty() {
+        return format!("\ncamera {}: NOT MEASURED, not one frame was finished\n", result.camera);
+    }
     frames.sort_by(f32::total_cmp);
-    let share = |part: f32| frames[((frames.len() - 1) as f32 * part).round() as usize];
     let mean = frames.iter().sum::<f32>() / frames.len() as f32;
-    let mut text = format!("\ncamera {name}: {:.1} FPS on average, {} frames\n", 1000.0 / mean, frames.len());
-    let (half, most, nearly, worst) = (share(0.5), share(0.95), share(0.99), share(1.0));
-    writeln!(text, "  frame time: median {half:.1} ms, 95% {most:.1}, 99% {nearly:.1}, worst {worst:.1}").unwrap();
-    let Stats { view, shadows, texture_bytes } = stats;
+    let mut text =
+        format!("\ncamera {}: {:.1} FPS on average, {} frames\n", result.camera, 1000.0 / mean, frames.len());
+    let (half, most, nearly, worst) =
+        (share(frames, 0.5), share(frames, 0.95), share(frames, 0.99), share(frames, 1.0));
+    writeln!(text, "  whole frame: median {half:.1} ms, 95% {most:.1}, 99% {nearly:.1}, worst {worst:.1}").unwrap();
+    if let Some((parts, whole)) = middles(&result.parts) {
+        writeln!(text, "  graphics card: {whole:.2} ms, median of {} pictures", result.parts.len()).unwrap();
+        for (name, part) in PARTS.iter().zip(parts) {
+            writeln!(text, "    {part:6.2} {name}").unwrap();
+        }
+        if let Some((_, without)) = middles(&result.without_sea) {
+            writeln!(text, "    {:6.2} of all that is the sea", whole - without).unwrap();
+        }
+    }
+    if result.unusable > 0 {
+        writeln!(text, "  {} pictures had impossible times and weren't counted", result.unusable).unwrap();
+    }
+    let Stats { view, shadows, texture_bytes } = &result.stats;
     let megabytes = *texture_bytes as f64 / (1 << 20) as f64;
     writeln!(
         text,
@@ -134,7 +313,13 @@ fn describe(name: &str, frames: &mut [f32], stats: &Stats, quality: crate::look:
         view.triangles, shadows.triangles, view.draws, shadows.draws
     )
     .unwrap();
-    let over = stats.over_budget(quality);
+    let shaded: Vec<f64> = result.passes.values().flatten().copied().collect();
+    let pixels = match shaded.iter().sum::<f64>() {
+        _ if shaded.is_empty() => "this card doesn't count them".into(),
+        sum => format!("{:.2} million", sum / 1e6),
+    };
+    writeln!(text, "  passes {}, pixels shaded: {pixels}", result.passes.len()).unwrap();
+    let over = result.stats.over_budget(quality);
     let verdict = if over.is_empty() { "within budget".into() } else { format!("OVER BUDGET: {}", over.join("; ")) };
     writeln!(text, "  {verdict}").unwrap();
     text
@@ -143,16 +328,35 @@ fn describe(name: &str, frames: &mut [f32], stats: &Stats, quality: crate::look:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{look::Quality, stats::Cost};
+    use crate::stats::Cost;
 
-    #[test]
-    fn a_report_shows_slow_frames_and_broken_budgets() {
+    fn result() -> Measured {
         let mut frames = vec![10.0; 99];
         frames.insert(0, 110.0);
         let stats = Stats { view: Cost { triangles: 500_000, draws: 10 }, ..Stats::default() };
-        let text = describe("deck", &mut frames, &stats, Quality::Low);
+        Measured { camera: "deck".into(), frames, stats, ..default() }
+    }
+
+    #[test]
+    fn a_report_shows_slow_frames_and_broken_budgets() {
+        let text = describe(&mut result(), Quality::Low);
         assert!(text.contains("90.9 FPS") && text.contains("median 10.0 ms") && text.contains("worst 110.0"), "{text}");
         assert!(text.contains("OVER BUDGET: 500000 triangles, budget 400000"), "{text}");
-        assert!(describe("deck", &mut frames, &stats, Quality::Medium).contains("within budget"));
+        assert!(text.contains("this card doesn't count them") && !text.contains("graphics card:"), "{text}");
+        assert!(describe(&mut result(), Quality::Medium).contains("within budget"));
+    }
+
+    #[test]
+    fn a_report_shows_the_cards_work_and_the_seas_share() {
+        let (parts, without_sea) = (vec![[1.0; PARTS.len()]; 3], vec![[0.5; PARTS.len()]; 3]);
+        let passes = [("a".into(), Some(1.5e6)), ("b".into(), None)].into();
+        let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low);
+        assert!(text.contains("graphics card: 6.00 ms") && text.contains("3.00 of all that is the sea"), "{text}");
+        assert!(text.contains("passes 2, pixels shaded: 1.50 million"), "{text}");
+    }
+
+    #[test]
+    fn a_camera_without_frames_is_said_to_be_unmeasured() {
+        assert!(describe(&mut Measured::default(), Quality::Low).contains("NOT MEASURED"));
     }
 }

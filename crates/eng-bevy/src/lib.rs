@@ -9,6 +9,7 @@
 pub mod bench;
 pub mod capture;
 pub mod character;
+pub mod gputime;
 pub mod look;
 pub mod models;
 pub mod options;

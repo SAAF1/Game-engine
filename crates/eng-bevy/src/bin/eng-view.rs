@@ -3,7 +3,7 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::Benchmark,
+    bench::{Benchmark, Upscaler},
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
 };
@@ -19,14 +19,21 @@ struct Args {
     /// Measure speed at 1920 x 1080, write a report to this file and quit.
     #[arg(long)]
     benchmark: Option<PathBuf>,
-    /// How long the benchmark measures each camera.
-    #[arg(long, default_value_t = 10.0)]
+    /// How long the benchmark times whole frames, for each camera. The graphics card takes 7 more.
+    #[arg(long, default_value_t = 12.0)]
     seconds: f32,
+    /// What enlarges the picture in the benchmark. Only `off` works so far.
+    #[arg(long, value_enum, default_value_t, requires = "benchmark")]
+    upscaler: Upscaler,
 }
 
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds } = Args::parse();
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds, scene: String::new() });
+    let Args { scene, benchmark, seconds, upscaler } = Args::parse();
+    if upscaler == Upscaler::Metalfx {
+        eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
+        return AppExit::error();
+    }
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {

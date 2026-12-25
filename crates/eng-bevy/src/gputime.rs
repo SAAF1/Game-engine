@@ -1,0 +1,343 @@
+//! How long the graphics card works on each part of a picture, also on a Mac.
+//!
+//! Bevy's own timers need timestamps inside a pass, which Apple's chips don't have. They do have them at the
+//! edges of a pass. So this adds tiny compute passes between Bevy's, and takes the time when each ends. Each one
+//! reads the textures the passes before it wrote, so the card has to finish those first.
+//!
+//! That stops the card from working on two parts at once, which makes pictures slower. So it only runs while
+//! [`GpuTimes::measure`] is on, never while whole frames are timed.
+
+use bevy::{
+    core_pipeline::{
+        Core3d, Core3dSystems,
+        core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
+        prepass::{
+            ViewPrepassTextures,
+            node::{early_prepass, late_prepass},
+        },
+    },
+    pbr::{ViewShadowBindings, per_view_shadow_pass},
+    prelude::*,
+    render::{
+        RenderApp,
+        renderer::{RenderContext, RenderDevice, RenderGraph, RenderGraphSystems, RenderQueue},
+        view::ViewTarget,
+    },
+};
+use std::sync::{Arc, Mutex};
+
+/// What is timed, in the order it is drawn.
+pub const PARTS: [&str; 5] = [
+    "choosing what to draw, shadows",
+    "depth and normals",
+    "sky light, reflections, corner shading",
+    // Bevy keeps the sky's system to itself, so no mark can go before it.
+    "ships, things, sea and sky",
+    "glow, tones, smooth edges",
+];
+const MARKS: usize = PARTS.len() + 1;
+/// Results of older pictures are still being read while newer ones are drawn.
+const RING: usize = 4;
+
+/// Milliseconds for each of [`PARTS`], one entry per picture.
+pub type Times = Vec<[f32; PARTS.len()]>;
+
+#[derive(Resource, Clone, Default)]
+pub struct GpuTimes(Arc<Mutex<Shared>>);
+
+#[derive(Default)]
+struct Shared {
+    supported: bool,
+    on: bool,
+    /// Raised by every start and stop, so that late results aren't counted for the wrong stretch.
+    stretch: u32,
+    times: Times,
+    unusable: usize,
+}
+
+impl GpuTimes {
+    /// False if this graphics card or driver has no timer.
+    pub fn supported(&self) -> bool {
+        self.0.lock().unwrap().supported
+    }
+
+    /// Starts or stops timing, and forgets what was measured.
+    pub fn measure(&self, on: bool) {
+        let mut shared = self.0.lock().unwrap();
+        shared.on = on;
+        shared.stretch += 1;
+        shared.times.clear();
+        shared.unusable = 0;
+    }
+
+    /// What was measured since [`GpuTimes::measure`], and how many pictures had impossible times.
+    pub fn take(&self) -> (Times, usize) {
+        let mut shared = self.0.lock().unwrap();
+        (std::mem::take(&mut shared.times), std::mem::take(&mut shared.unusable))
+    }
+}
+
+pub struct GpuTimePlugin;
+
+impl Plugin for GpuTimePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<GpuTimes>();
+    }
+
+    fn finish(&self, app: &mut App) {
+        let times = app.world().resource::<GpuTimes>().clone();
+        // There is none without graphics, as in tests.
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        let device = render.world().resource::<RenderDevice>();
+        if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            return;
+        }
+        times.0.lock().unwrap().supported = true;
+        let marker = Marker::new(device.wgpu_device());
+        render
+            .insert_resource(marker)
+            .insert_resource(times)
+            .add_systems(
+                RenderGraph,
+                (start.in_set(RenderGraphSystems::Begin), finish.after(RenderGraphSystems::Submit)),
+            )
+            .add_systems(
+                Core3d,
+                (
+                    // Bevy doesn't care whether shadows or depth come first.
+                    mark::<1>.after(per_view_shadow_pass::<false>).before(early_prepass),
+                    mark::<2>.after(late_prepass).in_set(Core3dSystems::Prepass),
+                    mark::<3>.before(main_opaque_pass_3d).in_set(Core3dSystems::MainPass),
+                    mark::<4>.after(main_transparent_pass_3d).in_set(Core3dSystems::MainPass),
+                ),
+            );
+    }
+}
+
+/// Reads one pixel of everything a picture is made of.
+const SHADER: &str = "
+@group(0) @binding(0) var color: texture_2d<f32>;
+@group(0) @binding(1) var depth: texture_depth_2d;
+@group(0) @binding(2) var shadows: texture_depth_2d_array;
+@group(0) @binding(3) var<storage, read_write> sum: f32;
+@compute @workgroup_size(1) fn main() {
+    let at = vec2(0, 0);
+    sum += textureLoad(color, at, 0).x + textureLoad(depth, at, 0) + textureLoad(shadows, at, 0, 0);
+}";
+
+#[derive(Resource)]
+struct Marker {
+    pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+    sum: wgpu::Buffer,
+    queries: Vec<wgpu::QuerySet>,
+    frame: usize,
+    /// Set at the start of a picture, so that one is always marked completely or not at all.
+    active: Option<u32>,
+}
+
+type View<'a> = (&'a ViewTarget, &'a ViewPrepassTextures, &'a ViewShadowBindings);
+
+impl Marker {
+    fn new(device: &wgpu::Device) -> Self {
+        let texture = |binding, sample_type, view_dimension| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Texture { sample_type, view_dimension, multisampled: false },
+            count: None,
+        };
+        let (flat, array) = (wgpu::TextureViewDimension::D2, wgpu::TextureViewDimension::D2Array);
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("gpu time"),
+            entries: &[
+                texture(0, wgpu::TextureSampleType::Float { filterable: false }, flat),
+                texture(1, wgpu::TextureSampleType::Depth, flat),
+                texture(2, wgpu::TextureSampleType::Depth, array),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("gpu time"),
+            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("gpu time"),
+            bind_group_layouts: &[Some(&layout)],
+            ..default()
+        });
+        Self {
+            pipeline: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("gpu time"),
+                layout: Some(&pipeline_layout),
+                module: &module,
+                entry_point: None,
+                compilation_options: default(),
+                cache: None,
+            }),
+            layout,
+            sum: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("gpu time"),
+                size: 4,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            }),
+            queries: (0..RING)
+                .map(|_| {
+                    device.create_query_set(&wgpu::QuerySetDescriptor {
+                        label: Some("gpu time"),
+                        ty: wgpu::QueryType::Timestamp,
+                        count: MARKS as u32 * 2,
+                    })
+                })
+                .collect(),
+            frame: 0,
+            active: None,
+        }
+    }
+
+    fn mark(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, index: usize, view: View) {
+        let (target, prepass, shadows) = view;
+        let Some(depth) = prepass.depth_only_view() else { return };
+        let entry =
+            |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("gpu time"),
+            layout: &self.layout,
+            entries: &[
+                entry(0, target.main_texture_view()),
+                entry(1, depth),
+                entry(2, &shadows.directional_light_depth_texture_view),
+                wgpu::BindGroupEntry { binding: 3, resource: self.sum.as_entire_binding() },
+            ],
+        });
+        let first = index as u32 * 2;
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("gpu time"),
+            timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
+                query_set: &self.queries[self.frame % RING],
+                beginning_of_pass_write_index: Some(first),
+                end_of_pass_write_index: Some(first + 1),
+            }),
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(1, 1, 1);
+    }
+}
+
+fn start(
+    mut marker: ResMut<Marker>,
+    times: Res<GpuTimes>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+    views: Query<View>,
+) {
+    marker.active = None;
+    let shared = times.0.lock().unwrap();
+    // With two cameras it wouldn't be clear whose time is measured.
+    let (true, Ok(view)) = (shared.on && view_is_complete(&views), views.single()) else { return };
+    marker.active = Some(shared.stretch);
+    marker.frame += 1;
+    let mut encoder = device.wgpu_device().create_command_encoder(&default());
+    marker.mark(device.wgpu_device(), &mut encoder, 0, view);
+    queue.submit([encoder.finish()]);
+}
+
+fn view_is_complete(views: &Query<View>) -> bool {
+    views.single().is_ok_and(|(_, prepass, _)| prepass.depth_only_view().is_some())
+}
+
+fn mark<const INDEX: usize>(marker: Res<Marker>, view: Query<View>, mut context: RenderContext) {
+    if let (Some(_), Ok(view)) = (marker.active, view.single()) {
+        let device = context.render_device().wgpu_device().clone();
+        marker.mark(&device, context.command_encoder(), INDEX, view);
+    }
+}
+
+/// The last mark, after everything else was handed to the card. Not in it: the copy to the screen, which only
+/// reads the finished picture.
+fn finish(
+    marker: Res<Marker>,
+    times: Res<GpuTimes>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+    view: Query<View>,
+) {
+    let (Some(stretch), Ok(view)) = (marker.active, view.single()) else { return };
+    let device = device.wgpu_device();
+    let size = MARKS as u64 * 2 * 8;
+    let buffer = |usage| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpu time"),
+            size,
+            usage,
+            mapped_at_creation: false,
+        })
+    };
+    let resolved = buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
+    let read = buffer(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ);
+    let mut encoder = device.create_command_encoder(&default());
+    marker.mark(device, &mut encoder, MARKS - 1, view);
+    encoder.resolve_query_set(&marker.queries[marker.frame % RING], 0..MARKS as u32 * 2, &resolved, 0);
+    encoder.copy_buffer_to_buffer(&resolved, 0, &read, 0, size);
+    queue.submit([encoder.finish()]);
+
+    let (times, period) = (times.clone(), queue.get_timestamp_period());
+    read.clone().slice(..).map_async(wgpu::MapMode::Read, move |result| {
+        let Ok(range) = result.map(|()| read.slice(..).get_mapped_range()) else { return };
+        let Ok(range) = range else { return };
+        let ticks: Vec<u64> = range.chunks_exact(8).map(|t| u64::from_le_bytes(t.try_into().unwrap())).collect();
+        let mut shared = times.0.lock().unwrap();
+        if shared.stretch != stretch {
+            return;
+        }
+        match split(&ticks, period) {
+            Some(parts) => shared.times.push(parts),
+            None => shared.unusable += 1,
+        }
+    });
+}
+
+/// Milliseconds between the ends of the marks. `ticks` has the start and end of each. `None` if they can't be true:
+/// some drivers leave a mark out or let time run backwards.
+fn split(ticks: &[u64], period: f32) -> Option<[f32; PARTS.len()]> {
+    let ends: Vec<u64> = ticks.chunks_exact(2).map(|mark| mark[1]).collect();
+    let mut parts = [0.0; PARTS.len()];
+    for (part, pair) in parts.iter_mut().zip(ends.windows(2)) {
+        if pair[0] == 0 || pair[1] < pair[0] {
+            return None;
+        }
+        *part = (pair[1] - pair[0]) as f32 * period / 1e6;
+    }
+    // A picture that took ten seconds is a broken timer too.
+    (parts.iter().sum::<f32>() < 10_000.0).then_some(parts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_are_between_the_ends_of_marks() {
+        let ticks: Vec<u64> = (1..=MARKS as u64).flat_map(|i| [i * 1_000_000 - 5, i * 1_000_000]).collect();
+        assert_eq!(split(&ticks, 1.0), Some([1.0; PARTS.len()]));
+        assert_eq!(split(&ticks, 2.0), Some([2.0; PARTS.len()]));
+    }
+
+    #[test]
+    fn impossible_times_are_refused() {
+        let mut ticks: Vec<u64> = (1..=MARKS as u64 * 2).collect();
+        ticks[5] = 0;
+        assert_eq!(split(&ticks, 1.0), None);
+        assert_eq!(split(&[0; MARKS * 2], 1.0), None);
+    }
+}

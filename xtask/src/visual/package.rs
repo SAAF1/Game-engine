@@ -3,7 +3,9 @@ use std::path::{Path, absolute};
 use std::process::Command;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-const SCENE: &str = "scenarios/fake.scenario.ron";
+const SCENE: &str = "scenarios/benchmark.scenario.ron";
+/// What goes along: every scene, and the models of `SCENE`.
+const FILES: [&str; 2] = ["scenarios/*.ron", "assets/cooked/test_ship/test_ship.*"];
 
 /// Text that is only in the program if the tools for agents are.
 const TOOLS: [&str; 5] = ["bevy_remote", "out/snapshots", "snapshot.ron", "world.get_components", "studio.order"];
@@ -39,7 +41,7 @@ pub fn run() -> Outcome {
     std::fs::create_dir_all(folder.join("scenarios")).map_err(io)?;
     std::fs::copy(&built, folder.join(&program)).map_err(io)?;
     // Only what is in the repo: a private model may be lying around in the same folder.
-    let listed = Command::new("git").current_dir(&root).args(["ls-files", "-z", "scenarios/*.ron"]).output();
+    let listed = Command::new("git").current_dir(&root).args(["ls-files", "-z"]).args(FILES).output();
     let listed = String::from_utf8_lossy(&listed.map_err(io)?.stdout).into_owned();
     for file in listed.split('\0').filter(|file| !file.is_empty()) {
         let copy = folder.join(file);
@@ -50,9 +52,9 @@ pub fn run() -> Outcome {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
     }
     std::fs::write(folder.join("README.txt"), format!("{README}\nBuilt from commit {commit}\n")).map_err(io)?;
-    let play = format!("{SCENE} --fake --quality low");
-    script(&folder, "play", &program, &play)?;
-    script(&folder, "benchmark", &program, &format!("{play} --benchmark benchmark.txt"))?;
+    let play = format!("{SCENE} --quality low");
+    script(&folder, "play", &program, &play, None)?;
+    script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT))?;
 
     // `tar` keeps the files runnable, which a zip made by the CI service does not.
     let archive = format!("{name}.tar.gz");
@@ -65,12 +67,17 @@ fn tools_in(program: &[u8]) -> Vec<&'static str> {
     TOOLS.into_iter().filter(|text| program.windows(text.len()).any(|part| part == text.as_bytes())).collect()
 }
 
-/// A file to double-click. On a Mac those end in `.command`.
-fn script(folder: &Path, name: &str, program: &str, options: &str) -> Outcome {
+/// A file to double-click. On a Mac those end in `.command`. Afterwards it opens the file `show`, if there is one.
+fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>) -> Outcome {
+    let then = |open: &str| show.map(|file| format!("{open} {file}")).unwrap_or_default();
+    let unix = format!("#!/bin/sh\ncd \"$(dirname \"$0\")\" && ./{program} {options}");
     let (ending, text) = match std::env::consts::OS {
-        "windows" => ("bat", format!("@cd /d \"%~dp0\"\r\n@{program} {options}\r\n@pause\r\n")),
-        "macos" => ("command", format!("#!/bin/sh\ncd \"$(dirname \"$0\")\" && ./{program} {options}\n")),
-        _ => ("sh", format!("#!/bin/sh\ncd \"$(dirname \"$0\")\" && ./{program} {options}\n")),
+        "windows" => {
+            let opened = then("&& start \"\" notepad");
+            ("bat", format!("@cd /d \"%~dp0\"\r\n@{program} {options} {opened}\r\n@pause\r\n"))
+        }
+        "macos" => ("command", format!("{unix} {}\n", then("&& open -e"))),
+        _ => ("sh", format!("{unix}\n")),
     };
     let file = folder.join(format!("{name}.{ending}"));
     std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -82,9 +89,14 @@ fn script(folder: &Path, name: &str, program: &str, options: &str) -> Outcome {
     Ok(())
 }
 
+const REPORT: &str = "benchmark.txt";
+
 const README: &str = "\
-Double-click `play` to look around, or `benchmark` to measure speed.
-The benchmark takes under a minute, doesn't need any keys, and writes benchmark.txt here. Paste that back in chat.
+Double-click `benchmark` to measure speed, or `play` to look around.
+
+The benchmark takes about 90 seconds. Close other programs, plug in the charger, and don't touch anything until
+the window closes. It writes benchmark.txt here and opens it. Paste all of it back in chat. It holds the
+speed, the kind of chip, memory and screen, and nothing about you. Nothing is sent anywhere.
 
 Mac: this program isn't signed, so macOS refuses to open it the first time. Open Terminal, type
     xattr -dr com.apple.quarantine
