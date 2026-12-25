@@ -1,0 +1,28 @@
+[package]
+name = "eng-audio"
+description = "Sounds from simulation events, placed in space"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Plays through the sound card. Off by default, so that tests need neither a card nor its system libraries.
+speakers = ["kira/cpal"]
+
+[dependencies]
+eng-core.workspace = true
+eng-physics.workspace = true
+hound.workspace = true
+kira.workspace = true
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+# `cargo bench -p eng-audio`
+[[bench]]
+name = "mixing"
+harness = false

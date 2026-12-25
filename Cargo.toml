@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "sandboxes/*", "tools/cooker/load-check", "tools/shader-check", "xtask"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
-  "crates/eng-core", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
+  "crates/eng-core", "crates/eng-audio", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
   "tools/shader-check", "xtask",
 ]
 
@@ -15,6 +15,7 @@ publish = false
 
 [workspace.dependencies]
 eng-core = { path = "crates/eng-core" }
+eng-audio = { path = "crates/eng-audio" }
 eng-ocean = { path = "crates/eng-ocean" }
 eng-physics = { path = "crates/eng-physics" }
 eng-assets = { path = "crates/eng-assets" }
@@ -24,7 +25,11 @@ eng-bevy = { path = "crates/eng-bevy" }
 bevy = { version = "=0.20.1", default-features = false, features = ["3d", "png", "webp", "ktx2", "zstd_rust", "tonemapping_luts"] }
 clap = { version = "4", features = ["derive"] }
 glam = { version = "0.33", features = ["f64", "serde"] }
+# Reads and writes WAV files.
+hound = "3.5"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Sound mixing. No default features: they pull in the sound card and the MPL-licensed file decoder.
+kira = { version = "0.12.6", default-features = false }
 # The version Bevy 0.20.1 uses, so our check translates shaders the way the game does.
 naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out", "hlsl-out"] }
 oxijolt = { version = "=2.0.1", features = ["double-precision", "glam033"] }

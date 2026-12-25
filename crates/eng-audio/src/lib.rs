@@ -1,0 +1,60 @@
+//! Turns what happens in a simulation into sound, placed around a listener. Knows nothing about rendering or games.
+
+mod bank;
+mod limiter;
+mod muffle;
+mod player;
+mod record;
+mod space;
+mod synth;
+mod weather;
+
+pub use bank::{Bank, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, WeatherSounds};
+pub use player::Player;
+pub use record::{RATE, Recorder, write_wav};
+pub use space::{Open, Physical, Space};
+
+use eng_core::*;
+use eng_physics::BodyId;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AudioError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("the sound output failed: {0}")]
+    Output(String),
+}
+
+/// Something that happened in one simulation step and can be heard.
+#[derive(Clone, Debug)]
+pub struct Event {
+    /// Never used twice, and the same in every run: chooses the variation. Step number and place in the step do.
+    pub id: u64,
+    pub position: DVec3,
+    pub kind: Kind,
+    /// Things that don't muffle this sound, because they make it.
+    pub bodies: Vec<BodyId>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Kind {
+    /// Two materials met. `impulse` is in newton-seconds.
+    Impact { materials: [String; 2], impulse: f64 },
+    /// A sound by its name in the bank. `strength` 1 is as loud as the bank says, 0.5 is 6 dB less.
+    Named { sound: String, strength: f64 },
+}
+
+/// Who hears it. Several listeners each have their own [`Player`].
+#[derive(Clone, Copy, Debug)]
+pub struct Listener {
+    pub position: DVec3,
+    pub rotation: DQuat,
+}
+
+/// The weather at the listener. The numbers come from wherever the game keeps its weather.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Weather {
+    /// Speed of the air past the listener, gusts included, m/s.
+    pub wind: f64,
+    pub rain_mm_h: f64,
+}
