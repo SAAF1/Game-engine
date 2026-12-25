@@ -7,6 +7,7 @@ import pickle
 import time
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -262,6 +263,25 @@ class Man:
         vl /= np.maximum(vw, 1e-9)[:, None]
         return photo, vl, vw
 
+    def paint_back(self, cfg, tiles):
+        """Photos an image AI made of our own renders of him, laid back on his head with the cameras of those renders."""
+        folder = Path(cfg["folder"])
+        views, cams = [], []
+        for name in cfg["views"]:
+            cam = json.loads(self.file(folder / f"{name}.json").read_text())
+            picture = next(p for p in (folder / f"{name}{e}" for e in (".png", ".jpg", ".webp")) if (self.path.parent / p).exists())
+            rgb = skin.load_photo(self.file(picture))
+            views.append(SimpleNamespace(rgb=rgb))
+            cams.append(skin.camera_of(cam, rgb.shape[1]))
+        v, tri = self.h, self.htri
+        n = ict.normals(v, tri)
+        ao = np.r_[skin.ambient(v[: ict.SKIN], tri, n[: ict.SKIN]), np.ones(len(v) - ict.SKIN)]
+        away = np.r_[np.zeros(ict.SKIN), np.ones(len(v) - ict.SKIN)]
+        flat = [skin.delight(w, c, v, tri, n, ao, away)[0] for w, c in zip(views, cams)]
+        # the first view's tone is his; the others may be a little lighter or warmer
+        flat = skin.same_tone(flat, cams, v, tri)
+        return [skin.blend(skin.lay(sheet, views, flat, cams, v, n), range(len(views))) for sheet in tiles]
+
     # ---- surface ------------------------------------------------------------------------------
     def skins(self):
         s = self.r["skin"]
@@ -319,6 +339,7 @@ class Man:
         roots[:, :3] /= np.maximum(roots[:, 3:], 1e-6)
         roots[:, 3] = np.clip(roots[:, 3], 0, 0.95)
         import cv2
+        painted_back = self.paint_back(s["photos"], tiles) if "photos" in s else None
         for t, sheet in enumerate(tiles):
             if self.views:
                 c = skin.finish(sheet, *photo[t], head_log, patch, mm, seed=t)
@@ -327,9 +348,14 @@ class Man:
                 lg = sheet.bake(head_log).astype(np.float32) + d
                 if t == 0 and s.get("freckles", 0) > 0:
                     lg = lg + skin.spots(sheet, mm, s["freckles"], rng)
+                if painted_back:
+                    lg = skin.over(lg, *painted_back[t], sheet, mm)
                 c = skin.pad(np.exp(lg), sheet.mask)
             detail = np.log(np.clip(c, 0.004, 2))
-            h = skin.relief(detail, mm, s.get("relief", 1.0))
+            if painted_back:
+                h = skin.pits(detail, mm, sheet, s["photos"].get("pore_mm", 0.06), s.get("seed", 1))
+            else:
+                h = skin.relief(detail, mm, s.get("relief", 1.0))
             rt = skin.pad(sheet.bake(np.c_[roots[:, :3] * roots[:, 3:], roots[:, 3]]).astype(np.float32), sheet.mask)
             c = np.exp(np.log(np.clip(c, 0.004, 2)) * (1 - rt[..., 3:]) + rt[..., :3])
             pos = sheet.bake(v0)
