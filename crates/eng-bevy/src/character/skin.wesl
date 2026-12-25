@@ -14,7 +14,7 @@ import super::common::{Lamp, lamp, lamps, slope_of, sun, way};
 
 const PI: f32 = 3.14159265;
 // How far each colour creeps round a curve into the dark. Red goes farthest.
-const CREEP: vec3<f32> = vec3(0.22, 0.08, 0.05);
+const CREEP: vec3<f32> = vec3(0.14, 0.07, 0.05);
 // What is left of white light after a few millimetres of flesh.
 const THROUGH: vec3<f32> = vec3(0.62, 0.13, 0.055);
 
@@ -27,7 +27,7 @@ fn sunk(p: PbrInput, l: Lamp, plain: f32, thin: f32) -> vec3<f32> {
     let facing = mix(vec3(round), vec3(sharp), vec3(0.35, 0.75, 0.88));
     let wrapped = saturate((facing + CREEP) / ((1.0 + CREEP) * (1.0 + CREEP)));
     // Past a shadow's edge red fades last.
-    let shade = pow(vec3(l.shadow), vec3(0.65, 0.9, 1.0));
+    let shade = pow(vec3(l.shadow), vec3(0.78, 0.94, 1.0));
     let behind = saturate(0.25 - round) * thin * THROUGH;
     return color * l.color / PI * (wrapped * shade - saturate(sharp) * plain + behind * mix(0.4, 1.0, l.shadow));
 }

@@ -18,7 +18,7 @@ def strand_picture(size=1024, seed=5):
     w, h = size // KINDS, size
     rng = np.random.default_rng(seed)
     out = np.zeros((h, size, 4), np.float32)
-    for k, n in enumerate((34, 30, 26, 16, 13, 7, 5, 1)):
+    for k, n in enumerate((24, 21, 18, 12, 10, 6, 4, 1)):
         shade, alpha = np.full((h * ss // 2, w * ss), 0.6, np.float32), np.zeros((h * ss // 2, w * ss), np.float32)
         order = np.argsort(rng.uniform(size=n))
         for i in order:
@@ -29,7 +29,8 @@ def strand_picture(size=1024, seed=5):
             x = x0 + pull * t ** 1.5 + 0.018 * np.sin(t * rng.uniform(3, 8) + rng.uniform(0, 6)) * (n > 1) * t
             pts = np.stack([x * w * ss, t * end * h * ss / 2], 1)
             tone = np.clip(rng.normal(0.62, 0.17), 0.2, 1)
-            width = rng.uniform(1.5, 2.6) * ss * size / 1024 * (1.0 if n > 1 else 3.6)
+            # a hair is 0.06 to 0.1 mm, on cards of 1 to 3 mm; a single one fills much of its narrow card
+            width = rng.uniform(3.0, 5.2) * ss * size / 1024 * (1.0 if n > 1 else 9.0)
             for a, b, q in zip(pts[:-1], pts[1:], t):
                 th = max(1, int(round(width * (1 - 0.75 * max(q - 0.45, 0) / 0.55))))
                 pa, pb = np.int32(a * 16).tolist(), np.int32(b * 16).tolist()
@@ -257,7 +258,7 @@ def scalp(head, style, rng):
     per = style.get("cards_per_clump", 4)
     s = children(g, per, np.full(len(g), style.get("tuft", 0.26)), 0.45, rng, 0.07)
     n = len(s)
-    kind = rng.choice([0, 1, 2, 3, 4, 5], n, p=[0.06, 0.08, 0.12, 0.24, 0.26, 0.24])
+    kind = rng.choice([0, 1, 2, 3, 4, 5], n, p=[0.10, 0.12, 0.16, 0.24, 0.22, 0.16])
     wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * (1 - 0.35 * np.repeat(burn, per))
     base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(rng.normal(0, style.get("streaks", 0.24), (n, 1)))
     under = np.repeat(layer, per)

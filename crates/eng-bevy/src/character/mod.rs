@@ -8,6 +8,7 @@ mod kinds;
 mod mesh;
 mod mips;
 mod surface;
+mod swatches;
 
 use bevy::{
     asset::embedded_asset, gltf::GltfMaterialExtras, pbr::ExtendedMaterial, platform::collections::HashMap, prelude::*,
@@ -57,6 +58,12 @@ impl Plugin for CharacterPlugin {
             ))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (dress, forget).chain());
+    }
+
+    fn finish(&self, app: &mut App) {
+        if app.is_plugin_added::<crate::shaders::DumpShaders>() {
+            app.add_systems(Update, swatches::show);
+        }
     }
 }
 

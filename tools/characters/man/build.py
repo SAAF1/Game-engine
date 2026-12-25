@@ -177,9 +177,14 @@ class Man:
         key = dict(code=["skin"], h=hashlib.sha256(V.round(3).tobytes()).hexdigest())
         ao = self.kept("ao", key, lambda: skin.ambient(V, F, N, 40, 14.0))
         self.ao, k = {"skin": ao[: len(self.skin_v)]}, len(self.skin_v)
+        from .refine import laplacian
         for n, p in self.wear.items():
-            self.ao[n] = ao[k: k + len(p.p)]
+            a = ao[k: k + len(p.p)]
             k += len(p.p)
+            L = laplacian(ict.triangles(p.q), len(p.p))
+            for _ in range(4):  # points caught between two layers would leave a grid of dark spots
+                a = a - 0.7 * (L @ a)
+            self.ao[n] = np.clip(0.2 + 0.85 * a, 0, 1)
         self.thin = self.kept("thin", key, lambda: self.thinness(N[: len(self.skin_v)]))
         self.hidden = np.zeros(len(self.skin_v), bool)
         if self.wear:
@@ -324,7 +329,7 @@ class Man:
             lips = skin.zones(sheet)["lips"]
             grown = skin.zones(sheet)["scalp"] if "hair" in self.r else 0.0
             rough = 0.56 + 0.3 * grown + (0.14 * skin.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.15 * np.clip(oil, 0, 1) - 0.16 * lips - np.clip(h * 6, -0.06, 0.06)
-            ao = sheet.bake(self.ao["skin"][B.BODY:]).astype(np.float32)
+            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.55 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
         # body sheet
@@ -462,6 +467,9 @@ class Man:
         for q in ("mouth", "socket_l", "socket_r"):
             a, b = ict.VERTS[q]
             col[a:b] = lin([150, 60, 54])
+        for q in ("blend_l", "blend_r"):  # inner corner of the eye
+            a, b = ict.VERTS[q]
+            col[a:b] = lin([172, 118, 108])
         inner = np.zeros(len(f), bool)
         for q in ("mouth", "socket_l", "socket_r", "gums", "teeth", "blend_l", "blend_r"):
             a, b = ict.VERTS[q]

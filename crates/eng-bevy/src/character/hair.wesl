@@ -3,6 +3,7 @@
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_view_bindings::view,
+    pbr_bindings::base_color_texture,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::PbrInput,
@@ -40,9 +41,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var p = pbr_input_from_standard_material(in, is_front);
     let full = settings.x > 0.5;
     if full {
-        // One pixel wide edges at any distance.
+        // Up close, edges one pixel wide.
         let a = p.material.base_color.a;
-        let edge = saturate((a - CUTOFF) / max(fwidth(a), 0.02) + 0.5);
+        let step = max(length(dpdx(in.uv)), length(dpdy(in.uv))) * f32(textureDimensions(base_color_texture).x);
+        let sharp = saturate((a - CUTOFF) / max(fwidth(a), 0.02) + 0.5);
+        // From afar one point of the picture covers several hairs: then alpha is how much they cover.
+        let edge = mix(sharp, saturate(a * 1.7), saturate(log2(max(step, 1.0)) / 2.0));
         if edge < 0.02 {
             discard;
         }

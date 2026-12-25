@@ -33,7 +33,7 @@ colors = [[22, 17, 14], [58, 44, 34]]
 length = { top = 3.2, fringe = 2.6, side = 2.0, nape = 1.8, sideburn = 1.4 }
 clumps = 800
 cards_per_clump = 5
-card_width = [0.12, 0.3]
+card_width = [0.16, 0.36]
 messy = 0.16
 volume = 0.6
 recede = 0.9

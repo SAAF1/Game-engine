@@ -26,7 +26,10 @@ use clap::{Parser, ValueEnum};
 use eng_bevy::character::CharacterDetail;
 use eng_bevy::shaders::{ShaderProblems, WatchShaders};
 use light::Rig;
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 /// Pictures of one man in one light.
 #[derive(Parser, Resource, Clone)]
@@ -84,6 +87,9 @@ fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
     })
 }
 
+/// Frames timed before each picture.
+const TIMED: u32 = 4;
+
 #[derive(Resource)]
 struct Studio {
     target: Handle<Image>,
@@ -95,6 +101,7 @@ struct Studio {
     /// Frames still to draw before the next picture.
     wait: u32,
     taking: bool,
+    since: Option<Instant>,
 }
 
 fn main() -> AppExit {
@@ -171,6 +178,7 @@ fn setup(
         next: 0,
         wait: 0,
         taking: false,
+        since: None,
     });
 }
 
@@ -281,12 +289,20 @@ fn take_pictures(
         let (mut place, mut lens) = cameras.get_mut(studio.camera).expect("spawned in setup");
         *place = Transform::from_translation(eye).looking_at(target, Vec3::Y);
         *lens = Projection::Perspective(PerspectiveProjection { fov: opening.to_radians(), near: 0.05, ..default() });
-        studio.wait = if studio.next == 0 { 12 } else { 4 };
+        studio.wait = if studio.next == 0 { 12 } else { 6 };
         return;
     }
     studio.wait -= 1;
+    if studio.wait == TIMED {
+        studio.since = Some(Instant::now());
+    }
     if studio.wait > 0 {
         return;
+    }
+    if let Some(since) = studio.since.take() {
+        // Only good for comparing pictures taken on the same machine.
+        let each = since.elapsed().as_secs_f32() * 1000. / TIMED as f32;
+        println!("{}: {each:.0} ms a frame", args.views[studio.next]);
     }
     let light = format!("{:?}", args.light).to_lowercase();
     let file = args.out.join(format!("{light}_{}.png", args.views[studio.next]));

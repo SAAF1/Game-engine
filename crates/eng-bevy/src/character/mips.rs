@@ -75,7 +75,7 @@ fn coverage(level: &[[f32; 4]], cutoff: f32) -> f32 {
 }
 
 fn alpha_scale(level: &[[f32; 4]], cutoff: f32, wanted: f32) -> f32 {
-    let (mut low, mut high) = (0.5f32, 4.0f32);
+    let (mut low, mut high) = (1.0f32, 4.0f32);
     for _ in 0..10 {
         let middle = (low + high) / 2.;
         if coverage(level, cutoff / middle) < wanted { low = middle } else { high = middle }
