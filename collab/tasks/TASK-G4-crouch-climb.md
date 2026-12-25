@@ -10,7 +10,7 @@
 ## Where it stands
 In review, with a PR into `main`. The first review found that people fell down ordinary stairs instead of walking; that is fixed, with a test in `tests/stairs.rs`.
 
-One test fails here just as it does on `main`: `falling_crates_and_people_never_go_through`, because #32 and #34 clash. The cure comes from `m1/fix-landing`. Next: merge `main` once that is in, and run `cargo xtask check --all` again.
+`main` is merged with the landing fix of #41, which now also works for crouched people, under low ceilings and on floors that slide past. Next: the review, then the merge.
 
 ## Goal
 People crouch, stand up only where there is room, climb ladders and steep stairs, slide on ground that is too steep, and step off moving floors without a jerk. All of it on a rolling deck.

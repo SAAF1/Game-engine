@@ -6,7 +6,7 @@ use eng_core::*;
 use eng_physics::*;
 
 /// Twelve steps down towards +z from a floor, on a deck. They walk down once from a place and at a time
-/// that depend on `case`. Returns the steps off the ground, the jumps that didn't happen, and how far
+/// that depend on `case`, crouched in every third. Returns the steps off the ground, the jumps that didn't happen, and how far
 /// they went sideways, metres.
 fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, f64, f64) {
     let mut dice = Dice::new(case);
@@ -27,6 +27,7 @@ fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, 
     let deck = world.add_body(&deck).unwrap();
     let who = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
     let (mut off, mut lost, mut last) = (0, 0, start);
+    let height = case.is_multiple_of(3).then_some(1.1);
     let mut wait = 60;
     let mut deepest = f64::MIN;
     while last.z < 12.0 * tread + 1.0 {
@@ -34,7 +35,7 @@ fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, 
         wait -= 1;
         let grounded = world.character(who).unwrap().grounded;
         let jump = jumps && wait < 0 && last.z > 0.0 && last.z < 10.0 * tread;
-        world.set_character_input(who, CharacterInput { walk: DVec3::Z * 1.4, jump, ..Default::default() }).unwrap();
+        world.set_character_input(who, CharacterInput { walk: DVec3::Z * 1.4, jump, height, climb: None }).unwrap();
         world.move_kinematic(deck, place(time)).unwrap();
         world.step().unwrap();
         let state = world.character(who).unwrap();
@@ -47,7 +48,7 @@ fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, 
         }
         assert!(feet.distance(last) < 0.32, "case {case}: from {last} to {feet}");
         last = feet;
-        deepest = deepest.max(depth(&solid, feet, 1.8, 0.3));
+        deepest = deepest.max(depth(&solid, feet, state.height, 0.3));
         assert!(wait > -2000, "case {case}: stuck at {feet}");
     }
     (off, lost, (last.x - start.x).abs(), deepest)

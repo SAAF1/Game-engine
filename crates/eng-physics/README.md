@@ -36,8 +36,9 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
 - **Starting under it:** a person up to 0.4 m under comes up. From about 1 m they fall for ever. In between they may come up, fall, or hang there and count as grounded; on hills that was seen down to 1.2 m. So place people by `HeightGround::height`, never by guess.
 - **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
-- **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to half as long. A triangle mesh does the same.
-- **On sharp ground** feet can move 2 to 10 cm up or down in a single step, again as on a triangle mesh. A camera should smooth its height.
+- **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
+- **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
+- **On sharp ground** feet can still move a few centimetres up or down in a single step. A camera should smooth its height.
 - **Fast things:** swept balls hold at 499 m/s, and 20 kg crates that aren't swept at 100 m/s, also on edges, corners and next to the border.
 - **Size:** at most 3.9 km wide, with points at least 1 cm apart. `cargo bench -p eng-physics --bench ground` on one cloud core:
 
