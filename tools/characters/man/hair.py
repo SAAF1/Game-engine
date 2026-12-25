@@ -1,0 +1,374 @@
+"""Hair, brows, beard and lashes: strands grown on the head, then narrow cards that carry them.
+
+Every rule is written in the neutral head's space, so one recipe fits any man. Lengths in cm."""
+import cv2
+import numpy as np
+from scipy.spatial import cKDTree
+
+from . import ict
+from .skin import LIPS, LM68, _seg_dist, _step
+
+KINDS = 8  # columns of the strand picture: dense, medium, sparse, wisps
+
+
+def strand_picture(size=1024, seed=5):
+    """RGBA, float 0..1. Grey is the shade of each hair, alpha its cover. Root at the top of the picture.
+    Columns 0-2 dense tufts, 3-4 medium, 5-6 sparse, 7 a single hair."""
+    ss = 3
+    w, h = size // KINDS, size
+    rng = np.random.default_rng(seed)
+    out = np.zeros((h, size, 4), np.float32)
+    for k, n in enumerate((34, 30, 26, 16, 13, 7, 5, 1)):
+        shade, alpha = np.full((h * ss // 2, w * ss), 0.6, np.float32), np.zeros((h * ss // 2, w * ss), np.float32)
+        order = np.argsort(rng.uniform(size=n))
+        for i in order:
+            x0 = 0.5 if n == 1 else 0.10 + 0.80 * (i + rng.uniform(0.1, 0.9)) / n
+            t = np.linspace(0, 1, 40)
+            end = rng.uniform(0.72, 0.985) if n > 1 else 0.985
+            pull = (0.5 - x0) * rng.uniform(0.0, 0.55)  # tufts close towards the tip
+            x = x0 + pull * t ** 1.5 + 0.018 * np.sin(t * rng.uniform(3, 8) + rng.uniform(0, 6)) * (n > 1) * t
+            pts = np.stack([x * w * ss, t * end * h * ss / 2], 1)
+            tone = np.clip(rng.normal(0.62, 0.17), 0.2, 1)
+            width = rng.uniform(1.5, 2.6) * ss * size / 1024 * (1.0 if n > 1 else 3.6)
+            for a, b, q in zip(pts[:-1], pts[1:], t):
+                th = max(1, int(round(width * (1 - 0.75 * max(q - 0.45, 0) / 0.55))))
+                pa, pb = np.int32(a * 16).tolist(), np.int32(b * 16).tolist()
+                cv2.line(alpha, pa, pb, 1.0, th, cv2.LINE_AA, 4)
+                cv2.line(shade, pa, pb, float(tone), th, cv2.LINE_AA, 4)
+        a = cv2.resize(alpha, (w, h), interpolation=cv2.INTER_AREA)
+        c = cv2.resize(shade, (w, h), interpolation=cv2.INTER_AREA)
+        a[:, :2] = a[:, -2:] = 0
+        out[:, k * w:(k + 1) * w, :3], out[:, k * w:(k + 1) * w, 3] = c[..., None], a
+    return out
+
+
+class Head:
+    """Surface to grow on: his skin, with the neutral head beside it."""
+
+    def __init__(self, v):
+        m = ict.load()
+        self.v, self.v0 = v[: ict.SKIN], m["neutral"][: ict.SKIN]
+        tri = ict.triangles(m["faces"])
+        self.tri = tri[tri.max(1) < ict.SKIN]
+        self.n = ict.normals(self.v, self.tri)
+        a, b, c = (self.v[self.tri[:, i]] for i in range(3))
+        self.area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        self.tree = cKDTree(self.v)
+        m0 = self.v0
+        # map from neutral directions to his: good enough to use as they are
+        self.bald = m0
+
+    def roots(self, density, count, rng):
+        """count random points where density(neutral position) is high: position, normal, neutral position."""
+        cen = self.v0[self.tri].mean(1)
+        p = self.area * np.maximum(density(cen), 0)
+        t = rng.choice(len(p), count * 2, p=p / p.sum())
+        r = rng.uniform(size=(len(t), 2))
+        r[r.sum(1) > 1] = 1 - r[r.sum(1) > 1]
+        w = np.c_[1 - r.sum(1), r][..., None]
+        q0 = (self.v0[self.tri[t]] * w).sum(1)
+        keep = rng.uniform(size=len(t)) * np.maximum(density(cen[t]), 1e-6) < density(q0)
+        t, w, q0 = t[keep][:count], w[keep][:count], q0[keep][:count]
+        n = (self.n[self.tri[t]] * w).sum(1)
+        return (self.v[self.tri[t]] * w).sum(1), n / np.linalg.norm(n, axis=1, keepdims=True), q0
+
+    def height(self, p):
+        """Signed height over the skin, and the skin's normal there."""
+        d, i = self.tree.query(p, k=4)
+        w = 1 / (d + 0.02) ** 2
+        w = (w / w.sum(1, keepdims=True))[..., None]
+        n = (self.n[i] * w).sum(1)
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        return ((p - (self.v[i] * w).sum(1)) * n).sum(1), n
+
+
+def _unit(a):
+    return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
+
+
+def _noise(p, scale, seed):
+    """Smooth random vectors in space."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros_like(p)
+    for _ in range(5):
+        k = rng.normal(size=(3, 3)) / scale
+        out += np.sin(p @ k.T + rng.uniform(0, 6.28, 3))
+    return out / np.sqrt(2.5)
+
+
+def grow(head, root, normal, comb, length, lift, layer, rng, steps=9, gravity=0.25, stiff=0.55, messy=0.15, seed=0):
+    """Strands as (n, steps + 1, 3). comb(p, n): where hair is combed there. lift: how upright it starts.
+    layer: how far over the skin it may lie."""
+    n = len(root)
+    out = np.zeros((n, steps + 1, 3))
+    p, d = root.copy(), _unit(comb(root, normal) + normal * lift[:, None])
+    out[:, 0] = p - normal * 0.05
+    seg = (length / steps)[:, None]
+    wild = rng.normal(size=(n, 3)) * messy
+    for k in range(steps):
+        t = (k + 1) / steps
+        h, nn = head.height(p)
+        want = _unit(comb(p, nn) + np.array([0, -1.0, 0]) * gravity * (0.3 + t))
+        want = want - nn * (want * nn).sum(1, keepdims=True) * np.clip(1 - h / 2.0, 0, 1)[:, None]
+        push = np.clip((layer - h) / np.maximum(layer, 0.1), -1.5, 1.0)[:, None]
+        d = _unit(d * stiff + (1 - stiff) * (_unit(want) + nn * push * 0.55 + wild + _noise(p, 1.6, seed) * messy))
+        p = p + d * seg
+        h, nn = head.height(p)
+        low = np.maximum(0.06 + 0.10 * np.minimum(layer, 1) - h, 0)[:, None]
+        p = p + nn * low
+        out[:, k + 1] = p
+    return out
+
+
+def children(guides, per, spread, close, rng, wobble=0.05):
+    """Strands around each guide that meet towards its tip."""
+    n, s, _ = guides.shape
+    g = np.repeat(guides, per, 0)
+    t = np.linspace(0, 1, s)[None, :, None]
+    off = rng.normal(size=(len(g), 1, 3)) * np.repeat(spread, per)[:, None, None]
+    tan = _unit(np.gradient(g, axis=1))
+    off = off - tan[:, :1] * (off * tan[:, :1]).sum(-1, keepdims=True)
+    ph = rng.uniform(0, 6.28, (len(g), 1, 3))
+    wave = np.sin(t * rng.uniform(2, 7, (len(g), 1, 1)) + ph) * wobble * t
+    cut = rng.uniform(0.78, 1.05, len(g))
+    out = g + off * (1 - close * t ** 1.3) + wave
+    return _resample(out, cut)
+
+
+def _resample(s, cut):
+    k = s.shape[1]
+    u = np.linspace(0, 1, k)[None] * cut[:, None] * (k - 1)
+    i = np.clip(u.astype(int), 0, k - 2)
+    f = (u - i)[..., None]
+    r = np.arange(len(s))[:, None]
+    return s[r, i] * (1 - f) + s[r, i + 1] * f
+
+
+def cards(head, strands, width, kind, color_root, color_tip, rng, roll=0.5):
+    """Ribbons along strands. Returns dict of arrays: pos, normal, tangent, uv, color, tri, root."""
+    n, s, _ = strands.shape
+    tan = _unit(np.gradient(strands, axis=1))
+    _, up = head.height(strands.reshape(-1, 3))
+    up = up.reshape(strands.shape)
+    side = _unit(np.cross(tan, up))
+    up = np.cross(side, tan)
+    a = rng.normal(0, roll, n)[:, None, None]
+    side, up = side * np.cos(a) + up * np.sin(a), up * np.cos(a) - side * np.sin(a)
+    t = np.linspace(0, 1, s)
+    w = width[:, None, None] * (0.75 + 0.35 * np.sin(np.pi * np.clip(t * 1.15, 0, 1)))[None, :, None] * 0.5
+    pos = np.stack([strands - side * w, strands + side * w], 2)
+    k = np.asarray(kind)[:, None]
+    flip = rng.random(n)[:, None] < 0.5
+    u0, u1 = (k + np.where(flip, 0.98, 0.02)) / KINDS, (k + np.where(flip, 0.02, 0.98)) / KINDS
+    v = np.broadcast_to(t[None] * 0.99 + 0.005, (n, s))
+    uv = np.stack([np.stack([np.broadcast_to(u0, (n, s)), v], -1), np.stack([np.broadcast_to(u1, (n, s)), v], -1)], 2)
+    col = color_root[:, None] * (1 - t[None, :, None] ** 0.7) + color_tip[:, None] * t[None, :, None] ** 0.7
+    col = np.repeat(col[:, :, None], 2, 2)
+    q = np.arange(n * s * 2).reshape(n, s, 2)
+    a, b, c, d = q[:, :-1, 0], q[:, :-1, 1], q[:, 1:, 1], q[:, 1:, 0]
+    tri = np.concatenate([np.stack([a, b, c], -1).reshape(-1, 3), np.stack([a, c, d], -1).reshape(-1, 3)])
+    # rounded: normals lean outwards at both edges, so a tuft shades like a bundle and not like paper
+    nor = _unit(np.stack([up - side * 0.6, up + side * 0.6], 2))
+    f = lambda x: x.reshape(-1, x.shape[-1]).astype(np.float32)
+    return dict(pos=f(pos), normal=f(nor), tangent=f(np.repeat(tan[:, :, None], 2, 2)), uv=f(uv), color=f(col),
+                tri=tri.astype(np.int64), root=np.repeat(np.arange(n), s * 2))
+
+
+def join(parts):
+    out, base = {}, 0
+    tri = []
+    for p in parts:
+        tri.append(p["tri"] + base)
+        base += len(p["pos"])
+    out["tri"] = np.concatenate(tri)
+    for k in ("pos", "normal", "tangent", "uv", "color"):
+        out[k] = np.concatenate([p[k] for p in parts])
+    return out
+
+
+def tint(n, colors, rng, spread=0.16):
+    """Colours between dark and light (linear rgb), each strand its own."""
+    dark, light = np.float64(colors[0]), np.float64(colors[1])
+    k = np.clip(rng.beta(2.0, 2.2, n), 0, 1)[:, None]
+    c = np.exp(np.log(dark) * (1 - k) + np.log(light) * k)
+    return c * np.exp(rng.normal(0, spread, (n, 1)))
+
+
+# ---- where hair grows, on the neutral head -------------------------------------------------------
+
+def hairline(p, style):
+    """1 inside the scalp's hair, 0 outside."""
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    front = np.interp(x, [0, 2, 3.6, 5.0, 6.2, 7.2], np.array([8.6, 8.9, 9.1, 7.4, 4.6, 3.2]) + style.get("recede", 0.0))
+    top = _step(y - front, -0.35, 0.35)
+    # beside the ear: a strip in front of it, and everything behind
+    strip = _step(z, 4.9 + 0 * z, 3.9) * _step(z, 1.2, 1.7) * _step(y, style.get("sideburn", 0.5), style.get("sideburn", 0.5) + 1.0)
+    behind = _step(z, 0.3, -0.7) * _step(y, style.get("nape", -4.8), style.get("nape", -4.8) + 1.2)
+    ear = (np.hypot((y - 0.9) / 3.2, (z - 0.3) / 2.1) < 1) & (x > 6.0)
+    over = _step(y, 4.0, 4.8)
+    out = np.maximum.reduce([top * (z > 0), strip, behind, over * (z < 5.0)])
+    return np.where(ear, 0, out) * _step(z + 0.35 * y, -14, -12)
+
+
+def scalp(head, style, rng):
+    """style: length, colors, whorl, messy ... see the recipe."""
+    L = style["length"]
+    whorl = np.array(style.get("whorl", [1.2, 12.6, -4.5]))
+    dens = lambda p: hairline(p, style)
+    clumps = style.get("clumps", 1100)
+    root, nor, q0 = head.roots(dens, clumps, rng)
+    offset = head.v[np.argmin(np.linalg.norm(head.v0 - whorl, axis=1))]
+    part = np.array(style.get("sweep", [0.15, 0, 0.35]))
+
+    def comb(p, n):
+        d = p - offset
+        d = d - n * (d * n).sum(1, keepdims=True)
+        near = np.exp(-np.linalg.norm(p - offset, axis=1) / 3)[:, None]
+        d = _unit(d) * (1 - 0.6 * near) + 1.1 * np.cross(n, _unit(d)) * near
+        side = _step(np.abs(p[:, 0]), 4.5, 7.0)[:, None]
+        d = d + part * (1 - side) * (1 - near) + side * np.array([0, -0.9, style.get("side_back", -0.35)])
+        return _unit(d - n * (d * n).sum(1, keepdims=True))
+
+    x, y, z = np.abs(q0[:, 0]), q0[:, 1], q0[:, 2]
+    top = _step(y, 6.5, 10.5)
+    fringe = _step(z, 3.5, 6.5) * top
+    low = _step(y, 1.0, -3.5)
+    burn = _step(z, 1.0, 2.0) * _step(y, 4.5, 2.5)
+    ln = L["side"] * (1 - top) + L["top"] * top
+    ln = ln * (1 - fringe) + L["fringe"] * fringe
+    ln = ln * (1 - low) + L["nape"] * low
+    ln = ln * (1 - burn) + L["sideburn"] * burn
+    edge = np.clip(hairline(q0, style), 0, 1)
+    ln = ln * (0.75 + 0.25 * edge) * np.exp(rng.normal(0, 0.16, len(q0)))
+    vol = style.get("volume", 1.0)
+    layer = vol * (0.40 + 0.75 * top + 0.35 * (1 - top) * (1 - low)) * (1 - 0.75 * burn) * rng.uniform(0.35, 1.25, len(q0))
+    crown = np.exp(-(np.linalg.norm(root - offset, axis=1) / 2.6) ** 2)
+    layer, ln = layer * (1 - 0.5 * crown), ln * (1 - 0.25 * crown)
+    lift = 0.30 + 0.45 * top * (1 - crown) + rng.normal(0, 0.15, len(q0))
+    messy = style.get("messy", 0.3)
+    g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=7, gravity=0.35, messy=messy, seed=11)
+    per = style.get("cards_per_clump", 4)
+    s = children(g, per, np.full(len(g), style.get("tuft", 0.26)), 0.45, rng, 0.07)
+    n = len(s)
+    kind = rng.choice([0, 1, 2, 3, 4, 5], n, p=[0.06, 0.08, 0.12, 0.24, 0.26, 0.24])
+    wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * (1 - 0.35 * np.repeat(burn, per))
+    base = tint(n, style["colors"], rng)
+    under = np.repeat(layer, per)
+    base *= (0.72 + 0.35 * _step(under, 0.2, 1.0))[:, None]
+    a = cards(head, s, wid, kind, base * style.get("root", 0.55), base * style.get("tip", 1.25), rng, 0.45)
+    # loose single hairs that break the outline
+    m = style.get("loose", 900)
+    pick = rng.integers(0, len(g), m)
+    f = children(g[pick], 1, np.full(m, 0.38), 0.0, rng, 0.35)
+    c = tint(m, style["colors"], rng) * 1.15
+    b = cards(head, f, np.full(m, 0.035) * 1.6, np.full(m, 7), c * 0.7, c * 1.2, rng, 1.0)
+    return join([a, b])
+
+
+def beard_zone(p, style):
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    v0 = ict.load()["neutral"]
+    lips = _seg_dist(p, v0[LIPS + LIPS[:1]])
+    mouth = (np.hypot(x / 2.5, (y + 3.45) / 0.95) < 1) & (z > 9)
+    top = np.interp(x, [0, 1.3, 2.6, 4.0, 5.5, 6.4, 7.0], np.array([-1.5, -1.65, -2.4, -3.3, -1.6, 1.0, 2.0]))
+    d = _step(top - y, -0.25, 0.5) * _step(lips, 0.16, 0.32) * (~mouth)
+    d = d * _step(z, 1.4, 2.4) * _step(y + 0.15 * z, -10.6, -8.2)
+    philtrum = 1 - 0.5 * np.exp(-(x / 0.35) ** 2) * (y > -2.6)
+    under_lip = 1 - 0.65 * _step(x, 0.7, 1.2) * _step(x, 2.6, 2.0) * _step(y, -5.6, -5.0) * (y < -4.2)
+    neck = 1 - 0.65 * _step(z + 0.55 * y, 4.2, 2.0) * _step(y, -6.8, -8.0)
+    return d * philtrum * under_lip * neck
+
+
+def beard(head, style, rng, photo_density=None):
+    dens0 = lambda p: beard_zone(p, style)
+    dens = dens0 if photo_density is None else (lambda p: dens0(p) * photo_density(p))
+    n = style.get("cards", 5200)
+    root, nor, q = head.roots(dens, n, rng)
+    x, y, z = q[:, 0], q[:, 1], q[:, 2]
+
+    def comb(p, nn):
+        ax = np.abs(p[:, 0:1])
+        lip = _step(p[:, 1:2], -3.6, -2.6) * _step(ax, 3.4, 2.6)
+        chin = _step(ax, 3.6, 1.8) * (1 - lip)
+        sgn = np.sign(p[:, 0:1])
+        d = np.concatenate([sgn * 0.75 * lip - sgn * 0.12 * (1 - lip), -np.ones_like(ax), 0.35 * (1 - lip) + 0.25 * chin], 1)
+        return _unit(d - nn * (d * nn).sum(1, keepdims=True))
+
+    ax = np.abs(x)
+    lip = _step(y, -3.7, -2.7) * _step(ax, 3.4, 2.6)
+    chin = _step(ax, 3.8, 1.5) * (1 - lip) * _step(y, -4.6, -5.4)
+    neck = _step(y, -7.2, -8.4) * _step(z, 9.5, 8)
+    L = style["length"]
+    ln = L["cheek"] * (1 - lip) * (1 - chin) + L["lip"] * lip + L["chin"] * chin
+    ln = (ln * (1 - neck) + L["neck"] * neck) * np.exp(rng.normal(0, 0.22, len(q)))
+    d = np.clip(dens(q), 0, 1)
+    ln = ln * (0.55 + 0.45 * d)
+    lift = rng.uniform(0.35, 0.95, len(q)) * (1 - 0.45 * lip)
+    s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=4, gravity=0.15,
+             messy=style.get("messy", 0.45), stiff=0.7, seed=23)
+    kind = np.where(rng.random(len(q)) < 0.35 + 0.4 * d, rng.integers(5, 7, len(q)), 7)
+    kind = np.where((rng.random(len(q)) < 0.35 * d) & (chin + lip > 0.4), rng.integers(3, 5, len(q)), kind)
+    wid = np.where(kind == 7, 0.055, np.where(kind < 5, 0.24, 0.20)) * rng.uniform(0.8, 1.25, len(q))
+    c = tint(len(q), style["colors"], rng, 0.2)
+    if "chin_colors" in style:
+        c2 = tint(len(q), style["chin_colors"], rng, 0.2)
+        k = (np.maximum(chin, lip) * rng.uniform(0.2, 1.0, len(q)))[:, None]
+        c = c * (1 - k) + c2 * k
+    return cards(head, s, wid, kind, c * 0.75, c * 1.2, rng, 0.8)
+
+
+def brows(head, style, rng):
+    v0 = ict.load()["neutral"]
+    parts = []
+    for side, ids in ((-1, LM68[17:22]), (1, LM68[22:27][::-1])):
+        # from the outer end to the inner end
+        line = v0[ids] + [0, style.get("raise", -0.25), 0]
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+
+        def along(p, line=line, s=s):
+            d = np.linalg.norm(p[:, None] - line[None], axis=-1)
+            w = 1 / (d + 0.05) ** 3
+            return (w * s / s[-1]).sum(1) / w.sum(1)
+
+        def dens(p, line=line, side=side):
+            u = along(p)
+            half = style.get("thick", 0.42) * (0.45 + 0.65 * _step(u, 0.0, 0.55))
+            return _step(_seg_dist(p, line), half * 1.35, half * 0.55) * (p[:, 0] * side > 0.9)
+
+        root, nor, q = head.roots(dens, style.get("cards", 420), rng)
+        u = along(q)
+
+        def comb(p, n, side=side):
+            k = _step(np.abs(p[:, 0:1]), 1.2, 3.0)
+            d = np.concatenate([side * (0.35 + 0.65 * k), 0.95 * (1 - k) - 0.22 * k, 0 * k], 1)
+            return _unit(d - n * (d * n).sum(1, keepdims=True))
+
+        ln = style.get("length", 0.85) * (0.6 + 0.5 * _step(u, 0, 0.5)) * np.exp(rng.normal(0, 0.18, len(q)))
+        st = grow(head, root, nor, comb, ln, rng.uniform(0.1, 0.4, len(q)), np.full(len(q), 0.12), rng, steps=4,
+                  gravity=0.0, messy=0.16, stiff=0.6, seed=31)
+        kind = np.where(rng.random(len(q)) < 0.45, rng.integers(5, 7, len(q)), 7)
+        c = tint(len(q), style["colors"], rng, 0.18)
+        parts.append(cards(head, st, np.where(kind == 7, 0.05, 0.16), kind, c * 0.8, c * 1.1, rng, 0.5))
+    return join(parts)
+
+
+def lashes(head, style, rng):
+    from .eyes import lid_ring
+    v = head.v
+    parts = []
+    for side in "rl":
+        ring = lid_ring(side)
+        up, lo = v[ring[:20]], v[np.r_[ring[0], ring[20:], ring[19]]]
+        mid = v[ring].mean(0)
+        for line, n, ln, rise in ((up, 95, 0.85, 1.0), (lo, 55, 0.5, -0.8)):
+            s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+            u = np.sort(rng.uniform(0.03, 0.90, n))
+            p = np.stack([np.interp(u * s[-1], s, line[:, i]) for i in range(3)], 1)
+            fan = (p[:, 0:1] - mid[0]) * 0.35
+            out = _unit(np.c_[fan, np.full((n, 1), 0.10 * rise), np.full((n, 1), 1.0)] + rng.normal(0, 0.10, (n, 3)))
+            t = np.linspace(0, 1, 5)[None, :, None]
+            size = (ln * (0.55 + 0.45 * np.sin(np.pi * np.clip(u, 0, 1))) * rng.uniform(0.75, 1.1, n))[:, None, None]
+            st = p[:, None] + size * (out[:, None] * t * 0.9 + np.array([0, 0.75 * rise, -0.1]) * t ** 2 * 0.75)
+            c = np.tile(np.float64(style["colors"][0]), (n, 1)) * np.exp(rng.normal(0, 0.15, (n, 1)))
+            parts.append(cards(head, st, np.full(n, 0.034), np.full(n, 7), c, c * 1.5, rng, 0.3))
+    return join(parts)
