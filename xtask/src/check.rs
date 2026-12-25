@@ -11,7 +11,7 @@ pub struct Args {
 }
 
 /// Crates that may use Bevy. Everything else in the workspace may not, directly or indirectly.
-const MAY_USE_BEVY: [&str; 2] = ["eng-bevy", "portrait"];
+const MAY_USE_BEVY: [&str; 3] = ["eng-bevy", "portrait", "cooker-load-check"];
 
 pub fn run(args: Args) -> Outcome {
     step("format", || start(&mut cargo(&["fmt", "--all", "--check"])))?;

@@ -1,0 +1,142 @@
+{
+  "name": "test_character",
+  "source": {
+    "file": "test_character.glb",
+    "bytes": 564904,
+    "unzippedBytes": 564904,
+    "nodes": 44,
+    "meshes": 12,
+    "vertices": 19921,
+    "triangles": 34232,
+    "attributes": 60,
+    "materials": 3,
+    "textures": 5,
+    "skins": 11,
+    "joints": 352,
+    "animations": 2,
+    "channels": 31,
+    "faceShapes": 90
+  },
+  "cooked": {
+    "test_character.glb": {
+      "bytes": 4486372,
+      "sha256": "3772e54a2a0a5ee92905f89eb3b8d6d588b4343954a442636e9b7cf5bb773fca"
+    },
+    "test_character.astc.glb": {
+      "bytes": 4486372,
+      "sha256": "91ae2b3efecd8acfc2bc8112ffcffc4563d2d7429df3a5a3e0e97656b18a780a"
+    },
+    "test_character.model.ron": {
+      "bytes": 587,
+      "sha256": "b03f40850a492a80772568011d698c7569d5d5e45621bd8d00b95a6a6b563ee8"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0.000028,
+    "where": "head_LOD1, walk at 0.089 s",
+    "posesCompared": 41,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "minScreenHeight": 0.4
+    },
+    {
+      "nodes": 4,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 4,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 617264,
+    "bytesUncompressed": 2468516
+  },
+  "textures": [
+    {
+      "name": "body_color",
+      "kind": "color",
+      "source": [
+        512,
+        512
+      ],
+      "cooked": [
+        512,
+        512
+      ],
+      "levels": 10,
+      "gpuBytes": 349552,
+      "gpuBytesUncompressed": 1398100,
+      "psnrDb": 56.7
+    },
+    {
+      "name": "body_normal",
+      "kind": "normal",
+      "source": [
+        256,
+        256
+      ],
+      "cooked": [
+        256,
+        256
+      ],
+      "levels": 9,
+      "gpuBytes": 87408,
+      "gpuBytesUncompressed": 349524,
+      "psnrDb": 42.6
+    },
+    {
+      "name": "body_roughness",
+      "kind": "data",
+      "source": [
+        256,
+        256
+      ],
+      "cooked": [
+        256,
+        256
+      ],
+      "levels": 9,
+      "gpuBytes": 87408,
+      "gpuBytesUncompressed": 349524,
+      "psnrDb": 63.6
+    },
+    {
+      "name": "eye_color",
+      "kind": "color",
+      "source": [
+        64,
+        64
+      ],
+      "cooked": [
+        64,
+        64
+      ],
+      "levels": 7,
+      "gpuBytes": 5488,
+      "gpuBytesUncompressed": 21844,
+      "psnrDb": null
+    },
+    {
+      "name": "hair_color",
+      "kind": "color",
+      "source": [
+        256,
+        256
+      ],
+      "cooked": [
+        256,
+        256
+      ],
+      "levels": 9,
+      "gpuBytes": 87408,
+      "gpuBytesUncompressed": 349524,
+      "psnrDb": 44.9
+    }
+  ],
+  "warnings": []
+}
