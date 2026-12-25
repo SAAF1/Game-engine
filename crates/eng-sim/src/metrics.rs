@@ -183,7 +183,7 @@ impl Recorder {
     pub fn new<P: PhysicsApi + Default>(sim: &Runner<P>) -> Self {
         let scenario = sim.scenario();
         let floats = sim.floats().iter().enumerate().filter_map(|(object, float)| {
-            let calm = calm_height(float.as_ref()?, scenario.objects[object].body.mass);
+            let calm = float.as_ref()?.waterline(scenario.objects[object].body.mass).map(|line| -line);
             Some(FloatTrack { object, calm, sum: 0.0, samples: 0, max_error: 0.0, max_heel: 0.0 })
         });
         let props = scenario.objects.iter().enumerate().filter(|(_, o)| o.body.layer == Layer::Prop).map(|(i, o)| {
@@ -277,7 +277,8 @@ impl Recorder {
         for contact in sim.physics().contacts() {
             // Fired balls aren't scenario objects, so they have no layer here.
             let (Some(a), Some(b)) = (layer(contact.a), layer(contact.b)) else { continue };
-            if a == Layer::Prop || b == Layer::Prop {
+            // A negative depth is a gap that is about to close. Counting those would flatter the percentiles.
+            if (a == Layer::Prop || b == Layer::Prop) && contact.depth >= 0.0 {
                 let depth = pairs.entry((contact.a.min(contact.b), contact.a.max(contact.b))).or_insert(0.0);
                 *depth = depth.max(contact.depth);
             }
@@ -406,38 +407,9 @@ fn in_deck<P: PhysicsApi + Default>(sim: &Runner<P>, deck: Option<usize>, world:
     deck.map_or(world, |deck| sim.frame().objects[deck].value.point_to_local(world))
 }
 
-/// Height of the origin when an upright object rests in calm water at height 0.
-fn calm_height(float: &HullFloat, mass: f64) -> Option<f64> {
-    let lifted = |y: f64| -> f64 {
-        let depth = |c: &FloatColumn| (-(y + c.bottom.y)).clamp(0.0, c.height);
-        float.columns.iter().map(|c| WATER_DENSITY * c.area * depth(c)).sum()
-    };
-    // Between just touching the water and completely under it, less water is moved the higher it sits.
-    let mut high = float.columns.iter().map(|c| -c.bottom.y).reduce(f64::max)?;
-    let mut low = float.columns.iter().map(|c| -c.bottom.y - c.height).reduce(f64::min)?;
-    if lifted(low) < mass {
-        return None;
-    }
-    for _ in 0..60 {
-        let middle = (low + high) / 2.0;
-        *if lifted(middle) > mass { &mut low } else { &mut high } = middle;
-    }
-    Some((low + high) / 2.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn calm_height_matches_the_test_hull() {
-        // 56 x 14 x 9 m and 3,500 t floats 4.36 m deep.
-        let column = FloatColumn { bottom: DVec3::new(0.0, -9.0, 0.0), height: 9.0, area: 56.0 * 14.0 / 4.0 };
-        let mut float = HullFloat { columns: vec![column; 4], drag_vertical: 1.0, drag_horizontal: 1.0 };
-        assert!((calm_height(&float, 3.5e6).unwrap() - 4.645).abs() < 0.001);
-        float.columns.truncate(1);
-        assert_eq!(calm_height(&float, 3.5e6), None);
-    }
 
     #[test]
     fn depth_percentiles() {

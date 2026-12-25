@@ -168,13 +168,27 @@ impl<P: PhysicsApi> Runner<P> {
                     self.inputs[who] = *input;
                     changed[who] = true;
                 }
-                Event::Fire { at, from, offset, direction, speed, radius, mass } if due(*at) => {
-                    let ship = self.scenario.objects.iter().position(|o| o.name == *from);
-                    let ship = ship.ok_or(PhysicsError::NotFound)?;
+                Event::Fire { at, from, offset, speed, radius, mass, .. }
+                | Event::FireAt { at, from, offset, speed, radius, mass, .. }
+                    if due(*at) =>
+                {
+                    let ship = self.object(from).ok_or(PhysicsError::NotFound)?;
                     let state = self.physics.body(self.bodies[ship])?;
                     let muzzle = state.pose.point_to_world(*offset);
-                    let shot = state.pose.rotation * direction.normalize() * *speed;
-                    let velocity = shot + state.motion.at(muzzle, state.center_of_mass);
+                    let carried = state.motion.at(muzzle, state.center_of_mass);
+                    let direction = match event {
+                        Event::Fire { direction, .. } => state.pose.rotation * direction.normalize(),
+                        Event::FireAt { target, point, .. } => {
+                            let target = self.object(target).ok_or(PhysicsError::NotFound)?;
+                            let target = self.physics.body(self.bodies[target])?;
+                            let point = target.pose.point_to_world(*point);
+                            let moving = target.motion.at(point, target.center_of_mass) - carried;
+                            aim(point - muzzle, moving, *speed)
+                        }
+                        Event::Walk { .. } => continue,
+                    };
+                    let shot = direction * *speed;
+                    let velocity = shot + carried;
                     let ball = self.physics.add_body(&BodyDesc {
                         kind: BodyKind::Dynamic,
                         layer: Layer::Projectile,
@@ -232,7 +246,8 @@ impl<P: PhysicsApi> Runner<P> {
         let balls: Vec<BodyId> = self.flights.iter().filter_map(|f| f.body).collect();
         for i in 0..self.flights.len() {
             let flight = &self.flights[i];
-            if flight.expected.is_some() || flight.hit.is_some() || flight.body.is_none() {
+            // Carries on after the real ball has hit: its front gets there up to a step before its middle would.
+            if flight.expected.is_some() || flight.body.is_none() {
                 continue;
             }
             let path = |steps: u64| {
@@ -248,17 +263,21 @@ impl<P: PhysicsApi> Runner<P> {
                 // Seen from the moving target, the ball's path ends somewhere slightly different.
                 let state = self.physics.body(near.body)?;
                 let moved = state.motion.at(near.point, state.center_of_mass) * DT;
-                expected = self.physics.cast_ray(from, to - moved, &ignore).and_then(|hit| self.target(&hit));
+                let seen = to - moved;
+                expected = self.physics.cast_ray(from, seen, &ignore).and_then(|hit| {
+                    let point = touch_point(hit.point, hit.normal, (seen - from).normalize(), flight.radius);
+                    self.target(hit.body, point)
+                });
             }
             self.flights[i].expected = expected;
         }
         Ok(())
     }
 
-    fn target(&self, hit: &RayHit) -> Option<Target> {
-        let object = self.bodies.iter().position(|id| *id == hit.body)?;
+    fn target(&self, body: BodyId, point: DVec3) -> Option<Target> {
+        let object = self.bodies.iter().position(|id| *id == body)?;
         let pose = self.frame.objects[object].value;
-        Some(Target { object: self.scenario.objects[object].name.clone(), local: pose.point_to_local(hit.point) })
+        Some(Target { object: self.scenario.objects[object].name.clone(), local: pose.point_to_local(point) })
     }
 
     fn object(&self, name: &str) -> Option<usize> {
@@ -332,6 +351,25 @@ impl<P: PhysicsApi> Runner<P> {
     }
 }
 
+/// Where a ball touches a flat surface, when its middle travels along `direction` and would meet it at `point`.
+fn touch_point(point: DVec3, normal: DVec3, direction: DVec3, radius: f64) -> DVec3 {
+    let normal = if normal.dot(direction) > 0.0 { -normal } else { normal };
+    let slope = -normal.dot(direction);
+    // Grazing shots have no useful answer, and their middle still hits where the ray does.
+    if slope < 0.1 { point } else { point - direction * (radius / slope) - normal * radius }
+}
+
+/// The direction to fire in to hit something `away` metres off that moves at `moving`, both seen from the muzzle.
+fn aim(away: DVec3, moving: DVec3, speed: f64) -> DVec3 {
+    let mut reach = away;
+    // Each round corrects the flight time of the last. At these speeds two rounds are already exact to millimetres.
+    for _ in 0..5 {
+        let t = reach.length() / speed;
+        reach = away + moving * t + DVec3::Y * (0.5 * GRAVITY * t * t);
+    }
+    reach.normalize()
+}
+
 /// Fills in what the scenario leaves to the model.
 fn with_model(object: &Object, model: Option<&AssetManifest>) -> Result<(BodyDesc, Option<HullFloat>), String> {
     let mut body = object.body.clone();
@@ -383,5 +421,31 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn frame(&self) -> &Frame {
         &self.frame
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ball_touches_beside_the_point_its_middle_heads_for() {
+        // 45 degrees onto a floor: the middle stops one radius up and one radius short.
+        let down = DVec3::new(1.0, -1.0, 0.0).normalize();
+        let touch = touch_point(DVec3::ZERO, DVec3::Y, down, 0.1);
+        assert!((touch - DVec3::new(-0.1, 0.0, 0.0)).length() < 1e-12, "{touch}");
+        assert_eq!(touch, touch_point(DVec3::ZERO, DVec3::NEG_Y, down, 0.1));
+        let straight = touch_point(DVec3::ZERO, DVec3::Y, DVec3::NEG_Y, 0.1);
+        assert!(straight.length() < 1e-12);
+    }
+
+    #[test]
+    fn aim_allows_for_gravity_and_movement() {
+        let (away, moving) = (DVec3::new(300.0, 5.0, -40.0), DVec3::new(-3.0, 2.0, 8.0));
+        let velocity = aim(away, moving, 400.0) * 400.0;
+        // When both have the same x.
+        let t = away.x / (velocity.x - moving.x);
+        let ball = velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t);
+        assert!((ball - (away + moving * t)).length() < 1e-3, "{ball}");
     }
 }

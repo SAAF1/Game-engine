@@ -1,0 +1,22 @@
+#![enable(implicit_some)]
+// A hull let go at 20 degrees returns to level.
+// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+(
+    seed: 1,
+    duration: 240.0,
+    sea: "../calm.sea.ron",
+    objects: [
+        (name: "hull", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 4.64, 0.0), rotation: (0.0, 0.0, 0.17364817766693033, 0.984807753012208)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 3500000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../test-hull"),
+    ],
+    characters: [],
+    events: [],
+    cameras: [
+        (name: "outside", follow: FollowPosition("hull"), position: (45.0, 18.0, -45.0), look_at: (0.0, 0.0, 0.0), fov_deg: 50.0),
+        (name: "deck", follow: FollowPose("hull"), position: (4.5, 3.0, 14.0), look_at: (0.0, 1.2, -4.0), fov_deg: 60.0),
+    ],
+    shots: [
+        (at: 5.0, camera: "outside"),
+        (at: 5.0, camera: "deck"),
+    ],
+    light: Noon,
+)

@@ -1,11 +1,12 @@
 //! Commands that run the simulation without pictures. Owned by the Sim lane.
 
 use crate::Outcome;
-use eng_sim::{Report, Scenario, Sim, SimApi, SimError, StepTime, fake, play};
+use eng_sim::gates::{self, GATES};
+use eng_sim::{Report, Sim, SimApi, SimError, StepTime, play};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const GATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../scenarios/gates");
+const SCENES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../scenarios/gates");
 /// Simulated seconds in a long run. Gate 8 needs 5 minutes and gate 4 needs 10.
 const SOAK_SECONDS: f64 = 600.0;
 
@@ -13,60 +14,61 @@ const SOAK_SECONDS: f64 = 600.0;
 pub enum Task {
     /// Run a scenario without pictures and print its numbers as JSON.
     Sim {
-        /// Leave it out to run every scenario in `scenarios/gates/`.
+        /// Leave it out to run every gate scene and fail if one doesn't pass.
         scenario: Option<PathBuf>,
         /// Run 10 minutes of simulated time, whatever the scenario's `duration` says.
         #[arg(long)]
         soak: bool,
-        /// Use stand-ins for physics and ocean. Nothing collides.
-        #[arg(long)]
-        fake: bool,
     },
 }
 
 #[derive(Serialize)]
 struct Output {
     scenario: PathBuf,
-    fake: bool,
+    /// Only for the scenes in `scenarios/gates/`. Empty means passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failures: Option<Vec<String>>,
     #[serde(flatten)]
     report: Report,
-    /// Real time per step on this machine, milliseconds.
+    /// Real time per step on this machine, milliseconds. Without optimisation it is several times slower.
     step_ms: StepTime,
 }
 
 pub fn run(task: Task) -> Outcome {
-    let Task::Sim { scenario, soak, fake } = task;
+    let Task::Sim { scenario, soak } = task;
     let scenarios = match scenario {
         Some(path) => vec![path],
-        None => gate_scenarios()?,
+        None => GATES.iter().map(|g| Path::new(SCENES).join(format!("{}.scenario.ron", g.name))).collect(),
     };
-    for path in scenarios {
-        let output = measure(&path, soak, fake).map_err(|e| e.to_string())?;
-        println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
+    // Scenes don't share anything, so they can run side by side. Reports still come out in order.
+    let outputs: Vec<_> = std::thread::scope(|scope| {
+        let runs: Vec<_> = scenarios.iter().map(|path| scope.spawn(move || measure(path, soak))).collect();
+        runs.into_iter().map(|run| run.join().expect("a simulation thread panicked")).collect()
+    });
+    let mut problems = Vec::new();
+    for (path, output) in scenarios.iter().zip(outputs) {
+        match output {
+            Ok(output) => {
+                println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
+                let failures = output.failures.into_iter().flatten();
+                problems.extend(failures.map(|failure| format!("{}: {failure}", path.display())));
+            }
+            Err(error) => problems.push(format!("{}: {error}", path.display())),
+        }
     }
-    Ok(())
+    if problems.is_empty() { Ok(()) } else { Err(problems.join("\n  ")) }
 }
 
-fn gate_scenarios() -> Result<Vec<PathBuf>, String> {
-    let files = std::fs::read_dir(GATES).into_iter().flatten().flatten().map(|file| file.path());
-    let mut found: Vec<_> = files.filter(|p| p.to_string_lossy().ends_with(".scenario.ron")).collect();
-    found.sort();
-    if found.is_empty() {
-        return Err("there are no scenarios in `scenarios/gates/` yet (task S2); name a scenario to run".into());
-    }
-    Ok(found)
+fn measure(path: &Path, soak: bool) -> Result<Output, SimError> {
+    let mut sim = Sim::load(path)?;
+    let seconds = if soak { SOAK_SECONDS } else { sim.scenario().duration };
+    let (report, step_ms) = play(&mut sim, seconds)?;
+    Ok(Output { scenario: path.to_owned(), failures: gate(path).map(|gate| (gate.check)(&report)), report, step_ms })
 }
 
-fn measure(path: &Path, soak: bool, fake: bool) -> Result<Output, SimError> {
-    let length = |scenario: &Scenario| if soak { SOAK_SECONDS } else { scenario.duration };
-    let (report, step_ms) = if fake {
-        let mut sim = fake::stand_in(path)?;
-        let seconds = length(sim.scenario());
-        play(&mut sim, seconds)?
-    } else {
-        let mut sim = Sim::load(path)?;
-        let seconds = length(sim.scenario());
-        play(&mut sim, seconds)?
-    };
-    Ok(Output { scenario: path.to_owned(), fake, report, step_ms })
+/// The limits for a scene, if it is one of the gate scenes.
+fn gate(path: &Path) -> Option<&'static gates::Gate> {
+    let folder = path.canonicalize().ok()?.parent()?.to_owned();
+    let name = path.file_name()?.to_str()?.strip_suffix(".scenario.ron")?;
+    (folder == Path::new(SCENES).canonicalize().ok()?).then(|| gates::find(name))?
 }

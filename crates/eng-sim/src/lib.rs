@@ -1,6 +1,7 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
 pub mod fake;
+pub mod gates;
 mod load;
 mod metrics;
 mod sim;
@@ -76,6 +77,18 @@ pub enum Event {
         from: String,
         offset: DVec3,
         direction: DVec3,
+        speed: f64,
+        radius: f64,
+        mass: f64,
+    },
+    /// Like `Fire`, but aimed by a perfect gunner: allows for gravity and for both ships' motion,
+    /// so the ball meets `point`, which is in the space of object `target`.
+    FireAt {
+        at: f64,
+        from: String,
+        offset: DVec3,
+        target: String,
+        point: DVec3,
         speed: f64,
         radius: f64,
         mass: f64,

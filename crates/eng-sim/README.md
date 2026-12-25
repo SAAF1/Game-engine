@@ -3,8 +3,9 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 - `Sim` is ocean and physics together: `Runner<World>`. `Runner::with` takes any other physics, ocean and buoyancy.
 - `play` runs a scenario and returns a `Report`: every number gates 4, 6, 7 and 8 need, explained in [`metrics.rs`](./src/metrics.rs). `cargo xtask sim <scenario>` prints it.
+- [`gates.rs`](./src/gates.rs) holds the limits. `cargo xtask sim` plays every gate scene and fails if one is broken; add `--soak` for 10 simulated minutes each.
+- The ships and scenes of Milestone 1 are written by [`tests/scenes.rs`](./tests/scenes.rs). Change them there, then run `cargo test -p eng-sim --test scenes -- --ignored`.
 - `fake::FakeSim` plays **any** scenario with scripted motion: the hull rocks, everything rides along stiffly, people walk, balls fly. Nothing collides and `impacts` is always empty.
-- `fake::stand_in` is the real runner on fake physics. `cargo xtask sim --fake` uses it.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 
 **Each step:** start the events that are due, sample the ocean and push the hulls, step physics, build the `Frame`. An event at time `t` belongs to the step that starts nearest to `t`.

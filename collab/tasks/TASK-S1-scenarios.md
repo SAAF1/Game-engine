@@ -23,9 +23,8 @@
 - [x] Metrics cover gates 4, 6, 7 and 8
 
 ## Progress and result
-Done on fakes. `World`, `GerstnerOcean` and `buoyancy` are wired in, so `cargo xtask sim <scenario>` starts working without changes here once P1 and O1 merge. Until then it needs `--fake`.
+Done on fakes. `World`, `GerstnerOcean` and `buoyancy` are wired in, so `cargo xtask sim <scenario>` starts working without changes here once P1 and O1 merge. Until then it needs `--fake`, which S2 removes.
 
 - **Errors:** every problem in a file is listed with its line. Misspelt fields are errors, because serde would otherwise skip them silently.
 - **Metrics:** [`metrics.rs`](../../crates/eng-sim/src/metrics.rs) explains each number. Two readings of the spec: gate 6's "moving" is the first 5 s and "settled" is the rest; standing drift starts half a second after a walk ends.
 - **Tested with fakes only:** contacts, impacts and expected hits use a scripted wall. Nothing has collided for real yet.
-- **For S2:** check that Jolt reports a swept hit's point against the target as it stands after the step, which the hit error assumes. A wrong guess costs up to one step of the target's movement. Then add `scenarios/gates/`, which `cargo xtask sim` without a scenario plays.

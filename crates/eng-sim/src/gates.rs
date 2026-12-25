@@ -1,0 +1,118 @@
+//! The limits of the physics gates in `docs/specs/SPEC-M1-sea-legs-and-iron.md`, for the scenes in `scenarios/gates/`.
+//! Loosening one needs its own pull request, approved by the owner (AGENTS.md, rule 6).
+
+use crate::Report;
+
+/// One scene and what its report must show.
+pub struct Gate {
+    /// `scenarios/gates/<name>.scenario.ron`.
+    pub name: &'static str,
+    /// What went wrong, one line each. Empty means passed.
+    pub check: fn(&Report) -> Vec<String>,
+}
+
+pub const GATES: [Gate; 4] = [
+    Gate { name: "calm", check: calm },
+    Gate { name: "heel", check: heel },
+    Gate { name: "waves", check: waves },
+    Gate { name: "volley", check: volley },
+];
+
+pub fn find(name: &str) -> Option<&'static Gate> {
+    GATES.iter().find(|gate| gate.name == name)
+}
+
+/// Collects the checks that failed.
+#[derive(Default)]
+struct Failures(Vec<String>);
+
+impl Failures {
+    /// Fails if `value` is above `limit`, or missing.
+    fn at_most(&mut self, what: &str, value: impl Into<Option<f64>>, limit: f64) {
+        match value.into() {
+            Some(value) if value <= limit => {}
+            Some(value) => self.0.push(format!("{what} is {value:.4}, above the limit of {limit}")),
+            None => self.0.push(format!("{what} wasn't measured")),
+        }
+    }
+
+    fn require(&mut self, fine: bool, message: impl FnOnce() -> String) {
+        if !fine {
+            self.0.push(message());
+        }
+    }
+
+    /// Gate 6 in every scene: overlaps stay short, and no crate goes through the deck or over the side.
+    fn crates_stay_on_deck(&mut self, report: &Report) {
+        self.require(report.props.len() == 10, || format!("{} crates, not 10", report.props.len()));
+        self.at_most("longest overlap above 20 mm, s", report.prop_contacts.longest_over_20mm_s, 0.25);
+        for prop in &report.props {
+            // A crate's centre is 0.4 m up when it rests. A tumbling one may dip for an instant, which the
+            // overlap limit covers, but its centre never gets below the deck's surface.
+            self.require(prop.lowest > 0.0, || {
+                format!("{} got down to {:.2} m in deck space: through the deck or overboard", prop.name, prop.lowest)
+            });
+        }
+    }
+}
+
+/// Gate 4: rests at the calculated waterline. Gate 6: crates stay still.
+fn calm(report: &Report) -> Vec<String> {
+    let mut failures = Failures::default();
+    for hull in &report.floats {
+        failures.at_most(
+            &format!("{}: distance from the calculated waterline, m", hull.name),
+            hull.mean_error_m.map(f64::abs),
+            0.15,
+        );
+        failures.at_most(&format!("{}: final heel, degrees", hull.name), hull.final_heel_deg, 1.0);
+    }
+    failures.crates_stay_on_deck(report);
+    for prop in &report.props {
+        failures.at_most(&format!("{}: speed across the deck, m/s", prop.name), prop.max_speed, 0.005);
+    }
+    failures.0
+}
+
+/// Task S2: a 20 degree heel in calm sea returns to within 1 degree of level.
+fn heel(report: &Report) -> Vec<String> {
+    let mut failures = Failures::default();
+    for hull in &report.floats {
+        failures.at_most(&format!("{}: final heel, degrees", hull.name), hull.final_heel_deg, 1.0);
+    }
+    failures.0
+}
+
+/// Gate 4: stays bounded in the test sea. A run stops by itself at the first NaN. Gate 6: no crate is lost.
+fn waves(report: &Report) -> Vec<String> {
+    let mut failures = Failures::default();
+    for hull in &report.floats {
+        // The spec gives no numbers for "bounded". The waves add up to 1.9 m, and a hull this size
+        // that heels past 45 degrees or leaves the water by half its draft is out of control.
+        failures.at_most(&format!("{}: height above or below calm, m", hull.name), hull.max_error_m, 4.0);
+        failures.at_most(&format!("{}: heel, degrees", hull.name), hull.max_heel_deg, 45.0);
+    }
+    failures.crates_stay_on_deck(report);
+    failures.0
+}
+
+/// The plank on the target hull, in that hull's space: its middle, and half its size.
+pub const PLANK_MIDDLE: [f64; 3] = [-6.85, 4.2, 0.0];
+pub const PLANK_HALF: [f64; 3] = [0.025, 3.0, 3.0];
+
+/// Gate 7: 100 of 100 shots hit the plank within 10 cm of where they should.
+fn volley(report: &Report) -> Vec<String> {
+    let mut failures = Failures::default();
+    let shots = &report.shots;
+    failures.require(shots.fired == 100, || format!("{} shots fired, not 100", shots.fired));
+    for shot in &shots.shots {
+        let who = format!("shot {} at {:.2} s", shot.projectile, shot.fired_at);
+        failures.at_most(&format!("{who}: distance from the expected point, m"), shot.error_m, 0.10);
+        let on_plank = |(object, point): &(String, [f64; 3])| {
+            // The contact point may lie a little inside or in front of the surface.
+            object == "target" && (0..3).all(|i| (point[i] - PLANK_MIDDLE[i]).abs() <= PLANK_HALF[i] + 0.10)
+        };
+        failures.require(shot.hit.as_ref().is_some_and(on_plank), || format!("{who}: hit {:?}", shot.hit));
+    }
+    failures.0
+}
