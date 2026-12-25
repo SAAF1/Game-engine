@@ -2367,6 +2367,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cooker-load-check"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "clap",
+ "eng-assets",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2696,6 +2707,7 @@ dependencies = [
  "eng-physics",
  "ron",
  "serde",
+ "serde_json",
  "thiserror 2.0.24",
 ]
 
