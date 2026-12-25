@@ -412,7 +412,7 @@ const SWAPS: [(&str, &str); 6] = [
     (
         "(name: \"ship\"",
         "STAND-IN for the ship with a detailed starboard side (L11a). Then change `model` in this line.
-        `push` stands in for her sails: it holds 3.5 m/s.",
+        `push` stands in for her sails: it keeps her at 3.5 to 4 m/s.",
     ),
     ("(name: \"shore\"", "STAND-IN for the shore (L11b). Then: shape: FromModel and a `model` in this line."),
     ("(name: \"boathouse\"", "STAND-IN for the stone boathouse (L11b). As for the shore."),
