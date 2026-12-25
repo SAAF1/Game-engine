@@ -1,0 +1,32 @@
+diff --git a/crates/eng-bevy/src/water/water.wesl b/crates/eng-bevy/src/water/water.wesl
+index 05b148c..e986711 100644
+--- a/crates/eng-bevy/src/water/water.wesl
++++ b/crates/eng-bevy/src/water/water.wesl
+@@ -639,10 +639,10 @@ fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughne
+ @if(!PREPASS_PIPELINE)
+ @fragment
+ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    // Smoothing over several frames asks for finer detail than one frame can hold. Half of
+-    // what textures get, because the whole of it makes the ripples crawl.
+-    let dx = dpdx(in.rest) * exp2(0.5 * view.mip_bias);
+-    let dy = dpdy(in.rest) * exp2(0.5 * view.mip_bias);
++    // Smoothing over several frames asks for finer detail than one frame can hold. More than for textures, because
++    // `seen_share` blurs more than a pixel does. Measured against pictures of 16 times the pixels.
++    let dx = dpdx(in.rest) * exp2(1.5 * view.mip_bias);
++    let dy = dpdy(in.rest) * exp2(1.5 * view.mip_bias);
+     let ships = check_ships(in.world);
+     if ships.inside || covered_by_patch(in) {
+         discard;
+@@ -720,7 +720,11 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
+     var light = apply_pbr_lighting(pbr);
+     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
+     light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
+-    return main_pass_post_lighting_processing(pbr, light);
++    var out = main_pass_post_lighting_processing(pbr, light);
++    // Ripples run over the waves, so motion vectors can't follow them. `smooth.wesl` then keeps less history. The
++    // number is its `RESTLESS`. Only smoothing over frames sets the bias, and it turns the alpha back into 1.
++    out.a = select(1.0, 2.0, view.mip_bias < 0.0);
++    return out;
+ }
+ 
+ // ---------------------------------------------------------------- Prepass
