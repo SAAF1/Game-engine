@@ -1,0 +1,81 @@
+diff --git a/src/character.rs b/src/character.rs
+index 4de10f8..848c4b2 100644
+--- a/src/character.rs
++++ b/src/character.rs
+@@ -227,6 +227,18 @@ impl CharacterState {
+     }
+ }
+ 
++impl CharacterState {
++    /// Not in the published crate: the way back from [`to_bytes`](Self::to_bytes).
++    ///
++    /// # Safety
++    /// `bytes` come from `to_bytes` of this version of Jolt.
++    pub unsafe fn from_bytes(bytes: &[u8]) -> Option<Self> {
++        let (jolt, up) = bytes.split_at_checked(bytes.len().checked_sub(12)?)?;
++        let word = |i: usize| u32::from_le_bytes([up[i], up[i + 1], up[i + 2], up[i + 3]]);
++        Some(Self { jolt: jolt.to_vec(), up: [word(0), word(4), word(8)] })
++    }
++}
++
+ /// A Jolt state recorder (`StateRecorderImpl`), owned whole by its owner.
+ impl JoltObject for JPH_StateRecorder {
+     unsafe fn destroy(ptr: *mut Self) {
+diff --git a/src/state/portable.rs b/src/state/portable.rs
+new file mode 100644
+index 0000000..400340b
+--- /dev/null
++++ b/src/state/portable.rs
+@@ -0,0 +1,27 @@
++//! Not in the published crate: Jolt's state as bytes, to go on with in another process.
++
++use std::mem::MaybeUninit;
++
++use crate::PhysicsWorld;
++
++impl PhysicsWorld {
++    /// Jolt's saved stream of the whole physics system, as [`save_state`](Self::save_state) keeps
++    /// it, without the characters. Not for worlds with vehicles.
++    pub fn export_state(&self) -> Vec<u8> {
++        let mut jolt = Vec::new();
++        self.record_into(None, &mut jolt);
++        // SAFETY: only a wheel's contact data may lack a defined value, and we have no vehicles.
++        jolt.into_iter().map(|b: MaybeUninit<u8>| unsafe { b.assume_init() }).collect()
++    }
++
++    /// Restores a stream from [`export_state`](Self::export_state). False if Jolt couldn't read it.
++    ///
++    /// # Safety
++    /// `jolt` is a complete stream of this version of Jolt, from a world whose bodies had the same ids
++    /// and motion types as the bodies here. Jolt checks none of that.
++    pub unsafe fn import_state(&mut self, jolt: &[u8]) -> bool {
++        let jolt: Vec<_> = jolt.iter().map(|b| MaybeUninit::new(*b)).collect();
++        // SAFETY: the caller's contract.
++        unsafe { self.restore_jolt(&jolt) }
++    }
++}
+diff --git a/src/state.rs b/src/state.rs
+index 46b65a6..f009a7a 100644
+--- a/src/state.rs
++++ b/src/state.rs
+@@ -1,6 +1,7 @@
+ //! Saving and restoring a world's simulation state, for rollback and replay (Jolt
+ //! `PhysicsSystem::SaveState` and `RestoreState`, plus every character's own state).
+ 
++mod portable;
+ mod record;
+ mod selection;
+ 
+diff --git a/src/world.rs b/src/world.rs
+index cbc9667..663210e 100644
+--- a/src/world.rs
++++ b/src/world.rs
+@@ -454,6 +454,8 @@ impl PhysicsWorld {
+         physics.numVelocitySteps = settings.velocity_steps;
+         physics.numPositionSteps = settings.position_steps;
+         physics.penetrationSlop = settings.penetration_slop;
++        // Merging the contacts of neighbouring parts makes crates rock on uneven decks for ever.
++        physics.useManifoldReduction = false;
+         physics.speculativeContactDistance = settings.speculative_contact_distance;
+         // SAFETY: as above; `physics` is a live local that joltc copies field by field.
+         unsafe { JPH_PhysicsSystem_SetPhysicsSettings(system.as_ptr(), &mut physics) };

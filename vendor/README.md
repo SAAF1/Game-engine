@@ -1,0 +1,33 @@
+# Code of others that we carry
+
+`oxijolt` 2.0.1 with [our patch](./oxijolt.patch), as decided in [ADR-012](../docs/decisions/ADR-012-carry-a-patched-oxijolt.md). MIT or Apache-2.0, see the two licence files here. The published crate leaves them out, so they come from [its repository](https://github.com/pockerhead/oxijolt) at `v2.0.1`.
+
+| File | What |
+|---|---|
+| `oxijolt/` | The published crate, patch applied |
+| `oxijolt.patch` | All we changed |
+| `oxijolt.published` | Git's hash of every published file. `cargo xtask check` takes the patch off again and compares |
+
+The patch does two things:
+- `PhysicsWorld::export_state` and `import_state`, and `CharacterState::from_bytes`: Jolt's state as bytes, for exact saves.
+- `useManifoldReduction = false`: crates no longer rock for ever where parts of a deck meet at an angle.
+
+`eng-physics` uses it by path, so games that take the engine through git get the patched one as well. `oxijolt-sys`, which holds Jolt itself, comes from crates.io as always.
+
+**Never edit `oxijolt/` alone.** Change it, write the patch again as below, and say why in the ADR.
+
+## A new version
+With the new crate unpacked in `/tmp/new` (outside any git repository) and still unpatched:
+
+```sh
+rm -r vendor/oxijolt && cp -r /tmp/new vendor/oxijolt
+vendor=$PWD/vendor
+(cd /tmp/new && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while read -r file; do
+  echo "$(git hash-object --no-filters "$file") $file"; done) > vendor/oxijolt.published
+(cd /tmp && cp -r new patched && cd patched && git apply "$vendor/oxijolt.patch" && cp -r . "$vendor/oxijolt/")
+git diff --no-index /tmp/new /tmp/patched   # becomes vendor/oxijolt.patch, with a/ and b/ instead of the two folders
+```
+
+Check the crate you unpacked against its checksum on crates.io. Then raise the version in the root `Cargo.toml`, compare Jolt's `SaveState` functions with what `eng-physics` expects of them, and run `cargo xtask check --all` and the slow physics tests.
+
+We haven't offered the patch to `oxijolt`. That would be a public post in `@saaf1`'s name, so it needs its own yes.

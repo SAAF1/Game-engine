@@ -1,4 +1,5 @@
 mod men;
+mod vendored;
 
 use crate::{Outcome, cargo, run as start};
 use serde_json::Value;
@@ -19,6 +20,7 @@ pub fn run(args: Args) -> Outcome {
     step("format", || start(&mut cargo(&["fmt", "--all", "--check"])))?;
     step("no Bevy in simulation crates", no_bevy)?;
     step("no private men", men::check)?;
+    step("vendored code", vendored::check)?;
 
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
     let mut test = vec!["test", "--locked", "--quiet"];

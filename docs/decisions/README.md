@@ -12,6 +12,7 @@
 | [ADR-008](./ADR-008-character-workshop.md) | A character workshop beside the engine | Accepted |
 | [ADR-009](./ADR-009-the-look-comes-first.md) | The look comes first, on one world for every machine | Accepted |
 | [ADR-010](./ADR-010-keep-multiplayer-possible.md) | Keep multiplayer possible without building it | Accepted |
+| [ADR-012](./ADR-012-carry-a-patched-oxijolt.md) | Carry a patched copy of `oxijolt` | Accepted |
 
 ## Rules
 1. Copy [`TEMPLATE.md`](./TEMPLATE.md), use the next number, keep it to about a page.

@@ -4629,8 +4629,6 @@ dependencies = [
 [[package]]
 name = "oxijolt"
 version = "2.0.1+jolt-5.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f339821f682f4d59c7a1810477981b12c2eb522fade95de3737e567ee1bc32f"
 dependencies = [
  "glam",
  "oxijolt-sys",

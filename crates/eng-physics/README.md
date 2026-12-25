@@ -17,7 +17,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Jolt rounds the edges of boxes by 5 cm. Something that touches a corner looks up to 37 mm deep in a sharp-edged picture of the crate.
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
-- **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
+- Our copy of `oxijolt` doesn't let Jolt merge the contacts of neighbouring parts, or crates would rock for ever where the parts of a deck meet at an angle. See [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Tests
