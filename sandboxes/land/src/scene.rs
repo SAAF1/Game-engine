@@ -92,8 +92,7 @@ pub fn scenario() -> Scenario {
     };
     let mut objects =
         vec![object("land", Some("land"), BodyKind::Static, Layer::World, Shape::FromModel, DVec3::ZERO, 0.0)];
-    // Three crates in a heap beside the door. The top one falls onto it while someone comes near, and one more rolls
-    // about on the hill.
+    // Three crates in a heap beside the door, the top one dropped from high up, and one more on the hill.
     let crates =
         [("left", 2.4, 5.2, 0.4), ("right", 3.3, 5.3, 0.4), ("falling", 2.8, 5.2, 14.0), ("hill", -9.0, 14.0, 1.5)];
     for (name, x, z, up) in crates {
