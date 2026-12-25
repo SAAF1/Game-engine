@@ -1,6 +1,6 @@
 # TASK: Sound
 
-- **Status:** CLAIMED
+- **Status:** IN REVIEW
 - **Owner:** `@claude`
 - **Reviewer:** a different agent
 - **Milestone / gate:** Milestone 3, job G6, gate 7
@@ -13,7 +13,7 @@ Sounds from simulation events, placed in space, muffled by walls, by material. C
 ## Done when
 - [x] `cargo test -p eng-audio` passes: each event within one step, from the right side, no clipping, the same file twice
 - [x] [ADR-011](../../docs/decisions/ADR-011-sound.md) proposed
-- [ ] `cargo xtask check --all` passes
+- [x] `cargo xtask check --all` passes on Linux
 - [ ] `@saaf1` has listened to `cargo run -p eng-audio --example tour` and accepts ADR-011
 - [ ] Played through a real sound card
 
@@ -23,4 +23,4 @@ Numbers and limits are in the [crate README](../../crates/eng-audio/README.md).
 ## Log
 - The first version used Kira. It always brings in an MPL-2.0 library, so the mixer is our own now. The Kira version is in the branch's history.
 - Every sound is made from numbers in `banks/plain.sounds.ron`, so there is nothing to credit.
-- Next: full check, then review.
+- Next: review.
