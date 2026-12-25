@@ -276,7 +276,7 @@ fn people_weigh_and_push_in_real_units() {
         let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, -1.0), mass);
         let id = world.add_body(&desc).unwrap();
         let person = world.add_character(&person(0.0)).unwrap();
-        world.set_character_input(person, CharacterInput { walk: -DVec3::Z * 1.4, jump: false }).unwrap();
+        world.set_character_input(person, CharacterInput { walk: -DVec3::Z * 1.4, ..Default::default() }).unwrap();
         for _ in 0..ticks(2.0) {
             world.step().unwrap();
         }

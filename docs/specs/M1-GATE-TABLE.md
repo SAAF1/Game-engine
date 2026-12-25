@@ -19,7 +19,7 @@
 | 8 | Character | **Pass** | Seven scenes of 10 minutes: no measurable drift (limit 5 cm), 0% of ticks not grounded, nobody fell. In `people_knocked_1` one crate goes over the rail after 9.6 s | `cargo xtask sim --soak` |
 | 9 | Dry hull | **Pass** | 0 water pixels inside, also below deck and at a 69° list | `cargo test -p eng-bevy water -- --nocapture` |
 | 10 | Agent tools | **Pass** | `shot`, `compare`, `video` and reopening a snapshot work | `cargo xtask shot scenarios/m1.scenario.ron` |
-| 11 | M1 readiness | **Not measured** | `cargo xtask package` builds the Mac download with a double-click benchmark, and CI does so on every push to `main`. A better benchmark is in PR #31. Real M1 speed waits for `@saaf1` and doesn't block the milestone | |
+| 11 | M1 readiness | **Not measured** | The [speed test](https://github.com/SAAF1/Game-engine/releases/tag/speed-test) is published: one line in Terminal, about 4 minutes. It ran twice on GitHub's Mac, which is too slow and uneven to count. Real M1 speed waits for `@saaf1` and doesn't block the milestone | `cargo xtask package --speed-test` |
 
 Gates 7 and 8 run in the full test sea, `m1.sea.ron`. No gate uses the gentle sea of the scene below.
 Gates 4, 6, 7 and 8 use the fixed test hull. The brig below is what people see, not what the gates judge.
