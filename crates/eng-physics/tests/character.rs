@@ -372,3 +372,28 @@ fn every_jump_on_a_rocking_deck_happens_and_lands_nearby() {
         assert!(worst < 0.5);
     }
 }
+
+/// Light things stop at someone who stands. Heavy ones shove them along, but don't go through them.
+#[test]
+fn a_heavy_crate_shoves_people_out_of_its_way() {
+    for (mass, speed) in [(20.0, 3.0), (20.0, 8.0), (200.0, 4.0), (2000.0, 4.0), (2000.0, 8.0)] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let who = person(&mut world, 0.0, 0.0, 0.0);
+        let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, -1.0), mass);
+        desc.motion.linear.z = speed;
+        let id = world.add_body(&desc).unwrap();
+        let mut deepest = f64::MIN;
+        for _ in 0..ticks(3.0) {
+            world.step().unwrap();
+            deepest = deepest.max(overlap(&world, who, DVec3::Y, id));
+        }
+        let (person, thing) = (world.character(who).unwrap().position, world.body(id).unwrap().pose.position);
+        println!(
+            "{mass} kg at {speed} m/s: {:.0} mm deep, person moved to {person:.2}, crate to {thing:.2}",
+            deepest * 1e3
+        );
+        assert!(thing.z < person.z, "the crate went through");
+        assert!(deepest < 0.15, "{deepest} m deep");
+    }
+}

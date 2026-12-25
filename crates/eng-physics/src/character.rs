@@ -12,8 +12,8 @@
 use crate::units::*;
 use crate::*;
 use oxijolt::{
-    BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings, CharacterSettings,
-    ExtendedUpdateSettings, GroundState, InnerBody, MotionType, PhysicsWorld, Quat, QueryFilter,
+    AllowedDofs, BodySettings, BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings,
+    CharacterSettings, ExtendedUpdateSettings, GroundState, MotionType, PhysicsWorld, Quat, QueryFilter,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -43,11 +43,19 @@ const GRIP: f64 = 10.0;
 const SLIP: f64 = 1.5;
 /// People lean with the ship up to this angle, radians. Beyond it she is going over.
 const MAX_LEAN: f64 = 0.6;
+/// Someone who stands still gives way to a loose thing once it is this deep in them, metres. Light
+/// things never get there: the solid body stops them first.
+const HOLD: f32 = 0.03;
+/// The most that such a thing can shove them in one step, metres.
+const SHOVE: f64 = 0.15;
 /// The solid body ends this far above the feet, metres, so it doesn't press on what they stand on.
 const ANKLE: f64 = 0.05;
 
 pub struct Character {
     jolt: oxijolt::CharacterId,
+    /// What loose things bump into. Put back on the person after every step.
+    solid: oxijolt::BodyId,
+    height: f64,
     radius: f64,
     pub input: CharacterInput,
     footing: Option<Footing>,
@@ -112,14 +120,23 @@ impl Character {
         let solid_body = oxijolt::Shape::new_compound(&[solid_body]).map_err(invalid)?;
         let settings = CharacterSettings::humanoid((height - 2.0 * PADDING) as f32, (radius - PADDING) as f32)
             .map_err(invalid)?
-            .inner_body(Some(InnerBody { shape: &solid_body, object_layer: layers::person() }))
             // Jolt lifts the capsule by the padding once more.
             .shape_offset(vec_in(DVec3::Y * (height / 2.0 - PADDING)))
             .character_padding(PADDING as f32)
             .mass(mass_in(mass));
         let jolt = world.create_character(&settings, point_in(position), Quat::IDENTITY).map_err(invalid)?;
+        let solid = BodySettings::new_dynamic()
+            .mass(mass_in(mass))
+            .allowed_dofs(AllowedDofs::TRANSLATION_X | AllowedDofs::TRANSLATION_Y | AllowedDofs::TRANSLATION_Z)
+            .gravity_factor(0.0)
+            .linear_damping(0.0)
+            .object_layer(layers::person())
+            .position(point_in(position + DVec3::Y * height / 2.0));
+        let solid = world.create_body(&solid_body, &solid).map_err(invalid)?;
         let mut character = Self {
             jolt,
+            solid,
+            height,
             radius,
             input: CharacterInput::default(),
             footing: None,
@@ -175,19 +192,24 @@ impl Character {
     /// Call before the physics step: the solid body moves along with the ground, so nothing that
     /// rests against it is dragged. It never moves by walking, which would push with any force.
     pub fn brace(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
-        let Some(solid) = world.character(self.jolt).map_err(invalid)?.inner_body() else { return Ok(()) };
-        let center = point_out(world.body(solid).map_err(invalid)?.center_of_mass_position());
+        let center = point_out(world.body(self.solid).map_err(invalid)?.center_of_mass_position());
         let ground = self.footing.as_ref().and_then(|f| world.body(f.body).ok());
-        let motion = ground.map_or(Motion { linear: self.velocity, angular: DVec3::ZERO }, |ground| {
-            let motion = motion(&ground);
-            Motion { linear: motion.at(center, point_out(ground.center_of_mass_position())), ..motion }
-        });
-        let mut solid = world.body_mut(solid).map_err(invalid)?;
-        solid.set_linear_velocity(vec_in(motion.linear)).map_err(invalid)?;
-        solid.set_angular_velocity(vec_in(motion.angular)).map_err(invalid)
+        let velocity = ground
+            .map_or(self.velocity, |ground| motion(&ground).at(center, point_out(ground.center_of_mass_position())));
+        world.body_mut(self.solid).map_err(invalid)?.set_linear_velocity(vec_in(velocity)).map_err(invalid)
+    }
+
+    /// Call when someone has moved: brings their solid body along.
+    fn pull_together(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        let me = world.character(self.jolt).map_err(invalid)?;
+        let rotation = me.rotation();
+        let middle = point_out(me.position()) + rotation_out(rotation) * DVec3::Y * self.height / 2.0;
+        let mut solid = world.body_mut(self.solid).map_err(invalid)?;
+        solid.set_position_and_rotation(point_in(middle), rotation, oxijolt::Activation::DontActivate).map_err(invalid)
     }
 
     pub fn remove(self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        world.remove_body(self.solid).map_err(invalid)?;
         world.remove_character(self.jolt).map_err(invalid)
     }
 
@@ -258,7 +280,11 @@ impl Character {
             self.step_down(world, up, &settings)?;
         }
         // Nobody is thrown aside, however deep something got into them. The rest follows next step.
-        let limit = if walk == DVec3::ZERO { PUSH_OUT } else { STRIDE.into() };
+        let limit = match walk {
+            _ if seen.lock().shoved => SHOVE,
+            DVec3::ZERO => PUSH_OUT,
+            _ => STRIDE.into(),
+        };
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
         let shoved = (after - start - velocity * DT).reject_from(up);
         if shoved.length() > limit {
@@ -290,6 +316,7 @@ impl Character {
             let y = self.velocity.y;
             self.velocity.y = moved.y.clamp(y.min(0.0), y.max(0.0));
         }
+        self.pull_together(world)?;
         self.grip(world, !on_ground);
         if let Some(footing) = &self.footing {
             let body = footing.body;
@@ -422,6 +449,8 @@ struct Seen {
     loose: HashSet<oxijolt::BodyId>,
     /// What someone who stands still stands on.
     planted_on: Option<oxijolt::BodyId>,
+    /// Whether something was too deep to ignore.
+    shoved: bool,
     /// Motion and centre of mass.
     ground: Option<(Motion, DVec3)>,
 }
@@ -451,7 +480,9 @@ impl SeenFrom {
 
     /// Loose things can't move someone who stands still: they hit the solid body, which stops them.
     fn set_planted(&self, on: Option<oxijolt::BodyId>) {
-        self.lock().planted_on = on;
+        let mut seen = self.lock();
+        seen.planted_on = on;
+        seen.shoved = false;
     }
 
     pub fn listen(world: &mut PhysicsWorld) -> Arc<Self> {
@@ -463,9 +494,14 @@ impl SeenFrom {
 
 impl CharacterContactListener for SeenFrom {
     fn contact_validate(&self, _: oxijolt::CharacterId, contact: &CharacterContact) -> bool {
-        let seen = self.lock();
+        let mut seen = self.lock();
         let (Some(ground), Some(body)) = (seen.planted_on, contact.body) else { return true };
-        body == ground || !seen.loose.contains(&body)
+        if body == ground || !seen.loose.contains(&body) {
+            return true;
+        }
+        let shoved = contact.distance < -HOLD;
+        seen.shoved |= shoved;
+        shoved
     }
 
     fn contact_added(&self, _: oxijolt::CharacterId, _: &CharacterContact, settings: &mut CharacterContactSettings) {

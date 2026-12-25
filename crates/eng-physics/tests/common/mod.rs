@@ -86,6 +86,10 @@ pub fn ticks(seconds: f64) -> u32 {
     (seconds / DT).round() as u32
 }
 
+/// Jolt rounds the edges of boxes by this much, metres. Against a sharp crate the numbers would be up
+/// to 37 mm higher at a corner that only touches.
+const ROUNDING: f64 = 0.05;
+
 /// How deep a 0.8 m crate is inside a person whose head points `up`, metres. Negative for a gap.
 pub fn overlap(world: &World, person: CharacterId, up: DVec3, id: BodyId) -> f64 {
     let feet = world.character(person).unwrap().position;
@@ -94,7 +98,7 @@ pub fn overlap(world: &World, person: CharacterId, up: DVec3, id: BodyId) -> f64
     let line = (0..=120).map(|i| feet + up * (0.3 + 0.01 * f64::from(i)));
     let distance = line.map(|p| {
         let p = pose.point_to_local(p);
-        (p - p.clamp(DVec3::splat(-0.4), DVec3::splat(0.4))).length()
+        (p - p.clamp(DVec3::splat(-0.4 + ROUNDING), DVec3::splat(0.4 - ROUNDING))).length() - ROUNDING
     });
     0.3 - distance.fold(f64::MAX, f64::min)
 }
