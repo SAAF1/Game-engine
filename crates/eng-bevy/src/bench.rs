@@ -41,8 +41,8 @@ const SETTLE: f32 = 2.0;
 const HITCH: f32 = 0.1;
 /// Seconds without any new picture after which the window must be hidden, even if the system doesn't say so.
 const NO_PICTURES: f32 = 2.0;
-/// A camera starts over at most this often. Some machine might say "hidden" for ever.
-const MOST_RESTARTS: usize = 3;
+/// A camera starts over at most this often, then it is left out. Some machine might say "hidden" for ever.
+const MOST_RESTARTS: usize = 5;
 /// Seconds the window may be hidden before anyone is told.
 const TELL_HIDDEN: f32 = 3.0;
 /// Give up if nobody brings the window back.
@@ -86,9 +86,13 @@ enum Stage {
     WithoutSea,
 }
 
+/// Instead of the times of a camera that started over too often.
+const GAVE_UP: &str = "ERROR, NOT MEASURED: the window kept disappearing or changing its size";
+
 #[derive(Default)]
 struct Measured {
     camera: String,
+    gave_up: bool,
     /// Milliseconds.
     frames: Vec<f32>,
     parts: Times,
@@ -258,6 +262,10 @@ fn measure(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
+    let bench = &mut *bench;
+    // Also while loading, because Bevy forgets a message nobody reads.
+    let occluded = occluded.read().last().map(|now| now.occluded);
+    let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded, time.delta_secs());
     match &*status {
         SceneStatus::Ready => {}
         SceneStatus::Loading => return,
@@ -267,10 +275,7 @@ fn measure(
             return;
         }
     }
-    let bench = &mut *bench;
     let (window, on) = *window;
-    let occluded = occluded.read().last().map(|now| now.occluded);
-    let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded, time.delta_secs());
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
         // The one the window is on comes first.
         let mut screens: Vec<_> = monitors.iter().collect();
@@ -350,17 +355,19 @@ fn measure(
         // From the start, because everything measured since may be wrong.
         let mut notes = std::mem::take(&mut bench.results.pop().unwrap().notes);
         let measured = bench.measuring || bench.stage != Stage::Frames;
-        bench.restarts += 1;
-        if bench.restarts > MOST_RESTARTS {
-            eprintln!("The window keeps disappearing or changing its size, so nothing could be measured.");
-            exit.write(AppExit::error());
-            return;
-        }
         notes.extend(why_again(measured, resized));
         bench.watch.hidden = 0.0;
         (bench.stage, bench.started) = (Stage::Frames, false);
         gpu.measure(false);
-        bench.again = notes;
+        bench.restarts += 1;
+        if bench.restarts > MOST_RESTARTS {
+            println!("camera {}: {GAVE_UP}", camera.name);
+            bench.results.push(Measured { camera: camera.name.clone(), gave_up: true, ..default() });
+            bench.camera += 1;
+            bench.restarts = 0;
+        } else {
+            bench.again = notes;
+        }
         return;
     }
     bench.elapsed += frame;
@@ -541,6 +548,9 @@ fn middles(times: &Times) -> Option<([f32; PARTS.len()], f32)> {
 
 /// `rate` is how many pictures the screen shows per second.
 fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> String {
+    if result.gave_up {
+        return format!("\ncamera {}: {GAVE_UP}\n", result.camera);
+    }
     let frames = &mut result.frames;
     if frames.is_empty() {
         return format!("\ncamera {}: NOT MEASURED, not one frame was finished\n", result.camera);
@@ -689,5 +699,7 @@ mod tests {
     #[test]
     fn a_camera_without_frames_is_said_to_be_unmeasured() {
         assert!(describe(&mut Measured::default(), Quality::Low, None).contains("NOT MEASURED"));
+        let gave_up = Measured { gave_up: true, ..result() };
+        assert_eq!(describe(&mut { gave_up }, Quality::Low, None), format!("\ncamera deck: {GAVE_UP}\n"));
     }
 }
