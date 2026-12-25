@@ -104,6 +104,9 @@ export async function cookSurfaces(folder, out, { only, zstd = true } = {}) {
   return report;
 }
 
+/** What the engine needs to know: the look, and how many metres one repeat runs along the grain in each texture direction. */
+export const lookOf = ({ look, grain, size }) => ({ ...look, grain: grain === 'v' ? [0, size] : grain === 'u' ? [size, 0] : [0, 0] });
+
 /**
  * Materials called `surface:<name>`, or `surface:<name>/<variant>`, take their pictures from the library.
  * The recipe says where that is: `{ "from": "../surfaces", "link": "surfaces" }`, the second as seen from the cooked model.
@@ -117,7 +120,7 @@ export function surfaceUses(document, { surfaces, folder }) {
   if (!uses.length) return null;
   if (!surfaces?.from || !surfaces?.link) throw new CookError('materials named `surface:...` need `"surfaces": { "from": folder, "link": path from the cooked model }` in the recipe');
   const library = join(folder, surfaces.from), used = [...new Set(uses.map((u) => u.name))].sort();
-  const looks = Object.fromEntries(used.map((name) => [name, readSurface(library, name).look]));
+  const looks = Object.fromEntries(used.map((name) => [name, lookOf(readSurface(library, name))]));
   return { uses, used, looks, link: surfaces.link };
 }
 

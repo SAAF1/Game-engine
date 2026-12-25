@@ -1,0 +1,8 @@
+// Beaufort 1. Hardly a breath of wind, few clouds.
+(
+  surface: Land(roughness_m: 0.03),
+  changes: (amount: 0.3, hours: 2.0, patch_km: 10.0),
+  timeline: [
+    (hour: 0.0, wind_speed_10m: 1.0, wind_heading_deg: 90.0, cloud_cover: 0.1, rain_mm_h: 0.0, clear_visibility_m: 40000.0, temperature_c: 18.0, humidity: 0.6),
+  ],
+)

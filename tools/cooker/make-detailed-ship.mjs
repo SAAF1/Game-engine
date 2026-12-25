@@ -10,7 +10,7 @@ import { lines, makeShip } from './make-ship.mjs';
 import { Parts, X, Y, Z, add, addParts, between, buildFittings, buildGun, buildLid, cross, random, restart, unit } from './src/detail.mjs';
 import { buildRig } from './src/rig.mjs';
 import { newIO } from './src/read.mjs';
-import { readSurface } from './src/surfaces.mjs';
+import { lookOf, readSurface } from './src/surfaces.mjs';
 
 const { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
 const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:painted/ochre' };
@@ -272,22 +272,25 @@ function deckhouse(m) {
   const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = HATCH.x + 0.05, [z0, z1] = [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05];
   for (const side of [1, -1]) m.board('surface:spar', [side * w, y, z0], [side * w, y, z1], X, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
   m.board('surface:spar', [-w, y, z1], [w, y, z1], Z, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
+  // No sky reaches the space below, so it is painted dark there and under the grating.
+  m.board('surface:tarred', [-1.75, y - 0.045, -2.4], [-1.75, y - 0.045, -1.4], X, Y, 1.0, 0.01, { round: 0.001, wear: 0 });
   if (m.level < 2) for (let k = 0; k <= 9; k++) { const o = [-1.75, y - 0.01, -1.9], t = (k / 9 - 0.5) * 1.1; m.board('surface:spar', add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, -0.55][i]), add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, 0.55][i]), X, Y, 0.045, 0.05, { round: 0.004 }); m.board('surface:spar', add(o, [0, 0.02, t]).map((v, i) => v + [-0.55, 0, 0][i]), add(o, [0, 0.02, t]).map((v, i) => v + [0.55, 0, 0][i]), Z, Y, 0.045, 0.02, { round: 0.004 }); }
 }
 
 /** The plain ship's own surfaces, for what the planks don't cover. Hull and deck go below the planks, dark as the pitch in the seams. */
 function plainParts(m, plain) {
-  const under = { 'hull': ['surface:tarred', 0.06], 'hull_inner': ['surface:painted/lime', 0], 'deck_main': ['surface:tarred', PLANK], 'deck_lower': ['surface:deck', 0], 'fittings': ['surface:spar', 0] };
+  const under = { 'hull': ['surface:tarred', 0.06], 'hull_inner': ['surface:painted/below', 0], 'deck_main': ['surface:tarred', PLANK], 'deck_lower': ['surface:deck/below', 0], 'fittings': ['surface:spar', 0] };
   const inHouse = (p) => Math.abs(p[0]) < 0.81 && p[1] > 1.4 && Math.abs(p[2] - HOUSE.z) < HOUSE.half[2] + 0.01;
   for (const node of plain.getRoot().listNodes().filter((n) => under[n.getName()])) for (const primitive of node.getMesh().listPrimitives()) {
     const [material, sink] = under[node.getName()], index = primitive.getIndices().getArray(), [P, N] = ['POSITION', 'NORMAL'].map((k) => primitive.getAttribute(k));
     for (let i = 0; i < index.length; i += 3) {
       const three = [0, 1, 2].map((k) => index[i + k]), n = three.map((k) => N.getElement(k, [])), below = node.getName() === 'deck_main' && n[0][1] < 0;
       if (node.getName() === 'fittings' && three.every((k) => inHouse(P.getElement(k, [])))) continue;
-      const use = below ? 'surface:spar' : material, part = m.part(use), s = m.surface(use), main = [0, 1, 2].sort((a, b) => Math.abs(n[0][b]) - Math.abs(n[0][a]))[0];
+      const dark = node.getName() === 'fittings' && three.every((k) => P.getElement(k, [])[1] < 0.95);
+      const use = below || dark ? 'surface:spar/below' : material, part = m.part(use), s = m.surface(use), main = [0, 1, 2].sort((a, b) => Math.abs(n[0][b]) - Math.abs(n[0][a]))[0];
       // Pictures are laid on from the side a face looks to most, boards along the ship or up a mast.
       const uv = ([x, y, z]) => { const [across, along] = main === 1 ? [x, z] : main === 0 ? [y, z] : [y, x]; return s.grain === 'u' ? [along / s.size, across / s.size] : [across / s.size, along / s.size]; };
-      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, 0.5]); }));
+      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.1 : 0.5]); }));
     }
   }
 }
@@ -318,7 +321,7 @@ export async function makePlank(library) {
   const document = addParts(new Document(), m), [material] = document.getRoot().listMaterials();
   const picture = async (name, pixel) => document.createTexture(name).setMimeType('image/png').setImage(await sharp(Buffer.from(Array.from({ length: side * side }, (_, i) => pixel(i % side, random())).flat()), { raw: { width: side, height: side, channels: 3 } }).png().toBuffer());
   const shades = await picture('orm', (_, r) => [255, 170 + 60 * r, 0].map(Math.round));
-  material.setName('plank').setExtras({ surface: readSurface(library, 'deck').look })
+  material.setName('plank').setExtras({ surface: lookOf(readSurface(library, 'deck')) })
     .setBaseColorTexture(await picture('color', (x, r) => [0.62, 0.55, 0.45].map((c) => Math.round(c * (180 + 40 * Math.sin(x) + 30 * r)))))
     .setNormalTexture(await picture('normal', (x) => [Math.round(128 + 20 * Math.cos(x)), 128, 254]))
     .setMetallicRoughnessTexture(shades).setOcclusionTexture(shades);
