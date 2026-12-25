@@ -108,12 +108,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
     if terms.wetness > 0.0 {
         let film = saturate(terms.wetness * 1.6 - 0.35 + (broad - 0.5) * 1.6 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
-        let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.12, broad * 0.75 + patches * 0.25 - 1.02 + terms.wetness * 0.55) * (1.0 - edge * 0.6);
-        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.25)) * 0.62, film * terms.soak);
-        rough = mix(rough, mix(0.2, 0.42, terms.soak * (1.0 - terms.wetness)), film * 0.9);
+        let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.12, broad * 0.75 + patches * 0.25 - 0.97 + terms.wetness * 0.66) * (1.0 - edge * 0.6);
+        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.25)) * 0.36, film * terms.soak);
+        rough = mix(rough, mix(0.16, 0.4, terms.soak * (1.0 - terms.wetness)), film * 0.95);
         rough = mix(rough, 0.07, puddle);
         color *= 1.0 - 0.3 * puddle;
-        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.35 * film + 0.6 * puddle));
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.4 * film + 0.6 * puddle));
     }
 
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);

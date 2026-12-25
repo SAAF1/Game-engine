@@ -58,6 +58,17 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 
 See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.
 
+## Surfaces
+Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
+
+`make-corner.mjs` generates five metres of a ship's side to judge them on: planks, rail, copper, ropes and a gun. See it:
+
+```sh
+node tools/cooker/cook-surfaces.mjs
+node tools/cooker/make-corner.mjs && node tools/cooker/cook.mjs out/made/corner.cook.json --out out/corner
+cargo xtask shot tools/cooker/corner.scenario.ron --light morning --wet 0.8
+```
+
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
 - Texture sides are rounded to multiples of 4, which Bevy needs.

@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import sharp from 'sharp';
+import { makeCorner } from '../make-corner.mjs';
+import { newIO } from '../src/read.mjs';
+import { cookSurfaces, linkSurfaces, listSurfaces, readSurface, surfaceUses } from '../src/surfaces.mjs';
+
+const library = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
+
+async function small() {
+  const folder = mkdtempSync(join(tmpdir(), 'surfaces-'));
+  mkdirSync(join(folder, 'scans'));
+  for (const map of ['diff', 'nor', 'arm']) await sharp({ create: { width: 32, height: 32, channels: 3, background: '#8080ff' } }).webp({ lossless: true }).toFile(join(folder, 'scans', `flat_${map}.webp`));
+  const settings = { ...readSurface(library, 'deck'), scan: 'flat', textureSize: 32 };
+  delete settings.name;
+  const write = (changes = {}) => writeFileSync(join(folder, 'flat.surface.json'), JSON.stringify({ ...settings, ...changes }));
+  write();
+  return { folder, write };
+}
+
+test('every surface in the library can be read', () => {
+  const names = listSurfaces(library);
+  assert.deepEqual(names, ['canvas', 'copper', 'deck', 'iron', 'painted', 'rope', 'spar', 'tarred']);
+  for (const name of names) assert.ok(readSurface(library, name).size > 0);
+});
+
+test('a spelling mistake in a surface is an error', async () => {
+  const { folder, write } = await small();
+  write({ colour: {} });
+  assert.throws(() => readSurface(folder, 'flat'), /colour/);
+});
+
+test('an unchanged surface is not cooked again, a changed one is', async () => {
+  const { folder, write } = await small(), out = join(folder, 'out');
+  const first = await cookSurfaces(folder, out, {}), stamp = join(out, 'flat_color.bc7.ktx2');
+  writeFileSync(stamp, 'untouched');
+  assert.deepEqual(await cookSurfaces(folder, out, {}), first);
+  assert.equal(readFileSync(stamp, 'utf8'), 'untouched');
+  write({ metal: 1 });
+  await cookSurfaces(folder, out, {});
+  assert.notEqual(readFileSync(stamp).length, 'untouched'.length);
+});
+
+test('the corner is sound, and its materials link to the shared files', async () => {
+  const bytes = await makeCorner(library), io = await newIO(), document = await io.readBinary(bytes);
+  assert.ok(Buffer.from(bytes).equals(await makeCorner(library)), 'not the same every time');
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    for (const name of ['POSITION', 'NORMAL', 'TEXCOORD_0', 'TEXCOORD_1']) assert.ok(primitive.getAttribute(name).getArray().every(Number.isFinite), `${mesh.getName()} ${name}`);
+    const p = primitive.getAttribute('POSITION').getArray(), n = primitive.getAttribute('NORMAL').getArray(), index = primitive.getIndices().getArray();
+    let inward = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3], u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+      const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      // Slivers with no area to speak of face nowhere.
+      if (Math.hypot(...face) > 1e-7 && [0, 1, 2].reduce((sum, k) => sum + face[k] * (n[a + k] + n[b + k] + n[c + k]), 0) < -0.1 * Math.hypot(...face)) inward++;
+    }
+    assert.equal(inward, 0, `${mesh.getName()} has triangles facing inward`);
+  }
+  const uses = surfaceUses(document, { folder: '/', surfaces: { from: library, link: '../surfaces' } });
+  const linked = Buffer.from(linkSurfaces(bytes, uses, 'bc7')), json = JSON.parse(linked.subarray(20, 20 + linked.readUInt32LE(12)).toString());
+  const red = json.materials.find((m) => m.name === 'surface:painted/red');
+  assert.equal(json.images[json.textures[red.pbrMetallicRoughness.baseColorTexture.index].source ?? json.textures[red.pbrMetallicRoughness.baseColorTexture.index].extensions.KHR_texture_basisu.source].uri, '../surfaces/painted_color.bc7.ktx2');
+  assert.deepEqual(red.extras.surface, readSurface(library, 'painted').look);
+});

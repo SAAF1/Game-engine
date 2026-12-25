@@ -5,11 +5,11 @@
   "textureSize": 1024,
   "color": {
     "tint": [
-      1.25,
-      1.15,
-      1.0
+      0.775,
+      0.713,
+      0.62
     ],
-    "saturation": 0.85
+    "saturation": 0.68
   },
   "roughness": [
     0.25,

@@ -83,7 +83,8 @@ export class Parts {
       for (let k = 0; k <= sides; k++) {
         const t = (TAU * k) / sides, out = add(u.map((c) => c * Math.cos(t)), v, Math.sin(t));
         [[q, ends[0], far], [r, ends[1], far + step]].forEach(([[h, radius], [na, nr], along]) => {
-          const uv = [(k / sides) * repeats + shift[0], along / s.size + shift[1]];
+          // Flat ends show straight grain, not a pie.
+          const uv = Math.abs(slope[0]) > 0.9 && radius + Math.abs(r[1] - q[1]) > 0.03 ? [(Math.cos(t) * radius) / s.size + shift[0], (Math.sin(t) * radius) / s.size + shift[1]] : [(k / sides) * repeats + shift[0], along / s.size + shift[1]];
           this.vertex(part, add(add(base, a, h), out, radius), unit(add(a.map((c) => c * na), out, nr)), s.grain === 'u' ? [uv[1], uv[0]] : uv, [id, look ?? (step < 0.02 ? 0.5 + wear / 2 : 0.5)]);
         });
       }
@@ -366,6 +367,7 @@ function faceOutward({ p, n, index }) {
 }
 
 export async function makeCorner(library) {
+  seed = 20261225;
   const m = new Parts(library);
   buildDeck(m); buildSide(m); buildLid(m); buildGun(m); buildFittings(m);
   const document = new Document(), buffer = document.createBuffer(), scene = document.createScene('corner');
