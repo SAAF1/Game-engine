@@ -10,7 +10,7 @@ pub use file::*;
 pub use finish::Finish;
 
 use crate::{
-    look::{Look, distance_to_person, is_close, sun_direction},
+    look::{Look, Without, distance_to_person, is_close, sun_direction},
     models::{CameraCut, SceneStatus, check_status},
     scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet},
 };
@@ -20,7 +20,7 @@ use bevy::{
         taa::TemporalAntiAliasing,
     },
     asset::AssetPath,
-    camera::{Exposure, Hdr},
+    camera::{Exposure, Hdr, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
@@ -80,6 +80,7 @@ impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
         app.add_plugins(finish::FinishPlugin)
+            .init_resource::<Without>()
             // Before anything asks for a model.
             .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
             .add_systems(PostStartup, light_the_world.run_if(on))
@@ -119,7 +120,7 @@ fn filter_textures(cinema: Res<Cinema>, look: Res<Look>, sampler: Option<Res<Def
     }
 }
 
-fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>) {
+fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>, without: Res<Without>) {
     let shadows = cinema.file.step(look.quality).shadows;
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.size });
     let (direction, lux, color) = match cinema.sky.sun {
@@ -132,10 +133,11 @@ fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>)
     // Strength belongs in `illuminance`, and a color above 1 would be cut off by some tools.
     let most = color.max_element();
     commands.spawn((
+        RenderLayers::from_layers(&[0, 1]),
         DirectionalLight {
             illuminance: lux * most,
             color: Color::linear_rgb(color.x / most, color.y / most, color.z / most),
-            shadow_maps_enabled: true,
+            shadow_maps_enabled: !without.shadows,
             // See `look.rs`.
             shadow_depth_bias: 0.002,
             ..default()
@@ -189,11 +191,19 @@ fn dress_cameras(
     mut commands: Commands,
     cinema: Res<Cinema>,
     look: Res<Look>,
+    without: Res<Without>,
     sky: Res<Sky>,
     cameras: Query<Entity, Added<SceneCamera>>,
 ) {
     let Cinema { file: LookFile { film, haze, .. }, choice, sky: scan } = &*cinema;
-    let step = cinema.file.step(look.quality);
+    let mut step = cinema.file.step(look.quality);
+    if without.smoothing {
+        step.smoothing = Smoothing::Off;
+    }
+    if without.occlusion {
+        step.occlusion = Occlusion::Off;
+    }
+    step.glare &= !without.glow;
     let rotation = turn_to_sun(sun_direction(look.light));
     let exposure = Exposure { ev100: choice.ev100 };
     for camera in &cameras {

@@ -12,5 +12,5 @@ pub fn run(args: Args) -> Outcome {
     let scenario = absolute(&args.scene.scenario).map_err(|e| e.to_string())?;
     let mut command =
         cargo(&["run", "--locked", "--quiet", "-p", "eng-bevy", "--features", "dev", "--bin", "eng-view", "--"]);
-    crate::run(command.arg(scenario).args(args.scene.options()?))
+    crate::run(command.arg(scenario).args(args.scene.options()))
 }

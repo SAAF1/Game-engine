@@ -1,5 +1,7 @@
+use super::source;
 use crate::{Outcome, cargo};
 use std::path::{Path, PathBuf, absolute};
+use std::process::Command;
 
 /// What `shot` and `view` have in common.
 #[derive(clap::Args)]
@@ -18,28 +20,27 @@ pub struct Scene {
     #[arg(long)]
     pub light: Option<String>,
     /// A `*.look.ron`, instead of the scenario's own look.
-    #[arg(long)]
-    pub look: Option<PathBuf>,
+    // The programs start in another folder.
+    #[arg(long, value_parser = |look: &str| absolute(look).map(|full| full.display().to_string()))]
+    pub look: Option<String>,
 }
 
 impl Scene {
-    pub fn options(&self) -> Result<Vec<String>, String> {
-        let mut options = vec!["--quality".into(), self.quality.clone()];
+    pub fn options(&self) -> Vec<&str> {
+        let mut options = vec!["--quality", &self.quality];
         if self.fake {
-            options.push("--fake".into());
+            options.push("--fake");
         }
         if self.stand_ins {
-            options.push("--stand-ins".into());
+            options.push("--stand-ins");
         }
         if let Some(light) = &self.light {
-            options.extend(["--light".into(), light.clone()]);
+            options.extend(["--light", light]);
         }
         if let Some(look) = &self.look {
-            // The programs start somewhere else.
-            let full = absolute(look).map_err(|e| format!("{}: {e}", look.display()))?;
-            options.extend(["--look".into(), full.display().to_string()]);
+            options.extend(["--look", look]);
         }
-        Ok(options)
+        options
     }
 }
 
@@ -65,8 +66,7 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Outcome {
-    let options = args.scene.options()?;
-    let mut extra: Vec<&str> = options.iter().map(String::as_str).collect();
+    let mut extra = args.scene.options();
     if args.large {
         extra.extend(["--width", "1920", "--height", "1080"]);
     }
@@ -81,11 +81,32 @@ pub fn run(args: Args) -> Outcome {
     shoot(&args.scene.scenario, &args.out, &extra)
 }
 
-/// Runs `eng-shot`. Paths are made absolute because it starts in the workspace root.
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+
+/// Runs `eng-shot`, built from the code here.
 pub fn shoot(scenario: &Path, out: &Path, extra: &[&str]) -> Outcome {
+    shoot_from(Path::new(ROOT), scenario, out, extra)
+}
+
+/// The same with the code in another folder. Bevy isn't built again, because the build folder is shared.
+pub fn shoot_from(code: &Path, scenario: &Path, out: &Path, extra: &[&str]) -> Outcome {
     let full = |path: &Path| absolute(path).map_err(|e| format!("{}: {e}", path.display()));
-    let mut command =
-        cargo(&["run", "--locked", "--quiet", "-p", "eng-bevy", "--features", "dev", "--bin", "eng-shot"]);
-    command.arg("--").arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra);
-    crate::run(&mut command)
+    let build = full(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../target")))?;
+    let build = std::env::var_os("CARGO_TARGET_DIR").map_or(build, PathBuf::from);
+    let build = full(&build)?;
+    let program = source::build(code, &build, |fingerprint| {
+        let mut cargo = cargo(&["build", "--locked", "--quiet", "-p", "eng-bevy", "--features", "dev"]);
+        cargo.args(["--bin", "eng-shot"]).current_dir(code);
+        cargo.env("CARGO_TARGET_DIR", &build).env("ENG_SOURCE", fingerprint);
+        cargo
+    })?;
+    // Not `cargo run`, which might build once more. The paths are absolute, because the program starts in the
+    // folder of its code.
+    let mut run = Command::new(&program.file);
+    run.current_dir(code).arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra);
+    crate::run(&mut run)?;
+    if extra.contains(&"--studio") {
+        return Ok(());
+    }
+    source::check(out, &program.fingerprint, code != Path::new(ROOT))
 }

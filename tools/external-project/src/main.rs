@@ -29,6 +29,8 @@ fn main() -> std::process::ExitCode {
         quality: Quality::Low,
         light: None,
         look: None,
+        studio: false,
+        takes: None,
         camera: None,
         allow_stand_ins: false,
     };
