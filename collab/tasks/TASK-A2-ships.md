@@ -31,22 +31,23 @@ Real ships that can be walked in and floated.
 ## Progress and result
 Done, in review. How to use it: [cooker README](../../tools/cooker/README.md#ships). Pictures of the public test ship: `assets/a2-*.png` on the `m1/evidence` branch. Victory's overlay pictures were made and checked in the thread, and stay private.
 
-| | Victory | Test ship |
-|---|---|---|
-| Collision shapes | 1,673 | 238 |
-| Cooking, with the shapes | 3.1 s | 0.2 s |
-| Decks a 1.8 m person can stand on | All 8 | Both |
-| Rays that leave the rooms below deck | 0 of 3,600 per room | 0 |
-| Weight at the drawn waterline | 4,225 t | 364 t |
-| Off the calculated waterline after a 20 degree heel | Under 1 mm | Under 1 mm |
-| Tilt left at the end | 0.1 degrees after 120 s | 0.2 degrees after 60 s |
-| Physics with buoyancy, one hull | 0.09 ms a step | 0.09 ms a step |
+Shapes come from one of two places. **From the model**: the cooker reads the hull's outline and lays wall panels and deck slabs along it. **Ready-made** (`solids`): the game's own shapes, which also have open ports, beams and coamings.
 
-**CoACD was tried and isn't used for hulls.** On Victory (threshold 0.05) it took 138 s and made 72 parts, but filled in 2 of 6 rooms and put floors 25 cm off (median). The cooker instead reads the hull's outline and lays wall panels and deck slabs along it, within 10 cm for walls and 1 cm for decks.
+| | Victory, game's shapes | Victory, from the model | Test ship |
+|---|---|---|---|
+| Collision shapes | 2,605 | 1,673 | 238 |
+| Cooking | 3.4 s | 3.1 s | 0.2 s |
+| Decks a 1.8 m person can stand on | All 8 | All 8 | Both |
+| Weight used | 4,206 t (the game's figure) | 4,225 t (measured from the model) | 364 t |
+| Off the calculated waterline after a 20 degree heel | 5 mm | Under 1 mm | Under 1 mm |
+| Tilt left at the end | 0.3 degrees after 120 s | 0.1 degrees after 120 s | 0.2 degrees after 60 s |
+| Physics with buoyancy, one hull | 0.1 ms a step | 0.09 ms a step | 0.09 ms a step |
+
+**CoACD was tried and isn't used for hulls.** On Victory (threshold 0.05) it took 125 to 138 s and made 72 parts, but filled in 2 of 6 rooms and put floors 25 cm off (median).
 
 Known gaps:
-- **Nobody can climb Victory's inner ladders.** Each hatch starts right at the ladder's foot, so a 1.8 m person hits their head after two steps. Opening the hatch further makes them fall down the next one, because the ladders stand above each other. The game needs crouching there, or ladders that alternate. The test ship's ladder works.
-- Walls between rooms, furniture and guns have no shapes. Ports in the side are closed for collisions.
-- Victory's listed 3,556 t would float her too high. Use 4,225 t in the scenario, or correct the listed weight.
-- Her centre of mass is chosen for a metacentric height of 1.5 m. That is a guess, not a source.
-- Victory's recipe names private data, so it isn't here. The game's thread should keep it.
+- **Victory's stairs need people who stoop.** With the game's shapes, a 1.8 m person climbs none of the 12: they hit their heads. At 1.5 m they climb 8. The game's own check says the same for those (1.5 to 1.55 m). The 2 to the hold and the 2 to the poop failed at both heights; the game's check passes them at 1.8 m, so they are probably too steep for our character (about 69 and 53 degrees). Task for the character: crouching and climbing.
+- With the game's shapes, 0.03% of rays from the hold get out: one ray in 3,600.
+- Furniture and guns have no shapes yet. The game has them ready, as `pieces`.
+- Shapes made from the model leave out walls between rooms, and close ports in the side.
+- Victory's recipe names private data, so it isn't here.
