@@ -148,13 +148,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if terms.untile != 0u {
         let field = rough_noise(at * 0.014 + 60.0, pixel * 0.014);
         let other = rough_noise(at * 0.021 + 90.0, pixel * 0.021);
-        let spots = rough_noise(at * 0.31 + 30.0, pixel * 0.31);
-        // Three tones in broad patches with frayed edges: deep, fresh, and dry.
-        let fray = (spots - 0.5) * 0.35;
-        var tint = mix(vec3(0.5, 0.62, 0.55), vec3(0.95, 1.05, 0.7), smoothstep(0.42, 0.52, field + fray));
-        tint = mix(tint, vec3(1.75, 1.3, 0.85), smoothstep(0.53, 0.62, other + fray));
+        // Seen at a slant, a pixel is long but still narrow. Its long side alone would blur every clump away.
+        let slant = pixel * mix(0.25, 1.0, abs(dot(normalize(pbr.V), pbr.world_normal)));
+        let spots = rough_noise(at * 0.31 + 30.0, slant * 0.31);
+        // Olive, green and straw in broad patches. Clumps of a metre or so fray their edges and stand out themselves.
+        let clumps = (rough_noise(at * vec3(0.9, 1.6, 0.9) + 70.0, slant * 1.2) - 0.5) + 0.8 * (spots - 0.5);
+        var tint = mix(vec3(0.62, 0.64, 0.42), vec3(0.95, 1.0, 0.62), smoothstep(0.4, 0.56, field + 0.5 * clumps));
+        tint = mix(tint, vec3(1.7, 1.28, 0.78), smoothstep(0.5, 0.64, other + 0.6 * clumps));
         color = mix(color, color * tint, saturate(terms.variation * 1.6));
-        color *= 0.72 + 0.56 * spots;
+        color *= clamp(1.0 + 3.6 * terms.variation * clumps, 0.45, 1.7);
     }
 
     // Wear follows edges, plank ends and places that hands and ropes reach. Some stretches are far gone and others
