@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { before, test } from 'node:test';
-import { HOUSE, ground, heights, makeShore, rockCorners, shoreRecipe, solidRocks } from '../make-shore.mjs';
+import { HOUSE, drawn, ground, heights, makeShore, rockCorners, rockDetail, shoreRecipe, solidRocks } from '../make-shore.mjs';
 import { cook } from '../src/cook.mjs';
 import { newIO } from '../src/read.mjs';
 import { folder } from './helpers.mjs';
@@ -38,15 +38,17 @@ test('the ground keeps to the outline of the scene', () => {
 test('the ground\'s collisions follow it without holes, down to 8 m under the sea', () => {
   const blocks = made.solids.shore.filter((s) => s.hull.length === 8 && s.hull[0][0] === s.hull[1][0]);
   const over = (x, z) => blocks.filter(({ hull }) => x >= hull[2][0] && x < hull[0][0] && z >= hull[0][2] && z < hull[1][2]);
-  let worst = 0;
-  for (let x = -95.3; x < -26.5; x += 1.7) for (let z = -50.3; z < 95; z += 2.3) {
+  const off = { beach: 0, hill: 0 };
+  for (let x = -157.3; x < -26.5; x += 1.7) for (let z = -50.3; z < 95; z += 2.3) {
     const [block, ...more] = over(x, z);
     assert.ok(block && !more.length, `${x}, ${z}: ${more.length ? 'two blocks' : 'a hole'}`);
     const [a, b, c, d] = block.hull, u = (a[0] - x) / (a[0] - c[0]), v = (z - a[2]) / (b[2] - a[2]), top = (a[1] * (1 - v) + b[1] * v) * (1 - u) + (c[1] * (1 - v) + d[1] * v) * u;
     // Bumps on the slip's bed are finer than the blocks.
-    if (Math.abs(z - HOUSE[2]) > 6) worst = Math.max(worst, Math.abs(top - ground(x, z)));
+    if (Math.abs(z - HOUSE[2]) > 6) { const where = x < -95 ? 'hill' : 'beach'; off[where] = Math.max(off[where], Math.abs(top - drawn(x, z))); }
   }
-  assert.ok(worst < 0.2, `${worst} m off`);
+  assert.ok(off.beach < 0.2, `${off.beach} m off`);
+  // The blocks are coarser there. One height map will replace them.
+  assert.ok(off.hill < 1.0, `${off.hill} m off on the hill`);
 });
 
 test('a rock is as solid as it is drawn', () => {
@@ -57,10 +59,43 @@ test('a rock is as solid as it is drawn', () => {
   assert.ok(rocks.length > 60);
   for (const { k, r, close } of rocks) {
     assert.ok(all.every((h) => !h || h.length <= 200));
-  // The finest it is ever drawn: 3 close to the camera of view C, 1 on the hills.
-    const drawn = rockCorners(k, close ? 3 : 1), solid = all.find((h) => h && drawn.some((p) => p.every((v, i) => v === h[0][i])));
+    const drawn = rockCorners(k, rockDetail(k)), solid = all.find((h) => h && drawn.some((p) => p.every((v, i) => v === h[0][i])));
     assert.ok(solid, `rock ${k} has no collision shape`);
     for (const d of ways) assert.ok(Math.abs(reach(drawn, d) - reach(solid, d)) < 0.06 * r, `rock ${k}, ${r.toFixed(1)} m: ${(reach(drawn, d) - reach(solid, d)).toFixed(3)} m between picture and collision`);
+  }
+});
+
+/** The triangles of one material at the finest level. */
+async function triangles(model, material) {
+  const node = (await (await newIO()).readBinary(made.models[model])).getRoot().listNodes().find((n) => n.getName().replace('_LOD0', '') === material), [part] = node.getMesh().listPrimitives();
+  const p = part.getAttribute('POSITION').getArray(), index = part.getIndices().getArray();
+  return Array.from({ length: index.length / 3 }, (_, t) => [0, 1, 2].map((k) => { const i = index[t * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }));
+}
+
+test('the drawn ground has no slits, and rocks and bushes stand on it', async () => {
+  const cells = new Map(), key = (x, z) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  for (const t of [...await triangles('shore', 'turf'), ...await triangles('shore', 'pebbles')]) {
+    const [xs, zs] = [t.map((c) => c[0]), t.map((c) => c[2])];
+    for (let i = Math.floor(Math.min(...xs) / 8); i <= Math.floor(Math.max(...xs) / 8); i++) for (let j = Math.floor(Math.min(...zs) / 8); j <= Math.floor(Math.max(...zs) / 8); j++) { const at = `${i},${j}`; if (!cells.has(at)) cells.set(at, []); cells.get(at).push(t); }
+  }
+  const top = (x, z) => (cells.get(key(x, z)) ?? []).reduce((best, [a, b, c]) => {
+    const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]), u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / area, w = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / area;
+    return u >= -1e-4 && w >= -1e-4 && u + w <= 1 + 1e-4 ? Math.max(best, a[1] + u * (b[1] - a[1]) + w * (c[1] - a[1])) : best;
+  }, -Infinity);
+  for (let z = -259; z < 259; z += 0.37) for (let x = -98; x < -80; x += 0.23) assert.ok(top(x, z) > -1, `a slit at ${x.toFixed(2)}, ${z.toFixed(2)}`);
+  for (let z = -250; z < 250; z += 7.3) for (let x = -360; x < -30; x += 5.9) assert.ok(Math.abs(top(x, z) - drawn(x, z)) < 0.01, `drawn(${x.toFixed(1)}, ${z.toFixed(1)}) isn't the picture's ground`);
+  // Every rock and bush is a lump of its own; its corners touch only each other.
+  for (const [model, materials] of [['shore', ['rock', 'turf_gorse', 'turf_heather']], ['beach', ['rock', 'turf_gorse', 'turf_heather']]]) for (const material of materials) {
+    const list = await triangles(model, material), home = new Map(), find = (a) => { while (home.get(a) !== a) a = home.get(a); return a; };
+    for (const t of list) { const names = t.map(String); for (const n of names) if (!home.has(n)) home.set(n, n); home.set(find(names[1]), find(names[0])); home.set(find(names[2]), find(names[0])); }
+    const lumps = new Map();
+    for (const t of list) { const to = find(String(t[0])); if (!lumps.has(to)) lumps.set(to, []); lumps.get(to).push(...t); }
+    assert.ok(lumps.size > 2, `${model} ${material}: ${lumps.size}`);
+    for (const lump of lumps.values()) {
+      const above = lump.map((c) => c[1] - top(c[0], c[2])), [x, , z] = lump[0];
+      assert.ok(Math.min(...above) < 0.02, `${model}: ${material} floats at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      assert.ok(Math.max(...above) > 0.05, `${model}: ${material} is buried at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
   }
 });
 
