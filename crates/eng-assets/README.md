@@ -1,4 +1,8 @@
 # eng-assets
-`AssetManifest`, the `<name>.model.ron` file that the cooker writes and that simulation, rendering and the water mask read.
+`AssetManifest`, the `<name>.model.ron` file that the [cooker](../../tools/cooker/README.md) writes and that simulation, rendering and the water mask read.
 
-`AssetManifest::load` reads and parses. Checks of the contents come with task A1. A hand-written example is [`fake-hull.model.ron`](../../scenarios/fake-hull.model.ron).
+- `load` reads it and checks the contents. Errors say what to fix.
+- `check_gltf` also checks that the glTF files exist and have the nodes that `lods` names. For renderers and tools; a simulation doesn't need the files.
+- `gltf_for(bc7)` picks the file with textures this GPU can read.
+
+Examples: [`test_character`](../../assets/cooked/test_character/test_character.model.ron), and [`fake-hull`](../../scenarios/fake-hull.model.ron), written by hand.
