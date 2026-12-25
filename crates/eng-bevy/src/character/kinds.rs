@@ -1,0 +1,56 @@
+//! What a material says about itself. Written by `tools/characters` into the glTF material's extras.
+
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Kind {
+    Skin {
+        /// Width of the whole sheet, measured on the skin.
+        sheet_mm: f32,
+    },
+    Eye {
+        /// Middle and radius of the iris, in texture coordinates.
+        iris: [f32; 3],
+    },
+    Hair,
+    Cloth {
+        /// Fuzz that catches light at the edges, 0 to 1.
+        sheen: f32,
+        sheet_cm: f32,
+        threads_per_cm: f32,
+        /// Share of light that comes through from behind.
+        #[serde(default)]
+        thin: f32,
+    },
+    Tears,
+    Mouth,
+}
+
+impl Kind {
+    pub fn read(extras: &str) -> Option<Self> {
+        serde_json::from_str(extras).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_workshop_writes() {
+        let cloth = r#"{"kind":"cloth","sheen":0.4,"sheet_cm":131.2,"threads_per_cm":14}"#;
+        assert_eq!(
+            Kind::read(cloth),
+            Some(Kind::Cloth { sheen: 0.4, sheet_cm: 131.2, threads_per_cm: 14.0, thin: 0.0 })
+        );
+        assert_eq!(Kind::read(r#"{"kind":"hair"}"#), Some(Kind::Hair));
+    }
+
+    #[test]
+    fn leaves_other_models_alone() {
+        assert_eq!(Kind::read(r#"{"kind":"rope"}"#), None);
+        assert_eq!(Kind::read(r#"{"made_by":"someone"}"#), None);
+        assert_eq!(Kind::read("not json"), None);
+    }
+}
