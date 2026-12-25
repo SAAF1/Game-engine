@@ -283,6 +283,13 @@ fn bad_files_are_refused() {
     refused(&mend(&text.replacen("mass: 20.0", "mass: NaN", 1)), "NaN");
     refused(&mend(&text.replacen("mass: 20.0", "mass: -20.0", 1)), "mass");
     refused(&mend(&text.replacen("next_id: ", "next_id: 1, was: ", 1)), "was");
+    // A contact with the eighth part of a floor that has seven once crashed the process. Part 0 is f8 there.
+    let jolt = text.find("made_by").unwrap();
+    let part = jolt + text[jolt..].find("8000f8ffffff").unwrap();
+    let eighth = format!("{}8000f7ffffff{}", &text[..part], &text[part + 12..]);
+    let Loaded { mut world, exact } = World::load(&mend(&eighth)).unwrap();
+    assert!(!exact);
+    (0..5).for_each(|_| world.step().unwrap());
     // Any change that gets past the checksum either still makes sense or is refused, and never crashes.
     let mut dice = Dice::new(1);
     let mut loaded = 0;

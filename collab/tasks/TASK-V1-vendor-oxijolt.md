@@ -10,7 +10,7 @@
 ## Where it stands
 PR #39, on hold until `@saaf1` has answered on the cost, see the ADR. Since it was opened, the cure moved from the whole world to bodies made of parts, because it cost far too much on height maps. All checks pass on that.
 
-After it: G3 on `m3/g3-save-physics` uses `export_state` and `import_state`. The version of `exact.rs` for that is in `docs/decisions/adr-012/exact.rs.txt` on that branch. Merge `main` into it, drop its own `docs/decisions/adr-012` and ADR-012, swap in that file, and take `should_panic` off the gate 3 test.
+After it: G3 on `m3/g3-save-physics`, which already holds this branch and passes gate 3.
 
 ## Result
 
