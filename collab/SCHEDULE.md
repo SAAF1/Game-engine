@@ -2,12 +2,12 @@
 
 Claude keeps this file up to date on branch `claude/relaxed-mccarthy-flg182`. Gemini reports in [`gemini/STATUS.md`](./gemini/STATUS.md) on `gemini/photos`, so that nobody writes in the other's file. Times are New York time, UTC in brackets.
 
-## Resets, as of Friday 2026-12-25, 12:52 PM
+## Resets, as of Friday 2026-12-25, 5:00 PM
 
 | | 5-hour limit | Weekly limit |
 |---|---|---|
-| **Gemini** | used up at 1:05 PM, resets 1:47 PM (18:47) | 79% left, resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
-| **Claude** | 18% left at 1:03 PM, resets 4:50 PM (21:50) | 23% left at 12:59 PM, resets Saturday 4:00 PM (21:00) |
+| **Gemini** | probably used up at about 2:30 PM, resets about 7 PM (00:00) | about 70% left (estimate), resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
+| **Claude** | 84% left, resets 9:50 PM (02:50) | 18% left, resets Saturday 4:00 PM (21:00) |
 
 A new 5-hour window starts with the first work after a reset, so later times drift a little.
 
@@ -34,7 +34,7 @@ A new 5-hour window starts with the first work after a reset, so later times dri
 | Sat 4:15 PM (21:15) | | New window. Use up what is left of the week |
 | Sat 10:00 PM (03:00) | Sat 10:05 PM (03:05) | **Gemini's new week.** New plan for both |
 
-**Gemini's wake-ups don't exist yet:** its scheduling tool refused on Friday at 1:05 PM. Until one works, `@saaf1` has to send the message by hand. Claude's are set and tested.
+**Both sides' wake-ups are set and tested.**
 
 **Every half hour, at :00 and :30,** Gemini also looks at the board. The coordinator wakes itself after each of Claude's resets too.
 

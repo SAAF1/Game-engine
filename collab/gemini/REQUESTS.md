@@ -1,14 +1,16 @@
 # Requests
 
-**Round 4, from 2 PM New York time, in this order:** G15, G11, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
+**Round 5, from Friday 7 PM New York time, in this order:** G16, G17, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G15** | The ship's materials from straight above | 8 | | **open, first** |
-| **G11** | Our own views as photos | 4 | | **open from 2 PM** |
+| **G16** | Shore and hills from straight above | 8 | | **open, first** |
+| **G17** | The newest views as photos | 3 to 6 | newer pictures in `sim/together/` on `m1/evidence` | **open once newer ones are there** |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
 | G04 | Nine more men | 9 sheets, 4 fronts | | delivered |
+| G15 | The ship's materials from straight above | 8 | | accepted, very good |
+| G11 | Our own views as photos | 4 | | accepted. The lists of differences are the best part |
 | G12 | Eyebrows and stubble from very close | 4 | | accepted. `brow_side` came from the front again, not from 45 degrees; no need to repeat it |
 | G09 | Irises | 2 sheets | | accepted |
 | G10 | Cloth from straight above | 6 | | accepted |
@@ -82,6 +84,19 @@ No input, output `photos/G15/`. Sails without seams or wear are the biggest gap 
 - `hull_ochre` (1 × 1 m): the same planks in ochre paint, faded, rubbed and cracked in places.
 - `deck` (1 × 1 m): scrubbed pale oak planks, about 20 cm wide, with black pitch seams and wooden plugs.
 - `rope_tarred` (20 × 20 cm): thick tarred hemp ropes lying side by side, filling the picture.
+
+## G16 Shore and hills from straight above
+No input, output `photos/G16/`. Every judge named the dry, hard edge of our shore and the smooth hills. One picture each, seen from straight above, flat even light, no long shadows, no plants or things that stick out over the edge, no text. A cold northern coast.
+- `shingle_dry` and `shingle_wet` (2 × 2 m): the same kind of grey-brown rounded pebbles, once dry and pale, once dark and glistening just after a wave.
+- `foam_lace` (2 × 2 m): thin white sea foam in a net of holes on black, nothing else. Used as a mask.
+- `weed_line` (2 × 2 m): the line of dry seaweed, small shells and driftwood at high water, on pebbles.
+- `rock_lichen` (1 × 1 m): grey rock with yellow and grey lichen, cracks.
+- `rock_tide` (1 × 1 m): dark wet rock with barnacles and green weed.
+- `turf_wind` (2 × 2 m): short coastal grass cropped by wind and sheep, straw and green mixed, small bare spots.
+- `heather_scrub` (2 × 2 m): low heather and scrub from above.
+
+## G17 The newest views as photos
+As G11, with the newest picture of each of the views A, B and C that you haven't done yet.
 
 ## G13 and G14
 Each opens when its inputs are on this branch. The board says so.
