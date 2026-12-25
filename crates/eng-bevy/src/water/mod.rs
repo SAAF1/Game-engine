@@ -238,6 +238,7 @@ fn spawn(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    let Some(sea) = &data.sea else { return };
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
     let mut floating = Vec::new();
@@ -270,7 +271,7 @@ fn spawn(
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
-    let swell = Swell::new(&data.sea);
+    let swell = Swell::new(sea);
     let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mirror = images.add(mirror_image(UVec2::splat(2)));

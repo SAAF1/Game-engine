@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn walks_as_fast_as_last_told() {
         let walk = |at: f64, x: f64| {
-            let input = CharacterInput { walk: DVec3::new(x, 0.0, 0.0), jump: false };
+            let input = CharacterInput { walk: DVec3::new(x, 0.0, 0.0), jump: false, ..Default::default() };
             Event::Walk { at, character: "man".into(), input }
         };
         let events = [walk(1.0, 1.4), walk(5.0, 0.0)];

@@ -28,7 +28,9 @@ use std::path::{Path, PathBuf};
 pub struct Scenario {
     pub seed: u64,
     pub duration: f64,
-    pub sea: PathBuf,
+    /// A `*.sea.ron`. A scene on land leaves it out, and then nothing can float.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
     pub characters: Vec<Person>,
     pub events: Vec<Event>,
@@ -190,7 +192,8 @@ pub trait SimApi: Sized {
     fn scenario(&self) -> &Scenario;
     /// The manifest of an object's or a person's model, if it has one. All their names differ.
     fn model(&self, name: &str) -> Option<&AssetManifest>;
-    fn sea(&self) -> &SeaState;
+    /// `None` for a scene on land.
+    fn sea(&self) -> Option<&SeaState>;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
 }
