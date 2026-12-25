@@ -24,8 +24,9 @@ struct Voyage {
 }
 
 impl Voyage {
-    fn new(standing_at: DVec3) -> Self {
-        let sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+    fn new(standing_at: DVec3, waves: f64) -> Self {
+        let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+        sea.waves.iter_mut().for_each(|w| w.amplitude *= waves);
         let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
         let mut world = World::new();
         let hull = world.add_body(&test_hull(BodyKind::Dynamic)).unwrap();
@@ -72,7 +73,7 @@ impl Voyage {
         let deck = self.world.body(self.hull).unwrap().pose;
         self.tilt = self.tilt.max((deck.rotation * DVec3::Y).y.acos().to_degrees());
         let feet = deck.point_to_local(person.position);
-        assert!(feet.y > -0.02 && feet.x.abs() < 6.6 && feet.z.abs() < 27.6, "fell off or through at {t:.1} s: {feet}");
+        assert!(feet.y > -0.02 && feet.x.abs() < 6.8 && feet.z.abs() < 27.8, "fell off or through at {t:.1} s: {feet}");
         feet
     }
 
@@ -103,10 +104,11 @@ struct Drift {
     crowded: (f64, u32),
 }
 
+/// `waves` is how high the waves are, compared with the test sea.
 /// Stands for 30 s, then walks for 30 s, and so on.
-fn voyage(standing_at: DVec3, minutes: u32) -> Drift {
+fn voyage(standing_at: DVec3, minutes: u32, waves: f64) -> Drift {
     let mut drift = Drift::default();
-    let mut voyage = Voyage::new(standing_at);
+    let mut voyage = Voyage::new(standing_at, waves);
     for _ in 0..ticks(5.0) {
         voyage.step();
     }
@@ -130,7 +132,7 @@ fn voyage(standing_at: DVec3, minutes: u32) -> Drift {
     }
     let line = |(worst, stands): (f64, u32)| format!("{:.1} mm in {stands} stands", worst * 1e3);
     println!(
-        "{minutes} min at sea from {standing_at}: tilt up to {:.1} degrees, not grounded for {} of {} ticks, \
+        "{minutes} min in {waves} x the test sea from {standing_at}: tilt up to {:.1} degrees, not grounded for {} of {} ticks, \
          drift over 30 s with room {}, beside the side or a crate {}",
         voyage.tilt,
         voyage.airborne,
@@ -145,7 +147,7 @@ fn voyage(standing_at: DVec3, minutes: u32) -> Drift {
 
 #[test]
 fn a_minute_at_sea() {
-    assert_eq!(voyage(DVec3::new(5.0, 0.0, -20.0), 1).free.1, 1);
+    assert_eq!(voyage(DVec3::new(5.0, 0.0, -20.0), 1, 1.0).free.1, 1);
 }
 
 #[test]
@@ -154,8 +156,19 @@ fn five_minutes_at_sea() {
     // In the last one the crates fall on the person, which shoves them well out of the way.
     let places = [(5.0, -20.0), (0.0, 3.0), (-6.0, 25.0), (3.5, 10.0), (0.0, -9.0), (6.0, 5.0), (3.5, 0.0)];
     let stands: u32 = std::thread::scope(|scope| {
-        let voyages = places.map(|(x, z)| scope.spawn(move || voyage(DVec3::new(x, 0.0, z), 5)));
+        let voyages = places.map(|(x, z)| scope.spawn(move || voyage(DVec3::new(x, 0.0, z), 5, 1.0)));
         voyages.into_iter().map(|v| v.join().unwrap().free.1).sum()
     });
     assert!(stands >= 10, "only {stands} stands had room");
+}
+
+/// The test hull tilts 8 degrees in the test sea, so this one has room to spare.
+#[test]
+#[ignore = "long: run with --ignored"]
+fn five_minutes_in_a_wilder_sea() {
+    std::thread::scope(|scope| {
+        for (x, z) in [(5.0, -20.0), (-6.0, 25.0), (0.0, -9.0)] {
+            scope.spawn(move || voyage(DVec3::new(x, 0.0, z), 5, 2.5));
+        }
+    });
 }

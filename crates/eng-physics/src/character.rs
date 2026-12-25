@@ -229,7 +229,7 @@ impl Character {
             let Some(mut body) = contact.body.and_then(|id| world.body_mut(id).ok()) else { continue };
             let away = (-vec_out(contact.contact_normal) * DVec3::new(1.0, 0.0, 1.0)).normalize_or_zero();
             let closing = (wanted - vec_out(body.linear_velocity())).dot(away);
-            let mass = body.mass().map_or(0.0, impulse_out);
+            let mass = body.mass().map_or(0.0, mass_out);
             let shove = (mass * closing).clamp(0.0, STRENGTH * DT);
             let point = DVec3 { y: point_out(body.center_of_mass_position()).y, ..point_out(contact.position) };
             body.add_impulse_at_point(force_in(away * shove), point_in(point)).map_err(invalid)?;

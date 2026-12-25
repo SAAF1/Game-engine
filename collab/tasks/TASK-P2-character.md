@@ -30,12 +30,16 @@ Done on `m1/P2-character`. Run `cargo test -p eng-physics -- --nocapture --inclu
 | Test (2026-12-25, cloud machine) | Drift over 30 s | Not grounded |
 |---|---|---|
 | Rocking deck, 15° roll and 6° pitch, standing | 11.7 mm | 0 of 1,800 ticks |
-| Rocking deck, walking 160 s | | 0 of 9,600 ticks |
-| Floating test hull, test sea, 7 voyages of 5 min, standing with room (21 stands) | 3.0 mm | 0 of 128,135 ticks |
-| Same, standing right beside the side or a crate (14 stands) | 57.8 mm, or 1.74 m when a stack of crates fell on the person | as above |
+| Rocking deck, 22° roll and 6° pitch, standing | 23.3 mm | 0 of 1,800 ticks |
+| Rocking deck, walking 160 s at 15° and at 22° | | 0 of 19,200 ticks |
+| Floating hull, test sea (tilt up to 8.2°), 7 × 5 min, standing with room | 3.0 mm | 0 of 128,135 ticks |
+| Same, right beside the side or a crate | 38.9 mm, or 1.88 m when a stack of crates fell on the person | as above |
+| Floating hull, waves 2.5 times as high (tilt up to 28°), 3 × 5 min | With room 23.6 mm, beside something 279 mm | 3 of 54,915 ticks |
+
+**Why only 8° of tilt:** O1's own test treats the hull as a solid box and got about 20°. Jolt works the inertia out from the hollow hull: 1.51e8 kg m² in roll instead of 8.1e7. It rolls more slowly, further from the waves' own rhythm.
 
 **Why it drifted before:** mostly geometry. The capsule stays upright, so its round bottom rolls over the deck as the ship tilts: 0.3 m × sin 7.8° is 4.1 cm of the 4.7 cm measured. Now the point under the feet is kept in deck space and the capsule is placed over it.
 
-**Open question for the coordinator:** gate 8 says standing drift ≤ 5 cm. I read that as standing with room. Someone pressed against the ship's side is pushed when it leans over them, and one stand beside a crate reached 57.8 mm. The test prints those stands separately and doesn't fail on them.
+**Open question for the coordinator:** gate 8 says standing drift ≤ 5 cm. The test holds that for people with room around them. Someone right beside the ship's side or a crate is pushed when it leans over them. Those stands are printed separately and don't fail the test, because the shift depends on where they stopped and how far the ship tilts.
 
 Not done: people don't collide with each other, and cannonballs pass through them. No Milestone 1 gate needs either.

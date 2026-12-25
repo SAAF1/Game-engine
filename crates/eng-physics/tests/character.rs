@@ -14,21 +14,25 @@ fn walk(world: &mut World, id: CharacterId, x: f64, z: f64) {
     world.set_character_input(id, CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false }).unwrap();
 }
 
+/// Degrees: the rolling deck of the spec, and the most a ship might do in the test sea.
+const ROLLS: [f64; 2] = [15.0, 22.0];
+
 /// A hull that rolls and pitches by itself, with one person on it.
 struct Rocking {
     world: World,
     deck: BodyId,
     person: CharacterId,
+    roll: f64,
     tick: u32,
     airborne: u32,
 }
 
 impl Rocking {
-    fn new(x: f64, z: f64) -> Self {
+    fn new(roll: f64, x: f64, z: f64) -> Self {
         let mut world = World::new();
         let deck = world.add_body(&test_hull(BodyKind::Kinematic)).unwrap();
         let person = person(&mut world, x, 0.0, z);
-        Self { world, deck, person, tick: 0, airborne: 0 }
+        Self { world, deck, person, roll, tick: 0, airborne: 0 }
     }
 
     /// Where the feet are, in the space of the deck.
@@ -39,7 +43,7 @@ impl Rocking {
 
     fn step(&mut self) -> DVec3 {
         self.tick += 1;
-        self.world.move_kinematic(self.deck, rolling(f64::from(self.tick) * DT)).unwrap();
+        self.world.move_kinematic(self.deck, rocking(f64::from(self.tick) * DT, self.roll)).unwrap();
         self.world.step().unwrap();
         self.airborne += u32::from(!self.world.character(self.person).unwrap().grounded);
         self.feet()
@@ -48,38 +52,64 @@ impl Rocking {
 
 #[test]
 fn standing_on_a_rocking_deck() {
+    for roll in ROLLS {
+        standing_on_a_rocking_deck_at(roll);
+    }
+}
+
+fn standing_on_a_rocking_deck_at(roll: f64) {
     // Far from the middle, where the deck moves most.
-    let mut scene = Rocking::new(5.0, -20.0);
+    let mut scene = Rocking::new(roll, 5.0, -20.0);
     let start = scene.feet();
     let worst = (0..ticks(30.0)).map(|_| (scene.step() - start).length()).fold(0.0, f64::max);
     let share = f64::from(scene.airborne) / f64::from(scene.tick) * 100.0;
-    println!("standing 30 s on a rocking deck: drift up to {:.1} mm, not grounded {share:.2}%", worst * 1e3);
+    println!(
+        "standing 30 s on a deck rolling {roll} degrees: drift up to {:.1} mm, not grounded {share:.2}%",
+        worst * 1e3
+    );
     assert!(worst <= 0.05);
     assert_eq!(scene.airborne, 0);
 }
 
 #[test]
 fn walking_a_square_on_a_rocking_deck() {
-    let mut scene = Rocking::new(-3.0, 3.0);
+    for roll in ROLLS {
+        walking_a_square_on_a_rocking_deck_at(roll);
+    }
+}
+
+fn walking_a_square_on_a_rocking_deck_at(roll: f64) {
+    let mut scene = Rocking::new(roll, -3.0, 3.0);
     let speed = 1.4;
     for (x, z) in [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)].repeat(10) {
         walk(&mut scene.world, scene.person, x * speed, z * speed);
         let from = scene.feet();
         for _ in 0..ticks(4.0) {
             let feet = scene.step();
-            assert!((-0.01..0.02).contains(&feet.y), "feet {} m above the deck", feet.y);
+            // The upright capsule's round bottom lifts the feet a little on a slope.
+            let slope = (scene.world.body(scene.deck).unwrap().pose.rotation * DVec3::Y).y;
+            let lift = 0.3 * (1.0 - slope);
+            assert!((feet.y - lift * slope).abs() < 0.003, "feet {} m above the deck", feet.y);
         }
         let went = (scene.feet() - from).length();
-        assert!((went - speed * 4.0).abs() < 0.25, "walked {went} m in 4 s at {speed} m/s");
+        // The speed is over level ground, so the way along a sloping deck is a little longer.
+        let longest = speed * 4.0 / (roll + 1.0).to_radians().cos();
+        assert!(went > speed * 4.0 - 0.25 && went < longest + 0.05, "walked {went} m in 4 s at {speed} m/s");
     }
-    println!("walking 160 s on a rocking deck: not grounded {} of {} ticks", scene.airborne, scene.tick);
+    println!("walking 160 s on a deck rolling {roll} degrees: not grounded {} of {} ticks", scene.airborne, scene.tick);
     assert_eq!(scene.airborne, 0);
 }
 
 #[test]
 fn the_ships_side_stops_people() {
+    for roll in ROLLS {
+        the_ships_side_stops_people_at(roll);
+    }
+}
+
+fn the_ships_side_stops_people_at(roll: f64) {
     for (x, z) in [(1.4, 0.0), (-1.4, 0.0), (1.0, 1.0), (5.0, 0.5)] {
-        let mut scene = Rocking::new(0.0, 0.0);
+        let mut scene = Rocking::new(roll, 0.0, 0.0);
         walk(&mut scene.world, scene.person, x, z);
         for _ in 0..ticks(30.0) {
             let feet = scene.step();
