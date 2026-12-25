@@ -287,11 +287,14 @@ fn people_weigh_and_push_in_real_units() {
 
 #[test]
 fn every_bounce_is_a_new_hit() {
-    for (height, restitution) in [(5.0, 0.9), (2.0, 0.8), (1.3, 0.95), (9.0, 0.7)] {
+    for (height, restitution, sideways) in
+        [(5.0, 0.9, 0.0), (2.0, 0.8, 0.0), (1.3, 0.95, 0.0), (9.0, 0.7, 0.0), (5.0, 0.9, 4.0), (1.3, 0.95, 8.0)]
+    {
         let mut world = World::new();
         world.add_body(&floor()).unwrap();
         let mut desc = body(BodyKind::Dynamic, Layer::Prop, Shape::Sphere { radius: 0.2 }, at(0.0, height, 0.0), 10.0);
         desc.restitution = restitution;
+        desc.motion.linear.x = sideways;
         let ball = world.add_body(&desc).unwrap();
         let speed = |world: &World| world.body(ball).unwrap().motion.linear.y;
         let mut bounces = 0;
@@ -311,6 +314,41 @@ fn every_bounce_is_a_new_hit() {
             }
         }
         assert!(bounces >= 3, "only {bounces} bounces");
+    }
+}
+
+/// Tumbled crates that fly sideways and land on a corner or an edge. Friction and the lever change the blow a lot.
+#[test]
+fn the_blow_of_a_tumbled_crate_is_right() {
+    for (sideways, friction) in [(0.0, 0.0), (0.0, 0.5), (4.0, 0.5), (8.0, 0.2)] {
+        let mut off: Vec<f64> = Vec::new();
+        for i in 0..60 {
+            let i = f64::from(i);
+            let mut world = World::new();
+            world.add_body(&BodyDesc { friction, ..floor() }).unwrap();
+            let turn = DQuat::from_rotation_x(0.2 * i) * DQuat::from_rotation_y(0.3 * i);
+            let place = Pose { position: DVec3::Y * (2.0 + 0.13 * i), rotation: turn };
+            let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.3, 0.3, 0.3), place, 10.0);
+            (desc.motion.linear.x, desc.friction, desc.restitution) = (sideways, friction, 0.6);
+            let id = world.add_body(&desc).unwrap();
+            let speed = |world: &World| world.body(id).unwrap().motion.linear.y;
+            off.push(loop {
+                let before = speed(&world);
+                world.step().unwrap();
+                if let Some(hit) = world.contacts().iter().find(|c| c.started) {
+                    break hit.impulse / (10.0 * (speed(&world) - before + GRAVITY * DT)) - 1.0;
+                }
+            });
+        }
+        off.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        let highest = off.iter().copied().fold(f64::MIN, f64::max);
+        println!(
+            "{sideways} m/s sideways, friction {friction}: half within {:.3}, highest {highest:.3}",
+            off[30].abs()
+        );
+        assert!(off[30].abs() < 0.02 && off[39].abs() < 0.05, "{off:?}");
+        // Some hit with a second corner in the same step, and only the first is reported. So it may be less.
+        assert!(highest < 0.1, "{highest}");
     }
 }
 
