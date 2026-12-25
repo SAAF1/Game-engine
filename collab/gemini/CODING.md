@@ -37,7 +37,7 @@ Claude owns everything else, including all merges, shared interfaces and the ord
 ## Order of work from Friday 7 PM to Saturday 4 PM
 Several at the same time, as many as the machine carries. When something has to wait, the first goes first. **This replaces the order in the overflow queue on the board;** what isn't named here comes after number 10.
 
-1. **Answers to reviews of your own pull requests:** #78, #74, #79, #81.
+1. **Answers to reviews of your own pull requests:** #74 first (Render's findings and a new test file are in its comment), then #79 and #81. **Leave #78 alone:** the G3 lane takes `eng-input` over and mends it on top of its own work.
 2. **[Breaker](../tasks/TASK-breaker.md).** Nothing is pushed yet. Push it as it is, then let it run for hours: it is the best use of a quiet night. Once `m3/g3-save-physics` is in `main`, it also saves and loads in the middle of every scene and compares the bits.
 3. **[Props](../tasks/TASK-props.md)**, batches 1 to 3. Nothing is pushed yet either.
 4. **[Photos become surfaces](../tasks/TASK-surface-kit.md).** Sails and rope first, then clothes, then the shore.
