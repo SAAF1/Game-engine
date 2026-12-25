@@ -9,10 +9,18 @@ use bevy::{
 
 /// Whether this is a picture [`add`] can help.
 pub fn missing(image: &Image) -> bool {
+    let whole = |data: &Vec<u8>| data.len() == image.width() as usize * image.height() as usize * 4;
+    alone(image) && image.data.as_ref().is_some_and(whole)
+}
+
+/// Whether [`add`] could have helped, but the picture has left main memory.
+pub fn too_late(image: &Image) -> bool {
+    alone(image) && image.data.is_none()
+}
+
+fn alone(image: &Image) -> bool {
     let known = matches!(image.texture_descriptor.format, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm);
-    let (w, h) = (image.width() as usize, image.height() as usize);
-    let whole = image.data.as_ref().is_some_and(|data| data.len() == w * h * 4);
-    known && whole && image.texture_descriptor.mip_level_count == 1 && w.max(h) > 1
+    known && image.texture_descriptor.mip_level_count == 1 && image.width().max(image.height()) > 1
 }
 
 /// Returns whether it changed anything. `cutout`: hair and the like, where alpha says how much of a place is covered.
@@ -100,6 +108,14 @@ mod tests {
         assert_eq!(image.texture_descriptor.mip_level_count, 2);
         // Half the light is 188 in sRGB, not 128.
         assert_eq!(image.data.unwrap()[16..], [188, 188, 188, 255]);
+    }
+
+    #[test]
+    fn notices_a_picture_that_left_main_memory() {
+        let mut image = picture(2, |_, _| [0, 0, 0, 255]);
+        assert!(missing(&image) && !too_late(&image));
+        image.data = None;
+        assert!(!missing(&image) && too_late(&image));
     }
 
     #[test]
