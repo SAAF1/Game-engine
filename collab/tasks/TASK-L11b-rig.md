@@ -12,6 +12,9 @@
 - Wales, cutwater, head rails, anchors, an overhanging stern with windows, rudder, open rails, wheel, companion, hatch coaming and grating.
 - Collisions, floating and dry inside are unchanged; the test that compares them with the plain ship still passes.
 
+- Wear looks the same at every level, chips follow the grain, and it is dark below the hatch and the grating.
+- Textures leave main memory after they are uploaded. How much that saves isn't measured.
+
 ## Decided
 - The coordinator agreed to turn the decision scene's wind and waves towards about 210 degrees, over her starboard quarter. The old wind was closer than a square-rigged ship can sail.
 
