@@ -21,7 +21,7 @@ Tools that let agents judge their own work, and let `@saaf1` see it without down
 - [x] A snapshot reopens to a matching picture
 - [x] Release builds contain no snapshot key or remote access
 - [ ] The video plays on a phone (H.264)
-- [ ] The Mac build is downloadable from CI, with a note on opening an unsigned app
+- [ ] The Mac build is downloadable from CI (built once in the PR; kept on every push to `main` from the first one on), with a note on opening an unsigned app
 
 ## Progress and result
 Pictures: [`render/` on `m1/evidence`](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render).
@@ -34,8 +34,12 @@ Pictures: [`render/` on `m1/evidence`](https://github.com/SAAF1/Game-engine/tree
   a new light or going back in time up to 5 s.
 - The benchmark runs and writes its report. Speed on a real M1: **not measured**.
 
+- `compare` builds older code under a version of its own, and every picture carries a stamp of the code that drew it. Before,
+  Cargo could run the wrong program, because both checkouts share one build folder.
+- Remote access and the studio need a random token from `out/`, so a web page can't use them. The studio only saves in `out/`.
+- Models use BC or ASTC textures, whichever the graphics card reads. ASTC wasn't tried on a real Mac.
+
 Open:
-- **CI doesn't keep a Mac build yet.** The coordinator owns `ci.yml`. On macOS: `cargo xtask package`, then upload
-  `out/package/*.tar.gz`. The Mac package itself hasn't been built or opened anywhere.
-- Loading the Mac's texture format with `AssetManifest::gltf_for`, once A1 has merged.
+- The Mac package was built in CI, but nobody has opened it on a Mac.
+- The benchmark still plays the made-up scene. It should play the real ships once S2 has merged.
 - `snap --paint` only changes plain materials, not our own shaders.
