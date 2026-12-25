@@ -38,12 +38,14 @@ jobs:
             tar -xzf out/package/game-engine-macos.tar.gz -C "$away"
           fi
           cd "$away"/game-engine-*
-          # Not through a pipe: the text window it opens at the end would keep that open for ever.
-          if [ "$RUNNER_OS" = Windows ]; then
-            cmd //c benchmark.bat < /dev/null > run.log 2>&1 || true
-          else
-            ./benchmark.command < /dev/null > run.log 2>&1 || true
-          fi
+          # In the background with a time limit, because both leave something open at the end: the text window with
+          # the report, and on Windows a question to press a key.
+          if [ "$RUNNER_OS" = Windows ]; then start="cmd //c benchmark.bat"; else start="./benchmark.command"; fi
+          $start < /dev/null > run.log 2>&1 &
+          for _ in $(seq 120); do
+            sleep 5
+            if ! kill -0 $! 2> /dev/null || grep -q "Press any key" run.log; then break; fi
+          done
           cat run.log
           { echo "### $RUNNER_OS"; echo '```'; cat benchmark.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           head -1 benchmark.txt | grep '^Benchmark '

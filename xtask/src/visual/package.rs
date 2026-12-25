@@ -63,7 +63,18 @@ pub fn run(args: Args) -> Outcome {
     for file in listed.split('\0').filter(|file| !file.is_empty()) {
         let copy = folder.join(file);
         std::fs::create_dir_all(copy.parent().unwrap_or(&folder)).map_err(io)?;
-        std::fs::copy(root.join(file), copy).map_err(io)?;
+        if args.speed_test {
+            // Exactly as committed. A checkout on Windows can have other line ends, and the workflow compares.
+            let blob =
+                Command::new("git").current_dir(&root).args(["cat-file", "blob", &format!("HEAD:{file}")]).output();
+            let blob = blob.map_err(io)?;
+            if !blob.status.success() {
+                return Err(format!("{file} isn't committed"));
+            }
+            std::fs::write(copy, blob.stdout).map_err(io)?;
+        } else {
+            std::fs::copy(root.join(file), copy).map_err(io)?;
+        }
     }
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
