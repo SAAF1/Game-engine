@@ -7,7 +7,7 @@ import { CookError } from './read.mjs';
 import { Pool, packImage } from './textures.mjs';
 
 const KEYS = ['about', 'scan', 'size', 'grain', 'boards', 'textureSize', 'color', 'roughness', 'metal', 'look'];
-const LOOK = ['variation', 'wear', 'wearColor', 'grime', 'soak', 'patina', 'patinaColor'];
+const LOOK = ['variation', 'wear', 'wearColor', 'grime', 'soak', 'patina', 'patinaColor', 'translucent'];
 /** Image, how it is stored, and where a model uses it. */
 const MAPS = { color: 'color', normal: 'normal', orm: 'data' };
 
