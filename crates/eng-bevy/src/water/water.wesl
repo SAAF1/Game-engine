@@ -59,7 +59,7 @@ struct Sea {
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
-    tiles: array<vec4<f32>, 3>,
+    tiles: array<vec4<f32>, 4>,
     noise_origin: vec2<f32>,
     level: f32,
     real_end: u32,
@@ -80,6 +80,7 @@ struct Sea {
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var ripple_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var ripples_1: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripples_2: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var streaks: texture_2d<f32>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -349,11 +350,17 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
         }
     }
     if windy {
+        var ripples = vec2(0.0);
+        var bunched = 0.0;
         for (var i = 0u; i < 3u; i++) {
             let ripple = tile(i, rest, dx, dy);
-            out.slope += gusts * ripple.xy;
+            ripples += gusts * ripple.xy;
+            bunched += gusts * ripple.w;
             out.hidden += gusts * gusts * max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
         }
+        // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
+        // all run one way.
+        out.slope += ripples / max(1.0 - bunched, 0.35);
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -367,6 +374,7 @@ fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     switch i {
         case 0u: { return textureSampleGrad(ripples_0, ripple_sampler, at, turn * dx, turn * dy); }
         case 1u: { return textureSampleGrad(ripples_1, ripple_sampler, at, turn * dx, turn * dy); }
+        case 3u: { return textureSampleGrad(streaks, ripple_sampler, at, turn * dx, turn * dy); }
         default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
     }
 }
@@ -482,9 +490,12 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
     var breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
     if windy {
-        // A hundred waves already break in no pattern, so small patches only tear up the edges.
-        let torn_edge = noise(in.rest, 0.125) * 0.45 + noise(in.rest, 0.5) * 0.35 + noise(in.rest, 2.0) * 0.2;
-        breaking = smoothstep(0.62, 0.95, water.crest + 1.1 * (torn_edge - 0.5)) * sea.whitecaps;
+        // Both parts have a standard deviation of 1, and so does their mix. `sea.rs` picks the threshold.
+        let streak = tile(3u, in.rest, dx, dy);
+        let mixed = 0.8 * 3.5 * water.crest + 0.6 * streak.x;
+        // Far away, where streaks are too small to see, show how much of them is above the threshold.
+        let unseen = 0.6 * sqrt(max(streak.y - streak.x * streak.x, 0.0));
+        breaking = smoothstep(-0.25 - unseen, 0.25 + unseen, mixed - sea.whitecaps);
     }
     let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.35 + 0.6 * noise(in.rest, 0.5) + 0.6 * noise(in.rest, 0.125));
     let bubbles = foam(in.rest, saturate(max(breaking, churned)), sqrt(length(dx) * length(dy)));

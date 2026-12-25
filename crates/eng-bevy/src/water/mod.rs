@@ -67,6 +67,8 @@ struct WaterMaterial {
     ripples_1: Handle<Image>,
     #[texture(5)]
     ripples_2: Handle<Image>,
+    #[texture(6)]
+    streaks: Handle<Image>,
 }
 
 #[derive(ShaderType, Clone)]
@@ -76,7 +78,7 @@ struct SeaTerms {
     patches: [Patch; MAX_HULLS],
     rings: Rings,
     /// Where each tile of ripples lies, see [`ripples::Ripples::places`].
-    tiles: [Vec4; 3],
+    tiles: [Vec4; 4],
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
     /// Bevy's height of the sea's middle level.
@@ -213,12 +215,13 @@ fn spawn(
     let prepared = Prepared { swell: Swell::new(&data.sea), hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 1080, 0.0);
     let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
-    let [ripples_0, ripples_1, ripples_2] =
+    let [ripples_0, ripples_1, ripples_2, streaks] =
         std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let material = materials.add(WaterMaterial {
         ripples_0,
         ripples_1,
         ripples_2,
+        streaks,
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
