@@ -211,7 +211,9 @@ pub fn bake(triangles: &[Triangle], albedos: &[Vec3], bvh: &Bvh, grid: Grid, set
         gather(&picked, i + 1_000_000)
     });
     // A box in a wall that serves a surface isn't lost.
-    let solid = (0..grid.count()).map(|i| solid[i] && from_box[i * 6..i * 6 + 6].iter().all(|s| s.open.is_empty() && s.patches.len() < 3)).collect();
+    let solid = (0..grid.count())
+        .map(|i| solid[i] && from_box[i * 6..i * 6 + 6].iter().all(|s| s.open.is_empty() && s.patches.len() < 3))
+        .collect();
     Baked { grid, directions, patches, from_patch, from_box, solid }
 }
 

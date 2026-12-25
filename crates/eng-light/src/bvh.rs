@@ -44,7 +44,9 @@ impl Bvh {
         let mut order: Vec<u32> = (0..triangles.len() as u32).collect();
         let boxes: Vec<(Vec3, Vec3)> = triangles
             .iter()
-            .map(|t| (t.corners.into_iter().reduce(Vec3::min).unwrap(), t.corners.into_iter().reduce(Vec3::max).unwrap()))
+            .map(|t| {
+                (t.corners.into_iter().reduce(Vec3::min).unwrap(), t.corners.into_iter().reduce(Vec3::max).unwrap())
+            })
             .collect();
         let mut nodes = vec![Node { low: Vec3::ZERO, high: Vec3::ZERO, start: 0, count: 0 }];
         let mut todo = vec![(0usize, 0usize, order.len())];

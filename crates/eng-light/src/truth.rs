@@ -50,10 +50,7 @@ impl World<'_> {
                 let side = if choice < through { -normal } else { normal };
                 let off = place + side * 0.004;
                 let slope = side.dot(moment.sun);
-                if slope > 0.0
-                    && !self.bvh.blocked(off, moment.sun, 1e4)
-                    && self.sails.hit(off, moment.sun).is_none()
-                {
+                if slope > 0.0 && !self.bvh.blocked(off, moment.sun, 1e4) && self.sails.hit(off, moment.sun).is_none() {
                     sum += kept * moment.sun_lux * slope / PI;
                 }
                 (from, facing) = (off, side);

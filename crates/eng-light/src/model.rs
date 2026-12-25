@@ -54,10 +54,11 @@ impl Model {
                     .collect();
                 let index: Vec<u32> = reader.read_indices().ok_or("a mesh without indices")?.into_u32().collect();
                 let material = part.material().index().unwrap_or(0) as u16;
-                list.extend(index.chunks_exact(3).map(|t| Triangle {
-                    corners: [t[0], t[1], t[2]].map(|i| corners[i as usize]),
-                    material,
-                }));
+                list.extend(
+                    index
+                        .chunks_exact(3)
+                        .map(|t| Triangle { corners: [t[0], t[1], t[2]].map(|i| corners[i as usize]), material }),
+                );
             }
         }
         if triangles.is_empty() {

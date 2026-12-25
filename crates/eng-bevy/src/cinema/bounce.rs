@@ -21,7 +21,8 @@ pub(super) struct BouncePlugin;
 impl Plugin for BouncePlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>.and_then(|| std::env::var_os("ENG_BOUNCE").is_some());
-        app.add_systems(PostStartup, prepare.run_if(on)).add_systems(PostUpdate, light.run_if(resource_exists::<Bounce>));
+        app.add_systems(PostStartup, prepare.run_if(on))
+            .add_systems(PostUpdate, light.run_if(resource_exists::<Bounce>));
     }
 }
 
@@ -98,8 +99,7 @@ fn prepare(
         high.y = 6.0;
         let bvh: &'static Bvh = Box::leak(Box::new(Bvh::new(&model.triangles)));
         let grid = Grid::around(low, high, 0.5);
-        let baked: &'static Baked =
-            Box::leak(Box::new(bake(&model.triangles, &model.albedos, bvh, grid, &default())));
+        let baked: &'static Baked = Box::leak(Box::new(bake(&model.triangles, &model.albedos, bvh, grid, &default())));
         println!("baked bounced light for `{name}` in {:.1} s: {:?}", began.elapsed().as_secs_f32(), grid.size);
         let voxels = images.add(volume(grid.size, &vec![[Vec3::ZERO; 6]; grid.count()]));
         commands.spawn((

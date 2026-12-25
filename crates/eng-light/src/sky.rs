@@ -41,9 +41,7 @@ impl Sky {
         let best = SIDES.iter().enumerate().max_by(|a, b| a.1[0].dot(look).total_cmp(&b.1[0].dot(look)));
         let (face, [middle, right, down]) = best.unwrap();
         let look = look / middle.dot(look);
-        let cell = |along: &Vec3| {
-            (((along.dot(look) + 1.0) / 2.0 * self.side as f32) as usize).min(self.side - 1)
-        };
+        let cell = |along: &Vec3| (((along.dot(look) + 1.0) / 2.0 * self.side as f32) as usize).min(self.side - 1);
         self.texels[(face * self.side + cell(down)) * self.side + cell(right)]
     }
 }
