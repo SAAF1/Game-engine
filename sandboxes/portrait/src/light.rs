@@ -98,7 +98,15 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
 
     let sun = |lux: f32, color: Color| {
         (
-            DirectionalLight { illuminance: lux, color, shadow_maps_enabled: true, ..default() },
+            DirectionalLight {
+                illuminance: lux,
+                color,
+                shadow_maps_enabled: true,
+                // Bevy's 2 cm suits a ship. Here the wing of a nose must cast a shadow.
+                shadow_depth_bias: 0.002,
+                shadow_normal_bias: 0.8,
+                ..default()
+            },
             CascadeShadowConfigBuilder {
                 num_cascades: 2,
                 first_cascade_far_bound: 1.6,

@@ -6,7 +6,7 @@ jpeg = true                      # smaller files; private men keep lossless pict
 [head]
 seed = 11                        # which face: another number is another man
 variety = 0.75                   # 0 is the average face
-expression = { eyeBlink_L = 0.32, eyeBlink_R = 0.32 }   # ICT-FaceKit names
+expression = { eyeBlink_L = 0.30, eyeBlink_R = 0.30, eyeSquint_L = 0.45, eyeSquint_R = 0.45 }   # ICT-FaceKit names
 
 [skin]
 size = 1024
@@ -43,7 +43,7 @@ top_density = 1.2
 [beard]
 colors = [[22, 16, 12], [84, 60, 44]]
 length = { cheek = 0.45, lip = 0.6, chin = 0.7, neck = 0.4 }
-cards = 2700
+cards = 3000
 
 [brows]
 colors = [[22, 17, 14], [48, 36, 28]]

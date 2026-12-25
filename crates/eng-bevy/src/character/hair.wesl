@@ -25,12 +25,13 @@ fn threads(strand: vec3<f32>, H: vec3<f32>, sharpness: f32) -> f32 {
     return smoothstep(-1.0, 0.0, along) * pow(across, sharpness);
 }
 
-fn shine(p: PbrInput, l: Lamp, strand: vec3<f32>, own: f32) -> vec3<f32> {
+// `tone`: how light this one hair is, about 0.5.
+fn shine(p: PbrInput, l: Lamp, strand: vec3<f32>, own: f32, tone: f32) -> vec3<f32> {
     let color = p.material.base_color.rgb;
     let H = normalize(l.L + p.V);
     let facing = dot(p.N, l.L);
     let lit = saturate(facing * 0.6 + 0.4) * l.shadow;
-    let first = threads(normalize(strand - p.N * (0.10 + own)), H, 90.0) * 0.032 * settings.y;
+    let first = threads(normalize(strand - p.N * (0.10 + own)), H, 90.0) * 0.032 * settings.y * tone * tone * 3.0;
     let second = threads(normalize(strand + p.N * (0.16 - own)), H, 20.0) * 0.18 * settings.z;
     // From behind, only near the outline, where little hair is in the way.
     let through = pow(saturate(dot(-p.V, l.L)), 6.0) * 0.35 * settings.w;
@@ -59,18 +60,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
     }
     var color = apply_pbr_lighting(p);
 
-    @if(VERTEX_TANGENTS)
+    @if(VERTEX_TANGENTS && VERTEX_COLORS)
     if full {
         let strand = normalize(cross(in.world_normal, in.world_tangent.xyz) * in.world_tangent.w);
         // Every tuft shines at a slightly different place.
-        let own = (card - 0.5) * 0.12 + (p.material.base_color.g - 0.2) * 0.15;
+        let tone = p.material.base_color.g / max(in.color.g, 1e-3);
+        let own = (card - 0.5) * 0.14 + (tone - 0.5) * 0.12;
         var more = vec3(0.0);
         let list = lamps(p);
         for (var i = 0u; i < list.suns; i++) {
-            more += shine(p, sun(p, i, p.world_position.xyz, p.world_normal), strand, own);
+            more += shine(p, sun(p, i, p.world_position.xyz, p.world_normal), strand, own, tone);
         }
         for (var i = list.first; i < list.end; i++) {
-            more += shine(p, lamp(p, list, i, p.world_position.xyz, p.world_normal), strand, own);
+            more += shine(p, lamp(p, list, i, p.world_position.xyz, p.world_normal), strand, own, tone);
         }
         color = vec4(color.rgb + more * view.exposure, color.a);
     }

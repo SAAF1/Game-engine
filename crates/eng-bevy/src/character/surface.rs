@@ -43,7 +43,7 @@ values! {
     /// Depth of the repeating pores.
     pores = 0.5,
     /// Strength of skin's second, sharper shine.
-    grease = 0.24,
+    grease = 0.13,
     /// Skin's roughness, times what his own picture says.
     skin_rough = 1.0,
     /// Light that sinks into skin and comes out beside.
@@ -51,9 +51,9 @@ values! {
     /// How deep the iris lies behind the clear front.
     eye_depth = 1.0,
     /// The white shine along hair.
-    hair_shine = 1.0,
+    hair_shine = 0.45,
     /// The coloured shine along hair.
-    hair_glow = 1.0,
+    hair_glow = 0.8,
     /// Light coming through hair from behind.
     hair_through = 1.0,
     /// Depth of the threads in cloth.

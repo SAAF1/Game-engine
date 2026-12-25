@@ -54,7 +54,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         p.material.clearcoat_perceptual_roughness = clamp(p.material.perceptual_roughness * 0.56, 0.089, 1.0);
     }
     // Deep inside a nostril or an ear no lamp's shadow is fine enough, so the depth itself darkens it.
-    let open = smoothstep(0.08, 0.42, dot(p.diffuse_occlusion, vec3(0.3333)));
+    let open = smoothstep(0.12, 0.5, dot(p.diffuse_occlusion, vec3(0.3333)));
     p.material.base_color = vec4(p.material.base_color.rgb * mix(0.12, 1.0, open), 1.0);
     p.material.reflectance *= open;
     p.material.clearcoat *= open;

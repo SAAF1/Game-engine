@@ -140,6 +140,17 @@ def children(guides, per, spread, close, rng, wobble=0.05):
     return _resample(out, cut)
 
 
+def with_neighbours(strands, least=0.8, near=14):
+    """Which strands run the way the ones round them do. A tuft that lies across the others looks like straw."""
+    k = strands.shape[1]
+    ok = np.ones(len(strands), bool)
+    for at in (k // 2, k - 1):
+        way = _unit(strands[:, at] - strands[:, max(at - 2, 0)])
+        i = cKDTree(strands[:, at]).query(strands[:, at], k=near + 1)[1][:, 1:]
+        ok &= (way * _unit(way[i].mean(1))).sum(1) > least
+    return ok
+
+
 def _resample(s, cut):
     k = s.shape[1]
     u = np.linspace(0, 1, k)[None] * cut[:, None] * (k - 1)
@@ -272,6 +283,8 @@ def scalp(head, style, rng):
     lift = 0.30 + 0.45 * top * (1 - crown) + rng.normal(0, 0.15, len(q0))
     messy = style.get("messy", 0.3)
     g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=6, gravity=0.35, messy=messy, seed=11)
+    ok = with_neighbours(g, 0.75, 8)
+    g, q0, burn, layer = g[ok], q0[ok], burn[ok], layer[ok]
     per = style.get("cards_per_clump", 4)
     s = children(g, per, np.full(len(g), style.get("tuft", 0.25)), 0.45, rng, 0.07)
     n = len(s)
@@ -280,9 +293,11 @@ def scalp(head, style, rng):
     rim = np.repeat(np.clip(hairline(q0, style), 0, 1), per) < rng.uniform(0.2, 0.95, n)
     kind = np.where(rim, rng.integers(5, 8, n), kind)
     wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * np.where(kind == 7, 0.22, 1) * (1 - 0.35 * np.repeat(burn, per))
-    base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(rng.normal(0, style.get("streaks", 0.2), (n, 1)))
+    base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(np.clip(rng.normal(0, 1, (n, 1)), -1.6, 1.3) * style.get("streaks", 0.2))
     under = np.repeat(layer, per)
     base *= (0.72 + 0.35 * _step(under, 0.2, 1.0))[:, None]
+    ok = with_neighbours(s)
+    s, wid, kind, base = s[ok], wid[ok], kind[ok], base[ok]
     a = cards(head, s, wid, kind, base * style.get("root", 0.6), base * style.get("tip", 1.2), rng, 0.45)
     # undercoat: short, dense, close to the skin, so that hair and not paint covers the scalp
     un = style.get("undercoat", 2500)
@@ -342,12 +357,13 @@ def beard(head, style, rng, photo_density=None):
     d = np.clip(dens(q), 0, 1)
     ln = ln * (0.55 + 0.45 * np.minimum(d, 1))
     lift = rng.uniform(0.35, 0.95, len(q)) * (1 - 0.45 * lip)
-    s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=3, gravity=0.15,
+    s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=3 if ln.max() > 1 else 2, gravity=0.15,
              messy=style.get("messy", 0.45), stiff=0.7, seed=23)
     kind = np.where(rng.random(len(q)) < 0.25 + 0.45 * d, rng.integers(5, 7, len(q)), 7)
-    kind = np.where((rng.random(len(q)) < 0.35 * d) & (chin + lip > 0.4), rng.integers(3, 5, len(q)), kind)
+    # only long hair hangs together in tufts
+    kind = np.where((rng.random(len(q)) < 0.35 * d) & (chin + lip > 0.4) & (ln > 0.7), rng.integers(3, 5, len(q)), kind)
     # beard hair is thicker than that on the head
-    wid = np.where(kind == 7, 0.045, np.where(kind < 5, 0.24, 0.26)) * rng.uniform(0.8, 1.25, len(q))
+    wid = np.where(kind == 7, 0.045, np.where(kind < 5, 0.24, np.clip(ln * 0.3, 0.1, 0.26))) * rng.uniform(0.8, 1.25, len(q))
     c = tint(len(q), style["colors"], rng, 0.2)
     if "chin_colors" in style:
         c2 = tint(len(q), style["chin_colors"], rng, 0.2)

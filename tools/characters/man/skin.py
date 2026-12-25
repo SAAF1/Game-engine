@@ -437,10 +437,13 @@ def painted(v0, tone, rng, red=1.0, freckles=0.0):
     blob = lambda cx, cy, cz, r: np.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / r ** 2)
     flush = 0.55 * blob(4.3, -0.4, 8.3, 2.2) + 0.8 * blob(0, 0.0, 12.6, 1.6) + 0.6 * blob(8.2, 1, 0, 2.5) + 0.3 * blob(0, -7, 11, 1.8)
     eye = blob(3.1, 2.4, 9.0, 1.2)
+    from .eyes import lid_ring
+    rim = np.minimum(*(np.linalg.norm(v0[:, None] - v0[None, lid_ring(s)], axis=2).min(1) for s in "rl"))
+    rim = _step(rim, 0.16, 0.03)  # the wet edge of the lids is pink and dark
     lips = _step(np.where((x < 2.5) & (np.hypot(x / 2.5, (y + 3.45) / 0.88) < 1.02) & (z > 9), 0, _seg_dist(v0, v0[LIPS + LIPS[:1]])), 0.16, 0.02)
     c = np.tile(np.log(np.float64(tone)), (len(v0), 1))
     c += flush[:, None] * np.array([-0.02, -0.34, -0.30]) * red + eye[:, None] * np.array([-0.14, -0.20, -0.12])
-    c += lips[:, None] * np.array([-0.22, -0.72, -0.55])
+    c += lips[:, None] * np.array([-0.22, -0.72, -0.55]) + rim[:, None] * np.array([-0.30, -0.80, -0.70])
     from .refine import laplacian
     m = ict.load()
     tri = ict.triangles(m["faces"])

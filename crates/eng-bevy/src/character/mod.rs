@@ -108,11 +108,10 @@ fn dress(
         let Some(kind) = Kind::read(&extras.value) else { continue };
         let id = material.id();
         let Some(base) = standard.get(id).cloned() else { continue };
-        for picture in [&base.base_color_texture, &base.normal_map_texture, &base.metallic_roughness_texture] {
-            if let Some(picture) = picture {
-                made.pictures.insert(picture.id(), kind == Kind::Hair);
-                prepare_picture(&mut images, picture.id(), kind == Kind::Hair);
-            }
+        let pictures = [&base.base_color_texture, &base.normal_map_texture, &base.metallic_roughness_texture];
+        for picture in pictures.into_iter().flatten() {
+            made.pictures.insert(picture.id(), kind == Kind::Hair);
+            prepare_picture(&mut images, picture.id(), kind == Kind::Hair);
         }
         let mut on = commands.entity(entity);
         match kind {
