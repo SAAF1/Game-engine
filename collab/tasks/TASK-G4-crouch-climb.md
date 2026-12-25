@@ -26,7 +26,7 @@ People crouch, stand up only where there is room, climb ladders and steep stairs
 | 4,000 random climbs, a third with loose crates of up to 200 kg | Nobody launched or pushed through a floor. 1,214 got to the top |
 | Slopes of 51 to 70 degrees | Slide at the expected acceleration, can't be walked up. 49 degrees still holds people |
 | Between floors that differ by up to 6 m/s | Speed changes by at most 0.17 m/s in a step |
-| Down 12 steps of 0.15/0.30, 0.18/0.28 and 0.20/0.30 m, 60 times each, level and rolling 15 degrees | Always on the ground, at most 3 cm into an edge (6 cm before). One jump of some 200 lost, as on `main` |
+| Down 12 steps of 0.15/0.30, 0.18/0.28 and 0.20/0.30 m, 60 times each, level and rolling 15 degrees | Always on the ground, at most 3 cm into an edge (6 cm before). One jump lost, on the 0.20/0.30 stairs while rolling, as with the old rule |
 | All older tests | Pass with the same drift, jumps and crate numbers. The 60 stands at sea stay at 0.0 mm, though 3 of the walkers stop 1 cm elsewhere |
 
 ## Not done
