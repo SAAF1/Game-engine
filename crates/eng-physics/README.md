@@ -18,7 +18,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - `CharacterInput::height` makes people stoop or crouch, the feet where they are. They only get up with 1 cm to spare above their head. Until then they stay as low as they are and keep trying.
 - A ladder is a line on a body (`add_ladder`), not something physics finds in the shape. `CharacterInput::climb` takes hold of one within 0.6 m, climbs and gets off at the ends; `None` lets go, and jumping in the same step leaps off. Someone who lost a ladder has to let go before they can grab one again. A tight hatch needs a stoop: people don't duck by themselves.
-- People get off at the top onto a floor in front of them that belongs to the world or a ship and isn't steeper than 50 degrees. A loose crate or raft (`Layer::Prop`) is no floor. Ladders may lean over the climber by up to 20 degrees.
+- People get off at the top onto a floor in front of them that belongs to the world or a ship and isn't steeper than 50 degrees. A loose crate or raft (`Layer::Prop`) is no floor. Ladders may lean over the climber by up to 20 degrees. To get up from a crouch on one of those, people first move further out, if there is room.
 - `StrideCounter` turns feet and ground into whether someone walks and how far. Pictures place their steps by it, and footsteps should sound by it.
 - Two ladders end to end don't connect: people stop 1 m below the top of the first, even if they overlap a little. Use one ladder, or a floor between them.
 - Cargo of 2 t and more can push climbers through a wall or floor: 7 of 3,000 in the review. None with 20 or 200 kg.
