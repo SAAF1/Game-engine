@@ -234,7 +234,11 @@ fn extreme_seas_and_starts_never_give_nans() {
         steepness: fold * 260.0 / TAU / amplitude,
         phase: 0.0,
     };
-    let ocean = GerstnerOcean::new(SeaState { waves: vec![wave(20.0, 10.0, 0.6), wave(10.0, 100.0, 0.39)] }).unwrap();
+    let ocean = GerstnerOcean::new(SeaState {
+        waves: vec![wave(20.0, 10.0, 0.6), wave(10.0, 100.0, 0.39)],
+        ..Default::default()
+    })
+    .unwrap();
     for height in [-500.0, 0.0, 500.0] {
         for heel in [0.0, 90.0, 180.0] {
             let mut boat = Boat::test_hull();

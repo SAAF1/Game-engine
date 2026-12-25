@@ -80,6 +80,7 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    steepest: f32,
 }
 
 impl Material for WaterMaterial {
@@ -311,5 +312,6 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        steepest: swell.steepest,
     }
 }

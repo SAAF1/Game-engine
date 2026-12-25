@@ -4,13 +4,16 @@
 use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
-use eng_ocean::{SeaState, Wave};
+use eng_ocean::{SeaState, Wave, WindSea};
 use std::{f64::consts::TAU, ops::Range};
 
-/// The shader's array size.
-pub const MAX_WAVES: usize = 80;
+/// The shader's array size: the waves of a wind with two swells, and [`WIND_RIPPLES`].
+pub const MAX_WAVES: usize = 192;
+/// How many waves of a sea written by hand can be drawn.
+const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
+const WIND_RIPPLES: usize = 64;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -43,12 +46,18 @@ pub struct Swell {
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
     pub whitecaps: f32,
+    /// For a wind's sea: how steep the waves together are at a sharp crest. 0 for a sea written by hand,
+    /// where the shader works out what all crests together would be.
+    pub steepest: f32,
 }
 
 impl Swell {
     pub fn new(sea: &SeaState) -> Self {
+        if let Some(wind) = &sea.wind {
+            return Self::from_wind(wind);
+        }
         let mut waves = sea.waves.clone();
-        let most = MAX_WAVES - RIPPLES - DISTANT;
+        let most = BY_HAND;
         if waves.len() > most {
             error!("the sea has {} waves, but only the first {most} can be drawn", waves.len());
             waves.truncate(most);
@@ -77,6 +86,46 @@ impl Swell {
             height: highest,
             roughness: (slopes * 0.05) as f32,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            steepest: 0.0,
+        }
+    }
+
+    /// Has so many waves that nothing has to stand in for them far away.
+    fn from_wind(wind: &WindSea) -> Self {
+        let mut waves = wind.waves();
+        let real = waves.len();
+        // All crests of a hundred waves never meet, so these are what the waves reach together: a sum of many
+        // independent waves follows the bell curve.
+        let deviation = |size: fn(&Wave) -> f64| {
+            waves.iter().map(|w| size(w).powi(2) / 2.0).sum::<f64>().sqrt()
+        };
+        let bend = 3.5 * deviation(|w| w.amplitude * w.wavenumber().powi(2));
+        let height = 4.5 * deviation(|w| w.amplitude);
+        let steep = deviation(|w| w.amplitude * w.wavenumber());
+
+        // Slope variance measured at sea (Cox and Munk 1954). The spectrum explains all of it but the
+        // smallest ripples, so the waves below 2 m are raised, the shortest most, until it adds up.
+        let measured = 0.003 + 0.00512 * wind.speed;
+        let roughness = 0.05 * measured;
+        let mut ripples = wind.ripples(WIND_RIPPLES, 0.04);
+        let short = |w: &Wave| ((2.0 / w.wavelength).ln() / 50f64.ln()).clamp(0.0, 1.0);
+        let slope = |w: &Wave| (w.amplitude * w.wavenumber()).powi(2) / 2.0;
+        let have: f64 = ripples.iter().map(slope).sum();
+        let raised: f64 = ripples.iter().map(|w| slope(w) * short(w)).sum();
+        let more = ((measured - roughness - steep * steep - have) / raised).max(0.0);
+        for w in &mut ripples {
+            w.amplitude *= (1.0 + more * short(w)).sqrt();
+        }
+        waves.extend(ripples);
+        Self {
+            waves,
+            real,
+            distant: real,
+            bend: bend as f32,
+            height: height as f32,
+            roughness: roughness as f32,
+            whitecaps: ((wind.speed - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            steepest: (3.5 * steep) as f32,
         }
     }
 

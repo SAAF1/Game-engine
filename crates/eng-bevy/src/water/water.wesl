@@ -55,7 +55,7 @@ struct Rings {
 }
 
 struct Sea {
-    waves: array<Wave, 80>,
+    waves: array<Wave, 192>,
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
@@ -70,6 +70,7 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    steepest: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -287,7 +288,8 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
     // horizon they line up in rows, so there the light comes from many made-up waves instead.
-    let far = smoothstep(60.0, 350.0, away);
+    // A wind makes enough waves by itself.
+    let far = select(smoothstep(60.0, 350.0, away), 0.0, sea.real_end == sea.distant_end);
     let real_share = 1.0 - 0.75 * far;
     var out = Surface(vec2(0.0), 0.0, 0.0);
     var squeeze = vec3(0.0);
@@ -335,7 +337,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
             crest += steep * group * sin(angle);
         }
     }
-    out.crest = clamp(crest / max(steepest, 1e-6), -1.0, 1.0);
+    out.crest = clamp(crest / max(select(steepest, sea.steepest, sea.steepest > 0.0), 1e-6), -1.0, 1.0);
     return out;
 }
 

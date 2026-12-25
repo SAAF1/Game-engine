@@ -1,3 +1,4 @@
+use crate::many::Many;
 use crate::{OceanError, SeaState, WaterSample, WaterSurface, Wave};
 use eng_core::*;
 
@@ -30,6 +31,12 @@ impl SeaState {
     /// Rejects impossible waves, and seas steep enough to fold over themselves.
     pub fn validate(&self) -> Result<(), OceanError> {
         let invalid = |message: String| Err(OceanError::Invalid(message));
+        if let Some(wind) = &self.wind {
+            if !self.waves.is_empty() {
+                return invalid("give either `waves` or `wind`, not both".into());
+            }
+            return wind.validate();
+        }
         for (i, wave) in self.waves.iter().enumerate() {
             let Wave { amplitude, wavelength, heading_deg, steepness, phase } = *wave;
             if ![amplitude, wavelength, heading_deg, steepness, phase].iter().all(|v| v.is_finite()) {
@@ -51,6 +58,11 @@ impl SeaState {
         }
     }
 
+    /// Every wave that moves ships and the drawn surface, whether written by hand or made by the wind.
+    pub fn felt_waves(&self) -> Vec<Wave> {
+        self.wind.as_ref().map_or_else(|| self.waves.clone(), |wind| wind.waves())
+    }
+
     fn fold(&self) -> f64 {
         self.waves.iter().map(|w| w.wavenumber() * w.amplitude * w.steepness).sum()
     }
@@ -60,7 +72,10 @@ impl SeaState {
 #[derive(Clone, Debug)]
 pub struct GerstnerOcean {
     sea: SeaState,
+    /// Waves written by hand.
     terms: Vec<Term>,
+    /// Waves made by the wind. One of the two is empty.
+    many: Many,
     /// No particle is ever displaced sideways by more than this.
     reach: f64,
 }
@@ -80,19 +95,19 @@ struct Term {
 
 /// The water particle that rests at some undisturbed point.
 #[derive(Clone, Copy, Default)]
-struct Particle {
+pub(crate) struct Particle {
     /// Sideways displacement.
-    x: f64,
-    z: f64,
-    height: f64,
+    pub x: f64,
+    pub z: f64,
+    pub height: f64,
     /// How the height changes with the undisturbed point.
-    height_dx: f64,
-    height_dz: f64,
+    pub height_dx: f64,
+    pub height_dz: f64,
     /// How the displaced position changes with the undisturbed point: `I - squeeze`, symmetric.
-    squeeze_xx: f64,
-    squeeze_xz: f64,
-    squeeze_zz: f64,
-    velocity: DVec3,
+    pub squeeze_xx: f64,
+    pub squeeze_xz: f64,
+    pub squeeze_zz: f64,
+    pub velocity: DVec3,
 }
 
 impl Particle {
@@ -123,8 +138,9 @@ impl GerstnerOcean {
                 }
             })
             .collect();
-        let reach = sea.waves.iter().map(|w| w.steepness * w.amplitude).sum();
-        Ok(Self { sea, terms, reach })
+        let windy = sea.wind.as_ref().map(|wind| wind.waves()).unwrap_or_default();
+        let reach = sea.waves.iter().chain(&windy).map(|w| w.steepness * w.amplitude).sum();
+        Ok(Self { sea, terms, many: Many::new(&windy), reach })
     }
 
     pub fn sea(&self) -> &SeaState {
@@ -132,6 +148,9 @@ impl GerstnerOcean {
     }
 
     fn particle(&self, x: f64, z: f64, t: f64) -> Particle {
+        if self.sea.wind.is_some() {
+            return self.many.particle(x, z, t);
+        }
         let mut p = Particle::default();
         for w in &self.terms {
             let (sin, cos) = (w.k * (w.dx * x + w.dz * z) - w.omega * t + w.phase).sin_cos();
@@ -156,6 +175,9 @@ impl GerstnerOcean {
 
     /// The particle that is displaced to exactly (x, z).
     fn particle_above(&self, x: f64, z: f64, t: f64) -> Particle {
+        // A slope covers the last tenth of a millimetre of a wind's sea, to within a nanometre of height.
+        // That saves adding up a hundred waves once more.
+        const CLOSE_ENOUGH_FOR_A_SLOPE: f64 = 1e-4;
         const CLOSE_ENOUGH: f64 = 1e-9;
         const MAX_STEPS: usize = 64;
 
@@ -167,6 +189,11 @@ impl GerstnerOcean {
             let (mx, mz) = miss(px, pz, &now);
             let distance = mx.hypot(mz);
             if distance <= CLOSE_ENOUGH {
+                break;
+            }
+            if self.sea.wind.is_some() && distance <= CLOSE_ENOUGH_FOR_A_SLOPE {
+                let (nx, nz) = now.unsqueeze(mx, mz);
+                now.height += now.height_dx * nx + now.height_dz * nz;
                 break;
             }
             // Newton's method is fast but overshoots near sharp crests, so shorten its step until it

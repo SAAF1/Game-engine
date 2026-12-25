@@ -1,0 +1,10 @@
+// A fresh to strong breeze over 150 km of open water, with a low swell crossing it.
+// As high as the Milestone 1 sea, but made from a measured spectrum.
+(wind: Some((
+    speed: 12.0,
+    heading_deg: 130.0,
+    fetch: 150000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 1.6, period: 9.5, heading_deg: 185.0)],
+)))
