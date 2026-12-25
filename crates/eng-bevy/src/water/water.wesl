@@ -70,6 +70,10 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// For the spyglass: how high the real waves reach, how sharply the surface can bend, and the angle of a pixel.
+    top: f32,
+    bend: f32,
+    pixel: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -89,6 +93,17 @@ fn vertex(in: Vertex) -> Varyings {
     let part = get_tag(in.instance_index);
     var out: Varyings;
     out.part = part;
+    @if(TRACED) {
+        // Only finds the pixels. A ball around the eye that covers every direction, finest inside the view.
+        let ring = sea_corner(u32(in.position.z), in.position.x);
+        let toward = ring.xy - sea.rings.center;
+        let up = (in.position.z / f32(RINGS - 1u) - 0.5) * TAU / 2.0;
+        let flat_part = cos(up) * toward / max(length(toward), 1e-6);
+        out.rest = ring.xy;
+        out.world = view.world_position + 200.0 * vec3(flat_part.x, sin(up), flat_part.y);
+        out.position = position_world_to_clip(out.world);
+        return out;
+    }
     if part == 0u {
         let corner = sea_corner(u32(in.position.z), in.position.x);
         out.rest = corner.xy;
@@ -200,6 +215,106 @@ fn inside_patches(rest: vec2<f32>) -> f32 {
 /// seam of only 0.1 m, about one pixel in six million stayed empty.
 fn covered_by_patch(in: Varyings) -> bool {
     return in.part == 0u && inside_patches(in.rest) > 0.5;
+}
+
+// ---------------------------------------------------------------- Spyglass
+
+/// Triangles as small as a pixel of a spyglass would take a million of them. So there each pixel follows its
+/// own ray to the waves, and gets exact water. That also holds still however the camera moves.
+@if(TRACED)
+struct Hit {
+    found: bool,
+    above: bool,
+    world: vec3<f32>,
+    rest: vec2<f32>,
+    /// Of the real waves alone.
+    slope: vec2<f32>,
+}
+
+/// Real water at a place in the world: height, slope along x and z.
+@if(TRACED)
+fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
+    var height = 0.0;
+    var slope = vec2(0.0);
+    // Waves carry water sideways, so the water found here rests somewhere else. Each round comes several
+    // times closer, starting from the last answer.
+    var left = vec2(0.0);
+    for (var round = 0; round < 2; round++) {
+        let rest = at - *sideways;
+        var moved = vec2(0.0);
+        height = 0.0;
+        slope = vec2(0.0);
+        for (var i = 0u; i < sea.real_end; i++) {
+            let w = sea.waves[i];
+            let angle = w.k * dot(w.direction, rest) + w.phase;
+            let c = cos(angle);
+            height += w.amplitude * sin(angle);
+            slope += w.direction * (w.amplitude * w.k * c);
+            moved += w.direction * (w.sideways * c);
+        }
+        left = *sideways - moved;
+        *sideways = moved;
+    }
+    return vec3(height + dot(slope, left), slope);
+}
+
+/// Follows a ray to the first water it meets.
+@if(TRACED)
+fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
+    var hit = Hit(false, true, eye, eye.xz, vec2(0.0));
+    var sideways = vec2(0.0);
+    let start = eye.y - sea.level;
+    hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways).x);
+    // Seen from below, everything is upside down.
+    let up = select(-1.0, 1.0, hit.above);
+    let height = up * start;
+    let climb = up * ray.y;
+    if height >= sea.top && climb >= 0.0 {
+        return hit;
+    }
+    let furthest = 40000.0 / max(length(ray.xz), 0.01);
+    var t = max(height - sea.top, 0.0) / max(-climb, 1e-9);
+    // Where the ray leaves the layer that waves reach.
+    let leaves = select((sea.top - height) / max(climb, 1e-9), (height + sea.top) / max(-climb, 1e-9), climb < 0.0);
+    let end = min(leaves * 1.0001 + 0.1, furthest);
+    sideways = vec2(0.0);
+    for (var i = 0; i < 250 && t < end; i++) {
+        let at = eye.xz + t * ray.xz;
+        let water = real_water(at, &sideways);
+        let gap = height + t * climb - up * water.x;
+        let close = max(0.2 * sea.pixel * t, 0.001);
+        if gap <= close || i == 249 {
+            // Two more rounds for the place where this water rests.
+            let exact = real_water(at, &sideways);
+            hit.found = true;
+            hit.world = eye + t * ray;
+            hit.rest = at - sideways;
+            hit.slope = exact.yz;
+            return hit;
+        }
+        // The surface never bends more than `sea.bend`, so it can't reach the ray before this.
+        let closing = climb - up * dot(water.yz, ray.xz);
+        let root = sqrt(closing * closing + 2.0 * sea.bend * gap);
+        t += max(select(2.0 * gap / (root - closing), (closing + root) / sea.bend, closing > 0.0), 0.5 * close);
+    }
+    return hit;
+}
+
+/// How far one pixel reaches over water that slopes like this, along x and z. `turn` is how much the ray
+/// turns from one pixel to the next.
+@if(TRACED)
+fn reach(hit: Hit, eye: vec3<f32>, ray: vec3<f32>, turn: vec3<f32>) -> vec2<f32> {
+    let normal = normalize(vec3(-hit.slope.x, 1.0, -hit.slope.y));
+    let facing_us = min(dot(normal, ray), -0.01);
+    let t = distance(hit.world, eye);
+    return t * (turn - ray * dot(normal, turn) / facing_us).xz;
+}
+
+/// Its own depth, because the ball around the eye says nothing about where the water is.
+@if(TRACED)
+fn traced_depth(world: vec3<f32>) -> f32 {
+    let clip = position_world_to_clip(world);
+    return clip.z / clip.w;
 }
 
 // ---------------------------------------------------------------- Ships
@@ -411,10 +526,43 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
 // ---------------------------------------------------------------- Picture
 
 @if(!PREPASS_PIPELINE)
+struct Picture {
+    @location(0) color: vec4<f32>,
+    @if(TRACED)
+    @builtin(frag_depth) depth: f32,
+}
+
+@if(!PREPASS_PIPELINE)
 @fragment
-fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+    var in = seen;
+    var front = facing_us;
+    var picture: Picture;
+    @if(!TRACED)
     let dx = dpdx(in.rest);
+    @if(!TRACED)
     let dy = dpdy(in.rest);
+    @if(TRACED)
+    let ray = normalize(in.world - view.world_position);
+    @if(TRACED)
+    let turn_x = dpdx(ray);
+    @if(TRACED)
+    let turn_y = dpdy(ray);
+    @if(TRACED)
+    let hit = trace(view.world_position, ray);
+    @if(TRACED)
+    let dx = reach(hit, view.world_position, ray, turn_x);
+    @if(TRACED)
+    let dy = reach(hit, view.world_position, ray, turn_y);
+    @if(TRACED) {
+        if !hit.found {
+            discard;
+        }
+        in.world = hit.world;
+        in.rest = hit.rest;
+        front = hit.above;
+        picture.depth = traced_depth(hit.world);
+    }
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
         discard;
@@ -423,7 +571,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         // `water_depth` in `mod.rs` puts these together again.
         let depth = -(view.view_from_world * vec4(in.world, 1.0)).z / 32.0;
         let part = fract(depth) * 32.0;
-        return vec4(floor(depth), floor(part), fract(part), 100.0);
+        picture.color = vec4(floor(depth), floor(part), fract(part), 100.0);
+        return picture;
     }
 
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
@@ -461,7 +610,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     // Water reflects 2% of light that hits it straight on.
     pbr.material.reflectance = vec3(0.354);
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
-    return main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+    picture.color = main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+    return picture;
 }
 
 // ---------------------------------------------------------------- Prepass
@@ -472,17 +622,34 @@ struct PrepassOutput {
     @location(0) normal: vec4<f32>,
     @if(MOTION_VECTOR_PREPASS)
     @location(1) motion: vec2<f32>,
+    @if(TRACED)
+    @builtin(frag_depth) depth: f32,
 }
 
 @if(PREPASS_PIPELINE && PREPASS_FRAGMENT)
 @fragment
-fn fragment(in: Varyings) -> PrepassOutput {
+fn fragment(seen: Varyings) -> PrepassOutput {
+    var in = seen;
     // Only used for ambient occlusion, so the shape of the mesh will do.
+    @if(!TRACED)
     let normal = normalize(cross(dpdy(in.world), dpdx(in.world)));
+    @if(TRACED)
+    let hit = trace(view.world_position, normalize(in.world - view.world_position));
+    @if(TRACED)
+    let normal = normalize(vec3(-hit.slope.x, 1.0, -hit.slope.y));
+    @if(TRACED) {
+        if !hit.found {
+            discard;
+        }
+        in.world = hit.world;
+    }
     if covered_by_patch(in) || check_ships(in.world).inside {
         discard;
     }
     var out: PrepassOutput;
+    @if(TRACED) {
+        out.depth = prepass_depth(in.world);
+    }
     @if(NORMAL_PREPASS)
     out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 1.0);
     @if(MOTION_VECTOR_PREPASS) {
@@ -494,7 +661,23 @@ fn fragment(in: Varyings) -> PrepassOutput {
     return out;
 }
 
-@if(PREPASS_PIPELINE && !PREPASS_FRAGMENT)
+/// A hair further away than the picture's own depth, so that rounding never hides water behind itself.
+@if(PREPASS_PIPELINE && TRACED)
+fn prepass_depth(world: vec3<f32>) -> f32 {
+    return traced_depth(world) * 0.99999;
+}
+
+@if(PREPASS_PIPELINE && !PREPASS_FRAGMENT && TRACED)
+@fragment
+fn fragment(in: Varyings) -> @builtin(frag_depth) f32 {
+    let hit = trace(view.world_position, normalize(in.world - view.world_position));
+    if !hit.found || check_ships(hit.world).inside {
+        discard;
+    }
+    return prepass_depth(hit.world);
+}
+
+@if(PREPASS_PIPELINE && !PREPASS_FRAGMENT && !TRACED)
 @fragment
 fn fragment(in: Varyings) {
     if covered_by_patch(in) || check_ships(in.world).inside {

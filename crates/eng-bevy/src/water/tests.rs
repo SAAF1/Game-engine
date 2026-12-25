@@ -447,6 +447,60 @@ fn open_water_is_right_to_a_pixel_through_every_lens() {
     assert!(wrong.is_empty(), "gate 5 fails:\n{}", wrong.join("\n"));
 }
 
+/// Gate 5 asks whether drawn water lies on the waves. Through a spyglass each pixel finds its own water, so this
+/// also asks whether it is the first water on the way: no crest may stand more than a pixel above the ray, and
+/// no water may be missing below the horizon.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_spyglass_shows_the_first_water_it_meets() {
+    let _alone = alone();
+    let sim = fake_sim();
+    for (name, sea) in seas() {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let top: f64 = sea.waves.iter().map(|w| w.amplitude).sum();
+        let shortest = sea.waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = sea.clone();
+        });
+        // Also from among the waves, lower than the highest crests.
+        for (fov_deg, height, time) in [(5.0, 2.6, 2.0), (5.0, 18.0, 47.0), (2.5, 18.0, 5.0), (2.5, 70.0, 90.0)] {
+            let fov = f64::to_radians(fov_deg);
+            let eye = DVec3::Y * height;
+            let look = DQuat::from_rotation_y(1.9) * DQuat::from_rotation_x(-0.3 * fov) * DVec3::NEG_Z;
+            studio.aim(DVec3::ZERO, eye, look.as_vec3(), fov, time);
+            let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
+            let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
+            let (mut hidden, mut seen) = (0f64, 0);
+            for p in picture.water.iter().step_by(601).flatten() {
+                let away = *p - eye;
+                let (length, ray) = (away.length(), away.normalize());
+                // Crests can only be in the way where the ray is low enough.
+                let from = if height > top { (height - top) / -ray.y } else { 0.0 };
+                let steps = ((length - from) / (shortest / 12.0)) as usize;
+                for i in 1..steps {
+                    let t = from + (length - from) * i as f64 / steps as f64;
+                    let at = eye + ray * t;
+                    hidden = hidden.max((ocean.sample(at.x, at.z, time).height - at.y) / (t.max(150.0) * pixel));
+                }
+                seen += 1;
+            }
+            // Rays that fall steeply enough must meet water before the sea ends, 40 km away.
+            let missing = (0..(WIDTH * HEIGHT) as usize)
+                .filter(|i| {
+                    let up = 1.0 - ((*i as u32 / WIDTH) as f64 + 0.5) / HEIGHT as f64 * 2.0;
+                    let down = 0.3 * fov - (up * (fov / 2.0).tan()).atan();
+                    down.tan() > (height + top) / 39_000.0 && picture.water[*i].is_none()
+                })
+                .count();
+            println!(
+                "{name}, {fov_deg}°, {height} m up: of {seen} pixels the worst lies {hidden:.2} pixels behind a crest, {missing} missing"
+            );
+            assert!(seen > 100 && hidden <= 1.0 && missing == 0);
+        }
+    }
+}
+
 /// Measures and prints gate 5 within 5 m of a hull, in this many poses at each distance, around `home`. Returns what is wrong.
 fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DVec3) -> Vec<String> {
     let _alone = alone();

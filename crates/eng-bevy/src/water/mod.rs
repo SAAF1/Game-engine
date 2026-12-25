@@ -52,12 +52,24 @@ pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
 const WATER_MARKER: f32 = 100.0;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
+#[bind_group_data(Traced)]
 struct WaterMaterial {
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
     #[storage(1, read_only)]
     interiors: Handle<ShaderBuffer>,
+}
+
+/// Whether each pixel follows its own ray to the water, as through a spyglass. That is a different shader, so
+/// a normal lens doesn't pay for it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Traced(bool);
+
+impl From<&WaterMaterial> for Traced {
+    fn from(material: &WaterMaterial) -> Self {
+        Self(material.sea.pixel > 0.0)
+    }
 }
 
 #[derive(ShaderType, Clone)]
@@ -80,6 +92,10 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
+    top: f32,
+    bend: f32,
+    pixel: f32,
 }
 
 impl Material for WaterMaterial {
@@ -103,10 +119,16 @@ impl Material for WaterMaterial {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
+        if key.bind_group_data.0 {
+            descriptor.vertex.shader_defs.push("TRACED".into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("TRACED".into());
+            }
+        }
         Ok(())
     }
 }
@@ -291,7 +313,8 @@ fn sea_terms(
         }
     }
     patches.sort_by(|a, b| a.0.total_cmp(&b.0));
-    patches.truncate(MAX_HULLS);
+    // Traced water is exact everywhere, so ships need no patches.
+    patches.truncate(if view.traced() { 0 } else { MAX_HULLS });
     let mut patch_slots = [Patch::default(); MAX_HULLS];
     for (slot, (_, patch)) in patch_slots.iter_mut().zip(&patches) {
         *slot = *patch;
@@ -313,5 +336,8 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        top: swell.height,
+        bend: swell.sharpest,
+        pixel: if view.traced() { view.pixel } else { 0.0 },
     }
 }

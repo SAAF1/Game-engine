@@ -58,6 +58,8 @@ pub struct View {
     pub rays: [Vec3; 9],
     /// Whether the point straight below or above the camera is in the picture.
     pub sees_pole: bool,
+    /// Angle covered by one pixel in the middle of a picture with 1080 lines.
+    pub pixel: f32,
 }
 
 impl View {
@@ -80,7 +82,12 @@ impl View {
             let v = place.rotation.inverse() * *pole;
             v.z < 0.0 && v.x.abs() <= -v.z * x && v.y.abs() <= -v.z * y
         });
-        Self { eye: place.translation, sea_level, rays, sees_pole }
+        Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0 }
+    }
+
+    /// Whether the lens is so narrow that the mesh can't be right to a pixel. The normal lens has 50 degrees.
+    pub fn traced(&self) -> bool {
+        self.pixel < 2.0 * (45f32.to_radians() / 2.0).tan() / 1080.0
     }
 }
 
