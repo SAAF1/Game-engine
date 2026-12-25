@@ -1,0 +1,13 @@
+[package]
+name = "shader-check"
+description = "Translates plain WGSL to Metal and HLSL and runs the platform's own compiler on it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+naga.workspace = true

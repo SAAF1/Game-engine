@@ -1,0 +1,170 @@
+//! Scripted motion in place of real physics, so pictures can be built before the simulation exists.
+
+use crate::*;
+use std::collections::BTreeMap;
+
+/// Plays any scenario with made-up motion: hulls rock and bob, everything else rides the first
+/// hull stiffly, characters walk, and cannonballs fly. Nothing collides.
+pub struct FakeSim {
+    scenario: Scenario,
+    sea: SeaState,
+    models: BTreeMap<String, AssetManifest>,
+    ticks: u64,
+    walked: Vec<DVec3>,
+    shots: Vec<(Projectile, DVec3)>,
+    frame: Frame,
+}
+
+/// How far the made-up sea has moved a hull from where it started.
+fn rocking(t: f64) -> (DVec3, DQuat) {
+    let bob = DVec3::Y * 0.4 * (t * 0.9).sin();
+    let roll = DQuat::from_rotation_z(5f64.to_radians() * (t * 0.7).sin());
+    let pitch = DQuat::from_rotation_x(2f64.to_radians() * (t * 0.5).sin());
+    (bob, roll * pitch)
+}
+
+impl FakeSim {
+    fn first_hull(&self) -> Option<&Object> {
+        self.scenario.objects.iter().find(|o| o.body.layer == Layer::Hull)
+    }
+
+    /// Where something that started at `start` is now, if it is fixed to the first hull.
+    fn carried(&self, start: Pose, t: f64) -> Pose {
+        let pivot = self.first_hull().map_or(DVec3::ZERO, |h| h.body.pose.position);
+        let (bob, turn) = rocking(t);
+        Pose { position: pivot + bob + turn * (start.position - pivot), rotation: turn * start.rotation }
+    }
+
+    fn build_frame(&mut self) {
+        let t = self.ticks as f64 * DT;
+        let objects = self
+            .scenario
+            .objects
+            .iter()
+            .map(|o| {
+                let pose = match (o.body.kind, o.body.layer) {
+                    (BodyKind::Static, _) => o.body.pose,
+                    (_, Layer::Hull) => {
+                        let (bob, turn) = rocking(t);
+                        Pose { position: o.body.pose.position + bob, rotation: turn * o.body.pose.rotation }
+                    }
+                    _ => self.carried(o.body.pose, t),
+                };
+                Named { name: o.name.clone(), value: pose }
+            })
+            .collect();
+        let characters = self
+            .scenario
+            .characters
+            .iter()
+            .zip(&self.walked)
+            .map(|(c, walked)| {
+                let start = Pose { position: c.value.position + *walked, ..Pose::IDENTITY };
+                // People stay upright while the deck tilts.
+                let pose = Pose { rotation: DQuat::IDENTITY, ..self.carried(start, t) };
+                Named { name: c.name.clone(), value: pose }
+            })
+            .collect();
+        let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
+        self.frame = Frame { time: t, objects, characters, projectiles, impacts: Vec::new() };
+    }
+}
+
+impl SimApi for FakeSim {
+    fn load(path: &Path) -> Result<Self, SimError> {
+        let scenario = Scenario::load(path)?;
+        let sea = read_ron(&Scenario::beside(path, &scenario.sea))?;
+        let mut models = BTreeMap::new();
+        for object in &scenario.objects {
+            if let Some(model) = &object.model {
+                let file = Scenario::beside(path, format!("{model}.model.ron"));
+                models.insert(object.name.clone(), read_ron(&file)?);
+            }
+        }
+        let walked = vec![DVec3::ZERO; scenario.characters.len()];
+        let mut sim = Self { scenario, sea, models, ticks: 0, walked, shots: Vec::new(), frame: Frame::default() };
+        sim.build_frame();
+        Ok(sim)
+    }
+
+    fn scenario(&self) -> &Scenario {
+        &self.scenario
+    }
+
+    fn model(&self, object: &str) -> Option<&AssetManifest> {
+        self.models.get(object)
+    }
+
+    fn sea(&self) -> &SeaState {
+        &self.sea
+    }
+
+    fn step(&mut self) -> Result<(), SimError> {
+        let now = self.ticks as f64 * DT;
+        for (position, velocity) in self.shots.iter_mut().map(|(p, v)| (&mut p.position, v)) {
+            velocity.y -= GRAVITY * DT;
+            *position += *velocity * DT;
+        }
+        for (i, character) in self.scenario.characters.iter().enumerate() {
+            let input = self.scenario.events.iter().rev().find_map(|e| match e {
+                Event::Walk { at, character: who, input } if *at <= now && *who == character.name => Some(input),
+                _ => None,
+            });
+            self.walked[i] += input.map_or(DVec3::ZERO, |i| i.walk * DT);
+        }
+        for event in &self.scenario.events {
+            let Event::Fire { at, from, offset, direction, speed, radius, .. } = event else { continue };
+            if (now..now + DT).contains(at)
+                && let Some(ship) = self.frame.objects.iter().find(|o| o.name == *from)
+            {
+                let position = ship.value.point_to_world(*offset);
+                let velocity = ship.value.rotation * direction.normalize() * *speed;
+                let id = self.shots.len() as u64;
+                self.shots.push((Projectile { id, position, radius: *radius }, velocity));
+            }
+        }
+        self.ticks += 1;
+        self.build_frame();
+        Ok(())
+    }
+
+    fn frame(&self) -> &Frame {
+        &self.frame
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scenario(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").join(name)
+    }
+
+    #[test]
+    fn fake_scene_has_every_kind_of_thing_and_moves() {
+        let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
+        let start = sim.frame().clone();
+        for _ in 0..180 {
+            sim.step().unwrap();
+        }
+        let now = sim.frame();
+        assert!((now.time - 3.0).abs() < 1e-9);
+        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (11, 1, 1));
+        assert_ne!(now.objects[0].value, start.objects[0].value);
+        assert!(now.characters[0].value.position.z < start.characters[0].value.position.z - 2.0);
+        assert!(now.projectiles[0].position.x > 300.0);
+        assert!(sim.model("hull").unwrap().interior_mask.is_some());
+    }
+
+    #[test]
+    fn example_scenario_parses() {
+        FakeSim::load(&scenario("raft.scenario.ron")).unwrap();
+    }
+
+    #[test]
+    fn a_missing_file_is_named_in_the_error() {
+        let error = FakeSim::load(&scenario("nope.scenario.ron")).err().unwrap().to_string();
+        assert!(error.contains("nope.scenario.ron"), "{error}");
+    }
+}

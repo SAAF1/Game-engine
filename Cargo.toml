@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "sandboxes/*", "tools/shader-check", "xtask"]
+# Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
+default-members = ["crates/*", "sandboxes/*", "tools/shader-check", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+
+[workspace.dependencies]
+eng-core = { path = "crates/eng-core" }
+eng-ocean = { path = "crates/eng-ocean" }
+eng-physics = { path = "crates/eng-physics" }
+eng-assets = { path = "crates/eng-assets" }
+eng-sim = { path = "crates/eng-sim" }
+eng-bevy = { path = "crates/eng-bevy" }
+
+bevy = { version = "=0.20.1", default-features = false, features = ["3d", "png", "webp", "ktx2", "zstd_rust", "tonemapping_luts"] }
+clap = { version = "4", features = ["derive"] }
+glam = { version = "0.33", features = ["f64", "serde"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+# The version Bevy 0.20.1 uses, so our check translates shaders the way the game does.
+naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out", "hlsl-out"] }
+oxijolt = { version = "=2.0.1", features = ["double-precision", "glam033"] }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

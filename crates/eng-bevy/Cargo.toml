@@ -1,0 +1,25 @@
+[package]
+name = "eng-bevy"
+description = "Shows simulation frames in Bevy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Tools for agents: Bevy Remote Protocol on localhost, snapshots. Never in a build people play.
+dev = ["bevy/bevy_remote"]
+
+[dependencies]
+bevy.workspace = true
+clap.workspace = true
+eng-core.workspace = true
+eng-ocean.workspace = true
+eng-physics.workspace = true
+eng-assets.workspace = true
+eng-sim.workspace = true
+serde.workspace = true
+serde_json.workspace = true
