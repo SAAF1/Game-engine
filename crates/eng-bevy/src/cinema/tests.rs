@@ -5,10 +5,10 @@ use crate::{bevy_plugins, look::Quality, models::ModelPlugin, scene::ScenePlugin
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::RenderTarget,
-    log::LogPlugin,
     render::{
-        RenderPlugin,
-        render_resource::{TextureFormat, TextureUsages},
+        Render, RenderApp, RenderPlugin, RenderSystems,
+        render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor, TextureFormat, TextureUsages},
+        renderer::RenderAdapterInfo,
         view::window::screenshot::{Screenshot, ScreenshotCaptured},
     },
     window::ExitCondition,
@@ -22,8 +22,53 @@ use std::{
 
 const SIZE: u32 = 128;
 
+/// Straight to stderr, past the test runner's capture.
+fn say(what: &str) {
+    use std::io::Write;
+    static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+    let _ = writeln!(std::io::stderr(), "[{:7.1}] {what}", START.elapsed().as_secs_f32());
+}
+
+fn report(
+    pipelines: Res<PipelineCache>,
+    adapter: Res<RenderAdapterInfo>,
+    mut last: Local<(Option<Instant>, String)>,
+) {
+    let (mut counts, mut open, mut broken) = ([0; 4], vec![], vec![]);
+    for pipeline in pipelines.pipelines() {
+        let name = match &pipeline.descriptor {
+            PipelineDescriptor::RenderPipelineDescriptor(d) => &d.label,
+            PipelineDescriptor::ComputePipelineDescriptor(d) => &d.label,
+            PipelineDescriptor::MeshPipelineDescriptor(d) => &d.label,
+        };
+        let name = name.as_deref().unwrap_or("?");
+        let kind = match &pipeline.state {
+            CachedPipelineState::Queued => 0,
+            CachedPipelineState::Creating(_) => 1,
+            CachedPipelineState::Ok(_) => 2,
+            CachedPipelineState::Err(error) => {
+                broken.push(format!("{name}: {error}"));
+                3
+            }
+        };
+        counts[kind] += 1;
+        if kind < 2 {
+            open.push(name.to_owned());
+        }
+    }
+    let now = format!("queued/compiling/ok/failed {counts:?} open {open:?} broken {broken:?}");
+    if last.0.is_none() {
+        say(&format!("adapter {:?}", **adapter));
+    }
+    if last.0.is_none_or(|at| at.elapsed() > Duration::from_secs(5)) || last.1 != now {
+        say(&now);
+        *last = (Some(Instant::now()), now);
+    }
+}
+
 /// Where the light in the picture is centered, from -1 to 1 to the right and up, weighted by how bright it is.
 fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
+    say("first four updates");
     let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
     *app.world_mut().resource_mut::<Eye>() = Eye { position: DVec3::Y * 50.0, rotation: turn, fov_deg: 60.0 };
     (0..4).for_each(|_| app.update());
@@ -34,12 +79,19 @@ fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     });
     // By the clock: on a slow graphics card this small scene goes through hundreds of updates before one is drawn.
     let asked = Instant::now();
+    let mut updates = 0;
     let picture = loop {
+        let before = Instant::now();
         app.update();
+        updates += 1;
+        if before.elapsed().as_secs_f32() > 0.5 {
+            say(&format!("update {updates} took {:.1} s", before.elapsed().as_secs_f32()));
+        }
         if let Some(picture) = picture.lock().unwrap().take() {
+            say(&format!("picture after {updates} updates, {:.1} s", asked.elapsed().as_secs_f32()));
             break picture;
         }
-        assert!(asked.elapsed() < Duration::from_secs(120), "no picture arrived");
+        assert!(asked.elapsed() < Duration::from_secs(900), "no picture arrived");
         std::thread::sleep(Duration::from_millis(1));
     };
     let problems = app.world().resource::<ShaderProblems>().list();
@@ -61,8 +113,7 @@ fn the_sky_and_its_reflection_agree_with_the_sun() {
     app.add_plugins((
         bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
-            .disable::<LogPlugin>()
+            .set(RenderPlugin { synchronous_pipeline_compilation: std::env::var("ASYNC").is_err(), ..default() })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::default(),
         WatchShaders,
@@ -74,9 +125,13 @@ fn the_sky_and_its_reflection_agree_with_the_sun() {
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
     app.world_mut().spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(target.clone().into())));
+    app.sub_app_mut(RenderApp).add_systems(Render, report.after(RenderSystems::Render));
+    say("finish");
     app.finish();
     app.cleanup();
+    say("first update");
     app.update();
+    say("loading");
     while *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
         assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the sky can't be loaded");
         app.update();

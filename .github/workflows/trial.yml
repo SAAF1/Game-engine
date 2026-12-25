@@ -1,0 +1,26 @@
+# Throwaway: finds out why one test gets no picture on Windows. Never merge this branch.
+name: Trial
+on:
+  push:
+    branches: ["trial/windows-sky-test"]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+jobs:
+  everything:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p eng-bevy --lib --features dev --no-run
+      - name: Compiling in the background
+        continue-on-error: true
+        shell: bash
+        env: { ASYNC: 1, RUST_BACKTRACE: 1 }
+        run: cargo test --locked -p eng-bevy --lib --features dev the_sky_and_its -- --nocapture
+      - name: As it is
+        shell: bash
+        env: { RUST_BACKTRACE: 1 }
+        run: cargo test --locked -p eng-bevy --lib --features dev the_sky_and_its -- --nocapture
