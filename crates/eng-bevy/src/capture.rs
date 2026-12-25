@@ -153,8 +153,9 @@ pub(crate) struct Picture {
 }
 
 /// Frames drawn before a picture is taken, when the camera is new: the sky must light the scene first.
-/// Measured: with 3 or more, pictures are identical.
-const WARM_UP: u32 = 4;
+/// Measured: with 3 or more, pictures are identical. Before that, the first pictures of water are exact through any
+/// lens, which would hide the errors of its mesh.
+const WARM_UP: u32 = crate::water::SPYGLASS_FIRST + 4;
 /// The same when only the view and the simulation have changed. Measured: 2 is enough.
 const WARM_UP_NEXT: u32 = 2;
 

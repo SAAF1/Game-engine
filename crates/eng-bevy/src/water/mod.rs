@@ -282,7 +282,7 @@ fn spawn(
 const NOISE_PERIOD: f64 = 1024.0;
 
 /// How many pictures use the spyglass's shader at the start, whatever the lens.
-const SPYGLASS_FIRST: u32 = 10;
+pub(crate) const SPYGLASS_FIRST: u32 = 10;
 
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
