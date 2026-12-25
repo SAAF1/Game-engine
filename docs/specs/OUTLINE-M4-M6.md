@@ -14,7 +14,7 @@
 ## 5. Breaking things and crew
 *Systems track. 35 to 50 jobs. After Milestone 3.*
 
-- **Delivers:** wood, stone and masts that break where they are hit, splinters, smoke and fire. Ragdolls. People who find their way over decks, ladders and streets, and dozens of them at once.
+- **Delivers:** wood, stone and masts that break where they are hit, splinters, smoke and fire. Gun flashes that light ship, sea and smoke, and smoke that is lit from inside. Ragdolls. People who find their way over decks, ladders and streets, and dozens of them at once.
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.

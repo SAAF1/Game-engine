@@ -35,6 +35,7 @@ What is worth keeping: the simulation, the tools that make pictures quickly, the
 - **We will not match Unreal 5 at everything.** Our research found no small team that has reached that realism across a broad game. Teardown, Tiny Glade and The Witness each won with a narrow scope, excellent light and one consistent style.
 - **The sea is our best chance.** The techniques are published, the simulation is cheap, and sky and water dominate the picture.
 - **People are the riskiest promise.** Good shaders aren't enough. Scan-quality input and animation matter more.
+- **Stricter goal, set by `@saaf1` on 2026-12-25:** about **five people close to the player, all with the good face**, on the M1 with 16 GB. Detail goes by size on screen, so people farther off cost less. A small stock is mixed for variety: about ten base skins and hairstyles, faces and clothes swapped. Not measured yet; the budget is 2.5 ms for people and spray together.
 
 ## What the look experiment showed
 On 2026-12-25 we spent about half an hour seeing how far Bevy gets with nothing held back: [pictures and sources](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render/look-spike). They are slow stills from software rendering, so they say nothing about speed or about Macs.
