@@ -238,6 +238,9 @@ fn spawn(
 /// The foam pattern repeats after this many metres. The same number is in the shader.
 const NOISE_PERIOD: f64 = 1024.0;
 
+/// How many pictures use the spyglass's shader at the start, whatever the lens.
+const SPYGLASS_FIRST: u32 = 10;
+
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
@@ -254,8 +257,9 @@ fn update(
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
-    // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in.
-    if *drawn < 2 {
+    // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
+    // arrives after a few pictures and needs another version of it.
+    if *drawn < SPYGLASS_FIRST {
         *drawn += 1;
         terms.pixel = view.pixel;
         terms.patch_count = 0;

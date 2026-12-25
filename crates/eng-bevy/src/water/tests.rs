@@ -101,7 +101,8 @@ impl Studio {
         ));
         app.finish();
         app.cleanup();
-        app.update();
+        // Until then the water is exact through every lens, and a test of the mesh would prove nothing.
+        (0..=super::SPYGLASS_FIRST).for_each(|_| app.update());
         while with_ships && *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
             assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the ship can't be drawn");
             app.update();
@@ -508,10 +509,19 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             data.sea = sea.clone();
         });
         // Also from among the waves, lower than the highest crests.
-        for (fov_deg, height, time) in [(5.0, 2.6, 2.0), (5.0, 18.0, 47.0), (2.5, 18.0, 5.0), (2.5, 70.0, 90.0)] {
+        // And steeply down from high up, where one step is enough to fall through all of the waves.
+        for (fov_deg, height, time, down_deg) in [
+            (5.0, 2.6, 2.0, 1.5),
+            (5.0, 18.0, 47.0, 1.5),
+            (2.5, 18.0, 5.0, 0.75),
+            (2.5, 70.0, 90.0, 0.75),
+            (5.0, 60.0, 13.0, 35.0),
+            (30.0, 300.0, 21.0, 20.0),
+        ] {
             let fov = f64::to_radians(fov_deg);
             let eye = DVec3::Y * height;
-            let look = DQuat::from_rotation_y(1.9) * DQuat::from_rotation_x(-0.3 * fov) * DVec3::NEG_Z;
+            let tilt = f64::to_radians(down_deg);
+            let look = DQuat::from_rotation_y(1.9) * DQuat::from_rotation_x(-tilt) * DVec3::NEG_Z;
             studio.aim(DVec3::ZERO, eye, look.as_vec3(), fov, time);
             let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
             let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
@@ -533,7 +543,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             let missing = (0..(WIDTH * HEIGHT) as usize)
                 .filter(|i| {
                     let up = 1.0 - ((*i as u32 / WIDTH) as f64 + 0.5) / HEIGHT as f64 * 2.0;
-                    let down = 0.3 * fov - (up * (fov / 2.0).tan()).atan();
+                    let down = tilt - (up * (fov / 2.0).tan()).atan();
                     down.tan() > (height + top) / 39_000.0 && picture.water[*i].is_none()
                 })
                 .count();

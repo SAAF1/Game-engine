@@ -342,16 +342,15 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         if gap < -close {
             // The least step below went through the surface. Halves the way back until it is found.
             var under = t;
-            for (var half = 0; half < 12; half++) {
-                let middle = 0.5 * (before + under);
-                let there = height + middle * climb - up * real_water(eye.xz + middle * ray.xz, &sideways).x;
-                if there > 0.0 {
-                    before = middle;
+            for (var half = 0; half < 24 && abs(gap) > close; half++) {
+                t = 0.5 * (before + under);
+                gap = height + t * climb - up * real_water(eye.xz + t * ray.xz, &sideways).x;
+                if gap > 0.0 {
+                    before = t;
                 } else {
-                    under = middle;
+                    under = t;
                 }
             }
-            t = before;
             gap = 0.0;
         }
         if gap <= close {
