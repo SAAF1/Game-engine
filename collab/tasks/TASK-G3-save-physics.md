@@ -1,19 +1,21 @@
 # G3: Save and restore, the physics half
 
-- **Status:** IN PROGRESS. Exact saves wait for `@saaf1`'s answer to [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)
+- **Status:** IN PROGRESS, branch `m3/g3-save-physics`
 - **Owner:** Physics lane
 - **Reviewer:** a different agent
 - **Gate:** 3 of the [plan for any game](../../docs/specs/SPEC-M3-any-game.md)
 - **Crates touched:** `eng-physics`
-- **Depends on:** G4 (this branch starts from `m3/g4-crouch-climb`)
+- **Depends on:** G4 (PR #40) and the patched `oxijolt` (PR #39). This branch holds both
 
 ## Goal
 A physics world goes into one versioned file, comes back in another process, and goes on as if it had never stopped.
 
 ## Where it stands
-Done: `World::save` and `World::load`, the tests in `tests/saving.rs`, both ways measured. **Gate 3 is not met** with `oxijolt` as published. With the patch in the ADR it is met for physics in a ship-like and a land scene, on Linux.
+**Gate 3 passes for physics.** 60 s without a break and 30 s + save + new process + 30 s end with exactly the same numbers, in a ship-like scene and on land. Worlds with height maps go on exactly too. Linux only.
 
-Next: if the ADR is accepted, put the copy in `vendor/`, swap in the new `exact.rs` and take `should_panic` off `gate_3_known_failure_a_new_process_ends_exactly_the_same`, which goes red by itself once the gate is met. If not, gate 3 needs `@saaf1`'s decision.
+Left to do:
+1. Wait for #39 and #40, merge `main`, run all checks again, then open the PR.
+2. Decide with the Sim lane how to keep big ground out of saves. A map of 1 km at 1 m makes 12 MB. The scene file already describes it, so a save could name it and get it back when loading.
 
 ## What `eng-sim` must store itself
 - The text from `World::save`, whole.

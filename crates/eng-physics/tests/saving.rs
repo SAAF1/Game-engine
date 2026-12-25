@@ -312,3 +312,45 @@ fn the_size_and_time_of_a_save() {
         (start.elapsed() - saved).as_secs_f64() * 1e3
     );
 }
+
+fn hills(side: u32) -> HeightGround {
+    let height = |i: u32| (3.0 * (f64::from(i % side) * 0.13).sin() * (f64::from(i / side) * 0.11).cos()) as f32;
+    HeightGround { side, spacing: 1.0, heights: (0..side * side).map(height).collect() }
+}
+
+/// People and crates on a height map, one crate asleep and one rolling down.
+#[test]
+fn worlds_with_hills_are_saved_too() {
+    for side in [101u32, 1001] {
+        let ground = hills(side);
+        let mut world = World::new();
+        world
+            .add_body(&body(BodyKind::Static, Layer::World, Shape::Ground(ground.clone()), Pose::IDENTITY, 0.0))
+            .unwrap();
+        for i in 0..30 {
+            let (x, z) = (f64::from(i % 6) * 3.0 - 8.0, f64::from(i / 6) * 3.0 - 8.0);
+            let on = |up: f64| DVec3::new(x, ground.height(x, z).unwrap() + up, z);
+            if i % 5 == 0 {
+                let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: on(0.2) };
+                let id = world.add_character(&desc).unwrap();
+                let walk = DVec3::new(f64::from(i) * 0.05, 0.0, 1.0);
+                world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
+            } else {
+                world.add_body(&crate_at(on(0.8))).unwrap();
+            }
+        }
+        (0..300).for_each(|_| world.step().unwrap());
+        let start = std::time::Instant::now();
+        let text = world.save().unwrap();
+        let saved = start.elapsed();
+        let Loaded { world: other, exact } = World::load(&text).unwrap();
+        let loaded = start.elapsed() - saved;
+        println!("{side} x {side} points: {} kB, saved in {saved:.1?}, loaded in {loaded:.1?}", text.len() / 1000);
+        let (mut a, mut b) = (Scene { world, ship: false, tick: 0 }, Scene { world: other, ship: false, tick: 0 });
+        for _ in 0..300 {
+            a.world.step().unwrap();
+            b.world.step().unwrap();
+        }
+        assert!(exact && a.all() == b.all(), "not the same on hills");
+    }
+}

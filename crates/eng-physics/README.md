@@ -33,11 +33,11 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 ## Saving
 `World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
 
-- **Can `oxijolt` 2.0.1 save to a file? No.** Its state only goes back into the world object that made it, and it can't be turned into bytes. What it holds is complete for bodies, sleep and contacts. It leaves out friction, damping, shapes and people's settings, and of course all that `Character` and `Contacts` keep themselves.
-- So a loaded world looks the same but goes on only **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is. [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md) proposes a patch that makes it exact, and only `exact.rs` would change.
-- Save between two steps. Forces added for the next step are lost unless the save is exact.
-- 100 crates and 10 people take 107 kB, about 1 ms to save and 3 ms to load.
-- A mesh is saved with its body, so big ones make big files.
+- **A loaded world goes on exactly**, bit for bit, on the same kind of processor and with the same version of Jolt. `oxijolt` as published can't do that: its state only goes back into the world object that made it. Our patched copy gives out Jolt's bytes ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)), and `exact.rs` checks them before Jolt reads them, because Jolt doesn't.
+- Elsewhere those bytes are left out and the world goes on **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is.
+- Save between two steps.
+- 100 crates and 10 people take 188 kB, and about 4 ms each to save and to load.
+- **Big ground makes big saves.** Meshes and height maps are written out whole every time: 12 MB, 0.12 s to save and 0.35 s to load for a map of 1 km at 1 m. The world also keeps a copy of them in memory for that.
 
 ## Ground from a height map
 `Shape::Ground(HeightGround)`: heights on a square grid, for static bodies. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
