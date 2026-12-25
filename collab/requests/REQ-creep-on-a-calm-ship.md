@@ -1,6 +1,6 @@
 # REQ: In dead calm, crates creep across a floating ship
 
-- **Status:** OPEN
+- **Status:** IN REVIEW, on `m3/P6-calm-creep-and-blows`
 - **From:** Physics lane, found while measuring crates on the corrected test ship
 - **Engine revision:** branch `m1/P4-people-and-crates`, with `m1/a2-ships-2` at `4c1c1b8`
 - **Crate:** `eng-physics`
@@ -20,8 +20,15 @@ Float the test ship in calm water for a minute, put crates on both decks, and co
 - Fewer collision steps while nothing moves. One step per `DT` lowers the limit to 0.06 mrad/s.
 
 ## Done when
-- [ ] The reproduction is an automated test, and crates move less than 1 mm a minute
-- [ ] Gates 4 and 6 to 8 are as good as before
+- [x] The reproduction is an automated test, and crates move less than 1 mm a minute
+- [x] Gates 4 and 6 to 8 are as good as before
 
 ## Result
-*(PR link)*
+**The cause is proven.** In a calm the test ship said she turned about 4 mrad a minute, and in 3,600 steps she didn't turn at all. Just before each step she now gets the turn Jolt would leave out.
+
+| Crates on a calm ship, in a minute | Before | After |
+|---|---|---|
+| The cooked test ship, nine crates on two decks | up to 7.5 mm | 0.00 mm |
+| An unevenly loaded box hull, five crates (`nothing_creeps_on_a_calm_ship`) | 19.6 mm | 0.02 mm |
+
+Taking the slow turn as zero, one of the ideas above, would have left her tilted: small pushes would never have righted her.
