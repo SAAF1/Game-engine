@@ -25,8 +25,8 @@ const SETTLE: u32 = 120;
 /// Even the slowest machine takes this many.
 const FEWEST_STEPS: usize = 60;
 
-/// Times the simulation for `each` in each of four cases, one after the other. Nothing else should be running.
-/// The ship and the sea are those of `scenario`. Blocks for a little over four times `each`.
+/// Times the simulation for `each` in each of six cases, one after the other. Nothing else should be running.
+/// The ship and the sea are those of `scenario`. Blocks for a little over six times `each`.
 pub fn measure(scenario: &Path, each: Duration) -> Vec<String> {
     let cores = std::thread::available_parallelism().map_or("unknown".into(), |cores| cores.to_string());
     let budget = DT * 1000.0;
@@ -34,9 +34,13 @@ pub fn measure(scenario: &Path, each: Duration) -> Vec<String> {
         format!("physics, on 1 of {cores} processor cores. A step has {budget:.1} ms at 60 steps per second"),
         "  each step right after the last. In a game the processor rests in between, and may be slower".into(),
     ];
-    for crates in [10, 100] {
-        let name = format!("ship at sea, {crates} crates");
-        lines.push(line(&name, ship(scenario, crates, each)));
+    for merged in [false, true] {
+        for crates in [10, 100] {
+            // How the game does it, and what it would save to let some of them rock for ever. See ADR-012.
+            let how = if merged { ", contacts merged" } else { "" };
+            let name = format!("ship at sea, {crates} crates{how}");
+            lines.push(line(&name, ship(scenario, crates, merged, each)));
+        }
     }
     for people in [20, 50] {
         let name = format!("{people} driven bodies of {} parts, walking on the spot, held at the hips", PARTS.len());
@@ -76,7 +80,7 @@ fn time(each: Duration, mut step: impl FnMut(u32) -> Result<()>) -> Result<Vec<f
 const CRATE: f64 = 0.4;
 
 /// The first floating ship of a scenario in its sea, with crates in stacks of two all over the deck.
-fn ship(scenario: &Path, crates: usize, each: Duration) -> Result<(Vec<f64>, String)> {
+fn ship(scenario: &Path, crates: usize, merged: bool, each: Duration) -> Result<(Vec<f64>, String)> {
     let scene = Scenario::load(scenario)?;
     let sea = Scenario::beside(scenario, &scene.sea);
     let sea: SeaState = ron::from_str(&std::fs::read_to_string(sea)?)?;
@@ -92,7 +96,7 @@ fn ship(scenario: &Path, crates: usize, each: Duration) -> Result<(Vec<f64>, Str
     };
     let float = ship.float.clone().or(model.float).ok_or("the ship can't float")?;
 
-    let mut world = World::new();
+    let mut world = if merged { World::with_merged_contacts() } else { World::new() };
     let ship = world.add_body(&hull)?;
     let places = places(&world, hull.pose);
     let stacks = crates.div_ceil(2);

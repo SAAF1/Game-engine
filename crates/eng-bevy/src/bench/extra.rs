@@ -3,7 +3,11 @@
 
 use super::*;
 use crate::{
-    look::Without, scene::SceneCamera, shaders::ShaderProblems, surface::ConstantNoise, water::KeepEveryPixel,
+    look::Without,
+    scene::{SceneCamera, Thing},
+    shaders::ShaderProblems,
+    surface::ConstantNoise,
+    water::KeepEveryPixel,
 };
 
 /// The one with the most work, in `benchmark.scenario.ron`. Other scenarios use their first.
@@ -23,19 +27,40 @@ struct Change {
     without: Without,
     sea_keeps_pixels: bool,
     constant_noise: bool,
+    /// How many of the people are drawn. All of them if `None`.
+    people: Option<usize>,
 }
 
 /// The most important first, because the time may run out.
-/// `surfaces`: whether the scene has any with worn planks and dirt. Such a scene comes after the plain one, which has
-/// shown already what the effects cost.
-fn changes(surfaces: bool) -> Vec<Change> {
+/// What a scene holds decides what is worth switching. The plain scene shows what the effects cost, one with worn
+/// surfaces what those cost, and one with modelled people what they cost.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Kind {
+    Plain,
+    Surfaces,
+    People,
+}
+
+fn changes(kind: Kind) -> Vec<Change> {
     let all = Without::default();
-    let change = |name, without| Change { name, size: SIZE, without, sea_keeps_pixels: false, constant_noise: false };
+    let change = |name, without| Change {
+        name,
+        size: SIZE,
+        without,
+        sea_keeps_pixels: false,
+        constant_noise: false,
+        people: None,
+    };
     let first = change("1920 x 1080", all);
     let large = Change { size: (2560, 1600), ..change("2560 x 1600", all) };
     // If this differs from the first, the machine got slower or faster meanwhile.
     let again = change("like the first again", all);
-    if surfaces {
+    if kind == Kind::People {
+        let one = Change { people: Some(1), ..change("with one of the people", all) };
+        let none = Change { people: Some(0), ..change("without people", all) };
+        return vec![first, large, none, one, again];
+    }
+    if kind == Kind::Surfaces {
         let plain = Change { constant_noise: true, ..change("surfaces without their noise", all) };
         return vec![first, large, plain, change("without shadows", Without { shadows: true, ..all }), again];
     }
@@ -75,6 +100,8 @@ pub(super) struct Extra {
     elapsed: f32,
     /// Since the last hitch or change of size.
     calm: f32,
+    /// Frames since this step began.
+    pictures: usize,
     steady: bool,
     frames: Vec<f32>,
     size: (u32, u32),
@@ -84,15 +111,16 @@ pub(super) struct Extra {
 }
 
 impl Extra {
-    pub(super) fn new(cameras: &[&str], surfaces: bool) -> Self {
+    pub(super) fn new(cameras: &[&str], kind: Kind) -> Self {
         let camera = cameras.iter().find(|name| **name == CAMERA).or(cameras.first());
         Self {
             camera: camera.map(|name| name.to_string()),
-            changes: changes(surfaces),
+            changes: changes(kind),
             current: 0,
             step: Step::Next,
             elapsed: 0.0,
             calm: 0.0,
+            pictures: 0,
             steady: true,
             frames: Vec::new(),
             size: SIZE,
@@ -102,7 +130,7 @@ impl Extra {
     }
 
     fn go(&mut self, step: Step) {
-        (self.step, self.elapsed) = (step, 0.0);
+        (self.step, self.elapsed, self.pictures) = (step, 0.0, 0);
         if step == Step::Settle {
             self.calm = 0.0;
             self.frames.clear();
@@ -128,6 +156,7 @@ fn switch(
     (mut water, mut noise): (ResMut<KeepEveryPixel>, ResMut<ConstantNoise>),
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
+    mut things: Query<(&Thing, &mut Visibility)>,
     mut commands: Commands,
 ) {
     if extra.step != Step::Switch {
@@ -140,6 +169,11 @@ fn switch(
     noise.set_if_neq(ConstantNoise(change.constant_noise));
     if (window.physical_width(), window.physical_height()) != change.size {
         window.resolution.set_physical_resolution(change.size.0, change.size.1);
+    }
+    let people = things.iter_mut().filter(|(thing, _)| matches!(thing, Thing::Character(_)));
+    for (i, (_, mut visibility)) in people.enumerate() {
+        let shown = change.people.is_none_or(|most| i < most);
+        visibility.set_if_neq(if shown { Visibility::default() } else { Visibility::Hidden });
     }
     if let Some(camera) = &extra.camera {
         commands.insert_resource(ActiveCamera(camera.clone()));
@@ -207,24 +241,25 @@ fn measure(
         return;
     }
     extra.elapsed += frame;
+    extra.pictures += 1;
     match extra.step {
         Step::Next | Step::Switch => {}
         Step::Settle => {
             extra.calm += frame;
             let broken = problems.list();
-            if frame > HITCH || resized || !broken.is_empty() {
+            let unprepared = !broken.is_empty() || extra.pictures < FEWEST_BEFORE;
+            if frame > HITCH || resized || unprepared {
                 extra.calm = 0.0;
             }
             extra.steady = extra.calm >= SETTLE;
-            let longest = if broken.is_empty() { LONGEST_SETTLE } else { LONGEST_SHADERS };
+            let longest = if unprepared { LONGEST_SHADERS } else { LONGEST_SETTLE };
             if !extra.steady && extra.elapsed < longest {
                 return;
             }
             if broken.is_empty() {
                 extra.go(Step::Frames);
             } else {
-                eprintln!("{}", broken.join("\n"));
-                end(extra, bench, "NOT MEASURED, its shaders weren't ready");
+                not_ready(extra, bench, &broken);
             }
         }
         Step::Frames => {
@@ -236,8 +271,7 @@ fn measure(
                 gpu.measure(true);
                 extra.go(Step::Card);
             } else {
-                let line = describe(extra, None, false, bench.rate);
-                end(extra, bench, &line);
+                finish(extra, bench, None, false, &problems.list());
             }
         }
         Step::Card => {
@@ -247,10 +281,25 @@ fn measure(
             }
             let (times, _) = gpu.take();
             gpu.measure(false);
-            let line = describe(extra, middles(&times), true, bench.rate);
-            end(extra, bench, &line);
+            finish(extra, bench, middles(&times), true, &problems.list());
         }
     }
+}
+
+type Card = Option<([f32; PARTS.len()], f32)>;
+
+/// Asks for the shaders again, because one can also be missing later.
+fn finish(extra: &mut Extra, bench: &mut Bench, card: Card, timer: bool, broken: &[String]) {
+    if !broken.is_empty() {
+        return not_ready(extra, bench, broken);
+    }
+    let line = describe(extra, card, timer, bench.rate);
+    end(extra, bench, &line);
+}
+
+fn not_ready(extra: &mut Extra, bench: &mut Bench, broken: &[String]) {
+    eprintln!("{}", broken.join("\n"));
+    end(extra, bench, "NOT MEASURED, its shaders weren't ready");
 }
 
 /// Writes the line of the current change and goes on to the next.
@@ -267,7 +316,7 @@ fn leave_out_the_rest(extra: &mut Extra, bench: &mut Bench, why: &str) {
 }
 
 /// `card` is the time of each part and of the whole.
-fn describe(extra: &mut Extra, card: Option<([f32; PARTS.len()], f32)>, timer: bool, rate: Option<f32>) -> String {
+fn describe(extra: &mut Extra, card: Card, timer: bool, rate: Option<f32>) -> String {
     extra.frames.sort_by(f32::total_cmp);
     let frame = share(&extra.frames, 0.5);
     let whole = card.map(|(_, whole)| whole);
@@ -306,7 +355,7 @@ mod tests {
     use super::*;
 
     fn extra() -> Extra {
-        Extra { frames: vec![9.0, 10.0, 90.0], ..Extra::new(&["water", "deck"], false) }
+        Extra { frames: vec![9.0, 10.0, 90.0], ..Extra::new(&["water", "deck"], Kind::Plain) }
     }
 
     #[test]
@@ -331,12 +380,20 @@ mod tests {
 
     #[test]
     fn every_change_changes_one_thing() {
-        for changes in [changes(false), changes(true)] {
+        for changes in [Kind::Plain, Kind::Surfaces, Kind::People].map(changes) {
             let (first, rest) = (&changes[0], &changes[1..changes.len() - 1]);
             for change in rest {
                 let Without { shadows, occlusion, smoothing, glow, sky_light } = change.without;
-                let switches =
-                    [shadows, occlusion, smoothing, glow, sky_light, change.sea_keeps_pixels, change.constant_noise];
+                let switches = [
+                    shadows,
+                    occlusion,
+                    smoothing,
+                    glow,
+                    sky_light,
+                    change.sea_keeps_pixels,
+                    change.constant_noise,
+                    change.people.is_some(),
+                ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);
             }

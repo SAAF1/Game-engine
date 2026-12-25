@@ -27,7 +27,7 @@ struct Args {
     /// changes to the picture about 8 each.
     #[arg(long, default_value_t = 12.0)]
     seconds: f32,
-    /// Instead of opening a window, measure only what the simulation costs the processor. Takes about 20 seconds.
+    /// Instead of opening a window, measure only what the simulation costs the processor. Takes about 30 seconds.
     #[arg(long, requires = "benchmark")]
     processor: bool,
     /// What enlarges the picture in the benchmark. Only `off` works so far.
@@ -62,7 +62,7 @@ fn main() -> AppExit {
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {
-    println!("Now the processor. This takes about 20 seconds, without a window.");
+    println!("Now the processor. This takes about 30 seconds, without a window.");
     let lines = begin(report).and_then(|_alone| {
         let text = bench_physics::measure(scenario, Duration::from_secs(5)).join("\n") + "\n";
         std::fs::write(report, &text).map(|()| text).map_err(|e| format!("{}: {e}", report.display()))
