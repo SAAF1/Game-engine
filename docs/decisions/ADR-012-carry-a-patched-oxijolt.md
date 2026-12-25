@@ -1,6 +1,6 @@
 # ADR-012: Carry a patched copy of `oxijolt`
 
-- **Status:** Accepted by `@saaf1` on 2026-12-25. Asked "Do you approve all three: the physics library fix, our own sound mixer, and the one-pixel rule for distant water?", they answered "approved all three"
+- **Status:** Accepted by `@saaf1` on 2026-12-25. Asked "Do you approve all three: the physics library fix, our own sound mixer, and the one-pixel rule for distant water?", they answered "approved all three". Told afterwards what the cure for rocking really costs, they answered "Will I feel the performance dip otherwise do it"
 - **Date:** 2026-12-25
 - **Deciders:** `@saaf1`
 
@@ -47,7 +47,9 @@ With the patch every number that can be read out has the same bits at the end, a
 - **Risk:** exact only on the same kind of processor and the same version of Jolt. Elsewhere it falls back to nearly the same. Tested on Linux only.
 
 ## What the cure for rocking costs
-Milliseconds per step with everything awake, release build, on a cloud machine. `@saaf1` approved this with an estimate of 45% at most, which was too low.
+Milliseconds per step with everything awake, release build, on a cloud machine. `@saaf1` first approved this with an estimate of 45% at most, which was too low.
+
+**Condition:** nobody may feel it. The coordinator reads that as at most about 1 ms extra per step for a ship with 10 crates on `@saaf1`'s own M1. Here it is 0.14 ms; the M1 hasn't been measured yet. If it is more there, `World::with_merged_contacts` is the way out.
 
 | Deck | Crates | Merged, as before | Not merged, now |
 |---|---|---|---|
@@ -60,4 +62,4 @@ Milliseconds per step with everything awake, release build, on a cloud machine. 
 | Parts 0.25 m wide | 300, stacks of five | 3.7 | 4.4 |
 
 ## Revisit if
-`oxijolt` releases both, or a new version of Jolt changes what it saves.
+`oxijolt` releases both, or a new version of Jolt changes what it saves. Or the next speed test on the M1 shows more than the condition above allows.
