@@ -47,6 +47,7 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
         gltf_path_astc: None,
         lods: Vec::new(),
         colliders: Some(Shape::Compound { parts }),
+        ground: None,
         center_of_mass: Some(DVec3::new(0.0, -5.0, 0.0)),
         float: Some(HullFloat {
             columns: HullFloat::box_columns(min, max, 5, 12),

@@ -70,6 +70,34 @@ fn rays_find_the_height_we_say() {
 }
 
 #[test]
+fn ground_need_not_be_square_or_in_the_middle() {
+    for (columns, rows) in [(60, 25), (25, 60), (31, 4)] {
+        let ground = HeightGround::rectangle(columns, rows, 1.5, hills);
+        let place = at(-198.0, 3.0, 40.0);
+        let rock = (at(-190.0, 40.0, 40.0), cuboid(1.0, 1.0, 1.0));
+        let shape = Shape::Compound { parts: vec![(place, Shape::Ground(ground.clone())), rock] };
+        let mut world = World::new();
+        world.add_body(&body(BodyKind::Static, Layer::World, shape, Pose::IDENTITY, 0.0)).unwrap();
+        let [half_x, half_z] = ground.half();
+        let mut worst = 0.0f64;
+        for i in 0..4000 {
+            let i = f64::from(i);
+            // Also a little past the border on every side.
+            let (x, z) =
+                ((i * 7.317) % (2.0 * half_x + 4.0) - half_x - 2.0, (i * 3.911) % (2.0 * half_z + 4.0) - half_z - 2.0);
+            let from = place.position + DVec3::new(x, 20.0, z);
+            let hit = world.cast_ray(from, from - DVec3::Y * 40.0, &[]);
+            match ground.height(x, z) {
+                Some(height) => worst = worst.max((hit.unwrap().point.y - place.position.y - height).abs()),
+                None => assert!(hit.is_none(), "{columns} x {rows}: something at {x}, {z}, past the border"),
+            }
+        }
+        println!("{columns} x {rows}: rays and height() differ by at most {:.3} mm", worst * 1e3);
+        assert!(worst < 2e-4);
+    }
+}
+
+#[test]
 fn standing_still_means_still() {
     for (name, ground) in [
         ("flat", slope(0.0)),
@@ -319,7 +347,7 @@ fn deepest_landing(
 fn landings_stop_at_the_surface() {
     let ground = hilly();
     let mesh = {
-        let side = ground.side;
+        let side = ground.columns;
         let at = |i: u32| Vec3::new((i % side) as f32 - 50.0, ground.heights[i as usize], (i / side) as f32 - 50.0);
         let cells = (0..side * (side - 1)).filter(|i| i % side < side - 1);
         let triangles = cells.flat_map(|i| [[i, i + side, i + side + 1], [i, i + side + 1, i + 1]]).collect();
@@ -547,8 +575,9 @@ fn bad_grounds_are_refused_with_a_reason() {
     refused(|g| g.heights[205] = f32::INFINITY, "x 3, z 2");
     refused(|g| g.heights.truncate(10_200), "needs 10201");
     refused(|g| g.heights.clear(), "needs 10201");
-    refused(|g| g.side = 3, "at least 4");
-    refused(|g| g.side = u32::MAX, "3.9 km");
+    refused(|g| g.columns = 3, "at least 4");
+    refused(|g| g.rows = 3, "at least 4");
+    refused(|g| g.columns = u32::MAX, "3.9 km");
     refused(|g| g.spacing = 0.0, "at least 0.01");
     refused(|g| g.spacing = -1.0, "at least 0.01");
     refused(|g| g.spacing = f32::NAN, "at least 0.01");

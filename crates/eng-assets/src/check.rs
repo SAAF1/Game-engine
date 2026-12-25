@@ -21,6 +21,13 @@ impl AssetManifest {
         if let Some(shape) = &self.colliders {
             check_shape(shape, "colliders")?;
         }
+        if let Some(ground) = &self.ground {
+            inside("ground.file", &ground.file)?;
+            check_pose(&ground.pose, "ground")?;
+            ensure(ground.low.is_finite() && ground.high.is_finite() && ground.low < ground.high, || {
+                format!("ground: low is {} and high is {}; low must be below high", ground.low, ground.high)
+            })?;
+        }
         if let Some(center) = self.center_of_mass {
             ensure(center.is_finite(), || "center_of_mass isn't a finite point".into())?;
         }

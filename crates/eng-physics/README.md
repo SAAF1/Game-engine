@@ -24,7 +24,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Ground from a height map
-`Shape::Ground(HeightGround)`: heights on a square grid, for static bodies. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
+`Shape::Ground(HeightGround)`: heights on a grid of square cells, for static bodies. The grid may be a rectangle, and can sit anywhere in a `Compound` beside other shapes. [`eng-assets`](../eng-assets/README.md) reads it from a picture. A long, narrow one takes as much memory as the square around it. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
 
 - **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
 - **Starting under it:** a person up to 0.4 m under comes up. From about 1 m they fall for ever. In between they may come up, fall, or hang there and count as grounded; on hills that was seen down to 1.2 m. So place people by `HeightGround::height`, never by guess.
