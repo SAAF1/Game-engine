@@ -102,7 +102,7 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None }
+    Object { name, body, float: None, model: None, push: None }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {
