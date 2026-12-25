@@ -39,11 +39,11 @@ pub struct Hold {
     pub ladder: LadderId,
     pub body: oxijolt::BodyId,
     /// The middle of the round end of the capsule, in the space of the ladder's body.
-    point: DVec3,
+    pub point: DVec3,
     /// They have been at the ladder, not only on the way to it.
-    reached: bool,
+    pub reached: bool,
     /// For how many steps something has been in the way to it.
-    stuck: u32,
+    pub stuck: u32,
 }
 
 impl Character {

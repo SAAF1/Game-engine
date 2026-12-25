@@ -4,23 +4,26 @@
 mod character;
 mod climbing;
 mod contacts;
+mod exact;
 pub mod fake;
 mod ladder;
 mod layers;
+mod save;
 mod shape;
 mod units;
 mod world;
 
+pub use save::Loaded;
 pub use world::World;
 
 use eng_core::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BodyId(pub u64);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CharacterId(pub u64);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct LadderId(pub u64);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -94,7 +97,7 @@ pub struct BodyState {
 
 /// Contacts from the last step, in a deterministic order. A pair of compound bodies can touch in
 /// several places, with one contact each. Sleeping bodies report none.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Contact {
     pub a: BodyId,
     pub b: BodyId,

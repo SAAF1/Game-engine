@@ -25,6 +25,15 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
+## Saving
+`World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
+
+- **Can `oxijolt` 2.0.1 save to a file? No.** Its state only goes back into the world object that made it, and it can't be turned into bytes. What it holds is complete for bodies, sleep and contacts. It leaves out friction, damping, shapes and people's settings, and of course all that `Character` and `Contacts` keep themselves.
+- So a loaded world looks the same but goes on only **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is. [ADR-011](../../docs/decisions/ADR-011-carry-a-patched-oxijolt.md) proposes a patch that makes it exact, and only `exact.rs` would change.
+- Save between two steps. Forces added for the next step are lost unless the save is exact.
+- 100 crates and 10 people take 107 kB, about 1 ms to save and 3 ms to load.
+- A mesh is saved with its body, so big ones make big files.
+
 ## Tests
 `cargo test -p eng-physics -- --nocapture` prints the measured numbers. Add `--ignored` for the 10-minute deck and the 5-minute voyages.
 

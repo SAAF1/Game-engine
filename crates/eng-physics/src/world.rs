@@ -1,6 +1,7 @@
 use crate::character::{Character, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
+use crate::save::Places;
 use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
@@ -19,27 +20,37 @@ const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
 /// Jolt behind [`PhysicsApi`].
 pub struct World {
-    jolt: PhysicsWorld,
-    next: u64,
-    bodies: BTreeMap<BodyId, Body>,
-    characters: BTreeMap<CharacterId, Character>,
-    ladders: BTreeMap<LadderId, Ladder>,
+    pub(crate) jolt: PhysicsWorld,
+    pub(crate) next: u64,
+    pub(crate) places: Places,
+    pub(crate) bodies: BTreeMap<BodyId, Body>,
+    pub(crate) characters: BTreeMap<CharacterId, Character>,
+    pub(crate) ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
-    contacts: Contacts,
+    pub(crate) contacts: Contacts,
     /// Kinematic bodies given a target for the next step.
-    moving: BTreeSet<BodyId>,
+    pub(crate) moving: BTreeSet<BodyId>,
     /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
-    arrived: BTreeSet<BodyId>,
+    pub(crate) arrived: BTreeSet<BodyId>,
     /// The last target of each kinematic body that is being moved, and whether it still had to go there.
-    targets: BTreeMap<BodyId, (Pose, bool)>,
+    pub(crate) targets: BTreeMap<BodyId, (Pose, bool)>,
 }
 
-struct Body {
-    jolt: oxijolt::BodyId,
-    kind: BodyKind,
-    /// Kilograms.
-    mass: f64,
+pub struct Body {
+    pub jolt: oxijolt::BodyId,
+    /// As it was added. Only its pose and motion have changed since.
+    pub desc: BodyDesc,
     swept: bool,
+}
+
+impl Body {
+    pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc) -> Self {
+        Self { jolt, desc: desc.clone(), swept: is_swept(desc) }
+    }
+}
+
+fn is_swept(desc: &BodyDesc) -> bool {
+    desc.continuous && desc.kind == BodyKind::Dynamic && desc.layer != Layer::Sensor
 }
 
 impl World {
@@ -60,6 +71,7 @@ impl World {
             seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
+            places: Places::default(),
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
             ladders: BTreeMap::new(),
@@ -83,6 +95,39 @@ impl World {
     fn get_mut(&mut self, id: BodyId) -> Result<oxijolt::BodyMut<'_>, PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.body_mut(jolt).map_err(invalid)
+    }
+
+    pub(crate) fn create(
+        jolt: &mut PhysicsWorld,
+        id: BodyId,
+        desc: &BodyDesc,
+    ) -> Result<oxijolt::BodyId, PhysicsError> {
+        let shape = shape::build(desc)?;
+        let mut settings = match desc.kind {
+            BodyKind::Static => BodySettings::new_static(),
+            BodyKind::Kinematic => BodySettings::new_kinematic(),
+            BodyKind::Dynamic => BodySettings::new_dynamic(),
+        };
+        if desc.kind != BodyKind::Static {
+            settings = settings
+                .mass(mass_in(desc.mass))
+                .linear_velocity(vec_in(desc.motion.linear))
+                .angular_velocity(vec_in(desc.motion.angular));
+        }
+        if is_swept(desc) {
+            settings = settings.motion_quality(MotionQuality::LinearCast);
+        }
+        let settings = settings
+            .position(point_in(desc.pose.position))
+            .rotation(rotation_in(desc.pose.rotation)?)
+            .object_layer(layers::object_layer(desc.layer))
+            .sensor(desc.layer == Layer::Sensor)
+            .friction(desc.friction)
+            .restitution(desc.restitution)
+            .linear_damping(0.0)
+            .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
+            .user_data(id.0);
+        jolt.create_body(&shape, &settings).map_err(invalid)
     }
 
     /// Jolt decides who sleeps by their speed in the world, so it would stop a crate for a step every
@@ -110,12 +155,12 @@ impl World {
 
     fn before_step(&self) -> Before {
         let approach = |b: &Body| {
-            let body = self.jolt.body(b.jolt).ok().filter(|_| b.kind != BodyKind::Static)?;
+            let body = self.jolt.body(b.jolt).ok().filter(|_| b.desc.kind != BodyKind::Static)?;
             let mut motion = motion(&body);
-            if b.kind == BodyKind::Dynamic && body.is_active() {
+            if b.desc.kind == BodyKind::Dynamic && body.is_active() {
                 motion.linear -= DVec3::Y * GRAVITY * DT;
             }
-            let mass = (b.kind == BodyKind::Dynamic).then_some(b.mass);
+            let mass = (b.desc.kind == BodyKind::Dynamic).then_some(b.desc.mass);
             Some((b.jolt, Approach { motion, center: point_out(body.center_of_mass_position()), mass, swept: b.swept }))
         };
         self.bodies.values().filter_map(approach).collect()
@@ -130,41 +175,17 @@ impl Default for World {
 
 impl PhysicsApi for World {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
-        let shape = shape::build(desc)?;
-        let mut settings = match desc.kind {
-            BodyKind::Static => BodySettings::new_static(),
-            BodyKind::Kinematic => BodySettings::new_kinematic(),
-            BodyKind::Dynamic => BodySettings::new_dynamic(),
-        };
-        if desc.kind != BodyKind::Static {
-            settings = settings
-                .mass(mass_in(desc.mass))
-                .linear_velocity(vec_in(desc.motion.linear))
-                .angular_velocity(vec_in(desc.motion.angular));
-        }
-        let swept = desc.continuous && desc.kind == BodyKind::Dynamic && desc.layer != Layer::Sensor;
-        if swept {
-            settings = settings.motion_quality(MotionQuality::LinearCast);
-        }
         let id = BodyId(self.next_id());
-        let settings = settings
-            .position(point_in(desc.pose.position))
-            .rotation(rotation_in(desc.pose.rotation)?)
-            .object_layer(layers::object_layer(desc.layer))
-            .sensor(desc.layer == Layer::Sensor)
-            .friction(desc.friction)
-            .restitution(desc.restitution)
-            .linear_damping(0.0)
-            .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
-            .user_data(id.0);
-        let jolt = self.jolt.create_body(&shape, &settings).map_err(invalid)?;
-        self.bodies.insert(id, Body { jolt, kind: desc.kind, mass: desc.mass, swept });
+        let jolt = Self::create(&mut self.jolt, id, desc)?;
+        self.places.taken(jolt);
+        self.bodies.insert(id, Body::new(jolt, desc));
         Ok(id)
     }
 
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.remove_body(jolt).map_err(invalid)?;
+        self.places.left(jolt);
         self.ladders.retain(|_, ladder| ladder.body != jolt);
         self.bodies.remove(&id);
         self.moving.remove(&id);
@@ -195,7 +216,7 @@ impl PhysicsApi for World {
     }
 
     fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError> {
-        if self.get(id)?.kind == BodyKind::Static {
+        if self.get(id)?.desc.kind == BodyKind::Static {
             return Ok(());
         }
         let mut body = self.get_mut(id)?;
@@ -267,13 +288,16 @@ impl PhysicsApi for World {
 
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let character = Character::new(&mut self.jolt, desc)?;
+        self.places.taken(character.solid);
         let id = CharacterId(self.next_id());
         self.characters.insert(id, character);
         Ok(id)
     }
 
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
-        self.characters.remove(&id).ok_or(PhysicsError::NotFound)?.remove(&mut self.jolt)
+        let character = self.characters.remove(&id).ok_or(PhysicsError::NotFound)?;
+        self.places.left(character.solid);
+        character.remove(&mut self.jolt)
     }
 
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {

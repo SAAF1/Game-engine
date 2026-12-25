@@ -1,0 +1,69 @@
+diff -ruN a/src/character.rs b/src/character.rs
+--- a/src/character.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/character.rs	2026-12-25 09:00:44.022941461 +0000
+@@ -227,6 +227,16 @@
+     }
+ }
+ 
++impl CharacterState {
++    /// # Safety
++    /// `bytes` come from [`to_bytes`](Self::to_bytes) of this build.
++    pub unsafe fn from_bytes(bytes: &[u8]) -> Option<Self> {
++        let (jolt, up) = bytes.split_at_checked(bytes.len().checked_sub(12)?)?;
++        let word = |i: usize| u32::from_le_bytes([up[i], up[i + 1], up[i + 2], up[i + 3]]);
++        Some(Self { jolt: jolt.to_vec(), up: [word(0), word(4), word(8)] })
++    }
++}
++
+ /// A Jolt state recorder (`StateRecorderImpl`), owned whole by its owner.
+ impl JoltObject for JPH_StateRecorder {
+     unsafe fn destroy(ptr: *mut Self) {
+diff -ruN a/src/state/portable.rs b/src/state/portable.rs
+--- a/src/state/portable.rs	1970-01-01 00:00:00.000000000 +0000
++++ b/src/state/portable.rs	2026-12-25 09:00:44.022788503 +0000
+@@ -0,0 +1,22 @@
++//! Jolt's state as bytes, to go on in another process.
++use std::mem::MaybeUninit;
++
++use crate::PhysicsWorld;
++
++impl PhysicsWorld {
++    /// Jolt's saved stream of the whole system.
++    pub fn export_state(&self) -> Vec<u8> {
++        let mut jolt = Vec::new();
++        self.record_into(None, &mut jolt);
++        // SAFETY: only a wheel's contact data may lack a defined value, and this copy has no vehicles.
++        jolt.into_iter().map(|b: MaybeUninit<u8>| unsafe { b.assume_init() }).collect()
++    }
++
++    /// # Safety
++    /// `jolt` is a complete stream of [`export_state`](Self::export_state), of a world with the same bodies.
++    pub unsafe fn import_state(&mut self, jolt: &[u8]) -> bool {
++        let jolt: Vec<_> = jolt.iter().map(|b| MaybeUninit::new(*b)).collect();
++        // SAFETY: the caller's contract.
++        unsafe { self.restore_jolt(&jolt) }
++    }
++}
+diff -ruN a/src/state.rs b/src/state.rs
+--- a/src/state.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/state.rs	2026-12-25 09:00:32.220182923 +0000
+@@ -1,6 +1,7 @@
+ //! Saving and restoring a world's simulation state, for rollback and replay (Jolt
+ //! `PhysicsSystem::SaveState` and `RestoreState`, plus every character's own state).
+ 
++mod portable;
+ mod record;
+ mod selection;
+ 
+diff -ruN a/src/world.rs b/src/world.rs
+--- a/src/world.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/world.rs	2026-12-25 09:08:21.590980814 +0000
+@@ -454,6 +454,8 @@
+         physics.numVelocitySteps = settings.velocity_steps;
+         physics.numPositionSteps = settings.position_steps;
+         physics.penetrationSlop = settings.penetration_slop;
++        // Merging the contacts of neighbouring parts makes crates rock on uneven decks for ever.
++        physics.useManifoldReduction = false;
+         physics.speculativeContactDistance = settings.speculative_contact_distance;
+         // SAFETY: as above; `physics` is a live local that joltc copies field by field.
+         unsafe { JPH_PhysicsSystem_SetPhysicsSettings(system.as_ptr(), &mut physics) };

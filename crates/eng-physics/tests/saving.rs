@@ -1,0 +1,294 @@
+//! Gate 3 for physics: a world that is saved and loaded, also by another process, goes on as if
+//! nothing had happened.
+
+mod common;
+use common::*;
+use eng_core::*;
+use eng_physics::*;
+use std::process::Command;
+
+const HALF: u32 = 1800;
+
+/// A world whose inputs depend on nothing but the step.
+struct Scene {
+    world: World,
+    ship: bool,
+    tick: u32,
+}
+
+impl Scene {
+    fn new(ship: bool) -> Self {
+        let mut world = World::new();
+        let (kind, layer, mass) =
+            if ship { (BodyKind::Dynamic, Layer::Hull, 200_000.0) } else { (BodyKind::Static, Layer::World, 0.0) };
+        let v = DVec3::new;
+        let ground = boxes(
+            kind,
+            layer,
+            &[
+                (v(-6.0, -1.0, -10.0), v(6.0, 0.0, 10.0)),
+                (v(-6.0, 0.0, -10.0), v(-5.8, 1.5, 10.0)),
+                (v(5.8, 0.0, -10.0), v(6.0, 1.5, 10.0)),
+                (v(-6.0, 0.0, -10.0), v(6.0, 1.5, -9.8)),
+                (v(-6.0, 0.0, 9.8), v(6.0, 1.5, 10.0)),
+                (v(-2.0, 0.0, -6.2), v(2.0, 3.0, -6.0)),
+                (v(-2.0, 2.85, -8.0), v(2.0, 3.0, -6.0)),
+            ],
+        );
+        let ground = world.add_body(&BodyDesc { mass, ..ground }).unwrap();
+        let ladder = LadderDesc { bottom: v(0.0, 0.0, -5.95), top: v(0.0, 3.0, -5.95), facing: DVec3::Z, width: 0.6 };
+        world.add_ladder(ground, &ladder).unwrap();
+        // Some places get used again, so the numbers of the bodies aren't in order.
+        let spare: Vec<_> =
+            (0..4).map(|i| world.add_body(&crate_at(v(4.0, 0.4 + f64::from(i), 8.0))).unwrap()).collect();
+        for i in 0..15 {
+            world.add_body(&crate_at(v(f64::from(i / 5) * 1.5 - 1.0, 0.41 + 0.81 * f64::from(i % 5), 2.0))).unwrap();
+        }
+        world.remove_body(spare[2]).unwrap();
+        world.remove_body(spare[0]).unwrap();
+        for (x, z) in [(0.0, -5.4), (3.0, 3.0), (-4.0, 6.0), (2.5, -3.0), (-3.0, 0.0)] {
+            let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: v(x, 0.0, z) };
+            world.add_character(&desc).unwrap();
+        }
+        Self { world, ship, tick: 0 }
+    }
+
+    /// In the order they were added.
+    fn people(&self) -> Vec<CharacterId> {
+        (0..200).map(CharacterId).filter(|id| self.world.character(*id).is_ok()).collect()
+    }
+
+    fn bodies(&self) -> Vec<BodyId> {
+        (0..200).map(BodyId).filter(|id| self.world.body(*id).is_ok()).collect()
+    }
+
+    fn step(&mut self) {
+        let time = f64::from(self.tick) * DT;
+        if self.ship {
+            // Afloat on four springs, in waves.
+            let hull = BodyId(1);
+            for (x, z) in [(-5.0, -9.0), (5.0, -9.0), (-5.0, 9.0), (5.0, 9.0)] {
+                let state = self.world.body(hull).unwrap();
+                let point = state.pose.point_to_world(DVec3::new(x, -0.5, z));
+                let sea = 0.5 * (time * 0.8 + x * 0.1 + z * 0.15).sin();
+                let speed = state.motion.at(point, state.center_of_mass).y;
+                let force =
+                    DVec3::Y * (200_000.0 * GRAVITY / 4.0 + 250_000.0 * (sea - 0.5 - point.y) - 60_000.0 * speed);
+                self.world.add_force(hull, ForceAt { force, point }).unwrap();
+            }
+        }
+        for (i, id) in self.people().into_iter().enumerate() {
+            let mut dice = Dice::new(u64::from(self.tick / 45) * 10 + i as u64);
+            let heading = dice.between(0.0, std::f64::consts::TAU);
+            let walk = DVec3::new(heading.cos(), 0.0, heading.sin()) * if dice.chance(0.7) { 1.4 } else { 0.0 };
+            let input = if i == 0 {
+                // Up and down the ladder, with a rest half way. On it at the time of the save.
+                let speed = [0.5, 0.5, 0.0, 0.5, 0.5, -0.5, -0.5][(self.tick as usize / 150 + 4) % 7];
+                CharacterInput { climb: Some(speed), ..Default::default() }
+            } else {
+                let height = (i == 1).then_some(1.2);
+                CharacterInput { walk, height, jump: dice.chance(0.2) && self.tick.is_multiple_of(45), climb: None }
+            };
+            self.world.set_character_input(id, input).unwrap();
+        }
+        // A ball through the stack now and then, and a crate that goes and one that comes.
+        if self.tick % 700 == 200 {
+            self.world.add_body(&ball(DVec3::new(-4.0, 2.0, 2.0), DVec3::X * 60.0)).unwrap();
+            let last = self.bodies()[4];
+            self.world.remove_body(last).unwrap();
+        }
+        self.world.step().unwrap();
+        self.tick += 1;
+    }
+
+    fn run(&mut self, steps: u32) {
+        (0..steps).for_each(|_| self.step());
+    }
+
+    /// Everything that can be read out, exactly.
+    fn all(&self) -> String {
+        let bodies: Vec<_> = self.bodies().into_iter().map(|id| (id, self.world.body(id).unwrap())).collect();
+        let people: Vec<_> = self.people().into_iter().map(|id| (id, self.world.character(id).unwrap())).collect();
+        format!("{bodies:?} {people:?} {:?}", self.world.contacts())
+    }
+
+    fn load(text: &str, ship: bool, tick: u32) -> (Self, bool) {
+        let Loaded { world, exact } = World::load(text).unwrap();
+        (Self { world, ship, tick }, exact)
+    }
+}
+
+fn crate_at(position: DVec3) -> BodyDesc {
+    let pose = Pose { position, rotation: DQuat::IDENTITY };
+    body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, 20.0)
+}
+
+/// Furthest apart and biggest difference in speed.
+fn apart(a: &Scene, b: &Scene) -> [(f64, f64); 2] {
+    let bodies = a.bodies().into_iter().skip(1).map(|id| {
+        let (a, b) = (a.world.body(id).unwrap(), b.world.body(id).unwrap());
+        (a.pose.position.distance(b.pose.position), a.motion.linear.distance(b.motion.linear))
+    });
+    let people = a.people().into_iter().map(|id| {
+        let (a, b) = (a.world.character(id).unwrap(), b.world.character(id).unwrap());
+        (a.position.distance(b.position), a.velocity.distance(b.velocity))
+    });
+    let most = |(x, y): (f64, f64), (a, b): (f64, f64)| (x.max(a), y.max(b));
+    [bodies.fold((0.0, 0.0), most), people.fold((0.0, 0.0), most)]
+}
+
+#[test]
+fn a_loaded_world_goes_on_like_the_one_that_was_saved() {
+    for ship in [true, false] {
+        let mut scene = Scene::new(ship);
+        scene.run(HALF);
+        assert!(scene.people().iter().any(|id| scene.world.character(*id).unwrap().ladder.is_some()));
+        // Changes that no step has seen yet.
+        let gone = scene.bodies()[6];
+        scene.world.remove_body(gone).unwrap();
+        scene.world.add_body(&crate_at(DVec3::new(0.0, 3.0, 5.0))).unwrap();
+        let text = scene.world.save().unwrap();
+        let (mut other, exact) = Scene::load(&text, ship, HALF);
+        let [(place, speed), (people, pace)] = apart(&scene, &other);
+        assert!(place.max(speed).max(people).max(pace) < 1e-6, "ship {ship}: it isn't the same right after loading");
+        assert!(!exact || scene.all() == other.all(), "ship {ship}: it isn't exactly the same right after loading");
+        if exact {
+            assert!(other.world.save().unwrap() == text, "ship {ship}: saving it again gives another file");
+        }
+        let name = if ship { "ship" } else { "land" };
+        for second in 1..=30 {
+            scene.run(60);
+            other.run(60);
+            let [(crates, speed), (people, pace)] = apart(&scene, &other);
+            if [1, 10, 30].contains(&second) {
+                println!(
+                    "{name}, {second} s after loading: loose things {crates:.6} m and {speed:.6} m/s apart, people {people:.6} m and {pace:.6} m/s"
+                );
+            }
+            assert!(!exact || scene.all() == other.all(), "{name}: not the same after {second} s");
+        }
+    }
+}
+
+/// Run by the next test, in a process of its own.
+#[test]
+#[ignore = "only a helper"]
+fn go_on_in_a_new_process() {
+    let Ok(file) = std::env::var("ENG_PHYSICS_SAVE") else { return };
+    let ship = file.ends_with("ship.save");
+    let (mut scene, exact) = Scene::load(&std::fs::read_to_string(&file).unwrap(), ship, HALF);
+    scene.run(HALF);
+    std::fs::write(format!("{file}.end"), format!("{exact} {}", scene.all())).unwrap();
+}
+
+#[test]
+fn another_process_can_go_on() {
+    for name in ["ship", "land"] {
+        let mut scene = Scene::new(name == "ship");
+        scene.run(HALF);
+        let file = std::env::temp_dir().join(format!("eng-physics-{}-{name}.save", std::process::id()));
+        std::fs::write(&file, scene.world.save().unwrap()).unwrap();
+        scene.run(HALF);
+        let mut other = Command::new(std::env::current_exe().unwrap());
+        other.args(["go_on_in_a_new_process", "--ignored", "--exact"]).env("ENG_PHYSICS_SAVE", &file);
+        assert!(other.output().unwrap().status.success());
+        let end = file.with_extension("save.end");
+        let found = std::fs::read_to_string(&end).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_file(&end).unwrap();
+        let (exact, found) = found.split_once(' ').unwrap();
+        let same = found == scene.all();
+        println!("{name}: 60 s without a break and 30 s + save + new process + 30 s end the same: {same}");
+        assert!(exact == "false" || same);
+    }
+}
+
+/// Jolt counts how often it used each place for a body, up to 256.
+#[test]
+fn places_that_were_used_many_times() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    for i in 0..700 {
+        let id = world.add_body(&crate_at(DVec3::Y)).unwrap();
+        let other = world.add_body(&crate_at(DVec3::X * 3.0)).unwrap();
+        if i % 300 != 0 {
+            world.remove_body(id).unwrap();
+        }
+        if i % 7 != 0 || i < 600 {
+            world.remove_body(other).unwrap();
+        }
+    }
+    let Loaded { mut world, .. } = World::load(&world.save().unwrap()).unwrap();
+    world.step().unwrap();
+    World::load(&world.save().unwrap()).unwrap();
+}
+
+/// The checksum of a changed file, put right again.
+fn mend(text: &str) -> String {
+    let (head, body) = text.split_once('\n').unwrap();
+    let sum = body.bytes().fold(0xcbf2_9ce4_8422_2325u64, |sum, b| (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{} {sum:016x}\n{body}", head.rsplit_once(' ').unwrap().0)
+}
+
+#[test]
+fn bad_files_are_refused() {
+    let mut scene = Scene::new(false);
+    scene.run(300);
+    let text = scene.world.save().unwrap();
+    let refused = |text: &str, why: &str| {
+        let error = World::load(text).err().unwrap_or_else(|| panic!("loaded one with {why}")).to_string();
+        assert!(error.contains(why), "{error}, not {why}");
+    };
+    refused("", "isn't a save");
+    refused("hello\nworld", "isn't a save");
+    refused(&text[..text.len() / 2], "damaged");
+    refused(&text.replacen("20.0", "21.0", 1), "damaged");
+    refused(&text.replacen("save 1 ", "save 2 ", 1), "version 2");
+    refused(&mend(&text.replacen("mass: 20.0", "mass: NaN", 1)), "NaN");
+    refused(&mend(&text.replacen("mass: 20.0", "mass: -20.0", 1)), "mass");
+    refused(&mend(&text.replacen("next_id: ", "next_id: 1, was: ", 1)), "was");
+    // Any change that gets past the checksum either still makes sense or is refused, and never crashes.
+    let mut dice = Dice::new(1);
+    let mut loaded = 0;
+    for _ in 0..400 {
+        let mut bytes = text.clone().into_bytes();
+        let start = text.find('\n').unwrap() + 1;
+        for _ in 0..3 {
+            let at = start + dice.between(0.0, (bytes.len() - start) as f64) as usize;
+            if bytes[at].is_ascii_digit() {
+                bytes[at] = b'0' + dice.between(0.0, 10.0) as u8;
+            }
+        }
+        if let Ok(Loaded { mut world, .. }) = World::load(&mend(&String::from_utf8(bytes).unwrap())) {
+            loaded += 1;
+            // It may go wrong later, but only with an error.
+            (0..5).for_each(|_| drop(world.step()));
+        }
+    }
+    println!("{loaded} of 400 changed files still loaded");
+}
+
+#[test]
+fn the_size_and_time_of_a_save() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    for i in 0..100 {
+        let place = DVec3::new(f64::from(i % 10) * 1.2, 0.41 + 0.81 * f64::from(i / 50), f64::from(i / 10 % 5) * 1.2);
+        world.add_body(&crate_at(place)).unwrap();
+    }
+    for i in 0..10 {
+        let position = DVec3::new(f64::from(i), 0.0, -3.0);
+        world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
+    }
+    (0..120).for_each(|_| world.step().unwrap());
+    let start = std::time::Instant::now();
+    let text = world.save().unwrap();
+    let saved = start.elapsed();
+    World::load(&text).unwrap();
+    println!(
+        "100 crates and 10 people: {} kB, saved in {:.1} ms and loaded in {:.1} ms",
+        text.len() / 1000,
+        saved.as_secs_f64() * 1e3,
+        (start.elapsed() - saved).as_secs_f64() * 1e3
+    );
+}

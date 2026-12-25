@@ -1,0 +1,375 @@
+//! A whole world as text, to go on with later or in another process.
+//!
+//! The file starts with a line that names the version and a checksum of the rest, which is RON.
+//! Loading builds everything again in the order that gives each body the id it had in Jolt, because
+//! Jolt's results depend on those.
+
+use crate::character::{Character, Footing};
+use crate::climbing::{Hold, Ladder};
+use crate::contacts::Pair;
+use crate::exact::{self, JoltState};
+use crate::units::*;
+use crate::world::{Body, World};
+use crate::*;
+use oxijolt::{BodySettings, PhysicsWorld};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Raise this whenever the meaning of anything in [`Saved`] changes.
+const VERSION: u32 = 1;
+const NAME: &str = "eng-physics save";
+/// Longer files are refused, bytes.
+const LONGEST: usize = 1 << 30;
+
+/// A body by its number in Jolt: its place, and above that how often the place was used.
+type Raw = u32;
+const PLACE_BITS: u32 = 23;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved {
+    next_id: u64,
+    /// The last number each of Jolt's places for a body had, and the places that are free again: the
+    /// last one is used first.
+    places: Vec<Raw>,
+    free: Vec<Raw>,
+    bodies: Vec<SavedBody>,
+    /// Kinematic bodies on their way, those that arrived, and their targets.
+    moving: BTreeSet<BodyId>,
+    arrived: BTreeSet<BodyId>,
+    targets: BTreeMap<BodyId, (Pose, bool)>,
+    ladders: Vec<(LadderId, BodyId, LadderDesc)>,
+    characters: Vec<SavedCharacter>,
+    contacts: Vec<Contact>,
+    touching: Vec<([Raw; 2], [u32; 2])>,
+    sleeping: Vec<([Raw; 2], [u32; 2])>,
+    jolt: Option<JoltState>,
+}
+
+/// `desc` has the pose and motion of now.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedBody {
+    id: BodyId,
+    raw: Raw,
+    asleep: bool,
+    desc: BodyDesc,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCharacter {
+    id: CharacterId,
+    /// Their solid body.
+    raw: Raw,
+    /// With the full height, and where they are now.
+    desc: CharacterDesc,
+    height: f64,
+    input: CharacterInput,
+    up: DVec3,
+    velocity: DVec3,
+    carried: Option<DVec3>,
+    footing: Option<SavedFooting>,
+    hold: Option<SavedHold>,
+    gave_up: bool,
+    slope: Option<(Raw, DVec3)>,
+    walls: Vec<DVec3>,
+    wedge: Option<Raw>,
+    skids: bool,
+    last_ground: Option<Raw>,
+    ship: Option<Raw>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedFooting {
+    body: Raw,
+    point: DVec3,
+    normal: DVec3,
+    home: DVec3,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedHold {
+    ladder: LadderId,
+    body: Raw,
+    point: DVec3,
+    reached: bool,
+    stuck: u32,
+}
+
+/// Jolt's places for bodies. It gives the place that came free last to the next body, with a number
+/// that says how often the place was used.
+#[derive(Default)]
+pub struct Places {
+    last: Vec<Raw>,
+    free: Vec<Raw>,
+}
+
+impl Places {
+    pub fn taken(&mut self, body: oxijolt::BodyId) {
+        let place = body.index() as usize;
+        // Either the place that came free last, or a new one.
+        self.free.pop();
+        if place >= self.last.len() {
+            self.last.resize(place + 1, 0);
+        }
+        self.last[place] = body.to_raw();
+    }
+
+    pub fn left(&mut self, body: oxijolt::BodyId) {
+        self.free.push(body.to_raw());
+    }
+
+    /// Fills an empty Jolt world so every place was used as often as before. `make` puts in the
+    /// bodies that are still there.
+    fn rebuild(
+        self,
+        world: &mut PhysicsWorld,
+        mut make: impl FnMut(&mut PhysicsWorld, Raw) -> Result<oxijolt::BodyId, PhysicsError>,
+    ) -> Result<(Self, BTreeMap<Raw, oxijolt::BodyId>), PhysicsError> {
+        let free: BTreeSet<Raw> = self.free.iter().copied().collect();
+        if free.len() != self.free.len() || !free.iter().all(|raw| self.last.contains(raw)) {
+            return Err(bad("its free places don't add up"));
+        }
+        let filler = oxijolt::Shape::new_sphere(0.1).map_err(invalid)?;
+        let mut there = BTreeMap::new();
+        let mut empty = BTreeMap::new();
+        for wanted in &self.last {
+            let stays = !free.contains(wanted);
+            // The number starts again at 0 after 256 uses.
+            let uses = match wanted >> PLACE_BITS & 0xff {
+                0 => 256,
+                uses => uses,
+            };
+            for _ in 1..uses {
+                let body = world.create_body(&filler, &BodySettings::new_static()).map_err(invalid)?;
+                world.remove_body(body).map_err(invalid)?;
+            }
+            let body = if stays {
+                make(world, *wanted)?
+            } else {
+                world.create_body(&filler, &BodySettings::new_static()).map_err(invalid)?
+            };
+            if body.to_raw() != *wanted {
+                return Err(bad("a body is out of place"));
+            }
+            if stays { &mut there } else { &mut empty }.insert(*wanted, body);
+        }
+        for raw in &self.free {
+            world.remove_body(empty[raw]).map_err(invalid)?;
+        }
+        Ok((self, there))
+    }
+}
+
+fn bad(why: impl std::fmt::Display) -> PhysicsError {
+    invalid(format!("can't load this save: {why}"))
+}
+
+/// FNV-1a. It finds damage, not tampering.
+fn checksum(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// RON writes these for numbers that no part of a world may have. No name in [`Saved`] contains them.
+fn check_numbers(body: &str) -> Result<(), PhysicsError> {
+    let odd = ["NaN", "inf"].into_iter().find(|odd| body.contains(odd));
+    odd.map_or(Ok(()), |odd| Err(invalid(format!("a world with {odd} in it can't be saved or loaded"))))
+}
+
+impl Saved {
+    fn of(world: &World) -> Result<Self, PhysicsError> {
+        let raw = |id: oxijolt::BodyId| world.jolt.body(id).is_ok().then(|| id.to_raw());
+        let ours: BTreeMap<oxijolt::BodyId, BodyId> = world.bodies.iter().map(|(id, body)| (body.jolt, *id)).collect();
+        let pair = |pair: &Pair| (pair.bodies.map(oxijolt::BodyId::to_raw), pair.parts);
+        let pairs = |set: &std::collections::HashSet<Pair>| {
+            let there = set.iter().filter(|p| p.bodies.iter().all(|id| raw(*id).is_some()));
+            let mut list: Vec<_> = there.map(pair).collect();
+            list.sort_unstable();
+            list
+        };
+        let bodies = world.bodies.iter().map(|(id, body)| {
+            let now = world.jolt.body(body.jolt).map_err(invalid)?;
+            let desc = BodyDesc { pose: pose(&now), motion: motion(&now), ..body.desc.clone() };
+            let asleep = desc.kind != BodyKind::Static && !now.is_active();
+            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, desc })
+        });
+        let characters = world.characters.iter().map(|(id, who)| {
+            let me = world.jolt.character(who.jolt).map_err(invalid)?;
+            let input = CharacterInput {
+                height: who.input.height.filter(|h| h.is_finite()),
+                climb: who.input.climb.filter(|speed| speed.is_finite()),
+                ..who.input
+            };
+            let footing = who.footing.as_ref().and_then(|f| {
+                Some(SavedFooting { body: raw(f.body)?, point: f.point, normal: f.normal, home: f.home })
+            });
+            let hold = who.hold.as_ref().and_then(|h| {
+                let Hold { ladder, body, point, reached, stuck } = *h;
+                Some(SavedHold { ladder, body: raw(body)?, point, reached, stuck })
+            });
+            Ok(SavedCharacter {
+                id: *id,
+                raw: who.solid.to_raw(),
+                desc: CharacterDesc {
+                    height: who.full_height,
+                    radius: who.radius,
+                    mass: who.mass,
+                    position: point_out(me.position()),
+                },
+                height: who.height,
+                input,
+                up: vec_out(me.up()),
+                velocity: who.velocity,
+                carried: who.carried,
+                footing,
+                hold,
+                gave_up: who.gave_up,
+                slope: who.slope.and_then(|(id, normal)| Some((raw(id)?, normal))),
+                walls: who.walls.clone(),
+                wedge: who.wedge.and_then(raw),
+                skids: who.skids,
+                last_ground: who.last_ground.and_then(raw),
+                ship: who.ship.and_then(raw),
+            })
+        });
+        let ladders = world.ladders.iter().filter_map(|(id, l)| Some((*id, *ours.get(&l.body)?, l.desc)));
+        let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
+        Ok(Self {
+            next_id: world.next,
+            places: world.places.last.clone(),
+            free: world.places.free.clone(),
+            bodies: bodies.collect::<Result<_, PhysicsError>>()?,
+            moving: world.moving.clone(),
+            arrived: world.arrived.clone(),
+            targets: world.targets.clone(),
+            ladders: ladders.collect(),
+            characters: characters.collect::<Result<_, PhysicsError>>()?,
+            contacts: world.contacts.list.clone(),
+            touching: pairs(&world.contacts.touching),
+            sleeping: pairs(&world.contacts.sleeping),
+            jolt: exact::export(&world.jolt, &ids),
+        })
+    }
+
+    fn build(self) -> Result<Loaded, PhysicsError> {
+        let mut world = World::new();
+        let places = Places { last: self.places, free: self.free };
+        let bodies: BTreeMap<Raw, &SavedBody> = self.bodies.iter().map(|body| (body.raw, body)).collect();
+        let people: BTreeMap<Raw, &SavedCharacter> = self.characters.iter().map(|who| (who.raw, who)).collect();
+        let ids = self.bodies.iter().map(|b| b.id.0).chain(self.characters.iter().map(|c| c.id.0));
+        let ids: Vec<_> = ids.chain(self.ladders.iter().map(|(id, ..)| id.0)).collect();
+        let distinct = ids.iter().collect::<BTreeSet<_>>().len();
+        if distinct != ids.len() || ids.iter().any(|id| *id == 0 || *id > self.next_id) {
+            return Err(bad("two things have the same id, or one has an id that wasn't given out yet"));
+        }
+        let (places, there) = places.rebuild(&mut world.jolt, |jolt, raw| {
+            if let Some(body) = bodies.get(&raw) {
+                return World::create(jolt, body.id, &body.desc);
+            }
+            let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
+            Character::check(&who.desc, who.height)?;
+            Character::create_solid(jolt, &who.desc, who.height)
+        })?;
+        if there.len() != self.bodies.len() + self.characters.len() {
+            return Err(bad("a body has no place"));
+        }
+        let find = |raw: Raw| there.get(&raw).copied().ok_or_else(|| bad("it names a body that isn't there"));
+        let maybe = |raw: Option<Raw>| raw.map(find).transpose();
+        world.next = self.next_id;
+        world.places = places;
+        for SavedBody { id, raw, asleep, desc } in &self.bodies {
+            let jolt = find(*raw)?;
+            if *asleep {
+                world.jolt.body_mut(jolt).map_err(invalid)?.deactivate().map_err(invalid)?;
+            }
+            world.bodies.insert(*id, Body::new(jolt, desc));
+        }
+        let on_their_way = self.moving.iter().chain(&self.arrived).chain(self.targets.keys());
+        for id in on_their_way {
+            if world.bodies.get(id).is_none_or(|body| body.desc.kind == BodyKind::Static) {
+                return Err(bad("something moves that can't"));
+            }
+        }
+        (world.moving, world.arrived, world.targets) = (self.moving, self.arrived, self.targets);
+        for (id, body, desc) in self.ladders {
+            ladder::check(&desc)?;
+            let body = world.bodies.get(&body).ok_or_else(|| bad("a ladder has no body"))?.jolt;
+            world.ladders.insert(id, Ladder { body, desc });
+        }
+        for who in self.characters {
+            let mut new = Character::create(&mut world.jolt, find(who.raw)?, &who.desc, who.height, who.up)?;
+            new.input = who.input;
+            new.velocity = who.velocity;
+            new.carried = who.carried;
+            new.gave_up = who.gave_up;
+            new.walls = who.walls;
+            new.skids = who.skids;
+            new.wedge = maybe(who.wedge)?;
+            new.last_ground = maybe(who.last_ground)?;
+            new.ship = maybe(who.ship)?;
+            new.slope = who.slope.map(|(raw, normal)| Ok::<_, PhysicsError>((find(raw)?, normal))).transpose()?;
+            if let Some(SavedFooting { body, point, normal, home }) = who.footing {
+                new.footing = Some(Footing { body: find(body)?, point, normal, home });
+            }
+            if let Some(SavedHold { ladder, body, point, reached, stuck }) = who.hold {
+                new.hold = Some(Hold { ladder, body: find(body)?, point, reached, stuck });
+            }
+            world.characters.insert(who.id, new);
+        }
+        let pairs = |list: Vec<([Raw; 2], [u32; 2])>| {
+            let pair =
+                |(bodies, parts): ([Raw; 2], _)| Ok(Pair { bodies: [find(bodies[0])?, find(bodies[1])?], parts });
+            list.into_iter().map(pair).collect::<Result<_, PhysicsError>>()
+        };
+        world.contacts.list = self.contacts;
+        world.contacts.touching = pairs(self.touching)?;
+        world.contacts.sleeping = pairs(self.sleeping)?;
+
+        let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
+        let exact = match &self.jolt {
+            Some(state) => exact::import(&mut world.jolt, &ids, state)?,
+            None => false,
+        };
+        if !exact {
+            for who in world.characters.values() {
+                who.refresh(&mut world.jolt)?;
+            }
+        }
+        Ok(Loaded { world, exact })
+    }
+}
+
+/// What [`World::load`] gives.
+pub struct Loaded {
+    pub world: World,
+    /// It goes on bit for bit like the world that was saved. Otherwise it goes on nearly the same.
+    pub exact: bool,
+}
+
+impl World {
+    /// Everything about this world as text. Call it between two steps: forces that were added for the
+    /// next step are lost unless the save is exact.
+    pub fn save(&self) -> Result<String, PhysicsError> {
+        let style = ron::ser::PrettyConfig::new().depth_limit(3).new_line("\n");
+        let body = ron::ser::to_string_pretty(&Saved::of(self)?, style).map_err(invalid)?;
+        check_numbers(&body)?;
+        Ok(format!("{NAME} {VERSION} {:016x}\n{body}", checksum(&body)))
+    }
+
+    /// Refuses a file that is damaged, cut off, of another version or makes no sense.
+    pub fn load(text: &str) -> Result<Loaded, PhysicsError> {
+        let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
+        let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
+        let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
+        if version != VERSION.to_string() {
+            return Err(bad(format!("it has version {version}, and this is version {VERSION}")));
+        }
+        if body.len() > LONGEST || sum != format!("{:016x}", checksum(body)) {
+            return Err(bad("it is damaged or cut off"));
+        }
+        check_numbers(body)?;
+        ron::from_str::<Saved>(body).map_err(bad)?.build()
+    }
+}
