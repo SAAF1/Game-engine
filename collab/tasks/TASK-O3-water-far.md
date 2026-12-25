@@ -1,6 +1,6 @@
 # O3: Far water
 
-- **Status:** DONE, except the gate 5 decision below
+- **Status:** DONE, except gate 5 below
 - **Owner:** Ocean lane
 - **Gates:** 5
 - **Owns:** `crates/eng-bevy/src/water/`
@@ -14,7 +14,7 @@ Water that still matches the simulation far away and through a spyglass, above a
 - [x] A fine patch of water around each visible floating hull, covering its waterline and near wake
 - [x] A test and a picture of a ship at 1 km through a ten times narrower view
 - [x] Triangles reported against the Low budget
-- [ ] Gate 5 on open water beyond 150 m. The gate has no distance limit; the owner decides
+- [ ] Gate 5 on open water beyond 150 m. Since decided: one pixel at 1080 lines. It fails, see [`REQ-gate-5-water`](../requests/REQ-gate-5-water.md)
 
 ## Progress and result
 Branch `m1/O3-water-far`. How it works is in the [water README](../../crates/eng-bevy/src/water/README.md). Measured in 640 x 360 pictures. In 1080 lines, count on up to three times as many pixels.
