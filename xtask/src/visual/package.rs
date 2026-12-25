@@ -6,7 +6,7 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const SCENE: &str = "scenarios/fake.scenario.ron";
 
 /// Text that is only in the program if the tools for agents are.
-const TOOLS: [&str; 4] = ["out/snapshots", "snapshot.ron", "world.get_components", "studio.order"];
+const TOOLS: [&str; 5] = ["bevy_remote", "out/snapshots", "snapshot.ron", "world.get_components", "studio.order"];
 
 /// Builds what people download: the viewer without the feature `dev`, the scenes, and files to double-click.
 pub fn run() -> Outcome {
