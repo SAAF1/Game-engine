@@ -11,6 +11,7 @@ use crate::{
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
     surface::Wetness,
+    water::WaterMirror,
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -36,6 +37,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Set only what you need and add `..default()`, so that new settings don't break your code.
 pub struct CaptureSettings {
     pub out: PathBuf,
     pub width: u32,
@@ -49,6 +51,8 @@ pub struct CaptureSettings {
     pub takes: Option<Vec<Take>>,
     /// 0 is dry, 1 streaming wet, see [`Wetness`].
     pub wetness: f32,
+    /// See [`WaterMirror`].
+    pub mirror: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -58,6 +62,28 @@ pub struct CaptureSettings {
     pub studio: bool,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
+}
+
+impl Default for CaptureSettings {
+    /// Pictures, 1280 x 720, of the scenario's own shots, in `out/shot`.
+    fn default() -> Self {
+        Self {
+            out: "out/shot".into(),
+            width: 1280,
+            height: 720,
+            quality: Quality::default(),
+            light: None,
+            look: None,
+            takes: None,
+            wetness: 0.0,
+            mirror: false,
+            camera: None,
+            allow_stand_ins: false,
+            #[cfg(feature = "dev")]
+            studio: false,
+            dump_shaders: None,
+        }
+    }
 }
 
 /// One picture to make.
@@ -293,6 +319,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
+        .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             player: Mutex::new(Player::new(sim)),
