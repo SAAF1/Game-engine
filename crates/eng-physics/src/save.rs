@@ -263,10 +263,9 @@ impl Saved {
     fn fill_in(&mut self, ground: &dyn Fn(BodyId) -> Option<Shape>) -> Result<(), PhysicsError> {
         for body in &mut self.bodies {
             let Some(sum) = body.ground else { continue };
-            let id = body.id.0;
-            body.desc.shape = ground(body.id).ok_or_else(|| bad(format!("it needs the ground of body {id}")))?;
+            body.desc.shape = ground(body.id).ok_or(PhysicsError::GroundMissing(body.id))?;
             if shape::ground_checksum(&body.desc) != Some(sum) {
-                return Err(bad(format!("the ground of body {id} has changed since")));
+                return Err(PhysicsError::GroundChanged(body.id));
             }
         }
         Ok(())

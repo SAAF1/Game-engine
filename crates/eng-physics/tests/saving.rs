@@ -369,15 +369,14 @@ fn worlds_with_hills_are_saved_too() {
         let Loaded { world: other, exact } = World::load(&text, &|_| Some(Shape::Ground(ground.clone()))).unwrap();
         let loaded = start.elapsed() - saved;
         println!("{side} x {side} points: {} kB, saved in {saved:.1?}, loaded in {loaded:.1?}", text.len() / 1000);
-        let refused = |ground: &dyn Fn(BodyId) -> Option<Shape>, why: &str| {
-            let error = World::load(&text, ground).err().expect("loaded with the wrong ground").to_string();
-            assert!(error.contains(why), "{error}, not {why}");
-        };
-        refused(&|_| None, "needs the ground of body 1");
+        let refused = |ground: &dyn Fn(BodyId) -> Option<Shape>| World::load(&text, ground).err();
+        assert!(matches!(refused(&|_| None), Some(PhysicsError::GroundMissing(BodyId(1)))));
         let mut changed = ground.clone();
         changed.heights[5] += 0.001;
-        refused(&|_| Some(Shape::Ground(changed.clone())), "ground of body 1 has changed");
-        refused(&|_| Some(Shape::Sphere { radius: 1.0 }), "ground of body 1 has changed");
+        for other in [Shape::Ground(changed), Shape::Sphere { radius: 1.0 }] {
+            let error = refused(&|_| Some(other.clone()));
+            assert!(matches!(error, Some(PhysicsError::GroundChanged(BodyId(1)))), "{error:?}");
+        }
         let (mut a, mut b) = (Scene { world, ship: false, tick: 0 }, Scene { world: other, ship: false, tick: 0 });
         for _ in 0..300 {
             a.world.step().unwrap();

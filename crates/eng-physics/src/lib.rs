@@ -184,6 +184,11 @@ pub enum PhysicsError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
+    /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
+    #[error("can't load this save: it needs the ground of body {}", .0.0)]
+    GroundMissing(BodyId),
+    #[error("can't load this save: the ground of body {} has changed since", .0.0)]
+    GroundChanged(BodyId),
 }
 
 pub trait PhysicsApi {
