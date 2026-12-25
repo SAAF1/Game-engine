@@ -309,12 +309,37 @@ impl Character {
         me.set_rotation(rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?).map_err(invalid)
     }
 
+    /// How tall they would be if there were room.
+    pub fn wanted_height(&self) -> f64 {
+        let least = 2.0 * self.radius + 0.02;
+        let wanted = self.input.height.filter(|h| h.is_finite()).unwrap_or(self.full_height);
+        wanted.max(least).min(self.full_height)
+    }
+
+    /// Whether they could go straight from one place for their feet to another, and be this tall there.
+    pub fn fits(
+        &self,
+        world: &PhysicsWorld,
+        from: DVec3,
+        to: DVec3,
+        up: DVec3,
+        height: f64,
+    ) -> Result<bool, PhysicsError> {
+        let filter = solid();
+        let filter = QueryFilter::new().object_layers(&filter);
+        let turned = rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?;
+        let (now, then) = (capsule(self.height, self.radius)?, capsule(height, self.radius)?);
+        let start = point_in(from + up * self.height / 2.0);
+        let way = oxijolt::ShapeCast::new(&now, start, turned, vec_in(to - from));
+        let there = oxijolt::CollideShape::new(&then, point_in(to + up * height / 2.0), turned);
+        let free = from.distance(to) < 1e-6 || world.cast_shape(&way, &filter).map_err(invalid)?.is_none();
+        Ok(free && world.collide_shape(&there, &filter).map_err(invalid)?.is_empty())
+    }
+
     /// Makes someone as tall as they want to be, the feet where they are. They only get taller if that
     /// touches nothing, so a ceiling keeps them down.
     pub fn change_height(&mut self, world: &mut PhysicsWorld, up: DVec3) -> Result<(), PhysicsError> {
-        let least = 2.0 * self.radius + 0.02;
-        let wanted = self.input.height.filter(|h| h.is_finite()).unwrap_or(self.full_height);
-        let wanted = wanted.max(least).min(self.full_height);
+        let wanted = self.wanted_height();
         if (wanted - self.height).abs() < 1e-6 {
             return Ok(());
         }
