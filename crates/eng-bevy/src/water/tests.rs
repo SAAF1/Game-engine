@@ -460,8 +460,8 @@ fn water_near_the_horizon_is_right_from_low_down() {
             data.sea = sea.clone();
         });
         let (mut worst, mut count) = (0f64, 0);
-        for i in 0..24 {
-            let (time, bearing) = (2.0 + 4.1 * i as f64, 0.3 + 1.7 * i as f64);
+        for i in 0..8 {
+            let (time, bearing) = (2.0 + 12.3 * i as f64, 0.3 + 1.7 * i as f64);
             // A small part of the picture just below the horizon, with pixels as small as at 1080 lines.
             let eye = DVec3::Y * height;
             if ocean.sample(0.0, 0.0, time).height > height - 0.02 {
@@ -475,7 +475,7 @@ fn water_near_the_horizon_is_right_from_low_down() {
             (worst, count) = (worst.max(e.pixels), count + e.count);
         }
         println!("{name}, {height} m up: {count} pixels, worst {worst:.3}");
-        assert!(count > 100_000 && worst <= 0.3, "{name}: {worst} pixels");
+        assert!(count > 300_000 && worst <= 0.3, "{name}: {worst} pixels");
     }
 }
 

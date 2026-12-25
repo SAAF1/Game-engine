@@ -329,9 +329,12 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     // Where the ray leaves the layer that waves reach.
     let leaves = select((sea.top - height) / max(climb, 1e-9), (height + sea.top) / max(-climb, 1e-9), climb < 0.0);
     let end = min(leaves * 1.0001 + 0.1, furthest);
+    if t >= end {
+        return hit;
+    }
     var before = t;
     sideways = vec2(0.0);
-    for (var i = 0; i < MOST_STEPS && t < end; i++) {
+    for (var i = 0; i < MOST_STEPS; i++) {
         var water = real_water(eye.xz + t * ray.xz, &sideways);
         var gap = height + t * climb - up * water.x;
         // Beside a hull, water has to be right to 5 cm at any distance.
@@ -360,6 +363,9 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
             hit.slope = water.yz;
             return hit;
         }
+        if t >= end {
+            break;
+        }
         // The surface can't reach the ray before this.
         let closing = climb - up * dot(water.yz, ray.xz);
         let root = sqrt(closing * closing + 2.0 * bend * gap);
@@ -367,7 +373,8 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         // Far away that is needlessly careful. In a step this long, a crest rises at most 0.6 pixels above the ray.
         let least = sqrt(8.0 * 0.6 * sea.pixel * t / bend);
         before = t;
-        t += max(max(safe, 0.5 * close), least);
+        // Never past the end without a look there: a ray that falls below all troughs has met water on the way.
+        t = min(t + max(max(safe, 0.5 * close), least), end);
     }
     // Out of steps or past the end of the sea. Nothing is better than water in a wrong place.
     return hit;
