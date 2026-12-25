@@ -1,6 +1,6 @@
 # R2: Compare, snapshot and video
 
-- **Status:** OPEN
+- **Status:** IN REVIEW
 - **Owner:** Render lane, same thread as R1
 - **Gates:** 10, 11
 - **Owns:** `xtask/src/visual/`, dev tools in `crates/eng-bevy/`
@@ -17,11 +17,25 @@ Tools that let agents judge their own work, and let `@saaf1` see it without down
 - A benchmark that writes a report, and a ready-to-run Mac build kept by CI.
 
 ## Done when
-- [ ] A deliberate color change is caught by `compare`, and an unchanged scene passes
-- [ ] A snapshot reopens to a matching picture
-- [ ] Release builds contain no snapshot key or remote access
+- [x] A deliberate color change is caught by `compare`, and an unchanged scene passes
+- [x] A snapshot reopens to a matching picture
+- [x] Release builds contain no snapshot key or remote access
 - [ ] The video plays on a phone (H.264)
 - [ ] The Mac build is downloadable from CI, with a note on opening an unsigned app
 
 ## Progress and result
-*(keep this current: what is done, what is next, PR link, evidence)*
+Pictures: [`render/` on `m1/evidence`](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render).
+
+- `compare`: an unchanged scene was identical. A changed color on the sailor, a very small object, was caught.
+- `reopen`: a view saved with F9 while flying around came back pixel for pixel. The same snapshot with another time failed.
+- `package`: the player build has no F9, refuses remote access, and none of the tools' names are in the program.
+- `video`: H.264, `yuv420p`, index first, which is what phones play. **Not tried on a real phone.**
+- `studio` and `snap` (asked for by `@saaf1`): the scene stays loaded. Most changes take about 2 s at 640 x 360 without a GPU,
+  a new light or going back in time up to 5 s.
+- The benchmark runs and writes its report. Speed on a real M1: **not measured**.
+
+Open:
+- **CI doesn't keep a Mac build yet.** The coordinator owns `ci.yml`. On macOS: `cargo xtask package`, then upload
+  `out/package/*.tar.gz`. The Mac package itself hasn't been built or opened anywhere.
+- Loading the Mac's texture format with `AssetManifest::gltf_for`, once A1 has merged.
+- `snap --paint` only changes plain materials, not our own shaders.
