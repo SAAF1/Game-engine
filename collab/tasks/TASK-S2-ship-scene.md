@@ -53,3 +53,8 @@ Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 - **Gate 8 fails**, and is marked as a known failure until P2 is done. `people.scenario.ron` has three people for 5 minutes: one walks and stops around the deck, one stands against the side, one between the crate stacks. Worst drift in 30 s of standing: 42, 50 and 76 cm, against 5 cm. Nobody fell through the deck. Every stand counts, except the first 5 s of the run and the first half second after a walk, whose slide is reported separately as `stopping_slide_m`.
 - `known_failure` in `gates.rs` keeps such a gate visible: `cargo xtask sim` prints it as KNOWN FAILURE but still succeeds, and says PASSES NOW once the mark can go. Its test shows as ignored.
 - Jolt sometimes prints "No jobs available, stalling" to standard output, ahead of our JSON, when several scenes run at once.
+
+**Trial on the brig** from A2 (PR #11, 364,126 kg), the full scene for 2 minutes. Not a gate, and not in the repo as a scene yet.
+- Rests 1.4 mm from the calculated waterline. Back to 0.2 degrees after a 20 degree heel. 6 of 6 shots from a gun port on the plank, worst error 24 mm in the test sea.
+- Rolls to 32 degrees in the test sea, which is a lot of sea for a 30 m ship. The stacks topple in 2 to 4 s and one or two crates go over the 1.0 m rail, not through it.
+- **Crates don't come to rest on its deck, even in calm water.** A single crate keeps moving at 50 to 90 mm/s for a minute, and stacks topple after 27 to 93 s in some places. The deck's slabs differ by up to 22 mm under one crate. On the flat test hull this doesn't happen. The cause isn't known.
