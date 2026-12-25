@@ -17,6 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
 const VERSION: u32 = 1;
 const NAME: &str = "eng-physics save";
+/// No world gives out so many ids.
+const MOST_IDS: u64 = 1 << 60;
 /// Longer files are refused, bytes.
 const LONGEST: usize = 1 << 30;
 
@@ -142,18 +144,19 @@ impl Places {
         for wanted in &self.last {
             let stays = !free.contains(wanted);
             // The number starts again at 0 after 256 uses.
+            // Bodies that never get into the world are much quicker to make.
             let uses = match wanted >> PLACE_BITS & 0xff {
                 0 => 256,
                 uses => uses,
             };
             for _ in 1..uses {
-                let body = world.create_body(&filler, &BodySettings::new_static()).map_err(invalid)?;
-                world.remove_body(body).map_err(invalid)?;
+                let body = world.create_body_detached(&filler, &BodySettings::new_static()).map_err(invalid)?;
+                world.destroy_body(body).map_err(invalid)?;
             }
             let body = if stays {
                 make(world, *wanted)?
             } else {
-                world.create_body(&filler, &BodySettings::new_static()).map_err(invalid)?
+                world.create_body_detached(&filler, &BodySettings::new_static()).map_err(invalid)?
             };
             if body.to_raw() != *wanted {
                 return Err(bad("a body is out of place"));
@@ -161,7 +164,7 @@ impl Places {
             if stays { &mut there } else { &mut empty }.insert(*wanted, body);
         }
         for raw in &self.free {
-            world.remove_body(empty[raw]).map_err(invalid)?;
+            world.destroy_body(empty[raw]).map_err(invalid)?;
         }
         Ok((self, there))
     }
@@ -271,6 +274,19 @@ impl Saved {
         Ok(())
     }
 
+    /// Jolt cuts speeds to its limits, but rounds them to a hair above and then wouldn't take them back. The exact bits
+    /// are in what it kept itself.
+    fn cut_speeds(&mut self) {
+        let cut = |speed: DVec3, most: f32| {
+            let most = f64::from(most);
+            if speed.length() < most * 1.001 { speed.clamp_length_max(most * 0.999_999) } else { speed }
+        };
+        for SavedBody { desc, .. } in &mut self.bodies {
+            desc.motion.linear = cut(desc.motion.linear, oxijolt::limits::MAX_LINEAR_VELOCITY);
+            desc.motion.angular = cut(desc.motion.angular, oxijolt::limits::MAX_ANGULAR_VELOCITY);
+        }
+    }
+
     fn build(self) -> Result<Loaded, PhysicsError> {
         let mut world = if self.merge_contacts { World::with_merged_contacts() } else { World::new() };
         let places = Places { last: self.places, free: self.free };
@@ -279,7 +295,7 @@ impl Saved {
         let ids = self.bodies.iter().map(|b| b.id.0).chain(self.characters.iter().map(|c| c.id.0));
         let ids: Vec<_> = ids.chain(self.ladders.iter().map(|(id, ..)| id.0)).collect();
         let distinct = ids.iter().collect::<BTreeSet<_>>().len();
-        if distinct != ids.len() || ids.iter().any(|id| *id == 0 || *id > self.next_id) {
+        if distinct != ids.len() || self.next_id > MOST_IDS || ids.iter().any(|id| *id == 0 || *id > self.next_id) {
             return Err(bad("two things have the same id, or one has an id that wasn't given out yet"));
         }
         let (places, there) = places.rebuild(&mut world.jolt, |jolt, raw| {
@@ -399,7 +415,10 @@ impl World {
         }
         check_numbers(body)?;
         let mut saved: Saved = ron::from_str(body).map_err(bad)?;
+        // Numbers too big for the file format turn into infinity.
+        check_numbers(&ron::to_string(&saved).map_err(bad)?)?;
         saved.fill_in(ground)?;
+        saved.cut_speeds();
         saved.build()
     }
 }

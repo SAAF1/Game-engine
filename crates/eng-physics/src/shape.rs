@@ -3,8 +3,23 @@
 use crate::units::*;
 use crate::*;
 
+/// Compounds in compounds in compounds. More couldn't be read back from a file.
+const DEEPEST: usize = 8;
+
+fn depth(shape: &Shape) -> usize {
+    match shape {
+        Shape::Compound { parts } => 1 + parts.iter().map(|(_, part)| depth(part)).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
 pub fn build(desc: &BodyDesc) -> Result<oxijolt::Shape, PhysicsError> {
-    let shape = convert(&desc.shape, desc.kind)?;
+    let shape = {
+        if depth(&desc.shape) > DEEPEST {
+            return Err(invalid("compound shapes are nested too deep"));
+        }
+        convert(&desc.shape, desc.kind)?
+    };
     let Some(wanted) = desc.center_of_mass else { return Ok(shape) };
     // Jolt works the centre of mass out from the shape, so a ballasted hull needs the difference.
     let offset = wanted - vec_out(shape.center_of_mass());

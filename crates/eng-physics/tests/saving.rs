@@ -385,3 +385,154 @@ fn worlds_with_hills_are_saved_too() {
         assert!(exact && a.all() == b.all(), "not the same on hills");
     }
 }
+
+/// Jolt cuts speeds to its limits, but rounding may leave them a hair above. Such a world must load as well.
+#[test]
+fn things_at_the_speed_limit_are_saved_too() {
+    let mut refused = Vec::new();
+    let mut inexact = Vec::new();
+    let mut dice = Dice::new(7);
+    for case in 0..400 {
+        let mut world = World::new();
+        let mut direction = || {
+            let mut one = || dice.between(-1.0, 1.0);
+            DVec3::new(one(), one(), one()).normalize()
+        };
+        let mut desc = crate_at(DVec3::Y * 1000.0);
+        desc.motion = Motion { linear: direction() * 499.9, angular: direction() * 47.0 };
+        desc.continuous = case % 2 == 0;
+        world.add_body(&desc).unwrap();
+        for _ in 0..20 {
+            let force = ForceAt { force: direction() * 1e6, point: world.body(BodyId(1)).unwrap().center_of_mass };
+            world.add_force(BodyId(1), force).unwrap();
+            world.step().unwrap();
+            match World::load(&world.save().unwrap(), &|_| None) {
+                Ok(loaded) if loaded.exact => {}
+                Ok(_) => inexact.push(case),
+                Err(error) => refused.push(error.to_string()),
+            }
+        }
+    }
+    refused.truncate(3);
+    assert!(refused.is_empty() && inexact.is_empty(), "{refused:?} {} inexact", inexact.len());
+}
+
+/// A broadside into a pen: balls that glance off at full speed, crates that fly, people who bend and stretch slowly, and
+/// things that are put somewhere else. Each step must load, exactly, and go on the same.
+fn wild(case: u64) {
+    let mut dice = Dice::new(case);
+    let v = DVec3::new;
+    let mut world = World::new();
+    let floor = boxes(
+        if case % 2 == 0 { BodyKind::Kinematic } else { BodyKind::Static },
+        Layer::Hull,
+        &[
+            (v(-6.0, -1.0, -6.0), v(0.0, 0.0, 6.0)),
+            (v(0.0, -1.0, -6.0), v(6.0, 0.0, 6.0)),
+            (v(6.0, -1.0, -6.0), v(6.4, 2.0, 6.0)),
+            (v(-6.4, -1.0, -6.0), v(-6.0, 2.0, 6.0)),
+        ],
+    );
+    let floor = world.add_body(&floor).unwrap();
+    let mut loose: Vec<_> = (0..8)
+        .map(|_| world.add_body(&crate_at(v(dice.between(-5.0, 5.0), 0.5, dice.between(-5.0, 5.0)))).unwrap())
+        .collect();
+    let people: Vec<_> = (0..2)
+        .map(|i| {
+            let desc =
+                CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: v(f64::from(i) * 2.0, 0.0, 0.0) };
+            world.add_character(&desc).unwrap()
+        })
+        .collect();
+    for step in 0..150 {
+        let change = |world: &mut World, dice: &mut Dice, loose: &mut Vec<BodyId>| {
+            world.move_kinematic(floor, rocking(f64::from(step) * DT, 15.0)).ok();
+            for (i, id) in people.iter().enumerate() {
+                let height = 1.3 + 0.5 * (f64::from(step) * 0.03 + i as f64).sin();
+                let walk = v(dice.between(-1.4, 1.4), 0.0, dice.between(-1.4, 1.4)) * f64::from(u8::from(i == 0));
+                let input = CharacterInput { walk, height: Some(height), ..Default::default() };
+                world.set_character_input(*id, input).unwrap();
+            }
+            if dice.chance(0.3) {
+                let to = v(dice.between(-0.3, 0.3), dice.between(-0.6, 0.1), 1.0).normalize();
+                let from = v(dice.between(-5.0, 5.0), dice.between(0.3, 2.0), -7.0);
+                loose.push(world.add_body(&ball(from, to * dice.between(100.0, 499.0))).unwrap());
+            }
+            if dice.chance(0.1) {
+                let at = dice.between(0.0, loose.len() as f64) as usize;
+                let place = v(dice.between(-60.0, 60.0), dice.between(0.5, 30.0), dice.between(-5.0, 5.0));
+                world.set_pose(loose[at], Pose { position: place, rotation: DQuat::IDENTITY }).unwrap();
+            }
+            if dice.chance(0.1) && loose.len() > 5 {
+                let at = dice.between(0.0, loose.len() as f64) as usize;
+                world.remove_body(loose.swap_remove(at)).unwrap();
+            }
+        };
+        change(&mut world, &mut dice, &mut loose);
+        let text = world.save().unwrap();
+        let Loaded { world: mut other, exact } =
+            World::load(&text, &|_| None).unwrap_or_else(|error| panic!("case {case}, step {step}: {error}"));
+        assert!(exact, "case {case}, step {step}: not exact");
+        assert!(other.save().unwrap() == text, "case {case}, step {step}: saved again it differs");
+        world.step().unwrap();
+        other.step().unwrap();
+        let (a, b) = (world.save().unwrap(), other.save().unwrap());
+        assert!(a == b, "case {case}, step {step}: goes on differently");
+    }
+}
+
+#[test]
+fn every_step_of_a_wild_scene_loads_exactly() {
+    many(12, wild);
+}
+
+#[test]
+#[ignore = "long: run with --ignored"]
+fn every_step_of_many_wild_scenes_loads_exactly() {
+    many(300, wild);
+}
+
+/// Places for bodies that were used hundreds of times take no time worth waiting for.
+#[test]
+fn loading_after_many_volleys() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    for i in 0..200 {
+        world.add_body(&crate_at(DVec3::new(f64::from(i % 20) * 1.2, 0.41, f64::from(i / 20) * 1.2))).unwrap();
+    }
+    for _ in 0..250 {
+        let shot = |i: i32| ball(DVec3::new(f64::from(i), 50.0, 0.0), DVec3::ZERO);
+        let balls: Vec<_> = (0..1000).map(|i| world.add_body(&shot(i)).unwrap()).collect();
+        world.step().unwrap();
+        balls.into_iter().for_each(|id| world.remove_body(id).unwrap());
+    }
+    let text = world.save().unwrap();
+    let start = std::time::Instant::now();
+    assert!(World::load(&text, &|_| None).unwrap().exact);
+    println!("after 250 volleys of 1,000 balls: loaded in {:.0?}", start.elapsed());
+}
+
+#[test]
+fn silly_numbers_are_refused() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    world.add_body(&crate_at(DVec3::Y * 0.4)).unwrap();
+    (0..5).for_each(|_| world.step().unwrap());
+    let text = world.save().unwrap();
+    for (from, to) in [
+        ("next_id: 2", "next_id: 18446744073709551615"),
+        ("mass: 20.0", "mass: 1e999"),
+        ("mass: 20.0", "mass: 1e300"),
+        ("friction: 0.8", "friction: -1.0"),
+    ] {
+        assert!(text.contains(from), "no {from} in the save");
+        assert!(World::load(&mend(&text.replacen(from, to, 1)), &|_| None).is_err(), "loaded one with {to}");
+    }
+    // What couldn't be read back isn't let in.
+    let nest = |shape| Shape::Compound { parts: vec![(Pose::IDENTITY, shape)] };
+    let deep = |levels: u32| (0..levels).fold(cuboid(0.5, 0.5, 0.5), |shape, _| nest(shape));
+    let of = |shape| body(BodyKind::Dynamic, Layer::Prop, shape, at(0.0, 5.0, 0.0), 20.0);
+    assert!(matches!(world.add_body(&of(deep(9))), Err(PhysicsError::Invalid(_))));
+    world.add_body(&of(deep(8))).unwrap();
+    assert!(World::load(&world.save().unwrap(), &|_| None).unwrap().exact);
+}
