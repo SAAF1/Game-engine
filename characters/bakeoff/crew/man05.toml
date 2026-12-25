@@ -55,10 +55,10 @@ tip = 1.05
 loose = 200                      # single hairs that break the outline
 undercoat = 2600                 # short hair close to the skin
 undercoat_length = 0.8
-strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 1.7 }
+strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 3.2 }
 atlas = "/home/user/atlas/tools/hair-atlas/head_shade.png"
-messy = 0.5
-volume = 1.0
+messy = 0.26
+volume = 0.62
 
 
 [beard]
@@ -91,7 +91,7 @@ thigh = 38
 hem = 31
 rise = 28
 inseam = 65
-fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 66], rough = 0.92, wear = 0.1, sheen = 0.3 }
+fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 66], rough = 0.92, wear = 0.1, sheen = 0.3, photo = "/home/user/g/G10-canvas_trousers.jpg" }
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]
@@ -103,12 +103,12 @@ sleeve_length = 24
 neck = 15
 slit = 14
 fall = 8
-fabric = { color = [176, 168, 150], size = 1024, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
+fabric = { color = [176, 168, 150], size = 2048, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15, crumple = 1.7, photo = "/home/user/g/G10-linen_shirt.jpg", photo_depth = 1.1 }
 
 [clothes.kerchief]
 drop = 9
 ends = 15
-fabric = { color = [126, 92, 40], size = 512, rough = 0.7, crumple = 0.5, wear = 0.2, stitch = [0.3], sheen = 0.6 }
+fabric = { color = [126, 92, 40], size = 1024, rough = 0.7, crumple = 1.2, wear = 0.2, stitch = [0.3], sheen = 0.6, photo = "/home/user/g/G10-cotton_scarf.jpg", photo_depth = 1.2 }
 
 [shapes]
 blink_l = { eyeBlink_L = 1 }
