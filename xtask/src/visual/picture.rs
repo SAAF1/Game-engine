@@ -35,6 +35,8 @@ pub const STRONG_TOLERANCE: f64 = 0.00005;
 const STRONG: u8 = 40;
 
 pub struct Difference {
+    /// Pixels that aren't exactly the same.
+    pub different: u64,
     /// Share of changed pixels, 0 to 1.
     pub changed: f64,
     /// Share of pixels that changed by more than [`STRONG`].
@@ -54,11 +56,13 @@ pub fn difference(before: &RgbImage, after: &RgbImage) -> Result<Difference, Str
     if before.dimensions() != after.dimensions() {
         return Err(format!("different sizes: {:?} and {:?}", before.dimensions(), after.dimensions()));
     }
+    let mut different = 0;
     let (mut changed, mut strong, mut largest) = (0u64, 0u64, 0);
     let mut map = after.clone();
     for ((old, new), out) in before.pixels().zip(after.pixels()).zip(map.pixels_mut()) {
         let by = (0..3).map(|i| old[i].abs_diff(new[i])).max().unwrap_or(0);
         largest = largest.max(by);
+        different += (by > 0) as u64;
         if by > PIXEL_TOLERANCE {
             changed += 1;
             strong += (by > STRONG) as u64;
@@ -69,7 +73,7 @@ pub fn difference(before: &RgbImage, after: &RgbImage) -> Result<Difference, Str
         }
     }
     let share = |count: u64| count as f64 / (before.width() as f64 * before.height() as f64).max(1.0);
-    Ok(Difference { changed: share(changed), strong: share(strong), largest, map })
+    Ok(Difference { different, changed: share(changed), strong: share(strong), largest, map })
 }
 
 /// Height of the bar that [`grid`] puts above each picture.
@@ -128,7 +132,8 @@ mod tests {
     #[test]
     fn small_noise_passes_and_a_small_colored_object_does_not() {
         let before = plain([100, 100, 100]);
-        assert!(difference(&before, &plain([104, 98, 100])).unwrap().matches());
+        let slight = difference(&before, &plain([104, 98, 100])).unwrap();
+        assert!(slight.matches() && slight.different == 10_000, "a slight change must still be reported");
         let mut after = before.clone();
         (0..6).for_each(|x| after.put_pixel(x, 0, Rgb([130, 100, 100])));
         let found = difference(&before, &after).unwrap();

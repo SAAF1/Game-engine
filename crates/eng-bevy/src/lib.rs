@@ -2,7 +2,7 @@
 //!
 //! | Module | Lane |
 //! |---|---|
-//! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
+//! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `water` | Ocean |
 //! | `character` | Characters |
 
@@ -13,6 +13,8 @@ pub mod look;
 pub mod models;
 pub mod options;
 pub mod play;
+#[cfg(feature = "dev")]
+pub mod remote;
 pub mod scene;
 pub mod shaders;
 pub mod shapes;

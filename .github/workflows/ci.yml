@@ -74,10 +74,11 @@ jobs:
           if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}
 
       # What people download. Unsigned: the README.txt inside says how to open it.
+      # Only on `main`: it takes long, there are few Macs, and no pull request depends on it.
       - name: Build the Mac player package
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'push'
         run: cargo xtask package
-      - if: runner.os == 'macOS'
+      - if: runner.os == 'macOS' && github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: player-macOS

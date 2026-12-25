@@ -4,6 +4,7 @@ use crate::{
     models::{Model, SceneStatus},
     shapes,
 };
+use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use eng_assets::AssetManifest;
@@ -21,7 +22,7 @@ pub struct SceneData {
     pub sea: SeaState,
     /// Manifests by object name.
     pub models: HashMap<String, AssetManifest>,
-    /// The glTF files of `models`, also by object name.
+    /// The manifest files of `models`, also by object name. Without those in `stand_ins`.
     files: HashMap<String, PathBuf>,
     /// Objects whose model file is missing, drawn as their collision shape instead.
     pub stand_ins: Vec<String>,
@@ -45,7 +46,7 @@ impl SceneData {
                 let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
                 let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
                 if file.is_file() {
-                    files.insert(object.name.clone(), file);
+                    files.insert(object.name.clone(), manifest_file);
                 } else if allow_stand_ins {
                     stand_ins.push(object.name.clone());
                 } else {
@@ -172,10 +173,12 @@ struct Balls {
     drawn: HashMap<u64, Entity>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_scene(
     mut commands: Commands,
     data: Res<SceneData>,
     assets: Res<AssetServer>,
+    textures: Option<Res<CompressedImageFormatSupport>>,
     mut status: ResMut<SceneStatus>,
     mut balls: ResMut<Balls>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -191,8 +194,11 @@ fn spawn_scene(
         let thing =
             commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
         if let Some(file) = data.files.get(&object.name) {
-            let lods = data.models[&object.name].lods.clone();
-            commands.spawn((Model::load(&assets, file, lods), ChildOf(thing)));
+            let manifest = &data.models[&object.name];
+            // PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
+            let bc = textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
+            let model = Scenario::beside(file, manifest.gltf_for(bc));
+            commands.spawn((Model::load(&assets, &model, manifest.lods.clone()), ChildOf(thing)));
             continue;
         }
         let shape = match &object.body.shape {

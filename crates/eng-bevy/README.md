@@ -55,10 +55,10 @@ cargo xtask snap --close
   `--paint` only changes plain materials, not our own shaders. Use `shot` for pictures in a PR.
 - **F9** in `view` silently saves a picture and a `.snapshot.ron` in `out/snapshots`. Check it with
   `cargo xtask reopen <file>`, or look around from there with `cargo xtask view <file>`.
-- **Remote access** to a running `view`, from the same machine only:
+- **Remote access** to a running `view`, from the same machine only and with the token it writes when it starts:
 
 ```sh
-ask() { curl -s localhost:15702 -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
+ask() { curl -s localhost:15712 -H "Authorization: Bearer $(cat out/remote-15712.token)" -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
 ask world.get_resources '{"resource":"eng_bevy::scene::Eye"}'     # where the camera is
 ask world.mutate_resources '{"resource":"eng_bevy::scene::ActiveCamera","path":".0","value":"deck"}'
 ask world.query '{"data":{"components":["bevy_transform::components::transform::Transform"]}}'

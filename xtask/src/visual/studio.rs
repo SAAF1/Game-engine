@@ -25,6 +25,7 @@ pub fn run(args: Args) -> Outcome {
 /// What isn't given stays as it was for the last picture, except --focus, --only and --off.
 #[derive(clap::Args)]
 pub struct SnapArgs {
+    /// A PNG inside `out`
     #[arg(default_value = "out/snap.png")]
     out: PathBuf,
     /// A camera of the scenario
@@ -69,7 +70,8 @@ pub struct SnapArgs {
     close: bool,
 }
 
-const PORT: u16 = 15703;
+/// The same as in `eng_bevy::remote`.
+const PORT: u16 = 15713;
 const LONGEST: Duration = Duration::from_secs(600);
 
 pub fn snap(args: SnapArgs) -> Outcome {
@@ -80,7 +82,12 @@ pub fn snap(args: SnapArgs) -> Outcome {
     }
     let started = Instant::now();
     let file = absolute(&args.out).map_err(|e| e.to_string())?;
-    if let Some(folder) = file.parent() {
+    let out = absolute(concat!(env!("CARGO_MANIFEST_DIR"), "/../out")).and_then(|p| {
+        std::fs::create_dir_all(&p)?;
+        p.canonicalize()
+    });
+    let out = out.map_err(|e| e.to_string())?;
+    if let Some(folder) = file.parent().filter(|folder| folder.starts_with(&out)) {
         std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
     ask("studio.order", order(&args, &file)?)?;
@@ -139,11 +146,14 @@ fn order(args: &SnapArgs, file: &Path) -> Result<Value, String> {
 /// One request to the studio. Plain HTTP, only ever to this machine.
 fn ask(method: &str, params: Value) -> Result<Value, String> {
     let closed = "no studio is open. Start `cargo xtask studio <scenario>` in the background and wait for `ready`";
+    // The studio writes a new one when it opens. Web pages can't read it, so they can't send orders.
+    let file = format!("{}/../out/remote-{PORT}.token", env!("CARGO_MANIFEST_DIR"));
+    let token = std::fs::read_to_string(file).map_err(|_| closed.to_owned())?;
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, PORT)).map_err(|_| closed.to_owned())?;
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string();
     let length = body.len();
     let request = format!(
-        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAuthorization: Bearer {token}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
     );
     let mut answer = String::new();
     stream

@@ -55,7 +55,9 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     }
     app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time)).map_err(|e| e.to_string())?);
     match benchmark {
-        Some(benchmark) => {
+        Some(mut benchmark) => {
+            let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };
+            benchmark.scene = format!("{}, {motion}", path.display());
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
         None => {
@@ -64,12 +66,17 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
     }
     #[cfg(feature = "dev")]
-    app.register_type::<Eye>().register_type::<ActiveCamera>().add_plugins((
-        crate::snapshot::SnapshotKey { scene: scene.clone() },
-        // Only listens on this machine: 127.0.0.1, port 15702.
-        bevy::remote::RemotePlugin::default(),
-        bevy::remote::http::RemoteHttpPlugin::default(),
-    ));
+    app.register_type::<Eye>()
+        .register_type::<ActiveCamera>()
+        .add_plugins((crate::snapshot::SnapshotKey { scene: scene.clone() }, bevy::remote::RemotePlugin::default()));
+    #[cfg(feature = "dev")]
+    match crate::remote::RemoteServer::open(crate::remote::VIEW_PORT) {
+        Ok(server) => {
+            app.add_plugins(server);
+        }
+        // The window is still useful.
+        Err(problem) => eprintln!("no remote access: {problem}"),
+    }
     Ok(app.run())
 }
 

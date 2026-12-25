@@ -83,6 +83,7 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         camera: args.camera,
         allow_stand_ins: args.scene.allow_stand_ins(),
         studio: args.studio,
+        source: option_env!("ENG_SOURCE").unwrap_or_default().into(),
         takes: filming.or(args.take.map(|take| vec![take])).or(args.studio.then(Vec::new)),
         dump_shaders: args.dump_shaders,
     };

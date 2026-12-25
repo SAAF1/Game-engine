@@ -5,13 +5,14 @@ use crate::{
     capture::{Director, From, Step, Take, spawn_camera},
     look::{Look, Quality, Without},
     play::Player,
+    remote::RemoteServer,
     scene::{Eye, Hits, SceneCamera, SceneData, SceneSet, Thing},
     shaders::ShaderProblems,
 };
 use bevy::{
     camera::{primitives::Aabb, visibility::RenderLayers},
     prelude::*,
-    remote::{BrpError, BrpResult, RemotePlugin, error_codes::INVALID_PARAMS, http::RemoteHttpPlugin},
+    remote::{BrpError, BrpResult, RemotePlugin, error_codes::INVALID_PARAMS},
 };
 use eng_core::DVec3;
 use eng_sim::{Light, SimApi};
@@ -27,7 +28,7 @@ use std::{
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Order {
-    /// Where to save the picture. An absolute path.
+    /// Where to save the picture: a PNG inside `out`.
     pub file: PathBuf,
     /// A camera of the scenario.
     pub camera: Option<String>,
@@ -59,8 +60,6 @@ pub struct Paint {
     pub roughness: Option<f32>,
     pub metallic: Option<f32>,
 }
-
-pub const PORT: u16 = 15703;
 
 pub(crate) struct Studio<S> {
     scenario: PathBuf,
@@ -103,13 +102,9 @@ impl<S: SimApi + Send + Sync + 'static> Plugin for Studio<S> {
             at: 0.0,
             size: (1280, 720),
         })
-        .add_plugins((
-            RemotePlugin::default()
-                .with_method_main("studio.order", take_order)
-                .with_method_main("studio.result", result),
-            // Only this machine can connect: the address is 127.0.0.1.
-            RemoteHttpPlugin::default().with_port(PORT),
-        ))
+        .add_plugins((RemotePlugin::default()
+            .with_method_main("studio.order", take_order)
+            .with_method_main("studio.result", result),))
         .add_systems(First, rest)
         .add_systems(Update, (start::<S>, finish::<S>).chain().before(SceneSet::Camera))
         .add_systems(Update, focus.after(SceneSet::Camera).before(SceneSet::Draw));
@@ -118,7 +113,7 @@ impl<S: SimApi + Send + Sync + 'static> Plugin for Studio<S> {
 
 fn take_order(In(order): In<Option<Value>>, mut desk: ResMut<Desk>, data: Res<SceneData>) -> BrpResult {
     let refuse = |message: String| BrpError { code: INVALID_PARAMS, message, data: None };
-    let order: Order = serde_json::from_value(order.unwrap_or_default()).map_err(|e| refuse(e.to_string()))?;
+    let mut order: Order = serde_json::from_value(order.unwrap_or_default()).map_err(|e| refuse(e.to_string()))?;
     if desk.waiting.is_some() || desk.working.is_some() {
         return Err(refuse("still busy with the last picture".into()));
     }
@@ -136,12 +131,52 @@ fn take_order(In(order): In<Option<Value>>, mut desk: ResMut<Desk>, data: Res<Sc
         }
     }
     without(&order.off).map_err(refuse)?;
+    order.file = inside_out(&order.file).map_err(refuse)?;
+    let last = data.scenario.duration + PAST_THE_END;
+    if order.at.is_some_and(|at| !(0.0..=last).contains(&at)) {
+        return Err(refuse(format!(
+            "--at must be from 0 to {last} s, because the scenario lasts {} s",
+            data.scenario.duration
+        )));
+    }
+    let numbers = order
+        .view
+        .iter()
+        .flat_map(|(from, to, degrees)| from.to_array().into_iter().chain(to.to_array()).chain([*degrees]));
+    if !numbers.clone().all(f64::is_finite)
+        || order.view.is_some_and(|(from, to, degrees)| from == to || !(0.1..=170.0).contains(&degrees))
+    {
+        return Err(refuse("a view needs two different places and 0.1 to 170 degrees".into()));
+    }
     if order.size.is_some_and(|(width, height)| !(16..=8192).contains(&width) || !(16..=8192).contains(&height)) {
         return Err(refuse("a picture can be 16 to 8192 pixels wide and high".into()));
     }
     desk.result = None;
     desk.waiting = Some(order);
     Ok(json!("working"))
+}
+
+/// How long after its end a scenario may still be played, in seconds.
+const PAST_THE_END: f64 = 60.0;
+
+/// The full path, if it is a PNG in the folder `out`. Requests must not be able to overwrite anything else.
+fn inside_out(file: &Path) -> Result<PathBuf, String> {
+    let refuse = |why: String| format!("can't save {}: {why}", file.display());
+    if file.extension().is_none_or(|e| e != "png") {
+        return Err(refuse("the name must end in .png".into()));
+    }
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else { return Err(refuse("no name".into())) };
+    let folder = folder.canonicalize().map_err(|e| refuse(format!("{}: {e}", folder.display())))?;
+    let out = Path::new("out").canonicalize().map_err(|e| refuse(format!("out: {e}")))?;
+    if !folder.starts_with(&out) {
+        return Err(refuse(format!("pictures go inside {}", out.display())));
+    }
+    let full = folder.join(name);
+    // Also refuses a link that leads elsewhere.
+    if full.symlink_metadata().is_ok_and(|found| !found.is_file()) {
+        return Err(refuse("that isn't a normal file".into()));
+    }
+    Ok(full)
 }
 
 fn result(_: In<Option<Value>>, desk: Res<Desk>) -> BrpResult {
@@ -219,6 +254,11 @@ fn start<S: SimApi + Send + Sync + 'static>(
     desk.at = order.at.unwrap_or(desk.at);
     if desk.at < director.player.get_mut().expect("nothing panics while holding this").sim().frame().time {
         match S::load(&desk.scenario) {
+            // Compares the text, because the scene that is loaded was built from it.
+            Ok(sim) if format!("{:?}", sim.scenario()) != format!("{:?}", data.scenario) => {
+                desk.result = Some(Err("the scenario file has changed. Close the studio and open it again".into()));
+                return;
+            }
             Ok(sim) => director.player = Player::new(sim).into(),
             Err(error) => {
                 desk.result = Some(Err(error.to_string()));
@@ -268,6 +308,7 @@ fn start<S: SimApi + Send + Sync + 'static>(
     let layers = if order.only.is_some() { alone } else { NORMAL };
     director.last = None;
     director.target = spawn_camera(&mut commands, &mut images, desk.size.0, desk.size.1, layers);
+    director.trouble = None;
     desk.working = Some(Working { started, focus: order.focus, before: director.report.shots.len() });
     let at = desk.at;
     director.todo.push_back(Take { at, from, file: order.file.to_string_lossy().into_owned() });
@@ -275,9 +316,21 @@ fn start<S: SimApi + Send + Sync + 'static>(
 
 fn finish<S: SimApi + Send + Sync + 'static>(
     mut desk: ResMut<Desk>,
-    director: Res<Director<S>>,
+    mut director: ResMut<Director<S>>,
     shaders: Res<ShaderProblems>,
 ) {
+    if desk.working.is_none() {
+        return;
+    }
+    if director.pending == 0
+        && let Some(problem) = director.trouble.take()
+    {
+        director.todo.clear();
+        director.step = Step::Next;
+        desk.result = Some(Err(problem));
+        desk.working = None;
+        return;
+    }
     let Some(working) = &desk.working else { return };
     if director.report.shots.len() == working.before || director.pending > 0 {
         return;
@@ -330,5 +383,27 @@ fn focus(
         if let Projection::Perspective(lens) = &mut *projection {
             lens.fov = if distance > radius { 2.0 * (radius / distance).asin() * 1.05 } else { lens.fov };
         }
+    }
+}
+
+/// Reserves the studio's port. Do this before loading anything.
+pub fn reserve() -> Result<RemoteServer, String> {
+    RemoteServer::open(crate::remote::STUDIO_PORT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_only_go_inside_out() {
+        std::fs::create_dir_all("out/studio-test").unwrap();
+        assert!(inside_out(Path::new("out/studio-test/a.png")).is_ok());
+        for bad in
+            ["a.png", "out/../a.png", "out/studio-test/../../a.png", "/tmp/a.png", "out/studio-test/a.txt", "out"]
+        {
+            assert!(inside_out(Path::new(bad)).is_err(), "{bad} was allowed");
+        }
+        std::fs::remove_dir_all("out").unwrap();
     }
 }

@@ -16,10 +16,13 @@ pub struct Benchmark {
     pub report: PathBuf,
     /// Measured per camera.
     pub seconds: f32,
+    /// What is played, for the report.
+    pub scene: String,
 }
 
 #[derive(Resource)]
 struct Bench {
+    scene: String,
     report: PathBuf,
     seconds: f32,
     camera: usize,
@@ -31,6 +34,7 @@ struct Bench {
 impl Plugin for Benchmark {
     fn build(&self, app: &mut App) {
         app.insert_resource(Bench {
+            scene: self.scene.clone(),
             report: self.report.clone(),
             seconds: self.seconds,
             camera: 0,
@@ -67,7 +71,9 @@ fn measure(
     let bench = &mut *bench;
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
         let mut text = format!(
-            "Benchmark\ncommit: {}\nsystem: {} {}\ngraphics: {} ({}, {:?})\npicture: {} x {}, {:?}, {:?}\n",
+            "Benchmark\nscene: {}\nmodels missing, drawn as collision shapes: {}\ncommit: {}\nsystem: {} {}\ngraphics: {} ({}, {:?})\npicture: {} x {}, {:?}, {:?}\n",
+            bench.scene,
+            if data.stand_ins.is_empty() { "none".into() } else { data.stand_ins.join(", ") },
             option_env!("ENG_COMMIT").unwrap_or("unknown"),
             std::env::consts::OS,
             std::env::consts::ARCH,

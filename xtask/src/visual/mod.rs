@@ -9,6 +9,7 @@ mod reopen;
 mod shaders;
 mod sheet;
 mod shot;
+mod source;
 mod studio;
 mod video;
 mod view;

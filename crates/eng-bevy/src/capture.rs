@@ -47,6 +47,8 @@ pub struct CaptureSettings {
     /// Then stay open and take pictures on request. See [`crate::studio`].
     #[cfg(feature = "dev")]
     pub studio: bool,
+    /// Which code this is, for `compare` to check. Goes into `shots.json`.
+    pub source: String,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
 }
@@ -86,6 +88,7 @@ pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
 /// Written beside the pictures as `shots.json`.
 #[derive(Default, Serialize)]
 pub(crate) struct Report {
+    source: String,
     adapter: String,
     backend: String,
     device_type: String,
@@ -146,7 +149,19 @@ pub(crate) struct Director<S: SimApi + Send + Sync + 'static> {
     pub(crate) step: Step,
     /// Pictures being written. More than one only while filming.
     pub(crate) pending: u32,
+    /// Why the last picture failed. Only the studio goes on after that.
+    pub(crate) trouble: Option<String>,
     pub(crate) report: Report,
+}
+
+impl<S: SimApi + Send + Sync + 'static> Director<S> {
+    /// The studio survives a picture that fails.
+    fn goes_on(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.settings.studio;
+        #[cfg(not(feature = "dev"))]
+        false
+    }
 }
 
 /// Plays `sim`, which was loaded from `path`, writes one PNG per shot in time order, and returns whether everything worked.
@@ -203,6 +218,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     }
     let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
     let report = Report {
+        source: settings.source.clone(),
         stand_ins: data.stand_ins.clone(),
         quality: format!("{:?}", look.quality),
         light: format!("{:?}", look.light),
@@ -210,7 +226,14 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     };
     #[cfg(feature = "dev")]
     if settings.studio {
-        app.add_plugins(crate::studio::Studio::<S>::new(path));
+        let server = match crate::studio::reserve() {
+            Ok(server) => server,
+            Err(problem) => {
+                eprintln!("the studio can't open: {problem}");
+                return AppExit::error();
+            }
+        };
+        app.add_plugins((crate::studio::Studio::<S>::new(path), server));
     }
     app.insert_resource(data)
         .insert_resource(look)
@@ -224,6 +247,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             target: Handle::default(),
             step: Step::Loading,
             pending: 0,
+            trouble: None,
             report,
         })
         .add_systems(Startup, setup::<S>)
@@ -321,8 +345,14 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             frame.0 = match player.play_to(take.at, &mut hits) {
                 Ok(frame) => frame,
                 Err(error) => {
-                    eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
-                    exit.write(AppExit::error());
+                    let problem = format!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
+                    eprintln!("{problem}");
+                    if director.goes_on() {
+                        director.todo.clear();
+                        director.trouble = Some(problem);
+                    } else {
+                        exit.write(AppExit::error());
+                    }
                     return;
                 }
             };
@@ -372,16 +402,16 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 Ok(image) => image.to_rgb8().save(&file).map_err(std::io::Error::other),
                 Err(error) => Err(std::io::Error::other(error.to_string())),
             };
-            match report_result(&file, saved) {
-                AppExit::Success => {
-                    director.pending -= 1;
-                    if director.pending == 0 && matches!(director.step, Step::Waiting) {
-                        director.step = Step::Next;
-                    }
-                }
-                failed => {
-                    exit.write(failed);
-                }
+            let problem = saved.as_ref().err().map(|error| format!("{}: {error}", file.display()));
+            let exit_code = report_result(&file, saved);
+            if exit_code != AppExit::Success && !director.goes_on() {
+                exit.write(exit_code);
+                return;
+            }
+            director.trouble = problem;
+            director.pending -= 1;
+            if director.pending == 0 && matches!(director.step, Step::Waiting) {
+                director.step = Step::Next;
             }
         },
     );

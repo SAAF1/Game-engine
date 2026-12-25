@@ -12,7 +12,11 @@ const TOOLS: [&str; 5] = ["bevy_remote", "out/snapshots", "snapshot.ron", "world
 pub fn run() -> Outcome {
     let io = |e: std::io::Error| e.to_string();
     let root = absolute(ROOT).map_err(io)?;
-    let commit = Command::new("git").current_dir(&root).args(["rev-parse", "HEAD"]).output().map_err(io)?;
+    let commit = Command::new("git")
+        .current_dir(&root)
+        .args(["describe", "--always", "--dirty", "--abbrev=40", "--exclude=*"])
+        .output()
+        .map_err(io)?;
     let commit = String::from_utf8_lossy(&commit.stdout).trim().to_owned();
     start(
         cargo(&["build", "--locked", "--release", "-p", "eng-bevy", "--bin", "eng-view"]).env("ENG_COMMIT", &commit),
@@ -34,11 +38,16 @@ pub fn run() -> Outcome {
     }
     std::fs::create_dir_all(folder.join("scenarios")).map_err(io)?;
     std::fs::copy(&built, folder.join(&program)).map_err(io)?;
-    for entry in std::fs::read_dir(root.join("scenarios")).map_err(io)? {
-        let file = entry.map_err(io)?.path();
-        if file.extension().is_some_and(|e| e == "ron") {
-            std::fs::copy(&file, folder.join("scenarios").join(file.file_name().unwrap_or_default())).map_err(io)?;
-        }
+    // Only what is in the repo: a private model may be lying around in the same folder.
+    let listed = Command::new("git").current_dir(&root).args(["ls-files", "-z", "scenarios/*.ron"]).output();
+    let listed = String::from_utf8_lossy(&listed.map_err(io)?.stdout).into_owned();
+    for file in listed.split('\0').filter(|file| !file.is_empty()) {
+        let copy = folder.join(file);
+        std::fs::create_dir_all(copy.parent().unwrap_or(&folder)).map_err(io)?;
+        std::fs::copy(root.join(file), copy).map_err(io)?;
+    }
+    if commit.ends_with("-dirty") {
+        println!("note: there are changes that aren't committed. The package is marked `-dirty`");
     }
     std::fs::write(folder.join("README.txt"), format!("{README}\nBuilt from commit {commit}\n")).map_err(io)?;
     let play = format!("{SCENE} --fake --quality low");

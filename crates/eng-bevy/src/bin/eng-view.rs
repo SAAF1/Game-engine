@@ -26,7 +26,7 @@ struct Args {
 
 fn main() -> AppExit {
     let Args { scene, benchmark, seconds } = Args::parse();
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds });
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {

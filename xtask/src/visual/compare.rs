@@ -2,7 +2,7 @@ use super::{
     picture::{self, Difference},
     shot::{Scene, shoot, shoot_from},
 };
-use crate::{Outcome, run as start};
+use crate::{Outcome, cargo, run as start};
 use serde_json::Value;
 use std::path::{Path, PathBuf, absolute};
 use std::process::Command;
@@ -35,6 +35,28 @@ pub fn run(args: Args) -> Outcome {
     report(&before, &after, &result)
 }
 
+/// Both checkouts share a build folder, and Cargo can't tell our crates in them apart: it may run the
+/// program of one for the other. A version of its own for every older commit keeps them separate.
+fn separate_build(code: &Path, commit: &str) -> Outcome {
+    let file = code.join("Cargo.toml");
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let (rest, version) = ("[workspace.package]\nversion = \"0.1.0\"", format!("0.1.0-{}", &commit[..12]));
+    // Git may have written Windows line ends.
+    let text = text.replace("\r\n", "\n");
+    if !text.contains(rest) {
+        return Err(format!("{}: expected {rest:?}, so this code can't be built apart from ours", file.display()));
+    }
+    let text = text.replace(rest, &rest.replace("0.1.0", &version));
+    std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    // Writes the new version into Cargo.lock and leaves every other package alone.
+    start(cargo(&["update", "--workspace", "--offline", "--quiet"]).current_dir(code))
+}
+
+fn output(command: &mut Command) -> Result<String, String> {
+    let output = command.output().map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 fn clear(folder: &Path) -> Outcome {
     if folder.exists() {
         std::fs::remove_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -56,6 +78,9 @@ fn draw_older(args: &Args, work: &Path) -> Result<PathBuf, String> {
         return Err(format!("there is no commit called `{}`. Try `git fetch origin main` first", args.before));
     }
     let commit = String::from_utf8_lossy(&commit.stdout).trim().to_owned();
+    let mut line = Command::new("git");
+    line.current_dir(ROOT).args(["log", "-1", "--format=%h, %ad: %s", "--date=short", &commit]);
+    println!("before: `{}` is {}", args.before, output(&mut line)?);
     if code.join(".git").exists() {
         git(&["checkout", "--quiet", "--force", "--detach", &commit], &code)?;
     } else {
@@ -63,6 +88,7 @@ fn draw_older(args: &Args, work: &Path) -> Result<PathBuf, String> {
         git(&["worktree", "prune"], Path::new(ROOT))?;
         git(&["worktree", "add", "--quiet", "--force", "--detach", &code.to_string_lossy(), &commit], Path::new(ROOT))?;
     }
+    separate_build(&code, &commit)?;
     // Cargo also reads the settings of the folders above. Having them twice would build Bevy again.
     let _ = std::fs::remove_file(code.join(".cargo/config.toml"));
     let full = absolute(&args.scene.scenario).map_err(|e| e.to_string())?;
@@ -96,8 +122,20 @@ fn report(before: &Path, after: &Path, result: &Path) -> Outcome {
         let (was, now) = (picture::open(&before.join(file))?, picture::open(&after.join(file))?);
         let found = picture::difference(&was, &now).map_err(|e| format!("{file}: {e}"))?;
         let Difference { changed, largest, .. } = found;
-        let verdict = if found.matches() { "same   " } else { "CHANGED" };
-        println!("{verdict} {file}: {:.3}% of pixels, largest step {largest} of 255", changed * 100.0);
+        if found.different == 0 {
+            println!("same     {file}: every pixel is identical");
+        } else {
+            let verdict = if found.matches() { "SLIGHTLY" } else { "CHANGED " };
+            println!(
+                "{verdict} {file}: {} pixels differ at all, {:.3}% by more than {}, largest step {largest} of 255",
+                found.different,
+                changed * 100.0,
+                picture::PIXEL_TOLERANCE,
+            );
+            if found.matches() {
+                println!("         too little to fail, but look at the picture if you didn't expect it");
+            }
+        }
         for line in cost_changes(&old_costs, &new_costs, file) {
             println!("        {line}");
         }

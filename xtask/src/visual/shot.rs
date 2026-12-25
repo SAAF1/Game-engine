@@ -1,6 +1,6 @@
+use super::source;
 use crate::{Outcome, cargo};
 use std::path::{Path, PathBuf, absolute};
-use std::process::Command;
 
 /// What `shot` and `view` have in common.
 #[derive(clap::Args)]
@@ -73,22 +73,22 @@ pub fn run(args: Args) -> Outcome {
     shoot(&args.scene.scenario, &args.out, &extra)
 }
 
-/// Runs `eng-shot`. Paths are made absolute because it starts in the workspace root.
+/// Runs `eng-shot`, built from the code here.
 pub fn shoot(scenario: &Path, out: &Path, extra: &[&str]) -> Outcome {
-    crate::run(&mut command(scenario, out, extra)?)
+    shoot_from(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")), scenario, out, extra)
 }
 
 /// The same with the code in another folder. Bevy isn't built again, because the build folder is shared.
 pub fn shoot_from(code: &Path, scenario: &Path, out: &Path, extra: &[&str]) -> Outcome {
-    let build = absolute(concat!(env!("CARGO_MANIFEST_DIR"), "/../target")).map_err(|e| e.to_string())?;
-    let build = std::env::var_os("CARGO_TARGET_DIR").map_or(build, PathBuf::from);
-    crate::run(command(scenario, out, extra)?.current_dir(code).env("CARGO_TARGET_DIR", build))
-}
-
-fn command(scenario: &Path, out: &Path, extra: &[&str]) -> Result<Command, String> {
     let full = |path: &Path| absolute(path).map_err(|e| format!("{}: {e}", path.display()));
+    let build = full(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../target")))?;
+    let build = std::env::var_os("CARGO_TARGET_DIR").map_or(build, PathBuf::from);
+    let source = source::fingerprint(code)?;
     let mut command =
         cargo(&["run", "--locked", "--quiet", "-p", "eng-bevy", "--features", "dev", "--bin", "eng-shot"]);
+    // The paths are absolute, because the program starts in the folder of its code.
     command.arg("--").arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra);
-    Ok(command)
+    command.current_dir(code).env("CARGO_TARGET_DIR", full(&build)?).env("ENG_SOURCE", &source);
+    crate::run(&mut command)?;
+    if extra.contains(&"--studio") { Ok(()) } else { source::check(out, &source) }
 }
