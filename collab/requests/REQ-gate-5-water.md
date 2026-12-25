@@ -143,20 +143,34 @@ Both fail until this is solved. Two tests that always run guard what passes toda
 - [ ] `water_holds_still_while_the_camera_moves` still passes
 
 ## Result
-Branch `m1/gate-5-spyglass`. The tables above are from before it. Now, the worst water pixel at 1920 x 1080, over three camera heights and four directions:
+[PR #65](https://github.com/SAAF1/Game-engine/pull/65). The tables above are from before it. Gate 5 is judged on the test sea, `m1.sea.ron`, and there it now **passes**. This stays open for the other two seas.
+
+**The test sea,** worst of all water pixels at 1920 x 1080, over three camera heights and four directions, on the code of #65:
+
+| Where | 50° | 5° | 2.5° | Within 150 m, any lens |
+|---|---|---|---|---|
+| Origin | 0.902 pixels | 0.205 | 0.207 | 22 mm |
+| 100 km out | 0.902 pixels | 0.207 | 0.212 | 22 mm |
+
+Within 5 m of a hull, 200 m to 6 km away, water is at most 20 mm off, at both places. The breeze gives the same at the origin.
+
+Looking at the horizon from as low as the crests is the hardest view through a spyglass: 0.173 pixels at worst, in all three seas.
+
+**The other seas**
 
 | Sea | Where | 50° | 5° | 2.5° | Within 150 m, 50° |
 |---|---|---|---|---|---|
-| m1 | origin | 0.90 | 0.20 | 0.21 | 22 mm |
-| m1 | 100 km out | 0.90 | 0.20 | 0.21 | 22 mm |
-| breeze | origin | 0.99 | 0.21 | 0.21 | 50 mm |
-| breeze | 100 km out | **1.04** | 0.21 | 0.21 | 50 mm |
-| swell | origin | 0.71 | 0.20 | 0.21 | 27 mm |
-| swell | 100 km out | 0.71 | 0.20 | **4.72** | 27 mm |
+| breeze | origin | 0.988 | to measure | to measure | 50 mm |
+| breeze | 100 km out | **1.037** | to measure | to measure | 50 mm |
+| swell | origin | 0.708 | to measure | to measure | 27 mm |
+| swell | 100 km out | 0.707 | to measure | to measure | 27 mm |
+
+The rows at 100 km were measured before the last changes to #65, which only touch the spyglass.
 
 **Still to do**
-- [ ] Breeze, normal lens, 100 km out: 1.04 pixels, and 1.01 from 70 m up. The mesh has no triangles to spare.
-- [ ] Swell, 2.5°, 100 km out, from 3 m up: 4.72 pixels, in fewer than 0.1% of the pixels. The camera is then lower than the highest crests. The cause isn't known.
-- [ ] Beside hulls: `water_beside_a_hull_is_exact_in_every_sea`. All of its failures were through a spyglass, where water is now exact, so it should pass. Not measured.
+- [ ] Breeze, normal lens, 100 km out: 1.037 pixels, and 1.011 from 70 m up. The mesh has no triangles to spare.
+- [ ] Both seas through a spyglass. Before the last changes the swell was once 4.72 pixels off, because rays near the horizon ran out of steps. That is cured in the views tested since, but the whole table hasn't been measured again.
+- [ ] Beside hulls in the swell, which was up to 196 mm off. All of its failures were through a spyglass, where water is now exact, so it should pass. Not measured.
 - [ ] More than eight hulls: solved through a spyglass by design, not tested. A normal lens still has eight patches.
 - [ ] A sea made by a wind (#29) has over a hundred waves, too many to follow each ray this way.
+- [ ] With the mirror on: reflections end 3 km away, where a ship is still large through a spyglass, and water far in front of a ship only looks 80 m along the reflected ray.
