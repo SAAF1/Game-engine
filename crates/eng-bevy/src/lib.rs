@@ -2,25 +2,45 @@
 //!
 //! | Module | Lane |
 //! |---|---|
-//! | `scene`, `capture`, `shaders` | Render |
+//! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `water` | Ocean |
 //! | `character` | Characters |
 
 pub mod capture;
 pub mod character;
+pub mod look;
+pub mod models;
+pub mod options;
+pub mod play;
 pub mod scene;
 pub mod shaders;
+pub mod shapes;
+pub mod shifted;
+pub mod stats;
+pub mod view;
 pub mod water;
 
-use bevy::app::{PluginGroup, PluginGroupBuilder};
+use bevy::{
+    DefaultPlugins,
+    app::{PluginGroup, PluginGroupBuilder},
+    asset::{AssetPlugin, UnapprovedPathMode},
+};
 
-/// Everything needed to draw a scene. Add it next to Bevy's `DefaultPlugins`.
+/// Bevy's `DefaultPlugins`, set up so that cooked models can be loaded from any folder.
+pub fn bevy_plugins() -> PluginGroupBuilder {
+    DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Deny, ..Default::default() })
+}
+
+/// Everything needed to draw a scene. Add it next to [`bevy_plugins`].
 pub struct EnginePlugins;
 
 impl PluginGroup for EnginePlugins {
     fn build(self) -> PluginGroupBuilder {
         PluginGroupBuilder::start::<Self>()
             .add(scene::ScenePlugin)
+            .add(look::LookPlugin)
+            .add(models::ModelPlugin)
+            .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)
     }

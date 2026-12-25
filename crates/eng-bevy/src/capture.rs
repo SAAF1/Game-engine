@@ -1,9 +1,13 @@
 //! Renders a scenario's shots to PNG without a window.
 
 use crate::{
-    EnginePlugins,
+    EnginePlugins, bevy_plugins,
+    look::{Look, Quality},
+    models::SceneStatus,
+    play::Player,
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
+    stats::{LastStats, Stats},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -18,30 +22,50 @@ use bevy::{
     window::ExitCondition,
     winit::WinitPlugin,
 };
-use eng_core::DT;
-use eng_sim::{Shot, SimApi};
+use eng_sim::{Light, Shot, SimApi};
 use serde::Serialize;
-use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
+use std::{
+    collections::VecDeque,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 pub struct CaptureSettings {
     pub out: PathBuf,
     pub width: u32,
     pub height: u32,
+    pub quality: Quality,
+    /// Instead of the scenario's own light.
+    pub light: Option<Light>,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
 }
 
-/// Written beside the pictures as `shots.json`. Task R1 adds triangles, draws and texture memory.
+/// Written beside the pictures as `shots.json`.
 #[derive(Default, Serialize)]
 struct Report {
     adapter: String,
     backend: String,
     device_type: String,
-    shots: Vec<String>,
+    quality: String,
+    light: String,
+    shots: Vec<Picture>,
 }
 
-/// Frames drawn before a picture is taken, so new meshes and materials have reached the GPU.
+#[derive(Serialize)]
+struct Picture {
+    file: String,
+    camera: String,
+    time: f64,
+    #[serde(flatten)]
+    stats: Stats,
+}
+
+/// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
 const WARM_UP: u32 = 8;
+
+const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
 enum Step {
     Next,
@@ -52,7 +76,8 @@ enum Step {
 #[derive(Resource)]
 struct Director<S: SimApi + Send + Sync + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
-    sim: Mutex<S>,
+    player: Mutex<Player<S>>,
+    started: Instant,
     todo: VecDeque<Shot>,
     settings: CaptureSettings,
     target: Handle<Image>,
@@ -60,8 +85,8 @@ struct Director<S: SimApi + Send + Sync + 'static> {
     report: Report,
 }
 
-/// Plays `sim`, writes one PNG per shot in time order, and returns whether everything worked.
-pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, settings: CaptureSettings) -> AppExit {
+/// Plays `sim`, which was loaded from `path`, writes one PNG per shot in time order, and returns whether everything worked.
+pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings: CaptureSettings) -> AppExit {
     if let Err(error) = std::fs::create_dir_all(&settings.out) {
         eprintln!("{}: {error}", settings.out.display());
         return AppExit::error();
@@ -76,7 +101,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, settings: CaptureSetti
     }
     let mut app = App::new();
     app.add_plugins((
-        DefaultPlugins
+        bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
             .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<WinitPlugin>(),
@@ -87,15 +112,20 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, settings: CaptureSetti
     if let Some(folder) = &settings.dump_shaders {
         app.add_plugins(DumpShaders(folder.clone()));
     }
-    app.insert_resource(SceneData::new(&sim))
+    let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
+    let report =
+        Report { quality: format!("{:?}", look.quality), light: format!("{:?}", look.light), ..Report::default() };
+    app.insert_resource(SceneData::new(&sim, path))
+        .insert_resource(look)
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
-            sim: Mutex::new(sim),
+            player: Mutex::new(Player::new(sim)),
+            started: Instant::now(),
             todo: shots.into(),
             settings,
             target: Handle::default(),
             step: Step::Next,
-            report: Report::default(),
+            report,
         })
         .add_systems(Startup, setup::<S>)
         .add_systems(Update, direct::<S>.before(SceneSet::Camera))
@@ -120,14 +150,29 @@ fn setup<S: SimApi + Send + Sync + 'static>(
     director.report.device_type = format!("{:?}", adapter.device_type);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn direct<S: SimApi + Send + Sync + 'static>(
     mut commands: Commands,
     mut director: ResMut<Director<S>>,
     mut frame: ResMut<CurrentFrame>,
     mut exit: MessageWriter<AppExit>,
+    mut hits: ResMut<Hits>,
     shaders: Res<ShaderProblems>,
+    status: Res<SceneStatus>,
+    stats: Res<LastStats>,
 ) {
     let director = &mut *director;
+    let problem = match &*status {
+        SceneStatus::Ready => None,
+        SceneStatus::Failed(problem) => Some(problem.clone()),
+        SceneStatus::Loading if director.started.elapsed() < LONGEST_LOAD => return,
+        SceneStatus::Loading => Some(format!("still loading after {} s", LONGEST_LOAD.as_secs())),
+    };
+    if let Some(problem) = problem {
+        eprintln!("the scene can't be drawn: {problem}");
+        exit.write(AppExit::error());
+        return;
+    }
     match director.step {
         Step::Next => {
             let Some(shot) = director.todo.front() else {
@@ -142,15 +187,13 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 exit.write(report_result(&file, std::fs::write(&file, text)));
                 return;
             };
-            let sim = director.sim.get_mut().expect("nothing panics while holding this");
-            while sim.frame().time < shot.at - DT / 2.0 {
-                if let Err(error) = sim.step() {
-                    eprintln!("simulation failed at {:.3} s: {error}", sim.frame().time);
-                    exit.write(AppExit::error());
-                    return;
-                }
+            let player = director.player.get_mut().expect("nothing panics while holding this");
+            if let Err(error) = player.run_to(shot.at, &mut hits) {
+                eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
+                exit.write(AppExit::error());
+                return;
             }
-            frame.0 = sim.frame().clone();
+            frame.0 = player.between(1.0);
             commands.insert_resource(ActiveCamera(shot.camera.clone()));
             director.step = Step::WarmUp(WARM_UP);
         }
@@ -158,7 +201,12 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             let shot = director.todo.pop_front().expect("checked in Next");
             let name = format!("{}_{:.2}s.png", shot.camera, shot.at);
             let file = director.settings.out.join(&name);
-            director.report.shots.push(name);
+            director.report.shots.push(Picture {
+                file: name,
+                camera: shot.camera,
+                time: frame.0.time,
+                stats: stats.get(),
+            });
             director.step = Step::Waiting;
             commands.spawn(Screenshot::image(director.target.clone())).observe(
                 move |captured: On<ScreenshotCaptured>,
