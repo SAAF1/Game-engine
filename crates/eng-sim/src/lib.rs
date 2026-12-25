@@ -1,6 +1,7 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
 mod camera;
+mod facing;
 pub mod fake;
 pub mod gates;
 mod load;
@@ -167,7 +168,7 @@ pub struct Impact {
 pub struct Frame {
     pub time: f64,
     pub objects: Vec<Named<Pose>>,
-    /// Each position is at the feet.
+    /// Each position is at the feet, and -Z is where they look. People stay upright.
     pub characters: Vec<Named<Pose>>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,

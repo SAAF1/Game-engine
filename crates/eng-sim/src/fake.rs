@@ -1,5 +1,6 @@
 //! Scripted motion in place of real physics, so pictures can be built before the simulation exists.
 
+use crate::facing::Facing;
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ pub struct FakeSim {
     models: BTreeMap<String, AssetManifest>,
     ticks: u64,
     walked: Vec<DVec3>,
+    facings: Vec<Facing>,
     shots: Vec<(Projectile, DVec3)>,
     frame: Frame,
 }
@@ -26,6 +28,12 @@ fn rocking(t: f64) -> (DVec3, DQuat) {
 impl FakeSim {
     fn first_hull(&self) -> Option<&Object> {
         self.scenario.objects.iter().find(|o| o.body.layer == Layer::Hull)
+    }
+
+    /// What people stand on, and how it is turned.
+    fn floor(&self) -> Option<(BodyId, DQuat)> {
+        let name = &self.first_hull()?.name;
+        self.frame.objects.iter().find(|o| o.name == *name).map(|o| (BodyId(0), o.value.rotation))
     }
 
     /// Where something that started at `start` is now, if it is fixed to the first hull.
@@ -57,11 +65,11 @@ impl FakeSim {
             .scenario
             .characters
             .iter()
-            .zip(&self.walked)
-            .map(|(c, walked)| {
+            .zip(self.walked.iter().zip(&self.facings))
+            .map(|(c, (walked, facing))| {
                 let start = Pose { position: c.value.position + *walked, ..Pose::IDENTITY };
                 // People stay upright while the deck tilts.
-                let pose = Pose { rotation: DQuat::IDENTITY, ..self.carried(start, t) };
+                let pose = Pose { rotation: facing.rotation(), ..self.carried(start, t) };
                 Named { name: c.name.clone(), value: pose }
             })
             .collect();
@@ -76,7 +84,18 @@ impl SimApi for FakeSim {
         let sea = read_ron(&Scenario::beside(path, &scenario.sea))?;
         let models = load_models(path, &scenario)?;
         let walked = vec![DVec3::ZERO; scenario.characters.len()];
-        let mut sim = Self { scenario, sea, models, ticks: 0, walked, shots: Vec::new(), frame: Frame::default() };
+        let mut sim = Self {
+            scenario,
+            sea,
+            models,
+            ticks: 0,
+            walked,
+            facings: Vec::new(),
+            shots: Vec::new(),
+            frame: Frame::default(),
+        };
+        sim.build_frame();
+        sim.facings = vec![Facing::new(sim.floor()); sim.scenario.characters.len()];
         sim.build_frame();
         Ok(sim)
     }
@@ -99,12 +118,15 @@ impl SimApi for FakeSim {
             velocity.y -= GRAVITY * DT;
             *position += *velocity * DT;
         }
+        let hull = self.floor();
         for (i, character) in self.scenario.characters.iter().enumerate() {
             let input = self.scenario.events.iter().rev().find_map(|e| match e {
                 Event::Walk { at, character: who, input } if *at <= now && *who == character.name => Some(input),
                 _ => None,
             });
-            self.walked[i] += input.map_or(DVec3::ZERO, |i| i.walk * DT);
+            let walk = input.map_or(DVec3::ZERO, |i| i.walk);
+            self.walked[i] += walk * DT;
+            self.facings[i].step(walk, hull);
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for event in &self.scenario.events {
