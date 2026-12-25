@@ -90,7 +90,7 @@ struct Measured {
     unusable: usize,
     /// Whether the card says it has a timer.
     timer: bool,
-    /// Seconds in which another window was in front.
+    /// Seconds in which this window wasn't the active one.
     unfocused: f32,
     /// Things that make the times less certain.
     notes: Vec<String>,
@@ -161,7 +161,11 @@ const UNFINISHED: &str = "NOT FINISHED. Please run the benchmark again.";
 /// can be saved there, before anyone has waited, or if another benchmark is running: they would slow each other down.
 /// Call it before anything else can fail, and keep what it returns until the end.
 pub fn begin(report: &Path) -> Result<Option<File>, String> {
-    let alone = File::create(std::env::temp_dir().join("game-engine-benchmark.lock")).ok();
+    begin_alone(report, &std::env::temp_dir().join("game-engine-benchmark.lock"))
+}
+
+fn begin_alone(report: &Path, lock: &Path) -> Result<Option<File>, String> {
+    let alone = File::create(lock).ok();
     if alone.as_ref().is_some_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock))) {
         return Err("The benchmark is already running in another window.".into());
     }
@@ -528,7 +532,7 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
         writeln!(text, "  note: {note}").unwrap();
     }
     if result.unfocused > 0.0 {
-        writeln!(text, "  note: another window was in front for {:.0} s", result.unfocused.ceil()).unwrap();
+        writeln!(text, "  note: this window wasn't the active one for {:.0} s", result.unfocused.ceil()).unwrap();
     }
     if result.unusable > 0 {
         writeln!(text, "  {} pictures had impossible times and weren't counted", result.unusable).unwrap();
@@ -598,12 +602,16 @@ mod tests {
     fn an_older_report_cannot_be_taken_for_a_new_one() {
         let report = std::env::temp_dir().join(format!("benchmark-{}.txt", std::process::id()));
         std::fs::write(&report, "an older one").unwrap();
-        begin(&report).unwrap();
+        // Not the usual lock: a real benchmark may be running.
+        let lock = report.with_extension("lock");
+        let first = begin_alone(&report, &lock).unwrap();
+        assert!(begin_alone(&report, &lock).unwrap_err().contains("already running"));
+        drop(first);
         assert!(finished(&report).is_err());
         std::fs::write(&report, "Benchmark 3").unwrap();
         assert!(finished(&report).is_ok());
-        std::fs::remove_file(&report).unwrap();
-        assert!(begin(Path::new("no/such/folder/report.txt")).is_err());
+        assert!(begin_alone(Path::new("no/such/folder/report.txt"), &lock).is_err());
+        [&report, &lock].map(|file| std::fs::remove_file(file).unwrap());
     }
 
     #[test]
