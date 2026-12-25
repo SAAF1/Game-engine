@@ -108,7 +108,7 @@ impl Spacings {
             let off = |w: &WaveTerm| {
                 // What a cubic curve misses of a wave, and all of a wave that isn't drawn.
                 let (missed, drawn) = (3.0 * (w.k * squeezed * spacing).powi(4) / 384.0, drawn_share(w.k, spacing));
-                w.amplitude * (drawn * missed.min(1.0) + 1.0 - drawn)
+                w.amplitude * (drawn * missed.min(1.0) + 0.7 * (1.0 - drawn))
             };
             // Hardly any sum of many waves is further off than this many standard deviations.
             4.5 * (waves.iter().map(|w| off(w).powi(2)).sum::<f32>() / 2.0).sqrt()
@@ -149,8 +149,8 @@ impl GridTerms {
     pub fn new(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> Self {
         // Coarser until there is room. Steps and not a smooth change, so that the points stay where they are
         // while the camera only turns.
-        (0..40)
-            .map(|i| Self::with_error(view, swell, spacings, lines, 1.25f32.powi(i)))
+        (0..100)
+            .map(|i| Self::with_error(view, swell, spacings, lines, 1.1f32.powi(i)))
             .find_map(|grid| grid)
             .unwrap_or_default()
     }
