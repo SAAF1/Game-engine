@@ -140,6 +140,8 @@ struct Bench {
     /// Since the last hitch, until the measurement begins. Then since that.
     calm: f32,
     measuring: bool,
+    /// Whether shaders were missing when the frames began to be timed.
+    incomplete: bool,
     /// When this stretch began, to leave out passes only an earlier camera had.
     since: Instant,
     /// The camera being measured.
@@ -294,6 +296,7 @@ impl Plugin for Benchmark {
             pictures: 0,
             calm: 0.0,
             measuring: false,
+            incomplete: false,
             since: Instant::now(),
             result: Measured::default(),
             text: String::new(),
@@ -462,6 +465,7 @@ fn measure(
             _ => bench.elapsed >= PARTS_SETTLE,
         };
         if ready {
+            bench.incomplete = !shaders.list().is_empty();
             if bench.stage == Stage::Frames && bench.calm < SETTLE {
                 result.notes.push(format!("frames never got steady in {LONGEST_SETTLE:.0} s before this"));
             }
@@ -484,9 +488,9 @@ fn measure(
     }
     bench.stage = match bench.stage {
         Stage::Frames => {
-            // Asked again only now, because a shader can also be missing later.
+            // Asked at both ends, because a shader can also be missing later.
             let broken = shaders.list();
-            if !broken.is_empty() {
+            if bench.incomplete || !broken.is_empty() {
                 eprintln!("{}", broken.join("\n"));
                 result.notes.push("NOT VALID, parts of the picture are missing: their shaders weren't ready".into());
             }

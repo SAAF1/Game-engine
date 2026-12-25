@@ -57,7 +57,7 @@ fn changes(kind: Kind) -> Vec<Change> {
     let again = change("like the first again", all);
     if kind == Kind::People {
         let one = Change { people: Some(1), ..change("with one of the people", all) };
-        let none = Change { people: Some(0), ..change("without people", all) };
+        let none = Change { people: Some(0), ..change("without people, but with their close-up shadow map", all) };
         return vec![first, large, none, one, again];
     }
     if kind == Kind::Surfaces {

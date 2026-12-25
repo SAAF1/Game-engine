@@ -24,6 +24,6 @@ Three windows with ships open, one after the other. Leave them alone. After that
 
 ## What we couldn't check
 - We haven't seen the Mac's warnings ourselves. Their words, and how often they appear, may differ a little.
-- It ran on GitHub's test Mac. Nobody has run it on a real one yet.
+- It ran on GitHub's test Mac. Nobody has run this second version on a real one yet.
 
 If it doesn't work, copy the text in its window into the chat.

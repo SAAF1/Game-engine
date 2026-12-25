@@ -20,11 +20,12 @@
         (name: "crate_09", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (1.0, 5.48, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
     ],
     characters: [
-        (name: "man_1", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.3, 2.6, 4.6)), model: "../assets/cooked/public_man/public_man"),
-        (name: "man_2", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (1.1, 2.6, 5.3)), model: "../assets/cooked/public_man/public_man"),
-        (name: "man_3", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (2.0, 2.6, 4.5)), model: "../assets/cooked/public_man/public_man"),
-        (name: "man_4", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (2.7, 2.6, 5.4)), model: "../assets/cooked/public_man/public_man"),
-        (name: "man_5", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (1.5, 2.6, 6.0)), model: "../assets/cooked/public_man/public_man"),
+        // The first one is drawn alone for a while, so he stands in the middle.
+        (name: "man_1", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (1.45, 2.6, 4.9)), model: "../assets/cooked/public_man/public_man"),
+        (name: "man_2", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.4, 2.6, 4.6)), model: "../assets/cooked/public_man/public_man"),
+        (name: "man_3", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (2.3, 2.6, 4.5)), model: "../assets/cooked/public_man/public_man"),
+        (name: "man_4", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.8, 2.6, 5.9)), model: "../assets/cooked/public_man/public_man"),
+        (name: "man_5", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (2.4, 2.6, 5.6)), model: "../assets/cooked/public_man/public_man"),
     ],
     events: [],
     cameras: [
