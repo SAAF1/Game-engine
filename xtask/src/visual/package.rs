@@ -153,12 +153,15 @@ const PARTS: [&str; 4] = [
 
 /// The speed test's own start file for Macs and Linux. The first part is where a Mac may refuse the program.
 fn speed_test_script(program: &str) -> String {
-    let open = if cfg!(target_os = "macos") { "open -e" } else { "echo saved in" };
+    let (open, file) =
+        if cfg!(target_os = "macos") { ("open -e", "benchmark.command") } else { ("echo saved in", "benchmark.sh") };
     let [first, rest @ ..] = PARTS;
     let rest: String = rest.iter().map(|options| format!("part {options}\n")).collect();
     format!(
         r#"#!/bin/sh
 cd "$(dirname "$0")"
+# If the program is killed, the shell itself prints this file's path below the dashes. A full one can hold a name.
+[ "$0" = ./{file} ] || exec ./{file}
 echo "----------"
 # The screen must stay on, or the window counts as hidden. This ends together with the test.
 if command -v caffeinate > /dev/null; then caffeinate -di -w $$ & fi
@@ -319,6 +322,33 @@ mod tests {
         let credits = sources(include_str!("../../../assets/CREDITS.md"));
         assert_eq!(credits.matches("surfaces/scans/").count(), SURFACES.len(), "{credits}");
         assert!(credits.contains("ICT-FaceKit") && credits.contains("MPFB2"), "{credits}");
+    }
+
+    /// People paste what is below the dashes, and the folder can hold their name.
+    #[cfg(unix)]
+    #[test]
+    fn a_killed_program_tells_nobody_where_it_was() {
+        let folder = std::env::temp_dir().join(format!("speed-test-of-somebody-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        script(&folder, "benchmark", "eng-view", "", Some(REPORT), Some(speed_test_script("eng-view"))).unwrap();
+        let start = folder.join(if cfg!(target_os = "macos") { "benchmark.command" } else { "benchmark.sh" });
+        let runs = |program: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            let file = folder.join("eng-view");
+            std::fs::write(&file, format!("#!/bin/sh\n{program}\n")).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // Bash is what a Mac has as `sh`, and it is the one that tells.
+            let output = Command::new("bash").arg(&start).stdin(std::process::Stdio::null()).output().unwrap();
+            let report = std::fs::read_to_string(folder.join(REPORT)).unwrap();
+            let text = [&output.stdout[..], &output.stderr, report.as_bytes()].concat();
+            (output.status.success(), String::from_utf8(text).unwrap())
+        };
+        let (killed, broken, fine) = (runs("kill -9 $$"), runs("exit 1"), runs("echo fine > part.txt"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(!killed.0 && !broken.0 && fine.0 && fine.1.contains("fine"), "{killed:?} {broken:?} {fine:?}");
+        for (_, text) in [killed, broken, fine] {
+            assert!(!text.contains("somebody"), "{text}");
+        }
     }
 
     #[test]
