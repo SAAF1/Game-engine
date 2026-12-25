@@ -1,0 +1,17 @@
+[package]
+name = "eng-material"
+description = "Deterministic physics-driven material response, plastic denting, wood notching/snapping, and brittle fracture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam.workspace = true
+libm.workspace = true
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
