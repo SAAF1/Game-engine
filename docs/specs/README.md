@@ -6,6 +6,7 @@ One short spec per milestone, written before its code: scope, gates and open que
 |---|---|
 | [`SPEC-M1-sea-legs-and-iron.md`](./SPEC-M1-sea-legs-and-iron.md) | Accepted |
 | [`M1-BUILD-PLAN.md`](./M1-BUILD-PLAN.md): threads, lanes and order | Accepted |
+| [`M1-GATE-TABLE.md`](./M1-GATE-TABLE.md): every gate, its command and today's number | Living |
 | [`M1-INTERFACES.md`](./M1-INTERFACES.md): shared code interfaces and fixed definitions | Accepted |
 | [`LOOK-PLAN.md`](./LOOK-PLAN.md): how we reach photoreal on an M1 and a 4090, and the new roadmap. **Start here** | Accepted |
 | [`SPEC-M2-one-breathtaking-scene.md`](./SPEC-M2-one-breathtaking-scene.md) | Accepted, part 1 under way |

@@ -38,7 +38,8 @@ fn towards(azimuth_deg: f32, height_deg: f32) -> Vec3 {
     Vec3::new(a.cos() * h.cos(), h.sin(), a.sin() * h.cos())
 }
 
-pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, camera: Entity) {
+/// Lights him and returns the lamp, if there is one.
+pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, camera: Entity) -> Option<Entity> {
     let (sky, ev100, to_sun) = match rig {
         Rig::Morning => (
             Sky {
@@ -47,7 +48,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(700., 560., 420.),
                 glow: Vec3::new(9000., 5200., 2300.),
             },
-            12.4,
+            11.8,
             towards(52., 14.),
         ),
         Rig::Noon => (
@@ -57,7 +58,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(4200., 3700., 3000.),
                 glow: Vec3::new(9000., 9000., 8000.),
             },
-            14.6,
+            14.0,
             towards(35., 62.),
         ),
         Rig::Overcast => (
@@ -67,7 +68,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(500., 470., 420.),
                 glow: Vec3::ZERO,
             },
-            11.6,
+            10.9,
             Vec3::Y,
         ),
         Rig::Lantern => (
@@ -77,12 +78,12 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(0.03, 0.022, 0.015),
                 glow: Vec3::ZERO,
             },
-            3.6,
+            2.9,
             towards(38., 6.),
         ),
         Rig::Flat => {
             let white = Vec3::splat(1000.);
-            (Sky { zenith: white, horizon: white, ground: white, glow: Vec3::ZERO }, 9.6, Vec3::Y)
+            (Sky { zenith: white, horizon: white, ground: white, glow: Vec3::ZERO }, 9.0, Vec3::Y)
         }
     };
     let map = images.add(cubemap(&sky, to_sun));
@@ -97,7 +98,15 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
 
     let sun = |lux: f32, color: Color| {
         (
-            DirectionalLight { illuminance: lux, color, shadow_maps_enabled: true, ..default() },
+            DirectionalLight {
+                illuminance: lux,
+                color,
+                shadow_maps_enabled: true,
+                // Bevy's 2 cm suits a ship. Here the wing of a nose must cast a shadow.
+                shadow_depth_bias: 0.002,
+                shadow_normal_bias: 0.8,
+                ..default()
+            },
             CascadeShadowConfigBuilder {
                 num_cascades: 2,
                 first_cascade_far_bound: 1.6,
@@ -108,16 +117,12 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
             Transform::default().looking_to(-to_sun, Vec3::Y),
         )
     };
-    match rig {
-        Rig::Morning => {
-            commands.spawn(sun(26_000., Color::linear_rgb(1.0, 0.72, 0.44)));
-        }
-        Rig::Noon => {
-            commands.spawn(sun(95_000., Color::linear_rgb(1.0, 0.95, 0.87)));
-        }
-        Rig::Overcast | Rig::Flat => {}
-        Rig::Lantern => {
-            commands.spawn((
+    Some(match rig {
+        Rig::Morning => commands.spawn(sun(26_000., Color::linear_rgb(1.0, 0.72, 0.44))).id(),
+        Rig::Noon => commands.spawn(sun(95_000., Color::linear_rgb(1.0, 0.95, 0.87))).id(),
+        Rig::Overcast | Rig::Flat => return None,
+        Rig::Lantern => commands
+            .spawn((
                 PointLight {
                     intensity: 260.,
                     color: Color::linear_rgb(1.0, 0.50, 0.17),
@@ -127,9 +132,9 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                     ..default()
                 },
                 Transform::from_translation(Vec3::Y * 1.45 + to_sun * 1.0),
-            ));
-        }
-    }
+            ))
+            .id(),
+    })
 }
 
 fn cubemap(sky: &Sky, to_sun: Vec3) -> Image {
