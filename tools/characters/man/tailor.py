@@ -129,7 +129,7 @@ def dress_shirt(f, joints, chest):
     p[neckrow, 2] = zc + np.where(f.layer[neckrow] == 0, 5.5, -6.0) * np.cos(x[neckrow] / (f.N * h) * np.pi / 2)
     # sleeves: rings round the upper arm
     for s, sg in (("l", 1), ("r", -1)):
-        m = x * sg >= W
+        m = (x * sg >= W - 9) & (y <= f.K * h + 1e-6)
         axis = el[s] - sh[s]
         axis /= np.linalg.norm(axis)
         u = np.cross(axis, [0, 0, 1.0]) * sg
@@ -139,10 +139,10 @@ def dress_shirt(f, joints, chest):
         fwd = np.cross(axis, u)
         fwd = fwd if fwd[2] > 0 else -fwd
         a = (np.abs(x[m]) - W) + 3.0
-        tt = 1 - 2 * y[m] / (f.K * h)
-        c, d = _around(tt, f.layer[m], 8.2, 8.2, 8.2)
+        c, d = _around(1 - 2 * y[m] / (f.K * h), f.layer[m], 9.0, 9.0, 9.5)
         ring = sh[s] + axis * a[:, None] + u * c[:, None] + fwd * d[:, None]
-        k = np.clip((np.abs(x[m]) - W) / 5, 0.35, 1)[:, None]
+        k = np.clip((np.abs(x[m]) - W + 9) / 10, 0, 1)[:, None]
+        k = k * k * (3 - 2 * k)
         p[m] = p[m] * (1 - k) + ring * k
     return p
 

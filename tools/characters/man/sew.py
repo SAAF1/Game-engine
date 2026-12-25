@@ -161,34 +161,43 @@ def rolled_cuff(ring, inward, height=5.5, bulk=1.5, turns=3, seed=0):
     return s
 
 
-def collar(edge, collider, stand=3.0, fall=6.5, steps=70, pitch=0.8):
-    """A folded band sewn to the neck edge: stands up, turns over, falls outwards. edge: open path from his
-    right front corner round the back to his left. Draped, then doubled."""
-    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(edge, axis=0), axis=1))]
-    n = max(int(s[-1] / pitch), 20)
-    e = np.stack([np.interp(np.linspace(0, s[-1], n), s, edge[:, i]) for i in range(3)], 1)
-    e = smooth_loop(e, 4, False)
-    c = e.mean(0)
-    out = e - c
-    out[:, 1] = 0
+def collar(path, collider, fall=6.5, reach=2.15, over=1.0, pitch=0.7, steps=60):
+    """A folded collar that turns over the neck cloth. path: closed path round the neck (see kerchief_path).
+    reach: how far round it comes, in radians from the nape. over: how much it has to clear."""
+    a0 = np.linspace(-np.pi, np.pi, len(path))
+    n = int(2 * reach * 8.0 / pitch)
+    a = np.linspace(-reach, reach, n)
+    c = np.stack([np.interp(a, a0, path[:, i]) for i in range(3)], 1)
+    c = smooth_loop(c, 6, False)
+    out = np.c_[c[:, 0], np.zeros(n), c[:, 2] - c[:, 2].mean() * 0.5 - path[len(path) // 2, 2] * 0.5]
     out = _unit(out)
-    nv = int(round((stand + fall) / pitch)) + 1
-    sv = np.arange(nv) * pitch
-    P = np.zeros((n, nv, 3))
-    u = np.linspace(-1, 1, n)
-    for j, v in enumerate(sv):
-        t = min(v, stand)
-        f = max(v - stand, 0)
-        P[:, j] = e + np.array([0, 1.0, 0]) * (t - f * 0.72) + out * (0.15 * t + min(f, 1) * 0.9 + 0.62 * f)
-    # collar points spread a little at the front
-    pc = grid_piece(P, np.linspace(0, s[-1] * 1.0, n), sv)
-    w = np.zeros((len(pc.q), 4, 2))
-    w[:] = pc.uv
-    ed, l, so = D.cloth_springs(pc.q, w, bend=0.05)
-    ids = np.concatenate([np.arange(n) * nv, np.arange(n) * nv + 1])
-    p = D.drape(pc.p, ed, l, so, collider, pins=(ids, pc.p[ids], pc.p[ids]), steps=steps, gap=0.35, thick=0.55, friction=0.4)
+    for _ in range(10):
+        out[1:-1] = _unit(out[1:-1] + 0.5 * (out[2:] + out[:-2]))
+    up = np.array([0, 1.0, 0])
+    # section: up inside, over the top, down outside; the points hang longer in front
+    prof = [(-0.55 * over, 0.2), (-0.45 * over, 0.95 * over), (0.1 * over, 1.45 * over), (0.8 * over, 1.35 * over), (1.35 * over, 0.7 * over)]
+    m = int(round(fall / pitch))
+    k = len(prof)
+    P = np.zeros((n, k + m, 3))
+    sv = [0.0]
+    for j in range(k + m):
+        if j < k:
+            o, h = prof[j]
+        else:
+            o, h = prof[-1][0] + 0.28 * (j - k + 1) * pitch, prof[-1][1] - 0.93 * (j - k + 1) * pitch
+        P[:, j] = c + out * o + up * h
+        if j:
+            sv.append(sv[-1] + (np.linalg.norm(np.subtract(prof[j], prof[j - 1])) if j < k else pitch))
+    pc = grid_piece(P, np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:, 2], axis=0), axis=1))], np.array(sv))
+    rest = P.copy()
+    flat = rest.reshape(-1, 3)[pc.q]
+    ed, l, so = D.cloth_springs(pc.q, flat, bend=0.12)
+    pin = np.concatenate([np.arange(n) * (k + m) + j for j in range(4)])
+    p = D.drape(pc.p, ed, l * 1.0, so, collider, pins=(pin, pc.p[pin], pc.p[pin]), steps=steps, gap=0.35, thick=0, friction=0.3)
     pc.p = p
-    pc.q, pc.uv = pc.q[:, ::-1], pc.uv[:, ::-1]
+    nn = pc.normals().reshape(n, k + m, 3)[:, k + 1]
+    if (nn * out).sum() < 0:
+        pc.q, pc.uv = pc.q[:, ::-1], pc.uv[:, ::-1]
     return pc
 
 
@@ -214,24 +223,40 @@ def tube(path, width, depth, up, ridges=4, twist=1.2, seed=0, around=26, closed=
     return p
 
 
-def kerchief(collider, back, front, end_len=21.0, seed=2, width=3.6, depth=1.7):
-    """Rolled neck cloth: back: point at the nape, front: where the knot sits. Knot and two loose ends."""
+def kerchief_path(collider, back, front, depth=1.7, start=None):
+    """Closed path round the neck, from the knot round the nape to the knot. start: settled path whose back
+    half stays where it is while the front comes to lie on whatever is there now."""
     a = np.linspace(-np.pi, np.pi, 90)  # 0 at the nape
-    c = (back + front) / 2
-    side = 7.6
-    h = 0.5 + 0.5 * np.cos(a)
-    x = np.sin(a) * side * (0.35 + 0.65 * np.sin(np.abs(a) / 2 + 0.25) ** 0.6) * np.where(np.abs(a) > 2.2, 1 - 0.75 * ((np.abs(a) - 2.2) / 0.94) ** 1.0, 1)
-    z = back[2] + (front[2] - back[2]) * (1 - h)
-    y = back[1] + (front[1] - back[1]) * np.clip((np.abs(a) / np.pi), 0, 1) ** 2.4
-    p = np.stack([x, y, z], 1)
-    for _ in range(25):  # lie on the neck and shirt
+    if start is None:
+        w = np.abs(a) / np.pi
+        x = np.sin(a) * 7.4 * np.where(w > 0.6, 1 - 0.55 * (w - 0.6) / 0.4, 1) * (1 + 0.25 * np.exp(-((w - 0.62) / 0.2) ** 2))
+        z = back[2] + (front[2] - back[2]) * (0.5 - 0.5 * np.cos(a))
+        y = back[1] + (front[1] - back[1]) * np.clip((w - 0.25) / 0.75, 0, 1) ** 1.5
+        p = np.stack([x, y, z], 1)
+        free = np.ones(len(a))
+    else:
+        p, free = start.copy(), np.clip((np.abs(a) - 1.5) / 0.6, 0, 1)
+    for _ in range(40):
         near, pt, nn = collider.query(p, 12)
         d = ((p - pt) * nn).sum(1)
-        p = p + nn * (np.clip(depth * 0.42 - d, -0.7, 1.5) * 0.6)[:, None] * (near == 0)[:, None]
-        p[1:-1] = 0.5 * p[1:-1] + 0.25 * (p[2:] + p[:-2])
-    _, _, nn = collider.query(p, 12)
+        p = p + nn * (np.clip(depth * 0.45 + 0.15 - d, -0.8, 2.0) * 0.6 * free)[:, None] * (near == 0)[:, None]
+        m = 0.5 * p[1:-1] + 0.25 * (p[2:] + p[:-2])
+        p[1:-1] += (m - p[1:-1]) * free[1:-1, None]
+    return p
+
+
+def kerchief_band(p, collider, width=3.6, depth=1.7, seed=2):
+    a = np.linspace(-np.pi, np.pi, len(p))
+    _, _, nn = collider.query(p, 14)
+    for _ in range(6):
+        nn[1:-1] = nn[1:-1] * 0.5 + 0.25 * (nn[2:] + nn[:-2])
     k = np.clip(np.pi - np.abs(a), 0, 0.5) / 0.5
-    band = tube(p, width, depth, nn, 4, 1.0, seed, taper=0.62 + 0.38 * k)
+    return tube(p, width, depth, nn, 4, 1.0, seed, taper=0.62 + 0.38 * k)
+
+
+def kerchief(p, collider, end_len=21.0, seed=2):
+    """The whole neck cloth on a settled path: band, knot and two loose ends."""
+    band = kerchief_band(p, collider, seed=seed)
     knot = (p[0] + p[-1]) / 2 + np.array([0, -0.2, 0.7])
     # knot: a loop that goes once round the crossing
     b = np.linspace(-0.62 * np.pi, 0.62 * np.pi, 26)
@@ -269,4 +294,21 @@ def button(at, normal, r=0.95, thick=0.28):
     p = grid_piece(P, th * r, np.linspace(0, r, len(prof)), True)
     if (p.normals().reshape(20, len(prof), 3)[:, 3] @ n).mean() < 0:
         p.q, p.uv = p.q[:, ::-1], p.uv[:, ::-1]
+    return p
+
+
+def relax(p, quads, collider, gap, times=4, keep=None):
+    """Take the last small jags out of draped cloth without shrinking its folds."""
+    from .refine import laplacian
+    tri = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
+    L = laplacian(tri, len(p))
+    for _ in range(times):
+        for f in (0.5, -0.52):
+            d = -(L @ p) * f
+            if keep is not None:
+                d[keep] = 0
+            p = p + d
+        near, pt, nn = collider.query(p)
+        h = ((p - pt) * nn).sum(1)
+        p = p + nn * (np.maximum(gap - h, 0) * (near == 0))[:, None]
     return p

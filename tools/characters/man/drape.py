@@ -163,6 +163,6 @@ def drape(p, edges, rest, soft, collider, pins=None, steps=160, sub=6, gap=0.25,
                 g = g * g * (3 - 2 * g)
                 p[ids] = a * (1 - g) + b * g
             _solve(p, q, w, E, R, S, 3)
-            _planes(p, q, w, near, nn, pt, gap, friction)
+            _planes(p, q, w, near, nn, pt, gap + 0.9 * max(0.0, 1 - 2.2 * t), friction if t > 0.55 else 0.0)
             v = (p - q) / h
     return p
