@@ -39,6 +39,9 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 - **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
   therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
   change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
+- **Shadow maps draw simpler models than the camera.** The map for close-ups uses the finest detail level, those up to
+  100 m the second (25 m on Low), and further ones the third, but never a finer one than the camera sees. A model needs
+  detail levels for this. `shadow_level` in `models.rs` decides.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 
