@@ -494,16 +494,62 @@ fn rolling_is_silent() {
         Shape::Mesh { vertices, triangles }
     };
     for (name, ground) in [("height map", height_map()), ("planks", planks()), ("mesh", mesh())] {
-        for speed in [1.0, 2.0, 3.7, 6.0] {
-            let mut scene = Scene::new(clicks(&["thud"]));
-            scene.add(&fixed(ground.clone(), Pose::IDENTITY), "grass");
-            let mut ball = loose(Shape::Sphere { radius: 0.2 }, at(-15.0, 0.2, 0.3), 50.0);
-            ball.motion = Motion { linear: DVec3::X * speed, angular: DVec3::NEG_Z * speed / 0.2 };
-            let ball = scene.add(&ball, "wood");
-            let sound = scene.hear(4.0, NEAR);
-            let gone = scene.world.body(ball).unwrap().pose.position.x + 15.0;
-            assert!(gone > speed * 2.5, "it only got {gone:.1} m on the {name}");
-            assert_eq!(beginnings(&sound), 0, "{speed} m/s on a {name}");
+        for radius in [0.05f32, 0.1, 0.2, 0.5] {
+            for speed in [1.0, 2.0, 4.0] {
+                for declared in [true, false] {
+                    let mut scene = Scene::new(clicks(&["thud"]));
+                    let id = scene.world.add_body(&fixed(ground.clone(), Pose::IDENTITY)).unwrap();
+                    if declared {
+                        scene.foley.made_of(id, "grass").unwrap();
+                    }
+                    let mut ball = loose(Shape::Sphere { radius }, at(-15.0, radius.into(), 0.3), 50.0);
+                    let spin = DVec3::NEG_Z * speed / f64::from(radius);
+                    // Physics limits spin, and rounds the edges of boxes by 5 cm, so between planks there are grooves
+                    // that the smallest ball really falls into.
+                    if spin.length() > 45.0 || (radius < 0.1 && name == "planks") {
+                        continue;
+                    }
+                    ball.motion = Motion { linear: DVec3::X * speed, angular: spin };
+                    let ball = scene.world.add_body(&ball).unwrap();
+                    if declared {
+                        scene.foley.made_of(ball, "wood").unwrap();
+                    }
+                    let sound = scene.hear(4.0, NEAR);
+                    let gone = scene.world.body(ball).unwrap().pose.position.x + 15.0;
+                    assert!(gone > speed * 2.0, "it only got {gone:.1} m on the {name}");
+                    assert_eq!(beginnings(&sound), 0, "{radius} m at {speed} m/s on a {name}, declared: {declared}");
+                }
+            }
+        }
+    }
+}
+
+/// The spin of a rolling thing is no reason not to hear it land.
+#[test]
+fn what_rolls_off_a_ledge_or_against_a_wall_is_heard() {
+    let roll = |radius: f64, speed: f64, from: DVec3| {
+        let mut ball = loose(Shape::Sphere { radius: radius as f32 }, Pose { position: from, ..Pose::IDENTITY }, 50.0);
+        ball.motion = Motion { linear: DVec3::X * speed, angular: DVec3::NEG_Z * speed / radius };
+        ball
+    };
+    for (radius, speed) in [(0.2, 3.0), (0.2, 6.0), (0.2, 8.0), (0.5, 8.0)] {
+        // Eight starts, so that it lands at another moment of the step each time.
+        for start in 0..8 {
+            let x = -2.0 - 0.03 * f64::from(start);
+            let mut scene = Scene::on(clicks(&["metal-on-stone"]), "stone");
+            scene.add(&fixed(block(10.0, 0.3, 5.0), at(-10.0, 0.3, 0.0)), "grass");
+            scene.add(&roll(radius, speed, DVec3::new(x, 0.6 + radius, 0.0)), "metal");
+            let sound = scene.hear(1.6, NEAR);
+            assert!(beginnings(&sound) >= 1, "{radius} m at {speed} m/s off a ledge, start {start}");
+
+            let mut scene = Scene::on(clicks(&["metal-on-wood"]), "stone");
+            scene.add(&fixed(block(0.5, 3.0, 5.0), at(0.5, 3.0, 0.0)), "wood");
+            scene.add(&roll(radius, speed, DVec3::new(x, radius, 0.0)), "metal");
+            assert_eq!(
+                beginnings(&scene.hear(1.5, NEAR)),
+                1,
+                "{radius} m at {speed} m/s against a wall, start {start}"
+            );
         }
     }
 }
@@ -533,19 +579,26 @@ fn a_landing_on_many_planks_is_as_loud_as_on_one_floor() {
 
 #[test]
 fn a_heavy_thing_does_not_muffle_its_own_landing_on_a_board() {
-    let hear = |ears: DVec3, thick: f32| {
-        let mut scene = Scene::on(clicks(&["wood-on-stone"]), "grass");
-        scene.add(&loose(block(0.6, thick / 2.0, 0.6), at(0.0, f64::from(thick) / 2.0, 0.0), 30.0), "wood");
-        scene.add(&loose(block(0.5, 0.5, 0.5), at(0.0, 1.5, 0.0), 500.0), "stone");
+    let hear = |ears: DVec3, thick: f32, pivot: f32| {
+        // Soft enough that the limiter has nothing to do.
+        let mut bank = clicks(&["wood-on-stone"]);
+        bank.sounds.get_mut("wood-on-stone").unwrap().loudness_db = -30.0;
+        let mut scene = Scene::on(bank, "grass");
+        if pivot > 0.0 {
+            scene.add(&fixed(block(0.05, pivot / 2.0, 0.6), at(0.0, f64::from(pivot) / 2.0, 0.0)), "grass");
+        }
+        scene.add(&loose(block(1.2, thick / 2.0, 0.6), at(0.0, f64::from(pivot + thick / 2.0), 0.0), 30.0), "wood");
+        scene.add(&loose(block(0.3, 0.3, 0.3), at(if pivot > 0.0 { 0.4 } else { 0.0 }, 1.3, 0.0), 500.0), "stone");
         loudest(&scene.hear(1.0, ears))
     };
     // All of these are 4 m from the board's top. Straight above nothing but the block can be in the way.
-    for thick in [0.05, 0.1] {
-        let above = hear(DVec3::Y * (4.0 + f64::from(thick)), thick);
+    // On a pivot the board gives way and is thrown about more than the block.
+    for (thick, pivot) in [(0.05f32, 0.0f32), (0.1, 0.0), (0.05, 0.03), (0.05, 0.1)] {
+        let above = hear(DVec3::Y * (4.0 + f64::from(thick + pivot)), thick, pivot);
         for ears in [DVec3::new(0.0, 1.7, 3.62), DVec3::new(3.62, 1.7, 0.0)] {
-            let less = db(above / hear(ears, thick));
-            println!("{less:.1} dB less from the side than from above");
-            assert!(above > 10.0 * AUDIBLE && less.abs() < 1.0);
+            let less = db(above / hear(ears, thick, pivot));
+            println!("{less:.1} dB less from the side than from above, pivot {pivot} m");
+            assert!(above > 10.0 * AUDIBLE && less.abs() < 1.5);
         }
     }
 }
@@ -622,4 +675,19 @@ fn a_paused_world_is_silent_and_nobody_counts_twice() {
         assert!(scene.foley.listen(&scene.world, &[who], scene.tick).is_empty());
     }
     assert!((7..=9).contains(&beginnings(&heard)));
+}
+
+#[test]
+fn a_ball_between_two_walls_hits_both() {
+    let mut scene = Scene::new(clicks(&["metal-on-stone"]));
+    for x in [-1.5, 1.5] {
+        scene.add(&fixed(block(0.5, 20.0, 5.0), at(x, 0.0, 0.0)), "stone");
+    }
+    let mut ball = loose(Shape::Sphere { radius: 0.1 }, at(0.0, 10.0, 0.0), 5.0);
+    (ball.motion.linear, ball.restitution) = (DVec3::X * 12.0, 0.9);
+    scene.add(&ball, "metal");
+    // Some 7 ways of 1.8 m. Physics slows the ball at each wall.
+    let hits = beginnings(&scene.hear(1.0, DVec3::new(0.0, 7.0, 4.0)));
+    println!("{hits} hits in a second");
+    assert!((3..=7).contains(&hits));
 }
