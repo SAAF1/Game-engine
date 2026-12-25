@@ -22,38 +22,39 @@ struct SurfaceTerms {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
 
-fn hash(p: vec3<i32>) -> f32 {
-    var h = bitcast<u32>(p.x) * 0x8da6b343u + bitcast<u32>(p.y) * 0xd8163841u + bitcast<u32>(p.z) * 0xcb1ab31fu;
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12u)) * 0x297a2d39u;
-    return f32((h ^ (h >> 15u)) >> 8u) / 16777215.0;
-}
-
-/// Smooth noise from 0 to 1, with lumps about one unit wide.
+/// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
 fn noise(p: vec3<f32>) -> f32 {
     let cell = vec3<i32>(floor(p));
-    let f = fract(p);
+    let f = p - vec3<f32>(cell);
     let s = f * f * (3.0 - 2.0 * f);
-    let x = vec4(
-        mix(hash(cell), hash(cell + vec3(1, 0, 0)), s.x),
-        mix(hash(cell + vec3(0, 1, 0)), hash(cell + vec3(1, 1, 0)), s.x),
-        mix(hash(cell + vec3(0, 0, 1)), hash(cell + vec3(1, 0, 1)), s.x),
-        mix(hash(cell + vec3(0, 1, 1)), hash(cell + vec3(1, 1, 1)), s.x),
-    );
-    let y = mix(x.xz, x.yw, s.y);
-    return mix(y.x, y.y, s.z);
+    let low = bitcast<vec3<u32>>(cell) * vec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    let high = low + vec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    let across = vec4(low.x + low.y, high.x + low.y, low.x + high.y, high.x + high.y);
+    let near = scramble(across + low.z);
+    let far = scramble(across + high.z);
+    let z = mix(vec4<f32>(near), vec4<f32>(far), s.z);
+    let y = mix(z.xy, z.zw, s.y);
+    return mix(y.x, y.y, s.x) / 16777215.0;
+}
+
+fn scramble(corners: vec4<u32>) -> vec4<u32> {
+    var h = corners;
+    h = (h ^ (h >> vec4(15u))) * 0x2c1b3c6du;
+    h = (h ^ (h >> vec4(12u))) * 0x297a2d39u;
+    return (h ^ (h >> vec4(15u))) >> vec4(8u);
 }
 
 /// The same with finer lumps on top. Lumps smaller than a pixel are left out, so nothing glitters.
 fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
-@if(CONSTANT_NOISE) {
-    return 0.5;
-}
     var sum = 0.0;
     var size = 0.5;
     var q = p;
     var width = pixel;
     for (var i = 0; i < 4; i++) {
+        if width >= 0.8 {
+            // This lump and all finer ones are flat: a half each.
+            return (sum + size - 0.03125) / 0.9375;
+        }
         sum += size * mix(noise(q), 0.5, smoothstep(0.3, 0.8, width));
         q = q * 2.13 + 17.3;
         width *= 2.13;
