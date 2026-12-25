@@ -262,7 +262,7 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
 
 @if(!PREPASS_PIPELINE)
 @fragment
-fn fragment(in: Varyings, @builtin(front_facing) from_above: bool) -> @location(0) vec4<f32> {
+fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let dx = dpdx(in.rest);
     let dy = dpdy(in.rest);
     let ships = check_ships(in.world);
@@ -297,7 +297,8 @@ fn fragment(in: Varyings, @builtin(front_facing) from_above: bool) -> @location(
     pbr.world_position = vec4(in.world, 1.0);
     pbr.V = to_eye;
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
-    if from_above {
+    // A crest seen edge-on can show a sliver of its back, which isn't a view from under water.
+    if front || to_eye.y > 0.0 {
         pbr.world_normal = normal;
         pbr.N = facing(normal, to_eye);
     } else {

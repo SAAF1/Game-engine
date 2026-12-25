@@ -1,7 +1,11 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
 use super::{WaterChecks, WaterPlugin, water_depth};
-use crate::scene::*;
+use crate::{
+    bevy_plugins,
+    models::{ModelPlugin, SceneStatus},
+    scene::*,
+};
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::{Hdr, RenderTarget},
@@ -26,6 +30,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
+const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
 
@@ -46,11 +51,11 @@ type Water = Vec<Option<DVec3>>;
 impl Studio {
     /// Draws `sim`'s water, and its ships too if `with_ships`.
     fn new(sim: &FakeSim, with_ships: bool, change: impl FnOnce(&mut SceneData)) -> Self {
-        let mut data = SceneData::new(sim);
+        let mut data = SceneData::new(sim, Path::new(SCENARIO));
         change(&mut data);
         let mut app = App::new();
         app.add_plugins((
-            DefaultPlugins
+            bevy_plugins()
                 .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
                 .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
                 .disable::<LogPlugin>()
@@ -61,7 +66,7 @@ impl Studio {
         ));
         app.insert_resource(data).insert_resource(CurrentFrame(sim.frame().clone())).init_resource::<Origin>();
         if with_ships {
-            app.add_plugins(ScenePlugin);
+            app.add_plugins((ScenePlugin, ModelPlugin));
         }
         let mut image = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba16Float, None);
         image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
@@ -77,6 +82,10 @@ impl Studio {
         app.finish();
         app.cleanup();
         app.update();
+        while with_ships && *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
+            assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the ship can't be drawn");
+            app.update();
+        }
         Self { app, target }
     }
 
@@ -119,7 +128,7 @@ impl Studio {
 }
 
 fn fake_sim() -> FakeSim {
-    FakeSim::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron")).unwrap()
+    FakeSim::load(Path::new(SCENARIO)).unwrap()
 }
 
 /// Gate 5.

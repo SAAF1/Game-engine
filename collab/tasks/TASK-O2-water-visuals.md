@@ -30,7 +30,7 @@ An ocean that looks good, matches the simulated one, and never appears inside a 
 - Without the phase shift, waves would be drawn in the wrong place once the origin moves, because Bevy only knows positions relative to it. Rounding alone is a smaller problem: about 1 mm of wave height at 100 km in a quick calculation.
 
 ## Progress and result
-Branch `m1/O2-water-visuals`, stacked on O1. How it works is in the [water README](../../crates/eng-bevy/src/water/README.md). Pictures are in `ocean/` on `m1/evidence`.
+Branch `m1/O2-water-visuals`, stacked on O1 and R1. How it works is in the [water README](../../crates/eng-bevy/src/water/README.md). Pictures are in `ocean/` on `m1/evidence`.
 
 | Check | Result |
 |---|---|
@@ -43,5 +43,6 @@ Branch `m1/O2-water-visuals`, stacked on O1. How it works is in the [water READM
 - The mask test is a point-in-volume count in the shader instead of back faces or entry and exit depth. It needs no extra passes and has no special case for a camera inside.
 - Pixels within 2 cm of the mask's surface aren't judged, because rounding decides those.
 - The last box is for the reviewer: do the pictures pass?
-- **When R1 merges:** `SceneData::new` takes a path there, so one line in `water/tests.rs` changes. Tried in a local merge: everything passes.
+- Built and measured on R1's branch, with its sky, `bevy_plugins()` and `SceneStatus`. Water takes part in the depth prepass, moved by the same waves.
+- Water ignores ambient occlusion, so the specks R1 saw near the horizon don't appear.
 - Speed on a real GPU is not measured.
