@@ -91,7 +91,8 @@ impl PhysicsApi for FakeWorld {
     }
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
         let (position, height, input) = self.characters.get(&id).ok_or(PhysicsError::NotFound)?;
-        let height = input.height.map_or(*height, |wanted| wanted.min(*height));
+        let height =
+            input.height.filter(|h| h.is_finite()).map_or(*height, |wanted| wanted.clamp(height / 3.0, *height));
         Ok(CharacterState {
             position: *position,
             velocity: input.walk,

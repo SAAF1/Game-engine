@@ -408,7 +408,12 @@ impl Character {
         } else {
             // Nobody walks up a wall that leans, or hangs on to it.
             let walk = self.walls.drain(..).fold(walk, |walk, away| walk - away * walk.dot(away).min(0.0));
-            let slope = self.slope.and_then(|(id, normal)| Some((Ground::of(&world.body(id).ok()?), normal)));
+            let slope = self.slope.and_then(|(id, normal)| {
+                let ground = Ground::of(&world.body(id).ok()?);
+                let normal = ground.pose.rotation * normal;
+                // It may have turned into a wall or an overhang since.
+                (normal.y > WALL).then_some((ground, normal))
+            });
             if let Some(ground) = wedge {
                 let ground = ground.motion.at(before, ground.center);
                 let felt = self.carried.map_or(ground, |felt| self.follow(felt, ground));
@@ -416,7 +421,7 @@ impl Character {
                 let y = ground.y + if self.input.jump { JUMP_SPEED } else { -GRAVITY * DT };
                 self.velocity = DVec3 { y, ..felt + walk };
             } else if let Some((ground, normal)) = slope {
-                self.slide(&ground, ground.pose.rotation * normal, before, walk);
+                self.slide(&ground, normal, before, walk);
             } else {
                 let carried = *self.carried.get_or_insert_default();
                 // Air resists with the square of the speed. It hardly matters below 10 m/s, which takes a 5 m fall.

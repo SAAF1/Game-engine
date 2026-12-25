@@ -10,18 +10,19 @@ use crate::*;
 const GAP: f64 = 0.03;
 /// Lines flatter than this can't be climbed: the sine of 30 degrees. Only a loose ladder gets there.
 const FLATTEST: f64 = 0.5;
+/// Ladders that lean over the climber further than this can't be climbed: the sine of 20 degrees.
+const OVERHANG: f64 = 0.342;
 
 pub fn check(desc: &LadderDesc) -> Result<(), PhysicsError> {
     let line = desc.top - desc.bottom;
-    let length = line.length();
-    let sideways = desc.facing.reject_from_normalized(line / length).length();
-    if !(length > 0.1 && desc.width > 0.0 && sideways > 0.1 && sideways.is_finite() && desc.width.is_finite()) {
+    let sideways = line.try_normalize().map_or(0.0, |along| desc.facing.reject_from_normalized(along).length());
+    if !(line.length() > 0.1 && desc.width > 0.0 && sideways > 0.1 && sideways.is_finite() && desc.width.is_finite()) {
         return Err(invalid(format!("not a ladder anyone can climb: {desc:?}")));
     }
     Ok(())
 }
 
-/// A ladder as it is now, for a climber of this radius whose head points `up`.
+/// A ladder as it is now, for a climber of this size whose head points `up`.
 pub struct Rail {
     bottom: DVec3,
     /// How far one climbs along the line for each metre of height.
@@ -46,11 +47,13 @@ pub struct Spot {
     pub out: f64,
     /// Off to the side of where they can climb.
     pub side: f64,
+    /// Off to the side of the middle.
+    pub across: f64,
 }
 
 impl Rail {
     /// `None` if the ladder lies too flat to climb, or leans over the climber too far.
-    pub fn new(desc: &LadderDesc, pose: &Pose, up: DVec3, radius: f64) -> Option<Self> {
+    pub fn new(desc: &LadderDesc, pose: &Pose, up: DVec3, radius: f64, height: f64) -> Option<Self> {
         let bottom = pose.point_to_world(desc.bottom);
         let line = pose.point_to_world(desc.top) - bottom;
         let along = line.normalize_or_zero();
@@ -63,10 +66,13 @@ impl Rail {
         let face = side.cross(along).try_normalize()?;
         let face = face * face.dot(out).signum();
         let slant = along / rise;
-        // Where the plane that the middle of the feet's round end moves in is as high as the feet.
-        let offset = ((radius + GAP) - radius * face.dot(up)) / face.dot(out);
+        // Where the plane that the middle of a round end moves in is as high as the feet. It is the lower end, or the
+        // upper one if the ladder leans over them.
+        let end = if face.dot(up) < 0.0 { height - radius } else { radius };
+        let offset = ((radius + GAP) - end * face.dot(up)) / face.dot(out);
         let margin = (desc.width / 2.0 - radius).max(0.0);
-        (face.dot(out) > FLATTEST).then_some(Self { bottom, slant, out, side, up, offset, top: line.dot(up), margin })
+        let climbable = face.dot(out) > FLATTEST && face.dot(up) > -OVERHANG;
+        climbable.then_some(Self { bottom, slant, out, side, up, offset, top: line.dot(up), margin })
     }
 
     /// Where the feet belong at this height.
@@ -77,8 +83,13 @@ impl Rail {
     pub fn spot(&self, feet: DVec3) -> Spot {
         let height = (feet - self.bottom).dot(self.up);
         let off = feet - self.at(height);
-        let side = off.dot(self.side);
-        Spot { height, out: off.dot(self.out), side: side - side.clamp(-self.margin, self.margin) }
+        let across = off.dot(self.side);
+        Spot { height, out: off.dot(self.out), side: across - across.clamp(-self.margin, self.margin), across }
+    }
+
+    /// `far` onto the floor at the top, for someone this much off to the side of the middle.
+    pub fn onto_floor(&self, far: f64, across: f64) -> DVec3 {
+        self.at(self.top) - self.out * (self.offset + far) + self.side * across
     }
 
     /// The level way back to where the feet belong.

@@ -60,7 +60,7 @@ impl Character {
         for (id, ladder) in ladders {
             let Ok(body) = world.body(ladder.body) else { continue };
             let ground = Ground::of(&body);
-            let Some(rail) = Rail::new(&ladder.desc, &ground.pose, up, self.radius) else { continue };
+            let Some(rail) = Rail::new(&ladder.desc, &ground.pose, up, self.radius, self.height) else { continue };
             let spot = rail.spot(feet);
             let carried = ground.motion.at(feet, ground.center);
             let far = spot.out.hypot(spot.side);
@@ -76,7 +76,7 @@ impl Character {
                 continue;
             }
             let middle = feet + up * self.height / 2.0;
-            if hit(world, middle, middle + rail.back(spot)).is_none() {
+            if !is_blocked(world, middle, middle + rail.back(spot)) {
                 let point = ground.pose.point_to_local(feet + up * self.radius);
                 best = Some((far, Hold { ladder: *id, body: ladder.body, point, reached: false, stuck: 0 }, carried));
             }
@@ -104,7 +104,7 @@ impl Character {
         let ground = Ground::of(&body);
         let start = ground.pose.point_to_world(hold.point) - up * self.radius;
         let now = ground.motion.at(start, ground.center);
-        let rail = Rail::new(&ladder.desc, &ground.pose, up, self.radius);
+        let rail = Rail::new(&ladder.desc, &ground.pose, up, self.radius, self.height);
         let Some(rail) = rail.filter(|_| !self.slips(now)) else {
             self.gave_up = true;
             return Ok(false);
@@ -115,7 +115,7 @@ impl Character {
         let spot = rail.spot(start);
         let at_top = spot.height > rail.top - LIP / 2.0;
         let past_edge = |spot: Spot| spot.out < -rail.to_edge() - CLOSE;
-        let floor = speed > 0.0 && spot.height > rail.top - HANDS - STEP && self.landing(world, &rail, up);
+        let floor = speed > 0.0 && spot.height > rail.top - HANDS - STEP && self.landing(world, &rail, up, spot.across);
         let getting_off = at_top && floor;
         let on_the_way = spot.out.hypot(spot.side) > CLOSE;
         let mut rise = 0.0;
@@ -185,11 +185,15 @@ impl Character {
         Ok(true)
     }
 
-    /// Whether the ladder leads to something to stand on.
-    fn landing(&self, world: &PhysicsWorld, rail: &Rail, up: DVec3) -> bool {
-        let spot = rail.at(rail.top) - rail.out * (rail.to_edge() + LANDING);
+    /// Whether the ladder leads to a floor in front of them. Loose things are none, and neither are steep ones.
+    fn landing(&self, world: &PhysicsWorld, rail: &Rail, up: DVec3, across: f64) -> bool {
+        let spot = rail.onto_floor(LANDING, across);
         let from = spot + up * (STEP + LIP);
-        hit(world, from, spot - up * STEP).is_some_and(|share| share > 0.0)
+        let ray = RayCast::new(point_in(from), vec_in(spot - up * STEP - from));
+        let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
+        let hit = world.cast_ray(&ray, &QueryFilter::new().object_layers(&fixed)).ok().flatten();
+        let steepest = world.character(self.jolt).map_or(1.0, |me| me.cos_max_slope_angle().into());
+        hit.is_some_and(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest)
     }
 }
 
@@ -199,12 +203,11 @@ fn in_reach(rail: &Rail, spot: Spot) -> bool {
     (-STEP..rail.top + STEP).contains(&spot.height) && (least..REACH).contains(&spot.out) && spot.side.abs() < REACH
 }
 
-/// How much of the way is free, if anything solid is in it. 0 from inside something.
-fn hit(world: &PhysicsWorld, from: DVec3, to: DVec3) -> Option<f32> {
+/// Whether anything solid is between two places.
+fn is_blocked(world: &PhysicsWorld, from: DVec3, to: DVec3) -> bool {
     if from.distance(to) < 1e-6 {
-        return None;
+        return false;
     }
     let ray = RayCast::new(point_in(from), vec_in(to - from));
-    let hit = world.cast_ray(&ray, &QueryFilter::new().object_layers(&solid())).ok()??;
-    Some(hit.fraction)
+    world.cast_ray(&ray, &QueryFilter::new().object_layers(&solid())).is_ok_and(|hit| hit.is_some())
 }
