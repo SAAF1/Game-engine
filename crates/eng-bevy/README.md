@@ -26,8 +26,8 @@ cargo xtask external                                  # a separate project that 
 - **Without a scenario:** insert a `Look`, spawn a camera with `SceneCamera` and move `Eye`. Put a `Model` on any entity.
 - **Light is physical:** sunlight is about 100,000 lux, so emissive colors need large values. Nothing reflects or fills in
   shadows except the sky itself.
-- **Large flat surfaces**, such as water, should return `false` from `enable_prepass`. Otherwise ambient occlusion
-  draws faint specks on them near the horizon.
+- **Opaque water must take part in the depth prepass**, moved by the same waves. With `enable_prepass` off, reflections
+  break and the hull shows through. Known flaw: ambient occlusion draws faint specks on water near the horizon.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 - Feature `dev` adds Bevy Remote Protocol. Never in a build people play.

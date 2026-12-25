@@ -1,6 +1,6 @@
 # R1: Bevy bridge and screenshots
 
-- **Status:** OPEN
+- **Status:** IN REVIEW
 - **Owner:** Render lane
 - **Gates:** 1, 10
 - **Owns:** `crates/eng-bevy/` except `water/` and `character/`, `xtask/src/visual/`
@@ -20,8 +20,8 @@ Show any `Frame` in Bevy, in a window or without one.
 
 ## Done when
 - [ ] `shot` works on the fake frames, then on S1's scenarios
-- [ ] The same shot twice is within tolerance
-- [ ] No jitter 100 km from the origin, shown with pictures
+- [x] The same shot twice is within tolerance
+- [x] No jitter 100 km from the origin, shown with pictures
 - [ ] The external project builds in CI
 
 ## Known facts
@@ -29,4 +29,18 @@ Show any `Frame` in Bevy, in a window or without one.
 - Models load over several frames. Wait for "ready", not a fixed frame count.
 
 ## Progress and result
-*(keep this current: what is done, what is next, PR link, evidence)*
+Pictures: [`render/` on `m1/evidence`](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render).
+
+- `shot` works on the fake frames. **Not yet on S1's scenarios**, which don't exist.
+- The same shot twice was byte-identical (8 pictures).
+- 100 km away, at most 0.37% of pixels differ by more than 4 of 255. With the floating origin switched off it was 17 to 81%.
+- `cargo xtask external` builds a separate project through git and draws the engine's water. **CI doesn't run it yet**: the
+  coordinator owns `ci.yml`. It should follow `cargo xtask shaders` in the Linux job, to reuse that build.
+- Models and detail levels were tested with a small generated raft, not yet with a cooked ship.
+- Hit marks were checked with made-up hits, because the fake simulation reports none.
+- The window was checked on a virtual screen: camera switching, mouse look, flying and quitting.
+
+Different from the blueprint, both presets: SMAA instead of TAA, because moving water has no motion vectors yet and would smear.
+Medium has no screen-space reflections, because Bevy only offers them with deferred rendering, and no volumetric fog.
+
+Known flaws: shadow edges are blocky at a low sun. Ambient occlusion draws faint specks on the water near the horizon.

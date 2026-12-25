@@ -92,6 +92,7 @@ fn check_status(models: Query<&Model>, assets: Res<AssetServer>, mut status: Res
 }
 
 /// Runs once per model, when its entities exist.
+#[allow(clippy::type_complexity)]
 fn find_parts(
     ready: On<WorldInstanceReady>,
     mut models: Query<&mut Model>,

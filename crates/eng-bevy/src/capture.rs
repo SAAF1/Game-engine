@@ -150,6 +150,7 @@ fn setup<S: SimApi + Send + Sync + 'static>(
     director.report.device_type = format!("{:?}", adapter.device_type);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn direct<S: SimApi + Send + Sync + 'static>(
     mut commands: Commands,
     mut director: ResMut<Director<S>>,
