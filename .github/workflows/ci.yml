@@ -31,6 +31,8 @@ jobs:
 
   everything:
     name: Everything (${{ matrix.os }})
+    # Mac machines are scarce, so don't ask for one until the fast check has passed.
+    needs: simulation
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
