@@ -6,7 +6,9 @@ pub mod mirror;
 mod sea;
 #[cfg(test)]
 mod tests;
+mod wake;
 
+use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
@@ -29,6 +31,7 @@ use eng_ocean::HullFloat;
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
+use wake::WakeTerm;
 
 pub struct WaterPlugin;
 
@@ -121,6 +124,8 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// One for each patch, in the same order.
+    wakes: [WakeTerm; MAX_HULLS],
 }
 
 impl Material for WaterMaterial {
@@ -190,6 +195,7 @@ impl Plugin for WaterPlugin {
         app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
             .init_resource::<WaterChecks>()
             .init_resource::<WaterMirror>()
+            .init_resource::<Trails>()
             .add_plugins(mirror::MirrorPlugin)
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
@@ -244,7 +250,15 @@ fn spawn(
     commands.insert_resource(MirrorImage(mirror.clone()));
     let material = materials.add(WaterMaterial {
         mirror,
-        sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
+        sea: sea_terms(
+            &prepared,
+            &CurrentFrame::default(),
+            &Origin::default(),
+            &Trails::default(),
+            WaterChecks::default(),
+            &view,
+            None,
+        ),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
@@ -271,7 +285,7 @@ type CameraOnly = (With<SceneCamera>, Without<Water>);
 fn update(
     prepared: Res<Prepared>,
     frame: Res<CurrentFrame>,
-    origin: Res<Origin>,
+    (origin, trails): (Res<Origin>, Res<Trails>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
@@ -280,7 +294,7 @@ fn update(
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
     terms.show_mirror = mirror.0 as u32;
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
@@ -298,6 +312,7 @@ fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
+    trails: &Trails,
     checks: WaterChecks,
     view: &View,
     frustum: Option<&Frustum>,
@@ -329,21 +344,25 @@ fn sea_terms(
     for (slot, (.., ship)) in slots.iter_mut().zip(&ships) {
         *slot = *ship;
     }
-    let mut patches: Vec<(f32, Patch)> = Vec::new();
+    let mut patches: Vec<(f32, Patch, WakeTerm)> = Vec::new();
     for (name, corners) in floating {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let place = to_render(object.value.position, origin);
         let patch = Patch::around(*corners, place, object.value.rotation.as_quat());
         let center = Vec3::new(patch.center.x, view.sea_level, patch.center.y);
         if !out_of_view(center, patch.half_size.length() + swell.height) {
-            patches.push((center.distance(view.eye), patch));
+            let none = Default::default();
+            let trail = trails.0.get(name).unwrap_or(&none);
+            let wake = WakeTerm::new(*corners, object.value, frame.0.time, trail, origin);
+            patches.push((center.distance(view.eye), patch, wake));
         }
     }
     patches.sort_by(|a, b| a.0.total_cmp(&b.0));
     patches.truncate(MAX_HULLS);
     let mut patch_slots = [Patch::default(); MAX_HULLS];
-    for (slot, (_, patch)) in patch_slots.iter_mut().zip(&patches) {
-        *slot = *patch;
+    let mut wakes = [WakeTerm::default(); MAX_HULLS];
+    for (i, (_, patch, wake)) in patches.iter().enumerate() {
+        (patch_slots[i], wakes[i]) = (*patch, *wake);
     }
     let t = frame.0.time;
     SeaTerms {
@@ -363,5 +382,6 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        wakes,
     }
 }

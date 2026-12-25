@@ -180,8 +180,15 @@ fn ships_in_view_come_first() {
     let lens = Projection::default();
     let view = View::new(&Transform::IDENTITY, &lens, 0.0);
     let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
-    let terms =
-        sea_terms(&prepared, &CurrentFrame(frame), &Origin::default(), WaterChecks::default(), &view, Some(&frustum));
+    let terms = sea_terms(
+        &prepared,
+        &CurrentFrame(frame),
+        &Origin::default(),
+        &default(),
+        WaterChecks::default(),
+        &view,
+        Some(&frustum),
+    );
     assert_eq!(terms.hull_count, 8);
     // Where the camera is, seen from each ship.
     let places: Vec<f32> = (terms.hulls.iter()).map(|h| h.ship_from_render.w_axis.z).collect();
