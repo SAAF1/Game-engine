@@ -276,6 +276,92 @@ fn falling_crates_and_people_never_go_through() {
     }
 }
 
+/// Four maps of 40 m that meet at the origin, with a gap between them.
+fn quarters(gap: f64) -> World {
+    let mut world = World::new();
+    let middle = 20.0 + gap / 2.0;
+    for (x, z) in [(-middle, -middle), (middle, -middle), (-middle, middle), (middle, middle)] {
+        let quarter = HeightGround::from_fn(41, 1.0, |u, v| hills(x + u, z + v));
+        let desc = body(BodyKind::Static, Layer::World, Shape::Ground(quarter), at(x, 0.0, z), 0.0);
+        world.add_body(&desc).unwrap();
+    }
+    world
+}
+
+#[test]
+fn maps_side_by_side_have_no_holes() {
+    for gap in [0.0, 0.005, 0.02] {
+        let mut lowest = f64::MAX;
+        // Along the seams, across them and over the corner where all four meet.
+        for (from, way) in [
+            (DVec3::new(-6.0, 0.0, 0.0), DVec3::X),
+            (DVec3::new(0.0, 0.0, 6.0), DVec3::NEG_Z),
+            (DVec3::new(-5.0, 0.0, -5.0), DVec3::new(1.0, 0.0, 1.0)),
+            (DVec3::new(-4.0, 0.0, 5.0), DVec3::new(0.7, 0.0, -0.9)),
+        ] {
+            let mut world = quarters(gap);
+            let position = from + DVec3::Y * (hills(from.x, from.z) + 0.3);
+            let id = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
+            steps(&mut world, 60);
+            let walk = way.normalize() * 2.0;
+            world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+            for _ in 0..360 {
+                world.step().unwrap();
+                let person = world.character(id).unwrap();
+                lowest = lowest.min(person.position.y - hills(person.position.x, person.position.z));
+                assert!(person.grounded, "in the air at {}", person.position);
+            }
+            let gone = (world.character(id).unwrap().position - from).dot(way.normalize());
+            assert!(gone > 11.5, "stuck after {gone} m");
+        }
+        let mut through = 0;
+        for i in 0..120 {
+            // Dropped and shot at the seams, a few millimetres to either side.
+            let along = f64::from(i % 20) * 0.37 - 3.5;
+            let beside = f64::from(i % 5 - 2) * 0.004;
+            let (x, z) = if i % 2 == 0 { (along, beside) } else { (beside, along) };
+            let mut world = quarters(gap);
+            let start = DVec3::new(x, hills(x, z) + 3.0, z);
+            let id = world.add_body(&ball(start, DVec3::NEG_Y * [0.0, 50.0, 400.0][i as usize % 3])).unwrap();
+            steps(&mut world, 60);
+            let p = world.body(id).unwrap().pose.position;
+            through += u32::from(p.y < hills(p.x, p.z) - 0.2);
+        }
+        println!(
+            "gap {:.0} mm: feet at most {:.0} mm under, {through} of 120 balls through",
+            gap * 1e3,
+            -lowest.min(0.0) * 1e3
+        );
+        assert!(through == 0 && lowest > -0.15);
+    }
+}
+
+#[test]
+fn what_starts_under_the_ground() {
+    for (name, ground) in [("flat", slope(0.0)), ("hills", hilly())] {
+        for depth in [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.5, 2.5] {
+            let mut ends = Vec::new();
+            for (x, z) in [(0.0, 0.0), (3.3, -7.9), (5.0, 2.4), (-4.4, 6.1)] {
+                let mut world = world_with(&ground);
+                let position = DVec3::new(x, ground.height(x, z).unwrap() - depth, z);
+                let id =
+                    world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
+                steps(&mut world, 180);
+                let person = world.character(id).unwrap();
+                let height = person.position.y - ground.height(person.position.x, person.position.z).unwrap_or(0.0);
+                ends.push(match height {
+                    h if h > -0.05 => "up",
+                    h if h < -5.0 => "falls",
+                    _ if person.grounded => "hangs, grounded",
+                    _ => "hangs",
+                });
+            }
+            println!("{name}, {depth} m under: {ends:?}");
+            assert!(depth > 0.4 || ends.iter().all(|end| *end == "up"));
+        }
+    }
+}
+
 #[test]
 fn bad_grounds_are_refused_with_a_reason() {
     let good = slope(0.0);
@@ -294,9 +380,11 @@ fn bad_grounds_are_refused_with_a_reason() {
     refused(|g| g.heights.clear(), "needs 10201");
     refused(|g| g.side = 3, "at least 4");
     refused(|g| g.side = u32::MAX, "3.9 km");
-    refused(|g| g.spacing = 0.0, "3.9 km");
-    refused(|g| g.spacing = -1.0, "3.9 km");
-    refused(|g| g.spacing = f32::NAN, "3.9 km");
+    refused(|g| g.spacing = 0.0, "at least 0.01");
+    refused(|g| g.spacing = -1.0, "at least 0.01");
+    refused(|g| g.spacing = f32::NAN, "at least 0.01");
+    refused(|g| g.spacing = 1e-30, "at least 0.01");
+    refused(|g| g.spacing = f32::INFINITY, "3.9 km");
     refused(|g| g.spacing = 41.0, "3.9 km");
     // The largest and steepest we promise to take.
     let largest = HeightGround::from_fn(131, 30.0, |x, z| if x == z { 1950.0 } else { -1950.0 });

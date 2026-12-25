@@ -27,6 +27,8 @@ Numbers and limits are in the [eng-physics README](../../crates/eng-physics/READ
 - The G4 thread agreed: it doesn't touch `Shape`, `shape.rs` or `add_body`. There, ground steeper than 50 degrees makes people slide.
 - `land` is on the list of crates that may use Bevy in `xtask/src/check.rs`, like `portrait`.
 
+- Approved in review, which also measured seams and starts under the surface. Tests for both are in now.
+
 ## What the land scene needs from G1
 - `Scenario::sea`, `SimApi::sea` and `SceneData::sea` optional. Until then the sandbox runs on `eng-physics` without `eng-sim`.
 - The runner passes `WaterSurface` to every floating object, so a floating object without a sea needs a clear error.

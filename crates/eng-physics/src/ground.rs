@@ -18,6 +18,8 @@ pub struct HeightGround {
 
 /// Jolt's shapes reach at most 2000 m from their middle, and it adds a little to grids.
 const REACH: f64 = 1950.0;
+/// Finer than this the triangles are smaller than what Jolt can tell apart, metres.
+const CLOSEST: f32 = 0.01;
 
 impl HeightGround {
     /// Asks `height` for every crossing, by its x and z in the body's space.
@@ -62,7 +64,10 @@ impl HeightGround {
         if side < 4 {
             return refuse(format!("side is {side}; it must be at least 4"));
         }
-        if !(spacing.is_finite() && spacing > 0.0 && self.half() <= REACH) {
+        if spacing.is_nan() || spacing < CLOSEST {
+            return refuse(format!("spacing is {spacing} m; it must be at least {CLOSEST}"));
+        }
+        if self.half() > REACH {
             return refuse(format!("{side} crossings {spacing} m apart; the ground can be at most 3.9 km wide"));
         }
         let wanted = u64::from(side) * u64::from(side);
