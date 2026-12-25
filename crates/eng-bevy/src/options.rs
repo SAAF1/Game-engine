@@ -22,6 +22,9 @@ pub struct SceneOptions {
     /// How wet everything is, from 0 (dry) to 1 (streaming).
     #[arg(long, default_value_t = 0.0)]
     pub wet: f32,
+    /// Mirror ships in the water.
+    #[arg(long)]
+    pub mirror: bool,
 }
 
 impl SceneOptions {

@@ -31,6 +31,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
 - **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
 - **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
+- **On decks that move hard** people can still be snapped up for a step: by up to 38 mm beside a steep slab in `tests/ground.rs`, and by 130 mm in a harsher random scene, with a deck tilting up to 25 degrees and driving through walls and people.
 - **On sharp ground** feet can still move a few centimetres up or down in a single step. A camera should smooth its height.
 - **Fast things:** swept balls hold at 499 m/s, and 20 kg crates that aren't swept at 100 m/s, also on edges, corners and next to the border.
 - **Size:** at most 3.9 km wide, with points at least 1 cm apart. `cargo bench -p eng-physics --bench ground` on one cloud core:

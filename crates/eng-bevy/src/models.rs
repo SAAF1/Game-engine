@@ -1,14 +1,22 @@
 //! Cooked models: loading, knowing when they are ready, and choosing a detail level.
 
-use crate::scene::{SceneCamera, SceneSet};
+use crate::{
+    look::{Look, Quality},
+    scene::{SceneCamera, SceneSet},
+};
 use bevy::{
-    asset::{AssetPath, RecursiveDependencyLoadState, UntypedAssetLoadFailedEvent},
-    camera::primitives::Aabb,
+    asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
+    camera::{
+        primitives::Aabb,
+        visibility::{CascadesVisibleEntities, VisibilitySystems, VisibleEntities},
+    },
+    gltf::GltfLoaderSettings,
+    light::{CascadeShadowConfig, SimulationLightSystems},
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
 use eng_assets::Lod;
-use std::path::Path;
+use std::{any::TypeId, path::Path};
 
 /// Whether everything in the scene can be drawn. Pictures must wait for this, not for a number of frames.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -35,18 +43,55 @@ struct Parts {
     /// A sphere around the model, in its own space.
     center: Vec3,
     radius: f32,
+    /// What the camera sees.
     level: Option<usize>,
+    /// A bit for each level that the camera or a shadow map draws.
+    drawn: u8,
+}
+
+/// On every mesh of a model with detail levels, so that each pass can pick those of its own level.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+struct Detail {
+    /// A bit for each level that shows this mesh.
+    levels: u8,
+    /// The level the camera sees, and the coarsest there is.
+    seen: usize,
+    last: usize,
+}
+
+/// The detail level for a shadow map that covers `reach` metres. Never finer than what is `seen`: that would only cost.
+/// The map for close-ups has to match the outline exactly. Further away the coarsest does.
+fn shadow_level(quality: Quality, reach: f32, seen: usize, last: usize) -> usize {
+    let near = if quality == Quality::Low { 25.0 } else { 100.0 };
+    let wanted = match reach {
+        _ if reach <= 3.0 => 0,
+        _ if reach <= near => 1,
+        _ => 2,
+    };
+    wanted.max(seen).min(last)
 }
 
 impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
     pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
+        // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
+        Self::open(assets, file, lods, RenderAssetUsages::RENDER_WORLD)
+    }
+
+    /// Like [`Model::load`], for people: `character` still has to work on their pictures.
+    pub fn load_person(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
+        Self::open(assets, file, lods, RenderAssetUsages::default())
+    }
+
+    fn open(assets: &AssetServer, file: &Path, lods: Vec<Lod>, pictures: RenderAssetUsages) -> (Self, Visibility) {
         // Bevy would look for a relative path in its own `assets` folder.
         let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
+        let settings = move |s: &mut GltfLoaderSettings| s.load_materials = pictures;
         // Only the file. Asking for its scene here as well would make Bevy read everything a second time and
         // replace the meshes and images while they are in use, with anything prepared in them.
+        let file = assets.load_builder().with_settings(settings).load(AssetPath::from_path_buf(full));
         (
-            Self { file: assets.load(AssetPath::from_path_buf(full)), lods, parts: None },
+            Self { file, lods, parts: None },
             // Until a detail level is chosen. All of them at once would be wrong.
             Visibility::Hidden,
         )
@@ -75,7 +120,13 @@ impl Plugin for ModelPlugin {
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
             .add_systems(PreUpdate, (add_scenes, check_status))
-            .add_systems(Update, choose_levels.after(SceneSet::Draw));
+            .add_systems(Update, choose_levels.after(SceneSet::Draw))
+            .add_systems(
+                PostUpdate,
+                pick_levels
+                    .after(VisibilitySystems::CheckVisibility)
+                    .after(SimulationLightSystems::CheckLightVisibility),
+            );
     }
 }
 
@@ -197,7 +248,7 @@ fn find_parts(
         boxes.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), &corner| (low.min(corner), high.max(corner)));
     let (center, radius) =
         if boxes.is_empty() { (Vec3::ZERO, 1.0) } else { ((low + high) / 2.0, (high - low).length() / 2.0) };
-    model.parts = Some(Parts { meshes, center, radius, level: None });
+    model.parts = Some(Parts { meshes, center, radius, level: None, drawn: 0 });
 }
 
 fn choose_levels(
@@ -205,8 +256,11 @@ fn choose_levels(
     places: TransformHelper,
     mut models: Query<(Entity, &mut Model)>,
     mut cut: ResMut<CameraCut>,
+    suns: Query<&CascadeShadowConfig>,
+    look: Option<Res<Look>>,
     mut commands: Commands,
 ) {
+    let quality = look.map(|look| look.quality).unwrap_or_default();
     let Ok((eye, projection)) = camera.single() else { return };
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
     let cut = std::mem::take(&mut cut.0);
@@ -217,12 +271,44 @@ fn choose_levels(
         let height = screen_height(parts.radius * place.scale().max_element(), distance, fov);
         let limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
         let level = choose(&limits, height, parts.level.filter(|_| !cut));
-        if parts.level != Some(level) {
+        let last = lods.len().saturating_sub(1);
+        let shadows = suns.iter().flat_map(|maps| &maps.bounds).map(|&reach| shadow_level(quality, reach, level, last));
+        let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);
+        if parts.level != Some(level) || parts.drawn != drawn {
             commands.entity(entity).insert(Visibility::Inherited);
-            parts.level = Some(level);
+            (parts.level, parts.drawn) = (Some(level), drawn);
             for (mesh, shown) in &parts.meshes {
-                let now = if shown[level] { Visibility::Inherited } else { Visibility::Hidden };
-                commands.entity(*mesh).insert(now);
+                let levels = shown.iter().enumerate().fold(0, |bits, (level, shown)| bits | (*shown as u8) << level);
+                let now = if levels & drawn != 0 { Visibility::Inherited } else { Visibility::Hidden };
+                commands.entity(*mesh).insert((now, Detail { levels, seen: level, last }));
+            }
+        }
+    }
+}
+
+/// Every level that any pass needs is visible as far as Bevy knows. This leaves each pass only its own.
+fn pick_levels(
+    details: Query<&Detail>,
+    look: Option<Res<Look>>,
+    mut cameras: Query<&mut VisibleEntities>,
+    mut suns: Query<(&CascadeShadowConfig, &mut CascadesVisibleEntities)>,
+) {
+    let quality = look.map(|look| look.quality).unwrap_or_default();
+    // Things without detail levels belong everywhere.
+    let belongs = |mesh: Entity, level: &dyn Fn(&Detail) -> usize| {
+        details.get(mesh).map_or(true, |detail| detail.levels & 1 << level(detail) != 0)
+    };
+    for mut seen in &mut cameras {
+        if let Some(meshes) = seen.entities.get_mut(&TypeId::of::<Mesh3d>()) {
+            meshes.retain(|mesh| belongs(*mesh, &|detail| detail.seen));
+        }
+    }
+    for (maps, mut casters) in &mut suns {
+        for view in casters.entities.values_mut() {
+            for (meshes, &reach) in view.iter_mut().zip(&maps.bounds) {
+                meshes
+                    .entities
+                    .retain(|mesh| belongs(*mesh, &|detail| shadow_level(quality, reach, detail.seen, detail.last)));
             }
         }
     }
@@ -254,6 +340,17 @@ mod tests {
         assert_eq!((choose(&limits, 0.48, Some(0)), choose(&limits, 0.48, Some(1))), (0, 1));
         assert_eq!((choose(&limits, 0.44, Some(0)), choose(&limits, 0.56, Some(1))), (1, 0));
         assert_eq!(choose(&[], 0.3, None), 0);
+    }
+
+    #[test]
+    fn shadows_use_coarser_levels_but_never_finer_ones_than_seen() {
+        let level = |reach, seen| shadow_level(Quality::Medium, reach, seen, 2);
+        assert_eq!([2.0, 20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [0, 1, 1, 2]);
+        assert_eq!([2.0, 20.0, 71.0, 250.0].map(|reach| level(reach, 2)), [2, 2, 2, 2]);
+        // The camera going from the finest level to the next changes no shadow but a close-up's.
+        assert_eq!([20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [20.0, 71.0, 250.0].map(|reach| level(reach, 1)));
+        assert_eq!(shadow_level(Quality::Low, 150.0, 0, 2), 2);
+        assert_eq!(shadow_level(Quality::Medium, 250.0, 0, 0), 0, "a model without levels");
     }
 
     #[test]
