@@ -4,7 +4,7 @@
 
 ## Rules
 1. **Only work that a task file assigns**, in the folder it names. Ideas go into a message, not into a new crate. We finish milestones in order, and unread code for later ones slows that down.
-2. **New folders only.** Nothing that exists today, nor `Cargo.toml` or `Cargo.lock` in the root. The only exception is new files in `collab/messages/` and `collab/requests/`. A Rust folder is its own workspace: `[workspace]` in its own `Cargo.toml`, its own lock file, Rust 1.97.1.
+2. **New folders only.** Nothing that exists today, nor `Cargo.toml` or `Cargo.lock` in the root. The only exception is new files in `collab/messages/` and `collab/requests/`. A Rust folder is its own workspace: `[workspace]` in its own `Cargo.toml`, its own lock file, Rust 1.97.1. **Never put a new crate under `crates/` or `sandboxes/`:** the root workspace takes in everything there, and a second workspace inside it breaks the whole build. New crates go into `incoming/`; one of ours moves them when they are connected.
 3. **One branch per task:** `gemini/<task>`, from today's `main`. One pull request per task, only for the lanes that say so. Gemini never merges.
 4. **Look at open branches before reporting a fault in `main`.** Several findings of the last audit were already fixed on branches waiting to merge. `m2/together` holds the newest picture work.
 5. **Test against something you didn't write:** a published value, a photo, a gate in our specs, or a case meant to break it. A test that repeats the code's own idea proves nothing.
@@ -17,7 +17,7 @@
 
 | # | Lane | Gemini owns | Delivers |
 |---|---|---|---|
-| 1 | [Commands, recording and replay](../tasks/TASK-G2-commands.md), **the most useful one** | `crates/eng-input/` | Pull request |
+| 1 | [Commands, recording and replay](../tasks/TASK-G2-commands.md), **the most useful one** | `incoming/eng-input/` | Pull request |
 | 2 | [Machine that breaks things](../tasks/TASK-breaker.md) | `tools/breaker/` | Pull request, and a list of faults |
 | 3 | [Hair and beard cards](../tasks/TASK-hair-atlas.md) | `tools/hair-atlas/` | Pull request |
 | 4 | [Cheaper surface noise](../tasks/TASK-surface-noise.md) | `tools/surface-noise/` | Pull request |
