@@ -417,6 +417,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let dy = dpdy(in.rest);
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
+        @if(!KEEP_EVERY_PIXEL)
         discard;
     }
     if sea.show_depth != 0u {
@@ -480,6 +481,7 @@ fn fragment(in: Varyings) -> PrepassOutput {
     // Only used for ambient occlusion, so the shape of the mesh will do.
     let normal = normalize(cross(dpdy(in.world), dpdx(in.world)));
     if covered_by_patch(in) || check_ships(in.world).inside {
+        @if(!KEEP_EVERY_PIXEL)
         discard;
     }
     var out: PrepassOutput;
@@ -498,6 +500,7 @@ fn fragment(in: Varyings) -> PrepassOutput {
 @fragment
 fn fragment(in: Varyings) {
     if covered_by_patch(in) || check_ships(in.world).inside {
+        @if(!KEEP_EVERY_PIXEL)
         discard;
     }
 }

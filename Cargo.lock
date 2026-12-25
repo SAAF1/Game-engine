@@ -2725,6 +2725,7 @@ dependencies = [
  "eng-ocean",
  "eng-physics",
  "eng-sim",
+ "oxijolt",
  "robust",
  "ron",
  "serde",
