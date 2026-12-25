@@ -11,7 +11,7 @@ struct Wave {
 
 /// The same as in `water.wesl`, filled in by `view_grid.rs`.
 struct Grid {
-    radii: array<vec4<f32>, 256>,
+    radii: array<vec4<f32>, 2048>,
     eye: vec3<f32>,
     level: f32,
     ahead: vec2<f32>,
@@ -21,18 +21,23 @@ struct Grid {
     rings: u32,
     spokes: u32,
     waves: u32,
+    sparse: vec4<u32>,
     pixel: f32,
 }
 
-/// The same as in `water.wesl`.
+/// The same as in `water.wesl`. The middle three are two small numbers each.
 struct Point {
     /// Height above the sea's middle level. Then how it changes along the spoke, per radian across the
     /// spokes, and with both.
     height: vec4<f32>,
-    /// How far the waves have carried this water sideways, and its slope as far as a pixel can see it.
-    moved_and_slope: vec4<f32>,
-    /// Slope variance too small to see, steepness at crests, 1 if the eye is above water or else -1, unused.
-    looks: vec4<f32>,
+    /// How far the waves have carried this water sideways.
+    moved: u32,
+    /// Its slope, as far as a pixel can see it.
+    slope: u32,
+    /// Slope variance too small to see, and steepness at crests.
+    looks: u32,
+    /// 1 if the eye is above water or else -1. Only in the first ring in view.
+    side: f32,
 }
 
 @group(0) @binding(0) var<uniform> grid: Grid;
@@ -44,6 +49,11 @@ struct Point {
 
 fn radius(ring: u32) -> f32 {
     return grid.radii[ring / 4u][ring % 4u];
+}
+
+/// How many spokes further the next one is that this ring uses.
+fn stride(ring: u32) -> u32 {
+    return 1u << countOneBits(dot(vec4<u32>(vec4(ring) < grid.sparse), vec4(1u, 2u, 4u, 8u)));
 }
 
 fn spoke(number: u32) -> vec2<f32> {
@@ -61,13 +71,13 @@ fn drawn_share(k: f32, spacing: f32) -> f32 {
 @compute @workgroup_size(8, 8)
 fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     let ring = grid.first_ring + id.x;
-    if ring >= grid.rings || id.y >= grid.spokes {
+    if ring >= grid.rings || id.y >= grid.spokes || id.y % stride(ring) != 0u {
         return;
     }
     let r = radius(ring);
     let before = r - radius(max(ring, 1u) - 1u);
     let after = radius(min(ring + 1u, grid.rings - 1u)) - r;
-    let spacing = max(max(before, after), r * grid.step);
+    let spacing = max(max(before, after), r * grid.step * f32(stride(ring)));
     let along = spoke(id.y);
     let across = vec2(-along.y, along.x);
     let at = grid.eye.xz + r * along;
@@ -153,9 +163,10 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
 
     var out: Point;
     out.height = vec4(height, dot(tilt, along), r * dot(tilt, across), r * both + dot(tilt, across));
-    out.moved_and_slope = vec4(at - rest, solve(seen_stretch, seen_slope));
-    // The eye stands on ring 0, which isn't always worked out.
-    out.looks = vec4(hidden, crest, 0.0, 0.0);
+    out.moved = pack2x16float(at - rest);
+    out.slope = pack2x16float(solve(seen_stretch, seen_slope));
+    out.looks = pack2x16float(vec2(hidden, crest));
+    out.side = 0.0;
     points[id.y * grid.rings + ring] = out;
 }
 
@@ -168,17 +179,22 @@ fn solve(stretch: vec3<f32>, v: vec2<f32>) -> vec2<f32> {
 }
 
 /// A piece of water between four points is a mix of 16 heights, and never leaves the range they span.
-/// These are four of them, along the spoke, for one place across. `part` is 0 to 3.
-fn four_heights(ring: u32, number: u32, part: u32, length: f32) -> vec4<f32> {
-    let start_at = number * grid.rings + ring;
-    let to = start_at + grid.rings;
-    let first = select(start_at, to, part >= 2u);
-    let turn = (select(0.0, 1.0, part == 1u) - select(0.0, 1.0, part == 2u)) * grid.step / 3.0;
-    let near = points[first].height;
-    let far = points[first + 1u].height;
-    let start = near.xy + near.zw * turn;
-    let end = far.xy + far.zw * turn;
-    return vec4(start.x, start.x + start.y * length / 3.0, end.x - end.y * length / 3.0, end.x);
+/// These are the eight that belong to one ring: at the ring, and then a third of the way to the ring that is
+/// `length` further out.
+fn eight_heights(ring: u32, number: u32, length: f32) -> array<vec4<f32>, 2> {
+    let gap = stride(ring);
+    let near = number / gap * gap;
+    let a = points[near * grid.rings + ring].height;
+    let b = points[(near + gap) * grid.rings + ring].height;
+    let turn = f32(gap) * grid.step / 3.0;
+    let third = length / 3.0;
+    let at = vec4(a.x, a.x + a.z * turn, b.x - b.z * turn, b.x);
+    let rise = vec4(a.y, a.y + a.w * turn, b.y - b.w * turn, b.y);
+    return array(at, at + rise * third);
+}
+
+fn largest(v: vec4<f32>) -> f32 {
+    return max(max(v.x, v.y), max(v.z, v.w));
 }
 
 /// Along one spoke at a time, because each cell needs the one before it.
@@ -189,17 +205,18 @@ fn work_out_climbs(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let above = grid.eye.y - grid.level;
     let side = select(-1.0, 1.0, above >= eye_level());
-    points[id.x * grid.rings + grid.first_ring].looks.z = side;
+    points[id.x * grid.rings + grid.first_ring].side = side;
     var most = -1e30;
     for (var ring = grid.first_ring; ring + 1u < grid.rings; ring++) {
         let r = radius(ring);
         let length = radius(ring + 1u) - r;
         let places = max(r + length * vec4(0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0), vec4(1e-4));
-        var here = -1e30;
-        for (var part = 0u; part < 4u; part++) {
-            let climb = side * (four_heights(ring, id.x, part, length) - above) / places;
-            here = max(here, max(max(climb.x, climb.y), max(climb.z, climb.w)));
-        }
+        let near = eight_heights(ring, id.x, length);
+        let far = eight_heights(ring + 1u, id.x, -length);
+        let here = max(
+            max(largest(side * (near[0] - above)) / places.x, largest(side * (near[1] - above)) / places.y),
+            max(largest(side * (far[1] - above)) / places.z, largest(side * (far[0] - above)) / places.w),
+        );
         most = max(most, here);
         climbs[id.x * grid.rings + ring] = vec2(here, most);
     }

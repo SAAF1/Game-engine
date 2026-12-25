@@ -377,7 +377,11 @@ fn update(
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
-    (mut materials, mut images, mut view_grid): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>, ResMut<ViewGrid>),
+    (mut materials, mut images, mut view_grid): (
+        ResMut<Assets<WaterMaterial>>,
+        ResMut<Assets<Image>>,
+        ResMut<ViewGrid>,
+    ),
 ) {
     let Some((place, lens, camera)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);

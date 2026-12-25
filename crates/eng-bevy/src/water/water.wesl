@@ -92,7 +92,7 @@ struct Sea {
 
 /// Filled in by `view_grid.rs`.
 struct Grid {
-    radii: array<vec4<f32>, 256>,
+    radii: array<vec4<f32>, 2048>,
     eye: vec3<f32>,
     level: f32,
     ahead: vec2<f32>,
@@ -102,14 +102,17 @@ struct Grid {
     rings: u32,
     spokes: u32,
     waves: u32,
+    sparse: vec4<u32>,
     pixel: f32,
 }
 
 /// `view_grid.wesl` says what is in them.
 struct Point {
     height: vec4<f32>,
-    moved_and_slope: vec4<f32>,
-    looks: vec4<f32>,
+    moved: u32,
+    slope: u32,
+    looks: u32,
+    side: f32,
 }
 
 @if(GRID)
@@ -306,9 +309,10 @@ struct Hit {
     rest: vec2<f32>,
     /// Of the real waves alone.
     slope: vec2<f32>,
-    /// The first of the four points around it, and where it lies between them. Only for the grid.
-    point: u32,
-    between: vec2<f32>,
+    /// The ring before it, how far it is to the next one, and how many spokes away. Only for the grid.
+    ring: u32,
+    between: f32,
+    turn: f32,
 }
 
 /// Real water at a place in the world: height, slope along x and z.
@@ -368,7 +372,7 @@ fn sharpest_bend(ray: vec2<f32>) -> f32 {
 /// Follows a ray to the first water it meets.
 @if(TRACED && !GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
-    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, vec2(0.0));
+    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     var sideways = vec2(0.0);
     let start = eye.y - sea.level;
     hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways).x);
@@ -440,6 +444,35 @@ fn ring_radius(ring: u32) -> f32 {
     return grid.radii[ring / 4u][ring % 4u];
 }
 
+/// The water along one ring, at a place between two spokes.
+@if(GRID)
+struct RingWater {
+    /// The points on both sides, and how far it is from one to the other.
+    a: u32,
+    b: u32,
+    between: f32,
+    /// Height, and how that changes per radian across the spokes.
+    height: vec2<f32>,
+    /// The same for how the height changes along the spoke.
+    rise: vec2<f32>,
+}
+
+@if(GRID)
+fn ring_water(ring: u32, turn: f32) -> RingWater {
+    // `view_grid.wesl` has the same.
+    let gap = 1u << countOneBits(dot(vec4<u32>(vec4(ring) < grid.sparse), vec4(1u, 2u, 4u, 8u)));
+    let near = u32(turn) / gap * gap;
+    let between = (turn - f32(near)) / f32(gap);
+    let first = near * grid.rings + ring;
+    let second = first + gap * grid.rings;
+    let angle = f32(gap) * grid.step;
+    let a = points[first].height;
+    let b = points[second].height;
+    let height = curve(a.x, a.z * angle, b.x, b.z * angle, between);
+    let rise = curve(a.y, a.w * angle, b.y, b.w * angle, between);
+    return RingWater(first, second, between, vec2(height.x, height.y / angle), vec2(rise.x, rise.y / angle));
+}
+
 /// Value and slope of the curve through (0, a) and (1, b) that starts and ends with the slopes `da` and `db`.
 @if(GRID)
 fn curve(a: f32, da: f32, b: f32, db: f32, x: f32) -> vec2<f32> {
@@ -452,8 +485,8 @@ fn curve(a: f32, da: f32, b: f32, db: f32, x: f32) -> vec2<f32> {
 /// Finds the first water a ray meets, between the points that `view_grid.wesl` worked out for this picture.
 @if(GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
-    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, vec2(0.0));
-    let side = points[grid.first_ring].looks.z;
+    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
+    let side = points[grid.first_ring].side;
     hit.above = side >= 0.0;
     if side == 0.0 {
         return hit;
@@ -462,9 +495,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     let flat_part = max(length(ray.xz), 1e-7);
     var turn = atan2(cross2(grid.ahead, ray.xz), dot(grid.ahead, ray.xz)) - grid.first_angle;
     turn = clamp(turn / grid.step, 0.0, f32(grid.spokes) - 1.001);
-    let spoke = u32(turn);
-    let across = turn - f32(spoke);
-    let row = spoke * grid.rings;
+    let row = u32(turn) * grid.rings;
     let climb = side * ray.y / flat_part;
     // The first ring where water rises to the ray.
     var ring = grid.first_ring;
@@ -483,36 +514,30 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         if climbs[row + ring].x < climb {
             continue;
         }
-        let first = row + ring;
         let r = ring_radius(ring);
         let size = ring_radius(ring + 1u) - r;
-        let a = points[first].height;
-        let b = points[first + grid.rings].height;
-        let c = points[first + 1u].height;
-        let d = points[first + grid.rings + 1u].height;
-        let near = curve(a.x, a.z * grid.step, b.x, b.z * grid.step, across);
-        let far = curve(c.x, c.z * grid.step, d.x, d.z * grid.step, across);
-        let near_slope = curve(a.y, a.w * grid.step, b.y, b.w * grid.step, across) * size;
-        let far_slope = curve(c.y, c.w * grid.step, d.y, d.w * grid.step, across) * size;
+        let near = ring_water(ring, turn);
+        let far = ring_water(ring + 1u, turn);
         // How far the water is above the ray, times `flat_part`, as a curve like the above.
         let scale = side * flat_part;
-        let gap_a = scale * near.x - start - side * ray.y * r;
-        let gap_b = scale * far.x - start - side * ray.y * (r + size);
-        let gap_da = scale * near_slope.x - side * ray.y * size;
-        let gap_db = scale * far_slope.x - side * ray.y * size;
+        let gap_a = scale * near.height.x - start - side * ray.y * r;
+        let gap_b = scale * far.height.x - start - side * ray.y * (r + size);
+        let gap_da = scale * near.rise.x * size - side * ray.y * size;
+        let gap_db = scale * far.rise.x * size - side * ray.y * size;
         let x = first_rise(gap_a, gap_da, gap_b, gap_db);
         if x > 1.0 {
             continue;
         }
-        let height = curve(near.x, near_slope.x, far.x, far_slope.x, x);
-        let turned = curve(near.y, near_slope.y, far.y, far_slope.y, x).x;
+        let height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, x);
+        let turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, x).x;
         let place = r + x * size;
         let along = ray.xz / flat_part;
         hit.found = true;
         hit.world = vec3(eye.xz + place * along, grid.level + height.x).xzy;
-        hit.slope = along * (height.y / size) + vec2(-along.y, along.x) * (turned / (grid.step * max(place, 0.01)));
-        hit.point = first;
-        hit.between = vec2(x, across);
+        hit.slope = along * (height.y / size) + vec2(-along.y, along.x) * (turned / max(place, 0.01));
+        hit.ring = ring;
+        hit.between = x;
+        hit.turn = turn;
         // Beside a hull, water has to be right to 5 cm at any distance.
         if place > 100.0 && near_a_hull(hit.world) {
             var sideways = mix_points(hit).moved;
@@ -594,27 +619,34 @@ struct Mixed {
 /// What is mixed evenly between the four points around a hit.
 @if(GRID)
 fn mix_points(hit: Hit) -> Mixed {
-    let near = hit.point;
-    let far = near + grid.rings;
-    let x = hit.between.x;
-    let y = hit.between.y;
-    let a = mix(mix(points[near].moved_and_slope, points[near + 1u].moved_and_slope, x), mix(points[far].moved_and_slope, points[far + 1u].moved_and_slope, x), y);
-    let b = mix(mix(points[near].looks, points[near + 1u].looks, x), mix(points[far].looks, points[far + 1u].looks, x), y);
-    return Mixed(a.xy, a.zw, b.x, b.y);
+    let near = ring_water(hit.ring, hit.turn);
+    let far = ring_water(hit.ring + 1u, hit.turn);
+    let share = vec4((1.0 - hit.between) * vec2(1.0 - near.between, near.between), hit.between * vec2(1.0 - far.between, far.between));
+    let at = array(near.a, near.b, far.a, far.b);
+    var out = Mixed(vec2(0.0), vec2(0.0), 0.0, 0.0);
+    var looks = vec2(0.0);
+    for (var i = 0u; i < 4u; i++) {
+        var place = at;
+        let point = points[place[i]];
+        out.moved += share[i] * unpack2x16float(point.moved);
+        out.slope += share[i] * unpack2x16float(point.slope);
+        looks += share[i] * unpack2x16float(point.looks);
+    }
+    out.hidden = looks.x;
+    out.crest = looks.y;
+    return out;
 }
 
 /// The slope a pixel sees. The points have it already averaged over a pixel, but mixing evenly between them loses
 /// some of the shortest waves. Close by, where a pixel is small, the exact shape brings them back.
 @if(GRID)
 fn seen_slope(hit: Hit, mixed: Mixed, eye: vec3<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
-    let row = hit.point % grid.rings;
-    let r = max(ring_radius(row), 0.01);
-    let next = ring_radius(row + 1u);
-    let a = points[hit.point].height.yz * vec2(1.0, 1.0 / r);
-    let b = points[hit.point + 1u].height.yz * vec2(1.0, 1.0 / next);
-    let c = points[hit.point + grid.rings].height.yz * vec2(1.0, 1.0 / r);
-    let d = points[hit.point + grid.rings + 1u].height.yz * vec2(1.0, 1.0 / next);
-    let even = mix(mix(a, b, hit.between.x), mix(c, d, hit.between.x), hit.between.y);
+    let near = ring_water(hit.ring, hit.turn);
+    let far = ring_water(hit.ring + 1u, hit.turn);
+    let start = mix(points[near.a].height.yz, points[near.b].height.yz, near.between);
+    let end = mix(points[far.a].height.yz, points[far.b].height.yz, far.between);
+    let r = max(ring_radius(hit.ring), 0.01);
+    let even = mix(start * vec2(1.0, 1.0 / r), end * vec2(1.0, 1.0 / ring_radius(hit.ring + 1u)), hit.between);
     let along = normalize(hit.world.xz - eye.xz + vec2(1e-6, 0.0));
     let lost = hit.slope - along * even.x - vec2(-along.y, along.x) * even.y;
     // For a wave of 10 m, as in `seen_share`.

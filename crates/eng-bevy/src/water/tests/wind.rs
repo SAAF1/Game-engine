@@ -143,7 +143,7 @@ fn a_light_wind_ruffles_the_water() {
 #[test]
 #[ignore = "a wind's sea misses gate 5 beyond 150 m, see collab/requests/REQ-gate-5-water.md"]
 fn open_water_in_a_wind_is_right_to_a_pixel_through_every_lens() {
-    let rows = measure_open_water(&[("wind", wind_sea(1))], &[50.0, 5.0, 2.5], DVec3::ZERO);
+    let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 50.0], DVec3::ZERO);
     let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
     assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
 }
@@ -175,4 +175,37 @@ fn drawn_height_matches_in_other_winds() {
         }
     }
     assert!(worst <= 0.05, "{worst} m");
+}
+
+#[test]
+#[ignore = "debug"]
+fn where_is_it_wrong() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let sea = wind_sea(1);
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = studio(&sim, &sea, false);
+    for (fov_deg, height, time) in [(2.5f64, 70.0, 90.0), (2.5, 18.0, 47.0), (5.0, 70.0, 90.0)] {
+        let fov = fov_deg.to_radians();
+        let pixel = 2.0 * (fov / 2.0).tan() / 1080.0;
+        let eye = DVec3::Y * height;
+        let mut bands = vec![(0f64, 0usize, 0f64); 30];
+        for bearing in [0.3, 1.9, 3.4, 5.0] {
+            let look = DQuat::from_rotation_y(bearing) * DQuat::from_rotation_x(-0.3 * fov) * DVec3::NEG_Z;
+            studio.aim(DVec3::ZERO, eye, look.as_vec3(), fov, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            for p in water.iter().flatten() {
+                let d = p.distance(eye);
+                let e = (p.y - ocean.sample(p.x, p.z, time).height) / (d * pixel);
+                let b = &mut bands[(d.log2() * 2.0) as usize - 2];
+                b.0 = b.0.max(e.abs());
+                b.1 += 1;
+                b.2 += e;
+            }
+        }
+        println!("{fov_deg} {height}");
+        for (i, b) in bands.iter().enumerate().filter(|(_, b)| b.1 > 0) {
+            println!("  {:.0} m: worst {:.2}, mean {:.3}, {}", 2f64.powf(i as f64 / 2.0 + 1.0), b.0, b.2 / b.1 as f64, b.1);
+        }
+    }
 }
