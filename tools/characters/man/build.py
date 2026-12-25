@@ -425,12 +425,15 @@ class Man:
             return s
         for i, (k, f) in enumerate((("hair", hair.scalp), ("beard", hair.beard), ("brows", hair.brows), ("lashes", hair.lashes))):
             if k in self.r:
+                H.hairs = self.r[k].get("strands")
                 self.cards[k] = f(H, style(k), np.random.default_rng(self.r[k].get("seed", i + 1)))
         p = hair.strand_picture()
         img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
         a = p[..., 3] > 0.02
         img[..., :3] = self.u8(skin.pad(np.float32(np.clip(p[..., :3] * 1.3, 0, 1)), a))
+        if any(c.get("threads") for c in self.cards.values()):
+            self.mat["strands"] = dict(roughness=0.7, double=True, extras=dict(kind="strands"))
         self.mat["hair"] = dict(color=img, roughness=0.45, mask=0.4, double=True, extras=dict(kind="hair"))
         log("hair grown")
 
@@ -528,6 +531,13 @@ class Man:
                 sh = {n: d[: ict.SKIN][i] for n, d in shapes.items()}
             self.parts.append(dict(name=k, material="hair", pos=c["pos"] + self.off, normal=c["normal"], uv=c["uv"], tri=c["tri"], color=c["color"], own=c["own"],
                                    joints=j, weights=w, shapes=sh, strip=c["root"]))
+            if c.get("threads"):
+                # close up he has single hairs, farther off the cards they came from
+                self.parts[-1]["levels"] = (1, 2)
+                h = c["threads"]
+                j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
+                self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
+                                       color=h["color"], own=h["own"], joints=j, weights=w, levels=(0,)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -609,8 +619,12 @@ class Man:
         out = []
         share = {0: 1.0, 1: 0.34, 2: 0.09}[n]
         for p in self.parts:
+            if n not in p.get("levels", (0, 1, 2)):
+                continue
             q = dict(p)
-            if n and "strip" in p:
+            if "way" in p:
+                pass
+            elif n and "strip" in p:
                 if n == 2 and p["name"] == "lashes":
                     continue
                 keep_share = {1: 0.34, 2: 0.10}[n]
@@ -637,7 +651,7 @@ class Man:
                 if n == 2:
                     q.pop("shapes", None)
             use, inv = np.unique(q["tri"], return_inverse=True)
-            for a in ("pos", "normal", "uv", "joints", "weights", "color", "own"):
+            for a in ("pos", "normal", "uv", "joints", "weights", "color", "own", "way"):
                 if a in q:
                     q[a] = q[a][use]
             if q.get("shapes"):

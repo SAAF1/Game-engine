@@ -63,6 +63,7 @@ class Head:
         m0 = self.v0
         # map from neutral directions to his: good enough to use as they are
         self.bald = m0
+        self.hairs = None  # how to split cards into single hairs, see `threads`
 
     def roots(self, density, count, rng):
         """count random points where density(neutral position) is high: position, normal, neutral position."""
@@ -187,8 +188,49 @@ def cards(head, strands, width, kind, color_root, color_tip, rng, roll=0.5):
     # rounded: normals lean outwards at both edges, so a tuft shades like a bundle and not like paper
     nor = _unit(np.stack([up - side * 0.6, up + side * 0.6], 2))
     f = lambda x: x.reshape(-1, x.shape[-1]).astype(np.float32)
-    return dict(pos=f(pos), normal=f(nor), tangent=f(np.repeat(tan[:, :, None], 2, 2)), uv=f(uv), color=f(col),
+    single = threads(head, strands, side, up, width, kind, color_root, color_tip) if head.hairs else None
+    return dict(threads=single, pos=f(pos), normal=f(nor), tangent=f(np.repeat(tan[:, :, None], 2, 2)), uv=f(uv), color=f(col),
                 own=np.repeat(rng.random(n), s * 2).astype(np.float32), tri=tri.astype(np.int64), root=np.repeat(np.arange(n), s * 2), first=np.repeat(np.arange(n) * s * 2, s * 2))
+
+
+def threads(head, strands, side, up, width, kind, color_root, color_tip):
+    """The single hairs a card stands for, for when he is close. head.hairs: `per_card` hairs on a whole tuft,
+    `radius` in cm, `loose` how far they stray from it, `spread` how much wider
+    than the card they stand, `steps` pieces along each."""
+    o = head.hairs
+    rng = np.random.default_rng(len(strands))
+    n, s, _ = strands.shape
+    each = np.where(np.asarray(kind) == 7, 1, np.maximum(1, np.round(o["per_card"] * np.clip(width / 0.25, 0.4, 2)))).astype(int)
+    c = np.repeat(np.arange(n), each)
+    m = len(c)
+    k = o.get("steps", 6)
+    u = np.linspace(0, 1, k + 1)[None] * rng.uniform(0.62, 1.04, m)[:, None] * (s - 1)
+    i = np.clip(u.astype(int), 0, s - 2)
+    f = (u - i)[..., None]
+    at = lambda a: a[c[:, None], i] * (1 - f) + a[c[:, None], i + 1] * f
+    t = np.linspace(0, 1, k + 1)[None, :, None]
+    many = (each[c] > 1)[:, None, None]
+    wide = width[c][:, None, None] * o.get("spread", 1.0) * many
+    across = rng.uniform(-0.5, 0.5, m)[:, None, None] * wide
+    out = np.abs(rng.normal(0, 0.35, m))[:, None, None] * width[c][:, None, None] * many
+    meet = 1 - rng.uniform(0, 0.55, m)[:, None, None] * t ** 1.5
+    stray = np.sin(t * rng.uniform(1.5, 6, (m, 1, 3)) + rng.uniform(0, 6.28, (m, 1, 3))) - np.sin(rng.uniform(0, 6.28, (m, 1, 3)))
+    p = at(strands) + at(side) * across * meet + at(up) * out * meet * np.minimum(t * 3, 1) + stray * o.get("loose", 0.03) * t
+    q = p.reshape(-1, 3)
+    h, nn = head.height(q)
+    p = (q + nn * np.maximum(0.01 - h, 0)[:, None] * (np.tile(np.arange(k + 1), m) > 0)[:, None]).reshape(p.shape)
+    way = _unit(np.gradient(p, axis=1))
+    r = o["radius"] * rng.uniform(0.75, 1.25, m)[:, None] * (1 - 0.75 * np.clip((t[..., 0] - 0.4) / 0.6, 0, 1))
+    tone = np.exp(rng.normal(0, o.get("tone", 0.22), (m, 1, 1)))
+    col = (color_root[c][:, None] * (1 - t ** 0.7) + color_tip[c][:, None] * t ** 0.7) * tone
+    two = lambda a: np.repeat(a.reshape(-1, a.shape[-1]), 2, 0).astype(np.float32)
+    g = np.arange(m * (k + 1)).reshape(m, k + 1)
+    a, b = g[:, :-1].reshape(-1) * 2, g[:, 1:].reshape(-1) * 2
+    return dict(pos=two(p), normal=two(_unit(nn.reshape(p.shape))), way=np.c_[two(way), np.tile(np.float32([1, -1]), m * (k + 1))],
+                uv=two(np.stack([np.broadcast_to(t[..., 0], r.shape), r * 10], -1)), color=two(np.clip(col, 0.001, 1)),
+                own=np.repeat(rng.random(m), 2 * (k + 1)).astype(np.float32),
+                tri=np.concatenate([np.stack([a, a + 1, b], -1), np.stack([a + 1, b + 1, b], -1)]).astype(np.int64),
+                first=np.repeat(g[:, 0] * 2, 2 * (k + 1)))
 
 
 def join(parts):
@@ -204,6 +246,10 @@ def join(parts):
     out["tri"] = np.concatenate(tri)
     for k in ("pos", "normal", "tangent", "uv", "color", "own"):
         out[k] = np.concatenate([p[k] for p in parts])
+    single = [p["threads"] for p in parts if p.get("threads")]
+    if single:
+        at = np.cumsum([0] + [len(p["pos"]) for p in single])
+        out["threads"] = {k: np.concatenate([p[k] + a if k in ("tri", "first") else p[k] for p, a in zip(single, at)]) for k in single[0]}
     return out
 
 
