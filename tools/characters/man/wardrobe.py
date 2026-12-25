@@ -88,7 +88,7 @@ def dress(body, body_tri, torso, joints, cut, log=print):
         out["kerchief"] = ker
         around.append((ker.p, ker.q))
     col4 = _solid(*around)
-    neck = sew.thicken(sew.collar(path, col4, cs.get("fall", 6.5), over=1.0 if ck else 0.45), 0.22, 30)
+    neck = sew.thicken(sew.collar(path, col4, cs.get("fall", 6.5), over=1.4 if ck else 0.45), 0.22, 30)
     x, y = sh.flat[:, 0], sh.flat[:, 1]
     ends = np.abs(x) >= (sh.W + sh.A) * sh.h - 0.01
     whole = sew.thicken(shirt, 0.2, 2.6, only=~(ends | (y >= sh.L * sh.h - 0.01)))

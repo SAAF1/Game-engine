@@ -1,6 +1,6 @@
 # C1: Character workshop, one man
 
-- **Status:** OPEN
+- **Status:** IN REVIEW
 - **Owner:** Characters lane
 - **Gates:** None. This test runs beside Milestone 1 and doesn't block it
 - **Owns:** `tools/characters/`, `sandboxes/portrait/`, `assets/cooked/public_man/`
@@ -20,14 +20,14 @@ One sailor, built by script from a text recipe, that gets as close as we can to 
 Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coordinator a text note. Don't polish a weak head by adding clothes.
 
 ## Done when
-- [ ] One command rebuilds the same man from his recipe
-- [ ] A second recipe gives a clearly different man without code changes
-- [ ] In flat white light the skin color shows no shadow or highlight
-- [ ] No cloth edge looks paper-thin in a close-up
-- [ ] Five clips play without cloth or skin tearing: walk, run, climb, sponge, sit
-- [ ] Triangles and texture memory reported, with three detail levels. Aim for about 55 MB of compressed textures at full detail
-- [ ] Every input is in `assets/CREDITS.md` with its license
-- [ ] A second man, made only from public parts, is in `assets/cooked/public_man/` for CI, each file under 10 MB
+- [x] One command rebuilds the same man from his recipe
+- [x] A second recipe gives a clearly different man without code changes
+- [x] In flat white light the skin color shows no shadow or highlight
+- [x] No cloth edge looks paper-thin in a close-up
+- [ ] Five clips play without cloth or skin tearing: walk, run, climb, sponge, sit. Four do. In `climb` the shirt's armpit overstretches, see below
+- [x] Triangles and texture memory reported, with three detail levels. Aim for about 55 MB of compressed textures at full detail
+- [x] Every input is in `assets/CREDITS.md` with its license
+- [x] A second man, made only from public parts, is in `assets/cooked/public_man/` for CI, each file under 10 MB
 
 ## Known facts
 - **The photos and the sailor are private and this repo is public.** Never put the photos, his textures, his model or any picture of him in a commit, PR, CI artifact or message file. PR evidence shows only the public man. Attach `SAAF1/Abraham` (`gemini/`, branch `gemini-photos`), work outside this checkout and don't change that repo. The recipe format, the scripts and the public man live here.
@@ -39,3 +39,19 @@ Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coo
 
 ## Progress and result
 *(keep this current: what is done, what is next, PR link, evidence)*
+
+**2026-12-25.** All six steps work, on the sailor (outside this repo) and on the public man. How: [`tools/characters`](../../tools/characters/README.md).
+
+| | Sailor | Public man |
+|---|---|---|
+| Triangles at the three levels | 292k, 110k, 27k | 169k, 62k, 15k |
+| Textures if stored as BC7 with mipmaps | 55.8, 13.9, 0.9 MB | 16.6, 4.1, 0.3 MB |
+| Build time, first and repeated | about 3 min, about 1 min | about 35 s, about 20 s |
+
+- **Fit to the photos:** landmarks are off by 0.7 mm in front, about 1 mm at three quarters, 1.5 to 2 mm in profile.
+- **No Colab needed so far.** Marigold's weights can't be reached from the cloud machine. The photos are evenly lit, so the light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
+- **Movement,** measured over 12 moments of each clip. In `climb`, 3.4% of the shirt's edges stretch over 1.6 times, the worst 10 times, all under the raised arm. In the other four it is under 1%. No visible hole, but the check is pulled there. Trousers: at most 2.7%.
+- **Half of the triangles are hair.** That is the first place to save if the Mac is slow. Not measured on a real M1.
+- Checked in Bevy with plain materials. Hair sparkles, because these files have no mipmaps yet (A1 cooks them).
+
+**Next:** C2, then finer hair near the parting and a better armpit.

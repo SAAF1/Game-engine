@@ -69,10 +69,13 @@ def light_left(d):
     x, y = np.clip((p["uv"] * n).astype(int), 0, n - 1).T
     log = np.log(np.maximum(c[y, x] @ [0.3, 0.5, 0.2], 1e-3))
     v0 = ict.load()["neutral"][p["src"]]
-    bare = (hair.beard_zone(v0, {}) < 0.05) & (hair.hairline(v0, {}) < 0.05) & (v0[:, 2] > 2) & (v0[:, 1] > -3)
+    bare = hair.bare_skin(v0, d["hair"], d["brows"])
     X = skin._sh(p["normal"])[bare]
     y_ = log[bare]
-    w, *_ = np.linalg.lstsq(X, y_, rcond=None)
+    k = np.ones(len(y_))
+    for _ in range(8):  # moles and red patches don't count as light
+        w = np.linalg.lstsq(X * k[:, None], y_ * k, rcond=None)[0]
+        k = 1 / np.sqrt(1 + ((y_ - X @ w) / 0.15) ** 2)
     fit = X @ w
     return dict(lightness_explained_by_direction=round(float(1 - np.var(y_ - fit) / np.var(y_)), 3), spread_of_that_light=round(float(np.exp(np.std(fit)) - 1), 3),
                 top_to_bottom=round(float(np.exp(2 * w[2]) - 1), 3), left_to_right=round(float(np.exp(2 * w[1]) - 1), 3))

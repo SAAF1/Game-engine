@@ -373,3 +373,12 @@ def lashes(head, style, rng):
             c = np.tile(np.float64(style["colors"][0]), (n, 1)) * np.exp(rng.normal(0, 0.15, (n, 1)))
             parts.append(cards(head, st, np.full(n, 0.034), np.full(n, 7), c, c * 1.5, rng, 0.3))
     return join(parts)
+
+
+def bare_skin(p, hair_style, brow_style):
+    """Skin where nothing grows and nothing else has a colour of its own: not lids, lips or nostrils."""
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    lids = np.hypot((x - 3.1) / 2.0, (y - 3.4) / 1.1) < 1
+    nostrils = (x < 1.8) & (y < -0.6) & (y > -2.2)
+    near_brow = brow_dist(p, brow_style.get("line")) < 1.1
+    return (beard_zone(p, {}) < 0.01) & (hairline(p, hair_style) < 0.01) & (z > 2) & (y > -3) & ~lids & ~nostrils & ~near_brow

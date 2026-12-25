@@ -345,7 +345,7 @@ class Man:
         import cv2
         small = lambda a, s: cv2.resize(a, None, fx=1 / s, fy=1 / s, interpolation=cv2.INTER_AREA)
         color, normal = small(color, 2) if half[0] else color, small(normal, 2) if half[1] else normal
-        return dict(color=self.u8(color), normal=self.u8(normal, False), orm=self.u8(small(orm, 2), False), jpeg=self.r.get("jpeg", False), **k)
+        return dict(double=True, color=self.u8(color), normal=self.u8(normal, False), orm=self.u8(small(orm, 2), False), jpeg=self.r.get("jpeg", False), **k)
 
     # ---- hair ---------------------------------------------------------------------------------
     def hairs(self):
@@ -536,7 +536,7 @@ class Man:
     def write(self):
         import cv2
         name = self.r["name"]
-        (self.cache / "man.pkl").write_bytes(pickle.dumps(dict(parts=self.parts, sk=self.sk, mat=self.mat)))
+        (self.cache / "man.pkl").write_bytes(pickle.dumps(dict(parts=self.parts, sk=self.sk, mat=self.mat, hair=self.r.get("hair", {}), brows=self.r.get("brows", {}))))
         rep = dict(name=name, inputs=self.inputs, levels=[])
         clips = None
         c = self.r.get("clips")
