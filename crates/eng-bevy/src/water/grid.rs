@@ -25,7 +25,7 @@ const IN_VIEW: f32 = 0.875;
 /// Beyond the horizon for any camera up to 100 m high.
 const EDGE: f32 = 40_000.0;
 /// Close by, the surface may be off by this much, in metres. Gate 5 allows 0.05.
-const NEAR_ERROR: f32 = 0.035;
+const NEAR_ERROR: f32 = 0.033;
 /// From here on, in metres, the error may grow with distance.
 const NEAR: f32 = 160.0;
 
@@ -68,6 +68,8 @@ pub struct View {
     pub rays: [Vec3; 9],
     /// Whether the point straight below or above the camera is in the picture.
     pub sees_pole: bool,
+    /// Angle covered by one pixel in the middle of a picture with 1080 lines.
+    pub pixel: f32,
 }
 
 impl View {
@@ -90,7 +92,12 @@ impl View {
             let v = place.rotation.inverse() * *pole;
             v.z < 0.0 && v.x.abs() <= -v.z * x && v.y.abs() <= -v.z * y
         });
-        Self { eye: place.translation, sea_level, rays, sees_pole }
+        Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0 }
+    }
+
+    /// Whether the lens is so narrow that the mesh can't be right to a pixel. The normal lens has 50 degrees.
+    pub fn traced(&self) -> bool {
+        self.pixel < 2.0 * (45f32.to_radians() / 2.0).tan() / 1080.0
     }
 }
 
@@ -132,7 +139,7 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
 fn spread(swell: &Swell, rings: usize) -> [Vec4; RINGS / 4] {
     // Size of a step at distance `d`, if the error may grow by `growth` for each metre.
     let step = |d: f32, growth: f32| {
-        let error = (0.001 + growth * d).min(NEAR_ERROR) + growth * (d - NEAR).max(0.0);
+        let error = (0.004 + 1.6 * growth * d).min(NEAR_ERROR) + growth * (d - NEAR).max(0.0);
         // A straight edge of length `e` misses a wave by up to `e² * bend / 8`.
         let exact = (8.0 * error / swell.bend.max(1e-4)).sqrt();
         // Nothing is left to draw once whole waves are smaller than that error.

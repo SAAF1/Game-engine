@@ -14,6 +14,8 @@ pub const MAX_WAVES: usize = 128;
 const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
+/// Seas fold at 1. Up to here every ray towards the horizon was seen to arrive, at 0.95 many weren't.
+const STEEPEST_TRACED: f64 = 0.8;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -42,6 +44,8 @@ pub struct Swell {
     /// How sharply the real waves can curve, and how high they can rise, if all of their crests meet.
     pub bend: f32,
     pub height: f32,
+    /// Whether a spyglass can follow rays to the exact waves. Otherwise it shows the mesh.
+    pub traceable: bool,
     /// Slope variance of everything too small to draw one by one.
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
@@ -66,6 +70,15 @@ impl Swell {
         }
         let real = waves.len();
         let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
+        // Close to folding, rays would need thousands of steps, and many would never arrive.
+        let bunched = waves.iter().map(|w| w.amplitude * w.steepness * w.wavenumber()).sum::<f64>();
+        let traceable = bunched <= STEEPEST_TRACED;
+        if !traceable {
+            warn!(
+                "the sum of k * amplitude * steepness is {bunched:.2}. Above {STEEPEST_TRACED} a spyglass shows this \
+                 sea less exactly, because following its waves takes too long"
+            );
+        }
         let highest = waves.iter().map(|w| w.amplitude).sum::<f64>() as f32;
         // The wind that would raise waves of this height, from the Pierson-Moskowitz spectrum.
         let height = 4.0 * (waves.iter().map(|w| w.amplitude * w.amplitude / 2.0).sum::<f64>()).sqrt();
@@ -86,6 +99,7 @@ impl Swell {
             distant,
             bend,
             height: highest,
+            traceable,
             roughness: (slopes * 0.05) as f32,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: 0.0,
@@ -111,6 +125,8 @@ impl Swell {
             distant: real,
             bend: bend as f32,
             height: height as f32,
+            // Too many waves to follow each ray through all of them.
+            traceable: false,
             roughness: ripples.roughness,
             whitecaps: ((wind.wind_speed_10m - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: (3.5 * steep) as f32,
@@ -225,6 +241,17 @@ mod tests {
                 assert!((a - b).abs() < allowed, "wave {i}: {a} and {b}");
             }
         }
+    }
+
+    #[test]
+    fn only_seas_far_from_folding_are_traced() {
+        assert!(Swell::new(&ron_sea()).traceable && Swell::new(&SeaState::default()).traceable);
+        let mut steep = ron_sea();
+        for wave in &mut steep.waves {
+            // Three waves of 0.3 each.
+            (wave.steepness, wave.amplitude) = (1.0, 0.3 / wave.wavenumber());
+        }
+        assert!(steep.validate().is_ok() && !Swell::new(&steep).traceable);
     }
 
     #[test]

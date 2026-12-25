@@ -2726,10 +2726,12 @@ dependencies = [
  "eng-physics",
  "eng-sim",
  "half",
+ "oxijolt",
  "robust",
  "ron",
  "serde",
  "serde_json",
+ "wgpu",
 ]
 
 [[package]]
