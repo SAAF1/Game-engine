@@ -21,3 +21,4 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - Not here yet: reflections of ships, wakes, and a view from under water.
 - **A sea made by a wind** ([how](../../../eng-ocean/README.md#a-sea-made-by-a-wind)) needs no made-up waves. Its long waves are the simulation's, and `ripples.rs` adds the rest of the same spectrum. Every pixel adds up 112 long waves, against 67 waves of any kind for the sea of three, plus three texture reads. Not measured on a real GPU.
 - **Through a ten times narrower lens a wind's sea is coarser**: 99% of pixels within 4.0 pixels, against 3.0 for the sea of three waves, with the same triangles.
+- **Looking straight down from above 45 m**, a wind's sea switches to a mesh with twice the sectors and half the rings, with as many triangles. With the usual one it was 133 mm off from 100 m up; now 35 mm.

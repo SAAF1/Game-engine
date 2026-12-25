@@ -43,8 +43,6 @@ struct Patch {
     spare: vec2<f32>,
 }
 
-const RINGS: u32 = 320u;
-const SECTORS: f32 = 176.0;
 const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
 
 struct Rings {
@@ -52,6 +50,8 @@ struct Rings {
     center: vec2<f32>,
     middle: f32,
     half_width: f32,
+    rings: u32,
+    sectors: u32,
 }
 
 struct Sea {
@@ -135,41 +135,46 @@ fn radius(ring: u32) -> f32 {
 }
 
 const TAU: f32 = 6.283185307;
-/// Half of the sectors inside the view, and half of those outside it.
-const HALF_IN: f32 = 77.0;
-const HALF_OUT: f32 = 11.0;
+/// Half of the sectors inside the view, as a share of all of them. The rest lie outside it.
+const HALF_IN_SHARE: f32 = 0.4375;
 
 /// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
 fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
+    let sectors = f32(sea.rings.sectors);
+    let half_in = sectors * HALF_IN_SHARE;
+    let half_out = sectors * 0.5 - half_in;
     // Sectors count from the middle of the view, to both sides.
-    let s = sector - SECTORS / 2.0;
+    let s = sector - sectors / 2.0;
     let wide = sea.rings.half_width;
-    let outside = max(abs(s) - HALF_IN, 0.0) / HALF_OUT;
-    let angle = min(abs(s), HALF_IN) / HALF_IN * wide + outside * (TAU / 2.0 - wide);
-    let turn = select(wide / HALF_IN, (TAU / 2.0 - wide) / HALF_OUT, outside > 0.0);
+    let outside = max(abs(s) - half_in, 0.0) / half_out;
+    let angle = min(abs(s), half_in) / half_in * wide + outside * (TAU / 2.0 - wide);
+    let turn = select(wide / half_in, (TAU / 2.0 - wide) / half_out, outside > 0.0);
     let r = radius(ring);
-    let gap = max(radius(min(ring + 1u, RINGS - 1u)) - r, r - radius(max(ring, 1u) - 1u));
+    let gap = max(radius(min(ring + 1u, sea.rings.rings - 1u)) - r, r - radius(max(ring, 1u) - 1u));
     let bearing = sea.rings.middle + sign(s) * angle;
     return vec3(sea.rings.center + r * vec2(cos(bearing), sin(bearing)), max(gap, r * turn));
 }
 
 /// The sea mesh's surface at any undisturbed place: finds the triangle there and blends its corners.
 fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
+    let sectors = f32(sea.rings.sectors);
+    let half_in = sectors * HALF_IN_SHARE;
+    let half_out = sectors * 0.5 - half_in;
     let away = rest - sea.rings.center;
     let r = length(away);
     var ring = 0u;
-    // Starts at the largest power of two below `RINGS`.
+    // Starts at the largest power of two below the most rings there can be.
     for (var jump = 256u; jump > 0u; jump /= 2u) {
-        if ring + jump < RINGS - 1u && radius(ring + jump) <= r {
+        if ring + jump < sea.rings.rings - 1u && radius(ring + jump) <= r {
             ring += jump;
         }
     }
     let bearing = atan2(away.y, away.x) - sea.rings.middle;
     let turned = bearing - TAU * round(bearing / TAU);
     let wide = sea.rings.half_width;
-    let inside = min(abs(turned), wide) / wide * HALF_IN;
-    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * HALF_OUT;
-    let sector = clamp(floor(sign(turned) * (inside + outside) + SECTORS / 2.0), 0.0, SECTORS - 1.0);
+    let inside = min(abs(turned), wide) / wide * half_in;
+    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * half_out;
+    let sector = clamp(floor(sign(turned) * (inside + outside) + sectors / 2.0), 0.0, sectors - 1.0);
 
     let a = sea_corner(ring, sector);
     let b = sea_corner(ring, sector + 1.0);

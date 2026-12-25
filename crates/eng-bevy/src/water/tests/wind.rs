@@ -32,7 +32,12 @@ fn drawn_height_matches_the_simulated_height_in_a_wind() {
         (3.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(-1.0, -0.2, 0.4), 50.0, 20.0),
         (20.0, far, DVec3::ZERO, Vec3::new(1.0, -0.2, 0.1), 60.0, 7.3),
         (40.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.1, -0.5, 1.0), 60.0, 61.7),
-        (40.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 50.0, 5.0),
+        (44.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 60.0, 5.0),
+        (46.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 60.0, 5.0),
+        (70.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.3, -1.0, 0.2), 50.0, 33.0),
+        (100.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 50.0, 5.0),
+        (100.0, far, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 60.0, 90.0),
+        (130.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.4, -1.0, 0.0), 50.0, 12.0),
     ];
     let mut worst_of_all = 0f64;
     for seed in [1, 2] {
@@ -56,25 +61,6 @@ fn drawn_height_matches_the_simulated_height_in_a_wind() {
         }
     }
     assert!(worst_of_all <= 0.05, "{worst_of_all} m");
-}
-
-/// Known miss of gate 5: looking straight down shows every direction at once, so the sea's sectors are at their
-/// widest. From this high they cut corners by more than 5 cm, though by less than half a pixel.
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
-fn straight_down_from_100_m_is_right_to_half_a_pixel() {
-    let _alone = alone();
-    let sim = fake_sim();
-    let (eye, fov) = (DVec3::Y * 100.0, 50f64.to_radians());
-    for (name, sea) in [("three waves", sim.sea().clone()), ("wind", wind_sea(1))] {
-        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let mut studio = studio(&sim, &sea, false);
-        studio.aim(DVec3::ZERO, eye, Vec3::new(0.01, -1.0, 0.0), fov, 5.0);
-        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
-        let e = errors(&water, &ocean, 5.0, eye, fov, |p| p.distance(eye) < 150.0);
-        println!("down, {name}: worst {:.1} mm, {:.2} pixels", e.metres * 1000.0, e.pixels);
-        assert!(e.count > 200_000 && e.pixels <= 0.5);
-    }
 }
 
 /// Through a spyglass this sea is coarser than the one of three waves, which stays within 3 pixels: its waves

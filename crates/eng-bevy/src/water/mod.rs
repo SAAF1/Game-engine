@@ -131,6 +131,13 @@ fn shader() -> ShaderRef {
 #[derive(Component)]
 struct Water(u32);
 
+/// The sea's mesh, and the one for looking down, see [`grid::looks_down`].
+#[derive(Resource)]
+struct SeaMeshes {
+    ahead: Handle<Mesh>,
+    down: Handle<Mesh>,
+}
+
 /// What stays the same while a scene plays.
 #[derive(Resource)]
 struct Prepared {
@@ -215,7 +222,7 @@ fn spawn(
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
-    let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
+    let (sea, patch) = (meshes.add(grid::sea_mesh(false)), meshes.add(grid::patch_mesh()));
     for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
         commands.spawn((
             Water(number),
@@ -227,6 +234,7 @@ fn spawn(
             NotShadowCaster,
         ));
     }
+    commands.insert_resource(SeaMeshes { ahead: sea, down: meshes.add(grid::sea_mesh(true)) });
     commands.insert_resource(prepared);
 }
 
@@ -237,12 +245,12 @@ const NOISE_PERIOD: f64 = 1024.0;
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
 fn update(
-    prepared: Res<Prepared>,
+    (prepared, meshes): (Res<Prepared>, Res<SeaMeshes>),
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
+    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
 ) {
     let Some((place, lens, camera)) = camera.iter().next() else { return };
@@ -250,7 +258,11 @@ fn update(
     let view = View::new(place, lens, height, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
-    for (water, mut visibility, material) in &mut water {
+    let wanted = if grid::looks_down(&view, &prepared.swell) { &meshes.down } else { &meshes.ahead };
+    for (water, mut visibility, material, mut mesh) in &mut water {
+        if water.0 == 0 && mesh.0 != *wanted {
+            mesh.0 = wanted.clone();
+        }
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
         if water.0 == 0
