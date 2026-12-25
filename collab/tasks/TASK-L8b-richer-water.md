@@ -26,4 +26,7 @@ Only where the ground is less than 4.5 m under the sea's middle level. From 4.5 
 - Missing: the ground under water isn't bent by ripples, and has no dancing light.
 
 ## Next
-Spray, then light through crests, then the V. Run `check --all`, `shaders` and `external` before review.
+1. **Spray is written but doesn't show yet** (`spray.rs`, the end of `water.wesl`). It builds, with warnings, and its last pictures have no spray in them. Find out why: is the pipeline there, are the bursts empty, are the cards placed outside the picture?
+2. Light through crests (`shine_through`) is in and shows as a faint green at low sun. Compare with it switched off.
+3. The V: only light, unless gate 5 allows height.
+4. `check --all`, `shaders` and `external`. None has been run since the shore; only this crate's own tests passed then.

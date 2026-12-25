@@ -3,7 +3,10 @@
 //! Along both sides of a hull this keeps track of how high the water has reached lately. It asks the simulation's
 //! ocean and the recorded trail, in fixed steps, so the same moment always looks the same.
 
-use super::Prepared;
+use super::{
+    Prepared,
+    spray::{BURSTS, Burst, FLIGHT},
+};
 use crate::{
     play::{TRAIL_POINTS, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
@@ -130,7 +133,11 @@ fn dress(
     }
 }
 
-fn soak(
+/// The latest blows of all bows, newest and nearest ships first.
+#[derive(Resource, Clone, Default)]
+pub struct Bursts(pub [Burst; BURSTS]);
+
+pub fn soak(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     films: Res<Films>,
@@ -138,8 +145,10 @@ fn soak(
     camera: Query<&Transform, With<SceneCamera>>,
     mut meshes: Query<(&GlobalTransform, &Aabb, &mut Visibility), With<Film>>,
     mut pasts: Local<HashMap<String, Past>>,
+    mut bursts: ResMut<Bursts>,
 ) {
     let Ok(eye) = camera.single() else { return };
+    let mut thrown: Vec<(f32, Burst)> = Vec::new();
     let highest = to_render(DVec3::ZERO, &origin).y + prepared.swell.height + 2.0;
     for (at, bounds, mut visibility) in &mut meshes {
         let center = at.transform_point(bounds.center.into());
@@ -166,6 +175,8 @@ fn soak(
         let past = pasts.entry(name.clone()).or_default();
         let sides = &prepared.sides[name];
         past.learn(&*prepared.ocean, sides, trail.iter().filter(|p| p.time < now.time));
+        let far = to_render(object.value.position, &origin).distance(eye.translation);
+        thrown.extend(past.bursts(sides, now.time, &origin).map(|burst| (far + burst.ago, burst)));
         let current = reached(&*prepared.ocean, sides, &now);
         let Some(mut material) = materials.get_mut(film) else { continue };
         let inverse = object.value.rotation.inverse();
@@ -178,6 +189,8 @@ fn soak(
             ((now.pose.position - before.pose.position).length() / (now.time - before.time)) as f32
         });
     }
+    thrown.sort_by(|a, b| a.0.total_cmp(&b.0));
+    bursts.0 = std::array::from_fn(|i| thrown.get(i).map(|(_, burst)| *burst).unwrap_or_default());
 }
 
 /// Height of the water at each place, in the ship's own space.
@@ -225,6 +238,31 @@ impl Past {
             self.0.push(known.unwrap_or_else(|| (*point, reached(ocean, sides, point))));
         }
         debug_assert!(self.0.len() <= TRAIL_POINTS);
+    }
+
+    /// How hard the bow struck the water, at every recorded moment whose spray is still in the air.
+    fn bursts(&self, sides: &Sides, now: f64, origin: &Origin) -> impl Iterator<Item = Burst> {
+        self.0.windows(2).filter(move |pair| now - pair[1].0.time < FLIGHT + 0.5).filter_map(move |pair| {
+            let [(before, low), (point, high)] = pair else { return None };
+            let seconds = point.time - before.time;
+            let velocity = (point.pose.position - before.pose.position) / seconds;
+            let speed = velocity.length();
+            let sinking = ((high[0] - low[0]) / seconds).max(0.0);
+            // A bow that is out of the water, or deep under it, throws nothing.
+            let blow = 0.16 * speed + 0.28 * sinking * (speed / 3.0).min(1.0) - 0.55;
+            if blow <= 0.0 {
+                return None;
+            }
+            let stem = DVec3::new(0.0, high[0], sides[0].z);
+            Some(Burst {
+                place: to_render(point.pose.point_to_world(stem), origin),
+                strength: (blow as f32).min(1.0),
+                velocity: Vec2::new(velocity.x as f32, velocity.z as f32),
+                ago: (now - point.time) as f32,
+                // Repeats after eight minutes.
+                seed: (point.time * 2.0).round().rem_euclid(1000.0) as f32,
+            })
+        })
     }
 
     fn lines(&self, now: f64, current: &Heights) -> [Vec4; 2 * STATIONS] {

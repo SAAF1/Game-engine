@@ -6,6 +6,7 @@ mod hulls;
 pub mod mirror;
 mod sea;
 mod shore;
+mod spray;
 #[cfg(test)]
 mod tests;
 mod wake;
@@ -36,6 +37,7 @@ use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
+use spray::{BURSTS, Burst, SprayMaterial};
 use std::collections::HashMap;
 use wake::WakeTerm;
 
@@ -146,6 +148,10 @@ struct SeaTerms {
     /// One for each patch, in the same order.
     wakes: [WakeTerm; MAX_HULLS],
     shore: ShoreTerm,
+    bursts: [Burst; BURSTS],
+    /// The camera, for spray around it.
+    eye: Vec3,
+    spare: f32,
 }
 
 impl Material for WaterMaterial {
@@ -228,14 +234,15 @@ fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "water.wesl");
-        app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
+        app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
+            .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
-            .add_systems(Update, update.in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+            .add_systems(Update, update.after(film::soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
 }
 
@@ -246,6 +253,7 @@ fn spawn(
     mut materials: ResMut<Assets<WaterMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
+    mut sprays: ResMut<Assets<SprayMaterial>>,
 ) {
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
@@ -307,8 +315,10 @@ fn spawn(
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
+    let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
     let material = materials.add(WaterMaterial {
         mirror,
+        interiors: interiors.clone(),
         sea: sea_terms(
             &prepared,
             &CurrentFrame::default(),
@@ -318,8 +328,9 @@ fn spawn(
             &view,
             None,
         ),
-        interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
+    let sea = materials.get(&material).expect("just added").sea.clone();
+    commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
     for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
         commands.spawn((
@@ -348,13 +359,18 @@ fn update(
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
-    mut materials: ResMut<Assets<WaterMaterial>>,
+    (mut materials, mut sprays): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<SprayMaterial>>),
+    bursts: Res<film::Bursts>,
 ) {
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
     terms.show_mirror = mirror.0 as u32;
+    terms.bursts = bursts.0;
+    for (_, mut spray) in sprays.iter_mut() {
+        spray.sea = terms.clone();
+    }
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
@@ -443,5 +459,8 @@ fn sea_terms(
         time: (t % 3600.0) as f32,
         wakes,
         shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),
+        bursts: [Burst::default(); BURSTS],
+        eye: view.eye,
+        spare: 0.0,
     }
 }
