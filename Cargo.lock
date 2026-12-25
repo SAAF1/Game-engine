@@ -2784,6 +2784,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-world"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "glam",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "enumn"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
