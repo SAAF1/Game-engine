@@ -1,0 +1,52 @@
+# Pictures from a Mac with a real GPU, on demand. Public scenes only: everything here is public.
+#
+#   git push origin HEAD:refs/heads/mac-shot/<name>
+#
+# draws the scenarios listed in .github/mac-shot.txt of that commit, one set of arguments for
+# `cargo xtask shot` per line. The pictures appear on the branch mac-pictures/<name>.
+name: Mac pictures
+on:
+  push:
+    branches: ["mac-shot/**"]
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  shoot:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      # Shares the cache of CI's Mac job, but never writes one.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mac-shot
+          save-if: false
+      - name: Draw
+        shell: bash
+        run: |
+          n=0
+          grep -vE '^\s*(#|$)' .github/mac-shot.txt | while read -r -a args; do
+            n=$((n + 1))
+            cargo xtask shot "${args[@]}" --out "pictures/$n" < /dev/null
+          done
+          test -n "$(find pictures -name '*.png')"
+      - name: Put the pictures on their own branch
+        shell: bash
+        env:
+          NAME: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          cd pictures
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Mac pictures of $GITHUB_SHA"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64)" \
+            push -qf "https://github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/mac-pictures/${NAME#mac-shot/}"
