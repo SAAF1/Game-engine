@@ -10,7 +10,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
 - **Dry hulls:** every water pixel looks straight up, in the ship's own space, and counts the mask triangles that lead out minus those that lead in. Not zero means inside, also where parts of a mask overlap. The camera doesn't matter, so this also works from below deck.
-- **Masks** must be closed, or they are refused with an error in the log and water shows inside that ship. All parts must face the same way, normally outwards. Keep a mask slightly inside the outer planking.
+- **Masks** must be closed, or they are refused with an error in the log and water shows inside that ship. All parts must face the same way, normally outwards. If they don't, a warning is logged, because water shows where they overlap. Keep a mask slightly inside the outer planking.
 - **At most 8 ships are kept dry**, those in view first, then the nearest. More than 8 in view gives one warning.
 - **How exact the surface is:** gate 5 (within 5 cm of the simulation) passes within 150 m of the camera, and beside a floating ship also at 1 km through a spyglass. On **open water beyond 150 m it fails**. Measured in 360 lines: up to 1.9 m, which is under 1 pixel through a normal lens and up to 3 pixels through a lens ten times narrower. In 1080 lines, count on up to three times as many pixels.
 - **The sea's triangles follow the camera's zoom.** The number stays the same, so a narrower view gets finer water. Nothing switches between levels.

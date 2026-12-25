@@ -172,7 +172,16 @@ fn spawn(
         let Some(mask) = mask else { continue };
         let waterline = float.and_then(|f| f.waterline(object.body.mass)).map(|y| y as f32);
         match hulls::pack(mask, waterline, &mut interiors) {
-            Ok(hull) => hulls.push((object.name.clone(), hull)),
+            Ok(hull) => {
+                let wrong = hulls::parts_facing_wrong(mask);
+                if wrong > 0 {
+                    warn!(
+                        "water may show inside `{}`: {wrong} part(s) of its interior mask face the other way",
+                        object.name
+                    );
+                }
+                hulls.push((object.name.clone(), hull));
+            }
             Err(problem) => {
                 error!("water will show inside `{}`, its interior mask is unusable: {problem}", object.name)
             }
