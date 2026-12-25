@@ -229,7 +229,11 @@ fn spawn_scene(
                 .id();
             let manifest = &data.models[&character.name];
             let model = Scenario::beside(file, manifest.gltf_for(bc));
-            commands.spawn((Model::load_person(&assets, &model, manifest.lods.clone()), Person(character.name.clone()), ChildOf(thing)));
+            commands.spawn((
+                Model::load_person(&assets, &model, manifest.lods.clone()),
+                Person(character.name.clone()),
+                ChildOf(thing),
+            ));
             continue;
         }
         let body = character.value;

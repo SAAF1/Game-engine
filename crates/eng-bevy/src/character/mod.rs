@@ -118,7 +118,9 @@ fn dress(
             if made.pictures.insert(picture.id(), kind == Kind::Hair).is_none()
                 && images.get(picture).is_some_and(mips::too_late)
             {
-                warn!("a person will sparkle from afar: load people with `Model::load_person`, which keeps their pictures");
+                warn!(
+                    "a person will sparkle from afar: load people with `Model::load_person`, which keeps their pictures"
+                );
             }
             prepare_picture(&mut images, picture.id(), kind == Kind::Hair);
         }
