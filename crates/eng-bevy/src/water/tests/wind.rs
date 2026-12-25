@@ -147,3 +147,32 @@ fn open_water_in_a_wind_is_right_to_a_pixel_through_every_lens() {
     let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
     assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
 }
+
+/// Gate 5 again, from a light breeze to a gale, and with young, steep waves near a coast.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn drawn_height_matches_in_other_winds() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut worst = 0f64;
+    for (speed, fetch, swell) in [(4.0, 20e3, true), (8.0, 100e3, true), (18.0, 20e3, false), (20.0, 500e3, false)] {
+        let mut sea = wind_sea(3);
+        let wind = sea.wind.as_mut().unwrap();
+        (wind.wind_speed_10m, wind.fetch) = (speed, fetch);
+        if !swell {
+            wind.swell.clear();
+        }
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = studio(&sim, &sea, false);
+        for (height, look) in [(15.0, Vec3::new(0.3, -0.35, -1.0)), (60.0, Vec3::new(0.2, -1.0, 0.0))] {
+            let (eye, fov) = (DVec3::Y * height, 55f64.to_radians());
+            studio.aim(DVec3::ZERO, eye, look, fov, 40.0);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, 40.0, eye, fov, |p| p.distance(eye) < 150.0);
+            println!("{speed} m/s over {fetch} m, from {height} m up: worst {:.1} mm", e.metres * 1000.0);
+            assert!(e.count > 30_000);
+            worst = worst.max(e.metres);
+        }
+    }
+    assert!(worst <= 0.05, "{worst} m");
+}
