@@ -27,9 +27,11 @@ const STRIDE: f32 = 0.1;
 const STRENGTH: f64 = 300.0;
 /// Jolt keeps this much air around the capsule, metres. We make the capsule that much smaller.
 const PADDING: f64 = 0.02;
-/// Someone who stands still is only moved by something that shifts them further than this in one
-/// step, metres. Anything less is rounding.
-const NUDGE: f64 = 0.001;
+/// Someone who stands still goes back to their spot after a nudge, unless it took them further than
+/// this, metres. The leaning side of a ship nudges people by a few centimetres.
+const GIVE: f64 = 0.1;
+/// How fast they go back, m/s.
+const RECOVERY: f64 = 0.5;
 
 pub struct Character {
     jolt: oxijolt::CharacterId,
@@ -46,6 +48,8 @@ struct Footing {
     body: oxijolt::BodyId,
     point: DVec3,
     normal: DVec3,
+    /// The spot they chose to stand on.
+    home: DVec3,
 }
 
 fn solid() -> [oxijolt::ObjectLayer; 3] {
@@ -110,7 +114,8 @@ impl Character {
         let normals = touching.map(|c| vec_out(c.surface_normal));
         let normal = normals.max_by(|a, b| a.y.total_cmp(&b.y)).unwrap_or(DVec3::Y);
         let point = point_out(me.position()) - Footing::lift(normal, self.radius);
-        Ok(Some(Footing { body: id, point: ground.point_to_local(point), normal: ground.rotation.inverse() * normal }))
+        let point = ground.point_to_local(point);
+        Ok(Some(Footing { body: id, point, normal: ground.rotation.inverse() * normal, home: point }))
     }
 
     pub fn step(&mut self, world: &mut PhysicsWorld, seen: &SeenFrom) -> Result<(), PhysicsError> {
@@ -119,7 +124,8 @@ impl Character {
         let standing = self.footing.take().and_then(|f| Some((world.body(f.body).ok()?, f)));
 
         // Velocity to move with, and the ground it is relative to.
-        let mut planted = None;
+        let mut home = None;
+        let mut back = DVec3::ZERO;
         let (start, velocity, on_ground) = if let Some((body, footing)) = standing {
             let ground = pose(&body);
             let motion = Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) };
@@ -135,8 +141,11 @@ impl Character {
                 // Along the slope, so nobody walks into it or off it.
                 let normal = ground.rotation * footing.normal;
                 let climb = DVec3::Y * -walk.dot(normal) / normal.y.max(0.1);
-                planted = (walk == DVec3::ZERO).then_some(footing);
-                (feet, walk + climb, true)
+                if walk == DVec3::ZERO {
+                    home = Some((footing.body, footing.home));
+                    back = ground.rotation * (footing.home - footing.point).clamp_length_max(RECOVERY * DT) / DT;
+                }
+                (feet, walk + climb + back, true)
             }
         } else {
             let fall = self.velocity.y - GRAVITY * DT;
@@ -146,7 +155,7 @@ impl Character {
 
         let step = if on_ground { DVec3::Y * STEP } else { DVec3::ZERO };
         let settings = ExtendedUpdateSettings::default()
-            .walk_stairs_step_up(vec_in(step))
+            .walk_stairs_step_up(vec_in(if home.is_none() { step } else { DVec3::ZERO }))
             .walk_stairs_min_step_forward(STRIDE)
             .stick_to_floor_step_down(vec_in(-step));
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(start)).map_err(invalid)?;
@@ -159,19 +168,30 @@ impl Character {
             let no_steps = settings.walk_stairs_step_up(vec_in(DVec3::ZERO));
             self.glide(world, -DVec3::Y * STEP / DT, &no_steps)?;
             self.footing = self.find_footing(world)?;
-            if self.footing.is_none() {
-                world.character_mut(self.jolt).map_err(invalid)?.set_position(above).map_err(invalid)?;
-            }
+            // Jolt slides on along a slope after it lands, so go straight down to that slope instead.
+            let above = point_out(above);
+            let below = self.footing.as_mut().and_then(|footing| {
+                let ground = pose(&world.body(footing.body).ok()?);
+                let normal = ground.rotation * footing.normal;
+                let on_slope = ground.point_to_world(footing.point);
+                let point = above - Footing::lift(normal, self.radius);
+                let point = point + DVec3::Y * (on_slope - point).dot(normal) / normal.y;
+                footing.point = ground.point_to_local(point);
+                footing.home = footing.point;
+                Some(footing.feet(&ground, self.radius))
+            });
+            let feet = point_in(below.unwrap_or(above));
+            world.character_mut(self.jolt).map_err(invalid)?.set_position(feet).map_err(invalid)?;
         }
         seen.set_ground(None);
-        self.push(world, self.carried + walk)?;
+        self.push(world, self.carried + walk + back)?;
 
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
-        if let (Some(found), Some(kept)) = (&self.footing, planted)
-            && found.body == kept.body
-            && (after - start).length() < NUDGE
+        if let (Some(footing), Some((body, home))) = (&mut self.footing, home)
+            && footing.body == body
+            && footing.point.distance(home) < GIVE
         {
-            self.footing = Some(kept);
+            footing.home = home;
         }
         let moved = (after - before) / DT;
         if on_ground || self.footing.is_some() {
