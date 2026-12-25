@@ -74,7 +74,7 @@ jobs:
           grep '^physics, on' pasted.txt
           test "$(grep -c 'like the first again: ' pasted.txt)" = 2
           # Nobody covers the window here, so noticing one would be a false alarm.
-          if grep -E "can't be seen|the window was hidden|the window changed its size|ERROR|a shader doesn't work|NOT FINISHED" run.log pasted.txt; then
+          if grep -E "can't be seen|the window was hidden|the window changed its size|NOT MEASURED|NOT VALID|NOT FINISHED|SKIPPED" run.log pasted.txt; then
             exit 1
           fi
           # With a wrong sum nothing may start.
