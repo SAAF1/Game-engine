@@ -61,6 +61,10 @@ test('detail levels: untagged parts are always drawn, short lists keep their las
     ['body_LOD0', 'hat_LOD0', 'sword'], ['body_LOD1', 'hat_LOD1', 'sword'], ['body_LOD2', 'hat_LOD1', 'sword'],
   ]);
   assert.equal(lods.at(-1).min_screen_height, 0);
+  // A part named in `ends` stops after its last level.
+  const short = findLods(triangles(['body_LOD0', 'body_LOD1', 'hat_LOD0']), undefined, ['ha*']);
+  assert.deepEqual(short.map((l) => l.nodes), [['body_LOD0', 'hat_LOD0'], ['body_LOD1']]);
+  assert.throws(() => findLods(triangles(['a_LOD0', 'a_LOD1']), undefined, ['b']), /no part with detail levels is called "b"/);
   assert.deepEqual(findLods(triangles(['hull', 'deck'])), []);
   assert.throws(() => findLods(triangles(['a_LOD0', 'a_LOD1']), [0.5]), /has 1 numbers, but the model has 2/);
 });

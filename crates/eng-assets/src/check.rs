@@ -51,8 +51,8 @@ impl AssetManifest {
         for (i, lod) in self.lods.iter().enumerate() {
             let height = lod.min_screen_height;
             ensure(!lod.nodes.is_empty(), || format!("lods[{i}] lists no nodes, so nothing would be drawn"))?;
-            ensure((0.0..=1.0).contains(&height), || {
-                format!("lods[{i}].min_screen_height is {height}; it is a share of the picture, 0 to 1")
+            ensure((0.0..=20.0).contains(&height), || {
+                format!("lods[{i}].min_screen_height is {height}; it counts in heights of the picture, 0 to 20")
             })?;
             ensure(height < above, || {
                 format!(
@@ -219,7 +219,11 @@ mod tests {
 
     #[test]
     fn the_hand_written_manifest_is_fine() {
-        fake();
+        // A ship can be taller than the picture and still be far enough away for a coarser level.
+        let lod = |height| Lod { nodes: vec!["a".into()], min_screen_height: height };
+        let mut manifest = fake();
+        manifest.lods = vec![lod(20.0), lod(2.5), lod(0.0)];
+        manifest.check().unwrap();
     }
 
     #[test]
@@ -228,7 +232,10 @@ mod tests {
         refused(|m| m.gltf_path = "../elsewhere.glb".into(), "without `..`");
         refused(|m| m.gltf_path = "/tmp/a.glb".into(), "manifest's own folder");
         refused(|m| m.lods = vec![lod(0.1), lod(0.3)], "most detailed first");
-        refused(|m| m.lods = vec![lod(20.0)], "0 to 1");
+        for height in [21.0, -0.1, f32::INFINITY, f32::NAN] {
+            refused(|m| m.lods = vec![lod(height)], "0 to 20");
+        }
+        refused(|m| m.lods = vec![lod(2.0), lod(2.0)], "most detailed first");
         refused(|m| m.lods = vec![Lod { nodes: vec![], min_screen_height: 0.0 }], "nothing would be drawn");
         refused(|m| m.colliders = Some(Shape::FromModel), "only for scenarios");
         refused(|m| m.colliders = Some(Shape::Compound { parts: vec![] }), "no parts");
