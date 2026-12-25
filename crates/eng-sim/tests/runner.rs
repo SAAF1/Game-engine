@@ -491,7 +491,9 @@ fn falling_out_of_the_world_is_reported_once() {
 #[test]
 fn old_names_of_events_still_load() {
     let fire = "at: 1.0, from: \"raft\", offset: (0.0, 1.5, -8.0), speed: 9.0, radius: 0.1, mass: 1.0";
-    let fire = format!("Fire({fire}, direction: (0.0, 0.0, -1.0)), FireAt({fire}, target: \"crate\", point: (0.0, 0.0, 0.0)),");
+    let fire = format!(
+        "Fire({fire}, direction: (0.0, 0.0, -1.0)), FireAt({fire}, target: \"crate\", point: (0.0, 0.0, 0.0)),"
+    );
     let sim = Sim::load(&edited(&[("events: [", &format!("events: [{fire}"))])).unwrap();
     let events = &sim.scenario().events;
     assert!(matches!(events[..2], [Event::Launch { .. }, Event::LaunchAt { .. }]), "{events:?}");

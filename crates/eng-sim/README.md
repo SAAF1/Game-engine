@@ -6,6 +6,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - The limits, scenes and hulls of Milestone 1's gates live in [`sandboxes/naval`](../../sandboxes/naval/README.md). Nothing in here knows about ships.
 - `Launch` and `LaunchAt` send off a ball: a shot, a throw, a kick. Old files may still say `Fire` and `FireAt`.
 - Without a `sea` a scene is on land, and nothing can float.
+- `Frame::lost` names what fell out of the world: 50 m below the lowest fixed thing. The game decides what happens then.
 - `fake::FakeSim` plays **any** scenario with scripted motion: the hull rocks, everything rides along stiffly, people walk, balls fly. Nothing collides and `impacts` is always empty.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 

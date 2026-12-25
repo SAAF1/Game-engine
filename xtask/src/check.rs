@@ -1,6 +1,6 @@
 mod men;
-mod words;
 mod vendored;
+mod words;
 
 use crate::{Outcome, cargo, run as start};
 use serde_json::Value;
