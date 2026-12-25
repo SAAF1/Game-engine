@@ -3,10 +3,10 @@
 //!
 //! Jolt reads these bytes without checking them, so [`Reader`] does that first.
 
-use crate::units::invalid;
+use crate::units::*;
 use crate::*;
-use oxijolt::{MotionType, PhysicsWorld};
-use std::collections::{BTreeMap, HashSet};
+use oxijolt::{CollideShape, MotionType, PhysicsWorld, QueryFilter};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Jolt's bytes for the world, and for each character in turn.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -37,9 +37,11 @@ pub fn export(world: &PhysicsWorld, characters: &[oxijolt::CharacterId]) -> Opti
     Some(JoltState { made_by: made_by(), world: hex(&world.export_state()), characters })
 }
 
-/// Whether the world took it. If not, nothing has changed.
+/// Whether the world took it. If not, nothing has changed. `sizes` tells about each body whether it is in one
+/// piece, and how far it reaches from its origin, metres.
 pub fn import(
     world: &mut PhysicsWorld,
+    sizes: &dyn Fn(oxijolt::BodyId) -> (bool, f64),
     characters: &[oxijolt::CharacterId],
     state: &JoltState,
 ) -> Result<bool, PhysicsError> {
@@ -50,7 +52,17 @@ pub fn import(
     let bytes = unhex(&state.world).ok_or_else(bad)?;
     let ids: Vec<_> = world.body_ids().collect();
     let moves = |id| world.body(id).is_ok_and(|b| b.motion_type() != MotionType::Static);
-    Reader(&bytes).world(ids.into_iter().map(|id| (id.to_raw(), moves(id))).collect()).ok_or_else(bad)?;
+    let touches = Reader(&bytes).world(ids.iter().map(|id| (id.to_raw(), moves(*id))).collect()).ok_or_else(bad)?;
+    let there: BTreeMap<u32, oxijolt::BodyId> = ids.into_iter().map(|id| (id.to_raw(), id)).collect();
+    for ((a, b), parts) in touches {
+        // One may have been removed after the last step. Jolt looks for it and finds nothing.
+        let (Some(a), Some(b)) = (there.get(&a), there.get(&b)) else { continue };
+        let known = |id, other, wanted: BTreeSet<u32>| known_parts(world, id, other, sizes, &wanted);
+        let (of_a, of_b) = parts.into_iter().unzip();
+        if !known(*a, *b, of_a)? || !known(*b, *a, of_b)? {
+            return Ok(false);
+        }
+    }
     if characters.len() != state.characters.len() {
         return Err(bad());
     }
@@ -67,6 +79,34 @@ pub fn import(
     // SAFETY: `Reader` found it complete, with exactly the bodies of this world.
     if unsafe { world.import_state(&bytes) } { Ok(true) } else { Err(bad()) }
 }
+
+/// Whether a body has all these parts, and near the other one. Jolt would look up a part that isn't there somewhere
+/// in memory.
+fn known_parts(
+    world: &PhysicsWorld,
+    id: oxijolt::BodyId,
+    other: oxijolt::BodyId,
+    sizes: &dyn Fn(oxijolt::BodyId) -> (bool, f64),
+    wanted: &BTreeSet<u32>,
+) -> Result<bool, PhysicsError> {
+    if sizes(id).0 {
+        return Ok(wanted.iter().all(|part| *part == u32::MAX));
+    }
+    let (body, other_body) = (world.body(id).map_err(invalid)?, world.body(other).map_err(invalid)?);
+    // They touched at some time in the last step, and have moved since.
+    let speed = vec_out(body.linear_velocity()).length() + vec_out(other_body.linear_velocity()).length();
+    let half = sizes(other).1 + 1.0 + 2.0 * speed * DT;
+    let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(half))).map_err(invalid)?;
+    let middle = pose(&other_body).position;
+    let query = CollideShape::new(&near, point_in(middle), oxijolt::Quat::IDENTITY).collide_with_back_faces(true);
+    let only = |found: oxijolt::BodyId| found == id;
+    let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
+    let found: HashSet<u32> = found.iter().map(|hit| hit.sub_shape_id.to_raw()).collect();
+    Ok(wanted.iter().all(|part| found.contains(part)))
+}
+
+/// For each pair of bodies, the parts of both that touch.
+type Touches = BTreeMap<(u32, u32), Vec<(u32, u32)>>;
 
 /// Follows the layout of Jolt's `SaveState` functions. `None` for anything they wouldn't write.
 struct Reader<'a>(&'a [u8]);
@@ -107,7 +147,7 @@ impl Reader<'_> {
     }
 
     /// `bodies` are the numbers of all bodies, and whether they can move.
-    fn world(mut self, mut bodies: BTreeMap<u32, bool>) -> Option<()> {
+    fn world(mut self, mut bodies: BTreeMap<u32, bool>) -> Option<Touches> {
         (self.take()? == [15u8]).then_some(())?;
         self.floats(4)?;
         for _ in 0..self.word()? {
@@ -124,8 +164,7 @@ impl Reader<'_> {
             }
         }
         bodies.is_empty().then_some(())?;
-        // Contacts may still name a body that was removed after the last step. Jolt looks it up safely.
-        let (mut pairs, mut manifolds) = (HashSet::new(), HashSet::new());
+        let (mut pairs, mut manifolds) = (HashSet::new(), HashSet::<[u32; 4]>::new());
         for _ in 0..self.word()? {
             let pair: [u32; 2] = self.words()?;
             pairs.insert(pair).then_some(())?;
@@ -141,7 +180,12 @@ impl Reader<'_> {
         for _ in 0..self.word()? {
             manifolds.insert(self.words()?).then_some(())?;
         }
-        (self.word()? == 0 && self.0.is_empty()).then_some(())
+        (self.word()? == 0 && self.0.is_empty()).then_some(())?;
+        let mut touches = Touches::new();
+        for [a, part_of_a, b, part_of_b] in manifolds {
+            touches.entry((a, b)).or_default().push((part_of_a, part_of_b));
+        }
+        Some(touches)
     }
 
     fn character(mut self) -> Option<()> {

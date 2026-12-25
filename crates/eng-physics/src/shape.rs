@@ -47,3 +47,24 @@ fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError
         Shape::FromModel => Err(invalid("FromModel must be replaced before physics sees it")),
     }
 }
+
+/// Whether a shape is in one piece, and how far it reaches from its origin at most, metres.
+pub fn size(shape: &Shape) -> (bool, f64) {
+    let furthest = |points: &[Vec3]| points.iter().map(|p| f64::from(p.length())).fold(0.0, f64::max);
+    match shape {
+        Shape::Box { half } => (true, half.length().into()),
+        Shape::Sphere { radius } => (true, (*radius).into()),
+        Shape::Capsule { half_height, radius } => (true, (half_height + radius).into()),
+        Shape::Hull { points } => (true, furthest(points)),
+        Shape::Compound { parts } => {
+            let reach = parts.iter().map(|(pose, part)| pose.position.length() + size(part).1);
+            (false, reach.fold(0.0, f64::max))
+        }
+        Shape::Mesh { vertices, .. } => (false, furthest(vertices)),
+        Shape::Ground(ground) => {
+            let highest = ground.heights.iter().fold(0.0f32, |most, h| most.max(h.abs()));
+            (false, f64::from(ground.side as f32 * ground.spacing + highest))
+        }
+        Shape::FromModel => (false, 0.0),
+    }
+}

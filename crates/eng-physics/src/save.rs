@@ -334,7 +334,13 @@ impl Saved {
 
         let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
         let exact = match &self.jolt {
-            Some(state) => exact::import(&mut world.jolt, &ids, state)?,
+            Some(state) => {
+                let sizes = world.bodies.values().map(|body| (body.jolt, shape::size(&body.desc.shape)));
+                let sizes: BTreeMap<_, _> = sizes.collect();
+                // People's own bodies aren't in the list.
+                let person = (true, 3.0);
+                exact::import(&mut world.jolt, &|id| sizes.get(&id).copied().unwrap_or(person), &ids, state)?
+            }
             None => false,
         };
         if !exact {

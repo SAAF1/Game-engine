@@ -207,6 +207,22 @@ fn gate_3_a_new_process_ends_exactly_the_same() {
     assert!(different.is_empty(), "not the same after 60 s: {different:?}");
 }
 
+/// Every moment can be saved, whatever touches what just then.
+#[test]
+fn saves_are_exact_at_any_moment() {
+    for ship in [true, false] {
+        let mut scene = Scene::new(ship);
+        for _ in 0..120 {
+            scene.run(17);
+            let (mut other, exact) = Scene::load(&scene.world.save().unwrap(), ship, scene.tick);
+            assert!(exact, "ship {ship}: not exact at step {}", scene.tick);
+            other.run(3);
+            scene.run(3);
+            assert!(scene.all() == other.all(), "ship {ship}: not the same after step {}", scene.tick);
+        }
+    }
+}
+
 /// Another version of Jolt, or another kind of processor, can't use what this one remembers of the last step.
 #[test]
 fn a_save_from_elsewhere_goes_on_nearly_the_same() {
