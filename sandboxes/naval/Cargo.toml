@@ -1,0 +1,21 @@
+[package]
+name = "naval"
+description = "Two test hulls, crates, people and a volley: the scenes and limits of Milestone 1's physics gates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-sim.workspace = true
+
+[dev-dependencies]
+eng-assets.workspace = true
+eng-core.workspace = true
+eng-ocean.workspace = true
+eng-physics.workspace = true
+ron.workspace = true
+serde.workspace = true

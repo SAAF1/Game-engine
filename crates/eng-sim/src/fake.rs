@@ -5,7 +5,7 @@ use crate::*;
 use std::collections::BTreeMap;
 
 /// Plays any scenario with made-up motion: hulls rock and bob, everything else rides the first
-/// hull stiffly, characters walk, and cannonballs fly. Nothing collides.
+/// hull stiffly, characters walk, and launched balls fly. Nothing collides.
 pub struct FakeSim {
     scenario: Scenario,
     sea: Option<SeaState>,
@@ -33,10 +33,11 @@ impl FakeSim {
         self.scenario.objects.iter().find(|o| o.body.layer == Layer::Hull)
     }
 
-    /// What people stand on, and how it is turned.
-    fn floor(&self) -> Option<(BodyId, DQuat)> {
-        let name = &self.first_hull()?.name;
-        self.frame.objects.iter().find(|o| o.name == *name).map(|o| (BodyId(0), o.value.rotation))
+    /// What people stand on. Without a hull, the ground.
+    fn floor(&self) -> Option<(BodyId, Pose)> {
+        let Some(hull) = self.first_hull() else { return Some((BodyId(0), Pose::IDENTITY)) };
+        let name = &hull.name;
+        self.frame.objects.iter().find(|o| o.name == *name).map(|o| (BodyId(0), o.value))
     }
 
     /// Where something that started at `start` is now, if it is fixed to the first hull.
@@ -77,7 +78,9 @@ impl FakeSim {
             })
             .collect();
         let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
-        self.frame = Frame { time: t, objects, characters, projectiles, impacts: Vec::new() };
+        let strides = self.facings.iter().map(|facing| facing.stride).collect();
+        self.frame =
+            Frame { time: t, objects, characters, strides, projectiles, impacts: Vec::new(), lost: Vec::new() };
     }
 }
 
@@ -98,7 +101,8 @@ impl SimApi for FakeSim {
             frame: Frame::default(),
         };
         sim.build_frame();
-        sim.facings = vec![Facing::new(sim.floor()); sim.scenario.characters.len()];
+        sim.facings =
+            vec![Facing::new(sim.floor().map(|(id, pose)| (id, pose.rotation))); sim.scenario.characters.len()];
         sim.build_frame();
         Ok(sim)
     }
@@ -129,22 +133,22 @@ impl SimApi for FakeSim {
             });
             let walk = input.map_or(DVec3::ZERO, |i| i.walk);
             self.walked[i] += walk * DT;
-            self.facings[i].step(walk, hull);
+            self.facings[i].step(walk, self.frame.characters[i].value.position, hull);
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for event in &self.scenario.events {
             let (at, from, offset, speed, radius) = match event {
                 Event::Walk { .. } => continue,
-                Event::Fire { at, from, offset, speed, radius, .. }
-                | Event::FireAt { at, from, offset, speed, radius, .. } => (at, from, offset, speed, radius),
+                Event::Launch { at, from, offset, speed, radius, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, .. } => (at, from, offset, speed, radius),
             };
             if (at / DT).round() as u64 == self.ticks
-                && let Some(ship) = place(from)
+                && let Some(source) = place(from)
             {
-                let position = ship.point_to_world(*offset);
+                let position = source.point_to_world(*offset);
                 let aim = match event {
-                    Event::Fire { direction, .. } => ship.rotation * *direction,
-                    Event::FireAt { target, point, .. } => {
+                    Event::Launch { direction, .. } => source.rotation * *direction,
+                    Event::LaunchAt { target, point, .. } => {
                         place(target).unwrap_or_default().point_to_world(*point) - position
                     }
                     Event::Walk { .. } => continue,
@@ -189,11 +193,11 @@ mod tests {
     }
 
     #[test]
-    fn each_shot_is_fired_once_whatever_its_time() {
+    fn each_launch_happens_once_whatever_its_time() {
         for tenth in 0..50 {
             let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
-            sim.scenario.events.retain(|e| matches!(e, Event::Fire { .. }));
-            let Event::Fire { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
+            sim.scenario.events.retain(|e| matches!(e, Event::Launch { .. }));
+            let Event::Launch { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
             *at = tenth as f64 / 10.0;
             (0..310).for_each(|_| sim.step().unwrap());
             assert_eq!(sim.frame().projectiles.len(), 1, "fired at {tenth}/10 s");

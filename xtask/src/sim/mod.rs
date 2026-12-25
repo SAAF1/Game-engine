@@ -2,12 +2,11 @@
 
 use crate::Outcome;
 use eng_input::Recording;
-use eng_sim::gates::{self, GATES};
 use eng_sim::{PropReport, Report, Sim, SimApi, SimError, StepTime, play, replay};
+use naval::{GATES, Gate};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const SCENES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../scenarios/gates");
 /// Simulated seconds in a long run. Gate 8 needs 5 minutes and gate 4 needs 10.
 const SOAK_SECONDS: f64 = 600.0;
 
@@ -29,7 +28,7 @@ pub enum Task {
 #[derive(Serialize)]
 struct Output {
     scenario: PathBuf,
-    /// Only for the scenes in `scenarios/gates/`. Empty means passed.
+    /// Only for the scenes in `sandboxes/naval/`. Empty means passed.
     #[serde(skip_serializing_if = "Option::is_none")]
     failures: Option<Vec<String>>,
     /// Why these failures don't make the command fail.
@@ -46,7 +45,7 @@ pub fn run(task: Task) -> Outcome {
     let replay = replay.as_deref();
     let scenarios = match scenario {
         Some(path) => vec![path],
-        None => GATES.iter().map(|g| Path::new(SCENES).join(format!("{}.scenario.ron", g.name))).collect(),
+        None => GATES.iter().map(|gate| naval::scene(gate.name)).collect(),
     };
     // Scenes don't share anything, so they can run side by side. Reports still come out in order.
     let outputs: Vec<_> = std::thread::scope(|scope| {
@@ -91,7 +90,10 @@ pub fn run(task: Task) -> Outcome {
                 let failures = output.failures.unwrap_or_default();
                 match output.known_failure {
                     Some(why) if failures.is_empty() => {
-                        eprintln!("PASSES NOW: {}. Remove its `known_failure` ({why}) in gates.rs", path.display());
+                        eprintln!(
+                            "PASSES NOW: {}. Remove its `known_failure` ({why}) in sandboxes/naval",
+                            path.display()
+                        );
                     }
                     Some(why) => {
                         eprintln!("KNOWN FAILURE: {} ({why})\n  {}", path.display(), failures.join("\n  "));
@@ -108,7 +110,7 @@ pub fn run(task: Task) -> Outcome {
 /// One line about everything loose that didn't stay aboard.
 fn lost(props: &[PropReport]) -> String {
     let gone = props.iter().filter_map(|prop| {
-        let gone = prop.overboard?;
+        let gone = prop.fell_off?;
         let way = if gone.through_the_side { "THROUGH the side" } else { "over the side" };
         Some(format!("{} {way} at {:.1} s", prop.name, gone.at_s))
     });
@@ -139,8 +141,7 @@ fn measure(path: &Path, soak: bool, recording: Option<&Path>) -> Result<Output, 
 }
 
 /// The limits for a scene, if it is one of the gate scenes.
-fn gate(path: &Path) -> Option<&'static gates::Gate> {
-    let folder = path.canonicalize().ok()?.parent()?.to_owned();
+fn gate(path: &Path) -> Option<&'static Gate> {
     let name = path.file_name()?.to_str()?.strip_suffix(".scenario.ron")?;
-    (folder == Path::new(SCENES).canonicalize().ok()?).then(|| gates::find(name))?
+    (path.canonicalize().ok()? == naval::scene(name).canonicalize().ok()?).then(|| naval::find(name))?
 }

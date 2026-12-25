@@ -3,8 +3,10 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 - `Sim` is ocean and physics together: `Runner<World>`. `Runner::with` takes any other physics, ocean and buoyancy.
 - `play` runs a scenario and returns a `Report`: every number gates 4, 6, 7 and 8 need, explained in [`metrics.rs`](./src/metrics.rs). `cargo xtask sim <scenario>` prints it.
-- [`gates.rs`](./src/gates.rs) holds the limits. `cargo xtask sim` plays every gate scene and fails if one is broken, except those marked `known_failure`, which it only prints; add `--soak` for 10 simulated minutes each.
-- The ships and scenes of Milestone 1 are written by [`tests/scenes.rs`](./tests/scenes.rs). Change them there, then run `cargo test -p eng-sim --test scenes -- --ignored`.
+- The limits, scenes and hulls of Milestone 1's gates live in [`sandboxes/naval`](../../sandboxes/naval/README.md). `cargo test -p naval` tests them. Nothing in here knows about ships.
+- `Launch` and `LaunchAt` send off a ball: a shot, a throw, a kick. Old files may still say `Fire` and `FireAt`.
+- Without a `sea` a scene is on land, and nothing can float.
+- `Frame::lost` names what fell out of the world: 50 m below the lowest fixed thing. The game decides what happens then.
 - `fake::FakeSim` plays **any** scenario with scripted motion: the hull rocks, everything rides along stiffly, people walk, balls fly. Nothing collides and `impacts` is always empty.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 

@@ -4104,6 +4104,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "naval"
+version = "0.1.0"
+dependencies = [
+ "eng-assets",
+ "eng-core",
+ "eng-ocean",
+ "eng-physics",
+ "eng-sim",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6924,8 +6937,11 @@ dependencies = [
  "eng-sim",
  "font8x8",
  "image",
+ "naval",
+ "proc-macro2",
  "serde",
  "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]
