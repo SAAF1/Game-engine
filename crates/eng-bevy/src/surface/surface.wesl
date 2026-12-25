@@ -59,6 +59,14 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
     return sum / 0.9375;
 }
 
+/// Creases in cloth: sharp ridges between soft hollows, longer from top to bottom.
+fn folds(p: vec3<f32>, pixel: f32) -> f32 {
+    let bent = p + 0.35 * noise(p * 0.8);
+    let long = 1.0 - abs(2.0 * noise(bent * vec3(2.1, 0.8, 2.1)) - 1.0);
+    let short = 1.0 - abs(2.0 * noise(bent.zxy * vec3(4.7, 4.7, 2.6) + 9.0) - 1.0);
+    return long * long * (1.0 - smoothstep(0.1, 0.4, pixel)) + 0.4 * short * short * (1.0 - smoothstep(0.05, 0.2, pixel));
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr: PbrInput;
@@ -192,6 +200,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
     }
 
+    if pbr.material.diffuse_transmission > 0.0 && terms.untile == 0u {
+        // Cloth is never clean or flat: old stains, thin and thick places, and small folds that catch the light.
+        let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
+        let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
+        color *= mix(vec3(1.0), vec3(0.74, 0.68, 0.58), old) * mix(1.0, 0.86, damp);
+        pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
+        let h = folds(at, pixel);
+        let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
+        let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
+        pbr.N = normalize(pbr.N - 0.8 * (bend - pbr.N * dot(bend, pbr.N)));
+    }
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= 1.0 - 1.3 * corner;
 

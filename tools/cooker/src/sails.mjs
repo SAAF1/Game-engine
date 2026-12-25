@@ -52,7 +52,7 @@ export function settle(corners, wind, { held, slack = [1.05, 1.03], roach = 0, s
 /** Draws a settled sail: separate cloths with doubled seams, reef bands with their points, and the rope around its edge. */
 export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 }) {
   m.drawn?.sails.push({ name, shape });
-  const { level } = m, part = m.part('surface:canvas'), s = m.surface('surface:canvas'), cloths = Math.max(2, Math.round(wide / CLOTH)), seam = 0.03 / wide;
+  const { level } = m, part = m.part('surface:canvas'), s = m.surface('surface:canvas'), cloths = Math.max(2, Math.round(wide / CLOTH)), seam = 0.045 / wide;
   const normal = (u, v) => { const e = 0.004, n = cross(minus(shape(u + e, v), shape(u - e, v)), minus(shape(u, v + e), shape(u, v - e))); return size(n) > 1e-12 ? unit(n) : unit(cross(minus(shape(0.9, 0.5), shape(0.1, 0.5)), minus(shape(0.5, 0.9), shape(0.5, 0.1)))); };
   const rows = [11, 8, 5][level], bands = level === 0 ? reefs : [], lines = [...new Set([...Array.from({ length: rows + 1 }, (_, j) => j / rows), ...bands.flatMap((v) => [v - 0.05 / high, v + 0.05 / high])])].sort((a, b) => a - b).filter((v) => v >= 0 && v <= 1);
   const doubled = (v) => v < 0.12 / high || v > 1 - 0.12 / high || bands.some((b) => Math.abs(v - b) < 0.06 / high);
@@ -61,7 +61,7 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
     restart(`${name} cloth ${k}`);
     const id = random(), shift = [random(), random()], [from, to] = [k / cloths, Math.min(1, (k + step) / cloths)];
     // The seam is two layers thick, so less light comes through it.
-    const across = level === 0 ? [[from, 0.3], [from + seam, 0.3], [from + seam * 1.05, 0.5], [(from + to) / 2, 0.5], [to, 0.5]] : [[from, 0.46], [to, 0.5]];
+    const across = level === 0 ? [[from, 0.24], [from + seam, 0.24], [from + seam * 1.05, 0.5], [(from + to) / 2, 0.5], [to, 0.5]] : [[from, 0.46], [to, 0.5]];
     const first = part.p.length / 3;
     for (const v of lines) for (const [u, look] of across) {
       const n = normal(u, v).map((c) => c * face);

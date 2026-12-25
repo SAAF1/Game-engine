@@ -13,7 +13,7 @@ import { newIO } from './src/read.mjs';
 import { lookOf, readSurface } from './src/surfaces.mjs';
 
 const { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
-const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:painted/ochre' };
+const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:spar/side' };
 const PLANK = 0.035, STEP = [2, 2, 2], BUTT = 7.2;
 /** The openings are narrower than the holes in the plain hull, to suit the guns. Stations from the port's first. */
 const OPENING = [0.35, 1.65];
@@ -59,7 +59,7 @@ function planking(m, side) {
     const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
-      const gap = level === 2 ? 0 : copper ? -0.012 : 0.004, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
+      const gap = level === 2 ? 0 : copper ? -0.012 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
       const place = (u) => {
         const { p, up, out, width } = strake(u, j, side);
         // Each copper plate lies over the one below it, so its lower edge stands out.
@@ -219,7 +219,7 @@ function stern(m) {
   for (let j = 0; j < rows; j++) {
     const y = first + (j + 0.5) * row, w = half(y), up = unit([0, row, over(y + row / 2) - over(y - row / 2)]), out = unit(cross(X, up)).map((v) => -v), glass = y > 1.75 && y < 2.25;
     restart(`transom ${j}`);
-    const paint = y < 1.5 ? 'surface:tarred' : 'surface:painted/ochre', middle = (x) => [x, y, over(y)], stops = glass ? [-w, -1.75, -1.05, -0.35, 0.35, 1.05, 1.75, w].filter((x) => Math.abs(x) <= w) : [-w, w];
+    const paint = y < 1.5 ? 'surface:tarred' : 'surface:spar/side', middle = (x) => [x, y, over(y)], stops = glass ? [-w, -1.75, -1.05, -0.35, 0.35, 1.05, 1.75, w].filter((x) => Math.abs(x) <= w) : [-w, w];
     // Between windows only the posts are planked.
     for (let k = 0; k + 1 < stops.length; k++) {
       const [a, b] = glass && stops.length > 2 ? [k === 0 ? stops[0] : stops[k] + 0.0, k === stops.length - 2 ? stops.at(-1) : stops[k + 1]] : [stops[k], stops[k + 1]];
