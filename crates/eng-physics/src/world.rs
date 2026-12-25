@@ -261,7 +261,12 @@ impl PhysicsApi for World {
     }
 
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
-        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.input = input;
+        let character = self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        if !input.walk.is_finite() {
+            return Err(invalid(format!("nobody can walk at {} m/s", input.walk)));
+        }
+        // Far beyond any runner. Much faster and a single step would leave the world that Jolt can count in.
+        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), ..input };
         Ok(())
     }
 
