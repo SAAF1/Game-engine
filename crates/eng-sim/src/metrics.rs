@@ -11,6 +11,8 @@ const SETTLED: u64 = 300;
 const DRIFT_WINDOW: usize = 1800;
 /// Stopping isn't drifting, so standing counts from half a second after the last step.
 const STOPPING: u64 = 30;
+/// Gate 7's "at the expected point", metres.
+const ON_TARGET: f64 = 0.10;
 /// A crate faster than this across the deck counts as moving in gate 6, m/s.
 const MOVING: f64 = 0.1;
 /// Overlap that gate 6 allows only for an instant, metres.
@@ -78,14 +80,18 @@ pub struct ContactReport {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Depths {
     pub samples: usize,
-    pub p99_mm: f64,
-    pub max_mm: f64,
+    /// `None` if nothing touched: no contacts is not the same as perfect contacts.
+    pub p99_mm: Option<f64>,
+    pub max_mm: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ShotsReport {
+    /// In the scenario, whether or not the run got that far.
+    pub planned: usize,
     pub fired: usize,
-    /// Hit the object they were expected to hit.
+    /// Hit within 10 cm of the expected point. Which part of the object that is (a plank, or the hull
+    /// beside it) shows only in the points, so a gate about one part must check those too.
     pub on_target: usize,
     pub max_error_m: Option<f64>,
     pub shots: Vec<ShotReport>,
@@ -194,7 +200,7 @@ impl Recorder {
             Some(FloatTrack { object, calm, sum: 0.0, samples: 0, max_error: 0.0, max_heel: 0.0 })
         });
         let props = scenario.objects.iter().enumerate().filter(|(_, o)| o.body.layer == Layer::Prop).map(|(i, o)| {
-            let deck = nearest_deck(scenario, o.body.pose.position);
+            let deck = deck_below(sim, o.body.pose.position);
             let lowest = in_deck(sim, deck, o.body.pose.position).y;
             PropTrack {
                 object: i,
@@ -208,7 +214,7 @@ impl Recorder {
             }
         });
         let characters = scenario.characters.iter().map(|c| {
-            let deck = nearest_deck(scenario, c.value.position);
+            let deck = deck_below(sim, c.value.position);
             let lowest = in_deck(sim, deck, c.value.position).y;
             let standing = VecDeque::new();
             CharacterTrack { deck, lowest, airborne: 0, stopped: 0, standing, longest: 0, drift: 0.0 }
@@ -373,13 +379,13 @@ impl Recorder {
                 settled: depths(&self.settled),
                 longest_over_20mm_s: self.longest_deep as f64 * DT,
             },
-            shots: shots(sim.flights()),
+            shots: shots(sim.scenario(), sim.flights()),
             characters: characters.collect(),
         })
     }
 }
 
-fn shots(flights: &[Flight]) -> ShotsReport {
+fn shots(scenario: &Scenario, flights: &[Flight]) -> ShotsReport {
     let place = |t: &Option<Target>| t.as_ref().map(|t| (t.object.clone(), t.local.to_array()));
     let shots: Vec<ShotReport> = flights
         .iter()
@@ -396,8 +402,9 @@ fn shots(flights: &[Flight]) -> ShotsReport {
         })
         .collect();
     ShotsReport {
+        planned: scenario.events.iter().filter(|e| !matches!(e, Event::Walk { .. })).count(),
         fired: shots.len(),
-        on_target: shots.iter().filter(|s| s.error_m.is_some()).count(),
+        on_target: shots.iter().filter(|s| s.error_m.is_some_and(|error| error <= ON_TARGET)).count(),
         max_error_m: shots.iter().filter_map(|s| s.error_m).reduce(f64::max),
         shots,
     }
@@ -409,7 +416,7 @@ fn depths(samples: &[f64]) -> Depths {
     let Some(max) = sorted.last() else { return Depths::default() };
     // The smallest depth that at least 99% of the samples don't exceed.
     let p99 = sorted[(sorted.len() * 99).div_ceil(100) - 1];
-    Depths { samples: sorted.len(), p99_mm: p99 * 1000.0, max_mm: max * 1000.0 }
+    Depths { samples: sorted.len(), p99_mm: Some(p99 * 1000.0), max_mm: Some(max * 1000.0) }
 }
 
 /// Degrees between the object's own up and the world's.
@@ -417,12 +424,21 @@ fn heel_deg(pose: &Pose) -> f64 {
     (pose.rotation * DVec3::Y).angle_between(DVec3::Y).to_degrees()
 }
 
-/// The hull, or else the piece of world, whose origin is nearest.
-fn nearest_deck(scenario: &Scenario, position: DVec3) -> Option<usize> {
+/// What someone or something at `position` stands on: the first hull or piece of world below, looking
+/// through crates. If there is none, the one whose origin is nearest.
+fn deck_below<P: PhysicsApi + Default>(sim: &Runner<P>, position: DVec3) -> Option<usize> {
+    let objects = &sim.scenario().objects;
+    let is_deck = |i: usize| matches!(objects[i].body.layer, Layer::Hull | Layer::World);
+    let others: Vec<BodyId> = (0..objects.len()).filter(|i| !is_deck(*i)).map(|i| sim.bodies()[i]).collect();
+    // From slightly above, because feet may start a hair inside the deck.
+    let (from, to) = (position + DVec3::Y * 0.1, position - DVec3::Y * 20.0);
+    if let Some(hit) = sim.physics().cast_ray(from, to, &others) {
+        return sim.bodies().iter().position(|id| *id == hit.body);
+    }
+    let distance = |i: &usize| objects[*i].body.pose.position.distance_squared(position);
     let nearest = |layer: Layer| {
-        let distance = |o: &Object| o.body.pose.position.distance_squared(position);
-        let decks = scenario.objects.iter().enumerate().filter(|(_, o)| o.body.layer == layer);
-        decks.min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b))).map(|(i, _)| i)
+        let decks = (0..objects.len()).filter(|i| objects[*i].body.layer == layer);
+        decks.min_by(|a, b| distance(a).total_cmp(&distance(b)))
     };
     nearest(Layer::Hull).or_else(|| nearest(Layer::World))
 }
@@ -440,6 +456,8 @@ mod tests {
         assert_eq!(depths(&[]), Depths::default());
         let hundred: Vec<f64> = (1..=100).rev().map(|n| n as f64 / 1000.0).collect();
         let d = depths(&hundred);
-        assert!((d.p99_mm - 99.0).abs() < 1e-9 && (d.max_mm - 100.0).abs() < 1e-9 && d.samples == 100);
+        assert!(
+            (d.p99_mm.unwrap() - 99.0).abs() < 1e-9 && (d.max_mm.unwrap() - 100.0).abs() < 1e-9 && d.samples == 100
+        );
     }
 }

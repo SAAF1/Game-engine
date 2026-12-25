@@ -12,6 +12,7 @@ const SINK_DEPTH: f64 = 50.0;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
+    path: PathBuf,
     scenario: Scenario,
     sea: SeaState,
     models: BTreeMap<String, AssetManifest>,
@@ -96,6 +97,7 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let inputs = vec![CharacterInput::default(); characters.len()];
         let mut runner = Self {
+            path: path.to_owned(),
             scenario,
             sea,
             models,
@@ -160,7 +162,7 @@ impl<P: PhysicsApi> Runner<P> {
         for (input, changed) in self.inputs.iter_mut().zip(&mut changed) {
             *changed = std::mem::take(&mut input.jump);
         }
-        for event in &self.scenario.events {
+        for (number, event) in self.scenario.events.iter().enumerate() {
             match event {
                 Event::Walk { at, character, input } if due(*at) => {
                     let who = self.scenario.characters.iter().position(|c| c.name == *character);
@@ -187,6 +189,15 @@ impl<P: PhysicsApi> Runner<P> {
                         }
                         Event::Walk { .. } => continue,
                     };
+                    // A ball that starts in its own ship's side would shove both away with a huge force.
+                    let clear = self.physics.cast_ray(muzzle, muzzle + direction * (2.0 * radius), &[]);
+                    if clear.is_some_and(|hit| hit.body == self.bodies[ship]) {
+                        let message = format!(
+                            "event {number} (counting from 0, at {at} s): the muzzle at `offset` {offset} is inside `{from}` \
+                             or against it; move `offset` out into the open"
+                        );
+                        return Err(SimError::Scenario { path: self.path.clone(), message });
+                    }
                     let shot = direction * *speed;
                     let velocity = shot + carried;
                     let ball = self.physics.add_body(&BodyDesc {

@@ -59,3 +59,24 @@ fn the_whole_scene_plays_and_repeats_exactly() {
     assert_eq!((report.shots.fired, report.shots.on_target), (6, 6), "{:?}", report.shots);
     assert_eq!((report.floats.len(), report.props.len(), report.characters.len()), (2, 10, 1));
 }
+
+#[test]
+fn a_muzzle_inside_the_ship_names_the_event() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+    let text = std::fs::read_to_string(folder.join("gates/volley.scenario.ron")).unwrap();
+    // Third shot, from the middle of the starboard side.
+    let mut shots = text.split("offset: (7.5, 1.0, 0.0)");
+    let text = format!(
+        "{0}offset: (7.5, 1.0, 0.0){1}offset: (7.5, 1.0, 0.0){2}offset: (6.85, 1.0, 0.0){3}",
+        shots.next().unwrap(),
+        shots.next().unwrap(),
+        shots.next().unwrap(),
+        shots.collect::<Vec<_>>().join("offset: (7.5, 1.0, 0.0)")
+    );
+    let text = text.replace("\"../", &format!("\"{}/", folder.to_str().unwrap().replace('\\', "/")));
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("muzzle.scenario.ron");
+    std::fs::write(&path, text).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let error = play(&mut sim, 10.0).unwrap_err().to_string();
+    assert!(error.contains("muzzle.scenario.ron: event 2 ") && error.contains("inside `hull`"), "{error}");
+}

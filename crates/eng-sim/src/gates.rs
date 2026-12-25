@@ -49,7 +49,6 @@ impl Failures {
     fn crates_stay_on_deck(&mut self, report: &Report) {
         self.require(report.props.len() == 10, || format!("{} crates, not 10", report.props.len()));
         self.at_most("99th percentile of overlap once settled, mm", report.prop_contacts.settled.p99_mm, 5.0);
-        self.at_most("99th percentile of overlap of moving crates, mm", report.prop_contacts.moving.p99_mm, 10.0);
         self.at_most("longest overlap above 20 mm, s", report.prop_contacts.longest_over_20mm_s, 0.25);
         for prop in &report.props {
             // A crate's centre is 0.4 m up when it rests. A tumbling one may dip for an instant, which the
@@ -98,6 +97,7 @@ fn waves(report: &Report) -> Vec<String> {
         failures.at_most(&format!("{}: heel, degrees", hull.name), hull.max_heel_deg, 45.0);
     }
     failures.crates_stay_on_deck(report);
+    failures.at_most("99th percentile of overlap of moving crates, mm", report.prop_contacts.moving.p99_mm, 10.0);
     failures.0
 }
 
@@ -109,13 +109,15 @@ pub const PLANK_HALF: [f64; 3] = [0.025, 3.0, 3.0];
 fn volley(report: &Report) -> Vec<String> {
     let mut failures = Failures::default();
     let shots = &report.shots;
-    failures.require(shots.fired == 100, || format!("{} shots fired, not 100", shots.fired));
+    failures.require((shots.planned, shots.fired, shots.on_target) == (100, 100, 100), || {
+        format!("{} shots planned, {} fired, {} on target, not 100", shots.planned, shots.fired, shots.on_target)
+    });
     for shot in &shots.shots {
         let who = format!("shot {} at {:.2} s", shot.projectile, shot.fired_at);
         failures.at_most(&format!("{who}: distance from the expected point, m"), shot.error_m, 0.10);
         let on_plank = |(object, point): &(String, [f64; 3])| {
-            // The contact point may lie a little inside or in front of the surface.
-            object == "target" && (0..3).all(|i| (point[i] - PLANK_MIDDLE[i]).abs() <= PLANK_HALF[i] + 0.10)
+            // 2 cm for the ball's depth at contact. The ship's side below the plank sticks out 12.5 cm further.
+            object == "target" && (0..3).all(|i| (point[i] - PLANK_MIDDLE[i]).abs() <= PLANK_HALF[i] + 0.02)
         };
         failures.require(shot.hit.as_ref().is_some_and(on_plank), || format!("{who}: hit {:?}", shot.hit));
     }
