@@ -99,8 +99,8 @@ pub struct Character {
     /// Velocity someone has from the ground, without their own walking. It follows the ground as fast
     /// as their feet can grip, and takes them along when they jump off a moving ship. `None` at first.
     pub carried: Option<DVec3>,
-    /// The ship they are on, or were on last.
-    pub ship: Option<oxijolt::BodyId>,
+    /// The hull they are on, or were on last. They lean with it.
+    pub hull: Option<oxijolt::BodyId>,
 }
 
 /// Where someone stands, in the space of the body under them.
@@ -259,7 +259,7 @@ impl Character {
             last_ground: None,
             velocity: DVec3::ZERO,
             carried: None,
-            ship: None,
+            hull: None,
         };
         if let Err(error) = character.point_head(world, up) {
             world.remove_character(jolt).map_err(invalid)?;
@@ -276,16 +276,16 @@ impl Character {
     pub fn board(&mut self, world: &PhysicsWorld, ground: oxijolt::BodyId) {
         let layer = world.body(ground).map(|b| b.object_layer()).ok();
         if layer == Some(layers::object_layer(Layer::Hull)) {
-            self.ship = Some(ground);
+            self.hull = Some(ground);
         } else if layer == Some(layers::object_layer(Layer::World)) {
-            self.ship = None;
+            self.hull = None;
         }
     }
 
     /// Which way the head points.
     fn up(&self, world: &PhysicsWorld) -> DVec3 {
-        let Some(ship) = self.ship.and_then(|id| world.body(id).ok()) else { return DVec3::Y };
-        let mast = pose(&ship).rotation * DVec3::Y;
+        let Some(hull) = self.hull.and_then(|id| world.body(id).ok()) else { return DVec3::Y };
+        let mast = pose(&hull).rotation * DVec3::Y;
         let lean = mast.angle_between(DVec3::Y);
         if lean <= MAX_LEAN {
             return mast;

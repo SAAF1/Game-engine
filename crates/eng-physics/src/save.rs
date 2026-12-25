@@ -85,7 +85,7 @@ struct SavedCharacter {
     skids: bool,
     slipping: bool,
     last_ground: Option<Raw>,
-    ship: Option<Raw>,
+    hull: Option<Raw>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -267,7 +267,7 @@ impl Saved {
                 skids: who.skids,
                 slipping: who.slipping,
                 last_ground: who.last_ground.and_then(raw),
-                ship: who.ship.and_then(raw),
+                hull: who.hull.and_then(raw),
             })
         });
         let ladders = world.ladders.iter().filter_map(|(id, l)| Some((*id, *ours.get(&l.body)?, l.desc)));
@@ -376,7 +376,7 @@ impl Saved {
             new.slipping = who.slipping;
             new.wedge = maybe(who.wedge)?;
             new.last_ground = maybe(who.last_ground)?;
-            new.ship = maybe(who.ship)?;
+            new.hull = maybe(who.hull)?;
             new.slope = who.slope.map(|(raw, normal)| Ok::<_, PhysicsError>((find(raw)?, normal))).transpose()?;
             if let Some(SavedFooting { body, point, normal, home }) = who.footing {
                 new.footing = Some(Footing { body: even_gone(body)?, point, normal, home });
