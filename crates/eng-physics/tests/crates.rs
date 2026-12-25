@@ -39,6 +39,63 @@ fn bodies_may_overlap_by_a_millimetre() {
     assert!((0.0005..=0.0015).contains(&depth), "resting {depth} m deep");
 }
 
+/// Lift and drag of calm water on the test hull, with the numbers the ocean lane uses. Written out
+/// here because this crate doesn't know about waves.
+fn float(world: &mut World, hull: BodyId) {
+    const DRAG: DVec3 = DVec3::new(0.15, 0.8, 0.15);
+    let state = world.body(hull).unwrap();
+    let share = 3.5e6 / 60.0;
+    for (ix, iz) in (0..4).flat_map(|ix| (0..15).map(move |iz| (ix, iz))) {
+        let (dx, dz) = (14.0 / 4.0, 56.0 / 15.0);
+        let bottom = DVec3::new((ix as f64 + 0.5) * dx - 7.0, -9.0, (iz as f64 + 0.5) * dz - 28.0);
+        let up = state.pose.rotation * DVec3::Y;
+        let bottom = state.pose.point_to_world(bottom);
+        let wet = (-bottom.y / up.y).clamp(0.0, 9.0);
+        let point = bottom + up * wet / 2.0;
+        let lift = 1025.0 * GRAVITY * dx * dz * wet;
+        let drag = -state.motion.at(point, state.center_of_mass) * DRAG * share;
+        world.add_force(hull, ForceAt { force: DVec3::Y * lift + drag, point }).unwrap();
+    }
+}
+
+/// The fastest any crate moves over the deck of a hull floating in calm water, m/s, from 5 s on.
+fn restless(first: f64, second: f64, z: f64, seconds: f64) -> f64 {
+    let mut world = World::new();
+    let hull = world.add_body(&test_hull(BodyKind::Dynamic)).unwrap();
+    let up = 9.0 - 4.36;
+    world.set_pose(hull, at(0.0, up, 0.0)).unwrap();
+    let crates = add_crates(&mut world);
+    for (i, id) in crates.iter().enumerate() {
+        let x = if i < 5 { first } else { second };
+        world.set_pose(*id, at(x, up + 0.4 + 0.8 * (i % 5) as f64, z)).unwrap();
+    }
+    let mut fastest: f64 = 0.0;
+    for tick in 0..ticks(seconds) {
+        float(&mut world, hull);
+        world.step().unwrap();
+        let deck = world.body(hull).unwrap();
+        for id in &crates {
+            let body = world.body(*id).unwrap();
+            let speed = (body.motion.linear - deck.motion.at(body.center_of_mass, deck.center_of_mass)).length();
+            if tick >= ticks(5.0) {
+                fastest = fastest.max(speed);
+            }
+        }
+    }
+    fastest
+}
+
+#[test]
+fn crates_stay_put_on_a_hull_in_calm_water() {
+    for (first, second, z) in
+        [(-2.0, 2.0, 0.0), (3.0, 5.0, 0.0), (-5.0, -4.0, 20.0), (0.0, 1.0, -24.0), (5.0, 6.0, 25.0)]
+    {
+        let fastest = restless(first, second, z, 20.0) * 1e3;
+        println!("calm water, crates at {first}, {second}, {z}: up to {fastest:.2} mm/s");
+        assert!(fastest <= 5.0);
+    }
+}
+
 /// Overlaps in metres, one for each contact and step.
 #[derive(Default)]
 struct Depths(Vec<f64>);
