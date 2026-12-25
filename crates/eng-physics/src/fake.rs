@@ -3,13 +3,15 @@
 use crate::*;
 use std::collections::BTreeMap;
 
-/// Bodies fall, take forces and impulses, and pass through each other. Characters walk on air.
+/// Bodies fall, take forces and impulses, and pass through each other. Characters walk on air
+/// and can't climb.
 /// Torques, collisions and ray casts are left out on purpose.
 #[derive(Default)]
 pub struct FakeWorld {
     next: u64,
     bodies: BTreeMap<BodyId, (BodyDesc, DVec3)>,
-    characters: BTreeMap<CharacterId, (DVec3, CharacterInput)>,
+    characters: BTreeMap<CharacterId, (DVec3, f64, CharacterInput)>,
+    ladders: BTreeMap<LadderId, BodyId>,
 }
 
 impl FakeWorld {
@@ -32,6 +34,7 @@ impl PhysicsApi for FakeWorld {
         Ok(id)
     }
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+        self.ladders.retain(|_, body| *body != id);
         self.bodies.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
     }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
@@ -64,21 +67,40 @@ impl PhysicsApi for FakeWorld {
     fn cast_ray(&self, _from: DVec3, _to: DVec3, _ignore: &[BodyId]) -> Option<RayHit> {
         None
     }
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        ladder::check(desc)?;
+        self.get(body)?;
+        let id = LadderId(self.next());
+        self.ladders.insert(id, body);
+        Ok(id)
+    }
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.ladders.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let id = CharacterId(self.next());
-        self.characters.insert(id, (desc.position, CharacterInput::default()));
+        self.characters.insert(id, (desc.position, desc.height, CharacterInput::default()));
         Ok(id)
     }
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
         self.characters.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
     }
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
-        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.1 = input;
+        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.2 = input;
         Ok(())
     }
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
-        let (position, input) = self.characters.get(&id).ok_or(PhysicsError::NotFound)?;
-        Ok(CharacterState { position: *position, velocity: input.walk, ground: None, grounded: true })
+        let (position, height, input) = self.characters.get(&id).ok_or(PhysicsError::NotFound)?;
+        let height =
+            input.height.filter(|h| h.is_finite()).map_or(*height, |wanted| wanted.clamp(height / 3.0, *height));
+        Ok(CharacterState {
+            position: *position,
+            velocity: input.walk,
+            ground: None,
+            grounded: true,
+            ladder: None,
+            height,
+        })
     }
     fn step(&mut self) -> Result<(), PhysicsError> {
         for (desc, force) in self.bodies.values_mut() {
@@ -88,7 +110,7 @@ impl PhysicsApi for FakeWorld {
             }
             *force = DVec3::ZERO;
         }
-        for (position, input) in self.characters.values_mut() {
+        for (position, _, input) in self.characters.values_mut() {
             *position += input.walk * DT;
         }
         Ok(())

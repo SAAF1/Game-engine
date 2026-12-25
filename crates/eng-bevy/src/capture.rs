@@ -1,8 +1,9 @@
 //! Renders a scenario's shots to PNG without a window.
 
 use crate::{
-    EnginePlugins, bevy_plugins,
+    bevy_plugins,
     cinema::Cinema,
+    engine_plugins,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
     options::cinema,
@@ -289,7 +290,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
-        EnginePlugins,
+        engine_plugins(&data),
         WatchShaders,
     ));
     if let Some(folder) = &settings.dump_shaders {

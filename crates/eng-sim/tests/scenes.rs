@@ -139,7 +139,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
     Scenario {
         seed: 1,
         duration,
-        sea: sea.into(),
+        sea: Some(sea.into()),
         objects,
         characters: Vec::new(),
         events: Vec::new(),
@@ -174,7 +174,7 @@ fn person(name: &str, x: f64, z: f64) -> Person {
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
-    let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
+    let input = CharacterInput { walk: DVec3::new(x, 0.0, z), ..Default::default() };
     Event::Walk { at, character: "sailor".into(), input }
 }
 
@@ -220,7 +220,7 @@ fn final_scene(sea: &str) -> Scenario {
         man("below", 0.0, -0.45, 4.0),
     ];
     let walk = |at: f64, z: f64| {
-        let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false };
+        let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false, ..Default::default() };
         Event::Walk { at, character: "walker".into(), input }
     };
     scene.events = vec![walk(8.0, 1.4), walk(13.0, 0.0), walk(25.0, -1.4), walk(30.0, 0.0)];
