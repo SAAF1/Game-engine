@@ -161,10 +161,7 @@ fn a_landing_is_one_thud() {
         }
     };
     let crate_ = || block(0.4, 0.4, 0.4);
-    // A click instead of the thud, too short to cover up a second one.
-    let mut click = only(&["thud"]);
-    let Some(Sound { samples: Samples::Made { recipe, .. }, .. }) = click.sounds.get_mut("thud") else { panic!() };
-    *recipe = Recipe { seconds: 0.01, modes: vec![Mode { hz: 1000.0, fade: 0.01, level: 1.0 }], noise: vec![] };
+    let click = clicks(&["thud"]);
     for height in [0.7, 1.0, 1.6, 2.5, 5.0] {
         // Tilted a little, the corners land one after the other.
         for tilt_deg in [0.0f64, 0.3, 1.0, 2.0] {
@@ -416,26 +413,36 @@ fn everybody_near_is_heard() {
 
 #[test]
 fn a_thing_that_breaks_when_it_hits_is_still_heard() {
-    let mut scene = Scene::on(bank(), "stone");
-    let ball = scene.add(&loose(Shape::Sphere { radius: 0.1 }, at(0.0, 2.0, 0.0), 20.0), "metal");
-    while !scene.world.contacts().iter().any(|c| c.started) {
-        assert!(scene.tick < 120);
-        scene.step(NEAR);
+    for ball_first in [false, true] {
+        let mut scene = Scene::new(only(&["metal-on-stone"]));
+        let ball = loose(Shape::Sphere { radius: 0.1 }, at(0.0, 2.0, 0.0), 20.0);
+        let ground = fixed(block(20.0, 1.0, 20.0), at(0.0, -1.0, 0.0));
+        let ball = if ball_first {
+            let ball = scene.add(&ball, "metal");
+            scene.add(&ground, "stone");
+            ball
+        } else {
+            scene.add(&ground, "stone");
+            scene.add(&ball, "metal")
+        };
+        // The game takes the ball away before anybody listens to the step in which it hits.
+        loop {
+            scene.world.step().unwrap();
+            scene.tick += 1;
+            assert!(scene.tick < 120);
+            let hits = scene.world.contacts().iter().any(|c| c.started);
+            if hits {
+                scene.world.remove_body(ball).unwrap();
+            }
+            let events = scene.foley.listen(&scene.world, &[], scene.tick);
+            let listener = Listener { position: NEAR, rotation: DQuat::IDENTITY };
+            scene.player.step(&listener, &events, &Weather::default(), &Open).unwrap();
+            if hits {
+                break;
+            }
+        }
+        assert!(loudest(scene.player.recording()) > 10.0 * AUDIBLE, "ball first: {ball_first}");
     }
-    // The game takes it away before anybody listens to the step, so do that step again.
-    let mut again = Scene::on(only(&["metal-on-stone"]), "stone");
-    let id = again.add(&loose(Shape::Sphere { radius: 0.1 }, at(0.0, 2.0, 0.0), 20.0), "metal");
-    assert_eq!(id, ball);
-    for _ in 1..scene.tick {
-        again.step(NEAR);
-    }
-    again.world.step().unwrap();
-    again.world.remove_body(id).unwrap();
-    let events = again.foley.listen(&again.world, &[], 500);
-    let listener = Listener { position: NEAR, rotation: DQuat::IDENTITY };
-    let start = again.player.recording().len();
-    again.player.step(&listener, &events, &Weather::default(), &Open).unwrap();
-    assert!(loudest(&again.player.recording()[start..]) > 10.0 * AUDIBLE);
 }
 
 #[test]
@@ -453,4 +460,166 @@ fn wrong_names_are_refused_before_anything_sounds() {
     for material in ["wood", "stone", "metal", "grass"] {
         foley.made_of(BodyId(1), material).unwrap();
     }
+}
+
+/// A click instead of each sound, too short to cover up a second one, and always as loud.
+fn clicks(names: &[&str]) -> Bank {
+    let mut bank = only(names);
+    for sound in bank.sounds.values_mut() {
+        let recipe = Recipe { seconds: 0.01, modes: vec![Mode { hz: 1000.0, fade: 0.01, level: 1.0 }], noise: vec![] };
+        sound.samples = Samples::Made { recipe, variants: 1 };
+        (sound.loudness_spread_db, sound.pitch_spread) = (0.0, 0.0);
+    }
+    bank
+}
+
+/// Every triangle and part that something rolls onto is a new contact, but no hit.
+#[test]
+fn rolling_is_silent() {
+    let height_map = || Shape::Ground(HeightGround::from_fn(65, 1.0, |_, _| 0.0));
+    let planks = || {
+        let plank = |i: i32| (at(f64::from(i) * 0.5, -0.5, 0.0), block(0.25, 0.5, 20.0));
+        Shape::Compound { parts: (-60..60).map(plank).collect() }
+    };
+    let mesh = || {
+        let corner = |x: i32, z: i32| Vec3::new(x as f32, 0.0, z as f32);
+        let mut vertices = Vec::new();
+        for x in -30..30 {
+            for z in -5..5 {
+                vertices.extend([corner(x, z), corner(x, z + 1), corner(x + 1, z)]);
+                vertices.extend([corner(x + 1, z), corner(x, z + 1), corner(x + 1, z + 1)]);
+            }
+        }
+        let triangles = (0..vertices.len() as u32 / 3).map(|i| [3 * i, 3 * i + 1, 3 * i + 2]).collect();
+        Shape::Mesh { vertices, triangles }
+    };
+    for (name, ground) in [("height map", height_map()), ("planks", planks()), ("mesh", mesh())] {
+        for speed in [1.0, 2.0, 3.7, 6.0] {
+            let mut scene = Scene::new(clicks(&["thud"]));
+            scene.add(&fixed(ground.clone(), Pose::IDENTITY), "grass");
+            let mut ball = loose(Shape::Sphere { radius: 0.2 }, at(-15.0, 0.2, 0.3), 50.0);
+            ball.motion = Motion { linear: DVec3::X * speed, angular: DVec3::NEG_Z * speed / 0.2 };
+            let ball = scene.add(&ball, "wood");
+            let sound = scene.hear(4.0, NEAR);
+            let gone = scene.world.body(ball).unwrap().pose.position.x + 15.0;
+            assert!(gone > speed * 2.5, "it only got {gone:.1} m on the {name}");
+            assert_eq!(beginnings(&sound), 0, "{speed} m/s on a {name}");
+        }
+    }
+}
+
+#[test]
+fn a_landing_on_many_planks_is_as_loud_as_on_one_floor() {
+    let fall = |width: f64, second: &str| {
+        let mut scene = Scene::new(clicks(&["wood-on-wood", "wood-on-stone"]));
+        let count = (6.0 / width).round() as i32;
+        for i in 0..count {
+            let x = (f64::from(i) + 0.5) * width - 3.0;
+            let half = width as f32 / 2.0;
+            scene.add(&fixed(block(half, 0.5, 3.0), at(x, -0.5, 0.0)), if i % 2 == 0 { "wood" } else { second });
+        }
+        scene.add(&loose(block(0.4, 0.4, 0.4), at(0.03, 1.4, 0.0), 40.0), "wood");
+        let sound = scene.hear(1.5, NEAR);
+        assert_eq!(beginnings(&sound), 1, "planks of {width} m");
+        loudest(&sound)
+    };
+    let floor = fall(6.0, "wood");
+    for (width, second) in [(0.2, "wood"), (0.1, "wood"), (0.2, "stone")] {
+        let more = db(fall(width, second) / floor);
+        println!("{more:.1} dB more on planks of {width} m, wood and {second}");
+        assert!(more.abs() < 2.0);
+    }
+}
+
+#[test]
+fn a_heavy_thing_does_not_muffle_its_own_landing_on_a_board() {
+    let hear = |ears: DVec3, thick: f32| {
+        let mut scene = Scene::on(clicks(&["wood-on-stone"]), "grass");
+        scene.add(&loose(block(0.6, thick / 2.0, 0.6), at(0.0, f64::from(thick) / 2.0, 0.0), 30.0), "wood");
+        scene.add(&loose(block(0.5, 0.5, 0.5), at(0.0, 1.5, 0.0), 500.0), "stone");
+        loudest(&scene.hear(1.0, ears))
+    };
+    // All of these are 4 m from the board's top. Straight above nothing but the block can be in the way.
+    for thick in [0.05, 0.1] {
+        let above = hear(DVec3::Y * (4.0 + f64::from(thick)), thick);
+        for ears in [DVec3::new(0.0, 1.7, 3.62), DVec3::new(3.62, 1.7, 0.0)] {
+            let less = db(above / hear(ears, thick));
+            println!("{less:.1} dB less from the side than from above");
+            assert!(above > 10.0 * AUDIBLE && less.abs() < 1.0);
+        }
+    }
+}
+
+#[test]
+fn a_jump_sounds_the_same_on_a_deck_that_rises_or_sinks() {
+    let jump = |rises: f64| {
+        let mut scene = Scene::new(clicks(&["step on wood"]));
+        let deck = BodyDesc {
+            kind: BodyKind::Kinematic,
+            layer: Layer::Hull,
+            mass: 1e5,
+            ..fixed(block(5.0, 0.5, 5.0), at(0.0, -0.5, 0.0))
+        };
+        let deck = scene.add(&deck, "wood");
+        let who = scene.person(0.0, 0.0, 0.0);
+        let mut heard = Vec::new();
+        for i in 0..180u32 {
+            let y = f64::from(i + 1) * DT * rises - 0.5;
+            scene.world.move_kinematic(deck, at(0.0, y, 0.0)).unwrap();
+            let input = CharacterInput { jump: i == 60, ..Default::default() };
+            scene.world.set_character_input(who, input).unwrap();
+            heard.extend(scene.follow(DT, who));
+        }
+        assert_eq!(beginnings(&heard), 1, "at {rises} m/s");
+        loudest(&heard)
+    };
+    let still = jump(0.0);
+    for rises in [-4.0, -2.0, 2.0, 3.0] {
+        let more = db(jump(rises) / still);
+        println!("{more:.1} dB more on a deck that rises at {rises} m/s");
+        assert!(more.abs() < 1.5);
+    }
+}
+
+#[test]
+fn planks_do_not_swallow_footsteps() {
+    let walk = |width: f64| {
+        let mut scene = Scene::new(only(&["step on wood"]));
+        for i in 0..(40.0 / width).round() as i32 {
+            let x = (f64::from(i) + 0.5) * width - 2.0;
+            scene.add(&fixed(block(width as f32 / 2.0, 0.5, 1.0), at(x, -0.5, 0.0)), "wood");
+        }
+        let who = scene.person(0.0, 0.0, 0.0);
+        scene.walk(who, 4.0);
+        beginnings(&scene.follow(6.0, who))
+    };
+    let floor = walk(40.0);
+    for width in [0.1, 0.25, 1.0] {
+        let steps = walk(width);
+        println!("{steps} footsteps on planks of {width} m, {floor} on one floor");
+        assert!(steps.abs_diff(floor) <= 1);
+    }
+}
+
+#[test]
+fn a_paused_world_is_silent_and_nobody_counts_twice() {
+    let mut scene = Scene::on(clicks(&["thud"]), "grass");
+    scene.add(&loose(block(0.4, 0.4, 0.4), at(0.0, 1.5, 0.0), 40.0), "wood");
+    while !scene.world.contacts().iter().any(|c| c.started) {
+        assert!(scene.tick < 120);
+        scene.step(NEAR);
+    }
+    assert!(scene.foley.listen(&scene.world, &[], scene.tick).is_empty(), "the same hit again");
+    assert!(loudest(scene.player.recording()) > 10.0 * AUDIBLE);
+
+    let mut scene = Scene::on(only(&["step"]), "grass");
+    let who = scene.person(0.0, 0.0, 0.0);
+    scene.people = vec![who, who, who];
+    scene.walk(who, 1.5);
+    let mut heard = Vec::new();
+    for _ in 0..240 {
+        heard.extend(scene.follow(DT, who));
+        assert!(scene.foley.listen(&scene.world, &[who], scene.tick).is_empty());
+    }
+    assert!((7..=9).contains(&beginnings(&heard)));
 }
