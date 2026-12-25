@@ -220,6 +220,7 @@ pub struct Bursts {
     pub bows: [Bow; MAX_HULLS],
 }
 
+#[allow(clippy::too_many_arguments)]
 fn soak(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),

@@ -396,7 +396,7 @@ const NOISE_PERIOD: f64 = 1024.0;
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update(
     (prepared, meshes): (Res<Prepared>, Res<SeaMeshes>),
     frame: Res<CurrentFrame>,
