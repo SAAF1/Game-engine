@@ -4,8 +4,8 @@
 use eng_sim::*;
 use std::path::Path;
 
-/// Plays one gate scene on `m2.sea.ron`, or on another sea with the same wind.
-fn pass(name: &str, seed: u64) {
+/// Plays one gate scene on `m2.sea.ron`, or on another sea with the same wind. Returns what went wrong.
+fn failures(name: &str, seed: u64) -> Vec<String> {
     let scenarios = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").canonicalize().unwrap();
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("wind_{name}_{seed}"));
     std::fs::create_dir_all(&folder).unwrap();
@@ -28,11 +28,43 @@ fn pass(name: &str, seed: u64) {
     let seconds = sim.scenario().duration;
     let report = play(&mut sim, seconds).unwrap().0;
     let failures = (gate.check)(&report);
-    println!("{name}, seed {seed}, {seconds} s: {} failures", failures.len());
+    println!("{name}, seed {seed}, {seconds} s: {failures:?}");
     for float in &report.floats {
-        println!("  {float:?}");
+        println!(
+            "  {}: up to {:?} m off her calm height, heel {:?}",
+            float.name, float.max_error_m, float.max_heel_deg
+        );
     }
-    assert!(failures.is_empty(), "{name}, seed {seed}:\n  {}", failures.join("\n  "));
+    failures
+}
+
+fn pass(name: &str, seed: u64) {
+    assert_eq!(failures(name, seed), [""; 0], "{name}, seed {seed}");
+}
+
+/// The seeds of the scenes with falling crates below are ones where a crate does reach the person. This shows
+/// that nothing worse hides behind the other seeds: there, the only failure is that nobody was touched.
+#[test]
+#[ignore = "3 minutes on 4 cores"]
+fn other_seas_only_fail_to_drop_a_crate_on_someone() {
+    let names: Vec<_> = gates::GATES.iter().map(|g| g.name).filter(|n| n.starts_with("people_")).collect();
+    let worse: Vec<String> = std::thread::scope(|scope| {
+        let runs = [1, 2, 3, 4].map(|first| {
+            let names = &names;
+            scope.spawn(move || {
+                (first..=12u64)
+                    .step_by(4)
+                    .flat_map(|seed| names.iter().map(move |name| (name, seed)))
+                    .flat_map(|(name, seed)| {
+                        let worse = failures(name, seed).into_iter().filter(|f| !f.contains("touched"));
+                        worse.map(move |f| format!("{name}, seed {seed}: {f}"))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        });
+        runs.into_iter().flat_map(|run| run.join().unwrap()).collect()
+    });
+    assert!(worse.is_empty(), "{worse:#?}");
 }
 
 macro_rules! gates {

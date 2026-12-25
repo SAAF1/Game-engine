@@ -98,7 +98,7 @@ impl Swell {
         // independent waves follows the bell curve.
         let deviation = |size: fn(&Wave) -> f64| waves.iter().map(|w| size(w).powi(2) / 2.0).sum::<f64>().sqrt();
         let bend = 3.5 * deviation(|w| w.amplitude * w.wavenumber().powi(2));
-        let height = 4.5 * deviation(|w| w.amplitude);
+        let height = 3.5 * deviation(|w| w.amplitude);
         let steep = deviation(|w| w.amplitude * w.wavenumber());
 
         // Slope variance measured at sea (Cox and Munk 1954). The spectrum explains all of it but the
