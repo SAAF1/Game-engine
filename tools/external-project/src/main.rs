@@ -5,7 +5,7 @@ use eng_bevy::{
     look::Quality,
 };
 use eng_sim::{SimApi, fake::FakeSim};
-use std::path::PathBuf;
+use std::{path::PathBuf, process::Termination};
 
 const SCENE: &str = r#"(
     seed: 1, duration: 1.0, sea: "own.sea.ron", characters: [], events: [], objects: [],
@@ -29,5 +29,5 @@ fn main() -> std::process::ExitCode {
         quality: Quality::Low,
         light: None,
     };
-    capture(sim, &scenario, settings).into()
+    capture(sim, &scenario, settings).report()
 }

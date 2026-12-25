@@ -62,7 +62,7 @@ fn sun(light: Light) -> Sun {
         Light::Noon => (Vec3::new(-0.4, -1.0, 0.3), lux::RAW_SUNLIGHT, 14.2),
         Light::Morning => (Vec3::new(-1.0, -0.35, 0.2), lux::RAW_SUNLIGHT, 13.4),
         Light::Sunset => (Vec3::new(1.0, -0.12, 0.2), lux::RAW_SUNLIGHT, 12.0),
-        Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 2_500.0, 11.6),
+        Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 2_500.0, 11.2),
     };
     Sun { direction, lux, ev100 }
 }
@@ -86,7 +86,11 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
         Transform::default().looking_to(sun.direction, Vec3::Y),
     ));
     if look.light != Light::Overcast {
-        let air = Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)));
+        // Beyond the drawn water the planet shows, so it is as dark as the sea.
+        let air = Atmosphere {
+            ground_albedo: Vec3::new(0.03, 0.05, 0.06),
+            ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
+        };
         commands.spawn((Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
     }
 }
@@ -115,7 +119,7 @@ fn dress_cameras(
         camera.insert((
             Hdr,
             Exposure { ev100: sun(look.light).ev100 },
-            Tonemapping::AgX,
+            Tonemapping::TonyMcMapface,
             // Ambient occlusion can't be combined with multisampling.
             Msaa::Off,
             Smaa { preset: smaa },
@@ -146,7 +150,7 @@ fn dress_cameras(
 
 /// Brightness of thick cloud straight up, in cd/m².
 const CLOUD_NITS: f32 = 3_000.0;
-const CLOUD_TINT: LinearRgba = LinearRgba::rgb(0.94, 0.98, 1.0);
+const CLOUD_TINT: LinearRgba = LinearRgba::rgb(0.88, 0.95, 1.0);
 
 /// The standard overcast sky (CIE): three times brighter above than at the horizon. Below it, the dim sea.
 fn cloud_brightness(up: f32) -> f32 {

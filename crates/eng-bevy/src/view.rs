@@ -1,7 +1,7 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    EnginePlugins,
+    EnginePlugins, bevy_plugins,
     look::{Look, Quality},
     play::PlayPlugin,
     scene::*,
@@ -24,7 +24,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, path: &Path, quality: Quality, l
     let look = Look { light: light.unwrap_or(sim.scenario().light), quality };
     let mut app = App::new();
     let window = Window { title: format!("eng-view: {}", path.display()), ..default() };
-    app.add_plugins((DefaultPlugins.set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
+    app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
         .insert_resource(SceneData::new(&sim, path));
     if let Some(camera) = sim.scenario().cameras.first() {

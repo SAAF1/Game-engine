@@ -66,7 +66,7 @@ fn convex_hull(points: &[Vec3]) -> Option<Vec<[u32; 3]>> {
     for i in all.clone() {
         let sees =
             |&[a, b, c]: &[u32; 3]| (p(b) - p(a)).cross(p(c) - p(a)).normalize_or_zero().dot(p(i) - p(a)) > close;
-        let (seen, kept): (Vec<_>, Vec<_>) = faces.iter().partition(|face| sees(face));
+        let (seen, kept): (Vec<[u32; 3]>, Vec<_>) = faces.iter().partition(|face| sees(face));
         if seen.is_empty() {
             continue;
         }

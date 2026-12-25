@@ -1,7 +1,12 @@
 //! Cooked models: loading, knowing when they are ready, and choosing a detail level.
 
 use crate::scene::{SceneCamera, SceneSet};
-use bevy::{asset::AssetPath, camera::primitives::Aabb, prelude::*, world_serialization::WorldInstanceReady};
+use bevy::{
+    asset::{AssetPath, RecursiveDependencyLoadState},
+    camera::primitives::Aabb,
+    prelude::*,
+    world_serialization::WorldInstanceReady,
+};
 use eng_assets::Lod;
 use std::path::Path;
 
@@ -68,11 +73,16 @@ fn check_status(models: Query<&Model>, assets: Res<AssetServer>, mut status: Res
     }
     let mut now = SceneStatus::Ready;
     for model in &models {
-        if let Some(bevy::asset::RecursiveDependencyLoadState::Failed(error)) =
-            assets.get_recursive_dependency_load_state(&model.file)
-        {
-            now = SceneStatus::Failed(error.to_string());
-            break;
+        match assets.get_recursive_dependency_load_state(&model.file) {
+            Some(RecursiveDependencyLoadState::Failed(error)) => {
+                now = SceneStatus::Failed(error.to_string());
+                break;
+            }
+            None => {
+                now = SceneStatus::Failed("Bevy refused a model's path. Use `eng_bevy::bevy_plugins()`".into());
+                break;
+            }
+            _ => {}
         }
         if model.parts.is_none() || !assets.is_loaded_with_dependencies(&model.file) {
             now = SceneStatus::Loading;

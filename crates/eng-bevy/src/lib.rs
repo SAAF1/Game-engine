@@ -20,9 +20,18 @@ pub mod stats;
 pub mod view;
 pub mod water;
 
-use bevy::app::{PluginGroup, PluginGroupBuilder};
+use bevy::{
+    DefaultPlugins,
+    app::{PluginGroup, PluginGroupBuilder},
+    asset::{AssetPlugin, UnapprovedPathMode},
+};
 
-/// Everything needed to draw a scene. Add it next to Bevy's `DefaultPlugins`.
+/// Bevy's `DefaultPlugins`, set up so that cooked models can be loaded from any folder.
+pub fn bevy_plugins() -> PluginGroupBuilder {
+    DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Deny, ..Default::default() })
+}
+
+/// Everything needed to draw a scene. Add it next to [`bevy_plugins`].
 pub struct EnginePlugins;
 
 impl PluginGroup for EnginePlugins {

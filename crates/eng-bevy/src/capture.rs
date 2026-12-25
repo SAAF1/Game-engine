@@ -1,7 +1,7 @@
 //! Renders a scenario's shots to PNG without a window.
 
 use crate::{
-    EnginePlugins,
+    EnginePlugins, bevy_plugins,
     look::{Look, Quality},
     models::SceneStatus,
     play::Player,
@@ -65,7 +65,7 @@ struct Picture {
 /// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
 const WARM_UP: u32 = 8;
 
-const LONGEST_LOAD: Duration = Duration::from_secs(300);
+const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
 enum Step {
     Next,
@@ -101,7 +101,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     }
     let mut app = App::new();
     app.add_plugins((
-        DefaultPlugins
+        bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
             .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<WinitPlugin>(),
