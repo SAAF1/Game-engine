@@ -31,6 +31,19 @@ pub struct Approach {
     pub swept: bool,
 }
 
+/// Two bodies, and which part of each touches the other.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Pair {
+    pub bodies: [oxijolt::BodyId; 2],
+    pub parts: [u32; 2],
+}
+
+impl From<SubShapeIdPair> for Pair {
+    fn from(pair: SubShapeIdPair) -> Self {
+        Self { bodies: [pair.body1, pair.body2], parts: [pair.sub_shape1.to_raw(), pair.sub_shape2.to_raw()] }
+    }
+}
+
 impl Approach {
     /// A hit comes at any moment of the step, and until then the body went on as it was. Afterwards it moved
     /// as it does now, so the place where it ended up tells when that was.
@@ -53,9 +66,9 @@ pub struct Contacts {
     pub list: Vec<Contact>,
     /// Pairs that touch, so a contact that starts again after a sleep isn't reported as new.
     /// Only looked up, never walked in an order that matters.
-    touching: HashSet<SubShapeIdPair>,
+    pub touching: HashSet<Pair>,
     /// The part of `touching` that Jolt stopped reporting because a body fell asleep.
-    sleeping: HashSet<SubShapeIdPair>,
+    pub sleeping: HashSet<Pair>,
 }
 
 impl Contacts {
@@ -66,20 +79,20 @@ impl Contacts {
         let touched_before = self.touching.clone();
         // How often each pair came together, less how often it parted. Something quick can do both
         // within a step, and Jolt doesn't say in which order.
-        let mut changes: HashMap<SubShapeIdPair, i32> = HashMap::new();
+        let mut changes: HashMap<Pair, i32> = HashMap::new();
         for event in world.take_events().contacts {
             let (manifold, settings, added) = match event {
                 ContactEvent::Added { manifold, settings, .. } => (manifold, settings, true),
                 ContactEvent::Persisted { manifold, settings } => (manifold, settings, false),
                 ContactEvent::Removed(pair) => {
-                    *changes.entry(pair).or_default() -= 1;
+                    *changes.entry(pair.into()).or_default() -= 1;
                     continue;
                 }
             };
             if added {
-                *changes.entry(manifold.pair).or_default() += 1;
+                *changes.entry(manifold.pair.into()).or_default() += 1;
             }
-            let pair = manifold.pair;
+            let pair = Pair::from(manifold.pair);
             let known = self.touching.contains(&pair);
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
@@ -110,7 +123,7 @@ impl Contacts {
                 self.sleeping.insert(pair);
                 continue;
             }
-            let near = world.were_bodies_in_contact(pair.body1, pair.body2).unwrap_or(false);
+            let near = world.were_bodies_in_contact(pair.bodies[0], pair.bodies[1]).unwrap_or(false);
             if !near || change < 0 || (change == 0 && !touched_before.contains(&pair)) {
                 self.touching.remove(&pair);
             }
@@ -131,8 +144,8 @@ impl Contacts {
 }
 
 /// Whether nothing in the pair is awake. False if either body is gone.
-fn is_asleep(world: &PhysicsWorld, pair: &SubShapeIdPair) -> bool {
-    [pair.body1, pair.body2].iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
+fn is_asleep(world: &PhysicsWorld, pair: &Pair) -> bool {
+    pair.bodies.iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
 }
 
 fn middle(manifold: &ContactManifold) -> DVec3 {

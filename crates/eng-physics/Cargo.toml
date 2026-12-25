@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 eng-core.workspace = true
 oxijolt.workspace = true
+ron.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
