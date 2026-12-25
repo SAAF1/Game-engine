@@ -244,7 +244,8 @@ impl GridTerms {
         self.rings > 0
     }
 
-    pub fn count(&self) -> u32 {
+    #[cfg(test)]
+    fn count(&self) -> u32 {
         let stride = |ring: u32| 1 << self.sparse.to_array().iter().filter(|before| ring < **before).count();
         (self.first_ring..self.rings).map(|ring| self.spokes.div_ceil(stride(ring))).sum()
     }

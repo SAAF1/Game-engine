@@ -226,13 +226,6 @@ fn shader() -> ShaderRef {
 #[derive(Component)]
 struct Water(u32);
 
-/// The sea's mesh, and the one for looking down, see [`grid::looks_down`].
-#[derive(Resource)]
-struct SeaMeshes {
-    ahead: Handle<Mesh>,
-    down: Handle<Mesh>,
-}
-
 /// What stays the same while a scene plays.
 #[derive(Resource)]
 struct Prepared {
@@ -334,7 +327,7 @@ fn spawn(
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
-    let (sea, patch) = (meshes.add(grid::sea_mesh(false)), meshes.add(grid::patch_mesh()));
+    let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
     for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
         commands.spawn((
             Water(number),
@@ -346,7 +339,6 @@ fn spawn(
             NotShadowCaster,
         ));
     }
-    commands.insert_resource(SeaMeshes { ahead: sea, down: meshes.add(grid::sea_mesh(true)) });
     commands.insert_resource(view_grid);
     commands.insert_resource(prepared);
 }
@@ -370,13 +362,13 @@ type CameraOnly = (With<SceneCamera>, Without<Water>);
 
 #[allow(clippy::too_many_arguments)]
 fn update(
-    (prepared, meshes, mut drawn): (Res<Prepared>, Res<SeaMeshes>, Local<Drawn>),
+    (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
+    mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images, mut view_grid): (
         ResMut<Assets<WaterMaterial>>,
         ResMut<Assets<Image>>,
@@ -404,17 +396,13 @@ fn update(
     // Traced water is exact everywhere, so it needs no patches. The mirror still asks them where ships are.
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
-    let current = water.iter().next().and_then(|(_, _, material, _)| materials.get(&material.0));
+    let current = water.iter().next().and_then(|(_, _, material)| materials.get(&material.0));
     if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
         other.keep_every_pixel = keep_every_pixel.0;
         let other = materials.add(other);
-        water.iter_mut().for_each(|(_, _, mut material, _)| material.0 = other.clone());
+        water.iter_mut().for_each(|(_, _, mut material)| material.0 = other.clone());
     }
-    let wanted = if grid::looks_down(&view, &prepared.swell) { &meshes.down } else { &meshes.ahead };
-    for (water, mut visibility, material, mut mesh) in &mut water {
-        if water.0 == 0 && mesh.0 != *wanted {
-            mesh.0 = wanted.clone();
-        }
+    for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= drawn_patches { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
         if water.0 == 0
@@ -494,7 +482,7 @@ fn sea_terms(
         waves: swell.terms(origin.0, t),
         hulls: slots,
         patches: patch_slots,
-        rings: if grid::looks_down(view, swell) { Rings::down(view, swell) } else { Rings::new(view, radii) },
+        rings: Rings::new(view, radii),
         tiles: swell.ripples.as_ref().map(|r| r.places(origin.0)).unwrap_or_default(),
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
         level: view.sea_level,

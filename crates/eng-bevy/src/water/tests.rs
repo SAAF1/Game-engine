@@ -510,12 +510,18 @@ fn open_water_is_right_to_a_pixel_through_every_lens() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_spyglass_shows_the_first_water_it_meets() {
+    first_water(&seas(), 601);
+}
+
+/// Looks at every `every`th pixel.
+fn first_water(seas: &[(&'static str, SeaState)], every: usize) {
     let _alone = alone();
     let sim = fake_sim();
-    for (name, sea) in seas() {
+    for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let top: f64 = sea.waves.iter().map(|w| w.amplitude).sum();
-        let shortest = sea.waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
+        let waves = sea.wind.as_ref().map_or(sea.waves.clone(), |wind| wind.waves());
+        let top: f64 = waves.iter().map(|w| w.amplitude).sum();
+        let shortest = waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
         let mut studio = Studio::new(&sim, false, |data| {
             data.scenario.objects.clear();
             data.sea = sea.clone();
@@ -538,7 +544,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
             let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
             let (mut hidden, mut seen) = (0f64, 0);
-            for p in picture.water.iter().step_by(601).flatten() {
+            for p in picture.water.iter().step_by(every).flatten() {
                 let away = *p - eye;
                 let (length, ray) = (away.length(), away.normalize());
                 // Crests can only be in the way where the ray is low enough.
@@ -562,7 +568,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             println!(
                 "{name}, {fov_deg}°, {height} m up: of {seen} pixels the worst lies {hidden:.2} pixels behind a crest, {missing} missing"
             );
-            assert!(seen > 100 && hidden <= 1.0 && missing == 0);
+            assert!(seen > 20 && hidden <= 1.0 && missing == 0);
         }
     }
 }
@@ -634,11 +640,18 @@ fn water_beside_a_hull_is_exact_in_every_sea() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn water_holds_still_while_the_camera_moves() {
+    holds_still(fake_sim().sea());
+}
+
+fn holds_still(sea: &SeaState) {
     const STEPS: i32 = 14;
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
-    let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |data| {
+        data.scenario.objects.clear();
+        data.sea = sea.clone();
+    });
     let time = 20.0;
     // Rows down and columns to the right, for each step. A bobbing camera can't be measured this way, because
     // each ray then meets other water. `the_mesh_ignores_height` in `grid.rs` covers it.

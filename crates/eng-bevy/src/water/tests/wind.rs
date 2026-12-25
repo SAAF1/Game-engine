@@ -176,3 +176,24 @@ fn drawn_height_matches_in_other_winds() {
     }
     assert!(worst <= 0.05, "{worst} m");
 }
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_crest_is_skipped_in_a_wind() {
+    first_water(&[("wind", wind_sea(1))], 3001);
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_holds_still_in_a_wind() {
+    holds_still(&wind_sea(1));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_beside_a_hull_is_exact_in_a_wind() {
+    for home in [DVec3::ZERO, FAR_AWAY] {
+        let wrong = measure_beside_a_hull(&[("wind", wind_sea(1))], 4, home);
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}
