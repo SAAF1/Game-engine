@@ -715,6 +715,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
+        @if(!KEEP_EVERY_PIXEL)
         discard;
     }
     if sea.show_depth != 0u {
@@ -803,6 +804,7 @@ fn fragment(seen: Varyings) -> PrepassOutput {
         in.world = hit.world;
     }
     if covered_by_patch(in) || check_ships(in.world).inside {
+        @if(!KEEP_EVERY_PIXEL)
         discard;
     }
     var out: PrepassOutput;
@@ -840,6 +842,7 @@ fn fragment(in: Varyings) -> @builtin(frag_depth) f32 {
 @fragment
 fn fragment(in: Varyings) {
     if covered_by_patch(in) || check_ships(in.world).inside {
+        @if(!KEEP_EVERY_PIXEL)
         discard;
     }
 }
