@@ -14,7 +14,7 @@ import super::common::{Lamp, lamp, lamps, slope_of, sun, way};
 
 const PI: f32 = 3.14159265;
 // How far each colour creeps round a curve into the dark. Red goes farthest.
-const CREEP: vec3<f32> = vec3(0.30, 0.10, 0.06);
+const CREEP: vec3<f32> = vec3(0.22, 0.08, 0.05);
 // What is left of white light after a few millimetres of flesh.
 const THROUGH: vec3<f32> = vec3(0.62, 0.13, 0.055);
 

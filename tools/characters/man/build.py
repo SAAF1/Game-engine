@@ -289,6 +289,12 @@ class Man:
         tint_hair = np.array(s.get("scalp_shade", 0.6)) if "hair" in self.r else 0.0
         hz = hair.hairline(v0, self.r.get("hair", {})) * tint_hair
         bz = hair.beard_zone(v0, {}) * (s.get("beard_shade", 0.2) if "beard" in self.r else 0.0)
+        # the shade begins a little inside the hairline, and softly, or it shows as a painted edge
+        from .refine import laplacian
+        L = laplacian(self.htri, ict.SKIN)
+        for _ in range(14):
+            hz, bz = hz - 0.7 * (L @ hz), bz - 0.7 * (L @ bz)
+        hz = np.clip(hz * 1.7 - 0.62 * tint_hair, 0, tint_hair)
         # under hair the skin takes some of the hair's own dark, as it does through real roots
         roots = np.zeros((ict.SKIN, 4))
         for z_, k_, deep in ((hz, "hair", 0.5), (bz, "beard", 1.0)):
@@ -317,7 +323,7 @@ class Man:
             oil = np.exp(-(x / 2.2) ** 2 - ((y - 0.5) / 2.6) ** 2) * (z > 9) + 0.6 * np.exp(-(x / 4) ** 2 - ((y - 6.5) / 2) ** 2) + 0.35 * np.exp(-(x / 1.6) ** 2 - ((y + 6.6) / 1.2) ** 2)
             lips = skin.zones(sheet)["lips"]
             grown = skin.zones(sheet)["scalp"] if "hair" in self.r else 0.0
-            rough = 0.56 + 0.3 * grown - 0.15 * np.clip(oil, 0, 1) - 0.16 * lips - np.clip(h * 6, -0.06, 0.06)
+            rough = 0.56 + 0.3 * grown + (0.14 * skin.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.15 * np.clip(oil, 0, 1) - 0.16 * lips - np.clip(h * 6, -0.06, 0.06)
             ao = sheet.bake(self.ao["skin"][B.BODY:]).astype(np.float32)
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
@@ -381,10 +387,10 @@ class Man:
             if k in self.r:
                 self.cards[k] = f(H, style(k), np.random.default_rng(self.r[k].get("seed", i + 1)))
         p = hair.strand_picture(1024)
-        img = np.dstack([self.u8(np.clip(p[..., :3] * 1.6, 0, 1)), self.u8(p[..., 3:], False)])
+        img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
         a = p[..., 3] > 0.02
-        img[..., :3] = self.u8(skin.pad(np.float32(np.clip(p[..., :3] * 1.6, 0, 1)), a))
+        img[..., :3] = self.u8(skin.pad(np.float32(np.clip(p[..., :3] * 1.3, 0, 1)), a))
         self.mat["hair"] = dict(color=img, roughness=0.45, mask=0.4, double=True, extras=dict(kind="hair"))
         log("hair grown")
 
@@ -506,9 +512,12 @@ class Man:
             self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0.4), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
             q = np.concatenate([np.stack([np.arange(len(p.q)) * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
             add(k, k, p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q, Wc)
+        # A shape costs memory for every point of a part, so each part keeps only those that move it (cm).
+        least = {"face": 0.03, "neck": 0.05, "mouth": 0.1, "lashes": 0.1, "brows": 0.1, "beard": 0.35}
         for p in self.parts:
-            if p.get("shapes") is None:
-                p.pop("shapes", None)
+            moved = {n: d for n, d in (p.pop("shapes", None) or {}).items() if np.abs(d).max() > least.get(p["name"], 1e9)}
+            if moved:
+                p["shapes"] = moved
         log("parts:", {p["name"]: len(p["tri"]) for p in self.parts})
 
     def lid_shade(self, ids, nh):
@@ -608,7 +617,7 @@ class Man:
             tex = sum(x[t].shape[0] * x[t].shape[1] * 4 / 3 for x in mats.values() for t in ("color", "normal", "orm") if t in x)
             rep["levels"].append(dict(file=f.name, bytes=f.stat().st_size, triangles={p["name"]: len(p["tri"]) for p in parts}, total_triangles=sum(len(p["tri"]) for p in parts),
                                       vertices=sum(len(p["pos"]) for p in parts), textures_mb_bc7=round(tex / 1e6, 1),
-                                      shapes_mb=round(sum(len(p["pos"]) * len(p.get("shapes") or []) * 36 for p in parts) / 1e6, 1)))
+                                      shapes_mb=round(sum(len(p["pos"]) * len(p.get("shapes") or []) * 48 for p in parts) / 1e6, 1)))
             log(f"{f.name}: {rep['levels'][-1]['total_triangles']} triangles, {rep['levels'][-1]['textures_mb_bc7']} MB of textures (BC7), file {f.stat().st_size / 1e6:.1f} MB")
         (self.out / f"{name}.json").write_text(json.dumps(rep, indent=1) + "\n")
 

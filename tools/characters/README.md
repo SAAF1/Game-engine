@@ -46,6 +46,9 @@ contour = [[130, 430, 230, 580]] # boxes where his outline is bare skin
 order = [0, 1, 2]                # best view first
 ```
 
+## Face shapes
+Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.
+
 ## Checks
 - `python -m man.check <built>` measures light left in the skin colour. With `--clips <file>` it also measures stretching, and skin coming through cloth, in every movement.
 - `python -m man.preview <built> <out.png>` is a quick look in Cycles. Judge him in Bevy, with `portrait`.

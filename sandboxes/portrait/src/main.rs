@@ -143,7 +143,12 @@ fn setup(
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = images.add(image);
     let camera = commands
-        .spawn((Camera3d::default(), Msaa::Sample4, Tonemapping::AgX, RenderTarget::Image(target.clone().into())))
+        .spawn((
+            Camera3d::default(),
+            Msaa::Sample4,
+            Tonemapping::TonyMcMapface,
+            RenderTarget::Image(target.clone().into()),
+        ))
         .id();
     light::spawn(args.light, &mut commands, &mut images, camera);
     if args.light != Rig::Flat {

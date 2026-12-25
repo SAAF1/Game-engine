@@ -311,9 +311,9 @@ def beard(head, style, rng, photo_density=None):
     d = np.clip(dens(q), 0, 1)
     ln = ln * (0.55 + 0.45 * np.minimum(d, 1))
     lift = rng.uniform(0.35, 0.95, len(q)) * (1 - 0.45 * lip)
-    s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=4, gravity=0.15,
+    s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=3, gravity=0.15,
              messy=style.get("messy", 0.45), stiff=0.7, seed=23)
-    kind = np.where(rng.random(len(q)) < 0.35 + 0.4 * d, rng.integers(5, 7, len(q)), 7)
+    kind = np.where(rng.random(len(q)) < 0.55 + 0.35 * d, rng.integers(5, 7, len(q)), 7)
     kind = np.where((rng.random(len(q)) < 0.35 * d) & (chin + lip > 0.4), rng.integers(3, 5, len(q)), kind)
     wid = np.where(kind == 7, 0.055, np.where(kind < 5, 0.24, 0.20)) * rng.uniform(0.8, 1.25, len(q))
     c = tint(len(q), style["colors"], rng, 0.2)

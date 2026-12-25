@@ -91,7 +91,7 @@ pub fn skin(mut base: StandardMaterial, sheet_mm: f32, pores: Handle<Image>, hig
     base.reflectance = 0.42;
     if high {
         // The second, sharper shine: grease. Its roughness follows the first in the shader.
-        base.clearcoat = 0.35;
+        base.clearcoat = 0.24;
         base.clearcoat_perceptual_roughness = 0.3;
     }
     let settings = Vec4::new(sheet_mm / PORE_TILE_MM, 0.5, f32::from(high), 0.0);

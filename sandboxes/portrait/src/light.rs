@@ -47,7 +47,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(700., 560., 420.),
                 glow: Vec3::new(9000., 5200., 2300.),
             },
-            12.4,
+            11.8,
             towards(52., 14.),
         ),
         Rig::Noon => (
@@ -57,7 +57,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(4200., 3700., 3000.),
                 glow: Vec3::new(9000., 9000., 8000.),
             },
-            14.6,
+            14.0,
             towards(35., 62.),
         ),
         Rig::Overcast => (
@@ -67,7 +67,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(500., 470., 420.),
                 glow: Vec3::ZERO,
             },
-            11.6,
+            10.9,
             Vec3::Y,
         ),
         Rig::Lantern => (
@@ -77,12 +77,12 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                 ground: Vec3::new(0.03, 0.022, 0.015),
                 glow: Vec3::ZERO,
             },
-            3.6,
+            2.9,
             towards(38., 6.),
         ),
         Rig::Flat => {
             let white = Vec3::splat(1000.);
-            (Sky { zenith: white, horizon: white, ground: white, glow: Vec3::ZERO }, 9.6, Vec3::Y)
+            (Sky { zenith: white, horizon: white, ground: white, glow: Vec3::ZERO }, 9.0, Vec3::Y)
         }
     };
     let map = images.add(cubemap(&sky, to_sun));
