@@ -86,9 +86,9 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// After a step: `ground` is what each person stands on.
-    pub(crate) fn turn_along(&mut self, who: usize, feet: DVec3, ground: Option<(BodyId, Pose)>) {
+    pub(crate) fn turn_along(&mut self, who: usize, ground: Option<(BodyId, DQuat)>) {
         for player in self.players.iter_mut().filter(|p| p.who == who) {
-            player.ahead.step(DVec3::ZERO, feet, ground);
+            player.ahead.step(DVec3::ZERO, ground);
         }
     }
 }

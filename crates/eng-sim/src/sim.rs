@@ -32,6 +32,7 @@ pub struct Runner<P> {
     pub(crate) characters: Vec<CharacterId>,
     pub(crate) inputs: Vec<CharacterInput>,
     pub(crate) facings: Vec<Facing>,
+    strides: Vec<StrideCounter>,
     /// By player number.
     pub(crate) players: Vec<Player>,
     /// Everything launched so far, by projectile id.
@@ -152,6 +153,7 @@ impl<P: PhysicsApi> Runner<P> {
             floats,
             characters,
             inputs,
+            strides: vec![StrideCounter::default(); facings.len()],
             facings,
             players: Vec::new(),
             flights: Vec::new(),
@@ -377,7 +379,7 @@ impl<P: PhysicsApi> Runner<P> {
                 self.frame.lost.push(Lost::Character(slot.name.clone()));
             }
         }
-        self.frame.strides = self.facings.iter().map(|facing| facing.stride).collect();
+        self.frame.strides = self.strides.iter().map(|counter| counter.stride).collect();
         self.frame.projectiles.clear();
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
@@ -497,12 +499,12 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.tick += 1;
         for i in 0..self.characters.len() {
             let person = self.physics.character(self.characters[i])?;
-            let ground = match person.ground {
-                Some(body) => Some((body, self.physics.body(body)?.pose)),
-                None => None,
-            };
-            self.facings[i].step(self.inputs[i].walk, person.position, ground);
-            self.turn_along(i, person.position, ground);
+            let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
+            let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
+            let walk = self.inputs[i].walk;
+            self.facings[i].step(walk, ground);
+            self.strides[i].step(walk, person.position, person.ground, pose);
+            self.turn_along(i, ground);
         }
         self.update_frame()?;
         self.find_impacts(&balls);

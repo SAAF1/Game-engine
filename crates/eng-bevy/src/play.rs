@@ -6,7 +6,8 @@ use crate::{
 };
 use bevy::prelude::*;
 use eng_core::{DT, Pose};
-use eng_sim::{Frame, Named, Projectile, SimApi, SimError, Stride};
+use eng_physics::Stride;
+use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
 use std::sync::Mutex;
 
 /// A running simulation and the frame before the newest one.
