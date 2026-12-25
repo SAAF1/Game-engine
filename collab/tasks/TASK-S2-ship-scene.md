@@ -16,28 +16,38 @@ The Milestone 1 scene running as pure simulation, passing its physics gates.
 - One gate test per physics gate, with short versions in `check` and full ones in `--soak`.
 
 ## Done when
-- [ ] Gates 4, 6 and 7 pass on the floating hulls
-- [ ] The test hull returns to within 1° of level from a 20° heel in calm sea
-- [ ] A 10-minute run stays stable
-- [ ] Time per simulation step is reported
+- [x] Gates 4, 6 and 7 pass on the floating hulls
+- [x] The test hull returns to within 1° of level from a 20° heel in calm sea
+- [x] A 10-minute run stays stable
+- [x] Time per simulation step is reported
 
 ## Known facts
 - Crates on a floating hull never sleep, because buoyancy keeps the hull awake. That is expected; the gate checks that they stay still.
 - The test hull needs its ballast. With the centre of mass 5 m below the deck it recovered from a 20° heel to level. At 3 m below it settled at 24°, and at deck height it capsized.
 
 ## Progress and result
-Built on the P1 and O1 branches. `cargo xtask sim` plays all gate scenes, `--soak` for 10 simulated minutes each. Results of `--soak` on a cloud machine:
+Built on the P1 and O1 branches; the PR waits for those to merge. `cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs the same scenes for 1 to 4 simulated minutes.
+
+Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 
 | Scene | Result | Limit |
 |---|---|---|
-| Calm: distance from the waterline | 0.3 mm | 15 cm |
-| Calm: fastest crate across the deck | **Fails:** 36 mm/s. About 1 mm/s with 20 velocity steps | 5 mm/s |
-| 20 degree heel in calm sea | Back to 0.001 degrees | 1 degree |
-| Test sea: heel, height off calm | 8.4 degrees, 1.8 m | 45 degrees, 4 m (our own reading of "bounded") |
-| Test sea: crates | None lost. Overlap p99 1.0 mm, single spikes to 156 mm, never over 20 mm for more than 0.03 s | 0.25 s |
-| Volley, both ships in the test sea | 100/100, worst error 46 mm | 10 cm |
-| Time per step, optimised build | 0.05 to 0.18 ms, longest 2.1 ms | Reported only |
+| Calm: mean distance from the waterline | 0.3 mm | 15 cm |
+| Calm: fastest crate across the deck | 0.3 mm/s | 5 mm/s |
+| 20 degree heel in calm sea | Below 0.001 degrees at the end | 1 degree |
+| Test sea: largest heel, height off calm | 11.6 degrees (target hull 12.4), 1.9 m | 45 degrees, 4 m |
+| Test sea: crates, worst of four starting places | None lost. p99 5.0 mm moving, 1.0 mm settled, largest 9.6 mm | 10 mm, 5 mm |
+| Volley, both ships in the test sea | 100 of 100 on the plank, worst error 41 mm | 10 cm |
+| Time per step, optimised build | 0.12 to 0.44 ms mean, 12 ms longest, seven scenes at once on 4 cores | Reported only |
 
-- **Waiting for:** `velocity_steps(20)` in `eng-physics`, asked for through the coordinator, and for P1 and O1 to merge. Then rerun and open the PR.
-- **Seen, not explained:** crates in calm sea creep about 0.12 mm/s along the deck, 7 cm in 10 minutes.
-- `FireAt` is a new event: a gunner who aims at a point on another ship. A fixed direction would miss as the ships roll.
+**Choices**
+- **Bounded:** the spec has no number, so 45 degrees and 4 m are ours.
+- **Four places for the crates:** where the stacks stand decides how they topple. Before Physics' fix, one place passed by luck while 11 of 16 failed.
+- **Hull drag:** `drag_vertical` is 0.4 and damps heave and roll together, each at 12 to 13% of critical. From general knowledge, real hulls have about 5 to 10% in roll and 20 to 40% in heave. At 0.8 the hull rolls least of all (8.4 degrees), which would flatter the gates. At 0.2 it rolls 14.8 degrees.
+- **Roll period:** 9.8 s, from the inertia Jolt works out for the hollow hull. A rule of thumb gives about 8 s.
+- **`FireAt`** is a new event: a gunner who aims at a point on another ship. A fixed direction would miss as the ships roll.
+
+**Known gaps**
+- Crates in calm sea creep along the deck by about 0.4 mm/s, 22 cm in 10 minutes. It is within the gate, and unexplained.
+- Things that fall overboard sink for ever, because only hulls have float data.
+- In `m1.scenario.ron` the sailor drifts 22 cm in 13 s with P1's basic character. That is gate 8, which P2 owns.
