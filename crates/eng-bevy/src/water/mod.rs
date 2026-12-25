@@ -14,7 +14,7 @@ use bevy::{
         visibility::NoFrustumCulling,
     },
     light::NotShadowCaster,
-    mesh::MeshVertexBufferLayoutRef,
+    mesh::{MeshTag, MeshVertexBufferLayoutRef},
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
@@ -24,7 +24,9 @@ use bevy::{
     shader::ShaderRef,
 };
 use eng_core::DVec3;
-use hulls::{HullTerm, MAX_HULLS};
+use eng_ocean::HullFloat;
+use grid::{Rings, View};
+use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
 
 pub struct WaterPlugin;
@@ -62,19 +64,22 @@ struct WaterMaterial {
 struct SeaTerms {
     waves: [WaveTerm; MAX_WAVES],
     hulls: [HullTerm; MAX_HULLS],
+    patches: [Patch; MAX_HULLS],
+    rings: Rings,
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
+    /// Bevy's height of the sea's middle level.
+    level: f32,
     /// See [`Swell`]: where the real waves end, then the distant ones, then the ripples.
     real_end: u32,
     distant_end: u32,
     ripple_end: u32,
     hull_count: u32,
+    patch_count: u32,
     show_depth: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
-    finest: f32,
-    coarsening: f32,
 }
 
 impl Material for WaterMaterial {
@@ -110,15 +115,30 @@ fn shader() -> ShaderRef {
     ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("water.wesl")).with_source("embedded"))
 }
 
+/// The sea is number 0, the patches count from 1. The shader reads the number from the `MeshTag`.
 #[derive(Component)]
-struct Water;
+struct Water(u32);
 
 /// What stays the same while a scene plays.
 #[derive(Resource)]
 struct Prepared {
     swell: Swell,
-    /// By object name.
+    /// Interiors by object name.
     hulls: Vec<(String, HullTerm)>,
+    /// Lowest and highest corner of everything that floats, by object name.
+    floating: Vec<(String, [Vec3; 2])>,
+}
+
+/// Corners of a hull known only by its float columns, which are upright boxes of unknown width.
+fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
+    let ends: Vec<Vec3> = (float.columns.iter())
+        .flat_map(|c| {
+            let reach = DVec3::new(c.area.sqrt() / 2.0, 0.0, c.area.sqrt() / 2.0);
+            [c.bottom - reach, c.bottom + reach + DVec3::Y * c.height]
+        })
+        .map(|end| end.as_vec3())
+        .collect();
+    hulls::bounds(&ends).map(|(low, high)| [low, high])
 }
 
 impl Plugin for WaterPlugin {
@@ -140,13 +160,28 @@ fn spawn(
 ) {
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
+    let mut floating = Vec::new();
     for object in &data.scenario.objects {
-        let Some(model) = data.models.get(&object.name) else { continue };
-        let Some(mask) = &model.interior_mask else { continue };
-        let float = object.float.as_ref().or(model.float.as_ref());
+        let model = data.models.get(&object.name);
+        let mask = model.and_then(|m| m.interior_mask.as_ref());
+        let float = object.float.as_ref().or(model.and_then(|m| m.float.as_ref()));
+        let corners = mask.and_then(|m| hulls::bounds(&m.vertices)).map(|(low, high)| [low, high]);
+        if let Some(corners) = corners.or(float.and_then(column_bounds)).filter(|c| c.iter().all(|c| c.is_finite())) {
+            floating.push((object.name.clone(), corners));
+        }
+        let Some(mask) = mask else { continue };
         let waterline = float.and_then(|f| f.waterline(object.body.mass)).map(|y| y as f32);
         match hulls::pack(mask, waterline, &mut interiors) {
-            Ok(hull) => hulls.push((object.name.clone(), hull)),
+            Ok(hull) => {
+                let wrong = hulls::parts_facing_wrong(mask);
+                if wrong > 0 {
+                    warn!(
+                        "water may show inside `{}`: {wrong} part(s) of its interior mask face the other way",
+                        object.name
+                    );
+                }
+                hulls.push((object.name.clone(), hull));
+            }
             Err(problem) => {
                 error!("water will show inside `{}`, its interior mask is unusable: {problem}", object.name)
             }
@@ -155,25 +190,24 @@ fn spawn(
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
-    let prepared = Prepared { swell: Swell::new(&data.sea), hulls };
-    commands.spawn((
-        Water,
-        Mesh3d(meshes.add(grid::mesh())),
-        MeshMaterial3d(materials.add(WaterMaterial {
-            sea: sea_terms(
-                &prepared,
-                &CurrentFrame::default(),
-                &Origin::default(),
-                WaterChecks::default(),
-                Vec3::ZERO,
-                None,
-            ),
-            interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
-        })),
-        // The shader moves the mesh, so Bevy can't know where it is.
-        NoFrustumCulling,
-        NotShadowCaster,
-    ));
+    let prepared = Prepared { swell: Swell::new(&data.sea), hulls, floating };
+    let view = View::new(&Transform::default(), &Projection::default(), 1080, 0.0);
+    let material = materials.add(WaterMaterial {
+        sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
+        interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
+    });
+    let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
+    for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
+        commands.spawn((
+            Water(number),
+            MeshTag::new(number),
+            Mesh3d(if number == 0 { sea.clone() } else { patch.clone() }),
+            MeshMaterial3d(material.clone()),
+            // The shader moves the mesh, so Bevy can't know where it is.
+            NoFrustumCulling,
+            NotShadowCaster,
+        ));
+    }
     commands.insert_resource(prepared);
 }
 
@@ -188,33 +222,40 @@ fn update(
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
-    camera: Query<(&Transform, &Projection), CameraOnly>,
-    mut water: Query<(&mut Transform, &MeshMaterial3d<WaterMaterial>), With<Water>>,
+    camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
+    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
     mut materials: ResMut<Assets<WaterMaterial>>,
 ) {
-    let (eye, view) = camera.iter().next().map_or((Vec3::ZERO, None), |(place, lens)| {
-        (place.translation, Some(lens.compute_frustum(&GlobalTransform::from(*place))))
-    });
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, eye, view.as_ref());
-    for (mut transform, material) in &mut water {
-        let sea_level = to_render(DVec3::ZERO, &origin).y;
-        transform.translation = Vec3::new(eye.x, sea_level, eye.z);
-        if let Some(mut material) = materials.get_mut(&material.0) {
+    let Some((place, lens, camera)) = camera.iter().next() else { return };
+    let height = camera.physical_target_size().map_or(1080, |size| size.y);
+    let view = View::new(place, lens, height, to_render(DVec3::ZERO, &origin).y);
+    let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
+    let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    for (water, mut visibility, material) in &mut water {
+        visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
+        // All of them share one material.
+        if water.0 == 0
+            && let Some(mut material) = materials.get_mut(&material.0)
+        {
             material.sea = terms.clone();
         }
     }
 }
 
-/// `eye` is the camera's place in Bevy's space, `view` what it can see.
+/// `frustum` is what the camera can see.
 fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
     checks: WaterChecks,
-    eye: Vec3,
-    view: Option<&Frustum>,
+    view: &View,
+    frustum: Option<&Frustum>,
 ) -> SeaTerms {
-    let Prepared { swell, hulls } = prepared;
+    let Prepared { swell, hulls, floating } = prepared;
+    let out_of_view = |center: Vec3, radius: f32| {
+        let sphere = Sphere { center: center.into(), radius };
+        frustum.is_some_and(|frustum| !frustum.intersects_sphere(&sphere, false))
+    };
     // Ships with whether they are out of view, and how far away.
     let mut ships: Vec<(bool, f32, HullTerm)> = Vec::new();
     if !checks.ignore_hulls {
@@ -225,9 +266,7 @@ fn sea_terms(
             let mut hull = *hull;
             hull.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
             let center = to_render(object.value.position, origin);
-            let sphere = Sphere { center: center.into(), radius: hull.radius() };
-            let unseen = view.is_some_and(|view| !view.intersects_sphere(&sphere, false));
-            ships.push((unseen, center.distance(eye), hull));
+            ships.push((out_of_view(center, hull.radius()), center.distance(view.eye), hull));
         }
         ships.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         if ships.get(MAX_HULLS).is_some_and(|(unseen, ..)| !unseen) {
@@ -239,20 +278,38 @@ fn sea_terms(
     for (slot, (.., ship)) in slots.iter_mut().zip(&ships) {
         *slot = *ship;
     }
+    let mut patches: Vec<(f32, Patch)> = Vec::new();
+    for (name, corners) in floating {
+        let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
+        let place = to_render(object.value.position, origin);
+        let patch = Patch::around(*corners, place, object.value.rotation.as_quat());
+        let center = Vec3::new(patch.center.x, view.sea_level, patch.center.y);
+        if !out_of_view(center, patch.half_size.length() + swell.height) {
+            patches.push((center.distance(view.eye), patch));
+        }
+    }
+    patches.sort_by(|a, b| a.0.total_cmp(&b.0));
+    patches.truncate(MAX_HULLS);
+    let mut patch_slots = [Patch::default(); MAX_HULLS];
+    for (slot, (_, patch)) in patch_slots.iter_mut().zip(&patches) {
+        *slot = *patch;
+    }
     let t = frame.0.time;
     SeaTerms {
         waves: swell.terms(origin.0, t),
         hulls: slots,
+        patches: patch_slots,
+        rings: Rings::new(view, swell),
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
+        level: view.sea_level,
         real_end: swell.real as u32,
         distant_end: swell.distant as u32,
         ripple_end: swell.count() as u32,
         hull_count: ships.len() as u32,
+        patch_count: patches.len() as u32,
         show_depth: checks.show_depth as u32,
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
-        finest: grid::FINEST,
-        coarsening: grid::COARSENING,
     }
 }

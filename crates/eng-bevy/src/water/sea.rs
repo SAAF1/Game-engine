@@ -36,6 +36,9 @@ pub struct Swell {
     waves: Vec<Wave>,
     pub real: usize,
     pub distant: usize,
+    /// How sharply the real waves can curve, and how high they can rise, if all of their crests meet.
+    pub bend: f32,
+    pub height: f32,
     /// Slope variance of everything too small to draw one by one.
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
@@ -51,6 +54,8 @@ impl Swell {
             waves.truncate(most);
         }
         let real = waves.len();
+        let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
+        let highest = waves.iter().map(|w| w.amplitude).sum::<f64>() as f32;
         // The wind that would raise waves of this height, from the Pierson-Moskowitz spectrum.
         let height = 4.0 * (waves.iter().map(|w| w.amplitude * w.amplitude / 2.0).sum::<f64>()).sqrt();
         let wind = (height * GRAVITY / 0.21).sqrt().max(1.5);
@@ -68,6 +73,8 @@ impl Swell {
             waves,
             real,
             distant,
+            bend,
+            height: highest,
             roughness: (slopes * 0.05) as f32,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
         }
