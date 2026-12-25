@@ -104,6 +104,8 @@ struct WallWorld {
     bodies: Vec<(BodyId, Layer)>,
     contacts: Vec<Contact>,
     steps: u32,
+    /// Holds the crate up.
+    weightless: bool,
 }
 
 const WALL: f64 = -100.0;
@@ -165,6 +167,10 @@ impl PhysicsApi for WallWorld {
         let balls: Vec<_> = self.bodies.iter().filter(|b| b.1 == Layer::Projectile).map(|b| b.0).collect();
         let before: Vec<_> = balls.iter().map(|b| self.body(*b).unwrap().pose.position).collect();
         let wall_before = self.wall_z();
+        if self.weightless {
+            let up = ForceAt { force: DVec3::Y * GRAVITY * 20.0, point: DVec3::ZERO };
+            self.add_force(self.bodies[1].0, up)?;
+        }
         self.inner.step()?;
         self.contacts.clear();
         self.steps += 1;
@@ -229,14 +235,19 @@ fn a_shot_is_compared_with_where_it_should_have_hit() {
 }
 
 #[test]
-fn contact_depths_are_split_when_the_scene_settles() {
+fn contact_depths_are_sorted_by_time_and_speed() {
+    // The crate isn't held up, so it falls away from the raft and is faster than 0.1 m/s from its first step.
     let mut sim = calm(&scenario("raft.scenario.ron"), WallWorld::default());
     let contacts = play(&mut sim, 10.0).unwrap().0.prop_contacts;
     // Tick 300 is the first settled one.
-    assert_eq!((contacts.settling.samples, contacts.settled.samples), (299, 301));
-    assert!((contacts.settling.max_mm - 30.0).abs() < 1e-9 && (contacts.settling.p99_mm - 30.0).abs() < 1e-9);
-    assert!((contacts.settled.max_mm - 2.0).abs() < 1e-9);
+    assert_eq!((contacts.moving.samples, contacts.settled.samples), (600, 301));
+    assert!((contacts.moving.max_mm - 30.0).abs() < 1e-9 && (contacts.settled.max_mm - 2.0).abs() < 1e-9);
     assert!((contacts.longest_over_20mm_s - 20.0 * DT).abs() < 1e-9);
+
+    // A world where nothing falls has no moving crates.
+    let mut sim = calm(&scenario("raft.scenario.ron"), WallWorld { weightless: true, ..WallWorld::default() });
+    let contacts = play(&mut sim, 1.9).unwrap().0.prop_contacts;
+    assert_eq!((contacts.moving.samples, contacts.settled.samples), (0, 0));
 }
 
 /// Nothing sinks, because every float is held up.

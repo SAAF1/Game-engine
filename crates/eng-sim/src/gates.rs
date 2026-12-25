@@ -45,6 +45,8 @@ impl Failures {
     /// Gate 6 in every scene: overlaps stay short, and no crate goes through the deck or over the side.
     fn crates_stay_on_deck(&mut self, report: &Report) {
         self.require(report.props.len() == 10, || format!("{} crates, not 10", report.props.len()));
+        self.at_most("99th percentile of overlap once settled, mm", report.prop_contacts.settled.p99_mm, 5.0);
+        self.at_most("99th percentile of overlap of moving crates, mm", report.prop_contacts.moving.p99_mm, 10.0);
         self.at_most("longest overlap above 20 mm, s", report.prop_contacts.longest_over_20mm_s, 0.25);
         for prop in &report.props {
             // A crate's centre is 0.4 m up when it rests. A tumbling one may dip for an instant, which the

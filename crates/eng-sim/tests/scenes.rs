@@ -49,7 +49,10 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
         center_of_mass: Some(DVec3::new(0.0, -5.0, 0.0)),
         float: Some(HullFloat {
             columns: HullFloat::box_columns(min, max, 5, 12),
-            drag_vertical: 0.8,
+            // One number damps both heave and roll. At 0.4 both are at 12 to 13% of critical. Real hulls sit
+            // at roughly 5 to 10% in roll and 20 to 40% in heave, so this is between the two. More would hide
+            // roll: 0.8 gives the least roll of all in the test sea, 8 degrees against 11.
+            drag_vertical: 0.4,
             drag_horizontal: 0.15,
         }),
         interior_mask: Some(MaskMesh {

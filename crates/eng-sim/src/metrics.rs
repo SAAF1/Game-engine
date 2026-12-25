@@ -11,6 +11,8 @@ const SETTLED: u64 = 300;
 const DRIFT_WINDOW: usize = 1800;
 /// Stopping isn't drifting, so standing counts from half a second after the last step.
 const STOPPING: u64 = 30;
+/// A crate faster than this across the deck counts as moving in gate 6, m/s.
+const MOVING: f64 = 0.1;
 /// Overlap that gate 6 allows only for an instant, metres.
 const DEEP: f64 = 0.020;
 
@@ -64,8 +66,9 @@ pub struct PropReport {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ContactReport {
-    /// Before the scene has settled.
-    pub settling: Depths,
+    /// At any time, where a prop moves across its deck faster than 0.1 m/s.
+    pub moving: Depths,
+    /// Everything once settled, moving or not.
     pub settled: Depths,
     /// Longest time any pair stayed more than 20 mm deep.
     pub longest_over_20mm_s: f64,
@@ -144,7 +147,7 @@ pub struct Recorder {
     floats: Vec<FloatTrack>,
     props: Vec<PropTrack>,
     characters: Vec<CharacterTrack>,
-    settling: Vec<f64>,
+    moving: Vec<f64>,
     settled: Vec<f64>,
     /// Steps in a row that a pair has been too deep.
     deep: BTreeMap<(BodyId, BodyId), u64>,
@@ -164,6 +167,10 @@ struct PropTrack {
     object: usize,
     deck: Option<usize>,
     lowest: f64,
+    /// Across the deck, after the last step.
+    speed: f64,
+    /// The faster of before and after the last step: a crate that lands was moving when it hit.
+    step_speed: f64,
     max_speed: f64,
     settled_at: Option<DVec3>,
     max_slide: f64,
@@ -189,7 +196,16 @@ impl Recorder {
         let props = scenario.objects.iter().enumerate().filter(|(_, o)| o.body.layer == Layer::Prop).map(|(i, o)| {
             let deck = nearest_deck(scenario, o.body.pose.position);
             let lowest = in_deck(sim, deck, o.body.pose.position).y;
-            PropTrack { object: i, deck, lowest, max_speed: 0.0, settled_at: None, max_slide: 0.0 }
+            PropTrack {
+                object: i,
+                deck,
+                lowest,
+                speed: 0.0,
+                step_speed: 0.0,
+                max_speed: 0.0,
+                settled_at: None,
+                max_slide: 0.0,
+            }
         });
         let characters = scenario.characters.iter().map(|c| {
             let deck = nearest_deck(scenario, c.value.position);
@@ -203,7 +219,7 @@ impl Recorder {
             floats: floats.collect(),
             props: props.collect(),
             characters: characters.collect(),
-            settling: Vec::new(),
+            moving: Vec::new(),
             settled: Vec::new(),
             deep: BTreeMap::new(),
             longest_deep: 0,
@@ -214,7 +230,6 @@ impl Recorder {
         self.ticks += 1;
         let settled = sim.tick() >= SETTLED;
         self.hash_frame(sim.frame());
-        self.observe_contacts(sim, settled);
 
         for track in self.floats.iter_mut().filter(|_| settled) {
             let pose = sim.frame().objects[track.object].value;
@@ -228,19 +243,23 @@ impl Recorder {
             let prop = sim.physics().body(sim.bodies()[track.object])?;
             let local = in_deck(sim, track.deck, prop.pose.position);
             track.lowest = track.lowest.min(local.y);
+            let deck_velocity = match track.deck {
+                Some(deck) => {
+                    let deck = sim.physics().body(sim.bodies()[deck])?;
+                    deck.motion.at(prop.center_of_mass, deck.center_of_mass)
+                }
+                None => DVec3::ZERO,
+            };
+            let speed = (prop.motion.linear - deck_velocity).length();
+            track.step_speed = speed.max(std::mem::replace(&mut track.speed, speed));
             if settled {
-                let deck_velocity = match track.deck {
-                    Some(deck) => {
-                        let deck = sim.physics().body(sim.bodies()[deck])?;
-                        deck.motion.at(prop.center_of_mass, deck.center_of_mass)
-                    }
-                    None => DVec3::ZERO,
-                };
-                track.max_speed = track.max_speed.max((prop.motion.linear - deck_velocity).length());
+                track.max_speed = track.max_speed.max(speed);
                 let start = *track.settled_at.get_or_insert(local);
                 track.max_slide = track.max_slide.max(local.distance(start));
             }
         }
+
+        self.observe_contacts(sim, settled);
 
         for (i, track) in self.characters.iter_mut().enumerate() {
             let state = sim.physics().character(sim.characters()[i])?;
@@ -283,7 +302,12 @@ impl Recorder {
                 *depth = depth.max(contact.depth);
             }
         }
-        if settled { &mut self.settled } else { &mut self.settling }.extend(pairs.values());
+        let fast = self.props.iter().filter(|p| p.step_speed > MOVING);
+        let fast: Vec<BodyId> = fast.map(|p| sim.bodies()[p.object]).collect();
+        self.moving.extend(pairs.iter().filter(|((a, b), _)| fast.contains(a) || fast.contains(b)).map(|(_, d)| d));
+        if settled {
+            self.settled.extend(pairs.values());
+        }
         let before = std::mem::take(&mut self.deep);
         for pair in pairs.iter().filter(|(_, depth)| **depth > DEEP).map(|(pair, _)| *pair) {
             let steps = before.get(&pair).unwrap_or(&0) + 1;
@@ -345,7 +369,7 @@ impl Recorder {
             floats: floats.collect(),
             props,
             prop_contacts: ContactReport {
-                settling: depths(&self.settling),
+                moving: depths(&self.moving),
                 settled: depths(&self.settled),
                 longest_over_20mm_s: self.longest_deep as f64 * DT,
             },
