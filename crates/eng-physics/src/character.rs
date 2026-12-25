@@ -51,8 +51,10 @@ const HOLD: f32 = 0.08;
 const SHOVE: f64 = 0.15;
 /// The solid body ends this far above the feet, metres, so it doesn't press on what they stand on.
 const ANKLE: f64 = 0.05;
-/// Something beside someone may be this deep in them when they stand up, metres. Nothing above them may.
+/// Something beside someone may be this deep in them when they stand up, metres.
 const TIGHT: f32 = 0.005;
+/// People only stand up if that leaves this much room above them, metres.
+const HEADROOM: f32 = 0.01;
 /// Friction of feet on ground that is too steep to stand on.
 const SLIDE: f64 = 0.6;
 /// Ground steeper than this is a wall: the cosine of 78 degrees.
@@ -76,6 +78,8 @@ pub struct Character {
     pub gave_up: bool,
     /// Steep ground they slide over: the body and the normal in its space.
     slope: Option<(oxijolt::BodyId, DVec3)>,
+    /// Level, away from walls that lean away from someone in the air who touches them.
+    walls: Vec<DVec3>,
     /// What holds them up although it has no place to stand, such as two steep slopes that meet.
     wedge: Option<oxijolt::BodyId>,
     /// Their feet still have to get used to the speed of new ground.
@@ -176,6 +180,7 @@ impl Character {
             hold: None,
             gave_up: false,
             slope: None,
+            walls: Vec::new(),
             wedge: None,
             skids: false,
             last_ground: None,
@@ -252,7 +257,7 @@ impl Character {
         if fits && taller {
             let above = |c: &CharacterContact| vec_out(c.contact_normal).dot(up) < -0.1 && !c.is_sensor;
             let contacts = world.character(self.jolt).map_err(invalid)?.active_contacts();
-            fits = !contacts.iter().any(|c| above(c) && c.distance < 0.0);
+            fits = !contacts.iter().any(|c| above(c) && c.distance < HEADROOM);
         }
         let mut me = world.character_mut(self.jolt).map_err(invalid)?;
         if !fits {
@@ -384,6 +389,8 @@ impl Character {
                 (feet, walk + climb + back, true)
             }
         } else {
+            // Nobody walks up a wall that leans, or hangs on to it.
+            let walk = self.walls.drain(..).fold(walk, |walk, away| walk - away * walk.dot(away).min(0.0));
             let slope = self.slope.and_then(|(id, normal)| Some((Ground::of(&world.body(id).ok()?), normal)));
             if let Some(ground) = wedge {
                 let ground = ground.motion.at(before, ground.center);
@@ -445,7 +452,7 @@ impl Character {
         let found = self.footing.is_some();
         self.grip(world, !on_ground);
         let slipped = found && self.footing.is_none();
-        self.find_slope(world, up, moved, walk, slipped)?;
+        self.find_slope(world, up, slipped)?;
         if let Some(ground) = self.footing.as_ref().map(|f| f.body) {
             self.skids |= self.last_ground.replace(ground) != Some(ground);
         }
@@ -499,16 +506,10 @@ impl Character {
         self.skids = true;
     }
 
-    /// Remembers steep ground under someone who can't stand, and what it left of their speed.
-    fn find_slope(
-        &mut self,
-        world: &PhysicsWorld,
-        up: DVec3,
-        moved: DVec3,
-        walk: DVec3,
-        slipped: bool,
-    ) -> Result<(), PhysicsError> {
-        let slid = self.slope.take().is_some();
+    /// Remembers what someone in the air touches: steep ground to slide on, or a wedge that holds them.
+    fn find_slope(&mut self, world: &PhysicsWorld, up: DVec3, slipped: bool) -> Result<(), PhysicsError> {
+        self.slope = None;
+        self.walls.clear();
         if self.footing.is_some() {
             return Ok(());
         }
@@ -518,28 +519,33 @@ impl Character {
         if me.ground_state() == GroundState::OnGround && !slipped {
             self.wedge = ground.filter(|body| fixed.contains(&body.object_layer())).map(|body| body.id());
         }
-        let mut steepest_up = WALL;
-        for contact in me.active_contacts().iter().filter(|c| c.had_collision) {
-            let normal = vec_out(contact.surface_normal);
+        let mut flattest = WALL;
+        let touching = |c: &&CharacterContact| c.had_collision || f64::from(c.distance) < PADDING;
+        for contact in me.active_contacts().iter().filter(touching) {
             let Some(body) = contact.body.and_then(|id| world.body(id).ok()) else { continue };
+            if contact.is_sensor || !fixed.contains(&body.object_layer()) {
+                continue;
+            }
             // A wall that leans is no slope, so look from the ship and from the horizon.
+            let normal = vec_out(contact.surface_normal);
             let rise = normal.y.min(normal.dot(up));
-            if rise > steepest_up && fixed.contains(&body.object_layer()) {
-                steepest_up = rise;
+            if contact.had_collision && rise > flattest && !slipped {
+                flattest = rise;
                 self.slope = Some((body.id(), pose(&body).rotation.inverse() * normal));
             }
-        }
-        if let Some((id, _)) = self.slope.filter(|_| slid) {
-            // Whatever stopped them sideways took that speed off.
-            let level = DVec3::new(1.0, 0.0, 1.0);
-            let ground = Ground::of(&world.body(id).map_err(invalid)?);
-            let ground = ground.motion.at(point_out(me.position()), ground.center) * level;
+            let away = vec_out(contact.contact_normal);
+            let leans = away.y > 0.02 && away.dot(up) < WALL;
+            let away = (away * DVec3::new(1.0, 0.0, 1.0)).normalize_or_zero();
+            if leans {
+                self.walls.push(away);
+            }
+            if !contact.had_collision {
+                continue;
+            }
+            // What they fly into takes their speed off, and takes them along if it moves.
             let carried = self.carried.unwrap_or_default();
-            let slide = carried * level - ground;
-            let real = (moved - walk) * level - ground;
-            let along = slide.normalize_or_zero();
-            let slide = along * real.dot(along).clamp(0.0, slide.length());
-            self.carried = Some(DVec3 { y: carried.y, ..ground + slide });
+            let closing = (vec_out(contact.linear_velocity) - carried).dot(away);
+            self.carried = Some(carried + away * closing.max(0.0));
         }
         Ok(())
     }

@@ -40,7 +40,9 @@ pub struct Hold {
     pub body: oxijolt::BodyId,
     /// The middle of the round end of the capsule, in the space of the ladder's body.
     point: DVec3,
-    /// For how many steps something has been in the way to the ladder.
+    /// They have been at the ladder, not only on the way to it.
+    reached: bool,
+    /// For how many steps something has been in the way to it.
     stuck: u32,
 }
 
@@ -75,7 +77,7 @@ impl Character {
             let middle = feet + up * self.height / 2.0;
             if hit(world, middle, middle + rail.back(spot)).is_none() {
                 let point = ground.pose.point_to_local(feet + up * self.radius);
-                best = Some((far, Hold { ladder: *id, body: ladder.body, point, stuck: 0 }, carried));
+                best = Some((far, Hold { ladder: *id, body: ladder.body, point, reached: false, stuck: 0 }, carried));
             }
         }
         let (_, hold, carried) = best?;
@@ -167,9 +169,11 @@ impl Character {
         if self.footing.is_some() {
             return Ok(true);
         }
-        hold.stuck = if on_the_way && !still && blocked(velocity * DT) { hold.stuck + 1 } else { 0 };
+        hold.reached |= !on_the_way;
+        hold.stuck = if on_the_way && !hold.reached && !still && blocked(velocity * DT) { hold.stuck + 1 } else { 0 };
         let lost = hold.stuck > PATIENCE && !at_top;
-        if lost || now.out > 2.0 * REACH || now.out < -rail.to_edge() - 2.0 * REACH || now.side.abs() > 2.0 * REACH {
+        let far = REACH + STEP;
+        if lost || now.out > far || now.out < -rail.to_edge() - far || now.side.abs() > far {
             self.gave_up = true;
             return Ok(true);
         }

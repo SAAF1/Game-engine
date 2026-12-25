@@ -143,14 +143,28 @@ pub fn boxes(kind: BodyKind, layer: Layer, corners: &[(DVec3, DVec3)]) -> BodyDe
 }
 
 /// How deep an upright person is in any of these boxes, metres, all in the space of the boxes.
-/// Negative for a gap. Counts corners as sharp, so up to 21 mm at an edge is only a touch.
+/// Negative for a gap.
 pub fn depth(corners: &[(DVec3, DVec3)], feet: DVec3, height: f64, radius: f64) -> f64 {
     let gap = |(a, b): &(DVec3, DVec3)| {
         let (low, high) = (a.min(*b), a.max(*b));
+        let rounding = ROUNDING.min((high - low).min_element() / 2.0);
+        let (low, high) = (low + rounding, high - rounding);
         let line = (0..=60).map(|i| feet + DVec3::Y * (radius + (height - 2.0 * radius) * f64::from(i) / 60.0));
-        line.map(|p| p.distance(p.clamp(low, high))).fold(f64::MAX, f64::min)
+        line.map(|p| p.distance(p.clamp(low, high)) - rounding).fold(f64::MAX, f64::min)
     };
     radius - corners.iter().map(gap).fold(f64::MAX, f64::min)
+}
+
+/// How far the head of an upright person is through the underside of any box right above them, metres.
+/// Negative for a gap.
+pub fn into_ceiling(corners: &[(DVec3, DVec3)], feet: DVec3, height: f64) -> f64 {
+    let above = |(a, b): &&(DVec3, DVec3)| {
+        let (low, high) = (a.min(*b), a.max(*b));
+        let over = (low.x..high.x).contains(&feet.x) && (low.z..high.z).contains(&feet.z);
+        over && low.y > feet.y + 0.3
+    };
+    let ceiling = corners.iter().filter(above).map(|(a, b)| a.y.min(b.y)).fold(f64::MAX, f64::min);
+    feet.y + height - ceiling
 }
 
 /// Runs cases 0 to `count` on four threads and returns what they give, in order.

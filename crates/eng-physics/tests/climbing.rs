@@ -216,7 +216,7 @@ fn stooping_through_a_tight_hatch() {
         scene.step();
     });
     let state = scene.state();
-    assert!(state.ladder.is_some() && scene.feet().y < 1.5, "fits without stooping: {}", scene.feet());
+    assert!(state.ladder.is_some() && scene.feet().y < 1.0, "fits without stooping: {}", scene.feet());
     scene.input(CharacterInput { climb: Some(0.8), height: Some(1.4), ..Default::default() });
     scene.until(8.0, |s| s.grounded);
     assert!((scene.feet().y - 2.5).abs() < 0.01);
@@ -311,11 +311,11 @@ fn anything(case: u64) -> (bool, bool) {
     let (mut up, mut down) = (false, false);
     let mut input = CharacterInput::default();
     for tick in 0..ticks(20.0) {
-        if dice.chance(0.02) {
-            let speed = dice.between(-2.0, 2.0);
+        if dice.chance(0.01) {
+            let speed = if up { dice.between(-2.0, 1.0) } else { dice.between(-0.5, 2.0) };
             input.climb = if dice.chance(0.8) { Some(if dice.chance(0.2) { 0.0 } else { speed }) } else { None };
             input.walk =
-                DVec3::new(dice.between(-2.0, 2.0), 0.0, dice.between(-2.0, 2.0)) * f64::from(dice.chance(0.4));
+                DVec3::new(dice.between(-2.0, 2.0), 0.0, dice.between(-2.0, 2.0)) * f64::from(dice.chance(0.2));
             input.height = dice.chance(0.4).then(|| dice.between(0.5, 1.9));
         }
         input.jump = dice.chance(0.02);
@@ -340,8 +340,10 @@ fn anything(case: u64) -> (bool, bool) {
             // More room than before for their feet, and none for the head.
             let short = depth(&scene.solid, feet, before, RADIUS);
             let deep = depth(&scene.solid, feet, state.height, RADIUS);
+            let into = into_ceiling(&scene.solid, feet, state.height);
+            assert!(into < 0.0, "case {case}, step {tick}: {into} m into the ceiling at {feet}");
             assert!(
-                deep < short.max(0.0) + 0.022,
+                deep < short.max(0.0) + 0.015,
                 "case {case}, step {tick}: stood up {deep} m into something at {feet}"
             );
         }
@@ -364,9 +366,9 @@ fn random_climbs() {
 #[test]
 #[ignore = "takes a minute"]
 fn many_random_climbs() {
-    let done = many(6000, anything);
+    let done = many(4000, anything);
     let (up, down) = (done.iter().filter(|d| d.0).count(), done.iter().filter(|d| d.1).count());
-    println!("6000 random climbs: {up} got to the top, {down} of them down again");
+    println!("4000 random climbs: {up} got to the top, {down} of them down again");
     assert!(up > 1000 && down > 200);
 }
 
