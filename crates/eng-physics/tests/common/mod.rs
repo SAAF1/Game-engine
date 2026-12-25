@@ -54,8 +54,13 @@ pub fn test_hull(kind: BodyKind) -> BodyDesc {
 /// The rolling deck: 15 degrees of roll and 6 of pitch. The spec leaves the periods open; 10 s and
 /// 7 s suit a ship of this size. It turns about the centre of mass, as a floating hull does.
 pub fn rolling(t: f64) -> Pose {
+    rocking(t, 15.0)
+}
+
+/// Rolls by up to `roll` degrees, with 6 of pitch.
+pub fn rocking(t: f64, roll: f64) -> Pose {
     let swing = |degrees: f64, period: f64| degrees.to_radians() * (TAU * t / period).sin();
-    let rotation = DQuat::from_rotation_x(swing(6.0, 7.0)) * DQuat::from_rotation_z(swing(15.0, 10.0));
+    let rotation = DQuat::from_rotation_x(swing(6.0, 7.0)) * DQuat::from_rotation_z(swing(roll, 10.0));
     let center = DVec3::new(0.0, -5.0, 0.0);
     Pose { position: center - rotation * center, rotation }
 }
@@ -79,4 +84,17 @@ pub fn ball(position: DVec3, velocity: DVec3) -> BodyDesc {
 
 pub fn ticks(seconds: f64) -> u32 {
     (seconds / DT).round() as u32
+}
+
+/// How deep a 0.8 m crate is inside a person whose head points `up`, metres. Negative for a gap.
+pub fn overlap(world: &World, person: CharacterId, up: DVec3, id: BodyId) -> f64 {
+    let feet = world.character(person).unwrap().position;
+    let pose = world.body(id).unwrap().pose;
+    // The middle line of the capsule, in steps of a centimetre.
+    let line = (0..=120).map(|i| feet + up * (0.3 + 0.01 * f64::from(i)));
+    let distance = line.map(|p| {
+        let p = pose.point_to_local(p);
+        (p - p.clamp(DVec3::splat(-0.4), DVec3::splat(0.4))).length()
+    });
+    0.3 - distance.fold(f64::MAX, f64::min)
 }

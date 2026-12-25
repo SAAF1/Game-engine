@@ -1,9 +1,10 @@
-use crate::character::Character;
+use crate::character::{Character, SeenFrom};
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
 const PENETRATION_SLOP: f32 = 0.001;
@@ -19,6 +20,7 @@ pub struct World {
     next: u64,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
+    seen_from: Arc<SeenFrom>,
     contacts: Contacts,
     /// Kinematic bodies given a target for the next step.
     moving: BTreeSet<BodyId>,
@@ -49,6 +51,7 @@ impl World {
         let mut jolt = PhysicsWorld::new(settings).expect("Jolt accepts our fixed settings");
         jolt.set_event_settings(EventSettings::default().persisted_contacts(true));
         Self {
+            seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
             bodies: BTreeMap::new(),
@@ -86,10 +89,6 @@ impl World {
         };
         self.bodies.values().filter_map(approach).collect()
     }
-}
-
-fn motion(body: &oxijolt::BodyRef<'_>) -> Motion {
-    Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) }
 }
 
 impl Default for World {
@@ -144,7 +143,7 @@ impl PhysicsApi for World {
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
         Ok(BodyState {
-            pose: Pose { position: point_out(body.position()), rotation: rotation_out(body.rotation()) },
+            pose: pose(&body),
             motion: motion(&body),
             center_of_mass: point_out(body.center_of_mass_position()),
             asleep: body.is_sleeping(),
@@ -233,6 +232,9 @@ impl PhysicsApi for World {
                 self.set_motion(id, Motion::default())?;
             }
         }
+        for character in self.characters.values() {
+            character.brace(&mut self.jolt)?;
+        }
         let before = self.before_step();
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
@@ -240,8 +242,11 @@ impl PhysicsApi for World {
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
+        if !self.characters.is_empty() {
+            self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
+        }
         for character in self.characters.values_mut() {
-            character.step(&mut self.jolt)?;
+            character.step(&mut self.jolt, &self.seen_from)?;
         }
         Ok(())
     }

@@ -16,6 +16,10 @@ pub fn force_in(v: DVec3) -> oxijolt::Vec3 {
     vec_in(v / KG_PER_UNIT)
 }
 
+pub fn mass_out(units: f32) -> f64 {
+    f64::from(units) * KG_PER_UNIT
+}
+
 pub fn vec_in(v: DVec3) -> oxijolt::Vec3 {
     v.as_vec3().into()
 }
@@ -43,6 +47,14 @@ pub fn rotation_in(q: DQuat) -> Result<oxijolt::Quat, PhysicsError> {
 
 pub fn rotation_out(q: oxijolt::Quat) -> DQuat {
     DQuat::from_xyzw(q.x.into(), q.y.into(), q.z.into(), q.w.into()).normalize()
+}
+
+pub fn pose(body: &oxijolt::BodyRef<'_>) -> Pose {
+    Pose { position: point_out(body.position()), rotation: rotation_out(body.rotation()) }
+}
+
+pub fn motion(body: &oxijolt::BodyRef<'_>) -> Motion {
+    Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) }
 }
 
 pub fn invalid(error: impl std::fmt::Display) -> PhysicsError {
