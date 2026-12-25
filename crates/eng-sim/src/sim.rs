@@ -12,6 +12,7 @@ const SINK_DEPTH: f64 = 50.0;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
+    path: PathBuf,
     scenario: Scenario,
     sea: SeaState,
     models: BTreeMap<String, AssetManifest>,
@@ -96,6 +97,7 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let inputs = vec![CharacterInput::default(); characters.len()];
         let mut runner = Self {
+            path: path.to_owned(),
             scenario,
             sea,
             models,
@@ -160,7 +162,7 @@ impl<P: PhysicsApi> Runner<P> {
         for (input, changed) in self.inputs.iter_mut().zip(&mut changed) {
             *changed = std::mem::take(&mut input.jump);
         }
-        for event in &self.scenario.events {
+        for (number, event) in self.scenario.events.iter().enumerate() {
             match event {
                 Event::Walk { at, character, input } if due(*at) => {
                     let who = self.scenario.characters.iter().position(|c| c.name == *character);
@@ -168,13 +170,36 @@ impl<P: PhysicsApi> Runner<P> {
                     self.inputs[who] = *input;
                     changed[who] = true;
                 }
-                Event::Fire { at, from, offset, direction, speed, radius, mass } if due(*at) => {
-                    let ship = self.scenario.objects.iter().position(|o| o.name == *from);
-                    let ship = ship.ok_or(PhysicsError::NotFound)?;
+                Event::Fire { at, from, offset, speed, radius, mass, .. }
+                | Event::FireAt { at, from, offset, speed, radius, mass, .. }
+                    if due(*at) =>
+                {
+                    let ship = self.object(from).ok_or(PhysicsError::NotFound)?;
                     let state = self.physics.body(self.bodies[ship])?;
                     let muzzle = state.pose.point_to_world(*offset);
-                    let shot = state.pose.rotation * direction.normalize() * *speed;
-                    let velocity = shot + state.motion.at(muzzle, state.center_of_mass);
+                    let carried = state.motion.at(muzzle, state.center_of_mass);
+                    let direction = match event {
+                        Event::Fire { direction, .. } => state.pose.rotation * direction.normalize(),
+                        Event::FireAt { target, point, .. } => {
+                            let target = self.object(target).ok_or(PhysicsError::NotFound)?;
+                            let target = self.physics.body(self.bodies[target])?;
+                            let point = target.pose.point_to_world(*point);
+                            let moving = target.motion.at(point, target.center_of_mass) - carried;
+                            aim(point - muzzle, moving, *speed)
+                        }
+                        Event::Walk { .. } => continue,
+                    };
+                    // A ball that starts in its own ship's side would shove both away with a huge force.
+                    let clear = self.physics.cast_ray(muzzle, muzzle + direction * (2.0 * radius), &[]);
+                    if clear.is_some_and(|hit| hit.body == self.bodies[ship]) {
+                        let message = format!(
+                            "event {number} (counting from 0, at {at} s): the muzzle at `offset` {offset} is inside `{from}` \
+                             or against it; move `offset` out into the open"
+                        );
+                        return Err(SimError::Scenario { path: self.path.clone(), message });
+                    }
+                    let shot = direction * *speed;
+                    let velocity = shot + carried;
                     let ball = self.physics.add_body(&BodyDesc {
                         kind: BodyKind::Dynamic,
                         layer: Layer::Projectile,
@@ -345,6 +370,17 @@ fn touch_point(point: DVec3, normal: DVec3, direction: DVec3, radius: f64) -> DV
     if slope < 0.1 { point } else { point - direction * (radius / slope) - normal * radius }
 }
 
+/// The direction to fire in to hit something `away` metres off that moves at `moving`, both seen from the muzzle.
+fn aim(away: DVec3, moving: DVec3, speed: f64) -> DVec3 {
+    let mut reach = away;
+    // Each round corrects the flight time of the last. At these speeds two rounds are already exact to millimetres.
+    for _ in 0..5 {
+        let t = reach.length() / speed;
+        reach = away + moving * t + DVec3::Y * (0.5 * GRAVITY * t * t);
+    }
+    reach.normalize()
+}
+
 /// Fills in what the scenario leaves to the model.
 fn with_model(object: &Object, model: Option<&AssetManifest>) -> Result<(BodyDesc, Option<HullFloat>), String> {
     let mut body = object.body.clone();
@@ -412,5 +448,15 @@ mod tests {
         assert_eq!(touch, touch_point(DVec3::ZERO, DVec3::NEG_Y, down, 0.1));
         let straight = touch_point(DVec3::ZERO, DVec3::Y, DVec3::NEG_Y, 0.1);
         assert!(straight.length() < 1e-12);
+    }
+
+    #[test]
+    fn aim_allows_for_gravity_and_movement() {
+        let (away, moving) = (DVec3::new(300.0, 5.0, -40.0), DVec3::new(-3.0, 2.0, 8.0));
+        let velocity = aim(away, moving, 400.0) * 400.0;
+        // When both have the same x.
+        let t = away.x / (velocity.x - moving.x);
+        let ball = velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t);
+        assert!((ball - (away + moving * t)).length() < 1e-3, "{ball}");
     }
 }
