@@ -15,6 +15,7 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: vec3<f32>,
     patina: f32,
+    grain: vec2<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
@@ -98,10 +99,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
     let light = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
     let sound = rough_noise(at * vec3(1.7, 2.6, 1.7) + 40.0, pixel * 2.2) + (fract(piece * 3.7) - 0.5) * 0.25;
-    let chips = mix(patches, grain, 0.35 + 0.3 * tone);
+    // On wood, chips are long and follow the grain. They come from the picture's own coordinates, so they stay with
+    // each plank and are the same at every detail level.
+    var chips = mix(patches, grain, 0.35 + 0.3 * tone);
+    let repeat = terms.grain.x + terms.grain.y;
+    if repeat > 0.0 {
+        let along = dot(in.uv, terms.grain);
+        let across = dot(in.uv, terms.grain.yx);
+        chips = rough_noise(vec3(across * 22.0, along * 2.6, piece * 60.0), pixel * 8.0);
+    }
     let reach = edge * 0.75 + smoothstep(0.62, 0.8, sound) * 0.22;
     let worn = reach + (sound - 0.5) * 1.1 + (chips - 0.5) * 1.1 + (terms.wear - 0.5) * 0.6 - 0.56;
-    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0);
+    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0) * (1.0 - corner);
     // Paint that is about to go has thinned already.
     color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * terms.wear);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
@@ -141,6 +150,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Light that would hide in the scan's own dents bounces off the water above them.
         pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
     }
+
+    // Seams and reef bands are two layers of cloth.
+    pbr.material.diffuse_transmission *= 1.0 - 1.3 * corner;
 
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);

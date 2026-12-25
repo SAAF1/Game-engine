@@ -52,6 +52,8 @@ The public scene uses the generated ship, CC0 scans and the public man. The real
 ## Later, only after this passes
 Volumetric clouds (L9), a boathouse interior, people up close, longer views and denser sea on the 4090, and a trial of Bevy's ray tracing (Solari). About 45 more jobs if smooth.
 
+**L18 Lamps, fog and night**, a rough guess of 8 to 10 jobs more: lanterns and lit windows, their light in fog and on the water, fog banks, moon and stars, exposure for the dark. Pictures to aim at: plates 4 and 8 of the [look-dev plates](../LOOKDEV_BRIG_SUBSYSTEMS.md).
+
 ## Two traps
 1. **The mirror can switch the upscaler off.** `bevy_metalfx` 0.5.0 refuses to run when it finds two 3D cameras, and it counts offscreen ones too. An ordinary reflection camera is a second one. L3 tries drawing the reflection in our own view without a camera, and patching the crate if that fails. L3b and L8a aren't planned further until this is settled.
 2. **Quality must never change the sea.** Ships float on the simulated waves, and every machine must use the same ones ([ADR-009](../decisions/ADR-009-the-look-comes-first.md)). Low settings may drop only small ripples that physics doesn't feel.
