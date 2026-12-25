@@ -4,6 +4,17 @@ use crate::light::Rig;
 use clap::ValueEnum;
 use eng_bevy::character::{CharacterDetail, CharacterLook};
 
+/// How edges are smoothed.
+#[derive(Clone, Copy, Debug, PartialEq, ValueEnum)]
+pub enum Samples {
+    /// As the game draws now: one sample, SMAA, ambient occlusion.
+    Game,
+    /// The same, with Bevy's TAA instead of SMAA: each frame is averaged with those before.
+    Taa,
+    /// Four samples a pixel, no ambient occlusion.
+    Four,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
     Light(Rig),
@@ -13,8 +24,7 @@ pub enum Order {
     Shape(String, f32),
     Set(String, f32),
     Detail(CharacterDetail),
-    /// With multisampling, or as the game draws: one sample, smoothed edges, soft shade in corners.
-    Samples(bool),
+    Samples(Samples),
     /// Frames to time after each picture.
     Time(u32),
     /// Take the pictures. A name goes in front of their file names.
@@ -55,8 +65,7 @@ fn order(text: &str) -> Result<Order, String> {
         }
         ("detail", ["high"]) => Order::Detail(CharacterDetail::High),
         ("detail", ["low"]) => Order::Detail(CharacterDetail::Low),
-        ("samples", ["four"]) => Order::Samples(true),
-        ("samples", ["game"]) => Order::Samples(false),
+        ("samples", [name]) => Order::Samples(Samples::from_str(name, true)?),
         ("time", [frames]) => Order::Time(frames.parse().map_err(|_| format!("`{frames}` isn't a number of frames"))?),
         ("shoot", []) => Order::Shoot(None),
         ("shoot", [name]) if name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => {

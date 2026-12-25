@@ -8,7 +8,10 @@ mod orders;
 
 use bevy::{
     animation::RepeatAnimation,
-    anti_alias::smaa::{Smaa, SmaaPreset},
+    anti_alias::{
+        smaa::{Smaa, SmaaPreset},
+        taa::TemporalAntiAliasing,
+    },
     app::ScheduleRunnerPlugin,
     camera::{RenderTarget, ShadowLodOrigin},
     core_pipeline::tonemapping::Tonemapping,
@@ -35,7 +38,7 @@ use eng_bevy::{
     stats::LastStats,
 };
 use light::Rig;
-use orders::Order;
+use orders::{Order, Samples};
 use std::{
     collections::VecDeque,
     io::BufRead,
@@ -84,10 +87,9 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 960)]
     height: u32,
-    /// Four samples a pixel instead of what the game does: one, with edges smoothed after (SMAA) and soft
-    /// shade in corners (ambient occlusion).
-    #[arg(long)]
-    four: bool,
+    /// How edges are smoothed.
+    #[arg(long, value_enum, default_value = "game")]
+    samples: Samples,
     /// Small pictures (360 x 480), for a first look.
     #[arg(long)]
     quick: bool,
@@ -114,7 +116,6 @@ impl Args {
         text.extend(self.shape.iter().map(|pair| format!("shape {pair}")));
         text.extend(self.set.iter().map(|pair| format!("set {pair}")));
         text.extend(self.off.iter().map(|name| format!("set {name}=0")));
-        text.push(format!("samples {}", if self.four { "four" } else { "game" }));
         text.push(format!("time {}; shoot", self.time));
         let mut all = Vec::new();
         for part in text {
@@ -147,6 +148,8 @@ fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
 /// Frames drawn before a picture: after a new light, whose sky takes a few to arrive, and otherwise.
 const SETTLE_LIGHT: u32 = 6;
 const SETTLE: u32 = 3;
+/// TAA needs time to average.
+const SETTLE_TAA: u32 = 32;
 const LONGEST_LOAD: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -170,7 +173,7 @@ struct Studio {
     live: Option<Mutex<Receiver<String>>>,
     step: Step,
     light: Rig,
-    four: bool,
+    samples: Samples,
     new_light: bool,
     views: Vec<String>,
     /// Still to take, with their file names.
@@ -216,7 +219,7 @@ fn main() -> AppExit {
         live: args.live.then(|| Mutex::new(listen())),
         step: Step::Loading,
         light: args.light,
-        four: args.four,
+        samples: args.samples,
         new_light: false,
         views: Vec::new(),
         pictures: VecDeque::new(),
@@ -291,7 +294,7 @@ struct Stage<'w, 's> {
 }
 
 impl Stage<'_, '_> {
-    fn build(&mut self, rig: Rig, four: bool, target: &Handle<Image>) {
+    fn build(&mut self, rig: Rig, samples: Samples, target: &Handle<Image>) {
         for old in &self.old {
             self.commands.entity(old).despawn();
         }
@@ -306,18 +309,14 @@ impl Stage<'_, '_> {
                 RenderTarget::Image(target.clone().into()),
             ))
             .id();
-        if four {
-            self.commands.entity(camera).insert(Msaa::Sample4);
-        } else {
-            self.commands.entity(camera).insert((
-                Msaa::Off,
-                Smaa { preset: SmaaPreset::Ultra },
-                ScreenSpaceAmbientOcclusion {
-                    quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
-                    ..default()
-                },
-            ));
-        }
+        let mut camera_now = self.commands.entity(camera);
+        let corners =
+            ScreenSpaceAmbientOcclusion { quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High, ..default() };
+        match samples {
+            Samples::Game => camera_now.insert((Msaa::Off, Smaa { preset: SmaaPreset::Ultra }, corners)),
+            Samples::Taa => camera_now.insert((Msaa::Off, TemporalAntiAliasing::default(), corners)),
+            Samples::Four => camera_now.insert(Msaa::Sample4),
+        };
         let lamp = light::spawn(rig, &mut self.commands, &mut self.images, camera);
         if let Some(lamp) = lamp {
             self.commands.entity(lamp).insert(Set);
@@ -419,7 +418,15 @@ fn direct(
         Step::Idle => {
             if let Some((view, _)) = studio.pictures.front() {
                 stage.aim(view);
-                studio.step = Step::Settle(if std::mem::take(&mut studio.new_light) { SETTLE_LIGHT } else { SETTLE });
+                let new_light = std::mem::take(&mut studio.new_light);
+                if new_light {
+                    stage.build(studio.light, studio.samples, &studio.target);
+                }
+                studio.step = Step::Settle(match studio.samples {
+                    Samples::Taa => SETTLE_TAA,
+                    _ if new_light => SETTLE_LIGHT,
+                    _ => SETTLE,
+                });
                 return;
             }
             let Some(order) = next_order(studio) else {
@@ -436,13 +443,11 @@ fn direct(
                 Order::Light(light) => {
                     studio.light = light;
                     studio.new_light = true;
-                    stage.build(light, studio.four, &studio.target);
                     Ok(())
                 }
-                Order::Samples(four) => {
-                    studio.four = four;
+                Order::Samples(samples) => {
+                    studio.samples = samples;
                     studio.new_light = true;
-                    stage.build(studio.light, four, &studio.target);
                     Ok(())
                 }
                 Order::Views(views) => {

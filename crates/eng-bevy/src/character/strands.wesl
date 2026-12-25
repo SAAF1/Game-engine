@@ -6,7 +6,10 @@ import bevy_pbr::render::{mesh_view_bindings::view, pbr_bindings};
 
 // `card`: 0 to 1, different for every card.
 fn threshold(pixel: vec2<f32>, uv: vec2<f32>, card: f32) -> f32 {
-    let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))) + card);
+    // TAA shifts the picture by a different part of a pixel each frame, in eight even steps sideways. Moving
+    // the noise by the same step makes the frames it averages fill different pixels. Without TAA it is 0.
+    let step = view.clip_from_view[2].x * view.viewport.z * 0.5;
+    let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))) + card + step);
     // Close enough to see single hairs, their edge is just an edge.
     let texels = max(length(dpdx(uv)), length(dpdy(uv))) * f32(textureDimensions(pbr_bindings::base_color_texture).y);
     return mix(0.5, noise, saturate(texels * 1.5 - 0.25));
