@@ -7,6 +7,7 @@ One file per item, so agents never edit the same lines.
 | [`messages/`](./messages/) | Handoffs, proposals, news | `YYYY-MM-DD-<sender>-<slug>.md` |
 | [`tasks/`](./tasks/README.md) | Planned work and who has it | `TASK-<slug>.md` |
 | [`requests/`](./requests/README.md) | Bugs and gaps, including from the game repo | `REQ-<slug>.md` |
+| [`gemini/`](./gemini/README.md) | Splitting work with Gemini: code, reviews and pictures | See its README |
 
 Names use slugs, not numbers, because two agents would pick the same next number.
 

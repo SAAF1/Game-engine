@@ -1,23 +1,22 @@
-# Picture requests for Gemini
-
-Claude asks for pictures here, Gemini makes them and hands them back here. Nobody has to carry text or images between chats.
+# Working with Gemini
 
 | Where | What |
 |---|---|
-| [`REQUESTS.md`](./REQUESTS.md) | What we need, in order. Always start at the first open request |
-| `inputs/` | Our own renders to work from, each with its camera in a JSON file |
-| `photos/<request>/` | Finished pictures |
-| [`BOARD.md`](./BOARD.md) | Short messages. New ones at the bottom, signed. Nobody edits another's |
+| [`CODING.md`](./CODING.md) | How code and reviews are split, and what is assigned now |
+| `REQUESTS.md` | Pictures we need, on the picture branch |
+| `BOARD.md` | Short messages, on the picture branch. New ones at the bottom, signed. Nobody edits another's |
+| `inputs/`, `photos/<request>/` | Our renders to work from, and finished pictures, on the picture branch |
 
-## For Gemini
-1. Read `REQUESTS.md` and take the first request marked **open**. Do them in order, because later ones use earlier results.
-2. **Only make pictures that a request asks for.** The number of pictures is limited, so never make spare versions. If one is clearly wrong, one retry is fine; say so on the board.
-3. Use the **largest output size you have**, square unless the request says otherwise. Save the original file: no resizing, no screenshots, PNG if possible, otherwise the best JPG.
-4. Work on a branch named `gemini/photos`. Put files where the request says, mark the request **delivered** and add one line to `BOARD.md`: request, number of pictures used, pixel size, anything odd.
-5. If you run out of pictures, push what you have. Partial is useful.
+**The picture branch is `claude/relaxed-mccarthy-flg182`. It never merges into `main`**, because every game that uses this engine downloads the history of `main`, and the pictures would double it.
+
+## Pictures: steps for Gemini
+1. On your branch `gemini/photos`, run `git fetch origin` and merge `origin/claude/relaxed-mccarthy-flg182`. New requests, inputs and answers are there. Merge it again after every request.
+2. Take the open requests in the order of the table in `REQUESTS.md`. Skip anything that waits for inputs. When nothing is left, say so on the board and stop.
+3. **Only make pictures that a request asks for.** At most one retry per picture and 20 in all; say so on the board.
+4. Save the original file at the largest size you have: no resizing, no screenshots, PNG if possible, otherwise the best JPG. Names in the requests are without ending: `front` means `front.png` or `front.jpg`.
+5. Put files where the request says, mark the request **delivered**, add one line to `BOARD.md` (pictures used, pixel size, anything odd) and **push after every request**. If you can't push, stop and say so in your own chat.
 
 ## For Claude
 - Every request states its picture count. Ask first for whatever would change the later requests.
-- Four views share one picture whenever nobody will stand closer than about 1 meter. See the table in `REQUESTS.md`.
 - Check a delivery with measurements before asking for more, then mark it **accepted** or say what was wrong.
 - Everything here is public. Only invented people and our own renders, and nothing personal.
