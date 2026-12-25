@@ -98,7 +98,7 @@ fn node_names(file: &Path) -> Result<HashSet<String>, String> {
     Ok(nodes.iter().filter_map(|node| node["name"].as_str().map(str::to_owned)).collect())
 }
 
-fn inside(field: &str, path: &Path) -> Check {
+pub(crate) fn inside(field: &str, path: &Path) -> Check {
     let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
     ensure(plain && path.components().next().is_some(), || {
         format!("{field} is \"{}\"; it must be a path from the manifest's own folder, without `..`", path.display())

@@ -80,6 +80,14 @@ fn mistakes_in_the_picture_are_explained() {
         let error = GroundFile { file: file.into(), spacing, ..good.clone() }.read(&manifest).unwrap_err().to_string();
         assert!(error.contains(reason), "{error}");
     }
+    // What can't be read isn't written, and nothing is written elsewhere.
+    let long = HeightGround::rectangle(9000, 4, 0.1, |_, _| 0.0);
+    let write = |ground: &HeightGround, file: &str| GroundFile::write(ground, Pose::IDENTITY, &manifest, file);
+    assert!(write(&long, "long.png").unwrap_err().to_string().contains("at most 8192"));
+    assert!(!folder.join("long.png").exists());
+    let outside = format!("../eng-assets-outside-{}.png", std::process::id());
+    assert!(write(&ground, &outside).unwrap_err().to_string().contains("without `..`"));
+    assert!(!folder.join(&outside).exists());
     let manifest = AssetManifest {
         gltf_path: "a.glb".into(),
         gltf_path_astc: None,

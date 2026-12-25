@@ -163,9 +163,11 @@ impl PhysicsApi for World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
-            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure:
-            // it would cost several times as much there.
-            .manifold_reduction(self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }))
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure,
+            // also with other parts beside it: it would cost several times as much there.
+            .manifold_reduction(
+                self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }) || desc.shape.has_ground(),
+            )
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);

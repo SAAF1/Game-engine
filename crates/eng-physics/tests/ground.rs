@@ -123,6 +123,25 @@ fn long_strips_work_up_to_the_full_width() {
 }
 
 #[test]
+fn too_much_beside_a_ground_is_refused_with_a_way_out() {
+    let try_out = |ground: HeightGround, rocks: usize, away: f64| {
+        let place = |i: usize| at(away + (i % 60) as f64 * 3.0, 5.0, (i / 60) as f64 * 3.0);
+        let mut parts: Vec<_> = (0..rocks).map(|i| (place(i), cuboid(0.5, 0.5, 0.5))).collect();
+        parts.push((Pose::IDENTITY, Shape::Ground(ground)));
+        World::new().add_body(&body(BodyKind::Static, Layer::World, Shape::Compound { parts }, Pose::IDENTITY, 0.0))
+    };
+    let flat = |side: u32, spacing: f32| HeightGround::from_fn(side, spacing, |_, _| 0.0);
+    // Within the README's limits.
+    for (side, rocks) in [(500, 3000), (2000, 500), (4000, 100)] {
+        try_out(flat(side, 0.4), rocks, 0.0).unwrap();
+    }
+    for (ground, rocks, away) in [(flat(2000, 0.4), 3000, 0.0), (flat(281, 10.0), 1, 700.0)] {
+        let error = try_out(ground, rocks, away).unwrap_err().to_string();
+        assert!(error.contains("a body of their own"), "{error}");
+    }
+}
+
+#[test]
 fn standing_still_means_still() {
     for (name, ground) in [
         ("flat", slope(0.0)),

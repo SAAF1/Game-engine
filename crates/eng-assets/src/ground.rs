@@ -27,6 +27,13 @@ pub struct GroundFile {
 /// Pixels each way. Collisions for a full square of this size take about 300 MB.
 const MOST: u32 = 8192;
 
+fn small_enough(columns: u32, rows: u32) -> Result<(), String> {
+    if columns.max(rows) > MOST {
+        return Err(format!("is {columns} x {rows} pixels; ground can have at most {MOST} each way"));
+    }
+    Ok(())
+}
+
 impl GroundFile {
     /// `manifest` is the file that names this picture.
     pub fn read(&self, manifest: &Path) -> Result<HeightGround, AssetError> {
@@ -34,9 +41,7 @@ impl GroundFile {
         let fail = |message: String| AssetError { path: path.clone(), message };
         // From the first bytes, before anything is unpacked.
         let (columns, rows) = image::image_dimensions(&path).map_err(|e| fail(e.to_string()))?;
-        if columns.max(rows) > MOST {
-            return Err(fail(format!("is {columns} x {rows} pixels; ground can have at most {MOST} each way")));
-        }
+        small_enough(columns, rows).map_err(fail)?;
         let picture = image::open(&path).map_err(|e| fail(e.to_string()))?;
         let image::DynamicImage::ImageLuma16(picture) = picture else {
             return Err(fail(format!("has {:?} pixels; heights need 16 bits of grey (L16)", picture.color())));
@@ -57,7 +62,9 @@ impl GroundFile {
     pub fn write(ground: &HeightGround, pose: Pose, manifest: &Path, file: &str) -> Result<Self, AssetError> {
         let path = manifest.parent().unwrap_or(Path::new("")).join(file);
         let fail = |message: String| AssetError { path: path.clone(), message };
+        crate::check::inside("the picture", Path::new(file)).map_err(fail)?;
         ground.check().map_err(|e| fail(e.to_string()))?;
+        small_enough(ground.columns, ground.rows).map_err(fail)?;
         let (low, high) = ground.heights.iter().fold((f32::MAX, f32::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
         // Flat ground still needs a range.
         let high = high.max(low + 1.0);
