@@ -2,6 +2,7 @@
 //! and spawn a camera with [`SceneCamera`].
 
 use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
+use crate::water::WaterChecks;
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
