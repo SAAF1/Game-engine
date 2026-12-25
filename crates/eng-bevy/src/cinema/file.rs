@@ -13,7 +13,6 @@ pub struct LookFile {
     /// One for each light a scenario may ask for.
     pub skies: Vec<SkyChoice>,
     pub film: Film,
-    pub haze: Haze,
     pub low: Step,
     pub medium: Step,
 }
@@ -30,6 +29,8 @@ pub struct SkyChoice {
     /// stopped by nothing yet, so without this the inside of a ship is as bright as its deck.
     #[serde(default)]
     pub overhead_lux: f32,
+    /// Kilometres after which only 5% of the contrast is left. The rest is the color of the sky at the horizon.
+    pub visibility_km: f32,
 }
 
 /// What a camera and its film add. 1 or 0 changes nothing, depending on the number.
@@ -60,15 +61,6 @@ pub enum Tone {
     Film,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Haze {
-    /// Kilometres after which only 5% of the contrast is left.
-    pub visibility_km: f32,
-    /// How narrow the glow in the haze below the sun is.
-    pub sun_focus: f32,
-}
-
 /// What one quality step pays for.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,6 +68,7 @@ pub struct Step {
     pub smoothing: Smoothing,
     pub occlusion: Occlusion,
     pub shadows: Shadows,
+    pub haze: bool,
     /// How many samples a texture seen at a flat angle may take: 1, 2, 4, 8 or 16.
     pub texture_samples: u16,
     pub glare: bool,
@@ -121,9 +114,6 @@ pub struct SkyFile {
     pub sun: Option<ScannedSun>,
     /// cd/m² for a 1 in the pictures.
     pub nits: f32,
-    /// cd/m² just above the horizon, away from the sun and toward it.
-    pub horizon: Vec3,
-    pub horizon_at_sun: Vec3,
     pub background: PathBuf,
     pub reflections: PathBuf,
     pub diffuse: PathBuf,
@@ -163,6 +153,7 @@ impl LookFile {
         };
         for (i, choice) in self.skies.iter().enumerate() {
             within("ev100", choice.ev100, 0.0, 20.0)?;
+            within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
             if self.skies[..i].iter().any(|other| other.light == choice.light) {
                 return Err(format!("two skies for {:?}", choice.light));
@@ -176,8 +167,6 @@ impl LookFile {
         within("film.grain", film.grain, 0.0, 0.1)?;
         within("film.corners", film.corners, 0.0, 0.8)?;
         within("film.sharpness", film.sharpness, 0.0, 1.0)?;
-        within("haze.visibility_km", self.haze.visibility_km, 0.1, 500.0)?;
-        within("haze.sun_focus", self.haze.sun_focus, 1.0, 100.0)?;
         for (name, step) in [("low", &self.low), ("medium", &self.medium)] {
             let wrong = |problem: &str| Err(format!("{name}: {problem}"));
             let Shadows { size, maps, first, reach } = step.shadows;
@@ -202,8 +191,7 @@ impl SkyFile {
     /// With its files as full paths.
     pub fn load(path: &Path) -> Result<Self, String> {
         let mut sky: Self = read(path)?;
-        let positive = [sky.horizon, sky.horizon_at_sun].iter().all(|c| c.is_finite() && c.min_element() > 0.0);
-        if !(sky.nits.is_finite() && sky.nits > 0.0 && positive) {
+        if !(sky.nits.is_finite() && sky.nits > 0.0) {
             return Err(format!("{}: brightness must be above 0", path.display()));
         }
         for file in [&mut sky.background, &mut sky.reflections, &mut sky.diffuse] {

@@ -1,0 +1,177 @@
+//! Haze by distance, in the color the sky has at the horizon in each direction. So far water and ships sink into
+//! the sky behind them, without the hard line that haze of one color leaves. One pass, blended over the picture.
+
+use bevy::{
+    anti_alias::taa::temporal_anti_alias,
+    asset::{embedded_asset, load_embedded_asset},
+    core_pipeline::{
+        FullscreenShader,
+        prepass::{DepthPrepass, ViewPrepassTextures},
+        schedule::{Core3d, Core3dSystems},
+    },
+    prelude::*,
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
+        extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
+        render_asset::RenderAssets,
+        render_resource::{
+            binding_types::{sampler, texture_cube, texture_depth_2d, uniform_buffer},
+            *,
+        },
+        renderer::{RenderContext, ViewQuery},
+        sync_component::{SyncComponent, SyncComponentPlugin},
+        sync_world::RenderEntity,
+        texture::GpuImage,
+        view::{ExtractedView, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
+    },
+};
+
+/// On an HDR camera without multisampling.
+#[derive(Component, Clone, Debug)]
+#[require(DepthPrepass)]
+pub struct Haze {
+    /// A cubemap whose second level is the blurred sky.
+    pub sky: Handle<Image>,
+    pub rotation: Quat,
+    /// cd/m² for a 1 in the sky.
+    pub nits: f32,
+    /// Metres after which only 5% of the contrast is left.
+    pub visibility: f32,
+}
+
+#[derive(Component, ShaderType, Clone, Copy)]
+pub struct HazeTerms {
+    rotation: Vec4,
+    nits: f32,
+    density: f32,
+    padding: Vec2,
+}
+
+#[derive(Component)]
+pub struct HazeSky(AssetId<Image>);
+
+impl SyncComponent<RenderApp> for Haze {
+    type Target = (HazeTerms, HazeSky, HazePipeline);
+}
+
+pub struct HazePlugin;
+
+impl Plugin for HazePlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "haze.wesl");
+        app.add_plugins((SyncComponentPlugin::<Haze>::default(), UniformComponentPlugin::<HazeTerms>::default()));
+        // There is none without graphics, as in tests.
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render
+            .add_systems(ExtractSchedule, extract)
+            .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
+            // Smoothing over frames, and an upscaler in its place, must see the haze.
+            .add_systems(Core3d, draw.before(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+    }
+}
+
+fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Haze)>>) {
+    for (entity, haze) in &cameras {
+        let terms = HazeTerms {
+            rotation: haze.rotation.inverse().into(),
+            nits: haze.nits,
+            density: -0.05f32.ln() / haze.visibility,
+            padding: Vec2::ZERO,
+        };
+        commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
+    }
+}
+
+#[derive(Component)]
+pub struct HazePipeline {
+    id: CachedRenderPipelineId,
+    format: TextureFormat,
+    layout: BindGroupLayoutDescriptor,
+}
+
+/// The shader is only loaded once a camera needs it.
+fn prepare(
+    mut commands: Commands,
+    pipelines: Res<PipelineCache>,
+    whole_picture: Res<FullscreenShader>,
+    assets: Res<AssetServer>,
+    cameras: Query<(Entity, &ExtractedView, Option<&HazePipeline>), With<HazeTerms>>,
+) {
+    for (camera, view, old) in &cameras {
+        let format = view.target_format;
+        if old.is_some_and(|old| old.format == format) {
+            continue;
+        }
+        let layout = BindGroupLayoutDescriptor::new(
+            "haze",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::FRAGMENT,
+                (
+                    uniform_buffer::<ViewUniform>(true),
+                    uniform_buffer::<HazeTerms>(true),
+                    texture_depth_2d(),
+                    texture_cube(TextureSampleType::Float { filterable: true }),
+                    sampler(SamplerBindingType::Filtering),
+                ),
+            ),
+        );
+        let id = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
+            label: Some("haze".into()),
+            layout: vec![layout.clone()],
+            vertex: whole_picture.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: load_embedded_asset!(assets.as_ref(), "haze.wesl"),
+                targets: vec![Some(ColorTargetState {
+                    format,
+                    blend: Some(BlendState::ALPHA_BLENDING),
+                    write_mask: ColorWrites::COLOR,
+                })],
+                ..default()
+            }),
+            ..default()
+        });
+        commands.entity(camera).insert(HazePipeline { id, format, layout });
+    }
+}
+
+type HazeView = (
+    &'static ViewTarget,
+    &'static ViewPrepassTextures,
+    &'static HazePipeline,
+    &'static HazeSky,
+    &'static ViewUniformOffset,
+    &'static DynamicUniformIndex<HazeTerms>,
+);
+
+fn draw(
+    view: ViewQuery<HazeView>,
+    pipelines: Res<PipelineCache>,
+    views: Res<ViewUniforms>,
+    terms: Res<ComponentUniforms<HazeTerms>>,
+    images: Res<RenderAssets<GpuImage>>,
+    mut ctx: RenderContext,
+) {
+    let (target, prepass, haze, sky, view, index) = view.into_inner();
+    let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky)) = (
+        pipelines.get_render_pipeline(haze.id),
+        views.uniforms.binding(),
+        terms.binding(),
+        &prepass.depth,
+        images.get(sky.0),
+    ) else {
+        return;
+    };
+    let bindings = ctx.render_device().create_bind_group(
+        "haze",
+        &pipelines.get_bind_group_layout(&haze.layout),
+        &BindGroupEntries::sequential((views, terms, &depth.texture.default_view, &sky.texture_view, &sky.sampler)),
+    );
+    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+        label: Some("haze"),
+        color_attachments: &[Some(target.get_unsampled_color_attachment())],
+        ..default()
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, &bindings, &[view.offset, index.index()]);
+    pass.draw(0..3, 0..1);
+}
