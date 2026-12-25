@@ -2373,6 +2373,8 @@ dependencies = [
  "bevy",
  "clap",
  "eng-assets",
+ "eng-core",
+ "eng-physics",
  "serde",
  "serde_json",
 ]
@@ -2752,6 +2754,7 @@ name = "eng-physics"
 version = "0.1.0"
 dependencies = [
  "eng-core",
+ "eng-ocean",
  "oxijolt",
  "serde",
  "thiserror 2.0.24",

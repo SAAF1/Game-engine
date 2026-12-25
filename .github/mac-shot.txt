@@ -1,0 +1,2 @@
+# Arguments for `cargo xtask shot`, one run per line. See workflows/mac-shot.yml.
+scenarios/fake.scenario.ron --fake

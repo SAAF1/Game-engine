@@ -11,6 +11,8 @@ Tools that let agents judge their own work, and let `@saaf1` see it without down
 
 ## Build
 - `compare`: before, after and difference pictures, with metric changes.
+- Many pictures from one loaded scene: change the camera, light or a material value and shoot again without restarting.
+- Cheap looks for iterating: small size, a crop around one object, one object alone, effects off by name.
 - `sheet`: one labelled picture of many shots. `video`: a short MP4 of a scenario.
 - The silent F9 snapshot and the command that reopens it. Nothing on screen.
 - Bevy Remote Protocol in dev builds, localhost only, with a short example for agents.
