@@ -128,6 +128,18 @@ impl Scenario {
             if (camera.look_at - camera.position).try_normalize().is_none() {
                 say("look_at", format!("camera `{name}`: `look_at` must differ from `position`, in finite numbers"));
             }
+            for (n, key) in camera.path.iter().enumerate() {
+                let who = format!("camera `{name}`, point {n} of its path");
+                if !(key.at >= 0.0 && key.at.is_finite()) || n > 0 && key.at <= camera.path[n - 1].at {
+                    say("path", format!("{who}: `at` must be at least 0 and later than the point before"));
+                }
+                if (key.look_at - key.position).try_normalize().is_none() {
+                    say("path", format!("{who}: `look_at` must differ from `position`, in finite numbers"));
+                }
+                if !(1.0..180.0).contains(&key.fov_deg) {
+                    say("path", format!("{who}: `fov_deg` must be from 1 to below 180, not {}", key.fov_deg));
+                }
+            }
             if !(1.0..180.0).contains(&camera.fov_deg) {
                 say(
                     "fov_deg",
