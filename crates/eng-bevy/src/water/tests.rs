@@ -1,6 +1,6 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
-use super::{Prepared, WaterChecks, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
+use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
 use crate::{
     bevy_plugins,
     models::{ModelPlugin, SceneStatus},
@@ -121,9 +121,7 @@ impl Studio {
         lens.fov = fov as f32;
     }
 
-    fn shoot(&mut self, checks: WaterChecks) -> Picture {
-        self.app.insert_resource(checks);
-        (0..4).for_each(|_| self.app.update());
+    fn photograph(&mut self) -> Vec<(u32, u32, [f32; 4])> {
         let picture = Arc::new(Mutex::new(None));
         let into = picture.clone();
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(
@@ -131,12 +129,21 @@ impl Studio {
                 *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
             },
         );
-        let picture = (0..200)
+        (0..200)
             .find_map(|_| {
                 self.app.update();
                 picture.lock().unwrap().take()
             })
-            .expect("no picture arrived");
+            .expect("no picture arrived")
+            .enumerate_pixels()
+            .map(|(x, y, pixel)| (x, y, pixel.0))
+            .collect()
+    }
+
+    fn shoot(&mut self, checks: WaterChecks) -> Picture {
+        self.app.insert_resource(checks);
+        (0..4).for_each(|_| self.app.update());
+        let picture = self.photograph();
         let problems = self.app.world().resource::<crate::shaders::ShaderProblems>().list();
         assert!(problems.is_empty(), "{problems:?}");
 
@@ -149,13 +156,13 @@ impl Studio {
         let (width, height) = (self.size.x as f64, self.size.y as f64);
         let half_width = half_height * width / height;
         let (eye, turn) = (camera.translation.as_dvec3() + origin, camera.rotation.as_dquat().normalize());
-        let empty = picture.pixels().map(|p| p.0[0] == NOTHING.red && p.0[3] == NOTHING.alpha).collect();
+        let empty = picture.iter().map(|(.., p)| p[0] == NOTHING.red && p[3] == NOTHING.alpha).collect();
         let water = picture
-            .enumerate_pixels()
+            .into_iter()
             .map(|(x, y, pixel)| {
                 let right = (x as f64 + 0.5) / width * 2.0 - 1.0;
                 let up = 1.0 - (y as f64 + 0.5) / height * 2.0;
-                water_depth(pixel.0).map(|d| eye + turn * DVec3::new(right * half_width, up * half_height, -1.0) * d)
+                water_depth(pixel).map(|d| eye + turn * DVec3::new(right * half_width, up * half_height, -1.0) * d)
             })
             .collect();
         Picture { water, empty }
@@ -836,5 +843,89 @@ fn cut_out_exactly(mask: MaskMesh) {
             assert_eq!((wet, missing), (0, 0));
             assert!(hidden > 1000, "the hull should hide some water");
         }
+    }
+}
+
+/// `bevy_metalfx` 0.5.0 stops working when this query finds two views (`metalfx_upscale` in its
+/// `node.rs`). It also draws the scene smaller and shifts it a little every frame, so this does the same.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_mirror_is_no_second_camera() {
+    use super::mirror::LastMirrorCost;
+    use bevy::{
+        camera::MainPassResolutionOverride, core_pipeline::prepass::MotionVectorPrepass, render::camera::TemporalJitter,
+    };
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert((
+        MotionVectorPrepass,
+        TemporalJitter { offset: Vec2::new(0.3, -0.2) },
+        MainPassResolutionOverride(UVec2::new(WIDTH, HEIGHT) * 2 / 3),
+    ));
+    studio.app.insert_resource(ActiveCamera("outside".into()));
+    studio.app.insert_resource(WaterMirror(false));
+    let without = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+    studio.app.insert_resource(WaterMirror(true));
+    let with = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+    assert!(with == without, "the mirror may not change the waves");
+
+    let cost = *studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap();
+    println!("{cost:?}");
+    assert!(cost.draws > 0 && cost.size == UVec2::new(WIDTH, HEIGHT) / 2, "{cost:?}");
+    assert_eq!(cost.views, 1);
+
+    // An ordinary reflection camera is what it refuses.
+    let mut image = Image::new_target_texture(64, 64, TextureFormat::Rgba16Float, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
+    (0..4).for_each(|_| studio.app.update());
+    assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
+}
+
+/// Water in front of a ship reflects her. Water behind her doesn't, although the mirror's picture has her there.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn only_water_in_front_of_a_ship_mirrors_her() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    let ship = Pose { position: DVec3::Y * 4.64, rotation: DQuat::IDENTITY };
+    studio.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
+    studio
+        .app
+        .world_mut()
+        .spawn((DirectionalLight::default(), Transform::default().looking_to(Vec3::new(-1.0, -0.5, -0.3), Vec3::Y)));
+    for (time, height) in [(3.0, 25.0), (41.0, 12.0)] {
+        // She lies along z, so this looks at her side.
+        let eye = DVec3::new(70.0, height, 8.0);
+        let rotation = Transform::default().looking_to(-eye.as_vec3(), Vec3::Y).rotation.as_dquat();
+        studio.app.insert_resource(Eye { position: eye, rotation, fov_deg: 60.0 });
+        studio.app.world_mut().resource_mut::<CurrentFrame>().0.time = time;
+        let places = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        let mut colors = [false, true].map(|on| {
+            studio.app.insert_resource(WaterMirror(on));
+            studio.app.insert_resource(WaterChecks::default());
+            (0..4).for_each(|_| studio.app.update());
+            studio.photograph()
+        });
+        let [without, with] = &mut colors;
+        let (mut behind, mut before, mut wrong) = (0, 0, 0);
+        for ((place, a), b) in places.iter().zip(without).zip(with) {
+            let Some(place) = place else { continue };
+            let changed = a.2.iter().zip(b.2).any(|(a, b)| (a - b).abs() > 1.0 / 255.0);
+            if place.x < -8.0 {
+                behind += 1;
+                wrong += changed as usize;
+            } else if place.x > 8.0 {
+                before += changed as usize;
+            }
+        }
+        println!("{time} s, {height} m up: {before} pixels mirror her, {wrong} of {behind} behind her do");
+        assert!(before > 1000 && behind > 1000, "{before} {behind}");
+        assert_eq!(wrong, 0);
     }
 }

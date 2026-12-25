@@ -10,6 +10,7 @@ use crate::{
     play::PlayPlugin,
     scene::*,
     surface::Wetness,
+    water::WaterMirror,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -52,6 +53,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
         .insert_resource(Wetness(scene.wet))
+        .insert_resource(WaterMirror(scene.mirror))
         .insert_resource(data)
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn((SceneCamera, Camera3d::default()));
@@ -69,7 +71,9 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     match benchmark {
         Some(mut benchmark) => {
             let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };
-            benchmark.scene = format!("{}, {motion}", path.display());
+            // Only the file's name: a whole path can hold the name of whoever ran this.
+            let name = path.file_name().unwrap_or_default().display();
+            benchmark.scene = format!("{name}, {motion}");
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
         None => {

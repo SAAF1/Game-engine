@@ -6,6 +6,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `sea.rs` | Wave phases in `f64`, relative to the render origin. Adds distant waves and ripples that only tilt the light |
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
+| `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
@@ -20,4 +21,4 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
 - **Motion vectors** follow the real waves' surface, from the phases in the last picture. Ripples and foam are only shading
   that slides over it, so smoothing over several frames still softens them a little.
-- Not here yet: reflections of ships, wakes, and a view from under water.
+- Not here yet: textures and people in reflections, wakes, and a view from under water.

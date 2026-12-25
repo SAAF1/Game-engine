@@ -57,6 +57,8 @@ pub struct Without {
     pub occlusion: bool,
     pub smoothing: bool,
     pub glow: bool,
+    /// The light that comes from the whole sky, which is worked out again for every picture. A clear sky stays visible.
+    pub sky_light: bool,
 }
 
 /// The sun and the air, which are made again when [`Look`] changes.
@@ -244,7 +246,10 @@ fn dress_cameras(
                 },
             ));
         } else {
-            camera.insert((AtmosphereSettings::default(), AtmosphereEnvironmentMapLight::default()));
+            camera.insert(AtmosphereSettings::default());
+            if !without.sky_light {
+                camera.insert(AtmosphereEnvironmentMapLight::default());
+            }
         }
     }
 }

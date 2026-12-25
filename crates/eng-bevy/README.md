@@ -93,3 +93,11 @@ ask world.get_resources '{"resource":"eng_bevy::scene::Eye"}'     # where the ca
 ask world.mutate_resources '{"resource":"eng_bevy::scene::ActiveCamera","path":".0","value":"deck"}'
 ask world.query '{"data":{"components":["bevy_transform::components::transform::Transform"]}}'
 ```
+
+## Measuring speed
+`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about three minutes and writes one text file to paste in chat. Nothing in it says whose machine it was.
+
+- Whole frames are timed first, with nothing extra going on except Bevy's own light timers.
+- Then the graphics card's work is timed [part by part](./src/gputime.rs), with the sea and without it. This works on Macs, where Bevy's own timers don't. It keeps the card from overlapping work, so the sum can be more than a whole frame.
+- Not in the card's time: the last copy to the screen. Cards from Apple don't count shaded pixels, so that number comes from a PC.
+- `--upscaler metalfx` is a placeholder. It fails, instead of measuring without it.
