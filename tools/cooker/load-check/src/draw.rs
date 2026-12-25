@@ -1,0 +1,204 @@
+//! Draws one cooked model to a PNG, on a machine without a screen or GPU.
+
+use bevy::{
+    app::ScheduleRunnerPlugin,
+    camera::RenderTarget,
+    gltf::Gltf,
+    image::{CompressedImageFormatSupport, CompressedImageFormats},
+    prelude::*,
+    render::{
+        RenderPlugin,
+        render_resource::{TextureFormat, TextureUsages},
+        view::window::screenshot::{Screenshot, save_to_disk},
+    },
+    window::ExitCondition,
+    winit::WinitPlugin,
+};
+use eng_assets::AssetManifest;
+use std::{collections::HashSet, path::PathBuf, time::Duration};
+
+#[derive(clap::Args, Resource, Clone)]
+pub struct Args {
+    manifest: PathBuf,
+    #[arg(long, default_value = "out/model.png")]
+    out: PathBuf,
+    /// Detail level: 0 is the finest.
+    #[arg(long, default_value_t = 0)]
+    lod: usize,
+    /// Camera position `x,y,z`. Forward is -Z.
+    #[arg(long, value_parser = point, allow_hyphen_values = true)]
+    eye: Vec3,
+    #[arg(long, value_parser = point, allow_hyphen_values = true)]
+    at: Vec3,
+    /// Vertical, in degrees.
+    #[arg(long, default_value_t = 35.0)]
+    fov: f32,
+    /// Animation to show, at `--time` seconds.
+    #[arg(long)]
+    clip: Option<String>,
+    #[arg(long, default_value_t = 0.0)]
+    time: f32,
+    #[arg(long, default_value_t = 1280)]
+    width: u32,
+    #[arg(long, default_value_t = 720)]
+    height: u32,
+}
+
+fn point(text: &str) -> Result<Vec3, String> {
+    let numbers: Vec<f32> = text
+        .split(',')
+        .map(|n| n.trim().parse().map_err(|_| format!("`{n}` isn't a number")))
+        .collect::<Result<_, _>>()?;
+    <[f32; 3]>::try_from(numbers).map(Vec3::from).map_err(|_| "write it as x,y,z".into())
+}
+
+#[derive(Resource)]
+struct Model {
+    manifest: AssetManifest,
+    gltf: Handle<Gltf>,
+}
+
+#[derive(Resource)]
+struct Picture(Handle<Image>);
+
+#[derive(Default)]
+enum Step {
+    #[default]
+    Loading,
+    /// Frames left until the GPU has everything.
+    WarmUp(u32),
+    Saving,
+}
+
+pub fn run(args: Args) -> AppExit {
+    let manifest = match AssetManifest::load(&args.manifest) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!("{error}");
+            return AppExit::error();
+        }
+    };
+    if args.lod > 0 && args.lod >= manifest.lods.len() {
+        eprintln!("{} has {} detail levels", args.manifest.display(), manifest.lods.len());
+        return AppExit::error();
+    }
+    if let Some(folder) = args.out.parent()
+        && let Err(error) = std::fs::create_dir_all(folder)
+    {
+        eprintln!("{}: {error}", folder.display());
+        return AppExit::error();
+    }
+    let folder = std::path::absolute(&args.manifest).expect("it was just read");
+    let folder = folder.parent().expect("a file has a folder").display().to_string();
+    App::new()
+        .add_plugins((
+            DefaultPlugins
+                .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
+                .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
+                .set(AssetPlugin { file_path: folder, ..default() })
+                .disable::<WinitPlugin>(),
+            ScheduleRunnerPlugin::run_loop(Duration::ZERO),
+        ))
+        .insert_resource(ClearColor(Color::srgb(0.62, 0.68, 0.74)))
+        .insert_resource(GlobalAmbientLight { color: Color::srgb(0.8, 0.88, 1.0), brightness: 700.0, ..default() })
+        .insert_resource(args)
+        .insert_resource(Waiting(manifest))
+        .add_systems(Startup, setup)
+        .add_systems(Update, advance)
+        .run()
+}
+
+#[derive(Resource)]
+struct Waiting(AssetManifest);
+
+fn setup(
+    mut commands: Commands,
+    args: Res<Args>,
+    waiting: Res<Waiting>,
+    formats: Res<CompressedImageFormatSupport>,
+    server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let mut image = Image::new_target_texture(args.width, args.height, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = images.add(image);
+    commands.spawn((
+        Camera3d::default(),
+        RenderTarget::Image(target.clone().into()),
+        Projection::Perspective(PerspectiveProjection { fov: args.fov.to_radians(), near: 0.02, ..default() }),
+        Transform::from_translation(args.eye).looking_at(args.at, Vec3::Y),
+    ));
+    commands.spawn((
+        DirectionalLight { illuminance: 9_000.0, shadow_maps_enabled: true, ..default() },
+        Transform::default().looking_to(Vec3::new(-0.5, -0.8, 0.6), Vec3::Y),
+    ));
+    let manifest = waiting.0.clone();
+    let path = manifest.gltf_for(formats.0.contains(CompressedImageFormats::BC)).to_owned();
+    println!("loading {}", path.display());
+    commands.insert_resource(Model { gltf: server.load(path), manifest });
+    commands.insert_resource(Picture(target));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn advance(
+    mut commands: Commands,
+    mut step: Local<Step>,
+    (args, model, picture): (Res<Args>, Res<Model>, Res<Picture>),
+    server: Res<AssetServer>,
+    gltfs: Res<Assets<Gltf>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut players: Query<(Entity, &mut AnimationPlayer), Without<AnimationGraphHandle>>,
+    names: Query<&Name>,
+    mut drawn: Query<(&ChildOf, &mut Visibility), With<Mesh3d>>,
+    mut exit: MessageWriter<AppExit>,
+    saved: Query<(), With<Screenshot>>,
+) {
+    match &mut *step {
+        Step::Loading => {
+            if let Some(bevy::asset::RecursiveDependencyLoadState::Failed(error)) =
+                server.get_recursive_dependency_load_state(&model.gltf)
+            {
+                eprintln!("Bevy can't load it: {error}");
+                exit.write(AppExit::error());
+            }
+            if server.is_loaded_with_dependencies(&model.gltf) {
+                let gltf = gltfs.get(&model.gltf).expect("loaded");
+                commands.spawn(WorldAssetRoot(gltf.default_scene.clone().unwrap_or(gltf.scenes[0].clone())));
+                *step = Step::WarmUp(12);
+            }
+        }
+        Step::WarmUp(0) => {
+            commands.spawn(Screenshot::image(picture.0.clone())).observe(save_to_disk(args.out.clone()));
+            *step = Step::Saving;
+        }
+        Step::WarmUp(left) => {
+            *left -= 1;
+            if let Some(level) = model.manifest.lods.get(args.lod) {
+                let wanted: HashSet<&str> = level.nodes.iter().map(String::as_str).collect();
+                for (parent, mut visibility) in &mut drawn {
+                    if !names.get(parent.parent()).is_ok_and(|name| wanted.contains(name.as_str())) {
+                        *visibility = Visibility::Hidden;
+                    }
+                }
+            }
+            let gltf = gltfs.get(&model.gltf).expect("loaded");
+            if let Some(clip) = &args.clip {
+                let Some(clip) = gltf.named_animations.get(clip.as_str()) else {
+                    eprintln!("no animation `{clip}`. It has {:?}", gltf.named_animations.keys());
+                    exit.write(AppExit::error());
+                    return;
+                };
+                for (entity, mut player) in &mut players {
+                    let (graph, node) = AnimationGraph::from_clip(clip.clone());
+                    player.start(node).pause().seek_to(args.time);
+                    commands.entity(entity).insert(AnimationGraphHandle(graphs.add(graph)));
+                }
+            }
+        }
+        Step::Saving => {
+            if saved.is_empty() {
+                exit.write(AppExit::Success);
+            }
+        }
+    }
+}
