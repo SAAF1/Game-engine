@@ -258,6 +258,9 @@ fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
     return vec3(height + dot(slope, left), slope);
 }
 
+@if(TRACED)
+const MOST_STEPS: i32 = 2000;
+
 /// Follows a ray to the first water it meets.
 @if(TRACED)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
@@ -278,12 +281,13 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     let leaves = select((sea.top - height) / max(climb, 1e-9), (height + sea.top) / max(-climb, 1e-9), climb < 0.0);
     let end = min(leaves * 1.0001 + 0.1, furthest);
     sideways = vec2(0.0);
-    for (var i = 0; i < 250 && t < end; i++) {
+    // Most rays take 5 to 20 steps. Just below the horizon, a few run along a crest for kilometres.
+    for (var i = 0; i < MOST_STEPS && t < end; i++) {
         let at = eye.xz + t * ray.xz;
         let water = real_water(at, &sideways);
         let gap = height + t * climb - up * water.x;
         let close = max(0.2 * sea.pixel * t, 0.001);
-        if gap <= close || i == 249 {
+        if gap <= close || i == MOST_STEPS - 1 {
             // Two more rounds for the place where this water rests.
             let exact = real_water(at, &sideways);
             hit.found = true;
