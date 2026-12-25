@@ -4,7 +4,7 @@
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G08** | The public man from close up | 4 | | **open** |
+| **G08** | The public man from close up | 4 | | **delivered** |
 | **G04** | Nine more men | 2 each, 18 | inputs | **open** for every man who has a folder in `inputs/` |
 | G01 | Test: one view alone against four views in one | 2 | | accepted |
 | G02 | The public man, all round | 6 | | accepted |
