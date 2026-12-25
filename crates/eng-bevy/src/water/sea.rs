@@ -96,9 +96,7 @@ impl Swell {
         let real = waves.len();
         // All crests of a hundred waves never meet, so these are what the waves reach together: a sum of many
         // independent waves follows the bell curve.
-        let deviation = |size: fn(&Wave) -> f64| {
-            waves.iter().map(|w| size(w).powi(2) / 2.0).sum::<f64>().sqrt()
-        };
+        let deviation = |size: fn(&Wave) -> f64| waves.iter().map(|w| size(w).powi(2) / 2.0).sum::<f64>().sqrt();
         let bend = 3.5 * deviation(|w| w.amplitude * w.wavenumber().powi(2));
         let height = 4.5 * deviation(|w| w.amplitude);
         let steep = deviation(|w| w.amplitude * w.wavenumber());
