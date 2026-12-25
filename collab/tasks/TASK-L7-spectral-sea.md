@@ -18,7 +18,15 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 
 ## To go on from here
 - **PR #29** (`m2/l7-spectral-sea`): in review. **Don't push there before the coordinator's verdict.** Then one push with: the review's findings, the clashes with #24 in `grid.rs` and `mod.rs` (branch `m2/together` shows how), and in `eng-sim/tests/wind_sea.rs` at most 5 tries, with every skipped sea visible in CI's log.
-- **Second PR** (`m2/l7b-whitecaps`, no PR yet): foam coverage by wind, sharp crests on short waves, gate 5 from 4 to 20 m/s. The mirror and wake (`m2/l8a-living-water`) are merged in, and all water tests pass. Next: judge 10 s sequences at 3, 7, 12 and 20 m/s, name what looks wrong, evidence pictures, PR.
+- **Second PR** (`m2/l7b-whitecaps`): foam coverage by wind, sharp crests on short waves, gate 5 from 4 to 20 m/s, with the mirror and wake merged in. **Waits for #29.** Then: evidence pictures and sequences on `m1/evidence`, the PR.
+- **Resting** until the coordinator sends #29's verdict.
+- **Seen in 10 s sequences** at 3, 7, 12 and 20 m/s, still wrong:
+  1. Whitecaps last about a second, move with the crest and leave no foam behind. For the Ocean lane.
+  2. At 7 m/s a single round cap sometimes looks pasted on.
+  3. At 20 m/s there are no long wind streaks and no spray.
+- Foam covers 1.95% at 12 m/s (measured at sea 1.84%) and 9.2% at 18 m/s (7.3%).
+- On `m2.sea.ron` the test hull heels 11 to 19 degrees, depending on the seed. The cause isn't known; Sim is looking at the same on `m2_breeze_wind.sea.ron`.
+- Sim's merge of #29 with #24, #26 and L8a is on `m2/together`: `grid::radii(swell)` gives two fixed sets of rings, `ahead` and `down`.
 - Merge order for `water/`: #26, L8a, #29, L7b, L2.
 - L7 writes where and how much water breaks (`breaking` in the shader), the Ocean lane how foam looks and lingers.
 - A cloud machine first needs: `mold mesa-vulkan-drivers libvulkan1 libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libudev-dev libasound2-dev libx11-dev pkg-config`
