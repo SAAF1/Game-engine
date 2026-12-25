@@ -49,7 +49,16 @@ fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError
                     user_data: 0,
                 })
                 .collect();
-            oxijolt::Shape::new_compound(&children).map_err(invalid)
+            oxijolt::Shape::new_compound(&children).map_err(|problem| {
+                if !shape.has_ground() {
+                    return invalid(problem);
+                }
+                let others = parts.len() - 1;
+                invalid(format!(
+                    "a height ground and {others} other parts don't fit into one shape ({problem}). Make the other \
+                     parts a body of their own"
+                ))
+            })
         }
         Shape::Mesh { .. } if kind != BodyKind::Static => Err(invalid("a mesh shape is for static bodies only")),
         Shape::Mesh { vertices, triangles } => {
@@ -78,7 +87,7 @@ pub fn size(shape: &Shape) -> (bool, f64) {
         Shape::Mesh { vertices, .. } => (false, furthest(vertices)),
         Shape::Ground(ground) => {
             let highest = ground.heights.iter().fold(0.0f32, |most, h| most.max(h.abs()));
-            (false, f64::from(ground.side as f32 * ground.spacing + highest))
+            (false, f64::from((ground.columns + ground.rows) as f32 / 2.0 * ground.spacing + highest))
         }
         Shape::FromModel => (false, 0.0),
     }
@@ -93,18 +102,35 @@ pub fn ground_checksum(desc: &BodyDesc) -> Option<u64> {
     // FNV-1a, with whole numbers instead of bytes.
     let mut sum = 0xcbf2_9ce4_8422_2325u64;
     let mut add = |word: u32| sum = (sum ^ u64::from(word)).wrapping_mul(0x0100_0000_01b3);
-    match &desc.shape {
+    let big = matches!(desc.shape, Shape::Mesh { .. }) || desc.shape.has_ground();
+    big.then(|| add_shape(&desc.shape, &mut add))?;
+    Some(sum)
+}
+
+fn add_shape(shape: &Shape, add: &mut impl FnMut(u32)) {
+    match shape {
         Shape::Mesh { vertices, triangles } => {
             add(vertices.len() as u32);
             vertices.iter().flat_map(|v| v.to_array()).for_each(|x| add(x.to_bits()));
             triangles.iter().flatten().for_each(|i| add(*i));
         }
         Shape::Ground(ground) => {
-            add(ground.side);
+            add(ground.columns);
+            add(ground.rows);
             add(ground.spacing.to_bits());
             ground.heights.iter().for_each(|h| add(h.to_bits()));
         }
-        _ => return None,
+        Shape::Compound { parts } => {
+            add(parts.len() as u32);
+            for (Pose { position, rotation }, part) in parts {
+                let numbers = position.to_array().into_iter().chain(rotation.to_array());
+                numbers
+                    .map(f64::to_bits)
+                    .for_each(|bits| [bits as u32, (bits >> 32) as u32].into_iter().for_each(&mut *add));
+                add_shape(part, add);
+            }
+        }
+        // Small ones, as text.
+        other => format!("{other:?}").bytes().for_each(|byte| add(byte.into())),
     }
-    Some(sum)
 }

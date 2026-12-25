@@ -42,10 +42,14 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Static meshes and height maps aren't in the save**, only a checksum. `World::load` asks for each by the id of its body, and refuses if it is missing or has changed. A world on a map of 1 km at 1 m makes 45 kB and loads in 55 ms.
 
 ## Ground from a height map
-`Shape::Ground(HeightGround)`: heights on a square grid, for static bodies. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
+`Shape::Ground(HeightGround)`: heights on a grid of square cells, for static bodies. The grid may be a rectangle, and can sit anywhere in a `Compound` beside other shapes. [`eng-assets`](../eng-assets/README.md) reads it from a picture. A long, narrow one takes as much memory as the square around it. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
 
 - **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
 - **Starting under it:** a person up to 0.4 m under comes up. From about 1 m they fall for ever. In between they may come up, fall, or hang there and count as grounded; on hills that was seen down to 1.2 m. So place people by `HeightGround::height`, never by guess.
+- **Rocks in the same shape** have two limits. Past either, `add_body` refuses and says so; then make the rocks a body of their own.
+  - Their number falls as the ground's longer side grows. With 500 crossings 3,000 rocks fit, with 1,000 to 2,000 crossings 500, with 4,000 crossings 100, and with 8,000 crossings 30.
+  - Rocks move the shape's centre of mass, and nothing may be further than 2 km from that. A ground of 2.8 km with one rock 700 m from the middle is refused.
+- **Crates on rocks** in the same shape as a ground may rock for ever where two parts meet at an angle. Rocks in a body of their own don't have that.
 - **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
 - **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
 - **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
