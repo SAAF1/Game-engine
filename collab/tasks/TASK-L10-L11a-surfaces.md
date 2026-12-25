@@ -1,6 +1,7 @@
 # L10 Real surfaces, L11a One detailed corner
 
-- **Status:** TRIAL. Built on `m2/l10-surfaces`; not to be merged before the look plan (#19) is accepted
+- **Status:** IN REVIEW, #25, on branch `m2/l10-surfaces`, stacked on #22
+- **Next:** answer the review; compare with reference photos once someone can open them; then L11b's detail levels
 - **Owner:** Assets lane
 - **Owns:** `assets/surfaces/`, `tools/cooker/`, `crates/eng-bevy/src/surface/`
 - **Depends on:** #22
