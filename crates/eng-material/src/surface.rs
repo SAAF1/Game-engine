@@ -75,6 +75,12 @@ pub fn evaluate_surface_impact(
     if !panel_size_uv.is_finite() || panel_size_uv.x <= 0.0 || panel_size_uv.y <= 0.0 {
         return Err(MaterialError::InvalidGeometry("panel_size_uv must be finite and > 0"));
     }
+    if !impact_uv.is_finite() {
+        return Err(MaterialError::InvalidImpact("impact_uv must be finite"));
+    }
+    if !env.wetness.is_finite() || !env.temperature_c.is_finite() {
+        return Err(MaterialError::InvalidImpact("environment wetness and temperature_c must be finite"));
+    }
 
     let eff = profile.effective(env);
     let energy_j = impact.normal_kinetic_energy_j();
@@ -200,8 +206,8 @@ fn evaluate_brittle(
     // Logarithmic scaling keeps shard counts well-behaved across 3+ orders of magnitude of impact energy.
     let excess_ratio = (energy_j / min_shatter_energy).max(1.0);
     let ln_excess = libm::log(excess_ratio);
-    let radial_spokes = (4.0 + 1.8 * ln_excess).round().clamp(4.0, 20.0) as usize;
-    let ring_count = (1.0 + 0.35 * ln_excess).floor().clamp(1.0, 4.0) as usize;
+    let radial_spokes = libm::round(4.0 + 1.8 * ln_excess).clamp(4.0, 20.0) as usize;
+    let ring_count = libm::floor(1.0 + 0.35 * ln_excess).clamp(1.0, 4.0) as usize;
 
     let half_w = 0.5 * panel_size_uv.x;
     let half_h = 0.5 * panel_size_uv.y;
@@ -292,6 +298,9 @@ fn evaluate_brittle(
             };
 
             polygon_uv.dedup_by(|a, b| (*a - *b).length_squared() < 1e-12);
+            if polygon_uv.len() > 2 && (polygon_uv[0] - polygon_uv[polygon_uv.len() - 1]).length_squared() < 1e-12 {
+                polygon_uv.pop();
+            }
 
             let area = polygon_area(&polygon_uv);
             if area <= 1e-9 {

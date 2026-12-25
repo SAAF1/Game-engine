@@ -305,6 +305,9 @@ impl StructuralBeam {
         if !force_n.is_finite() || force_n < 0.0 {
             return Err(MaterialError::InvalidImpact("force_n must be finite and >= 0"));
         }
+        if !env.wetness.is_finite() || !env.temperature_c.is_finite() {
+            return Err(MaterialError::InvalidImpact("environment wetness and temperature_c must be finite"));
+        }
         if self.broken {
             return Err(MaterialError::InvalidGeometry("beam is already broken"));
         }
@@ -355,6 +358,9 @@ impl StructuralBeam {
         impact.validate()?;
         if !strike_axial_m.is_finite() || strike_axial_m < 0.0 || strike_axial_m > self.length_m {
             return Err(MaterialError::InvalidImpact("strike_axial_m must lie within [0, length_m]"));
+        }
+        if !env.wetness.is_finite() || !env.temperature_c.is_finite() {
+            return Err(MaterialError::InvalidImpact("environment wetness and temperature_c must be finite"));
         }
         if self.broken {
             return Err(MaterialError::InvalidGeometry("beam is already broken"));
