@@ -10,7 +10,7 @@
 
 The patch does two things:
 - `PhysicsWorld::export_state` and `import_state`, and `CharacterState::from_bytes`: Jolt's state as bytes, for exact saves.
-- `WorldSettings::manifold_reduction`: a switch for Jolt's merging of contacts, on as published. `eng-physics` turns it off, so crates no longer rock for ever where parts of a deck meet at an angle.
+- `BodySettings::manifold_reduction`: a switch for Jolt's merging of contacts, on as published. `eng-physics` turns it off for bodies made of parts, so crates no longer rock for ever where parts of a deck meet at an angle.
 
 `eng-physics` uses it by path, so games that take the engine through git get the patched one as well. `oxijolt-sys`, which holds Jolt itself, comes from crates.io as always.
 

@@ -1,3 +1,46 @@
+diff --git a/src/body.rs b/src/body.rs
+index e149fca..f543106 100644
+--- a/src/body.rs
++++ b/src/body.rs
+@@ -189,6 +189,7 @@ pub struct BodySettings {
+     pub(crate) mass: Option<MassOverride>,
+     motion_quality: MotionQuality,
+     gravity_factor: f32,
++    manifold_reduction: bool,
+     allow_sleeping: bool,
+     activation: Activation,
+     enhanced_internal_edge_removal: bool,
+@@ -216,6 +217,7 @@ impl Default for BodySettings {
+             mass: None,
+             motion_quality: MotionQuality::Discrete,
+             gravity_factor: 1.0,
++            manifold_reduction: true,
+             allow_sleeping: true,
+             activation: Activation::Activate,
+             enhanced_internal_edge_removal: false,
+@@ -457,6 +459,14 @@ impl BodySettings {
+         self
+     }
+ 
++    /// Not in the published crate: whether Jolt may merge contacts with another body that point
++    /// nearly the same way (default true). Both bodies must allow it. Merging is faster, but a body
++    /// that lies across uneven parts of another may rock for ever.
++    pub fn manifold_reduction(mut self, value: bool) -> Self {
++        self.manifold_reduction = value;
++        self
++    }
++
+     /// Whether the body may fall asleep when it comes to rest. Default true.
+     #[must_use]
+     pub fn allow_sleeping(mut self, value: bool) -> Self {
+@@ -762,6 +772,7 @@ impl CreationSettings {
+             JPH_BodyCreationSettings_SetAngularDamping(ptr, settings.angular_damping);
+             JPH_BodyCreationSettings_SetMotionQuality(ptr, settings.motion_quality.to_jph());
+             JPH_BodyCreationSettings_SetGravityFactor(ptr, settings.gravity_factor);
++            JPH_BodyCreationSettings_SetUseManifoldReduction(ptr, settings.manifold_reduction);
+             JPH_BodyCreationSettings_SetAllowSleeping(ptr, settings.allow_sleeping);
+             JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval(
+                 ptr,
 diff --git a/src/character.rs b/src/character.rs
 index 4de10f8..848c4b2 100644
 --- a/src/character.rs
@@ -66,50 +109,3 @@ index 46b65a6..f009a7a 100644
  mod record;
  mod selection;
  
-diff --git a/src/world/settings.rs b/src/world/settings.rs
-index 1ca15ad..c4d6a81 100644
---- a/src/world/settings.rs
-+++ b/src/world/settings.rs
-@@ -113,6 +113,7 @@ pub struct WorldSettings {
-     pub(super) velocity_steps: u32,
-     pub(super) position_steps: u32,
-     pub(super) penetration_slop: f32,
-+    pub(super) manifold_reduction: bool,
-     pub(super) speculative_contact_distance: f32,
- }
- 
-@@ -140,6 +141,7 @@ impl Default for WorldSettings {
-             velocity_steps: 10,
-             position_steps: 2,
-             penetration_slop: 0.02,
-+            manifold_reduction: true,
-             speculative_contact_distance: 0.02,
-         }
-     }
-@@ -384,6 +386,14 @@ impl WorldSettings {
-         self
-     }
- 
-+    /// Not in the published crate: whether Jolt merges contacts of the same two bodies that point
-+    /// nearly the same way (default true). Merging is faster, but a body that lies across uneven
-+    /// parts of another may rock for ever.
-+    pub fn manifold_reduction(mut self, value: bool) -> Self {
-+        self.manifold_reduction = value;
-+        self
-+    }
-+
-     /// The distance, in metres, within which Jolt creates contacts between bodies that do not
-     /// touch yet, so the solver can slow them before they hit (Jolt
-     /// `PhysicsSettings::mSpeculativeContactDistance`). Such contacts are reported with a
-diff --git a/src/world.rs b/src/world.rs
-index cbc9667..1f4e54e 100644
---- a/src/world.rs
-+++ b/src/world.rs
-@@ -454,6 +454,7 @@ impl PhysicsWorld {
-         physics.numVelocitySteps = settings.velocity_steps;
-         physics.numPositionSteps = settings.position_steps;
-         physics.penetrationSlop = settings.penetration_slop;
-+        physics.useManifoldReduction = settings.manifold_reduction;
-         physics.speculativeContactDistance = settings.speculative_contact_distance;
-         // SAFETY: as above; `physics` is a live local that joltc copies field by field.
-         unsafe { JPH_PhysicsSystem_SetPhysicsSettings(system.as_ptr(), &mut physics) };

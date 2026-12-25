@@ -454,7 +454,6 @@ impl PhysicsWorld {
         physics.numVelocitySteps = settings.velocity_steps;
         physics.numPositionSteps = settings.position_steps;
         physics.penetrationSlop = settings.penetration_slop;
-        physics.useManifoldReduction = settings.manifold_reduction;
         physics.speculativeContactDistance = settings.speculative_contact_distance;
         // SAFETY: as above; `physics` is a live local that joltc copies field by field.
         unsafe { JPH_PhysicsSystem_SetPhysicsSettings(system.as_ptr(), &mut physics) };

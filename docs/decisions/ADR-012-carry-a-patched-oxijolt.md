@@ -42,6 +42,7 @@ With the patch every number that can be read out has the same bits at the end, a
 ## Consequences
 - **Good:** exact saves, and exact bug reports from any moment.
 - **Costs:** 5.5 MB in the repo, and work at every update of `oxijolt`. Unmerged contacts cost physics time, see below.
+- **Only where it helps:** the cure applies to bodies made of parts. Meshes and height maps are left as they were. Unmerged, 100 crates on a height map took 1.8 times as long with a point every metre, and 4.5 times with one every 0.25 m. Crates could still rock on uneven terrain, as before.
 - **Way out:** `World::with_merged_contacts` leaves the cure off for a game with hundreds of loose things. Saves don't depend on it.
 - **Risk:** exact only on the same kind of processor and the same version of Jolt. Elsewhere it falls back to nearly the same. Tested on Linux only.
 

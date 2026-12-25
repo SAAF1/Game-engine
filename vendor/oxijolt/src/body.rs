@@ -189,6 +189,7 @@ pub struct BodySettings {
     pub(crate) mass: Option<MassOverride>,
     motion_quality: MotionQuality,
     gravity_factor: f32,
+    manifold_reduction: bool,
     allow_sleeping: bool,
     activation: Activation,
     enhanced_internal_edge_removal: bool,
@@ -216,6 +217,7 @@ impl Default for BodySettings {
             mass: None,
             motion_quality: MotionQuality::Discrete,
             gravity_factor: 1.0,
+            manifold_reduction: true,
             allow_sleeping: true,
             activation: Activation::Activate,
             enhanced_internal_edge_removal: false,
@@ -454,6 +456,14 @@ impl BodySettings {
     #[must_use]
     pub fn gravity_factor(mut self, value: f32) -> Self {
         self.gravity_factor = value;
+        self
+    }
+
+    /// Not in the published crate: whether Jolt may merge contacts with another body that point
+    /// nearly the same way (default true). Both bodies must allow it. Merging is faster, but a body
+    /// that lies across uneven parts of another may rock for ever.
+    pub fn manifold_reduction(mut self, value: bool) -> Self {
+        self.manifold_reduction = value;
         self
     }
 
@@ -762,6 +772,7 @@ impl CreationSettings {
             JPH_BodyCreationSettings_SetAngularDamping(ptr, settings.angular_damping);
             JPH_BodyCreationSettings_SetMotionQuality(ptr, settings.motion_quality.to_jph());
             JPH_BodyCreationSettings_SetGravityFactor(ptr, settings.gravity_factor);
+            JPH_BodyCreationSettings_SetUseManifoldReduction(ptr, settings.manifold_reduction);
             JPH_BodyCreationSettings_SetAllowSleeping(ptr, settings.allow_sleeping);
             JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval(
                 ptr,
