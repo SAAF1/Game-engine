@@ -4,13 +4,13 @@ Round 1: about 40 pictures, with 20 kept back for retries.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| G01 | Test: one view alone against four views in one | 2 | | **open** |
-| G02 | The public man, all round | 6 | G01 | **open** |
-| G03 | One patch of his cheek in five lights | 5 | G02 | **open** |
+| G01 | Test: one view alone against four views in one | 2 | | **delivered** |
+| G02 | The public man, all round | 6 | G01 | **delivered** |
+| G03 | One patch of cheek in five lights | 5 | G02 | **delivered** |
 | G04 | Up to nine more men | 2 each, 18 | G01, inputs | waiting for inputs |
-| G05 | Eyes | 2 | | **open** |
-| G06 | Hair to copy from | 4 | | **open** |
-| G07 | Beards to copy from | 2 | | **open** |
+| G05 | Eyes | 2 | | **delivered** |
+| G06 | Hair to copy from | 4 | | **delivered** |
+| G07 | Beards to copy from | 2 | | **delivered** |
 
 **One view or four in one picture?** Our 1024-pixel views show about 3.3 pixels per millimeter of face. A player's 1600-line screen shows about 1.7 pixels per millimeter at 1 meter, and 3.4 at half a meter. So:
 
