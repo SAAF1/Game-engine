@@ -284,3 +284,53 @@ fn people_weigh_and_push_in_real_units() {
         assert_eq!(moved > 0.1, moves, "{mass} kg moved {moved} m");
     }
 }
+
+#[test]
+fn every_bounce_is_a_new_hit() {
+    for (height, restitution) in [(5.0, 0.9), (2.0, 0.8), (1.3, 0.95), (9.0, 0.7)] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let mut desc = body(BodyKind::Dynamic, Layer::Prop, Shape::Sphere { radius: 0.2 }, at(0.0, height, 0.0), 10.0);
+        desc.restitution = restitution;
+        let ball = world.add_body(&desc).unwrap();
+        let speed = |world: &World| world.body(ball).unwrap().motion.linear.y;
+        let mut bounces = 0;
+        for _ in 0..ticks(6.0) {
+            let before = speed(&world);
+            world.step().unwrap();
+            let after = speed(&world);
+            // Slower ones don't bounce in Jolt.
+            if before < -1.5 && after > 0.0 {
+                bounces += 1;
+                let hits: Vec<_> = world.contacts().iter().filter(|c| c.started).collect();
+                let [hit] = hits[..] else { panic!("bounce {bounces} from {height} m gave {hits:?}") };
+                let blow = 10.0 * (after - before);
+                // The hit can come early or late in the step, so gravity's share isn't exact.
+                let leeway = 0.02 * blow + 2.0 * 10.0 * GRAVITY * DT;
+                assert!((hit.impulse - blow).abs() < leeway, "{} N s instead of {blow}", hit.impulse);
+            }
+        }
+        assert!(bounces >= 3, "only {bounces} bounces");
+    }
+}
+
+/// A plank lands on its end, so most of the blow goes into turning it.
+#[test]
+fn an_off_centre_hit_is_softer() {
+    let mut world = World::new();
+    let post = body(BodyKind::Static, Layer::World, cuboid(0.1, 0.5, 0.5), at(0.95, -0.5, 0.0), 0.0);
+    world.add_body(&post).unwrap();
+    let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(1.0, 0.1, 0.1), at(0.0, 0.3, 0.0), 12.0);
+    desc.motion.linear.y = -3.0;
+    let plank = world.add_body(&desc).unwrap();
+    let hit = (0..30).find_map(|_| {
+        let falling = -world.body(plank).unwrap().motion.linear.y + GRAVITY * DT;
+        world.step().unwrap();
+        world.contacts().iter().find(|c| c.started).map(|c| (c.impulse, c.point.x, falling))
+    });
+    let (impulse, x, falling) = hit.unwrap();
+    // The moment of inertia of a 2 m x 0.2 m plank about its middle.
+    let inertia = 12.0 * (4.0 + 0.04) / 12.0;
+    let expected = falling / (1.0 / 12.0 + x * x / inertia);
+    assert!(x > 0.8 && (impulse - expected).abs() < 0.03 * expected, "{impulse} N s instead of {expected} at {x}");
+}

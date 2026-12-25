@@ -42,22 +42,22 @@ impl Contacts {
         // Where each pair is in `found`. A pair comes up once for every collision step.
         let mut seen = HashMap::new();
         let mut found: Vec<Contact> = Vec::new();
+        let touched_before = self.touching.clone();
+        // How often each pair came together, less how often it parted. Something quick can do both
+        // within a step, and Jolt doesn't say in which order.
+        let mut changes: HashMap<SubShapeIdPair, i32> = HashMap::new();
         for event in world.take_events().contacts {
-            let (manifold, settings) = match event {
-                ContactEvent::Added { manifold, settings, .. } | ContactEvent::Persisted { manifold, settings } => {
-                    (manifold, settings)
-                }
+            let (manifold, settings, added) = match event {
+                ContactEvent::Added { manifold, settings, .. } => (manifold, settings, true),
+                ContactEvent::Persisted { manifold, settings } => (manifold, settings, false),
                 ContactEvent::Removed(pair) => {
-                    if self.touching.contains(&pair) && !seen.contains_key(&pair) {
-                        if is_asleep(world, &pair) {
-                            self.sleeping.insert(pair);
-                        } else {
-                            self.touching.remove(&pair);
-                        }
-                    }
+                    *changes.entry(pair).or_default() -= 1;
                     continue;
                 }
             };
+            if added {
+                *changes.entry(manifold.pair).or_default() += 1;
+            }
             let pair = manifold.pair;
             let known = self.touching.contains(&pair);
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
@@ -83,6 +83,19 @@ impl Contacts {
                 }
                 // Where it first hit, but the deepest it got, so nothing within a step goes unseen.
                 Some(&i) => found[i].depth = found[i].depth.max(new.depth),
+            }
+        }
+        for (pair, change) in changes {
+            if !self.touching.contains(&pair) {
+                continue;
+            }
+            if is_asleep(world, &pair) {
+                self.sleeping.insert(pair);
+                continue;
+            }
+            let near = world.were_bodies_in_contact(pair.body1, pair.body2).unwrap_or(false);
+            if !near || change < 0 || (change == 0 && !touched_before.contains(&pair)) {
+                self.touching.remove(&pair);
             }
         }
         let touching = &mut self.touching;

@@ -51,6 +51,7 @@ Choices the spec left open:
 - **4 collision steps per `DT`.** With one, crates that fell over sank up to 144 mm in for a step or two, and the moving p99 was up to 42 mm. Sliding crates were fine (under 8 mm). Continuous collision for crates changed nothing, because Jolt doesn't sweep rotation. A larger speculative distance alone helped, but not in every phase.
 - **20 velocity steps**, found by the Sim lane. With Jolt's 10, stacks kept rocking on a floating hull: up to 12 mm/s here, and 42 mm/s with one collision step. 40 was calmer still (0.05 mm/s) but isn't needed.
 - **One thread.** Same results as with Jolt's thread pool in half the time for this scene (0.10 against 0.23 ms). Worth measuring again when scenes hold hundreds of moving things.
+- **Rounded edges.** Jolt rounds box edges, so the visible corner of a crate can sink further into the deck than its contact depth says. The reviewer measured a worst p99 of 13.4 mm, and 22 mm once, while crates tumbled. The gate measures contact depth, so this isn't a failure.
 - **Depths count touching pairs only.** Pairs with a gap over 0.1 mm are left out, and a pair counts once per `DT`, at its deepest.
 - **Impulse of a new contact** is computed here for the two bodies alone. For a swept ball it is its change of momentum. Jolt's own estimate was up to 80 times too small for those.
 - **Characters** are basic here; P2 does them properly.
