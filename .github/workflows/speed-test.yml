@@ -1,5 +1,5 @@
 # Puts the speed test on this repo's releases page, for people to download. Started by hand only, and only from `main`.
-# It holds the public test ship and nothing else. `@saaf1` agreed to a public download on 25 December 2026.
+# It holds our two public test ships, made by this repo's scripts, with CC0 surfaces, and nothing else. `@saaf1` agreed to a public download on 25 December 2026.
 name: Publish the speed test
 on:
   workflow_dispatch:
