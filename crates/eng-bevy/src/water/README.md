@@ -4,6 +4,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | File | Does |
 |---|---|
 | `sea.rs` | Wave phases in `f64`, relative to the render origin. Adds distant waves and ripples that only tilt the light |
+| `ripples.rs` | The short waves of a wind's sea: three tiles of slopes, transformed on the CPU each frame |
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
@@ -18,3 +19,5 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **The sea's few waves would line up in rows toward the horizon.** From 60 m on, the light therefore gradually comes from made-up waves instead. Only the shading changes, never the surface. Ripples, down to 4 cm, are made up too.
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
 - Not here yet: reflections of ships, wakes, and a view from under water.
+- **A sea made by a wind** ([how](../../../eng-ocean/README.md#a-sea-made-by-a-wind)) needs no made-up waves. Its long waves are the simulation's, and `ripples.rs` adds the rest of the same spectrum. Every pixel adds up 112 long waves, against 67 waves of any kind for the sea of three, plus three texture reads. Not measured on a real GPU.
+- **Through a ten times narrower lens a wind's sea is coarser**: 99% of pixels within 4.0 pixels, against 3.0 for the sea of three waves, with the same triangles.

@@ -22,7 +22,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 ## A sea made by a wind
 A sea file holds either `waves`, written by hand, or `wind`. [`m2.sea.ron`](../../scenarios/m2.sea.ron) is the example. Wrong values are refused with a reason. A trial for job L7 of the proposed Milestone 2 plan.
 
-**It is a sum of waves, not a grid transform.** `WindSea::waves` cuts the spectrum into 96 waves, plus 16 for each swell. Each has its own length and direction, so nothing ever repeats, and the CPU and the GPU add up the same list with the same [formula](../../docs/specs/M1-INTERFACES.md#eng-ocean). A grid transform draws more waves for less, but it repeats every tile, and the CPU would have to compute the whole grid or a different sum.
+**What ships feel is a sum of waves, not a grid transform.** `WindSea::waves` cuts the spectrum into 96 waves, plus 16 for each swell. Each has its own length and direction, so nothing ever repeats, and the CPU and the GPU add up the same list with the same [formula](../../docs/specs/M1-INTERFACES.md#eng-ocean). A grid repeats every tile, and the CPU would have to work out the whole grid, or another sea.
 
 | Part | From |
 |---|---|
@@ -32,8 +32,8 @@ A sea file holds either `waves`, written by hand, or `wind`. [`m2.sea.ron`](../.
 | Swell's spread | Goda's `s_max` = 25, about 16° |
 | Steepness of the smallest ripples | Cox and Munk 1954. Only in pictures |
 
-- **Physics feels waves of 10 m and longer** (`SHORTEST_FELT`), and only those move the drawn surface. Shorter ones, `WindSea::ripples`, tilt the light and nothing else, so only they may depend on quality. What physics leaves out has a standard deviation of about 8 cm in a strong breeze, so small boats need more thought.
-- **How CPU and GPU agree:** phases are worked out in `f64` relative to the render origin, and the shader adds the same waves in `f32`. What is left is the drawn triangles cutting off curves. GATE_NUMBERS
+- **Physics feels waves of 10 m and longer** (`SHORTEST_FELT`), and only those move the drawn surface. Shorter ones only tilt the light, so only they may depend on quality. `WindSea::density` describes them, and `eng-bevy` draws them from tiles. What physics leaves out has a standard deviation of about 8 cm in a strong breeze, so small boats need more thought.
+- **How CPU and GPU agree:** phases are worked out in `f64` relative to the render origin, and the shader adds the same waves in `f32`. What is left is the drawn triangles cutting off curves. Measured from pixels up to 150 m away: at worst 41 mm, in 12 views of two seas, also 140 km from the world's origin and after an hour. The gate is 50 mm. It is **missed when looking straight down from 100 m**: 133 mm, which is 0.4 pixels.
 - **Every machine gets the same sea.** Only plain arithmetic, square roots and `libm` are used, and a test compares the exact bits.
 - **Heights:** JONSWAP's spectrum adds up to about 30% more than its own separate height law. We use the spectrum as published.
 - **Folding:** the crests of a hundred waves never all meet, so the rule for waves written by hand would be far too strict. Folding must instead be at least 7 standard deviations away.
