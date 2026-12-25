@@ -35,6 +35,8 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 - **Quality:** both presets use SMAA, not the TAA planned in the blueprint: water has no motion vectors yet, so TAA
   would smear it. Medium has no screen-space reflections, which Bevy only offers with deferred rendering, and no
   volumetric fog.
+- **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, the first map
+  therefore covers only 2 m while the camera is within 1.5 m of one of the scenario's characters.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 - Feature `dev` adds Bevy Remote Protocol. Never in a build people play.

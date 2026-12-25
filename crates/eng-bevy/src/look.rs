@@ -1,15 +1,16 @@
 //! Sun, sky, haze, exposure and picture quality. Works without a scenario too: insert a [`Look`]
 //! and spawn a camera with [`SceneCamera`].
 
-use crate::scene::{Origin, SceneCamera, SceneSet};
+use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
     camera::{Exposure, Hdr},
     core_pipeline::tonemapping::Tonemapping,
     light::{
-        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
-        GeneratedEnvironmentMapLight, Skybox, atmosphere::ScatteringMedium, light_consts::lux,
+        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
+        DirectionalLightShadowMap, GeneratedEnvironmentMapLight, Skybox, atmosphere::ScatteringMedium,
+        light_consts::lux,
     },
     pbr::{
         AtmosphereSettings, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion,
@@ -19,6 +20,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension},
 };
+use eng_core::DVec3;
 use eng_sim::Light;
 
 /// The Milestone 1 presets. Budgets are in the blueprint.
@@ -44,7 +46,10 @@ impl Plugin for LookPlugin {
         app.insert_resource(GlobalAmbientLight::NONE)
             .add_systems(PostStartup, light_the_world.run_if(resource_exists::<Look>))
             .add_systems(PreUpdate, dress_cameras.run_if(resource_exists::<Look>))
-            .add_systems(Update, keep_sea_level.in_set(SceneSet::Draw));
+            .add_systems(
+                Update,
+                (keep_sea_level, watch_for_close_ups.run_if(resource_exists::<Look>)).in_set(SceneSet::Draw),
+            );
     }
 }
 
@@ -69,20 +74,18 @@ fn sun(light: Light) -> Sun {
 
 fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<Assets<ScatteringMedium>>) {
     let sun = sun(look.light);
-    let shadows = match look.quality {
-        Quality::Low => (2, 1024, 150.0),
-        Quality::Medium => (3, 2048, 250.0),
-    };
-    commands.insert_resource(DirectionalLightShadowMap { size: shadows.1 });
+    let size = if look.quality == Quality::Low { 1024 } else { 2048 };
+    commands.insert_resource(DirectionalLightShadowMap { size });
     commands.spawn((
-        DirectionalLight { illuminance: sun.lux, shadow_maps_enabled: true, ..default() },
-        CascadeShadowConfigBuilder {
-            num_cascades: shadows.0,
-            first_cascade_far_bound: 20.0,
-            maximum_distance: shadows.2,
+        DirectionalLight {
+            illuminance: sun.lux,
+            shadow_maps_enabled: true,
+            // Bevy's 2 cm swallows the shadow of a nose. Don't lower the normal bias as well: at 0.8 a deck in
+            // low sun gets stripes.
+            shadow_depth_bias: 0.002,
             ..default()
-        }
-        .build(),
+        },
+        shadow_maps(look.quality, false),
         Transform::default().looking_to(sun.direction, Vec3::Y),
     ));
     if look.light != Light::Overcast {
@@ -93,6 +96,52 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
         };
         commands.spawn((Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
     }
+}
+
+/// How the shadow maps are spread over the distance. `close` spends the first one on the nearest 2 m, or it
+/// would be too coarse for a face. That blurs shadows further away, so it is only for close-ups.
+fn shadow_maps(quality: Quality, close: bool) -> CascadeShadowConfig {
+    let (count, reach) = match quality {
+        Quality::Low => (2, 150.0),
+        Quality::Medium => (3, 250.0),
+    };
+    CascadeShadowConfigBuilder {
+        num_cascades: count,
+        // With only two, everything beyond the first would suffer too much.
+        first_cascade_far_bound: if close && count > 2 { 2.0 } else { 20.0 },
+        maximum_distance: reach,
+        ..default()
+    }
+    .build()
+}
+
+fn watch_for_close_ups(
+    look: Res<Look>,
+    eye: Res<Eye>,
+    frame: Res<CurrentFrame>,
+    mut suns: Query<&mut CascadeShadowConfig, With<DirectionalLight>>,
+    mut close: Local<bool>,
+) {
+    let nearest = frame.0.characters.iter().map(|c| distance_to_person(eye.position, c.value.position));
+    let now = is_close(nearest.fold(f64::INFINITY, f64::min), *close);
+    let changed = std::mem::replace(&mut *close, now) != now;
+    for mut maps in &mut suns {
+        // A new sun starts without knowing about a close-up.
+        if changed || maps.is_added() {
+            *maps = shadow_maps(look.quality, now);
+        }
+    }
+}
+
+/// From the line between a person's feet and the top of the head.
+fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
+    let height = (eye.y - feet.y).clamp(0.0, 1.8);
+    eye.distance(feet + DVec3::Y * height)
+}
+
+/// Starts at 1.5 m and ends at 2 m, so that it doesn't switch back and forth.
+fn is_close(distance: f64, was: bool) -> bool {
+    distance < if was { 2.0 } else { 1.5 }
 }
 
 /// How far below sea level the sky's planet starts, so that no wave trough is under ground.
@@ -197,6 +246,17 @@ fn half(value: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_close_up_starts_and_ends_at_different_distances() {
+        let feet = DVec3::new(10.0, 4.0, 0.0);
+        let face = distance_to_person(DVec3::new(10.0, 5.7, 1.0), feet);
+        assert!((face - 1.0).abs() < 1e-9, "at eye height only the horizontal distance counts: {face}");
+        assert!((distance_to_person(DVec3::new(10.0, 6.8, 0.0), feet) - 1.0).abs() < 1e-9);
+        assert_eq!([1.4, 1.7, 2.1].map(|d| is_close(d, false)), [true, false, false]);
+        assert_eq!([1.4, 1.7, 2.1].map(|d| is_close(d, true)), [true, true, false]);
+        assert!(!is_close(f64::INFINITY, true), "nobody there");
+    }
 
     #[test]
     fn half_floats() {
