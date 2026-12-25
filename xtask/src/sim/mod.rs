@@ -55,12 +55,13 @@ pub fn run(task: Task) -> Outcome {
                 println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
                 for person in &output.report.characters {
                     eprintln!(
-                        "{}: {} stood {} times, {} of them touched by a crate, for {:.0} s in all",
+                        "{}: {} stood {} times, {} of them touched by a crate, for {:.0} s in all, at most {:.3} m deep",
                         path.display(),
                         person.name,
                         person.stands,
                         person.stands_touched,
-                        person.touched_s
+                        person.touched_s,
+                        person.deepest_box_m.unwrap_or(0.0)
                     );
                     if let Some(slide) = person.stopping_slide_m {
                         eprintln!(

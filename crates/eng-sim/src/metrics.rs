@@ -123,6 +123,9 @@ pub struct CharacterReport {
     /// How many of those had a box touching them at some point, and for how long in all.
     pub stands_touched: usize,
     pub touched_s: f64,
+    /// The deepest a box got into them, from the start, walking or not. Shows whether things pass through
+    /// people. For information: no gate limits it. `None` if none came near.
+    pub deepest_box_m: Option<f64>,
     /// The longest standing time that covers, up to 30 s.
     pub standing_s: f64,
     /// Furthest anyone slid across the deck in the half second after a walk or jump ends, which
@@ -205,6 +208,7 @@ struct CharacterTrack {
     stands: usize,
     stands_touched: usize,
     touched: u64,
+    deepest: Option<f64>,
     /// Whether a box has touched them during this stand.
     touched_now: bool,
     standing: VecDeque<DVec3>,
@@ -240,6 +244,7 @@ impl Recorder {
             CharacterTrack {
                 stands: 0,
                 stands_touched: 0,
+                deepest: None,
                 touched: 0,
                 touched_now: false,
                 deck,
@@ -308,6 +313,11 @@ impl Recorder {
             let local = in_deck(sim, track.deck, state.position);
             track.lowest = track.lowest.min(local.y);
             track.airborne += u64::from(!state.grounded);
+            let gap = nearest_box(sim, i, state.position, track.deck);
+            let touching = gap.is_some_and(|gap| gap <= TOUCH);
+            if let Some(gap) = gap.filter(|_| touching) {
+                track.deepest = Some(track.deepest.unwrap_or(0.0).max(-gap));
+            }
             let here = DVec3::new(local.x, 0.0, local.z);
             let busy = input.walk != DVec3::ZERO || input.jump;
             if busy {
@@ -323,7 +333,7 @@ impl Recorder {
             }
             track.stopped += 1;
             track.stands += usize::from(track.stopped == 1);
-            if touches_box(sim, i, state.position, track.deck) {
+            if touching {
                 track.touched += 1;
                 track.stands_touched += usize::from(!std::mem::replace(&mut track.touched_now, true));
             }
@@ -418,6 +428,7 @@ impl Recorder {
             stands: t.stands,
             stands_touched: t.stands_touched,
             touched_s: t.touched as f64 * DT,
+            deepest_box_m: t.deepest,
             standing_s: t.longest as f64 * DT,
             stopping_slide_m: t.slide,
             not_grounded: t.airborne as f64 / self.ticks.max(1) as f64,
@@ -498,20 +509,21 @@ fn deck_below<P: PhysicsApi + Default>(sim: &Runner<P>, position: DVec3) -> Opti
     nearest(Layer::Hull).or_else(|| nearest(Layer::World))
 }
 
-/// Whether a box-shaped prop is against someone. People aren't in the contact list, so this works it out
+/// Distance from someone to the nearest box-shaped prop, negative if it is inside them. People aren't in the contact list, so this works it out
 /// from the shapes. Physics leans people with their deck, so their capsule is square to it.
-fn touches_box<P: PhysicsApi + Default>(sim: &Runner<P>, who: usize, feet: DVec3, deck: Option<usize>) -> bool {
+fn nearest_box<P: PhysicsApi + Default>(sim: &Runner<P>, who: usize, feet: DVec3, deck: Option<usize>) -> Option<f64> {
     let person = &sim.scenario().characters[who].value;
     let up = deck.map_or(DVec3::Y, |deck| sim.frame().objects[deck].value.rotation * DVec3::Y);
     let (low, high) = (feet + up * person.radius, feet + up * (person.height - person.radius));
     let props = sim.scenario().objects.iter().zip(&sim.frame().objects).filter(|(o, _)| o.body.layer == Layer::Prop);
-    props.into_iter().any(|(object, now)| match object.body.shape {
+    let gaps = props.filter_map(|(object, now)| match object.body.shape {
         Shape::Box { half } => {
             let (a, b) = (now.value.point_to_local(low), now.value.point_to_local(high));
-            line_to_box(a, b, half.as_dvec3()) <= person.radius + TOUCH
+            Some(line_to_box(a, b, half.as_dvec3()) - person.radius)
         }
-        _ => false,
-    })
+        _ => None,
+    });
+    gaps.reduce(f64::min)
 }
 
 /// Shortest distance between the line from `a` to `b` and a box around the origin.

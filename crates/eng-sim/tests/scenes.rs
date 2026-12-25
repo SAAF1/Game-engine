@@ -224,9 +224,9 @@ fn files() -> Vec<(String, String)> {
     let beside_crates = [
         ("leaned_on_1", 39.0, 0.0, 0.0),
         ("leaned_on_2", 65.0, 2.75, 0.3),
-        ("leaned_on_3", 52.0, 5.5, 0.0),
+        ("leaned_on_3", 52.0, 3.0, 0.0),
         ("leaned_on_4", 0.0, 4.5, -0.3),
-        ("knocked_1", 52.0, 3.0, 0.0),
+        ("knocked_1", 52.0, 5.5, 0.0),
         ("knocked_2", 0.0, 3.0, 0.0),
     ];
     let beside_crates = beside_crates.map(|(name, start, x, z)| {
