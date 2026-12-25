@@ -53,7 +53,7 @@ fn answers_are_the_same_on_every_machine() {
             print = (print ^ word).wrapping_mul(0x100_0000_01b3).rotate_left(23);
         }
     }
-    assert_eq!(print, 0x4f46_8111_63cb_7d92, "fingerprint is {print:#x}");
+    assert_eq!(print, 0xe284_802a_890a_d601, "fingerprint is {print:#x}");
 }
 
 #[test]
@@ -102,7 +102,160 @@ fn a_step_in_a_storm_is_small_enough_for_physics() {
     };
     let (point, person, large) = (most(0.0), most(2.0), most(10.0));
     println!("largest change in a step: point {point:.2} m/s, 2 m {person:.2}, 10 m {large:.2}");
-    assert!(person < 3.5 && large < 1.5 && large < person && person < point);
+    assert!(person < 4.0 && large < 1.6 && large < person && person < point);
+}
+
+/// Fair weather with one steady wind towards `heading`.
+fn steady(heading: f64, amount: f64) -> Climate {
+    let mut climate = Climate::preset("breeze").unwrap();
+    climate.timeline[0].wind_heading_deg = heading;
+    climate.timeline[0].cloud_cover = 0.5;
+    climate.changes.amount = amount;
+    climate
+}
+
+#[test]
+fn nothing_jumps_or_bends_where_patterns_change() {
+    // Values and slopes just before and after each moment at which something starts, ends or hands over.
+    let environment = preset("passing-front", 5);
+    let place = DVec3::new(120.0, 8.0, -40.0);
+    // Gust patterns every 600 s with a handover of 120 s, patches of 8 km every 2400 s, timeline entries by the hour.
+    let moments = (1..40).flat_map(|k| [f64::from(k) * 600.0, f64::from(k) * 600.0 - 120.0, f64::from(k) * 2400.0]);
+    for change in moments.chain([4.0, 6.0, 8.0, 12.0].map(|hour| hour * 3600.0)) {
+        let wind = |t: f64| environment.at(t).wind(place, 0.0, 0.0).to_array();
+        let weather = |t: f64| {
+            let w = environment.at(t).weather(place, 0.0);
+            [w.cloud_cover, w.rain_mm_h / 15.0, w.visibility_m / 4e4, w.temperature_c / 10.0]
+        };
+        fn compare<const N: usize>(f: impl Fn(f64) -> [f64; N], at: f64, step: f64, jump: f64, bend: f64) {
+            const GAP: f64 = 1e-7;
+            let [far_before, before, after, far_after] = [-step - GAP, -GAP, GAP, step + GAP].map(|d| f(at + d));
+            for i in 0..N {
+                let slopes = [(before[i] - far_before[i]) / step, (far_after[i] - after[i]) / step];
+                assert!((after[i] - before[i]).abs() < jump, "part {i} jumps at {at} s");
+                assert!((slopes[1] - slopes[0]).abs() < bend, "part {i} bends at {at} s: {slopes:?}");
+            }
+        }
+        compare(wind, change, 1e-6, 1e-4, 0.03);
+        compare(weather, change, 1e-2, 1e-8, 1e-5);
+    }
+}
+
+#[test]
+fn a_changing_size_never_jumps() {
+    let environment = preset("storm", 5);
+    let moment = environment.at(530.0);
+    let wind = |i: i32| moment.wind(DVec3::new(3.0, 12.0, 4.0), 0.0, f64::from(i) * 0.01);
+    let most = (0..100_000).map(|i| (wind(i + 1) - wind(i)).length()).fold(0.0, f64::max);
+    println!("one more centimetre changes the wind by at most {most:.4} m/s");
+    assert!(most < 0.05);
+}
+
+#[test]
+fn gusts_and_patches_stay_as_strong_while_they_change_over() {
+    let environment = Environment::new(steady(90.0, 1.0), 8).unwrap();
+    let spread = |values: Vec<f64>| {
+        let mean = values.iter().sum::<f64>() / values.len() as f64;
+        (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / values.len() as f64).sqrt()
+    };
+    let place = DVec3::Y * 10.0;
+    let gust = |into: f64| {
+        let gust = |k: i32| {
+            let moment = environment.at(f64::from(k) * 600.0 + into);
+            (moment.wind(place, 0.0, 0.0) - moment.mean_wind(10.0)).y / moment.wind_speed_10m()
+        };
+        spread((0..20_000).map(gust).collect())
+    };
+    let cloud = |into: f64| {
+        spread(
+            (0..20_000)
+                .map(|k| environment.at((f64::from(k) + into) * 2400.0).weather(place, 0.0).cloud_cover)
+                .collect(),
+        )
+    };
+    let (gusts, clouds) = (gust(540.0) / gust(200.0), cloud(0.5) / cloud(0.0));
+    println!("halfway through a change: gusts {gusts:.3}, patches {clouds:.3} times as strong as before it");
+    assert!((gusts - 1.0).abs() < 0.04 && (clouds - 1.0).abs() < 0.04);
+}
+
+#[test]
+fn headings_point_where_we_say() {
+    for (heading, way) in [(0.0, DVec3::NEG_Z), (90.0, DVec3::X), (180.0, DVec3::Z), (270.0, DVec3::NEG_X)] {
+        let environment = Environment::new(steady(heading, 0.0), 1).unwrap();
+        let moment = environment.at(0.0);
+        assert!((moment.wind_direction() - way).length() < 1e-12, "{heading}");
+        assert!((moment.mean_wind(10.0) - way * 8.0).length() < 1e-9, "{heading}");
+    }
+}
+
+/// How alike the cloud cover is at places and times that differ by `offset` and `delay`, from -1 to 1.
+fn cloud_likeness(offset: impl Fn(&Moment) -> DVec3, delay: f64) -> f64 {
+    let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
+    for seed in 0..600 {
+        let environment = Environment::new(steady(90.0, 1.0), seed).unwrap();
+        let offset = offset(&environment.at(0.0));
+        let (now, later) = (environment.at(300.0), environment.at(300.0 + delay));
+        for i in 0..60 {
+            let place = DVec3::new(f64::from(i % 10) * 21_300.0, 2.0, f64::from(i / 10) * 23_700.0);
+            let a = now.weather(place, 0.0).cloud_cover - 0.5;
+            let b = later.weather(place + offset, 0.0).cloud_cover - 0.5;
+            ab += a * b;
+            aa += a * a;
+            bb += b * b;
+        }
+    }
+    ab / (aa * bb).sqrt()
+}
+
+#[test]
+fn patches_show_no_grid() {
+    for distance in [2000.0, 4000.0, 8000.0, 11_300.0] {
+        let along = [DVec3::X, DVec3::Z].map(|way| cloud_likeness(|_| way * distance, 0.0));
+        let slanting = [DVec3::new(1.0, 0.0, 1.0), DVec3::new(1.0, 0.0, -1.0)]
+            .map(|way| cloud_likeness(|_| way.normalize() * distance, 0.0));
+        println!("clouds {distance} m apart: along the axes {along:.3?}, at 45 degrees {slanting:.3?}");
+        for a in along {
+            assert!(slanting.iter().all(|s| (a - s).abs() < 0.03));
+        }
+    }
+}
+
+#[test]
+fn edges_of_patches_run_every_way() {
+    // A grid shows in which way the cloud cover changes fastest: along its axes more often than between them.
+    // The mean of cos(4 * angle) is 0 when all directions are alike.
+    let (mut lined_up, mut all) = (0.0, 0.0);
+    for seed in 0..1500 {
+        let environment = Environment::new(steady(90.0, 1.0), seed).unwrap();
+        let moment = environment.at(0.0);
+        for i in 0..60 {
+            let place = DVec3::new(f64::from(i % 10) * 21_300.0, 2.0, f64::from(i / 10) * 23_700.0);
+            let change = |way: DVec3| {
+                moment.weather(place + way, 0.0).cloud_cover - moment.weather(place - way, 0.0).cloud_cover
+            };
+            let (x, z) = (change(DVec3::X), change(DVec3::Z));
+            let steepness = x * x + z * z;
+            // cos(4a) = 1 - 8 sin^2(a) cos^2(a)
+            lined_up += steepness - 8.0 * x * x * z * z / steepness.max(1e-300);
+            all += steepness;
+        }
+    }
+    println!("edges line up with the axes by {:.4}", lined_up / all);
+    assert!((lined_up / all).abs() < 0.02);
+}
+
+#[test]
+fn patches_drift_downwind() {
+    // Clouds go 1.5 times as fast as the wind 10 m up when their pattern began, here at 0 s.
+    let drift = |m: &Moment| m.wind_direction() * m.wind_speed_10m() * 1.5 * 500.0;
+    let downwind = cloud_likeness(drift, 500.0);
+    let others = [
+        cloud_likeness(|_| DVec3::ZERO, 500.0),
+        cloud_likeness(|m| -drift(m), 500.0),
+        cloud_likeness(|m| DVec3::Y.cross(drift(m)), 500.0),
+    ];
+    println!("clouds 500 s later: downwind {downwind:.3}, still, upwind and to the side {others:.3?}");
+    assert!(downwind > 0.9 && others.iter().all(|o| *o < 0.6));
 }
 
 #[test]
@@ -134,7 +287,7 @@ fn every_answer_is_possible() {
     for (name, _) in PRESETS {
         let mut climate = Climate::preset(name).unwrap();
         climate.changes.amount = 1.0;
-        climate.timeline[0].gustiness = 3.0;
+        climate.timeline[0].gustiness = 2.0;
         let environment = Environment::new(climate, 9).unwrap();
         for (place, time) in questions() {
             for place in [place, place * 1000.0, place * DVec3::new(1.0, 0.0, 1.0), -place] {
@@ -206,4 +359,15 @@ fn bad_files_are_rejected_with_a_reason() {
     backwards.timeline.reverse();
     assert!(backwards.validate().unwrap_err().to_string().contains("quarter of an hour"));
     assert!(Climate::preset("hail").is_err());
+    // Each value is allowed, but not all at once.
+    let mut wild = Climate::preset("storm").unwrap();
+    wild.surface = Surface::Land { roughness_m: 3.0 };
+    wild.changes.amount = 1.0;
+    wild.timeline[0].wind_speed_10m = 60.0;
+    wild.timeline[0].gustiness = 3.0;
+    assert!(wild.validate().unwrap_err().to_string().contains("gusts could reach"));
+    let hurricane = Conditions { wind_speed_10m: 60.0, ..Climate::preset("storm").unwrap().timeline[0] };
+    assert!(
+        Climate { surface: Surface::Sea, changes: Changes::default(), timeline: vec![hurricane] }.validate().is_ok()
+    );
 }

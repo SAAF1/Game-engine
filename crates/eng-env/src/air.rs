@@ -27,5 +27,8 @@ pub fn drying_mm_h(celsius: f64, humidity: f64, wind_2m: f64) -> f64 {
     0.35 * (1.0 + 0.54 * wind_2m) * gap / 24.0
 }
 
-/// Cooling with height, degrees per metre: ISO 2533 / ICAO standard atmosphere.
-pub const LAPSE: f64 = 0.0065;
+/// How much colder it is `height` metres up than 2 m up, degrees: ISO 2533 / ICAO standard atmosphere, 6.5 per km up
+/// to 11 km and no change above, where airliners fly.
+pub fn cooling(height: f64) -> f64 {
+    0.0065 * (height.clamp(0.0, 11_000.0) - 2.0)
+}

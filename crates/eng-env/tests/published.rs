@@ -26,10 +26,27 @@ fn friction(speed: f64, roughness: f64) -> f64 {
     0.4 * speed / (1.0 + 10.0 / roughness).ln()
 }
 
-/// Kaimal spectrum of the gusts along the wind (IEC 61400-1) as a share of their variance, per Hz.
-fn kaimal(n: f64, height: f64, speed: f64) -> f64 {
-    let per_speed = 8.1 * 0.7 * height.min(60.0) / speed;
+/// Friction speed over the sea: Garratt (1977), levelling off at 0.0025 as Donelan (2004) measured.
+fn sea_friction(speed: f64) -> f64 {
+    let (rise, room) = (0.067e-3 * speed, 1.75e-3f64);
+    speed * (0.75e-3 + (rise.powi(-8) + room.powi(-8)).powf(-0.125)).sqrt()
+}
+
+/// Kaimal spectrum of gusts along the wind (0), across it (1) and up (2), as a share of their variance, per Hz.
+/// IEC 61400-1.
+fn kaimal_of(part: usize, n: f64, height: f64, speed: f64) -> f64 {
+    let per_speed = [8.1, 2.7, 0.66][part] * 0.7 * height.min(60.0) / speed;
     4.0 * per_speed / (1.0 + 6.0 * n * per_speed).powf(5.0 / 3.0)
+}
+
+fn kaimal(n: f64, height: f64, speed: f64) -> f64 {
+    kaimal_of(0, n, height, speed)
+}
+
+/// Strength of the gusts along, across and up: Panofsky and Dutton (1984) at the surface, Hanna (1982) above it.
+fn strengths(star: f64, height: f64) -> [f64; 3] {
+    let depth = 1e-4 * height / star;
+    [2.39 * star * (-3.0 * depth).exp(), 1.92 * star * (-2.0 * depth).exp(), 1.25 * star * (-2.0 * depth).exp()]
 }
 
 /// Integral of `f` over frequency from 1 per 10 minutes, the limit between gusts and mean wind, to 10 Hz.
@@ -64,6 +81,15 @@ fn mean_wind_grows_with_height_as_measured() {
     let (sea, land) = (exponent(steady(20.0, Surface::Sea)), exponent(steady(20.0, GRASS)));
     println!("power law exponents: sea {sea:.3}, grass {land:.3}");
     assert!((0.08..0.16).contains(&sea) && (0.14..0.22).contains(&land) && sea < land);
+    // Low over the sea the profile shows the drag: u* / 0.4 * ln(1 + z / z0), with z0 from u*.
+    for (wind, drag) in [(6.0, 1.152e-3), (12.0, 1.553e-3), (20.0, 2.071e-3), (45.0, 2.497e-3)] {
+        let star = sea_friction(wind);
+        close(&format!("drag at {wind} m/s x 1000"), (star / wind).powi(2) * 1e3, drag * 1e3, 0.02);
+        let (depth, roughness) = (star / 6e-4, 10.0 / ((0.4 * wind / star).exp() - 1.0));
+        let shape = |z: f64| (1.0 + z / roughness).ln() + 5.75 * z / depth - 1.875 * (z / depth).powi(2);
+        let expected = wind * shape(1.0) / shape(10.0);
+        close(&format!("1 m up at sea in {wind} m/s"), speed(steady(wind, Surface::Sea), 1.0), expected, wind * 1e-3);
+    }
     // No wind at the surface, none below it, and no jump to get there.
     assert_eq!(speed(steady(20.0, GRASS), 0.0), 0.0);
     assert_eq!(speed(steady(20.0, GRASS), -5.0), 0.0);
@@ -90,13 +116,9 @@ fn quoted_speed_is_the_mean_10_m_up() {
 
 #[test]
 fn gusts_are_as_strong_as_measured() {
-    for (speed, surface, star) in [
-        (10.0, GRASS, friction(10.0, 0.03)),
-        // Garratt (1977): drag 0.00209 at 20 m/s.
-        (20.0, Surface::Sea, 20.0 * 0.00209f64.sqrt()),
-    ] {
-        for height in [3.0, 10.0, 60.0] {
-            let mut square = DVec3::ZERO;
+    for (speed, surface, star) in [(10.0, GRASS, friction(10.0, 0.03)), (20.0, Surface::Sea, sea_friction(20.0))] {
+        for height in [3.0, 10.0, 60.0, 600.0] {
+            let mut square = [0.0; 3];
             let mut fourth = 0.0;
             const N: usize = 60_000;
             for seed in 0..60 {
@@ -104,83 +126,104 @@ fn gusts_are_as_strong_as_measured() {
                 for i in 0..N / 60 {
                     let moment = environment.at(i as f64 * 97.0);
                     let gust = moment.wind(above(0.0, height, 0.0), 0.0, 0.0) - moment.mean_wind(height);
-                    square += gust * gust / N as f64;
+                    // Heading +X: x is along the wind, z across it.
+                    for (sum, v) in square.iter_mut().zip([gust.x, gust.z, gust.y]) {
+                        *sum += v * v / N as f64;
+                    }
                     fourth += gust.x.powi(4) / N as f64;
                 }
             }
-            // Heading +X: x is along the wind, z across it.
-            let fade = (-3.0 * 1e-4 * height / star).exp();
-            let ratio = DVec3::new(square.x.sqrt(), square.z.sqrt(), square.y.sqrt()) / (star * fade);
-            let tails = fourth / square.x.powi(2);
-            println!("{speed} m/s, {height} m: along, across, up = {ratio:.2} u*, kurtosis {tails:.2}");
-            // Panofsky and Dutton (1984): 2.39, 1.92, 1.25. A little is lost in eddies too big or small to carry.
-            let share = ratio / DVec3::new(2.39, 1.92, 1.25);
-            assert!(share.x > 0.90 && share.x < 1.02, "along: {share}");
-            assert!(share.y > 0.88 && share.y < 1.02, "across: {share}");
-            assert!(share.z > 0.75 && share.z < 1.02, "up: {share}");
+            let expected = strengths(star, height);
+            let share = [0, 1, 2].map(|part| square[part].sqrt() / expected[part]);
+            let tails = fourth / square[0].powi(2);
+            println!("{speed} m/s, {height} m: along, across, up {share:.3?} of published, kurtosis {tails:.2}");
+            // A little is lost in eddies too big or small to carry, most for up near the ground.
+            let least = if height < 5.0 { [0.94, 0.92, 0.84] } else { [0.93, 0.93, 0.91] };
+            for part in 0..3 {
+                assert!((least[part]..0.995).contains(&share[part]), "part {part}: {share:?}");
+            }
             // 3 for a bell curve, which real gusts are close to.
             assert!((tails - 3.0).abs() < 0.3, "{tails}");
         }
     }
 }
 
-/// Power per Hz at each frequency, as a share of variance, averaged over many records at one place.
-fn spectrum(speed: f64, height: f64, frequencies: &[f64]) -> Vec<f64> {
-    const N: usize = 4096;
-    const STEP: f64 = 0.125;
-    const RECORDS: usize = 120;
-    let mut power = vec![0.0; frequencies.len()];
-    let mut variance = 0.0;
+/// Power per Hz along, across and up at each frequency, averaged over many records at one place, 10 m/s over grass.
+fn spectrum(height: f64, frequencies: &[f64]) -> Vec<[f64; 3]> {
+    // 16 samples a second: slower sampling would count gusts faster than half that rate as slow ones.
+    const N: usize = 8192;
+    const STEP: f64 = 0.0625;
+    const RECORDS: usize = 400;
+    // For a few neighbours of each frequency, which steadies the estimate: the windowed waves to compare with.
+    let waves: Vec<Vec<[f64; 2]>> = frequencies
+        .iter()
+        .flat_map(|n| [-0.04, -0.02, 0.0, 0.02, 0.04].map(|shift| TAU * n * (1.0 + shift) * STEP))
+        .map(|turn| {
+            let window = |i: usize| (8.0f64 / 3.0).sqrt() * (PI * (i as f64 + 0.5) / N as f64).sin().powi(2);
+            (0..N).map(|i| [(turn * i as f64).cos() * window(i), (turn * i as f64).sin() * window(i)]).collect()
+        })
+        .collect();
+    let mut power = vec![[0.0; 3]; frequencies.len()];
     for record in 0..RECORDS {
-        let environment = Environment::new(steady(speed, GRASS), record as u64).unwrap();
+        let environment = Environment::new(steady(10.0, GRASS), record as u64).unwrap();
         let mean = environment.at(0.0).mean_wind(height).x;
         // Starts are spread out so that records cross from one pattern of gusts to the next.
         let start = record as f64 * 37.0;
-        let window = |i: usize| (8.0f64 / 3.0).sqrt() * (PI * (i as f64 + 0.5) / N as f64).sin().powi(2);
-        let values: Vec<f64> = (0..N)
-            .map(|i| environment.at(start + i as f64 * STEP).wind(above(0.0, height, 0.0), 0.0, 0.0).x - mean)
+        let values: Vec<[f64; 3]> = (0..N)
+            .map(|i| environment.at(start + i as f64 * STEP).wind(above(0.0, height, 0.0), 0.0, 0.0))
+            .map(|v| [v.x - mean, v.z, v.y])
             .collect();
-        variance += values.iter().map(|v| v * v).sum::<f64>() / (N * RECORDS) as f64;
-        for (sum, n) in power.iter_mut().zip(frequencies) {
-            // Average a few neighbours, which steadies the estimate.
-            for shift in [-0.04, -0.02, 0.0, 0.02, 0.04] {
-                let turn = TAU * n * (1.0 + shift) * STEP;
-                let (mut re, mut im) = (0.0, 0.0);
-                for (i, v) in values.iter().enumerate() {
-                    let (sin, cos) = (turn * i as f64).sin_cos();
-                    re += window(i) * v * cos;
-                    im += window(i) * v * sin;
+        for (i, wave) in waves.iter().enumerate() {
+            let mut sums = [[0.0; 2]; 3];
+            for (v, w) in values.iter().zip(wave) {
+                for part in 0..3 {
+                    sums[part][0] += v[part] * w[0];
+                    sums[part][1] += v[part] * w[1];
                 }
-                *sum += 2.0 * STEP * (re * re + im * im) / (N * RECORDS * 5) as f64;
+            }
+            for part in 0..3 {
+                let square = sums[part][0].powi(2) + sums[part][1].powi(2);
+                power[i / 5][part] += 2.0 * STEP * square / (N * RECORDS * 5) as f64;
             }
         }
     }
-    power.iter().map(|p| p / variance).collect()
+    power
 }
 
 #[test]
 fn gusts_follow_the_kaimal_spectrum() {
-    let frequencies: Vec<f64> = (0..10).map(|i| 0.008 * 2f64.powf(i as f64 * 0.85)).collect();
-    let measured = spectrum(10.0, 10.0, &frequencies);
-    for (n, power) in frequencies.iter().zip(&measured) {
-        let expected = kaimal(*n, 10.0, 10.0);
-        println!("{n:.3} Hz: {power:.4}, Kaimal {expected:.4}, ratio {:.2}", power / expected);
-        assert!((0.7..1.4).contains(&(power / expected)), "{n} Hz: {power} instead of {expected}");
-    }
+    let frequencies: Vec<f64> = (0..10).map(|i| 0.008 * 2f64.powf(i as f64 * 0.95)).collect();
+    std::thread::scope(|scope| {
+        for height in [3.0, 10.0, 60.0] {
+            let frequencies = &frequencies;
+            scope.spawn(move || {
+                let strengths = strengths(friction(10.0, 0.03), height);
+                for (n, power) in frequencies.iter().zip(spectrum(height, frequencies)) {
+                    let ratio: [f64; 3] = std::array::from_fn(|part| {
+                        power[part] / (kaimal_of(part, *n, height, 10.0) * strengths[part].powi(2))
+                    });
+                    println!("{height} m, {n:.3} Hz: along, across, up {ratio:.2?} times Kaimal");
+                    // Gusts shorter than 5 m, above 2 Hz here, come out too strong.
+                    let most = if *n < 2.0 { 1.18 } else { 1.3 };
+                    assert!(ratio.iter().all(|r| (0.82..most).contains(r)), "{height} m, {n} Hz: {ratio:?}");
+                }
+            });
+        }
+    });
 }
 
 #[test]
 fn small_eddies_lose_power_as_kolmogorov_says() {
     // Kolmogorov (1941): power falls as frequency^(-5/3), far above the frequency of the strongest gusts.
-    // 60 m up those are at 0.007 Hz. From 0.1 to 2.7 Hz is three layers of the noise, so its ripple averages out.
+    // 60 m up those are at 0.007 Hz. From 0.1 to 2.7 Hz the ripple of the noise layers averages out.
     let frequencies: Vec<f64> = (0..10).map(|i| 0.1 * 27f64.powf(i as f64 / 9.0)).collect();
     let points: Vec<(f64, f64)> =
-        frequencies.iter().zip(spectrum(10.0, 60.0, &frequencies)).map(|(n, p)| (n.ln(), p.ln())).collect();
+        frequencies.iter().zip(spectrum(60.0, &frequencies)).map(|(n, p)| (n.ln(), p[0].ln())).collect();
     let middle = |f: fn(&(f64, f64)) -> f64| points.iter().map(f).sum::<f64>() / points.len() as f64;
     let (x, y) = (middle(|p| p.0), middle(|p| p.1));
     let slope = points.iter().map(|p| (p.0 - x) * (p.1 - y)).sum::<f64>()
         / points.iter().map(|p| (p.0 - x).powi(2)).sum::<f64>();
-    close("slope", slope, -5.0 / 3.0, 0.1);
+    close("slope", slope, -5.0 / 3.0, 0.07);
 }
 
 #[test]
@@ -238,10 +281,10 @@ fn gusts_lose_likeness_with_distance_as_measured() {
     let here = above(0.0, height, 0.0);
     for distance in [3.0, 10.0, 30.0, 60.0] {
         let beside = likeness(speed, here, above(0.0, height, distance), 0.0);
-        close(&format!("{distance} m to the side"), beside, expected(distance), 0.12);
+        close(&format!("{distance} m to the side"), beside, expected(distance), 0.04);
     }
     let up = likeness(speed, above(0.0, 25.0, 0.0), above(0.0, 35.0, 0.0), 0.0);
-    close("10 m up", up, expected(10.0), 0.12);
+    close("10 m up", up, expected(10.0), 0.04);
     assert!(likeness(speed, here, above(0.0, height, 5000.0), 0.0).abs() < 0.05);
 }
 
@@ -258,9 +301,7 @@ fn gusts_travel_with_the_wind() {
 
 #[test]
 fn the_strongest_3_s_gust_in_10_minutes_is_realistic() {
-    for (name, surface, star) in
-        [("sea", Surface::Sea, 20.0 * 0.00209f64.sqrt()), ("grass", GRASS, friction(20.0, 0.03))]
-    {
+    for (name, surface, star) in [("sea", Surface::Sea, sea_friction(20.0)), ("grass", GRASS, friction(20.0, 0.03))] {
         const RECORDS: usize = 100;
         const PER_GUST: usize = 12; // samples in 3 s
         let mut factor = 0.0;
@@ -304,4 +345,6 @@ fn sight_and_drying_match_published_values() {
     close("drying, mm/h", weather.drying_mm_h, 0.35 * (1.0 + 0.54 * wind) * 8.77 / 24.0, 0.01);
     let up = moment.weather(above(0.0, 1002.0, 0.0), 0.0);
     close("cooling over 1 km", weather.temperature_c - up.temperature_c, 6.5, 1e-9);
+    let coldest = [11_000.0, 50_000.0].map(|y| moment.weather(above(0.0, y, 0.0), 0.0).temperature_c);
+    assert_eq!(coldest[0], coldest[1], "it stays as cold as at 11 km");
 }

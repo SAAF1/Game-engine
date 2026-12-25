@@ -1,16 +1,16 @@
 //! Gusts: layers of noise that drift with the wind, each layer's strength taken from the published spectrum.
 
 use crate::noise::{fade, noise3, seed_of, unit};
-use crate::wind::{gust_lengths, share_longer_than};
+use crate::wind::gust_lengths;
 
-pub const LAYERS: usize = 8;
-const RATIO: f64 = 3.0;
+pub const LAYERS: usize = 10;
+const RATIO: f64 = 2.5;
 /// Longest grid cell along the wind, metres.
 const LARGEST_CELL: f64 = 1000.0;
-/// A layer stands for the gusts about this many cells long. Fitted to the Kaimal spectrum.
+/// A layer stands for the gusts about this many cells long.
 const CELLS_PER_GUST: f64 = 5.0;
 /// Cells are this much narrower than long. Fitted to the coherence in IEC 61400-1.
-const WIDTH: f64 = 0.3;
+const WIDTH: f64 = 0.33;
 
 /// Each pattern lasts this long before the next has replaced it, seconds.
 const LIFE: f64 = 600.0;
@@ -20,7 +20,7 @@ const HANDOVER: f64 = 120.0;
 const ROWS: usize = 48;
 const BEND: f64 = 20.0;
 
-/// Layers felt less than this are skipped, which also makes large things cheaper to ask about.
+/// Layers felt less than this are skipped, which also makes large things cheaper to ask about. They fade out before.
 const LEAST_FELT: f64 = 0.05;
 
 type Strengths = [[f64; 3]; LAYERS];
@@ -34,11 +34,7 @@ impl Table {
         let row = |i: usize| {
             let share = i as f64 / ROWS as f64;
             let lengths = gust_lengths(if i < ROWS { BEND * share / (1.0 - share) } else { f64::MAX });
-            std::array::from_fn(|layer| {
-                let middle = CELLS_PER_GUST * cell_length(layer);
-                let edge = RATIO.sqrt();
-                lengths.map(|l| (share_longer_than(middle / edge, l) - share_longer_than(middle * edge, l)).sqrt())
-            })
+            std::array::from_fn(|layer| lengths.map(|length| strength(layer, length)))
         };
         Self((0..=ROWS).map(row).collect())
     }
@@ -59,6 +55,19 @@ impl Table {
         let rows = [&self.0[i.saturating_sub(1)], &self.0[i], &self.0[i + 1], &self.0[(i + 2).min(ROWS)]];
         std::array::from_fn(|l| std::array::from_fn(|c| (0..4).map(|r| w[r] * rows[r][l][c]).sum()))
     }
+}
+
+/// Strength of one layer for gusts with a length scale of `length` metres, as a share of the whole.
+///
+/// Every layer also adds slow gusts, all of about the same power, as the published spectrum itself does. So a layer
+/// only has to make up for the drop in that spectrum, S = 4 L / (1 + 6 n L)^(5/3), around its own frequency. The
+/// slope of S gives the formula; the numbers are fitted, for S within 9 % along, across and up from 1 to 60 m.
+fn strength(layer: usize, length: f64) -> f64 {
+    let ratio = length / cell_length(layer);
+    let root = libm::cbrt(1.0 + 2.6635 * ratio);
+    let variance = 6.9716 * ratio * ratio / libm::pow(root, 8.0);
+    // The last layer stands in for all smaller ones too.
+    (if layer == LAYERS - 1 { 1.3792 * variance } else { variance }).sqrt()
 }
 
 fn four_thirds(x: f64) -> f64 {
@@ -119,7 +128,10 @@ impl Gusts {
     /// B. J. Vickery (1965), "On the flow behind a coarse grid": 1 / (1 + (2 size / gust length)^(4/3)).
     fn felt(&self, size: f64) -> [f64; LAYERS] {
         let size = four_thirds(size.max(0.0));
-        self.per_size.map(|per_size| 1.0 / (1.0 + size * per_size))
+        self.per_size.map(|per_size| {
+            let felt = 1.0 / (1.0 + size * per_size);
+            felt * fade(((felt - LEAST_FELT) / LEAST_FELT).clamp(0.0, 1.0))
+        })
     }
 
     /// Gusts along the wind, across it and up, as a share of their full strength.
@@ -131,8 +143,7 @@ impl Gusts {
             let along = x * pattern.along[0] + z * pattern.along[1] - pattern.drift;
             let across = z * pattern.along[0] - x * pattern.along[1];
             for (layer, strength) in strengths.iter().enumerate() {
-                // Sizes don't change while one looks, so leaving out what is hardly felt causes no jump.
-                if felt[layer] < LEAST_FELT {
+                if felt[layer] == 0.0 {
                     break;
                 }
                 let (scale, start) = (self.per_cell[layer], pattern.starts[layer]);

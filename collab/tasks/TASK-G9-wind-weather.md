@@ -20,6 +20,7 @@ Numbers, sources and limits are in the [crate README](../../crates/eng-env/READM
 
 ## Log
 - Crate, six presets and tests are done on `m3/g9-wind-weather`, PR open. `check --all` passes on Linux with `mold` and `mesa-vulkan-drivers` installed. Without the second, 8 `eng-bevy` water tests fail for lack of a GPU.
-- The fingerprint has only been checked on Linux. The Mac run in CI is its first test on another machine.
-- Next: `m3/g8-height-ground`. It needs a `Shape` variant in `eng-physics/src/lib.rs`, which the G4 branch also edits. Asked that thread; wait for its answer.
-- Proposed U10 (10 minutes, 10 m) to the sea spectrum thread. No answer yet.
+- First review: fixed the rain grid, the strength of slow gusts across and up, Hanna's fade, sea drag in storms, wild files, sudden layers when `size` changes, weak patches halfway through a change, and endless cooling. The reviewer's eight deliberate breaks each fail a test other than the fingerprint now.
+- The fingerprint passes on Linux and Windows in CI. The Mac run is still to come.
+- Wind speed is U10, which the coordinator made the project's meaning.
+- Next: second review.

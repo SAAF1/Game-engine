@@ -1,4 +1,4 @@
-use crate::EnvError;
+use crate::{EnvError, wind::Profile};
 use serde::{Deserialize, Serialize};
 
 /// Weather over time for one area, loaded from `*.weather.ron`. [`Climate::from_ron`] checks it.
@@ -23,11 +23,24 @@ pub enum Surface {
     Land { roughness_m: f64 },
 }
 
+impl Surface {
+    pub(crate) fn profile(self, speed_10m: f64) -> Profile {
+        match self {
+            Surface::Sea => Profile::over_sea(speed_10m),
+            Surface::Land { roughness_m } => Profile::over_land(speed_10m, roughness_m),
+        }
+    }
+}
+
+/// Files that could give more than this are refused, m/s. Tornadoes reach about 140.
+const STRONGEST_GUST: f64 = 200.0;
+
 /// Random changes on top of the timeline. They average out to nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Changes {
-    /// 0 follows the timeline exactly. At 1, wind and rain can fall to nothing or double.
+    /// 0 follows the timeline exactly. At 1, wind and rain mostly vary by half, and at times fall to almost
+    /// nothing or double.
     pub amount: f64,
     /// Time between unrelated wind speeds, hours.
     pub hours: f64,
@@ -128,6 +141,14 @@ impl Climate {
             }
             if now.rain_mm_h > 0.0 && now.cloud_cover < 0.5 {
                 return Err(EnvError::Invalid(format!("{place}rain needs cloud_cover of at least 0.5")));
+            }
+            let speed = now.wind_speed_10m * (1.0 + amount);
+            let strongest = self.surface.profile(speed).strongest(now.gustiness);
+            if strongest > STRONGEST_GUST {
+                return Err(EnvError::Invalid(format!(
+                    "{place}gusts could reach {strongest:.0} m/s high up, above the limit of {STRONGEST_GUST}: lower \
+                     wind_speed_10m, gustiness, roughness_m or the amount of changes"
+                )));
             }
             if i > 0 && now.hour - self.timeline[i - 1].hour < 0.25 {
                 let message = format!("{place}must come at least a quarter of an hour after the one before");

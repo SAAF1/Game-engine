@@ -70,20 +70,28 @@ pub fn noise3(seed: u64, at: [f64; 3]) -> [f64; 3] {
     sum.map(|s| s * SCALE * EVEN)
 }
 
-/// Two independent values that never leave -1 to 1, with mean 0, at a place counted in cells.
-pub fn bounded2(seed: u64, at: [f64; 2]) -> [f64; 2] {
+/// Two independent values with mean 0 and variance about 1, at a place counted in cells.
+pub fn noise2(seed: u64, at: [f64; 2]) -> [f64; 2] {
     let (x, fx) = cell(at[0]);
     let (y, fy) = cell(at[1]);
     let mut sum = [0.0; 2];
     for (dx, wx) in [(0, 1.0 - fx), (1, fx)] {
         for (dy, wy) in [(0, 1.0 - fy), (1, fy)] {
-            let corner = seed_of(seed, x.wrapping_add(dx), y.wrapping_add(dy));
-            for (n, s) in sum.iter_mut().enumerate() {
-                *s += wx * wy * (2.0 * unit(corner, n as u64) - 1.0);
-            }
+            let column = (x.wrapping_add(dx) as u64).wrapping_mul(AXES[0]);
+            let row = (y.wrapping_add(dy) as u64).wrapping_mul(AXES[1]);
+            let h = mix(seed.wrapping_add(column).wrapping_add(row));
+            sum[0] += wx * wy * ((h & 0xffff_ffff) as f64 / 2_147_483_647.5 - 1.0);
+            sum[1] += wx * wy * ((h >> 32) as f64 / 2_147_483_647.5 - 1.0);
         }
     }
-    sum
+    // sqrt(3) / KEPT_PER_AXIS
+    sum.map(|s| s * 2.210_519_7)
+}
+
+/// Squeezes any number smoothly into -1 to 1. Ordinary values of noise come out at about half their size.
+pub fn bounded(x: f64) -> f64 {
+    let x = 0.7 * x;
+    x / (1.0 + x * x).sqrt()
 }
 
 #[cfg(test)]
@@ -108,10 +116,18 @@ mod tests {
     }
 
     #[test]
-    fn bounded_noise_stays_in_bounds() {
-        for n in 0..20_000 {
-            let v = bounded2(3, [unit(1, n) * 1e4 - 5e3, unit(2, n) * 1e4 - 5e3]);
-            assert!(v.iter().all(|v| v.abs() <= 1.0));
+    fn flat_noise_has_mean_0_and_variance_1() {
+        const N: u64 = 200_000;
+        let (mut mean, mut square) = ([0.0; 2], [0.0; 2]);
+        for n in 0..N {
+            let v = noise2(3, [(unit(1, n) - 0.5) * 1e6, (unit(2, n) - 0.5) * 1e6]);
+            assert!(v.iter().all(|v| bounded(*v * 1e3).abs() <= 1.0));
+            for c in 0..2 {
+                mean[c] += v[c] / N as f64;
+                square[c] += v[c] * v[c] / N as f64;
+            }
         }
+        assert!(mean.iter().all(|m| m.abs() < 0.01), "{mean:?}");
+        assert!(square.iter().all(|s| (s - 1.0).abs() < 0.02), "{square:?}");
     }
 }

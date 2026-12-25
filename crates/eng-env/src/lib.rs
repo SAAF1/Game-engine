@@ -10,7 +10,7 @@ pub use climate::{Changes, Climate, Conditions, PRESETS, Surface};
 
 use eng_core::DVec3;
 use gusts::{Gusts, Table};
-use noise::{bounded2, fade, seed_of};
+use noise::{bounded, fade, noise2, seed_of, unit};
 use wind::Profile;
 
 #[derive(Debug, thiserror::Error)]
@@ -62,6 +62,33 @@ struct Patch {
     weight: f64,
     seed: u64,
     drift: [f64; 2],
+    /// Each layer is turned and shifted at random, so that no grid shows.
+    layers: [PatchLayer; 4],
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PatchLayer {
+    /// Cosine and sine of its turn, per metre.
+    turn: [f64; 2],
+    start: [f64; 2],
+}
+
+/// Strength of each layer, from the largest patches down, each half the size of the one before. Squares add to 1.
+const PATCH_LAYERS: [f64; 4] = [0.8, 0.48, 0.3, 0.194_935_9];
+
+impl Patch {
+    fn at(&self, x: f64, z: f64) -> [f64; 2] {
+        let (x, z) = (x - self.drift[0], z - self.drift[1]);
+        let mut sum = [0.0; 2];
+        for (i, (layer, strength)) in self.layers.iter().zip(PATCH_LAYERS).enumerate() {
+            let [cos, sin] = layer.turn;
+            let place = [x * cos - z * sin + layer.start[0], x * sin + z * cos + layer.start[1]];
+            for (sum, value) in sum.iter_mut().zip(noise2(self.seed.wrapping_add(i as u64), place)) {
+                *sum += self.weight * strength * value;
+            }
+        }
+        sum
+    }
 }
 
 /// Clouds drift faster than the wind at 10 m: about its speed high above, by the same height profile.
@@ -78,7 +105,8 @@ impl Environment {
         let hour = time / 3600.0;
         let mut now = self.climate.conditions(hour);
         let changes = self.climate.changes;
-        let [speed, heading] = bounded2(seed_of(self.seed, 1, 0), [hour / changes.hours, 0.5]);
+        let seed = seed_of(self.seed, 1, 0);
+        let [speed, heading] = noise2(seed, [hour / changes.hours + unit(seed, 1), 0.0]).map(bounded);
         now.wind_speed_10m *= 1.0 + changes.amount * speed;
         now.wind_heading_deg += changes.amount * 45.0 * heading;
         now
@@ -96,10 +124,7 @@ impl Environment {
             environment: self,
             conditions,
             along: direction(conditions.wind_heading_deg),
-            profile: match self.climate.surface {
-                Surface::Sea => Profile::over_sea(speed),
-                Surface::Land { roughness_m } => Profile::over_land(speed, roughness_m),
-            },
+            profile: self.climate.surface.profile(speed),
             gusts: Gusts::at(seed_of(self.seed, 2, 0), time, mean),
             patches: self.patches(time, mean),
         }
@@ -109,12 +134,21 @@ impl Environment {
     fn patches(&self, time: f64, mean: impl Fn(f64) -> (f64, [f64; 2])) -> [Patch; 2] {
         let life = self.climate.changes.patch_km * 300.0;
         let number = libm::floor(time / life);
-        let next = fade(time / life - number);
-        [(number, 1.0 - next), (number + 1.0, next)].map(|(number, weight)| {
+        // Squared weights add to 1, so patches stay as strong halfway through the change.
+        let (next, now) = libm::sincos(fade(time / life - number) * std::f64::consts::FRAC_PI_2);
+        let per_metre = 1.0 / (self.climate.changes.patch_km * 1000.0);
+        [(number, now), (number + 1.0, next)].map(|(number, weight)| {
             let start = number * life;
             let (speed, along) = mean(start);
             let metres = CLOUD_SPEED * speed * (time - start);
-            Patch { weight, seed: seed_of(self.seed, 3, number as i64), drift: along.map(|a| a * metres) }
+            let seed = seed_of(self.seed, 3, number as i64);
+            let layers = std::array::from_fn(|i| {
+                let random = |n: u64| unit(!seed, 3 * i as u64 + n);
+                let (sin, cos) = libm::sincos(random(0) * std::f64::consts::TAU);
+                let scale = per_metre * f64::from(1 << i);
+                PatchLayer { turn: [cos * scale, sin * scale], start: [random(1), random(2)] }
+            });
+            Patch { weight, seed, drift: along.map(|a| a * metres), layers }
         })
     }
 }
@@ -160,18 +194,10 @@ impl Moment<'_> {
 
     /// `surface_y` as in [`Moment::wind`].
     pub fn weather(&self, position: DVec3, surface_y: f64) -> Weather {
-        let changes = self.environment.climate.changes;
-        let per_metre = 1.0 / (changes.patch_km * 1000.0);
-        let mut patch = [0.0; 2];
-        for p in &self.patches {
-            let at = [(position.x - p.drift[0]) * per_metre, (position.z - p.drift[1]) * per_metre];
-            let value = bounded2(p.seed, at);
-            for (sum, value) in patch.iter_mut().zip(value) {
-                *sum += p.weight * changes.amount * value;
-            }
-        }
-        // Rain falls from the thicker patches. Neither can leave its range, because `patch` stays within -1 to 1.
-        let [thick, warm] = patch;
+        let [now, next] = self.patches.map(|p| p.at(position.x, position.z));
+        let amount = self.environment.climate.changes.amount;
+        // Rain falls from the thicker patches. Neither can leave its range, because both stay within -1 to 1.
+        let [thick, warm] = [0, 1].map(|i| amount * bounded(now[i] + next[i]));
         let now = &self.conditions;
         let cloud_cover = now.cloud_cover + thick * now.cloud_cover * (1.0 - now.cloud_cover);
         let rain_mm_h = now.rain_mm_h * (1.0 + thick);
@@ -181,7 +207,7 @@ impl Moment<'_> {
             rain_mm_h,
             drying_mm_h: air::drying_mm_h(near_surface, now.humidity, self.profile.speed(2.0)),
             visibility_m: air::visibility(now.clear_visibility_m, rain_mm_h),
-            temperature_c: near_surface - air::LAPSE * (position.y - surface_y - 2.0),
+            temperature_c: near_surface - air::cooling(position.y - surface_y),
             humidity: now.humidity,
         }
     }
