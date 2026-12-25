@@ -1,9 +1,4 @@
-# Pictures from a Mac with a real GPU, on demand. Public scenes only: everything here is public.
-#
-#   git push origin HEAD:refs/heads/mac-shot/<name>
-#
-# draws the scenarios listed in .github/mac-shot.txt of that commit, one set of arguments for
-# `cargo xtask shot` per line. The pictures appear on the branch mac-pictures/<name>.
+# Throwaway: proves that the downloaded benchmark runs on a Mac and on Windows. Never merged.
 name: Mac pictures
 on:
   push:
@@ -14,62 +9,45 @@ concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
 env:
-  # The same values as ci.yml, or the cache doesn't match.
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
 jobs:
-  shoot:
-    runs-on: macos-15
-    timeout-minutes: 60
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      # Reads the cache that CI's Mac job saves on `main`, and never writes one.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: everything
-          save-if: false
-      - name: Draw
+      - run: cargo xtask package
+      # The archive as downloaded, in another folder, started by the file people double-click.
+      - name: Run it
         shell: bash
+        timeout-minutes: 15
         run: |
-          n=0
-          grep -vE '^\s*(#|$)' .github/mac-shot.txt | while read -r -a args; do
-            n=$((n + 1))
-            cargo xtask shot "${args[@]}" --out "pictures/$n" < /dev/null
-          done
-          test -n "$(find pictures -name '*.png')"
+          mkdir "$RUNNER_TEMP/away"
+          tar -xzf out/package/*.tar.gz -C "$RUNNER_TEMP/away"
+          cd "$RUNNER_TEMP"/away/game-engine-*
+          ls -la
+          date
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd //c benchmark.bat < /dev/null 2>&1 | tee run.log || true
+          else
+            ./benchmark.command 2>&1 | tee run.log || true
+          fi
+          date
+          screencapture -x screen.png || true
+          cat benchmark.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: pictures
-          path: pictures
-          if-no-files-found: error
-
-  # Separate, so that nothing we build ever runs beside a token that can push.
-  publish:
-    needs: shoot
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: pictures
-          path: pictures
-      - name: Put the pictures on their own branch
-        shell: bash
-        env:
-          NAME: ${{ github.ref_name }}
-          TOKEN: ${{ github.token }}
-        run: |
-          cd pictures
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -qm "Mac pictures of $GITHUB_SHA"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" \
-            push -qf "https://github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/mac-pictures/${NAME#mac-shot/}"
+          name: report-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/away/*/benchmark.txt
+            ${{ runner.temp }}/away/*/run.log
+            ${{ runner.temp }}/away/*/screen.png
