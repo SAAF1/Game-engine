@@ -55,6 +55,18 @@ struct WakeTerm {
     reach: f32,
 }
 
+struct ShoreTerm {
+    low: vec2<f32>,
+    nodes_per_metre: f32,
+    first: u32,
+    size: vec2<u32>,
+    travel: vec2<f32>,
+    rate: f32,
+    turns: f32,
+    height: f32,
+    run_up: f32,
+}
+
 struct Rings {
     radii: array<vec4<f32>, 80>,
     center: vec2<f32>,
@@ -80,6 +92,7 @@ struct Sea {
     whitecaps: f32,
     time: f32,
     wakes: array<WakeTerm, 8>,
+    shore: ShoreTerm,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -104,7 +117,7 @@ fn vertex(in: Vertex) -> Varyings {
     if part == 0u {
         let corner = sea_corner(u32(in.position.z), in.position.x);
         out.rest = corner.xy;
-        out.world = raise(corner.xy, corner.z);
+        out.world = ashore(raise(corner.xy, corner.z), corner.xy);
     } else {
         let p = sea.patches[part - 1u];
         let across = vec2(p.astern.y, -p.astern.x);
@@ -117,6 +130,7 @@ fn vertex(in: Vertex) -> Varyings {
         if fine < 1.0 {
             out.world = mix(sea_surface(out.rest), out.world, fine);
         }
+        out.world = ashore(out.world, out.rest);
     }
     out.position = position_world_to_clip(out.world);
     return out;
@@ -206,6 +220,11 @@ fn inside_patches(rest: vec2<f32>) -> f32 {
         deepest = max(deepest, min(left.x, left.y));
     }
     return deepest;
+}
+
+/// Shallow water lets the ground show, so the ground has to be drawn there too.
+fn see_through(in: Varyings) -> bool {
+    return floor_at(in.rest).share > 0.0;
 }
 
 /// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
@@ -420,6 +439,91 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
     return normalize(to_eye + normalize(mirrored));
 }
 
+// ---------------------------------------------------------------- Shore, see `shore.rs`
+
+struct Floor {
+    /// Bevy's height of the ground, or far below when there is none.
+    height: f32,
+    /// Seconds until a wave from here reaches the beach.
+    time: f32,
+    /// Which way that is.
+    way: vec2<f32>,
+    /// 0 where the simulation's waves are drawn, 1 where only the shore's own are.
+    share: f32,
+}
+
+fn floor_node(at: vec2<u32>) -> vec4<f32> {
+    return interiors[sea.shore.first + at.y * sea.shore.size.x + at.x];
+}
+
+fn floor_at(place: vec2<f32>) -> Floor {
+    let at = (place - sea.shore.low) * sea.shore.nodes_per_metre;
+    if sea.shore.size.x == 0u || any(at < vec2(0.0)) || any(at >= vec2<f32>(sea.shore.size - 1u)) {
+        return Floor(-1000.0, 0.0, vec2(0.0), 0.0);
+    }
+    let node = vec2<u32>(at);
+    let f = fract(at);
+    let mixed = mix(
+        mix(floor_node(node), floor_node(node + vec2(1u, 0u)), f.x),
+        mix(floor_node(node + vec2(0u, 1u)), floor_node(node + vec2(1u, 1u)), f.x),
+        f.y,
+    );
+    // Beside a floating hull the picture stays with the simulation.
+    let clear = 1.0 - smoothstep(-8.0, 3.0, inside_patches(place));
+    let share = (1.0 - smoothstep(1.5, 4.5, -mixed.x)) * clear;
+    return Floor(mixed.x + sea.level, mixed.y, mixed.zw, share);
+}
+
+struct Swash {
+    /// Above the sea's middle level.
+    height: f32,
+    /// 0 just behind a crest, 1 just ahead of the next.
+    since: f32,
+    /// 0 to 1, how far the waves here have fallen over.
+    broken: f32,
+}
+
+/// The shore's own waves. Their crests lie where a wave takes equally long to the beach.
+fn swash(place: vec2<f32>, ground: Floor) -> Swash {
+    let depth = max(sea.level - ground.height, 0.0);
+    // Crests are never quite straight, nor equally high all along.
+    let uneven = noise(place, 1.0 / 32.0) * 0.45 + noise(place, 1.0 / 8.0) * 0.08;
+    let turns = sea.shore.turns + sea.shore.rate * ground.time + uneven;
+    let number = floor(turns);
+    let part = turns - number;
+    let one = noise(place + 97.0 * (number % 8.0), 1.0 / 16.0);
+    let next = noise(place + 97.0 * ((number + 1.0) % 8.0), 1.0 / 16.0);
+    let size = 0.55 + 0.9 * mix(one, next, smoothstep(0.3, 0.7, part));
+    // A beach that faces away from the waves gets only what bends around.
+    let faces = 0.35 + 0.65 * saturate(0.3 + dot(ground.way, sea.shore.travel));
+    let offshore = sea.shore.height * size * faces;
+    // Green's law: they grow as they slow down, until they stand too tall for the water and fall over.
+    let grown = offshore * clamp(pow(4.0 / max(depth, 0.3), 0.25), 0.8, 1.5);
+    let most = 0.55 * depth + sea.shore.run_up * size * faces;
+    let height = min(grown, most);
+    let broken = smoothstep(0.75, 1.15, grown / max(0.75 * depth, 0.01)) * smoothstep(0.02, 0.1, sea.shore.height);
+    // The front gets ever steeper. On the beach the water rushes up and takes its time to run back.
+    let front = mix(mix(0.42, 0.16, smoothstep(3.0, 0.8, depth)), 0.3, smoothstep(0.4, 0.0, depth));
+    let bent = select(0.5 * part / (1.0 - front), 0.5 + 0.5 * (part - 1.0 + front) / front, part > 1.0 - front);
+    let peaked = mix(1.2, 2.2, broken);
+    let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), peaked);
+    return Swash(height * (shape - 0.3), part, broken);
+}
+
+fn lumps(at: vec2<f32>) -> f32 {
+    return noise(at, 1.0) * 0.3 + noise(at, 4.0) * 0.1 + noise(at, 16.0) * 0.025;
+}
+
+/// The water that rests at `rest`, with the shore's waves in place of the simulation's where it is shallow.
+fn ashore(world: vec3<f32>, rest: vec2<f32>) -> vec3<f32> {
+    let ground = floor_at(rest);
+    if ground.share <= 0.0 {
+        return world;
+    }
+    let own = vec3(rest.x, sea.level + swash(rest, ground).height, rest.y);
+    return mix(world, own, ground.share);
+}
+
 // ---------------------------------------------------------------- Bow wave and wake
 
 struct Wake {
@@ -584,8 +688,31 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let pixel = sqrt(length(dx) * length(dy));
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
     let passed = wakes(in.world.xz, ships.distance, pixel);
-    let slope = water.slope + passed.slope;
+    var slope = water.slope + passed.slope;
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
+    let ground = floor_at(in.rest);
+    let depth = in.world.y - ground.height;
+    var surf = 0.0;
+    var carried = vec2(0.0);
+    if ground.share > 0.0 {
+        let step = max(0.08, pixel);
+        let here = swash(in.rest, ground);
+        let east = swash(in.rest + vec2(step, 0.0), floor_at(in.rest + vec2(step, 0.0)));
+        let south = swash(in.rest + vec2(0.0, step), floor_at(in.rest + vec2(0.0, step)));
+        let own = vec2(east.height - here.height, south.height - here.height) / step;
+        slope = mix(slope, own + 0.6 * passed.slope + 0.35 * water.slope * smoothstep(0.0, 0.5, depth), ground.share);
+        // White from where the front falls over, thinning out behind it until the next wave comes.
+        let front = smoothstep(0.86, 0.97, here.since);
+        let trail = exp(-here.since * 4.5) * (0.35 + 0.9 * noise(in.rest, 0.25));
+        let edge = (1.0 - smoothstep(0.02, 0.16, depth)) * (0.45 + 0.4 * smoothstep(0.5, 0.1, here.since) + 0.4 * front);
+        surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.12 + 0.68 * trail), 0.8 * edge);
+        // The water carries its foam up the beach and back.
+        carried = -ground.way * ground.share * clamp(5.0 * here.height, -3.0, 4.0);
+        // Broken water is lumpy.
+        let lump = max(pixel, 0.04);
+        let rough = surf * 0.8;
+        slope += rough * (vec2(lumps(in.rest + carried + vec2(lump, 0.0)), lumps(in.rest + carried + vec2(0.0, lump))) - lumps(in.rest + carried)) / lump;
+    }
     var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
@@ -597,13 +724,22 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
     let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
     let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
-    let bubbles = foam(in.rest, saturate(max(max(breaking, churned), passed.foam)), pixel);
+    let open_sea = max(breaking * (1.0 - ground.share), churned);
+    let bubbles = foam(in.rest + carried, saturate(max(max(open_sea, surf), passed.foam)), pixel);
 
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
     let thin = smoothstep(-0.2, 1.0, water.crest) * (1.0 - 0.7 * abs(to_eye.y));
     let clear = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
-    let body = mix(clear, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
+    // Over pale ground more light comes back, and what is left of it is green.
+    let shoal = mix(clear, vec3(0.03, 0.15, 0.13), ground.share * exp(-0.25 * max(depth, 0.0)));
+    let body = mix(shoal, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
+
+    // How much the water hides of what lies under it. Light goes down to the ground at a steep angle, because
+    // water bends it.
+    let down = sqrt(1.0 - (1.0 - to_eye.y * to_eye.y) / 1.77);
+    let murk = 1.0 - exp(-0.8 * max(depth, 0.0) * (1.0 + 1.0 / down) * 0.5);
+    let hides = select(max(mix(1.0, murk, ground.share), bubbles), 1.0, to_eye.y <= 0.0);
 
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
@@ -619,7 +755,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         pbr.N = -normal;
     }
     let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
-    pbr.material.base_color = vec4(mix(body, mix(vec3(0.5, 0.58, 0.6), vec3(0.8, 0.83, 0.84), bubbles), bubbles), 1.0);
+    pbr.material.base_color = vec4(mix(body * hides, mix(vec3(0.5, 0.58, 0.6), vec3(0.8, 0.83, 0.84), bubbles), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
     pbr.material.reflectance = vec3(0.354);
@@ -633,7 +769,14 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
-    return main_pass_post_lighting_processing(pbr, light);
+    if hides >= 0.995 {
+        return main_pass_post_lighting_processing(pbr, light);
+    }
+    // What is reflected can't come up from the ground.
+    let shown = (1.0 - hides) * (1.0 - 0.02 - 0.98 * edge);
+    // The last film of water at its very edge is too thin to see.
+    let thick = smoothstep(0.0, 0.02, depth);
+    return main_pass_post_lighting_processing(pbr, vec4(light.rgb, 1.0 - shown) * thick);
 }
 
 // ---------------------------------------------------------------- Prepass
@@ -651,7 +794,7 @@ struct PrepassOutput {
 fn fragment(in: Varyings) -> PrepassOutput {
     // Only used for ambient occlusion, so the shape of the mesh will do.
     let normal = normalize(cross(dpdy(in.world), dpdx(in.world)));
-    if covered_by_patch(in) || check_ships(in.world).inside {
+    if covered_by_patch(in) || check_ships(in.world).inside || see_through(in) {
         discard;
     }
     var out: PrepassOutput;
@@ -669,7 +812,7 @@ fn fragment(in: Varyings) -> PrepassOutput {
 @if(PREPASS_PIPELINE && !PREPASS_FRAGMENT)
 @fragment
 fn fragment(in: Varyings) {
-    if covered_by_patch(in) || check_ships(in.world).inside {
+    if covered_by_patch(in) || check_ships(in.world).inside || see_through(in) {
         discard;
     }
 }

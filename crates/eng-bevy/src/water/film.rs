@@ -57,6 +57,9 @@ struct FilmTerms {
     high: Vec3,
     /// Metres per second.
     speed: f32,
+
+    /// How far up waves run on the shore. 0 for things that float.
+    run_up: f32,
 }
 
 impl Material for FilmMaterial {
@@ -104,16 +107,22 @@ fn dress(
             }
         };
         let Some(name) = found else { continue };
-        let Some((_, [low, high])) = prepared.floating.iter().find(|(floating, _)| floating == name) else { continue };
+        let floating = prepared.floating.iter().find(|(floating, _)| floating == name);
+        let grounded = prepared.ground.contains(name);
+        let Some([low, high]) = floating.map(|(_, corners)| *corners).or(grounded.then_some([Vec3::ZERO, Vec3::ONE]))
+        else {
+            continue;
+        };
         let film = films.0.entry(name.clone()).or_insert_with(|| {
             materials.add(FilmMaterial {
                 terms: FilmTerms {
                     ship_from_render: Mat4::IDENTITY,
                     lines: [Vec4::MIN; 2 * STATIONS],
-                    low: *low,
+                    low,
                     time: 0.0,
-                    high: *high,
+                    high,
                     speed: 0.0,
+                    run_up: if floating.is_some() { 0.0 } else { 0.5 * prepared.swell.significant },
                 },
             })
         });
@@ -137,6 +146,14 @@ fn soak(
         let up = at.affine().matrix3.row(1).abs().dot(bounds.half_extents);
         let shown = center.y - up < highest && center.distance(eye.translation) < REACH;
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+    }
+    for film in prepared.ground.iter().filter_map(|name| films.0.get(name)) {
+        let Some(mut material) = materials.get_mut(film) else { continue };
+        // Marks keep their place when the origin moves.
+        let period = |x: f64| x.rem_euclid(1024.0);
+        let offset = DVec3::new(period(origin.0.x), origin.0.y, period(origin.0.z));
+        material.terms.ship_from_render = Mat4::from_translation(offset.as_vec3());
+        material.terms.time = (frame.0.time % 3600.0) as f32;
     }
     for (name, corners) in &prepared.floating {
         let Some(film) = films.0.get(name) else { continue };

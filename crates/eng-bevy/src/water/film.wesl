@@ -16,6 +16,7 @@ struct Film {
     time: f32,
     high: vec3<f32>,
     speed: f32,
+    run_up: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> film: Film;
@@ -51,11 +52,39 @@ fn line_at(p: vec3<f32>) -> vec3<f32> {
     return mix(port, starboard, smoothstep(-0.5, 0.5, p.x)).xyz;
 }
 
+/// Ground that waves run up: dark and shiny as far as they came, damp a little further.
+fn wet_ground(in: VertexOutput, p: vec3<f32>, normal: vec3<f32>, pixel: f32) -> vec4<f32> {
+    let broad = noise(p * 0.12) * 0.7 + noise(p * 0.5) * 0.3;
+    let fine = mix(noise(p * 3.0), 0.5, smoothstep(0.1, 0.4, pixel));
+    let reach = film.run_up * (0.55 + 0.9 * broad + 0.15 * fine);
+    let above = p.y - reach;
+    if above > 0.35 {
+        discard;
+    }
+    let damp = 1.0 - smoothstep(-0.02, 0.22, above);
+    let wet = 1.0 - smoothstep(-0.28, 0.0, above);
+    var pbr = pbr_input_new();
+    pbr.frag_coord = in.position;
+    pbr.world_position = in.world_position;
+    pbr.V = calculate_view(in.world_position, false);
+    pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
+    pbr.world_normal = normal;
+    pbr.N = normal;
+    pbr.material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
+    pbr.material.perceptual_roughness = mix(0.6, 0.3, wet);
+    pbr.material.reflectance = vec3(0.354);
+    let light = apply_pbr_lighting(pbr).rgb * wet * 0.7;
+    return main_pass_post_lighting_processing(pbr, vec4(light, 0.5 * damp));
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = (film.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
     let pixel = length(fwidth(p));
     let world_normal = normalize(select(-in.world_normal, in.world_normal, front));
+    if film.run_up > 0.0 {
+        return wet_ground(in, p, world_normal, pixel);
+    }
     let normal = normalize((film.ship_from_render * vec4(world_normal, 0.0)).xyz);
     // Only the outside gets wet, not decks and rooms below the waterline.
     let middle = 0.5 * (film.low + film.high);

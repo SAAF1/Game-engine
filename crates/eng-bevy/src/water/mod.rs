@@ -5,6 +5,7 @@ mod grid;
 mod hulls;
 pub mod mirror;
 mod sea;
+mod shore;
 #[cfg(test)]
 mod tests;
 mod wake;
@@ -22,7 +23,9 @@ use bevy::{
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
-        render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
+        render_resource::{
+            AsBindGroup, BlendState, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+        },
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
@@ -32,6 +35,7 @@ use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
+use shore::{Floor, ShoreTerm};
 use std::collections::HashMap;
 use wake::WakeTerm;
 
@@ -58,6 +62,7 @@ pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
 const WATER_MARKER: f32 = 100.0;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
+#[bind_group_data(u32)]
 struct WaterMaterial {
     #[uniform(0)]
     sea: SeaTerms,
@@ -68,6 +73,13 @@ struct WaterMaterial {
     #[texture(2)]
     #[sampler(3)]
     mirror: Handle<Image>,
+}
+
+/// Whether there is a shore, as a number. Only then is water see-through.
+impl From<&WaterMaterial> for u32 {
+    fn from(water: &WaterMaterial) -> Self {
+        water.sea.shore.exists() as u32
+    }
 }
 
 /// Whether the water reflects ships. Off by default, on if the environment variable `ENG_MIRROR` is set.
@@ -133,6 +145,7 @@ struct SeaTerms {
     time: f32,
     /// One for each patch, in the same order.
     wakes: [WakeTerm; MAX_HULLS],
+    shore: ShoreTerm,
 }
 
 impl Material for WaterMaterial {
@@ -156,10 +169,18 @@ impl Material for WaterMaterial {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
+        // Shallow water lets the ground shine through. Bevy draws materials with holes after all solid ones, so
+        // the ground is already there.
+        if key.bind_group_data != 0
+            && let Some(Some(target)) = descriptor.fragment.as_mut().and_then(|f| f.targets.first_mut())
+            && !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass"))
+        {
+            target.blend = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        }
         Ok(())
     }
 }
@@ -186,6 +207,10 @@ struct Prepared {
     sides: HashMap<String, film::Sides>,
     /// The simulation's sea.
     ocean: Box<dyn WaterSurface>,
+    /// The sea floor and where it starts in the buffer.
+    floor: Option<(Floor, u32)>,
+    /// Names of everything that makes up the ground, if there is a shore.
+    ground: Vec<String>,
 }
 
 /// Corners of a hull known only by its float columns, which are upright boxes of unknown width.
@@ -256,6 +281,11 @@ fn spawn(
             }
         }
     }
+    let floor = Floor::new(&data).map(|floor| {
+        let first = interiors.len() as u32;
+        interiors.extend(&floor.nodes);
+        (floor, first)
+    });
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
@@ -264,7 +294,16 @@ fn spawn(
         Ok(ocean) => Box::new(ocean),
         Err(_) => Box::new(FlatWater::default()),
     };
-    let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating, sides, ocean };
+    let prepared = Prepared {
+        radii: grid::radii(&swell),
+        swell,
+        hulls,
+        floating,
+        sides,
+        ocean,
+        ground: if floor.is_some() { shore::ground(&data) } else { Vec::new() },
+        floor,
+    };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
@@ -403,5 +442,6 @@ fn sea_terms(
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
         wakes,
+        shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),
     }
 }
