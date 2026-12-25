@@ -17,7 +17,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Jolt rounds the edges of boxes by 5 cm. Something that touches a corner looks up to 37 mm deep in a sharp-edged picture of the crate.
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
-- **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
+- Our copy of `oxijolt` lets us stop Jolt from merging the contacts with neighbouring parts of a `Shape::Compound`, or crates would rock for ever where the parts of a deck meet at an angle. That costs time with many crates on such bodies, not on meshes or height maps, and `World::with_merged_contacts` leaves it out. See [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md).
 - People can be told to walk at up to 100 m/s; more is cut to that.
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
@@ -31,6 +31,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
 - **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
 - **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
+- **On decks that move hard** people can still be snapped up for a step: by up to 38 mm beside a steep slab in `tests/ground.rs`, and by 130 mm in a harsher random scene, with a deck tilting up to 25 degrees and driving through walls and people.
 - **On sharp ground** feet can still move a few centimetres up or down in a single step. A camera should smooth its height.
 - **Fast things:** swept balls hold at 499 m/s, and 20 kg crates that aren't swept at 100 m/s, also on edges, corners and next to the border.
 - **Size:** at most 3.9 km wide, with points at least 1 cm apart. `cargo bench -p eng-physics --bench ground` on one cloud core:

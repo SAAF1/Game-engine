@@ -21,15 +21,21 @@ dev = ["bevy/bevy_remote", "dep:async-channel"]
 [dependencies]
 # What Bevy's remote protocol passes messages with.
 async-channel = { version = "2", optional = true }
-bevy.workspace = true
+# `sysinfo_plugin` names the chip and memory in benchmark reports. The raw public man keeps his pictures as JPEG to
+# stay small.
+bevy = { workspace = true, features = ["jpeg", "sysinfo_plugin"] }
 clap.workspace = true
 eng-core.workspace = true
 eng-ocean.workspace = true
 eng-physics.workspace = true
 eng-assets.workspace = true
 eng-sim.workspace = true
+# Only for `bench_physics`, which drives bodies that `eng-physics` has no interface for yet.
+oxijolt.workspace = true
 ron.workspace = true
 # Exact geometry tests, so that hulls of round and tilted shapes come out closed.
 robust = "1.2"
 serde.workspace = true
 serde_json.workspace = true
+# The version Bevy uses. Only for timers on the graphics card, which Bevy doesn't pass on.
+wgpu = { version = "=30.0.2", default-features = false }
