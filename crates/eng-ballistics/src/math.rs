@@ -1,14 +1,20 @@
 //! Deterministic `libm`-backed vector and scalar math helpers.
-//!
-//! All transcendental and square-root operations go through `libm` so results are bit-exact
-//! across Linux x86_64, macOS ARM64, and Windows x86_64.
 
 use glam::DVec3;
 
-/// Euclidean length of a `DVec3` using `libm::sqrt`.
+/// Overflow-safe Euclidean length of a `DVec3` using `libm::sqrt`.
 #[inline]
 pub(crate) fn vec_len(v: DVec3) -> f64 {
-    libm::sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    let m = libm::fmax(libm::fabs(v.x), libm::fmax(libm::fabs(v.y), libm::fabs(v.z)));
+    if m == 0.0 || !m.is_finite() {
+        return m;
+    }
+    if !(1e-150..=1e150).contains(&m) {
+        let (x, y, z) = (v.x / m, v.y / m, v.z / m);
+        m * libm::sqrt(x * x + y * y + z * z)
+    } else {
+        libm::sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    }
 }
 
 /// Squared Euclidean length of a `DVec3`.
@@ -23,7 +29,7 @@ pub(crate) fn horiz_len(x: f64, z: f64) -> f64 {
     libm::hypot(x, z)
 }
 
-/// Clamps `x` to `[lo, hi]` without relying on platform-specific intrinsics.
+/// Clamps `x` to `[lo, hi]` without platform-specific intrinsics.
 #[inline]
 pub(crate) fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
     if x < lo {
@@ -35,13 +41,8 @@ pub(crate) fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
     }
 }
 
-/// Constructs a unit launch direction from azimuth heading (radians clockwise from north `-Z`)
-/// and elevation angle (radians above horizontal `+Y`).
-///
-/// Right-handed Y-up convention:
-/// - `heading_rad = 0` -> north `(0, 0, -1)`
-/// - `heading_rad = +PI/2` -> east `(+1, 0, 0)`
-/// - `elevation_rad = +PI/2` -> straight up `(0, +1, 0)`
+/// Constructs a unit launch direction from azimuth heading (rad clockwise from north `-Z`)
+/// and elevation angle (rad above horizontal `+Y`).
 #[inline]
 pub fn launch_direction(heading_rad: f64, elevation_rad: f64) -> DVec3 {
     let (sin_el, cos_el) = libm::sincos(elevation_rad);
