@@ -4,7 +4,7 @@
 //! many pictures are drawn. Only light and foam change. The surface keeps the simulation's height.
 
 use crate::{
-    play::{TRAIL_POINTS, TrailPoint},
+    play::{FASTEST, TRAIL_POINTS, TrailPoint},
     scene::{Origin, to_render},
 };
 use bevy::{prelude::*, render::render_resource::ShaderType};
@@ -32,6 +32,11 @@ impl Default for WakeTerm {
 }
 
 impl WakeTerm {
+    /// A sphere around her that holds all of her wake.
+    pub fn radius(&self) -> f32 {
+        self.reach
+    }
+
     /// `corners` hold the hull in its own space.
     pub fn new(corners: [Vec3; 2], now: Pose, time: f64, trail: &VecDeque<TrailPoint>, origin: &Origin) -> Self {
         let half = (corners[1] - corners[0]) / 2.0;
@@ -48,7 +53,13 @@ impl WakeTerm {
         };
         add(here, 0.0);
         // A point from this very moment has no direction to offer, and one from the future none at all.
+        let mut after = (now.position, time);
         for point in trail.iter().rev().filter(|p| p.time < time - 0.05).take(TRAIL_POINTS) {
+            // She jumped since then, and the next recorded point isn't there yet to say so.
+            if point.position.distance(after.0) > FASTEST * (after.1 - point.time) {
+                break;
+            }
+            after = (point.position, point.time);
             add(to_render(point.position, origin), time - point.time);
         }
         term.reach = term.reach * 1.1 + 2.0 * half.z + 20.0;
@@ -69,6 +80,9 @@ mod tests {
         let term = WakeTerm::new([Vec3::NEG_ONE, Vec3::ONE], now, 4.0, &trail, &Origin::default());
         // The point after now is left out.
         assert_eq!(term.count, 4);
+        // Put 300 m away a moment ago, she has left nothing there yet.
+        let away = Pose { position: DVec3::new(300.0, 0.0, 0.0), ..Pose::IDENTITY };
+        assert_eq!(WakeTerm::new([Vec3::NEG_ONE, Vec3::ONE], away, 4.0, &trail, &Origin::default()).count, 1);
         let last = term.points[3];
         assert!((last - Vec4::new(0.0, 0.0, 4.0, 16.0)).length() < 1e-4, "{last}");
     }

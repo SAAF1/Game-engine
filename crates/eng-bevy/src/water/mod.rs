@@ -119,12 +119,13 @@ struct SeaTerms {
     ripple_end: u32,
     hull_count: u32,
     patch_count: u32,
+    wake_count: u32,
     show_depth: u32,
     show_mirror: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
-    /// One for each patch, in the same order.
+    /// Of the nearest ships whose wakes are in view. Not in the order of the patches.
     wakes: [WakeTerm; MAX_HULLS],
 }
 
@@ -345,25 +346,35 @@ fn sea_terms(
     for (slot, (.., ship)) in slots.iter_mut().zip(&ships) {
         *slot = *ship;
     }
-    let mut patches: Vec<(f32, Patch, WakeTerm)> = Vec::new();
+    let mut patches: Vec<(f32, Patch)> = Vec::new();
+    let mut trailing: Vec<(f32, WakeTerm)> = Vec::new();
     for (name, corners) in floating {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let place = to_render(object.value.position, origin);
         let patch = Patch::around(*corners, place, object.value.rotation.as_quat());
         let center = Vec3::new(patch.center.x, view.sea_level, patch.center.y);
+        let far = center.distance(view.eye);
         if !out_of_view(center, patch.half_size.length() + swell.height) {
-            let none = Default::default();
-            let trail = trails.0.get(name).unwrap_or(&none);
-            let wake = WakeTerm::new(*corners, object.value, frame.0.time, trail, origin);
-            patches.push((center.distance(view.eye), patch, wake));
+            patches.push((far, patch));
+        }
+        // A wake is long, and stays in view when its ship has left it.
+        let none = Default::default();
+        let wake = WakeTerm::new(*corners, object.value, frame.0.time, trails.0.get(name).unwrap_or(&none), origin);
+        if !out_of_view(center, wake.radius() + swell.height) {
+            trailing.push((far, wake));
         }
     }
     patches.sort_by(|a, b| a.0.total_cmp(&b.0));
     patches.truncate(MAX_HULLS);
+    trailing.sort_by(|a, b| a.0.total_cmp(&b.0));
+    trailing.truncate(MAX_HULLS);
     let mut patch_slots = [Patch::default(); MAX_HULLS];
     let mut wakes = [WakeTerm::default(); MAX_HULLS];
-    for (i, (_, patch, wake)) in patches.iter().enumerate() {
-        (patch_slots[i], wakes[i]) = (*patch, *wake);
+    for (slot, (_, patch)) in patch_slots.iter_mut().zip(&patches) {
+        *slot = *patch;
+    }
+    for (slot, (_, wake)) in wakes.iter_mut().zip(&trailing) {
+        *slot = *wake;
     }
     let t = frame.0.time;
     SeaTerms {
@@ -378,6 +389,7 @@ fn sea_terms(
         ripple_end: swell.count() as u32,
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
+        wake_count: trailing.len() as u32,
         show_depth: checks.show_depth as u32,
         show_mirror: 0,
         roughness: swell.roughness,

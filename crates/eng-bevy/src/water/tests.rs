@@ -1,6 +1,7 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
 use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
+use crate::play::{TRAIL_STEP, TrailPoint, Trails};
 use crate::{
     bevy_plugins,
     models::{ModelPlugin, SceneStatus},
@@ -201,6 +202,30 @@ fn ships_in_view_come_first() {
     // Where the camera is, seen from each ship.
     let places: Vec<f32> = (terms.hulls.iter()).map(|h| h.ship_from_render.w_axis.z).collect();
     assert_eq!(places, [900.0, -100.0, -101.0, -102.0, -103.0, -104.0, -105.0, -106.0]);
+}
+
+/// A wake is seen long after its ship has left the picture.
+#[test]
+fn a_wake_stays_when_its_ship_is_out_of_view() {
+    let corners = [Vec3::new(-3.0, -2.0, -12.0), Vec3::new(3.0, 3.0, 12.0)];
+    let prepared = Prepared {
+        radii: super::grid::radii(&Swell::new(&default())),
+        swell: Swell::new(&default()),
+        hulls: Vec::new(),
+        floating: vec![("ship".into(), corners)],
+    };
+    // She sails towards +z at 5 m/s, past the camera and on behind it. It looks towards -z.
+    let place = |time: f64| DVec3::new(0.0, 0.0, 5.0 * time - 130.0);
+    let trail = (0..24).map(|i| i as f64 * TRAIL_STEP).map(|time| TrailPoint { time, position: place(time) });
+    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect());
+    let mut frame = Frame { time: 34.5, ..default() };
+    frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
+    let lens = Projection::default();
+    let view = View::new(&Transform::IDENTITY, &lens, 0.0);
+    let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
+    let (origin, checks) = (Origin::default(), WaterChecks::default());
+    let terms = sea_terms(&prepared, &CurrentFrame(frame), &origin, &trails, checks, &view, Some(&frustum));
+    assert_eq!((terms.patch_count, terms.wake_count), (0, 1));
 }
 
 /// Gate 5.

@@ -74,6 +74,7 @@ struct Sea {
     ripple_end: u32,
     hull_count: u32,
     patch_count: u32,
+    wake_count: u32,
     show_depth: u32,
     show_mirror: u32,
     roughness: f32,
@@ -433,7 +434,7 @@ struct Wake {
 /// What passing ships left here. `hull` is the distance to the nearest hull, `pixel` how far one reaches.
 fn wakes(place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     var out = Wake(0.0, 0.0, vec2(0.0));
-    for (var i = 0u; i < sea.patch_count; i++) {
+    for (var i = 0u; i < sea.wake_count; i++) {
         if sea.wakes[i].count < 2u || distance(place, sea.wakes[i].points[0].xy) > sea.wakes[i].reach {
             continue;
         }
@@ -443,6 +444,23 @@ fn wakes(place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
         out.slope += one.slope;
     }
     return out;
+}
+
+/// The band of churned water behind a stern: lace on top, and pale water full of fine bubbles. It spreads, settles
+/// and frays, longest visible along its two edges.
+fn band_behind(from_stern: f32, ago: f32, speed: f32, side: f32, eddies: f32, half_length: f32, beam: f32) -> vec2<f32> {
+    let going = smoothstep(1.0, 3.5, speed);
+    if going <= 0.0 || side > 4.0 * beam + 3.0 {
+        return vec2(0.0);
+    }
+    let age = max(ago - half_length / max(speed, 0.1), 0.0);
+    let wide = beam * (0.55 + 0.22 * sqrt(max(from_stern, 0.0) / beam));
+    let frayed = side + eddies * min(0.4 + 0.05 * from_stern, 2.5);
+    let band = going * (1.0 - smoothstep(0.4 * wide, 1.2 * wide, frayed)) * smoothstep(-0.15 * half_length, 1.0, from_stern)
+        // The recorded path ends after 36 s, so everything has to be gone by then.
+        * (1.0 - smoothstep(26.0, 34.0, ago));
+    let edges = exp(-pow((frayed - 0.8 * wide) / (0.3 * wide), 2.0));
+    return band * vec2(0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0), exp(-age / 11.0));
 }
 
 fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
@@ -455,6 +473,11 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     var ago = 0.0;
     var speed = 0.0;
     var ahead = vec2(0.0);
+    // Where a path crosses or doubles back on itself, both of its bands are there. So each piece counts, and not
+    // only the nearest one.
+    var lace = 0.0;
+    var churned = 0.0;
+    let eddies = noise(place, 0.125) + 0.6 * noise(place, 0.5) - 0.8;
     for (var n = 0u; n + 1u < sea.wakes[i].count; n++) {
         let a = sea.wakes[i].points[n];
         let b = sea.wakes[i].points[n + 1u];
@@ -464,6 +487,9 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
         // The path goes on ahead of the ship's middle, up to and past her bow.
         let t = clamp(along, select(0.0, -(half_length + 10.0) / long, n == 0u), 1.0);
         let away = place - (a.xy + path * t);
+        let band = band_behind(a.w + long * t - half_length, mix(a.z, b.z, t), long / max(b.z - a.z, 0.05), length(away), eddies, half_length, beam);
+        lace = max(lace, band.x);
+        churned = max(churned, band.y);
         if dot(away, away) < nearest {
             nearest = dot(away, away);
             behind = a.w + long * t;
@@ -475,37 +501,29 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     }
     let going = smoothstep(1.0, 3.5, speed);
     let from_bow = behind + half_length;
+    let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
+    let bubbly = 0.6 + 0.5 * noise(place, 0.25);
     if going <= 0.0 || from_bow < 0.0 {
-        return Wake(0.0, 0.0, vec2(0.0));
+        return Wake(saturate(lace * (0.35 + 0.85 * torn)), saturate(churned * bubbly), vec2(0.0));
     }
 
     // At the bow the water is pushed up and breaks. It peels off sideways and dies down along the hull.
-    let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
     let pushed = exp(-from_bow / (1.0 + 0.9 * speed)) * exp(-hull / (0.25 + 0.16 * speed));
     let peeled = hull - 0.2 * from_bow;
     let curl = exp(-peeled * peeled / (0.15 + 0.03 * from_bow)) * exp(-from_bow / (2.0 * speed)) * step(hull, 900.0);
-    // Behind the stern lies a band of churned water that spreads and settles.
     let from_stern = behind - half_length;
-    let since = ago - half_length / max(speed, 0.1);
-    let wide = beam * (0.55 + 0.22 * sqrt(max(from_stern, 0.0) / beam));
-    // Eddies fray the edges more and more.
-    let frayed = abs(side) + (noise(place, 0.125) + 0.6 * noise(place, 0.5) - 0.8) * min(0.4 + 0.05 * from_stern, 2.5);
-    let band = (1.0 - smoothstep(0.4 * wide, 1.2 * wide, frayed)) * smoothstep(-0.15 * half_length, 1.0, from_stern)
-        // The recorded path ends after 36 s, so everything has to be gone by then.
-        * (1.0 - smoothstep(26.0, 34.0, ago));
-    let age = max(since, 0.0);
-    // Most of it is water full of fine bubbles. Lace floats on top, longest along the two edges.
-    let edges = exp(-pow((frayed - 0.8 * wide) / (0.3 * wide), 2.0));
-    let lace = band * (0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0));
-    let milky = going * saturate(max(band * exp(-age / 11.0), 0.8 * pushed)) * (0.6 + 0.5 * noise(place, 0.25));
-    let foam = going * max(max(1.25 * pushed, 0.75 * curl), lace) * (0.35 + 0.85 * torn);
+    let milky = saturate(max(churned, going * 0.8 * pushed)) * bubbly;
+    let foam = max(going * max(1.25 * pushed, 0.75 * curl), lace) * (0.35 + 0.85 * torn);
 
     // The V behind every ship (Kelvin): short waves along both arms, 19.5 degrees off her course, and long
     // ones across between them. They keep pace with her, so their length follows from her speed.
     let k = 9.81 / (speed * speed);
     let arm = 0.354 * from_bow;
     let off_arm = (abs(side) - arm) / (0.07 * from_bow + 0.4 * beam);
-    let fades = going * exp(-from_bow / 140.0) * (1.0 - smoothstep(26.0, 34.0, ago));
+    // Behind a ship that turned round, the waves of both courses would meet in a hard line.
+    let first = sea.wakes[i].points[0].xy - sea.wakes[i].points[1].xy;
+    let onward = smoothstep(0.2, 0.7, dot(ahead, first / max(length(first), 1e-3)));
+    let fades = onward * going * exp(-from_bow / 140.0) * (1.0 - smoothstep(26.0, 34.0, ago));
     let on_arm = fades * exp(-off_arm * off_arm) * exp(-0.7 * pow(1.5 * k * pixel, 2.0));
     let out_dir = vec2(-ahead.y, ahead.x) * sign(side);
     let arm_dir = 0.816 * ahead + 0.577 * out_dir;
