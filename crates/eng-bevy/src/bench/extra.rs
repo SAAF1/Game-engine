@@ -184,9 +184,7 @@ fn measure(
         return;
     }
     if hidden {
-        let before = bench.watch.hidden;
-        bench.watch.hidden += frame;
-        if before < TELL_HIDDEN && bench.watch.hidden >= TELL_HIDDEN {
+        if bench.watch.hide(frame) {
             println!("The window can't be seen. Bring it to the front: this line will be measured again.");
         }
         if bench.watch.hidden > LONGEST_HIDDEN {
@@ -196,7 +194,7 @@ fn measure(
     }
     let size = (window.physical_width(), window.physical_height());
     let resized = std::mem::replace(&mut extra.size, size) != size;
-    let was_hidden = std::mem::take(&mut bench.watch.hidden) > 0.0;
+    let was_hidden = bench.watch.show();
     // A new size is what the first step waits for.
     if was_hidden || (resized && extra.step != Step::Settle) {
         gpu.measure(false);
@@ -213,20 +211,20 @@ fn measure(
         Step::Next | Step::Switch => {}
         Step::Settle => {
             extra.calm += frame;
-            // Bevy leaves things out of the picture while their shaders are being prepared.
-            if frame > HITCH || resized || !problems.list().is_empty() {
+            let broken = problems.list();
+            if frame > HITCH || resized || !broken.is_empty() {
                 extra.calm = 0.0;
             }
             extra.steady = extra.calm >= SETTLE;
-            if !extra.steady && extra.elapsed < LONGEST_SETTLE {
+            let longest = if broken.is_empty() { LONGEST_SETTLE } else { LONGEST_SHADERS };
+            if !extra.steady && extra.elapsed < longest {
                 return;
             }
-            let broken = problems.list();
             if broken.is_empty() {
                 extra.go(Step::Frames);
             } else {
                 eprintln!("{}", broken.join("\n"));
-                end(extra, bench, "SKIPPED, a shader doesn't work here");
+                end(extra, bench, "NOT MEASURED, its shaders weren't ready");
             }
         }
         Step::Frames => {

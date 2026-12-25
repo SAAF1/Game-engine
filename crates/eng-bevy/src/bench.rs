@@ -8,7 +8,7 @@ use crate::{
     look::{Look, Quality},
     models::SceneStatus,
     scene::{ActiveCamera, SceneData, SceneSet},
-    shaders::WatchShaders,
+    shaders::{ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
     surface::Made,
 };
@@ -54,6 +54,10 @@ const TELL_HIDDEN: f32 = 3.0;
 const LONGEST_HIDDEN: f32 = 300.0;
 /// Slow machines never get there, so don't wait longer than this.
 const LONGEST_SETTLE: f32 = 20.0;
+/// Bevy leaves things out of the picture until their shaders are prepared. After this long the times are worthless.
+const LONGEST_SHADERS: f32 = 60.0;
+/// One slow frame says little about whether the window is hidden, so none counts for more than this.
+const LONGEST_FRAME: f32 = 0.25;
 /// How long the graphics card's work is timed, with the sea and again without it.
 const PARTS_SECONDS: f32 = 3.0;
 const PARTS_SETTLE: f32 = 0.5;
@@ -171,17 +175,34 @@ struct Watch {
     occluded: bool,
     /// Seconds, for the camera being measured.
     hidden: f32,
+    /// The same, with no frame counted for more than [`LONGEST_FRAME`].
+    surely_hidden: f32,
 }
 
 impl Watch {
     /// Whether the window is hidden now.
     fn look(&mut self, shown: u64, occluded: Option<bool>, frame: f32) -> bool {
-        self.missing = if shown == self.last { (self.missing.0 + 1, self.missing.1 + frame) } else { (0, 0.0) };
+        self.missing =
+            if shown == self.last { (self.missing.0 + 1, self.missing.1 + frame.min(LONGEST_FRAME)) } else { (0, 0.0) };
         self.last = shown;
         self.appeared |= shown > 0;
         self.occluded = occluded.unwrap_or(self.occluded);
         // Several frames, because one slow frame can take seconds.
         self.appeared && (self.occluded || (self.missing.0 > 3 && self.missing.1 > NO_PICTURES))
+    }
+
+    /// Counts a frame of a hidden window. Whether it is time to tell someone.
+    fn hide(&mut self, frame: f32) -> bool {
+        let before = self.surely_hidden;
+        self.hidden += frame;
+        self.surely_hidden += frame.min(LONGEST_FRAME);
+        before < TELL_HIDDEN && self.surely_hidden >= TELL_HIDDEN
+    }
+
+    /// The window can be seen. Whether it was hidden before.
+    fn show(&mut self) -> bool {
+        self.surely_hidden = 0.0;
+        std::mem::take(&mut self.hidden) > 0.0
     }
 }
 
@@ -298,7 +319,7 @@ fn measure(
     textures: Option<Res<CompressedImageFormatSupport>>,
     window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
-    (sea, surfaces): (Query<Entity, Sea>, Res<Made>),
+    (sea, surfaces, shaders): (Query<Entity, Sea>, Res<Made>, Res<ShaderProblems>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -354,10 +375,8 @@ fn measure(
         return;
     }
     if hidden {
-        let before = bench.watch.hidden;
-        bench.watch.hidden += frame;
-        // A Mac takes a moment to show a new window.
-        if before < TELL_HIDDEN && bench.watch.hidden >= TELL_HIDDEN {
+        // Not at once, because a Mac takes a moment to show a new window.
+        if bench.watch.hide(frame) {
             println!("The window can't be seen. Bring it to the front: this camera will be measured again.");
         }
         if bench.watch.hidden > LONGEST_HIDDEN {
@@ -387,12 +406,11 @@ fn measure(
     }
     let size = (window.physical_width(), window.physical_height());
     let resized = bench.size.replace(size).is_some_and(|before| before != size);
-    if bench.watch.hidden > 0.0 || resized {
+    if bench.watch.show() || resized {
         // From the start, because everything measured since may be wrong.
         let mut notes = std::mem::take(&mut bench.result.notes);
         let measured = bench.measuring || bench.stage != Stage::Frames;
         notes.extend(why_again(measured, resized));
-        bench.watch.hidden = 0.0;
         (bench.stage, bench.started) = (Stage::Frames, false);
         gpu.measure(false);
         bench.restarts += 1;
@@ -413,15 +431,21 @@ fn measure(
     if !bench.measuring {
         let ready = match bench.stage {
             Stage::Frames => {
-                if frame > HITCH {
+                let unprepared = !shaders.list().is_empty();
+                if frame > HITCH || unprepared {
                     bench.calm = 0.0;
                 }
-                bench.calm >= SETTLE || bench.elapsed >= LONGEST_SETTLE
+                let longest = if unprepared { LONGEST_SHADERS } else { LONGEST_SETTLE };
+                bench.calm >= SETTLE || bench.elapsed >= longest
             }
             _ => bench.elapsed >= PARTS_SETTLE,
         };
         if ready {
-            if bench.stage == Stage::Frames && bench.calm < SETTLE {
+            let broken = if bench.stage == Stage::Frames { shaders.list() } else { Vec::new() };
+            if !broken.is_empty() {
+                eprintln!("{}", broken.join("\n"));
+                result.notes.push("NOT VALID, parts of the picture are missing: their shaders weren't ready".into());
+            } else if bench.stage == Stage::Frames && bench.calm < SETTLE {
                 result.notes.push(format!("frames never got steady in {LONGEST_SETTLE:.0} s before this"));
             }
             (bench.measuring, bench.calm) = (true, 0.0);
@@ -693,7 +717,17 @@ mod tests {
         assert!(!watch.look(9, None, 5.0) && !watch.look(9, None, 5.0), "slow frames alone are no reason");
         assert!((0..30).any(|_| watch.look(9, None, 0.1)), "no pictures any more");
         assert!(!watch.look(10, None, 0.1));
+        assert!(!watch.look(10, None, 9.0) && !watch.look(10, None, 0.1), "one very slow frame is no reason");
+        assert!(!watch.look(10, None, 0.1) && !watch.look(10, None, 0.1) && !watch.look(11, None, 0.1));
         assert!(watch.look(11, Some(true), 0.1) && watch.look(12, None, 0.1) && !watch.look(13, Some(false), 0.1));
+    }
+
+    #[test]
+    fn one_slow_frame_raises_no_alarm() {
+        let mut watch = Watch::default();
+        assert!(!watch.hide(9.0) && watch.hidden == 9.0);
+        assert!(watch.show() && !watch.show());
+        assert_eq!((0..40).filter(|_| watch.hide(0.1)).count(), 1, "said once");
     }
 
     #[test]
