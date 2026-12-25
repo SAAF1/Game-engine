@@ -2804,6 +2804,7 @@ version = "0.1.0"
 dependencies = [
  "eng-assets",
  "eng-core",
+ "eng-input",
  "eng-ocean",
  "eng-physics",
  "ron",
@@ -6917,6 +6918,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "eng-core",
+ "eng-input",
  "eng-sim",
  "font8x8",
  "image",

@@ -159,10 +159,19 @@ pub struct StepTime {
 
 /// Plays `seconds` of a scenario and measures it.
 pub fn play<P: PhysicsApi + Default>(sim: &mut Runner<P>, seconds: f64) -> Result<(Report, StepTime), SimError> {
-    let steps = (seconds / DT).round().max(1.0) as u64;
+    play_steps(sim, (seconds / DT).round().max(1.0) as u64, |_| Ok(()))
+}
+
+/// `before` is called before every step.
+pub(crate) fn play_steps<P: PhysicsApi + Default>(
+    sim: &mut Runner<P>,
+    steps: u64,
+    mut before: impl FnMut(&mut Runner<P>) -> Result<(), SimError>,
+) -> Result<(Report, StepTime), SimError> {
     let mut recorder = Recorder::new(sim);
     let (mut total, mut max) = (Duration::ZERO, Duration::ZERO);
     for _ in 0..steps {
+        before(sim)?;
         let started = Instant::now();
         sim.step()?;
         let took = started.elapsed();
