@@ -38,3 +38,6 @@ From the branch above, which is being reviewed and stays as it is.
 - `@saaf1` chooses between the two evenings.
 - `cargo xtask check --all` and `shaders` passed. Pictures: `render/l2b/` on `m1/evidence`.
 - Next: open the PR after the one for `m2/l2-l13-sky-camera`.
+- At the next merge of `main`: #23 replaced `is_close` in `look.rs`. Close-ups now get one more shadow map over the nearest 2 m, and the others
+  never move. Medium in the look files already uses 4 maps, the most Bevy has, so it must go to 3 plus the close one. `cinema/mod.rs`
+  (`spread`, `watch_for_close_ups`) must follow.
