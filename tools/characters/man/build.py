@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import body as B
-from . import eyes, fabric, gltf, hair, ict, skin, wardrobe
+from . import eyes, fabric, gltf, moves, hair, ict, skin, wardrobe
 from .paths import REPO, checked_name, guard, is_private
 from .raster import Camera
 
@@ -211,6 +211,12 @@ class Man:
                 self.hidden[j] = sum(both.ray_cast(o, Vector(q), 90)[0] is None for q in w) <= 1
             # what cloth covers and lies well inside every opening can go too, even if light gets in down a wide leg
             from scipy.spatial import cKDTree
+            # a single point that sees out through a slit doesn't make an opening
+            from .refine import laplacian
+            L, soft = laplacian(self.skin_t, len(self.skin_v)), covered.astype(float)
+            for _ in range(12):
+                soft = soft - 0.7 * (L @ soft)
+            covered = soft > 0.5
             bare = cKDTree(self.skin_v[~covered & (self.ao["skin"] > 0.25)])
             self.hidden |= (covered | (self.ao["skin"] < 0.25)) & (np.arange(len(self.skin_v)) < B.BODY) & (bare.query(self.skin_v)[0] > self.r["clothes"].get("margin", 6.0))
         log(f"shaded; {self.hidden.mean():.0%} of the skin lies hidden under cloth")
@@ -623,7 +629,8 @@ class Man:
         clips = None
         c = self.r.get("clips")
         if c:
-            clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"])
+            clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"]) if "file" in c else []
+            clips += [moves.clip(self.sk, n) for n in c.get("made", [])]
         parts = []
         for n in range(3):
             level = self.level(n)
