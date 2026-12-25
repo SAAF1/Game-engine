@@ -86,6 +86,9 @@ struct Varyings {
     @location(1) rest: vec2<f32>,
     /// 0 for the sea, otherwise a patch.
     @location(2) @interpolate(flat) part: u32,
+    /// Place in the mesh, counted in cells, and that of the cell's first corner.
+    @location(3) place: vec2<f32>,
+    @location(4) @interpolate(flat) cell: vec2<f32>,
 }
 
 @vertex
@@ -99,11 +102,15 @@ fn vertex(in: Vertex) -> Varyings {
         let toward = ring.xy - sea.rings.center;
         let up = (in.position.z / f32(RINGS - 1u) - 0.5) * TAU / 2.0;
         let flat_part = cos(up) * toward / max(length(toward), 1e-6);
+        out.place = vec2(0.0);
+        out.cell = vec2(0.0);
         out.rest = ring.xy;
         out.world = view.world_position + 200.0 * vec3(flat_part.x, sin(up), flat_part.y);
         out.position = position_world_to_clip(out.world);
         return out;
     }
+    out.place = in.position.xz * select(PATCH_CELLS, vec2(1.0), part == 0u);
+    out.cell = out.place;
     if part == 0u {
         let corner = sea_corner(u32(in.position.z), in.position.x);
         out.rest = corner.xy;
@@ -123,6 +130,24 @@ fn vertex(in: Vertex) -> Varyings {
     }
     out.position = position_world_to_clip(out.world);
     return out;
+}
+
+/// A triangle seen edge-on can be thinner than a pixel. GPUs round its corners to a fraction of a pixel, which
+/// then puts the pixel many metres outside the triangle. This moves it back into its cell of the mesh.
+fn back_into_cell(in: Varyings) -> vec3<f32> {
+    let x = dpdx(in.place);
+    let y = dpdy(in.place);
+    let world_x = dpdx(in.world);
+    let world_y = dpdy(in.world);
+    let inside = in.place - in.cell;
+    let off = clamp(inside, vec2(0.0), vec2(1.0)) - inside;
+    let size = cross2(x, y);
+    // Cells between the last sector and the first count backwards. They lie behind the camera.
+    if all(off == vec2(0.0)) || size == 0.0 || (in.part == 0u && in.cell.x == SECTORS - 1.0) {
+        return in.world;
+    }
+    // How many pixels to move, so that the place in the mesh changes by `off`.
+    return in.world + (world_x * cross2(off, y) + world_y * cross2(x, off)) / size;
 }
 
 /// Where the real waves carry the water that rests at `rest`. Waves too short for corners `spacing`
@@ -542,6 +567,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var in = seen;
     var front = facing_us;
     var picture: Picture;
+    @if(!TRACED) {
+        in.world = back_into_cell(seen);
+    }
     @if(!TRACED)
     let dx = dpdx(in.rest);
     @if(!TRACED)
