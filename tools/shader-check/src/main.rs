@@ -57,6 +57,7 @@ fn check(path: &Path, translate_only: bool) -> Result<&'static str, String> {
 
     let options = back::hlsl::Options {
         shader_model: back::hlsl::ShaderModel::V6_0,
+        binding_map: hlsl_registers(&module),
         fake_missing_bindings: true,
         ..Default::default()
     };
@@ -92,6 +93,42 @@ fn check(path: &Path, translate_only: bool) -> Result<&'static str, String> {
     }
 }
 
+/// Gives every resource its own DirectX register. An array of textures needs one for each texture, which
+/// wgpu takes into account. Naga's stand-in numbers don't, so an array would overlap its neighbour.
+fn hlsl_registers(module: &naga::Module) -> back::hlsl::BindingMap {
+    /// For arrays without a size, which wgpu gets from the bind group layout instead.
+    const UNSIZED: u32 = 64;
+    let mut found: Vec<_> = (module.global_variables.iter())
+        .filter_map(|(_, variable)| {
+            let (count, is_unsized) = match module.types[variable.ty].inner {
+                naga::TypeInner::BindingArray { size: naga::ArraySize::Constant(size), .. } => (size.get(), false),
+                naga::TypeInner::BindingArray { .. } => (UNSIZED, true),
+                // Samplers go through a shared heap and have no register of their own.
+                naga::TypeInner::Sampler { .. } => return None,
+                _ => (1, false),
+            };
+            Some((variable.binding?, count, is_unsized))
+        })
+        .collect();
+    found.sort_by_key(|(binding, ..)| *binding);
+    let (mut group, mut register) = (0, 0);
+    (found.into_iter())
+        .map(|(binding, count, is_unsized)| {
+            if binding.group != group {
+                (group, register) = (binding.group, 0);
+            }
+            let target = back::hlsl::BindTarget {
+                space: binding.group as u8,
+                register,
+                binding_array_size: is_unsized.then_some(count),
+                ..Default::default()
+            };
+            register += count;
+            (binding, target)
+        })
+        .collect()
+}
+
 /// `dxc` from the PATH, or the newest one in the Windows SDK.
 fn dxc() -> Result<PathBuf, String> {
     if Command::new("dxc").arg("--version").output().is_ok() {
@@ -114,4 +151,22 @@ fn run(command: &mut Command) -> Result<(), String> {
         return Ok(());
     }
     Err(format!("{command:?}\n{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texture_arrays_do_not_overlap_their_neighbours() {
+        let source = "
+            enable wgpu_binding_array;
+            @group(1) @binding(0) var many: binding_array<texture_2d<f32>, 8>;
+            @group(1) @binding(1) var more: binding_array<texture_2d<f32>>;
+            @group(1) @binding(2) var one: texture_2d<f32>;
+            @group(2) @binding(5) var other_group: texture_2d<f32>;";
+        let map = hlsl_registers(&naga::front::wgsl::parse_str(source).unwrap());
+        let registers: Vec<_> = map.iter().map(|(b, t)| (b.group, b.binding, t.space, t.register)).collect();
+        assert_eq!(registers, [(1, 0, 1, 0), (1, 1, 1, 8), (1, 2, 1, 72), (2, 5, 2, 0)]);
+    }
 }
