@@ -60,6 +60,12 @@ impl SceneData {
         }
         Ok(Self { scenario, sea: sim.sea().clone(), models, files, stand_ins })
     }
+
+    pub(crate) fn report_stand_ins(&self) {
+        if !self.stand_ins.is_empty() {
+            println!("drawn as collision shapes, model missing: {}", self.stand_ins.join(", "));
+        }
+    }
 }
 
 /// The moment being drawn. Whoever owns the simulation replaces it.

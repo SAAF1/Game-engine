@@ -24,7 +24,8 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 ## Good to know
 - **Positions:** Bevy only has `f32`, so (0, 0, 0) moves with the camera in whole kilometres. Convert with
   `to_render(world, &origin)` in `SceneSet::Draw`, every frame. The camera is at `Eye`, not at `Origin`.
-- **Plugins:** start from `bevy_plugins()`, not `DefaultPlugins`, or models outside `assets/` won't load.
+- **Plugins:** start from `bevy_plugins()`, not `DefaultPlugins`, or models outside `assets/` won't load. It lets files
+  refer to any path (`UnapprovedPathMode::Allow`). A game needs a stricter setting before it loads mods or downloads.
 - **Without a scenario:** insert a `Look`, spawn a camera with `SceneCamera` and move `Eye`. Put a `Model` on any entity.
 - **Light is physical:** sunlight is about 100,000 lux, so emissive colors need large values. Nothing reflects or fills in
   shadows except the sky itself.

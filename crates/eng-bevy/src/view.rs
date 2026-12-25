@@ -28,6 +28,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     let ViewSettings { scene, start, benchmark } = settings;
     let path = &scene.scenario;
     let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
+    data.report_stand_ins();
     let look = Look { light: scene.light.unwrap_or(sim.scenario().light), quality: scene.quality };
     let mut window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     if benchmark.is_some() {

@@ -21,10 +21,9 @@ use std::{
 };
 
 /// Two triangles, one per detail level, with a texture in a file of its own.
-fn write_model(name: &str, with_texture: bool) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
+fn write_model_in(folder: &Path, with_texture: bool) -> PathBuf {
+    let _ = std::fs::remove_dir_all(folder);
+    std::fs::create_dir_all(folder).unwrap();
     let corners: [f32; 9] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     std::fs::write(folder.join("corners.bin"), corners.iter().flat_map(|c| c.to_le_bytes()).collect::<Vec<_>>())
         .unwrap();
@@ -45,6 +44,10 @@ fn write_model(name: &str, with_texture: bool) -> PathBuf {
     )
     .unwrap();
     file
+}
+
+fn write_model(name: &str, with_texture: bool) -> PathBuf {
+    write_model_in(&Path::new(env!("CARGO_TARGET_TMPDIR")).join(name), with_texture)
 }
 
 /// An app with this model 3 m in front of the camera, run until it is ready or has failed.
@@ -102,11 +105,16 @@ fn a_missing_texture_is_a_failure() {
 
 #[test]
 fn a_relative_path_starts_at_the_current_folder() {
-    // Tests start in the crate's own folder, two below the root.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
-    let full = write_model("relative", true);
-    let relative = Path::new("../..").join(full.strip_prefix(root).unwrap());
-    assert!(relative.is_relative() && relative.is_file(), "{}", relative.display());
+    /// Removes the folder even if the test fails.
+    struct Temporary(&'static str);
+    impl Drop for Temporary {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0);
+        }
+    }
+    let folder = Temporary("temporary-relative-model");
+    let relative = write_model_in(Path::new(folder.0), true);
+    assert!(relative.is_relative());
     assert_eq!(load(relative).1, SceneStatus::Ready);
 }
 
