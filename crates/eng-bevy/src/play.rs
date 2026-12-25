@@ -1,6 +1,9 @@
 //! Plays a simulation: fixed steps in, smooth pictures out.
 
-use crate::scene::{CurrentFrame, Hit, Hits, SceneSet};
+use crate::{
+    models::SceneStatus,
+    scene::{CurrentFrame, Hit, Hits, SceneSet},
+};
 use bevy::prelude::*;
 use eng_core::{DT, Pose};
 use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
@@ -130,8 +133,19 @@ fn advance<S: SimApi + Send + 'static>(
     mut playing: ResMut<Playing<S>>,
     mut frame: ResMut<CurrentFrame>,
     mut hits: ResMut<Hits>,
+    status: Res<SceneStatus>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    match &*status {
+        SceneStatus::Ready => {}
+        // Nothing should happen before it can be seen.
+        SceneStatus::Loading => return,
+        SceneStatus::Failed(problem) => {
+            eprintln!("the scene can't be drawn: {problem}");
+            exit.write(AppExit::error());
+            return;
+        }
+    }
     let Playing { player, waiting } = &mut *playing;
     let player = player.get_mut().expect("nothing panics while holding this");
     *waiting += time.delta_secs_f64().min(LONGEST_CATCH_UP);

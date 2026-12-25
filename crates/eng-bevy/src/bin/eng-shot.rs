@@ -25,6 +25,9 @@ struct Args {
     /// Also write the engine's shaders as plain WGSL into this folder.
     #[arg(long)]
     dump_shaders: Option<PathBuf>,
+    /// Only the shots of this camera. If it has none, one at the time of the first shot.
+    #[arg(long)]
+    camera: Option<String>,
     /// Play everything this many metres further east and south. The pictures shouldn't change.
     #[arg(long, default_value_t = 0.0)]
     shift: f64,
@@ -36,8 +39,17 @@ fn main() -> AppExit {
 }
 
 fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
-    let Args { scene, out, width, height, dump_shaders, shift } = args;
-    let settings = CaptureSettings { out, width, height, quality: scene.quality, light: scene.light, dump_shaders };
+    let Args { scene, out, width, height, dump_shaders, camera, shift } = args;
+    let settings = CaptureSettings {
+        out,
+        width,
+        height,
+        quality: scene.quality,
+        light: scene.light,
+        camera,
+        allow_stand_ins: scene.allow_stand_ins(),
+        dump_shaders,
+    };
     match S::load(&scene.scenario) {
         Ok(sim) => capture(Shifted::new(sim, DVec3::new(shift, 0.0, shift)), &scene.scenario, settings),
         Err(error) => {

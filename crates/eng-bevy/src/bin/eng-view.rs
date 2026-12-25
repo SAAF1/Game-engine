@@ -23,7 +23,7 @@ fn main() -> AppExit {
 
 fn run<S: SimApi + Send + 'static>(scene: SceneOptions) -> AppExit {
     match S::load(&scene.scenario) {
-        Ok(sim) => view(sim, &scene.scenario, scene.quality, scene.light),
+        Ok(sim) => view(sim, &scene.scenario, scene.quality, scene.light, scene.allow_stand_ins()),
         Err(error) => {
             eprintln!("{error}");
             AppExit::error()

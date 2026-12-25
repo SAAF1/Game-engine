@@ -27,7 +27,8 @@ pub struct Cost {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Stats {
-    /// What the camera sees, before anything hidden behind something else is skipped.
+    /// What the camera sees, before anything hidden behind something else is skipped. Opaque things are
+    /// drawn once more, depth only, for ambient occlusion. That isn't counted.
     pub view: Cost,
     /// All shadow maps together.
     pub shadows: Cost,
@@ -51,7 +52,9 @@ impl Plugin for StatsPlugin {
     fn build(&self, app: &mut App) {
         let stats = LastStats::default();
         app.insert_resource(stats.clone());
-        app.sub_app_mut(RenderApp)
+        // There is none without graphics, as in tests.
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render
             .insert_resource(stats)
             .init_resource::<Watched>()
             .add_systems(ExtractSchedule, find_camera)
@@ -111,7 +114,11 @@ fn count(
             let block = texture.format.block_copy_size(None).unwrap_or(4) as u64;
             let (wide, high) = texture.format.block_dimensions();
             let mip = |level| texture.mip_level_size(level).unwrap_or_default();
-            let blocks = |size: Extent3d| size.width.div_ceil(wide) as u64 * size.height.div_ceil(high) as u64;
+            // Only a 3D texture's mips have a depth of their own.
+            let blocks = |size: Extent3d| {
+                let depth = if layers == 1 { size.depth_or_array_layers as u64 } else { 1 };
+                size.width.div_ceil(wide) as u64 * size.height.div_ceil(high) as u64 * depth
+            };
             mips.map(|level| blocks(mip(level))).sum::<u64>() * layers * block
         })
         .sum();

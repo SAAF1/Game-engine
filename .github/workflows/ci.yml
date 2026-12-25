@@ -42,6 +42,9 @@ jobs:
       - name: Render the fake scene and collect our shaders
         if: runner.os == 'Linux'
         run: cargo xtask shaders
+      - name: Use the engine from a separate project, through git
+        if: runner.os == 'Linux'
+        run: cargo xtask external
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
