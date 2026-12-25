@@ -67,7 +67,7 @@ Cloth in the five test poses: share of edges stretched over 1.6 times, and the w
 
 **Follow-ups from review, not done yet**
 1. One file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes, for the cooker, agreed with the Assets lane.
-2. Give simplification errors in millimetres. Cloth tears a little at levels 1 and 2.
+2. Give simplification errors in millimetres. Cloth tears a little at levels 1 and 2, and level 2 loses hair on top of the head.
 3. Check a recipe before work starts, and refuse misspelt keys.
 4. Pin every Python dependency with a hash, and check the landmark model against a checksum.
 5. The Python tests don't run in CI.
