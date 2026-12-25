@@ -34,6 +34,7 @@ fn planks_and_stairs_are_walked_like_one_floor() {
                 fixed(&mut world, cuboid(plank as f32 / 2.0, 2.5, 1.0), at(x, top - 2.5, 0.0));
             }
             let who = person(&mut world, DVec3::ZERO, 1.5);
+            let start = world.character(who).unwrap().stride.distance;
             let mut stops = 0;
             let mut before = false;
             for _ in 0..ticks(8.0) {
@@ -44,9 +45,13 @@ fn planks_and_stairs_are_walked_like_one_floor() {
             }
             let end = world.character(who).unwrap();
             let (level, up) = (end.position.x, 20.0 * rise);
-            println!("planks {plank}, rise {rise}: {:.2} m over {level:.2} m, {stops} stops", end.stride.distance);
+            println!(
+                "planks {plank}, rise {rise}: {:.2} m over {level:.2} m, {stops} stops",
+                end.stride.distance - start
+            );
             let least = if rise > 0.0 { 0.9 * level } else { level - 0.05 };
-            assert!(end.stride.distance > least && end.stride.distance < level + up + 0.05, "{end:?}");
+            let walked = end.stride.distance - start;
+            assert!(walked > least && walked < level + up + 0.05, "{end:?}");
             assert!(stops <= u32::from(rise > 0.0) * 2, "{stops}");
         }
     }
@@ -84,13 +89,15 @@ fn slides_falls_and_jumps_are_not_walked() {
     let rotation = DQuat::from_rotation_z(-60f64.to_radians());
     fixed(&mut world, cuboid(20.0, 0.1, 5.0), Pose { position: DVec3::new(-10.0, 17.32, 0.0), rotation });
     let slides = person(&mut world, DVec3::new(-18.0, 32.5, 0.0), 1.4);
+    let start = world.character(slides).unwrap().stride.distance;
     (0..ticks(2.0)).for_each(|_| world.step().unwrap());
     let slid = world.character(slides).unwrap();
-    assert!(slid.position.y < 30.0 && slid.stride.distance < 0.1, "{slid:?}");
+    assert!(slid.position.y < 30.0 && slid.stride.distance - start < 0.1, "{slid:?}");
 
     let mut world = World::new();
     fixed(&mut world, cuboid(40.0, 0.5, 5.0), at(0.0, -0.5, 0.0));
     let who = person(&mut world, DVec3::ZERO, 1.5);
+    let start = world.character(who).unwrap().stride;
     let mut air = 0.0;
     for i in 0..ticks(4.0) {
         tell(&mut world, who, 1.5, i == ticks(2.0));
@@ -104,7 +111,9 @@ fn slides_falls_and_jumps_are_not_walked() {
         assert!(i < 30 || now.stride.walking, "still walking in the air");
     }
     let end = world.character(who).unwrap();
-    println!("{:.2} m, {air:.2} m of them in the air, {:.2} m walked", end.position.x, end.stride.distance);
-    assert!(air > 0.3 && (end.position.x - air - end.stride.distance).abs() < 0.05, "{end:?}");
-    assert_eq!(end.stride.footfalls(), 7, "5 m in steps of 63 cm");
+    let walked = end.stride.distance - start.distance;
+    println!("{:.2} m, {air:.2} m of them in the air, {walked:.2} m walked", end.position.x);
+    assert!(air > 0.3 && (end.position.x - air - walked).abs() < 0.05, "{end:?}");
+    let steps = end.stride.footfalls() - start.footfalls();
+    assert!((7..=8).contains(&steps), "{steps} for 5 m in steps of 63 cm");
 }

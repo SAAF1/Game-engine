@@ -312,8 +312,9 @@ impl PhysicsApi for World {
     }
 
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
-        let character = Character::new(&mut self.jolt, desc)?;
+        let mut character = Character::new(&mut self.jolt, desc)?;
         let id = CharacterId(self.next_id());
+        character.strides = StrideCounter::new(id.0);
         self.characters.insert(id, character);
         Ok(id)
     }

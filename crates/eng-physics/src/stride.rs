@@ -17,7 +17,8 @@ pub const STEP_LENGTH: f64 = 1.15 * 1.1 / 2.0;
 pub struct Stride {
     /// They want to walk, and get somewhere. Stays as it was in the air.
     pub walking: bool,
-    /// Metres walked since the start, along the ground and over what they stand on.
+    /// Metres walked, along the ground and over what they stand on. Everybody begins with another part of two steps, so
+    /// people who set off together don't march like soldiers. Compare it with an earlier value.
     pub distance: f64,
 }
 
@@ -39,6 +40,13 @@ pub struct StrideCounter {
 }
 
 impl StrideCounter {
+    /// For the person with this number.
+    pub fn new(id: u64) -> Self {
+        // Multiples of the golden ratio spread evenly, however many people there are.
+        let part = (id as f64 * 0.618_033_988_749_895).fract();
+        Self { stride: Stride { walking: false, distance: part * 2.0 * STEP_LENGTH }, feet: None }
+    }
+
     /// `walk` is what they were told, `ground` what they stand on (`None` in the air) and `pose` where a body is now.
     pub fn step(&mut self, walk: DVec3, feet: DVec3, ground: Option<BodyId>, pose: impl Fn(BodyId) -> Option<Pose>) {
         // As seen from what they stood on, so a step onto another plank or ship counts as well.
@@ -118,6 +126,13 @@ mod tests {
         let mut counter = StrideCounter::default();
         go(&mut counter, DVec3::ZERO, DVec3::new(0.02, 0.3, 0.0), 1, |_| Some(DECK));
         assert!(counter.stride.distance < 0.04, "{counter:?}");
+    }
+
+    #[test]
+    fn ten_people_who_set_off_together_do_not_march() {
+        let mut parts: Vec<f64> = (0..10).map(|id| StrideCounter::new(id).stride.distance / STEP_LENGTH).collect();
+        parts.sort_by(f64::total_cmp);
+        assert!(parts[0] >= 0.0 && parts[9] < 2.0 && parts.windows(2).all(|p| p[1] - p[0] > 0.1), "{parts:?}");
     }
 
     #[test]
