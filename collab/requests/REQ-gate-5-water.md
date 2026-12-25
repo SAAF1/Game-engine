@@ -173,4 +173,5 @@ The rows at 100 km were measured before the last changes to #65, which only touc
 - [ ] Beside hulls in the swell, which was up to 196 mm off. All of its failures were through a spyglass, where water is now exact, so it should pass. Not measured.
 - [ ] More than eight hulls: solved through a spyglass by design, not tested. A normal lens still has eight patches.
 - [ ] A sea made by a wind (#29) has over a hundred waves, too many to follow each ray this way.
+- [ ] Seas close to folding, where the sum of k * amplitude * steepness is above 0.8, keep the mesh through a spyglass and log a warning, because following their waves takes thousands of steps. So they miss the gate there. Our seas are at 0.07 to 0.22.
 - [ ] With the mirror on: reflections end 3 km away, where a ship is still large through a spyglass, and water far in front of a ship only looks 80 m along the reflected ray.

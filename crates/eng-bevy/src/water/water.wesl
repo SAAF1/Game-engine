@@ -403,7 +403,8 @@ fn reach(hit: Hit, eye: vec3<f32>, ray: vec3<f32>, turn: vec3<f32>) -> vec2<f32>
 @if(TRACED)
 fn traced_depth(world: vec3<f32>) -> f32 {
     let clip = position_world_to_clip(world);
-    return clip.z / clip.w;
+    // Water right at the eye would divide by zero.
+    return clip.z / max(clip.w, clip.z);
 }
 
 // ---------------------------------------------------------------- Ships
