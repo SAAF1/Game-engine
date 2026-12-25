@@ -170,3 +170,117 @@ fn bad_input_is_refused() {
     }
     assert!(try_add(cuboid(1.0, 1.0, 1.0), BodyKind::Dynamic, 10_000_000.0).is_ok());
 }
+
+/// A crate slides up to a wall it starts 10 mm away from.
+#[test]
+fn a_near_miss_is_not_a_hit() {
+    let run = |speed: f64| {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let wall = body(BodyKind::Static, Layer::World, cuboid(0.5, 2.0, 2.0), at(0.91, 2.0, 0.0), 0.0);
+        let wall = world.add_body(&wall).unwrap();
+        let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, 0.0), 20.0);
+        desc.motion.linear.x = speed;
+        desc.friction = 0.0;
+        world.add_body(&desc).unwrap();
+        let mut hits = Vec::new();
+        for _ in 0..60 {
+            world.step().unwrap();
+            let on_wall = world.contacts().iter().filter(|c| c.a == wall || c.b == wall);
+            hits.extend(on_wall.map(|c| (c.started, c.impulse)));
+        }
+        hits
+    };
+    assert!(run(0.0).is_empty(), "nothing touched the wall");
+    let hits = run(0.2);
+    let (started, impulse) = hits[0];
+    assert!(started && (impulse - 4.0).abs() < 0.2, "0.2 m/s and 20 kg make 4 N s, not {impulse}");
+    assert!(hits[1..].iter().all(|hit| *hit == (false, 0.0)), "one hit only: {hits:?}");
+}
+
+#[test]
+fn contacts_come_in_order_even_when_jolt_reuses_a_slot() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let block = |x| body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(x, 0.4, 0.0), 20.0);
+    let ids: Vec<_> = (0..6).map(|i| world.add_body(&block(f64::from(i))).unwrap()).collect();
+    let check = |world: &mut World, count| {
+        world.step().unwrap();
+        let pairs: Vec<_> = world.contacts().iter().map(|c| (c.a, c.b)).collect();
+        assert_eq!(pairs.len(), count);
+        assert!(pairs.is_sorted() && pairs.iter().all(|(a, b)| a < b), "{pairs:?}");
+    };
+    check(&mut world, 6);
+    // The new ones get the old ones' places in Jolt, but the highest ids here.
+    world.remove_body(ids[1]).unwrap();
+    world.remove_body(ids[3]).unwrap();
+    world.add_body(&block(1.0)).unwrap();
+    world.add_body(&block(3.0)).unwrap();
+    check(&mut world, 6);
+}
+
+#[test]
+fn waking_up_is_not_a_new_contact() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, 0.0), 20.0);
+    let id = world.add_body(&desc).unwrap();
+    for _ in 0..ticks(3.0) {
+        world.step().unwrap();
+    }
+    assert!(world.body(id).unwrap().asleep && world.contacts().is_empty());
+    let point = world.body(id).unwrap().center_of_mass;
+    world.add_impulse(id, ForceAt { force: DVec3::X * 2.0, point }).unwrap();
+    for _ in 0..10 {
+        world.step().unwrap();
+        assert!(!world.contacts().is_empty() && world.contacts().iter().all(|c| !c.started));
+    }
+    // After it really left the floor, landing is new.
+    world.set_pose(id, at(0.0, 1.0, 0.0)).unwrap();
+    let landed = (0..60).any(|_| {
+        world.step().unwrap();
+        world.contacts().iter().any(|c| c.started && c.impulse > 50.0)
+    });
+    assert!(landed);
+}
+
+#[test]
+fn set_pose_replaces_a_pending_move() {
+    let mut world = World::new();
+    let deck = world.add_body(&test_hull(BodyKind::Kinematic)).unwrap();
+    world.move_kinematic(deck, at(1.0, 0.0, 0.0)).unwrap();
+    world.set_pose(deck, at(5.0, 0.0, 0.0)).unwrap();
+    world.step().unwrap();
+    close(world.body(deck).unwrap().pose.position, DVec3::X * 5.0, 1e-9);
+}
+
+/// Characters have a mass and a strength too, which need the same scaling as everything else.
+#[test]
+fn people_weigh_and_push_in_real_units() {
+    let person = |z| CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(0.0, 0.0, z) };
+    let mut world = World::new();
+    let raft = body(BodyKind::Dynamic, Layer::Hull, cuboid(5.0, 0.5, 5.0), at(0.0, -0.5, 0.0), 1000.0);
+    let raft = world.add_body(&raft).unwrap();
+    world.add_character(&person(0.0)).unwrap();
+    for _ in 0..60 {
+        hold_up(&mut world, raft, 1000.0);
+        world.step().unwrap();
+    }
+    let sinking = world.body(raft).unwrap().motion.linear.y;
+    assert!((sinking + 0.08 * GRAVITY).abs() < 0.02, "{sinking} m/s after a second under 80 kg");
+
+    // Friction holds the light crate with 157 N and the heavy one with 1,570 N.
+    for (mass, moves) in [(20.0, true), (200.0, false)] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, -1.0), mass);
+        let id = world.add_body(&desc).unwrap();
+        let person = world.add_character(&person(0.0)).unwrap();
+        world.set_character_input(person, CharacterInput { walk: -DVec3::Z * 1.4, jump: false }).unwrap();
+        for _ in 0..ticks(2.0) {
+            world.step().unwrap();
+        }
+        let moved = -1.0 - world.body(id).unwrap().pose.position.z;
+        assert_eq!(moved > 0.1, moves, "{mass} kg moved {moved} m");
+    }
+}

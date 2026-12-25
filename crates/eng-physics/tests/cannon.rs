@@ -54,8 +54,8 @@ fn a_hundred_shots_hit_a_moving_plank() {
         let closing = velocity - plank_motion.motion.at(hit.point, plank_motion.center_of_mass);
         let blow = 14.5 * -closing.dot(hit.normal);
         assert!((hit.impulse - blow).abs() < 0.01 * blow, "shot {shot}: {} N s, not {blow}", hit.impulse);
-        // The contact is on the surface, the ball's centre is one radius away.
-        let error = ((hit.point - expected).length() - 0.08).abs();
+        // The contact is on the surface, one radius from the ball's centre.
+        let error = (hit.point - (expected - hit.normal * 0.08)).length();
         worst = worst.max(error);
         assert!(error <= 0.10, "shot {shot} hit {error} m from the expected point");
     }

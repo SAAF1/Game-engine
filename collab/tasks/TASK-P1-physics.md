@@ -37,15 +37,19 @@ Done on `m1/P1-physics`. Run `cargo test -p eng-physics -- --nocapture` for the 
 
 | Check | Result (2026-12-25, cloud machine) |
 |---|---|
-| Rolling deck, 8 starting phases, 30 s each | First 5 s: p99 2.3 to 7.0 mm, max 144 mm. After that: p99 at most 1.14 mm, max 9.34 mm |
-| Longest overlap over 20 mm | 0.033 s |
-| Rolling deck, 10 minutes | After 5 s: p99 1.01 mm, max 1.95 mm. No crate left the deck |
+| Rolling deck, crates moving over 0.1 m/s, 8 starting phases of 30 s | p99 1.0 to 4.1 mm by phase, limit 10 mm. Max 18.1 mm |
+| Same, once settled (after 5 s) | p99 at most 1.0 mm, limit 5 mm. Max 5.4 mm |
+| Longest overlap over 20 mm | None |
+| Rolling deck, 10 minutes | Moving p99 4.1 mm. No crate left the deck |
+| Hull floating in calm water, 5 stack positions | Fastest crate after 5 s: 0.55 mm/s, limit 5 mm/s |
 | Static deck | All ten asleep within 10 s |
-| Cannon, moving kinematic plank | 100/100, worst error 15.8 mm |
+| Cannon, moving kinematic plank | 100/100, worst error 9.2 mm |
+| Time per step, hull and ten crates | About 0.25 ms. It was about 0.06 ms with one collision step and 10 velocity steps |
 
 Choices the spec left open:
 - **Deck periods:** 10 s roll, 7 s pitch, turning about the hull's centre of mass.
-- **"While moving"** is read as the first 5 s, when the stacks topple. A five-high stack can't stand at 15 degrees.
-- **8 position steps** instead of Jolt's 2. With 2, some starting phases reached p99 13.6 mm.
-- **Impulse of a swept ball** comes from its change of momentum. Jolt's own estimate was up to 80 times too small.
+- **4 collision steps per `DT`.** With one, crates that fell over sank up to 144 mm in for a step or two, and the moving p99 was up to 42 mm. Sliding crates were fine (under 8 mm). Continuous collision for crates changed nothing, because Jolt doesn't sweep rotation. A larger speculative distance alone helped, but not in every phase.
+- **20 velocity steps**, found by the Sim lane. With Jolt's 10, stacks kept rocking on a floating hull: up to 12 mm/s here, and 42 mm/s with one collision step. 40 was calmer still (0.05 mm/s) but isn't needed.
+- **Depths count touching pairs only.** Pairs with a gap over 0.1 mm are left out, and a pair counts once per `DT`, at its deepest.
+- **Impulse of a new contact** is computed here for the two bodies alone. For a swept ball it is its change of momentum. Jolt's own estimate was up to 80 times too small for those.
 - **Characters** are basic here; P2 does them properly.

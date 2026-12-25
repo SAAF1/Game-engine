@@ -7,6 +7,9 @@ use oxijolt::{CharacterSettings, ExtendedUpdateSettings, PhysicsWorld, Quat, Que
 /// Upward speed of a jump, m/s: about 0.45 m high.
 const JUMP_SPEED: f64 = 3.0;
 
+/// The hardest push against a loose thing, newtons. Enough to slide one crate, not a stack.
+const STRENGTH: f64 = 300.0;
+
 pub struct Character {
     jolt: oxijolt::CharacterId,
     pub input: CharacterInput,
@@ -21,7 +24,7 @@ impl Character {
         let settings = CharacterSettings::humanoid(desc.height as f32, desc.radius as f32)
             .map_err(invalid)?
             .mass(mass_in(desc.mass))
-            .max_strength(mass_in(desc.mass * GRAVITY));
+            .max_strength(mass_in(STRENGTH));
         let jolt = world.create_character(&settings, point_in(desc.position), Quat::IDENTITY).map_err(invalid)?;
         world.refresh_character_contacts(jolt, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
         Ok(Self { jolt, input: CharacterInput::default() })
