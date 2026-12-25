@@ -14,7 +14,8 @@ workspace = true
 dev = ["bevy/bevy_remote"]
 
 [dependencies]
-bevy.workspace = true
+# The raw public man keeps his pictures as JPEG to stay small.
+bevy = { workspace = true, features = ["jpeg"] }
 clap.workspace = true
 eng-core.workspace = true
 eng-ocean.workspace = true

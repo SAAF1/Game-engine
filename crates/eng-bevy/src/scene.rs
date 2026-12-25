@@ -1,6 +1,7 @@
 //! Turns a scenario and its [`Frame`]s into Bevy entities: models, or collision shapes without one.
 
 use crate::{
+    character::Person,
     models::{Model, SceneStatus},
     shapes,
 };
@@ -39,22 +40,24 @@ impl SceneData {
                 return Err(format!("camera `{}` follows `{name}`, which doesn't exist", camera.name));
             }
         }
-        for object in &scenario.objects {
-            if let (Some(name), Some(manifest)) = (&object.model, sim.model(&object.name)) {
+        let objects = scenario.objects.iter().map(|object| (&object.name, &object.model));
+        let people = scenario.characters.iter().map(|person| (&person.name, &person.model));
+        for (thing, model) in objects.chain(people) {
+            if let (Some(name), Some(manifest)) = (model, sim.model(thing)) {
                 let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
                 let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
                 if file.is_file() {
-                    files.insert(object.name.clone(), file);
+                    files.insert(thing.clone(), file);
                 } else if allow_stand_ins {
-                    stand_ins.push(object.name.clone());
+                    stand_ins.push(thing.clone());
                 } else {
                     return Err(format!(
                         "the model of `{}` is missing: {}. `--stand-ins` draws its collision shape",
-                        object.name,
+                        thing,
                         file.display()
                     ));
                 }
-                models.insert(object.name.clone(), manifest.clone());
+                models.insert(thing.clone(), manifest.clone());
             }
         }
         Ok(Self { scenario, sea: sim.sea().clone(), models, files, stand_ins })
@@ -202,6 +205,14 @@ fn spawn_scene(
     }
 
     for character in &data.scenario.characters {
+        if let Some(file) = data.files.get(&character.name) {
+            let thing = commands
+                .spawn((Thing::Character(character.name.clone()), Transform::default(), Visibility::default()))
+                .id();
+            let lods = data.models[&character.name].lods.clone();
+            commands.spawn((Model::load(&assets, file, lods), Person(character.name.clone()), ChildOf(thing)));
+            continue;
+        }
         let body = character.value;
         let middle = (body.height - 2.0 * body.radius) as f32;
         let mesh = meshes.add(Capsule3d::new(body.radius as f32, middle));
