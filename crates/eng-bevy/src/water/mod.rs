@@ -158,6 +158,8 @@ struct SeaTerms {
     /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
     top: f32,
     pixel: f32,
+    /// See [`ripples::Ripples::bunching`].
+    bunching: f32,
 }
 
 impl Material for WaterMaterial {
@@ -477,5 +479,6 @@ fn sea_terms(
         windy: swell.ripples.is_some() as u32,
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
+        bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),
     }
 }
