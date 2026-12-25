@@ -15,7 +15,7 @@ use oxijolt::{
     BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings, CharacterSettings,
     ExtendedUpdateSettings, GroundState, InnerBody, MotionType, PhysicsWorld, Quat, QueryFilter,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Upward speed of a jump, m/s: about 0.45 m high.
@@ -234,6 +234,7 @@ impl Character {
                 let climb = DVec3::Y * -walk.dot(normal) / normal.y.max(0.1);
                 if walk == DVec3::ZERO {
                     home = Some((footing.body, footing.home));
+                    seen.set_planted(Some(footing.body));
                     back = pose.rotation * (footing.home - footing.point).clamp_length_max(RECOVERY * DT) / DT;
                 }
                 (feet, walk + climb + back, true)
@@ -267,6 +268,7 @@ impl Character {
             self.footing = self.find_footing(world)?;
         }
         seen.set_ground(None);
+        seen.set_planted(None);
         self.push(world, self.carried.unwrap_or_default() + walk + back)?;
 
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
@@ -288,7 +290,7 @@ impl Character {
             let y = self.velocity.y;
             self.velocity.y = moved.y.clamp(y.min(0.0), y.max(0.0));
         }
-        self.grip(world);
+        self.grip(world, !on_ground);
         if let Some(footing) = &self.footing {
             let body = footing.body;
             self.board(world, body);
@@ -347,11 +349,14 @@ impl Character {
     }
 
     /// Decides whether someone who touches the ground stands on it or still slides over it.
-    fn grip(&mut self, world: &PhysicsWorld) {
+    fn grip(&mut self, world: &PhysicsWorld, landed: bool) {
         let Some(footing) = &self.footing else { return };
         let Ok(body) = world.body(footing.body) else { return };
         let ground = Ground::of(&body);
         let speed = ground.motion.at(ground.pose.point_to_world(footing.point), ground.center);
+        if let Some(carried) = self.carried.as_mut().filter(|_| landed) {
+            carried.y = speed.y; // The deck stops a fall at once. Only sideways can feet slip.
+        }
         let slip = self.slip(speed) * DVec3::new(1.0, 0.0, 1.0);
         if slip.length() < SLIP {
             return;
@@ -413,6 +418,10 @@ pub struct SeenFrom(Mutex<Seen>);
 #[derive(Default)]
 struct Seen {
     centers: HashMap<oxijolt::BodyId, DVec3>,
+    /// Bodies that a planted person ignores.
+    loose: HashSet<oxijolt::BodyId>,
+    /// What someone who stands still stands on.
+    planted_on: Option<oxijolt::BodyId>,
     /// Motion and centre of mass.
     ground: Option<(Motion, DVec3)>,
 }
@@ -423,14 +432,26 @@ impl SeenFrom {
     }
 
     /// Call after every physics step.
-    pub fn set_centers(&self, centers: impl Iterator<Item = (oxijolt::BodyId, DVec3)>) {
+    pub fn set_bodies<'a>(&self, bodies: impl Iterator<Item = oxijolt::BodyRef<'a>>) {
         let mut seen = self.lock();
         seen.centers.clear();
-        seen.centers.extend(centers);
+        seen.loose.clear();
+        for body in bodies {
+            seen.centers.insert(body.id(), point_out(body.center_of_mass_position()));
+            let prop = body.object_layer() == layers::object_layer(Layer::Prop);
+            if prop && body.motion_type() == MotionType::Dynamic {
+                seen.loose.insert(body.id());
+            }
+        }
     }
 
     fn set_ground(&self, ground: Option<(Motion, DVec3)>) {
         self.lock().ground = ground;
+    }
+
+    /// Loose things can't move someone who stands still: they hit the solid body, which stops them.
+    fn set_planted(&self, on: Option<oxijolt::BodyId>) {
+        self.lock().planted_on = on;
     }
 
     pub fn listen(world: &mut PhysicsWorld) -> Arc<Self> {
@@ -441,6 +462,12 @@ impl SeenFrom {
 }
 
 impl CharacterContactListener for SeenFrom {
+    fn contact_validate(&self, _: oxijolt::CharacterId, contact: &CharacterContact) -> bool {
+        let seen = self.lock();
+        let (Some(ground), Some(body)) = (seen.planted_on, contact.body) else { return true };
+        body == ground || !seen.loose.contains(&body)
+    }
+
     fn contact_added(&self, _: oxijolt::CharacterId, _: &CharacterContact, settings: &mut CharacterContactSettings) {
         settings.can_receive_impulses = false; // see `Character::push`
     }

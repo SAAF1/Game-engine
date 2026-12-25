@@ -18,6 +18,7 @@ struct Voyage {
     hull: BodyId,
     /// When in the life of the sea it begins, seconds. Each voyage meets different waves.
     start: f64,
+    crates: Vec<BodyId>,
     person: CharacterId,
     tick: u32,
     airborne: u32,
@@ -37,8 +38,9 @@ impl Voyage {
             world.set_pose(id, pose).unwrap();
         };
         ride(&mut world, hull);
-        for id in add_crates(&mut world) {
-            ride(&mut world, id);
+        let crates = add_crates(&mut world);
+        for id in &crates {
+            ride(&mut world, *id);
         }
         let position = standing_at + DVec3::Y * FREEBOARD;
         let person = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position };
@@ -48,6 +50,7 @@ impl Voyage {
             sea: GerstnerOcean::new(sea).unwrap(),
             float: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 },
             hull,
+            crates,
             person,
             start,
             tick: 0,
@@ -162,4 +165,76 @@ fn five_minutes_at_sea() {
 #[ignore = "long: run with --ignored"]
 fn five_minutes_in_a_wilder_sea() {
     voyages([(5.0, -20.0), (-6.0, 25.0), (0.0, -9.0), (3.5, 0.0)], 2.5);
+}
+
+/// Stands for 35 s where the stacks come down. Returns how far the person moved and how deep a crate
+/// got into them, metres (negative if none came near).
+fn beside_the_stacks(x: f64, z: f64, start: f64, waves: f64) -> (f64, f64) {
+    let mut voyage = Voyage::new(DVec3::new(x, 0.0, z), waves, start);
+    let spot = voyage.step();
+    let (mut drift, mut deepest) = (0.0f64, f64::MIN);
+    for _ in 0..ticks(35.0) {
+        drift = drift.max((voyage.step() - spot).length());
+        let up = voyage.world.body(voyage.hull).unwrap().pose.rotation * DVec3::Y;
+        for id in &voyage.crates {
+            deepest = deepest.max(overlap(&voyage.world, voyage.person, up, *id));
+        }
+    }
+    (drift, deepest)
+}
+
+/// Crates fall on people and come to rest against them. Neither moves someone who stands still.
+#[test]
+#[ignore = "long: run with --ignored"]
+fn crates_that_lean_on_people_do_not_move_them() {
+    let mut cases = Vec::new();
+    for start in [0.0, 13.0, 26.0, 39.0, 52.0, 65.0] {
+        for x in [-4.0, -3.0, -2.75, 0.0, 2.75, 3.0, 4.0] {
+            cases.extend([0.0, 0.3].map(|z| (x, z, start)));
+        }
+    }
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let workers = cases.chunks(cases.len().div_ceil(4));
+        let workers = workers.map(|part| {
+            scope.spawn(move || {
+                part.iter().map(|&(x, z, t)| (x, z, t, beside_the_stacks(x, z, t, 1.0))).collect::<Vec<_>>()
+            })
+        });
+        let workers: Vec<_> = workers.collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap()).collect()
+    });
+    // A crate that rests on someone may leave the slop of a millimetre.
+    let touched = results.iter().filter(|r| r.3.1 > -0.002).count();
+    let worst = results.iter().map(|r| r.3.0).fold(0.0, f64::max);
+    let deepest = results.iter().map(|r| r.3.1).fold(f64::MIN, f64::max);
+    println!(
+        "{} stands beside the stacks: a crate touched {touched}, worst drift {:.1} mm, deepest crate {:.1} mm",
+        results.len(),
+        worst * 1e3,
+        deepest * 1e3
+    );
+    let failed: Vec<_> = results.iter().filter(|r| r.3.0 > 0.05).collect();
+    println!("{} over 5 cm", failed.len());
+    assert!(touched >= 30, "only {touched} were touched by a crate");
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+#[test]
+fn every_jump_at_sea_happens_and_lands_nearby() {
+    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0);
+    let mut worst: f64 = 0.0;
+    for jump in 0..40 {
+        let from = (0..15 + jump % 7 * 5).map(|_| voyage.step()).last().unwrap();
+        let input = |jump| CharacterInput { walk: DVec3::ZERO, jump };
+        voyage.world.set_character_input(voyage.person, input(true)).unwrap();
+        voyage.step();
+        voyage.world.set_character_input(voyage.person, input(false)).unwrap();
+        let flight: Vec<_> = (0..60).map(|_| voyage.step()).collect();
+        let top = flight.iter().map(|feet| feet.y).fold(0.0, f64::max);
+        assert!(top > 0.2, "jump {jump} only got {top} m up");
+        assert!(voyage.world.character(voyage.person).unwrap().grounded, "jump {jump} never landed");
+        worst = worst.max((flight[59] - from).length());
+    }
+    println!("40 jumps at sea: landed up to {worst:.2} m away");
+    assert!(worst < 0.3);
 }

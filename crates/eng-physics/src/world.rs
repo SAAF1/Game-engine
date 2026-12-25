@@ -243,8 +243,7 @@ impl PhysicsApi for World {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
         if !self.characters.is_empty() {
-            let bodies = self.bodies.values().filter_map(|b| Some((b.jolt, self.jolt.body(b.jolt).ok()?)));
-            self.seen_from.set_centers(bodies.map(|(id, b)| (id, point_out(b.center_of_mass_position()))));
+            self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
         }
         for character in self.characters.values_mut() {
             character.step(&mut self.jolt, &self.seen_from)?;

@@ -241,19 +241,6 @@ fn standing_beside_the_side_of_a_rolling_ship() {
     }
 }
 
-/// How deep the nearest point of a 0.8 m crate is inside a standing person, metres.
-fn overlap(world: &World, person: CharacterId, id: BodyId) -> f64 {
-    let feet = world.character(person).unwrap().position;
-    let pose = world.body(id).unwrap().pose;
-    // The middle line of the capsule, in steps of a centimetre.
-    let line = (0..=120).map(|i| feet + DVec3::Y * (0.3 + 0.01 * f64::from(i)));
-    let distance = line.map(|p| {
-        let p = pose.point_to_local(p);
-        (p - p.clamp(DVec3::splat(-0.4), DVec3::splat(0.4))).length()
-    });
-    0.3 - distance.fold(f64::MAX, f64::min)
-}
-
 #[test]
 fn a_crate_that_falls_on_someone_does_not_sink_in_or_throw_them() {
     for (x, z, height) in [(0.0, 0.0, 1.0), (0.1, 0.0, 3.0), (0.35, 0.2, 3.0), (0.6, 0.0, 6.0)] {
@@ -266,7 +253,7 @@ fn a_crate_that_falls_on_someone_does_not_sink_in_or_throw_them() {
         let mut last = DVec3::ZERO;
         for _ in 0..ticks(4.0) {
             world.step().unwrap();
-            let deep = overlap(&world, who, id);
+            let deep = overlap(&world, who, DVec3::Y, id);
             assert!(deep < 0.03, "{deep} m into the person, dropped from {height} m at {x}, {z}");
             let position = world.character(who).unwrap().position;
             assert!((position - last).length() < 0.021, "thrown {position} from {last}");
@@ -355,5 +342,33 @@ fn a_crate_rests_against_someone_on_a_moving_ship() {
         let crate_moved = deck.point_to_local(world.body(id).unwrap().pose.position) - desc.pose.position;
         let person_moved = deck.point_to_local(world.character(who).unwrap().position);
         assert!(crate_moved.length() < 0.005 && person_moved.length() < 0.005, "{crate_moved} {person_moved}");
+    }
+}
+
+/// Jumps, lands and jumps again, on a deck that also goes up and down under the feet.
+#[test]
+fn every_jump_on_a_rocking_deck_happens_and_lands_nearby() {
+    for (roll, x, z) in [(15.0, 5.0, -20.0), (15.0, -6.0, 24.0), (22.0, 5.0, 20.0), (22.0, 0.0, 0.0)] {
+        let mut scene = Rocking::new(roll, x, z);
+        let mut worst: f64 = 0.0;
+        for jump in 0..40 {
+            // Another wait each time, so jumps start in every part of the roll.
+            for _ in 0..20 + jump % 7 * 5 {
+                scene.step();
+            }
+            let from = scene.feet();
+            let input = |jump| CharacterInput { walk: DVec3::ZERO, jump };
+            scene.world.set_character_input(scene.person, input(true)).unwrap();
+            scene.step();
+            scene.world.set_character_input(scene.person, input(false)).unwrap();
+            let heights: Vec<_> = (0..70).map(|_| scene.step().y).collect();
+            let top = heights.iter().copied().fold(0.0, f64::max);
+            assert!(top > 0.2, "jump {jump} at {x}, {z} only got {top} m up");
+            let state = scene.world.character(scene.person).unwrap();
+            assert!(state.grounded, "still in the air after jump {jump}: {state:?}");
+            worst = worst.max((scene.feet() - from).length());
+        }
+        println!("40 jumps at {x}, {z} on a deck rolling {roll} degrees: landed up to {worst:.2} m away");
+        assert!(worst < 0.5);
     }
 }
