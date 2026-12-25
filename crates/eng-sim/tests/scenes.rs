@@ -344,7 +344,7 @@ fn boathouse() -> Shape {
 }
 
 /// Both ships have the same collisions, balance and floating, so the same run. Only the picture differs.
-fn ship_and_shore(model: &str) -> String {
+fn ship_and_shore(model: &str, shore_models: bool) -> String {
     let fixed = |name: &str, shape: Shape, x: f64, y: f64, z: f64| {
         let pose = Pose { position: seen_from_ship(x, y, z), rotation: heading() };
         let thing = object(name.into(), Layer::World, shape, pose, 0.0);
@@ -374,6 +374,14 @@ fn ship_and_shore(model: &str) -> String {
         30.0,
         vec![ship, fixed("shore", shore, 0.0, 0.0, 0.0), fixed("boathouse", boathouse(), SHORE - 13.0, 1.6, 46.0)],
     );
+    if shore_models {
+        // Pebbles, grass and gear, which only the model has.
+        scene.objects.push(fixed("beach", Shape::FromModel, 0.0, 0.0, 0.0));
+        for thing in &mut scene.objects[1..] {
+            thing.body.shape = Shape::FromModel;
+            thing.model = Some(format!("../out/{0}/{0}", thing.name));
+        }
+    }
     let man = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: seen_from_ship(2.1, 1.7, -5.0) };
     scene.characters = vec![Person { name: "man".into(), value: man, model: None }];
 
@@ -406,20 +414,14 @@ const SHIP_AND_SHORE: &str =
 // Every STAND-IN is swapped by changing the one line under its note.";
 
 /// Notes put above the line that starts like this.
-const SWAPS: [(&str, &str); 5] = [
+const SWAPS: [(&str, &str); 3] = [
     ("sea:", "The wake needs no line: it follows from the ship's speed."),
     (
         "(name: \"ship\"",
-        "m2.scenario.ron has the plain ship, m2_detailed.scenario.ron the detailed one of PR #25, which has to be
-        made first: `npm run detailed-ship` in tools/cooker. Nothing else differs.
+        "m2.scenario.ron has the plain ship and a bare shore. m2_detailed.scenario.ron has the detailed models, which
+        have to be made first: `npm run detailed-ship` and `npm run shore` in tools/cooker. Nothing else differs.
         `push` stands in for her sails: it keeps her at 3.5 to 4 m/s.",
     ),
-    (
-        "(name: \"shore\"",
-        "STAND-IN for the shore (L11b). Then: shape: FromModel and a `model` in this line.
-        That model needs colliders under water too: shallow water takes its depth from them (L8b).",
-    ),
-    ("(name: \"boathouse\"", "STAND-IN for the stone boathouse (L11b). As for the shore."),
     (
         "(name: \"man\"",
         "STAND-IN, a red capsule, for the public man (C1, C2). Then: model: \"../assets/cooked/public_man/public_man\" in this line.",
@@ -541,8 +543,8 @@ fn files() -> Vec<(String, String)> {
             "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
-        ("m2.scenario.ron".into(), ship_and_shore("../assets/cooked/test_ship/test_ship")),
-        ("m2_detailed.scenario.ron".into(), ship_and_shore("../out/detailed_ship/detailed_ship")),
+        ("m2.scenario.ron".into(), ship_and_shore("../assets/cooked/test_ship/test_ship", false)),
+        ("m2_detailed.scenario.ron".into(), ship_and_shore("../out/detailed_ship/detailed_ship", true)),
         ("m2_breeze_wind.sea.ron".into(), breeze_as_wind()),
         ("m2_breeze.sea.ron".into(), text("A fresh breeze near a shore, about 1 m high.", 2, &breeze())),
         (

@@ -52,6 +52,10 @@ struct SurfaceLook {
     patina_color: [f32; 3],
     /// How much of the light passes through, for cloth.
     translucent: f32,
+    /// Hides that the picture repeats, for ground. Costs a second look at every picture.
+    untile: bool,
+    /// Metres that one repeat of the picture runs along the grain, in each texture direction. Zero without grain.
+    grain: [f32; 2],
 }
 
 #[derive(Deserialize)]
@@ -79,6 +83,8 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: Vec3,
     patina: f32,
+    untile: u32,
+    grain: Vec2,
 }
 
 impl MaterialExtension for Surface {
@@ -122,6 +128,8 @@ fn dress(
                 wetness: wetness.share(),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
+                untile: look.untile.into(),
+                grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
             surfaces.add(ExtendedMaterial { base, extension: Surface { terms } })
@@ -149,7 +157,7 @@ mod tests {
 
     #[test]
     fn reads_what_the_cooker_writes() {
-        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0],"translucent":0"#;
+        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1.5],"untile":false"#;
         let read_look = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
         assert_eq!((read_look.wear, read_look.wear_color[0]), (0.5, 0.4));
         assert!(read(&format!(r#"{{"surface":{{{}}}}}"#, look.replace("0.5", "\"a lot\""))).is_err());

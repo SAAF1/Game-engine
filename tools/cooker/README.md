@@ -79,6 +79,17 @@ A level is kept until she is 10% past its limit, so coming closer they change at
 
 - `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
 
+### The shore
+`make-shore.mjs` generates the shore of the ship-and-shore scene: `shore` (ground above and under water, big rocks), `beach` (pebbles, grass, weed, driftwood, gear) and `boathouse`. `npm run shore` makes and cooks them, and `shore.scenario.ron` shows them without the ship. One function, `ground(x, z)`, gives the picture, the collisions and `out/shore/shore.heights.json`.
+
+| | Level 0 | Level 1 | Level 2 |
+|---|---|---|---|
+| shore | 36,000 | | |
+| beach | 163,000 | 31,000 | 2,400 |
+| boathouse | 79,000 | 6,900 | 3,200 |
+
+For things that stand still, `solids` beside `source` gives collisions, in the same form as a ship's.
+
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
 - Texture sides are rounded to multiples of 4, which Bevy needs.
