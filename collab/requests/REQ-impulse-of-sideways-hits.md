@@ -49,4 +49,4 @@ A crate that tumbles comes down on one corner while another still touches, or in
 - **No blow is larger than the momentum allows.** What Jolt may leave for the next step is added.
 - **What stops nothing and leaves a gap** isn't a hit yet.
 
-Still open: if two corners hit in the same step, only one blow is reported, and it is too low. That is why a tenth of the blows are off by 30% or more. More of them are reported now, so that share has grown.
+Still open: if two corners hit in the same step, only one blow is reported, and it is too low. That is why the worst tenth of the blows are off by at least 18 to 37%. It was 13 to 23% before: more of the hard cases are reported now.
