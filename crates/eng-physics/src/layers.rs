@@ -23,6 +23,12 @@ fn collide(a: Layer, b: Layer) -> bool {
     }
 }
 
+/// The solid body of a person. Only loose things bump into it: people find walls and decks by
+/// themselves, and this body can't be pushed, so it would shove a whole ship.
+pub fn person() -> ObjectLayer {
+    ObjectLayer::new(ALL.len() as u32)
+}
+
 pub fn object_layer(layer: Layer) -> ObjectLayer {
     ObjectLayer::new(layer as u32)
 }
@@ -33,6 +39,9 @@ pub fn table() -> CollisionLayers {
         let added = table.add_object_layer(if layer == Layer::World { STILL } else { MOVING });
         debug_assert_eq!(added, object_layer(layer));
     }
+    let added = table.add_object_layer(MOVING);
+    debug_assert_eq!(added, person());
+    table.enable_collision(person(), object_layer(Layer::Prop));
     for (i, a) in ALL.into_iter().enumerate() {
         for b in ALL.into_iter().skip(i).filter(|b| collide(a, *b)) {
             table.enable_collision(object_layer(a), object_layer(b));

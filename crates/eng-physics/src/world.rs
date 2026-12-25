@@ -88,10 +88,6 @@ impl World {
     }
 }
 
-fn motion(body: &oxijolt::BodyRef<'_>) -> Motion {
-    Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) }
-}
-
 impl Default for World {
     fn default() -> Self {
         Self::new()
@@ -144,7 +140,7 @@ impl PhysicsApi for World {
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
         Ok(BodyState {
-            pose: Pose { position: point_out(body.position()), rotation: rotation_out(body.rotation()) },
+            pose: pose(&body),
             motion: motion(&body),
             center_of_mass: point_out(body.center_of_mass_position()),
             asleep: body.is_sleeping(),
@@ -232,6 +228,9 @@ impl PhysicsApi for World {
             if !self.moving.contains(&id) {
                 self.set_motion(id, Motion::default())?;
             }
+        }
+        for character in self.characters.values() {
+            character.brace(&mut self.jolt)?;
         }
         let before = self.before_step();
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;

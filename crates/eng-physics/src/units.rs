@@ -49,6 +49,14 @@ pub fn rotation_out(q: oxijolt::Quat) -> DQuat {
     DQuat::from_xyzw(q.x.into(), q.y.into(), q.z.into(), q.w.into()).normalize()
 }
 
+pub fn pose(body: &oxijolt::BodyRef<'_>) -> Pose {
+    Pose { position: point_out(body.position()), rotation: rotation_out(body.rotation()) }
+}
+
+pub fn motion(body: &oxijolt::BodyRef<'_>) -> Motion {
+    Motion { linear: vec_out(body.linear_velocity()), angular: vec_out(body.angular_velocity()) }
+}
+
 pub fn invalid(error: impl std::fmt::Display) -> PhysicsError {
     PhysicsError::Invalid(error.to_string())
 }

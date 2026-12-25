@@ -86,10 +86,7 @@ fn walking_a_square_on_a_rocking_deck_at(roll: f64) {
         let from = scene.feet();
         for _ in 0..ticks(4.0) {
             let feet = scene.step();
-            // The upright capsule's round bottom lifts the feet a little on a slope.
-            let slope = (scene.world.body(scene.deck).unwrap().pose.rotation * DVec3::Y).y;
-            let lift = 0.3 * (1.0 - slope);
-            assert!((feet.y - lift * slope).abs() < 0.003, "feet {} m above the deck", feet.y);
+            assert!(feet.y.abs() < 0.003, "feet {} m above the deck", feet.y);
         }
         let went = (scene.feet() - from).length();
         // The speed is over level ground, so the way along a sloping deck is a little longer.
@@ -113,11 +110,8 @@ fn the_ships_side_stops_people_at(roll: f64) {
         walk(&mut scene.world, scene.person, x, z);
         for _ in 0..ticks(30.0) {
             let feet = scene.step();
-            // The inside of the side is at 6.8 m. Measured at the middle of the capsule's round bottom,
-            // because the feet swing under it as the ship rolls.
-            let middle = scene.world.character(scene.person).unwrap().position + DVec3::Y * 0.3;
-            let middle = scene.world.body(scene.deck).unwrap().pose.point_to_local(middle);
-            assert!(middle.x.abs() < 6.8 - 0.3 + 0.01, "in the side: {middle}");
+            // The inside of the side is at 6.8 m.
+            assert!(feet.x.abs() < 6.8 - 0.3 + 0.01, "in the side: {feet}");
             assert!((-0.01..0.1).contains(&feet.y), "climbing the side: {feet}");
         }
         assert!(scene.feet().x.abs() > 6.3, "never got there: {}", scene.feet());
@@ -232,4 +226,134 @@ fn losing_the_ground_makes_people_fall() {
     assert!((state.velocity.y + GRAVITY).abs() < 0.2 && state.position.y < -4.5, "{state:?}");
     world.remove_character(who).unwrap();
     assert!(matches!(world.character(who), Err(PhysicsError::NotFound)));
+}
+
+/// Right beside the ship's side, which leans over them.
+#[test]
+fn standing_beside_the_side_of_a_rolling_ship() {
+    for (roll, x) in ROLLS.into_iter().flat_map(|roll| [6.3, 6.4, 6.48, -6.45].map(|x| (roll, x))) {
+        let mut scene = Rocking::new(roll, x, 0.0);
+        let start = scene.feet();
+        let worst = (0..ticks(30.0)).map(|_| (scene.step() - start).length()).fold(0.0, f64::max);
+        println!("standing at x = {x} on a deck rolling {roll} degrees: drift up to {:.1} mm", worst * 1e3);
+        assert!(worst <= 0.05);
+        assert_eq!(scene.airborne, 0);
+    }
+}
+
+/// How deep the nearest point of a 0.8 m crate is inside a standing person, metres.
+fn overlap(world: &World, person: CharacterId, id: BodyId) -> f64 {
+    let feet = world.character(person).unwrap().position;
+    let pose = world.body(id).unwrap().pose;
+    // The middle line of the capsule, in steps of a centimetre.
+    let line = (0..=120).map(|i| feet + DVec3::Y * (0.3 + 0.01 * f64::from(i)));
+    let distance = line.map(|p| {
+        let p = pose.point_to_local(p);
+        (p - p.clamp(DVec3::splat(-0.4), DVec3::splat(0.4))).length()
+    });
+    0.3 - distance.fold(f64::MAX, f64::min)
+}
+
+#[test]
+fn a_crate_that_falls_on_someone_does_not_sink_in_or_throw_them() {
+    for (x, z, height) in [(0.0, 0.0, 1.0), (0.1, 0.0, 3.0), (0.35, 0.2, 3.0), (0.6, 0.0, 6.0)] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let who = person(&mut world, 0.0, 0.0, 0.0);
+        let pose = at(x, 1.8 + 0.4 + height, z);
+        let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, 20.0);
+        let id = world.add_body(&desc).unwrap();
+        let mut last = DVec3::ZERO;
+        for _ in 0..ticks(4.0) {
+            world.step().unwrap();
+            let deep = overlap(&world, who, id);
+            assert!(deep < 0.03, "{deep} m into the person, dropped from {height} m at {x}, {z}");
+            let position = world.character(who).unwrap().position;
+            assert!((position - last).length() < 0.021, "thrown {position} from {last}");
+            last = position;
+        }
+        assert!(last.length() < 0.05, "ended up at {last}");
+        // One that lands dead centre may well balance there.
+        let up = world.body(id).unwrap().pose.position.y;
+        assert!(x == 0.0 || up < 1.0, "the crate from {x}, {z} is still {up} m up");
+    }
+}
+
+#[test]
+fn a_ball_that_hits_the_crate_underfoot_does_not_take_the_person_along() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, 0.0), 20.0);
+    let id = world.add_body(&desc).unwrap();
+    let who = person(&mut world, 0.0, 0.8, 0.0);
+    for _ in 0..30 {
+        world.step().unwrap();
+    }
+    assert_eq!(world.character(who).unwrap().ground, Some(id));
+    world.add_body(&ball(DVec3::new(-3.0, 0.4, 0.0), DVec3::X * 400.0)).unwrap();
+    for _ in 0..ticks(2.0) {
+        world.step().unwrap();
+    }
+    assert!(world.body(id).unwrap().pose.position.x > 5.0, "the crate should be gone");
+    let state = world.character(who).unwrap();
+    assert!(state.position.length() < 1.0 && state.position.y.abs() < 0.01 && state.grounded, "{state:?}");
+}
+
+/// Someone who lands on a deck that moves under them slides until their feet grip.
+#[test]
+fn landing_on_a_moving_deck_takes_a_moment() {
+    let mut world = World::new();
+    let mut hull = test_hull(BodyKind::Kinematic);
+    hull.motion.linear = DVec3::X * 5.0;
+    world.add_body(&hull).unwrap();
+    let who = person(&mut world, 0.0, 0.5, 0.0);
+    let speed_after = |world: &mut World, seconds| {
+        (0..ticks(seconds)).for_each(|_| world.step().unwrap());
+        world.character(who).unwrap()
+    };
+    let landing = speed_after(&mut world, 0.45);
+    assert!(!landing.grounded && landing.velocity.x < 3.0, "{landing:?}");
+    let standing = speed_after(&mut world, 1.0);
+    assert!(standing.grounded && (standing.velocity.x - 5.0).abs() < 0.01, "{standing:?}");
+}
+
+/// Nobody can move a raft by pushing a crate about on it, except as far as the crate goes the other way.
+#[test]
+fn pushing_a_crate_pushes_back_on_the_ground() {
+    let mut world = World::new();
+    let raft = body(BodyKind::Dynamic, Layer::Hull, cuboid(5.0, 0.5, 5.0), at(0.0, -0.5, 0.0), 1000.0);
+    let raft = world.add_body(&raft).unwrap();
+    let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, -1.0), 20.0);
+    let id = world.add_body(&desc).unwrap();
+    let who = person(&mut world, 0.0, 0.0, 0.0);
+    walk(&mut world, who, 0.0, -1.4);
+    for _ in 0..ticks(1.5) {
+        let point = world.body(raft).unwrap().center_of_mass;
+        world.add_force(raft, ForceAt { force: DVec3::Y * 1100.0 * GRAVITY, point }).unwrap();
+        world.step().unwrap();
+    }
+    let (raft, moved) = (world.body(raft).unwrap(), world.body(id).unwrap());
+    assert!(moved.motion.linear.z < -1.0, "the crate isn't moving: {moved:?}");
+    let momentum = 1000.0 * raft.motion.linear.z + 20.0 * moved.motion.linear.z;
+    assert!(momentum.abs() < 3.0, "{momentum} N s from nothing");
+}
+
+/// The person's solid body has to travel with the ship, or it stops the cargo behind them.
+#[test]
+fn a_crate_rests_against_someone_on_a_moving_ship() {
+    let mut world = World::new();
+    let mut hull = test_hull(BodyKind::Kinematic);
+    hull.motion.linear = -DVec3::Z * 6.0;
+    let deck = world.add_body(&hull).unwrap();
+    let who = person(&mut world, 0.0, 0.0, 0.0);
+    let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, 0.701), 20.0);
+    desc.motion.linear = hull.motion.linear;
+    let id = world.add_body(&desc).unwrap();
+    for _ in 0..ticks(3.0) {
+        world.step().unwrap();
+        let deck = world.body(deck).unwrap().pose;
+        let crate_moved = deck.point_to_local(world.body(id).unwrap().pose.position) - desc.pose.position;
+        let person_moved = deck.point_to_local(world.character(who).unwrap().position);
+        assert!(crate_moved.length() < 0.005 && person_moved.length() < 0.005, "{crate_moved} {person_moved}");
+    }
 }

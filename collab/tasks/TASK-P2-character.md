@@ -15,7 +15,7 @@ A person who stands and walks believably on a pitching ship. **This is the riski
 - A drift report: distance from the starting point on the deck, and share of ticks grounded.
 
 ## Done when
-- [x] Gate 8 passes on the test hull in the test sea (standing with room; see the open question below)
+- [x] Gate 8 passes on the test hull in the test sea
 - [x] Drift and grounding numbers are in the PR
 - [x] Walking into the ship's side doesn't climb or pass through it
 - [x] Crates pushed into the character don't launch either
@@ -25,21 +25,20 @@ A person who stands and walks believably on a pitching ship. **This is the riski
 - Likely causes: ground velocity taken one step late, and following only linear velocity. Call `update_ground_velocity` after stepping, and consider storing the standing position in deck space.
 
 ## Progress and result
-Done on `m1/P2-character`. Run `cargo test -p eng-physics -- --nocapture --include-ignored` for the numbers.
+Done on `m1/P2-character`. Run `cargo test -p eng-physics -- --nocapture --include-ignored` for the numbers (2026-12-25, cloud machine).
 
-| Test (2026-12-25, cloud machine) | Drift over 30 s | Not grounded |
+| Test | Worst drift over 30 s | Not grounded |
 |---|---|---|
-| Rocking deck, 15° roll and 6° pitch, standing | 11.7 mm | 0 of 1,800 ticks |
-| Rocking deck, 22° roll and 6° pitch, standing | 23.3 mm | 0 of 1,800 ticks |
-| Rocking deck, walking 160 s at 15° and at 22° | | 0 of 19,200 ticks |
-| Floating hull, test sea (tilt up to 8.2°), 7 × 5 min, standing with room | 3.0 mm | 0 of 128,135 ticks |
-| Same, right beside the side or a crate | 38.9 mm, or 1.85 m when a stack of crates fell on the person | as above |
-| Floating hull, waves 2.5 times as high (tilt up to 28°), 3 × 5 min | With room 23.6 mm, beside something 279 mm | 0 of 54,915 ticks |
+| Rocking deck at 15° and at 22° of roll, in the open | 0.0 mm | 0% |
+| Same, right beside the side, 4 places | 0.0 mm | 0% |
+| Rocking deck, walking 160 s at 15° and at 22° | | 0% |
+| Floating hull, test sea (tilt up to 9.2°), 8 × 5 min, all 40 stands | 0.0 mm | 0 of 146,480 ticks |
+| Floating hull, waves 2.5 times as high (tilt up to 37°), 4 × 5 min, all 20 stands | 4.4 mm | 0 of 73,240 ticks |
 
-**Why only 8° of tilt:** O1's own test treats the hull as a solid box and got about 20°. Jolt works the inertia out from the hollow hull: 1.51e8 kg m² in roll instead of 8.1e7. It rolls more slowly, further from the waves' own rhythm.
+Every stand is printed and must stay within 5 cm, wherever the walk before it ended: against the side, against a crate, or under a falling stack. Each voyage starts at another moment of the sea.
 
-**Why it drifted before:** mostly geometry. The capsule stays upright, so its round bottom rolls over the deck as the ship tilts: 0.3 m × sin 7.8° is 4.1 cm of the 4.7 cm measured. Now the point under the feet is kept in deck space and the capsule is placed over it.
+- **Why it drifted before:** the capsule stayed upright. As the ship tilted it rolled on its round bottom, and her side leaned over and squeezed it. Now it tilts with her, and the point under the feet is kept in deck space.
+- **Why 9° of tilt and not 20°:** O1's own test treats the hull as a solid box. Jolt works the inertia out from the hollow hull: 1.51e8 kg m² in roll instead of 8.1e7.
+- **Crates** now hit a solid body. Before, one dropped on a head sank 0.61 m in and then threw the person.
 
-**Open question for the coordinator:** gate 8 says standing drift ≤ 5 cm. The test holds that for people with room around them. Someone right beside the ship's side or a crate is pushed when it leans over them. Those stands are printed separately and don't fail the test, because the shift depends on where they stopped and how far the ship tilts.
-
-Not done: people don't collide with each other, and cannonballs pass through them. No Milestone 1 gate needs either.
+Known limits: a loose thing of any weight stops dead at a person; people don't collide with each other; cannonballs pass through them. People creep instead of sliding above 50°: [REQ-people-on-steep-slopes](../requests/REQ-people-on-steep-slopes.md).

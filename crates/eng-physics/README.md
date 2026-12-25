@@ -10,9 +10,11 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Projectiles and debris ignore each other. Sensors notice hulls, props and projectiles, but a fast ball can skip through a thin sensor: Jolt doesn't sweep against them.
 - Forces and impulses on static and kinematic bodies do nothing.
 - `move_kinematic` needs a new target every step. A body without one stops.
-- People who stand still are planted: they keep their spot in the space of the body under them, and go back to it after a nudge of up to 10 cm.
-- The capsule stays upright while the ship rolls, so a leaning side or crate pushes someone right beside it by a few centimetres.
-- People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump. Balls, rays and other people pass through them.
+- People who stand still are planted: they keep their spot in the space of the body under them, and go back to it after a nudge.
+- A person's capsule tilts with the ship they are on, up to 34 degrees. `CharacterState` has no rotation, so drawing people upright is up to the renderer.
+- Feet slip when the ground is suddenly 1.5 m/s faster than the person, such as a crate that is shot away under them.
+- Loose things bump into people as if they were bolted down, whatever the thing weighs. Balls, rays and other people pass through them.
+- People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Tests
