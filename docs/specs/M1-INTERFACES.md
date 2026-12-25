@@ -252,7 +252,7 @@ pub struct Scenario {
     pub duration: f64,
     pub sea: PathBuf,
     pub objects: Vec<Object>,
-    pub characters: Vec<Named<CharacterDesc>>,
+    pub characters: Vec<Person>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
