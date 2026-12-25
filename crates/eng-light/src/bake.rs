@@ -166,10 +166,52 @@ pub fn bake(triangles: &[Triangle], albedos: &[Vec3], bvh: &Bvh, grid: Grid, set
         Sight { open: sorted(open), patches: sorted(lit) }
     };
     let from_patch = all(patches.len(), |i| gather(&patches[i].spots, i));
+    // Each box lights the surfaces around it, so it gathers where they are, not in its middle, which can be on the
+    // other side of a deck.
+    let mut near: HashMap<IVec3, Vec<(Vec3, Vec3, f32)>> = HashMap::new();
+    let home = |at: Vec3| ((at - grid.low) / grid.cell - 0.5).floor().as_ivec3();
+    for (patch, sight) in patches.iter().zip(&from_patch) {
+        let open = sight.open.iter().map(|(_, share)| share).sum::<f32>();
+        for &(at, normal) in &patch.spots {
+            near.entry(home(at)).or_default().push((at, normal, open));
+        }
+    }
     let from_box = all(grid.count() * 6, |i| {
         let (middle, face) = (grid.middle(i / 6), FACES[i % 6]);
-        gather(&[(origin(bvh, triangles, middle, face, grid.cell), face)], i + 1_000_000)
+        let here = home(middle + 0.01 * grid.cell);
+        let mut list = Vec::new();
+        for step in 0..8 {
+            let around = near.get(&(here - IVec3::new(step & 1, step >> 1 & 1, step >> 2)));
+            for &(at, normal, open) in around.into_iter().flatten() {
+                let slope = normal.dot(face);
+                let weight = (1.0 - (at - middle).abs() / grid.cell).max(Vec3::ZERO);
+                let weight = weight.x * weight.y * weight.z * slope * slope;
+                if slope > 0.5 && weight > 0.001 {
+                    // If a box serves both sides of a wall, a dark hold matters more than a slightly darker deck.
+                    list.push((at, face, weight / (0.1 + open)));
+                }
+            }
+        }
+        let total: f32 = list.iter().map(|(.., weight)| weight).sum();
+        if list.is_empty() {
+            return gather(&[(origin(bvh, triangles, middle, face, grid.cell), face)], i + 1_000_000);
+        }
+        // Heavier ones are picked more often.
+        let (mut picked, mut sum, mut next) = (Vec::new(), 0.0, 0.5);
+        for (at, face, weight) in list {
+            sum += weight / total * 16.0;
+            while next < sum {
+                picked.push((at, face));
+                next += 1.0;
+            }
+        }
+        if picked.is_empty() {
+            picked.push((origin(bvh, triangles, middle, face, grid.cell), face));
+        }
+        gather(&picked, i + 1_000_000)
     });
+    // A box in a wall that serves a surface isn't lost.
+    let solid = (0..grid.count()).map(|i| solid[i] && from_box[i * 6..i * 6 + 6].iter().all(|s| s.open.is_empty() && s.patches.len() < 3)).collect();
     Baked { grid, directions, patches, from_patch, from_box, solid }
 }
 

@@ -23,7 +23,7 @@ pub struct SceneData {
     /// Manifests by object name.
     pub models: HashMap<String, AssetManifest>,
     /// The manifest files of `models`, also by object name. Without those in `stand_ins`.
-    files: HashMap<String, PathBuf>,
+    pub(crate) files: HashMap<String, PathBuf>,
     /// Objects whose model file is missing, drawn as their collision shape instead.
     pub stand_ins: Vec<String>,
 }

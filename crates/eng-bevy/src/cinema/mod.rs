@@ -1,6 +1,7 @@
 //! The new look: a scanned sky that lights the scene and is mirrored in the sea, smoothing over several frames,
 //! and a camera with film in it. All of it comes from a text file and does nothing until [`Cinema`] is inserted.
 
+mod bounce;
 mod file;
 mod finish;
 #[cfg(test)]
@@ -79,7 +80,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        app.add_plugins(finish::FinishPlugin)
+        app.add_plugins((finish::FinishPlugin, bounce::BouncePlugin))
             .init_resource::<Without>()
             // Before anything asks for a model.
             .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
