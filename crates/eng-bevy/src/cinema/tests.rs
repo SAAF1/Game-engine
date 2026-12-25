@@ -75,6 +75,11 @@ fn the_sky_and_its_reflection_agree_with_the_sun() {
         app.update();
     }
 
+    // Measure light, not film: tone mapping makes the sun as bright as the sky around it.
+    let world = app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(Tonemapping::None).remove::<(ColorGrading, Bloom)>();
+
     let to_sun = -sun_direction(Light::Sunset).normalize();
     let found = brightest(&mut app, &target, to_sun);
     assert!(found.length() < 0.1, "the sun should be in the middle, but is at {found}");
