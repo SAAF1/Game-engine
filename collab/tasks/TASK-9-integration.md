@@ -24,3 +24,5 @@ One polished, playable scene, with every gate reported honestly.
 
 ## Progress and result
 *(keep this current: what is done, what is next, PR link, evidence)*
+
+- **Scene and gate table prepared** by the Sim lane: [gate table](../../docs/specs/M1-GATE-TABLE.md), which also lists what doesn't fit yet. Pictures: `sim/` on `m1/evidence`.
