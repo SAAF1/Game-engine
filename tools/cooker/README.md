@@ -24,6 +24,8 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 
 - `forward`: where the source's front points. The cooked model faces the engine's -Z.
 - `textures`: by material name. Slots: `baseColor`, `normal`, `occlusion`, `metallicRoughness`, `emissive`.
+- `private: false` in a topmost node's notes marks a file as public. With `include`, the result keeps that mark only if every file has it on all its topmost nodes; the report names the files that don't.
+- `mipLevels`, beside the slots: at most this many levels for that material's textures, for example 4 for hair sheets. A texture shared by several materials gets the smallest limit any of them sets.
 - `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
@@ -57,11 +59,33 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 
 See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.
 
+## Surfaces
+Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
+
+`make-detailed-ship.mjs` dresses the test ship with planks, copper plates, guns and ropes. One gun, at the fourth port from the bow to starboard, is finished for close pictures. Her collisions, floating and dry inside come from the plain ship, through the recipe's `shapesFrom`, and a test checks that they are the same. She isn't committed (19 MB), so make her first:
+
+```sh
+npm run detailed-ship   # in tools/cooker; two minutes the first time
+cargo xtask shot tools/cooker/detailed-ship.scenario.ron --light morning --wet 0.8
+```
+
+| Level | Triangles | Used up to, in a 45° picture |
+|---|---|---|
+| 0 | 265,000 | 51 m |
+| 1 | 108,000 | 92 m |
+| 2 | 37,000 | any distance |
+
+A level is kept until she is 10% past its limit, so coming closer they change at about 47 and 84 m.
+
+- `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
+
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
 - Texture sides are rounded to multiples of 4, which Bevy needs.
 - Refused, with advice: Draco, textures that are already GPU-compressed, more than 4 joints per vertex, more than 256 joints or face shapes.
 - A 2K texture takes about 6 s on 4 cores.
+
+- Kept as they are: notes (`extras`) on nodes, meshes and materials, names of face shapes, tangents, vertex colors and every set of texture coordinates.
 
 ## Checks in Bevy
 `load-check` is a small Bevy program. The first build takes long.

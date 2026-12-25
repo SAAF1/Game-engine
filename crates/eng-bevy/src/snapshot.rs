@@ -30,6 +30,8 @@ pub struct Snapshot {
     pub eye: Eye,
     pub light: Light,
     pub quality: Quality,
+    #[serde(default)]
+    pub wet: f32,
     pub width: u32,
     pub height: u32,
     /// With `-dirty` if there were changes that weren't committed.
@@ -59,6 +61,7 @@ impl Snapshot {
             stand_ins: self.stand_ins,
             quality: self.quality,
             light: Some(self.light),
+            wet: self.wet,
         }
     }
 }
@@ -113,6 +116,7 @@ fn save(
         eye: *eye,
         light: look.light,
         quality: look.quality,
+        wet: source.0.wet,
         width: window.physical_width(),
         height: window.physical_height(),
         commit: String::new(),

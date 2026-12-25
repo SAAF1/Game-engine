@@ -52,3 +52,7 @@ Done, in review. How to use it: [cooker README](../../tools/cooker/README.md). P
 - `AssetManifest` has a new field, `gltf_path_astc`. Choose with `gltf_for(bc7)`.
 - Bevy 0.20.1 ignores `KHR_texture_basisu` syntax but reads KTX2 images named directly in the glTF, which is what the cooker writes. Other programs may not open cooked files.
 - In Bevy, starting a new clip leaves joints it doesn't move where the last clip put them. Fade or reset when switching.
+
+## Follow-up: #22, for the character workshop
+- **Now:** review round 1 answered: notes on the topmost node, `private` marks with `include`, shared limits on mipmaps. Waiting for the re-review.
+- **Next:** L10 and L11a on `m2/l10-surfaces` (#25), then cook the first public man from the Characters lane.

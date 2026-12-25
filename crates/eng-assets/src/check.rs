@@ -135,6 +135,7 @@ fn check_shape(shape: &Shape, place: &str) -> Check {
                 format!("{place}: a triangle uses a vertex that doesn't exist")
             })
         }
+        Shape::Ground(ground) => ground.check().map_err(|e| format!("{place}: {e}")),
         Shape::FromModel => Err(format!("{place}: FromModel is only for scenarios; a model needs a real shape")),
     }
 }

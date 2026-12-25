@@ -2,7 +2,7 @@
 
 use crate::{
     EnginePlugins, bench::Benchmark, bevy_plugins, look::Look, models::CameraCut, options::SceneOptions,
-    play::PlayPlugin, scene::*,
+    play::PlayPlugin, scene::*, surface::Wetness,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -40,6 +40,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     let mut app = App::new();
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
+        .insert_resource(Wetness(scene.wet))
         .insert_resource(data)
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn((SceneCamera, Camera3d::default()));
