@@ -27,4 +27,6 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Looking straight down from above 45 m**, a wind's sea switches to a mesh with twice the sectors and half the rings, with as many triangles. With the usual one it was 133 mm off from 100 m up; now 35 mm.
 - **Whitecaps on a wind's sea** cover the share measured at sea for that wind (Monahan and O'Muircheartaigh 1980): 1.8% at 12 m/s. They break where long crests, short crests and a pattern of streaks along the wind add up. `ripples.rs` and `breaking` in the shader decide where and how much; `foam` decides how it looks.
 - **Short waves have sharp crests,** because water bunches up there. The bunching is exact only for waves that all run one way.
+- **Motion vectors** follow the real waves' surface, from the phases in the last picture. Ripples and foam are only shading
+  that slides over it, so smoothing over several frames still softens them a little.
 - Not here yet: people in reflections, spray, a bow wave with real height, and a view from under water.

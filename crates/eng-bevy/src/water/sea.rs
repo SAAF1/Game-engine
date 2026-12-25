@@ -16,6 +16,8 @@ const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
 /// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
 const FOAM_LEFT: f64 = 0.75;
+/// How many of the simulation's own waves fit: a wind's sea has no others. The shader's `phases_before` holds as many.
+pub const MAX_REAL: usize = MAX_WAVES;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -129,7 +131,7 @@ impl Swell {
             let [dx, dz] = w.direction();
             let k = w.wavenumber();
             let omega = w.angular_frequency();
-            let phase = w.phase + k * (dx * origin.x + dz * origin.z) - omega * t;
+            let phase = phase(w, origin, t);
             // Groups of waves travel at half the speed of the waves in them.
             let groups = DVec2::from(GROUPS.map(|[along, across]| {
                 let (x, z) = (along * dx - across * dz, along * dz + across * dx);
@@ -147,9 +149,23 @@ impl Swell {
         terms
     }
 
+    /// Phases of the real waves alone, as in [`Swell::terms`].
+    pub fn real_phases(&self, origin: DVec3, t: f64) -> [Vec4; MAX_REAL / 4] {
+        let mut phases = [Vec4::ZERO; MAX_REAL / 4];
+        for (i, w) in self.waves[..self.real].iter().enumerate() {
+            phases[i / 4][i % 4] = phase(w, origin, t).rem_euclid(TAU) as f32;
+        }
+        phases
+    }
+
     pub fn count(&self) -> usize {
         self.waves.len()
     }
+}
+
+fn phase(w: &Wave, origin: DVec3, t: f64) -> f64 {
+    let [dx, dz] = w.direction();
+    w.phase + w.wavenumber() * (dx * origin.x + dz * origin.z) - w.angular_frequency() * t
 }
 
 fn wind_direction(sea: &[Wave]) -> f64 {

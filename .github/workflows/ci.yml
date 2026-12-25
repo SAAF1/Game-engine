@@ -54,6 +54,10 @@ jobs:
       - name: Use the engine from a separate project, through git
         if: runner.os == 'Linux'
         run: cargo xtask external
+      # Every other check here builds it with the tools for agents.
+      - name: Check the program people download
+        if: runner.os == 'Linux'
+        run: cargo check --locked --release -p eng-bevy --bin eng-view
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
@@ -76,6 +80,18 @@ jobs:
           name: pictures-${{ runner.os }}
           path: out/shot
           if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}
+
+      # What people download. Unsigned: the README.txt inside says how to open it.
+      # Only on `main`: it takes long, there are few Macs, and no pull request depends on it.
+      - name: Build the Mac player package
+        if: runner.os == 'macOS' && github.event_name == 'push'
+        run: cargo xtask package
+      - if: runner.os == 'macOS' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-macOS
+          path: out/package/*.tar.gz
+          if-no-files-found: error
 
   native-shaders:
     name: Native shader compiler (${{ matrix.os }})

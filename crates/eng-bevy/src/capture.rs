@@ -2,8 +2,10 @@
 
 use crate::{
     EnginePlugins, bevy_plugins,
+    cinema::Cinema,
     look::{Look, Quality},
     models::{CameraCut, SceneStatus},
+    options::cinema,
     play::Player,
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
@@ -11,7 +13,8 @@ use crate::{
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
-    camera::RenderTarget,
+    camera::{RenderTarget, visibility::RenderLayers},
+    diagnostic::FrameCount,
     prelude::*,
     render::{
         RenderPlugin,
@@ -22,7 +25,8 @@ use bevy::{
     window::ExitCondition,
     winit::WinitPlugin,
 };
-use eng_sim::{Light, Shot, SimApi};
+use eng_core::DT;
+use eng_sim::{Frame, Light, Shot, SimApi};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
@@ -38,69 +42,166 @@ pub struct CaptureSettings {
     pub quality: Quality,
     /// Instead of the scenario's own light.
     pub light: Option<Light>,
+    /// A `*.look.ron` instead of the scenario's own.
+    pub look: Option<PathBuf>,
+    /// Instead of the scenario's own shots.
+    pub takes: Option<Vec<Take>>,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
     pub allow_stand_ins: bool,
+    /// Then stay open and take pictures on request. See [`crate::studio`].
+    #[cfg(feature = "dev")]
+    pub studio: bool,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
 }
 
+/// One picture to make.
+#[derive(Clone, Debug)]
+pub struct Take {
+    pub at: f64,
+    pub from: From,
+    pub file: String,
+}
+
+impl Take {
+    fn is_film(&self) -> bool {
+        self.file.starts_with("film_")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum From {
+    /// A camera of the scenario, by name.
+    Camera(String),
+    Eye(Eye),
+}
+
+/// Every picture of a film, `file_00000.png` onwards.
+pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
+    (0..(seconds * fps as f64).round() as u32)
+        .map(|i| Take {
+            at: i as f64 / fps as f64,
+            from: From::Camera(camera.into()),
+            file: format!("film_{i:05}.png"),
+        })
+        .collect()
+}
+
+/// Which code this library was built from, for `cargo xtask` to check. It belongs here and not in the
+/// program: Cargo then builds the library again whenever the code is different.
+const SOURCE: &str = match option_env!("ENG_SOURCE") {
+    Some(source) => source,
+    None => "",
+};
+
 /// Written beside the pictures as `shots.json`.
 #[derive(Default, Serialize)]
-struct Report {
+pub(crate) struct Report {
+    source: String,
     adapter: String,
     backend: String,
     device_type: String,
     quality: String,
     light: String,
+    /// The scanned sky, if the scene is filmed with one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sky: Option<String>,
     /// Objects drawn as their collision shape, because their model file is missing.
     stand_ins: Vec<String>,
     seconds: Seconds,
-    shots: Vec<Picture>,
+    pub(crate) shots: Vec<Picture>,
 }
 
 /// Where the time went. Building the program isn't included.
 #[derive(Clone, Copy, Default, Serialize)]
-struct Seconds {
+pub(crate) struct Seconds {
     start_up: f32,
     loading: f32,
     /// Includes simulating up to each shot, and compiling shaders.
     drawing: f32,
 }
 
-#[derive(Serialize)]
-struct Picture {
+#[derive(Clone, Serialize)]
+pub(crate) struct Picture {
     file: String,
     camera: String,
     time: f64,
     #[serde(flatten)]
     stats: Stats,
+    over_budget: Vec<String>,
 }
 
-/// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
-const WARM_UP: u32 = 8;
+/// Frames drawn before a picture is taken, when the camera is new: the sky must light the scene first.
+/// Measured: with 3 or more, pictures are identical.
+const WARM_UP: u32 = 4;
+/// The same when only the view and the simulation have changed. Measured: 2 is enough.
+const WARM_UP_NEXT: u32 = 2;
+
+/// With smoothing over several frames, this many of them lead up to each shot, a simulation step apart, so that
+/// everything really moves in the picture. Eight different ones make a full round of its pattern.
+const RUN_UP: u32 = 32;
 
 const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
-enum Step {
+pub(crate) enum Step {
     Loading,
     Next,
     WarmUp(u32),
+    /// For pictures that are being written.
     Waiting,
 }
 
 #[derive(Resource)]
-struct Director<S: SimApi + Send + Sync + 'static> {
+pub(crate) struct Director<S: SimApi + Send + Sync + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
-    player: Mutex<Player<S>>,
+    pub(crate) player: Mutex<Player<S>>,
     /// When the current part of [`Seconds`] began.
     since: Instant,
-    todo: VecDeque<Shot>,
+    pub(crate) todo: VecDeque<Take>,
+    /// Frames before each picture that the simulation keeps moving in.
+    run_up: u32,
+    /// What the last picture showed. `None` if the camera is new.
+    pub(crate) last: Option<From>,
     settings: CaptureSettings,
-    target: Handle<Image>,
-    step: Step,
-    report: Report,
+    pub(crate) target: Handle<Image>,
+    pub(crate) step: Step,
+    /// Pictures being written. More than one only while filming.
+    pub(crate) pending: u32,
+    /// Why the last picture failed. Only the studio goes on after that.
+    pub(crate) trouble: Option<String>,
+    pub(crate) report: Report,
+}
+
+impl<S: SimApi + Send + Sync + 'static> Director<S> {
+    /// The moment `lead` steps before the next picture. `None` if the simulation failed, which has been dealt with.
+    fn play_to(&mut self, lead: u32, hits: &mut Hits, exit: &mut MessageWriter<AppExit>) -> Option<Frame> {
+        let at = self.todo.front()?.at - lead as f64 * DT;
+        let player = self.player.get_mut().expect("nothing panics while holding this");
+        let error = match player.play_to(at, hits) {
+            Ok(frame) => return Some(frame),
+            Err(error) => error,
+        };
+        let problem = format!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
+        eprintln!("{problem}");
+        if self.goes_on() {
+            self.todo.clear();
+            self.trouble = Some(problem);
+            self.step = Step::Next;
+        } else {
+            exit.write(AppExit::error());
+        }
+        None
+    }
+
+    /// The studio survives a picture that fails.
+    fn goes_on(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.settings.studio;
+        #[cfg(not(feature = "dev"))]
+        false
+    }
 }
 
 /// Plays `sim`, which was loaded from `path`, writes one PNG per shot in time order, and returns whether everything worked.
@@ -126,9 +227,18 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             shots.push(Shot { at: first, camera: camera.clone() });
         }
     }
-    for shot in &shots {
-        if !sim.scenario().cameras.iter().any(|c| c.name == shot.camera) {
-            eprintln!("a shot uses camera `{}`, which the scenario doesn't define", shot.camera);
+    let from_shot = |shot: &Shot| Take {
+        at: shot.at,
+        from: From::Camera(shot.camera.clone()),
+        file: format!("{}_{:.2}s.png", shot.camera, shot.at),
+    };
+    let mut takes = settings.takes.clone().unwrap_or_else(|| shots.iter().map(from_shot).collect());
+    takes.sort_by(|a, b| a.at.total_cmp(&b.at));
+    for take in &takes {
+        if let From::Camera(name) = &take.from
+            && !sim.scenario().cameras.iter().any(|c| c.name == *name)
+        {
+            eprintln!("a shot uses camera `{name}`, which the scenario doesn't define");
             return AppExit::error();
         }
     }
@@ -147,27 +257,70 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         app.add_plugins(DumpShaders(folder.clone()));
     }
     let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
+    let cinema = match cinema(settings.look.as_deref(), path, sim.scenario(), look.light) {
+        Ok(cinema) => cinema,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
+    };
+    let run_up = if cinema.as_ref().is_some_and(|c| c.collects_frames(&look)) { RUN_UP } else { 0 };
     let report = Report {
+        sky: cinema.as_ref().map(Cinema::sky_name),
+        source: SOURCE.into(),
         stand_ins: data.stand_ins.clone(),
         quality: format!("{:?}", look.quality),
         light: format!("{:?}", look.light),
         ..Report::default()
     };
+    if let Some(cinema) = cinema {
+        app.insert_resource(cinema);
+    }
+    #[cfg(feature = "dev")]
+    if settings.studio {
+        let server = match crate::studio::reserve() {
+            Ok(server) => server,
+            Err(problem) => {
+                eprintln!("the studio can't open: {problem}");
+                return AppExit::error();
+            }
+        };
+        app.add_plugins((crate::studio::Studio::<S>::new(path), server));
+    }
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             player: Mutex::new(Player::new(sim)),
             since: began,
-            todo: shots.into(),
+            todo: takes.into(),
+            run_up,
+            last: None,
             settings,
             target: Handle::default(),
             step: Step::Loading,
+            pending: 0,
+            trouble: None,
             report,
         })
         .add_systems(Startup, setup::<S>)
         .add_systems(Update, direct::<S>.before(SceneSet::Camera))
         .run()
+}
+
+/// A camera that draws into a picture of this size.
+pub(crate) fn spawn_camera(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    width: u32,
+    height: u32,
+    layers: RenderLayers,
+) -> Handle<Image> {
+    let mut image = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = images.add(image);
+    commands.spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(target.clone().into()), layers));
+    target
 }
 
 fn setup<S: SimApi + Send + Sync + 'static>(
@@ -177,10 +330,7 @@ fn setup<S: SimApi + Send + Sync + 'static>(
     adapter: Res<RenderAdapterInfo>,
 ) {
     let (width, height) = (director.settings.width, director.settings.height);
-    let mut image = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
-    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-    director.target = images.add(image);
-    commands.spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(director.target.clone().into())));
+    director.target = spawn_camera(&mut commands, &mut images, width, height, RenderLayers::default());
 
     director.report.seconds.start_up = lap(&mut director.since);
     println!("adapter: {} ({}, {:?})", adapter.name, adapter.backend, adapter.device_type);
@@ -196,7 +346,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut frame: ResMut<CurrentFrame>,
     mut exit: MessageWriter<AppExit>,
     mut hits: ResMut<Hits>,
+    mut eye: ResMut<Eye>,
     mut cut: ResMut<CameraCut>,
+    mut count: ResMut<FrameCount>,
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -220,7 +372,14 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     match director.step {
         Step::Loading => {}
         Step::Next => {
-            let Some(shot) = director.todo.front() else {
+            let Some(take) = director.todo.front() else {
+                if director.pending > 0 {
+                    return;
+                }
+                #[cfg(feature = "dev")]
+                if director.settings.studio {
+                    return;
+                }
                 let problems = shaders.list();
                 if !problems.is_empty() {
                     eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
@@ -236,49 +395,89 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 exit.write(report_result(&file, std::fs::write(&file, text)));
                 return;
             };
-            let player = director.player.get_mut().expect("nothing panics while holding this");
-            if let Err(error) = player.run_to(shot.at, &mut hits) {
-                eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
-                exit.write(AppExit::error());
+            let new_camera = director.last.is_none();
+            let filming = take.is_film() && director.last.as_ref() == Some(&take.from);
+            let lead = if filming { 0 } else { director.run_up };
+            let Some(now) = director.play_to(lead, &mut hits, &mut exit) else { return };
+            frame.0 = now;
+            commands.insert_resource(
+                director.player.get_mut().expect("nothing panics while holding this").trails().clone(),
+            );
+            let take = director.todo.front().expect("checked above");
+            match &take.from {
+                From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),
+                From::Eye(fixed) => {
+                    commands.remove_resource::<ActiveCamera>();
+                    *eye = *fixed;
+                }
+            }
+            director.last = Some(take.from.clone());
+            if !filming {
+                cut.0 = true;
+                if lead > 0 {
+                    // Smoothing, shadows and occlusion pick their pattern by this. Loading takes a different
+                    // number of frames every time.
+                    count.0 = 0;
+                }
+                director.step = Step::WarmUp(lead + if new_camera { WARM_UP } else { WARM_UP_NEXT });
                 return;
             }
-            frame.0 = player.between(1.0);
-            commands.insert_resource(player.trails().clone());
-            cut.0 = true;
-            commands.insert_resource(ActiveCamera(shot.camera.clone()));
-            director.step = Step::WarmUp(WARM_UP);
+            // Only the simulation has moved on, so this very frame can be the next picture.
         }
-        Step::WarmUp(0) => {
-            let shot = director.todo.pop_front().expect("checked in Next");
-            let name = format!("{}_{:.2}s.png", shot.camera, shot.at);
-            let file = director.settings.out.join(&name);
-            director.report.shots.push(Picture {
-                file: name,
-                camera: shot.camera,
-                time: frame.0.time,
-                stats: stats.get(),
-            });
-            director.step = Step::Waiting;
-            commands.spawn(Screenshot::image(director.target.clone())).observe(
-                move |captured: On<ScreenshotCaptured>,
-                      mut director: ResMut<Director<S>>,
-                      mut exit: MessageWriter<AppExit>| {
-                    let saved = match captured.image.clone().try_into_dynamic() {
-                        Ok(image) => image.to_rgb8().save(&file).map_err(std::io::Error::other),
-                        Err(error) => Err(std::io::Error::other(error.to_string())),
-                    };
-                    match report_result(&file, saved) {
-                        AppExit::Success => director.step = Step::Next,
-                        failed => {
-                            exit.write(failed);
-                        }
-                    }
-                },
+        Step::WarmUp(left) if left < director.run_up => {
+            let Some(now) = director.play_to(left, &mut hits, &mut exit) else { return };
+            frame.0 = now;
+            commands.insert_resource(
+                director.player.get_mut().expect("nothing panics while holding this").trails().clone(),
             );
+            if left > 0 {
+                director.step = Step::WarmUp(left - 1);
+                return;
+            }
+            // Taken while everything still moves.
         }
-        Step::WarmUp(left) => director.step = Step::WarmUp(left - 1),
-        Step::Waiting => {}
+        Step::WarmUp(0) => {}
+        Step::WarmUp(left) => {
+            director.step = Step::WarmUp(left - 1);
+            return;
+        }
+        Step::Waiting => return,
     }
+
+    let take = director.todo.pop_front().expect("checked in Next");
+    let file = director.settings.out.join(&take.file);
+    let stats = stats.get();
+    director.report.shots.push(Picture {
+        file: take.file,
+        camera: match take.from {
+            From::Camera(name) => name,
+            From::Eye(_) => "free".into(),
+        },
+        time: frame.0.time,
+        over_budget: stats.over_budget(director.settings.quality),
+        stats,
+    });
+    director.pending += 1;
+    director.step = if director.todo.front().is_some_and(|next| next.is_film()) { Step::Next } else { Step::Waiting };
+    commands.spawn(Screenshot::image(director.target.clone())).observe(
+        move |captured: On<ScreenshotCaptured>, mut director: ResMut<Director<S>>, mut exit: MessageWriter<AppExit>| {
+            let saved = match captured.image.clone().try_into_dynamic() {
+                Ok(image) => image.to_rgb8().save(&file).map_err(std::io::Error::other),
+                Err(error) => Err(std::io::Error::other(error.to_string())),
+            };
+            let problem = saved.as_ref().err().map(|error| format!("{}: {error}", file.display()));
+            let exit_code = report_result(&file, saved);
+            if exit_code != AppExit::Success && !director.goes_on() {
+                exit.write(exit_code);
+                return;
+            }
+            director.trouble = problem;
+            director.pending -= 1;
+            if director.pending == 0 && matches!(director.step, Step::Waiting) {
+                director.step = Step::Next;
+            }
+        },
+    );
 }
 
 /// Seconds since `since`, which starts again.

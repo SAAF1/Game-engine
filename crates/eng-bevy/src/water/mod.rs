@@ -31,7 +31,7 @@ use eng_core::DVec3;
 use eng_ocean::HullFloat;
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
-use sea::{MAX_WAVES, Swell, WaveTerm};
+use sea::{MAX_REAL, MAX_WAVES, Swell, WaveTerm};
 use wake::WakeTerm;
 
 pub struct WaterPlugin;
@@ -147,6 +147,8 @@ struct SeaTerms {
     bunching: f32,
     /// One for each patch, in the same order.
     wakes: [WakeTerm; MAX_HULLS],
+    /// The real waves' phases when the last picture was drawn, for motion vectors.
+    phases_before: [Vec4; MAX_REAL / 4],
 }
 
 impl Material for WaterMaterial {
@@ -290,6 +292,7 @@ fn spawn(
             &CurrentFrame::default(),
             &Origin::default(),
             &Trails::default(),
+            0.0,
             WaterChecks::default(),
             &view,
             None,
@@ -318,6 +321,7 @@ const NOISE_PERIOD: f64 = 1024.0;
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
+#[allow(clippy::too_many_arguments)]
 fn update(
     (prepared, meshes): (Res<Prepared>, Res<SeaMeshes>),
     frame: Res<CurrentFrame>,
@@ -326,11 +330,13 @@ fn update(
     camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
+    mut last: Local<Option<f64>>,
 ) {
+    let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, &trails, before, *checks, &view, Some(&frustum));
     terms.show_mirror = mirror.0 as u32;
     let wanted = if grid::looks_down(&view, &prepared.radii) { &meshes.down } else { &meshes.ahead };
     for (water, mut visibility, material, mut mesh) in &mut water {
@@ -355,12 +361,14 @@ fn update(
     }
 }
 
-/// `frustum` is what the camera can see.
+/// `before` is the scene's time in the last picture, `frustum` what the camera can see.
+#[allow(clippy::too_many_arguments)]
 fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
     trails: &Trails,
+    before: f64,
     checks: WaterChecks,
     view: &View,
     frustum: Option<&Frustum>,
@@ -434,5 +442,6 @@ fn sea_terms(
         steepest: swell.steepest,
         bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),
         wakes,
+        phases_before: swell.real_phases(origin.0, before),
     }
 }

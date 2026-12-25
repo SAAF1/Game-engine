@@ -1,5 +1,6 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
+mod camera;
 pub mod fake;
 pub mod gates;
 mod load;
@@ -35,6 +36,9 @@ pub struct Scenario {
     /// Only changes the pictures, never the simulation.
     #[serde(default)]
     pub light: Light,
+    /// A `*.look.ron`: how it is filmed. None keeps the plain look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +113,19 @@ pub enum Follow {
 pub struct Camera {
     pub name: String,
     pub follow: Follow,
+    pub position: DVec3,
+    pub look_at: DVec3,
+    pub fov_deg: f64,
+    /// For a moving camera: where it is at each time, instead of the three fields above. Ask
+    /// [`Camera::view`], which also works for cameras that stand still.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<CameraKey>,
+}
+
+/// One point of a camera's path. `position` and `look_at` mean the same as in [`Camera`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CameraKey {
+    pub at: f64,
     pub position: DVec3,
     pub look_at: DVec3,
     pub fov_deg: f64,
