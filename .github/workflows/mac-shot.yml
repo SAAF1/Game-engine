@@ -1,9 +1,4 @@
-# Pictures from a Mac with a real GPU, on demand. Public scenes only: everything here is public.
-#
-#   git push origin HEAD:refs/heads/mac-shot/<name>
-#
-# draws the scenarios listed in .github/mac-shot.txt of that commit, one set of arguments for
-# `cargo xtask shot` per line. The pictures appear on the branch mac-pictures/<name>.
+# Throwaway: the build half of speed-test.yml, to try it before it is on main. Never merged.
 name: Mac pictures
 on:
   push:
@@ -11,65 +6,57 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.ref }}
-  cancel-in-progress: true
-env:
-  # The same values as ci.yml, or the cache doesn't match.
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
+  group: speed-test
+  cancel-in-progress: false
 
 jobs:
-  shoot:
-    runs-on: macos-15
-    timeout-minutes: 60
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      # Reads the cache that CI's Mac job saves on `main`, and never writes one.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: everything
-          save-if: false
-      - name: Draw
+      - run: cargo xtask package --speed-test
+        env:
+          CARGO_INCREMENTAL: 0
+      # The file as people get it, unpacked somewhere else and started the way they start it.
+      - name: Run it
         shell: bash
+        timeout-minutes: 15
         run: |
-          n=0
-          grep -vE '^\s*(#|$)' .github/mac-shot.txt | while read -r -a args; do
-            n=$((n + 1))
-            cargo xtask shot "${args[@]}" --out "pictures/$n" < /dev/null
-          done
-          test -n "$(find pictures -name '*.png')"
-      - uses: actions/upload-artifact@v4
+          away="$RUNNER_TEMP/away"
+          if [ "$RUNNER_OS" = Windows ]; then away=$(cygpath -u "$away"); fi
+          mkdir "$away"
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command "Expand-Archive out/package/game-engine-windows.zip -DestinationPath '$(cygpath -w "$away")'"
+          else
+            tar -xzf out/package/game-engine-macos.tar.gz -C "$away"
+          fi
+          cd "$away"/game-engine-*
+          # Not through a pipe: the text window it opens at the end would keep that open for ever.
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd //c benchmark.bat < /dev/null > run.log 2>&1 || true
+          else
+            ./benchmark.command < /dev/null > run.log 2>&1 || true
+          fi
+          cat run.log
+          { echo "### $RUNNER_OS"; echo '```'; cat benchmark.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          head -1 benchmark.txt | grep '^Benchmark '
+          test "$(grep -c '^camera .* FPS' benchmark.txt)" = 4
+          # Nobody covers the window here, so noticing one would be a false alarm.
+          if grep -E "can't be seen|the window was hidden|the window changed its size" run.log benchmark.txt; then exit 1; fi
+      # The ordinary package of #31, too.
+      - run: cargo xtask package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: pictures
-          path: pictures
+          name: speed-test-${{ matrix.os }}
+          path: |
+            out/package/game-engine-macos.tar.gz
+            out/package/game-engine-windows.zip
           if-no-files-found: error
 
-  # Separate, so that nothing we build ever runs beside a token that can push.
-  publish:
-    needs: shoot
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: pictures
-          path: pictures
-      - name: Put the pictures on their own branch
-        shell: bash
-        env:
-          NAME: ${{ github.ref_name }}
-          TOKEN: ${{ github.token }}
-        run: |
-          cd pictures
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -qm "Mac pictures of $GITHUB_SHA"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" \
-            push -qf "https://github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/mac-pictures/${NAME#mac-shot/}"
