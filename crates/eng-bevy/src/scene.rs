@@ -53,11 +53,13 @@ impl SceneData {
                 } else if allow_stand_ins {
                     stand_ins.push(thing.clone());
                 } else {
-                    return Err(format!(
-                        "the model of `{}` is missing: {}. `--stand-ins` draws its collision shape",
-                        thing,
-                        file.display()
-                    ));
+                    // People who downloaded this can't do anything with an option.
+                    let help = if cfg!(feature = "dev") {
+                        "`--stand-ins` draws its collision shape"
+                    } else {
+                        "Please unpack the download again, with everything in it"
+                    };
+                    return Err(format!("the model of `{thing}` is missing: {}. {help}", file.display()));
                 }
                 models.insert(thing.clone(), manifest.clone());
             }

@@ -44,6 +44,9 @@ fn noise(p: vec3<f32>) -> f32 {
 
 /// The same with finer lumps on top. Lumps smaller than a pixel are left out, so nothing glitters.
 fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
+@if(CONSTANT_NOISE) {
+    return 0.5;
+}
     var sum = 0.0;
     var size = 0.5;
     var q = p;
