@@ -213,11 +213,15 @@ impl World {
         let approach = |b: &Body| {
             let body = self.jolt.body(b.jolt).ok().filter(|_| b.desc.kind != BodyKind::Static)?;
             let mut motion = motion(&body);
+            let start = motion.linear;
             if b.desc.kind == BodyKind::Dynamic && body.is_active() {
                 motion.linear -= DVec3::Y * GRAVITY * DT;
             }
             let mass = (b.desc.kind == BodyKind::Dynamic).then_some(b.desc.mass);
-            Some((b.jolt, Approach { motion, center: point_out(body.center_of_mass_position()), mass, swept: b.swept }))
+            Some((
+                b.jolt,
+                Approach { motion, start, center: point_out(body.center_of_mass_position()), mass, swept: b.swept },
+            ))
         };
         self.bodies.values().filter_map(approach).collect()
     }
