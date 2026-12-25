@@ -26,5 +26,5 @@
 Done on fakes. `World`, `GerstnerOcean` and `buoyancy` are wired in, so `cargo xtask sim <scenario>` starts working without changes here once P1 and O1 merge. Until then it needs `--fake`, which S2 removes.
 
 - **Errors:** every problem in a file is listed with its line. Misspelt fields are errors, because serde would otherwise skip them silently.
-- **Metrics:** [`metrics.rs`](../../crates/eng-sim/src/metrics.rs) explains each number. Two readings of the spec: gate 6's "moving" is the first 5 s and "settled" is the rest; standing drift starts half a second after a walk ends.
+- **Metrics:** [`metrics.rs`](../../crates/eng-sim/src/metrics.rs) explains each number. Gate 6's "moving" follows the [fixed definitions](../../docs/specs/M1-INTERFACES.md#fixed-definitions), and a crate that lands counts as moving in the step it hits. Standing drift starts half a second after a walk ends.
 - **Tested with fakes only:** contacts, impacts and expected hits use a scripted wall. Nothing has collided for real yet.
