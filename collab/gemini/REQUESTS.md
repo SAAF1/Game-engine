@@ -4,10 +4,10 @@ Round 1: about 40 pictures, with 20 kept back for retries.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| G01 | Test: one view alone against four views in one | 2 | | **open** |
+| G01 | Test: one view alone against four views in one | 2 | | **accepted** |
 | G02 | The public man, all round | 6 | G01 | **open** |
-| G03 | One patch of his cheek in five lights | 5 | G02 | **open** |
-| G04 | Up to nine more men | 2 each, 18 | G01, inputs | waiting for inputs |
+| G03 | One patch of his cheek in five lights | 5 | G02 | **measured**: `flat` is useful, don't repeat the lights |
+| G04 | Up to nine more men | 2 each, 18 | G01, inputs | **open**: man01 to man09, in order |
 | G05 | Eyes | 2 | | **open** |
 | G06 | Hair to copy from | 4 | | **open** |
 | G07 | Beards to copy from | 2 | | **open** |
@@ -46,7 +46,7 @@ We measure the real bumps in skin from how light falls on them, so **nothing but
 2. `from_left`, `from_right`, `from_top`, `from_bottom`: each one an edit of `flat`: *"The same photograph, with every pore and line in exactly the same place. Only the light changes: one small hard lamp from the [left], low, about 20 degrees above the skin, room otherwise dark."*
 
 ## G04 More men
-Waiting for `inputs/man01/` and so on. For each man, two pictures, saved in `photos/G04/man01/`:
+Inputs: `inputs/man01/` to `inputs/man09/`, each with a README that says who he is. Do whole men, in order, so that a break leaves complete ones. Keep the plain cape. The dark dots are pores and freckles: keep each in its place. For each man, two pictures, saved in `photos/G04/man01/`:
 1. `front`, alone, with the rules above.
 2. `sheet`: `front`, `left45`, `right45` and `chinup`, two by two, as in G01, with his own `front` photo as the reference.
 
