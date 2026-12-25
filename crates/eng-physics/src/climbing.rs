@@ -63,7 +63,7 @@ impl Character {
             let Some(rail) = Rail::new(&ladder.desc, &ground.pose, up, self.radius, self.height) else { continue };
             let spot = rail.spot(feet);
             let carried = ground.motion.at(feet, ground.center);
-            let far = spot.out.hypot(spot.side);
+            let far = libm::hypot(spot.out, spot.side);
             let slow = (self.velocity - carried).length() < CATCH;
             let wanted = if self.footing.is_none() {
                 true
@@ -117,7 +117,7 @@ impl Character {
         let past_edge = |spot: Spot| spot.out < -rail.to_edge() - CLOSE;
         let floor = speed > 0.0 && spot.height > rail.top - HANDS - STEP && self.landing(world, &rail, up, spot.across);
         let getting_off = at_top && floor;
-        let on_the_way = spot.out.hypot(spot.side) > CLOSE;
+        let on_the_way = libm::hypot(spot.out, spot.side) > CLOSE;
         let mut rise = 0.0;
         let velocity = if getting_off {
             -rail.out * speed
