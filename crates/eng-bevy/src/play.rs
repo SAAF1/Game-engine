@@ -5,23 +5,66 @@ use crate::{
     scene::{CurrentFrame, Hit, Hits, SceneSet},
 };
 use bevy::prelude::*;
-use eng_core::{DT, Pose};
+use eng_core::{DT, DVec3, Pose};
 use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
-use std::sync::Mutex;
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Mutex,
+};
 
 /// A running simulation and the frame before the newest one.
 pub struct Player<S> {
     sim: S,
     previous: Frame,
+    trails: Trails,
+}
+
+/// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
+/// steps, so it is the same however many pictures are drawn.
+#[derive(Resource, Clone, Default)]
+pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrailPoint {
+    pub time: f64,
+    pub position: DVec3,
+}
+
+pub const TRAIL_STEP: f64 = 1.5;
+/// Points kept for each object.
+pub const TRAIL_POINTS: usize = 24;
+
+impl Trails {
+    /// Call this with every frame of the simulation.
+    pub fn record(&mut self, frame: &Frame) {
+        // Counted in whole steps, because adding up `DT` isn't exact.
+        let every = (TRAIL_STEP / DT).round() as u64;
+        if !((frame.time / DT).round() as u64).is_multiple_of(every) {
+            return;
+        }
+        for object in &frame.objects {
+            let trail = self.0.entry(object.name.clone()).or_default();
+            trail.push_back(TrailPoint { time: frame.time, position: object.value.position });
+            if trail.len() > TRAIL_POINTS {
+                trail.pop_front();
+            }
+        }
+    }
 }
 
 impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
-        Self { previous: sim.frame().clone(), sim }
+        let mut trails = Trails::default();
+        trails.record(sim.frame());
+        Self { previous: sim.frame().clone(), sim, trails }
     }
 
     pub fn sim(&self) -> &S {
         &self.sim
+    }
+
+    pub fn trails(&self) -> &Trails {
+        &self.trails
     }
 
     /// One fixed step. Everything that was hit during it is added to `hits`.
@@ -29,6 +72,7 @@ impl<S: SimApi> Player<S> {
         self.previous = self.sim.frame().clone();
         self.sim.step()?;
         hits.0.extend(new_hits(self.sim.frame()));
+        self.trails.record(self.sim.frame());
         Ok(())
     }
 
@@ -120,6 +164,7 @@ impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
     fn build(&self, app: &mut App) {
         let sim = self.0.lock().unwrap().take().expect("this plugin is only added once");
         app.insert_resource(CurrentFrame(sim.frame().clone()))
+            .init_resource::<Trails>()
             .insert_resource(Playing { player: Mutex::new(Player::new(sim)), waiting: 0.0 })
             .add_systems(Update, advance::<S>.before(SceneSet::Camera));
     }
@@ -133,6 +178,7 @@ fn advance<S: SimApi + Send + 'static>(
     mut playing: ResMut<Playing<S>>,
     mut frame: ResMut<CurrentFrame>,
     mut hits: ResMut<Hits>,
+    mut trails: ResMut<Trails>,
     status: Res<SceneStatus>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -158,6 +204,9 @@ fn advance<S: SimApi + Send + 'static>(
         }
     }
     frame.0 = player.between(*waiting / DT);
+    if player.trails().0 != trails.0 {
+        *trails = player.trails().clone();
+    }
 }
 
 #[cfg(test)]
@@ -206,5 +255,20 @@ mod tests {
         assert!(hit.point.distance(DVec3::new(3.0, 2.0, 0.0)) < 1e-9, "{:?}", hit.point);
         assert!(hit.normal.distance(DVec3::X) < 1e-9);
         assert_eq!(hit.radius, 0.08);
+    }
+
+    /// A wake is drawn from the trail, so the trail may not depend on which pictures were asked for.
+    #[test]
+    fn a_trail_is_the_same_however_the_run_is_cut_up() {
+        let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
+        let run = |stops: &[f64]| {
+            let mut player = Player::new(eng_sim::fake::FakeSim::load(std::path::Path::new(scenario)).unwrap());
+            stops.iter().for_each(|stop| player.run_to(*stop, &mut Hits::default()).unwrap());
+            player.trails().0.clone()
+        };
+        let whole = run(&[50.0]);
+        assert!(whole == run(&[0.3, 7.7, 7.71, 31.0, 50.0]));
+        assert_eq!(whole["hull"].len(), TRAIL_POINTS);
+        assert_eq!(whole["hull"].back().unwrap().time.round(), 49.5_f64.round());
     }
 }

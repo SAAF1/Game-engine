@@ -4,7 +4,7 @@
 - **Owner:** the L7 thread
 - **Gates:** Milestone 2's 7 and 8
 - **Owns:** `crates/eng-ocean/`, and in `crates/eng-bevy/src/water/`: `sea.rs`, `tests/wind.rs` and small edits elsewhere
-- **Branch:** `m2/l7-spectral-sea`
+- **Branches:** `m2/l7-spectral-sea`, then `m2/l7b-whitecaps`
 
 ## Goal
 A real wind-sea spectrum instead of three waves, the same for physics and pictures.
@@ -17,8 +17,10 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
-- **Now:** first PR. Evidence is on `m1/evidence` under `ocean/l7/`.
-- **Second PR,** from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths.
+- **PR #29** (`m2/l7-spectral-sea`): in review. **Don't push there before the coordinator's verdict.** Then one push with: the review's findings, the clashes with #24 in `grid.rs` and `mod.rs` (branch `m2/together` shows how), and in `eng-sim/tests/wind_sea.rs` at most 5 tries, with every skipped sea visible in CI's log.
+- **Second PR** (`m2/l7b-whitecaps`, no PR yet): foam coverage by wind, sharp crests on short waves, gate 5 from 4 to 20 m/s. The mirror and wake (`m2/l8a-living-water`) are merged in, and all water tests pass. Next: judge 10 s sequences at 3, 7, 12 and 20 m/s, name what looks wrong, evidence pictures, PR.
+- Merge order for `water/`: #26, L8a, #29, L7b, L2.
+- L7 writes where and how much water breaks (`breaking` in the shader), the Ocean lane how foam looks and lingers.
 - A cloud machine first needs: `mold mesa-vulkan-drivers libvulkan1 libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libudev-dev libasound2-dev libx11-dev pkg-config`
 - Then the unticked boxes above, in order. `GATE_NUMBERS` in the eng-ocean README is waiting for the second.
 - Pictures: `cargo xtask shot scenarios/sea.scenario.ron --stand-ins --light sunset`. For "before", point its `sea` at `m1.sea.ron`.

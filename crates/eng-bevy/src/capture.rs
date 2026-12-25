@@ -243,6 +243,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 return;
             }
             frame.0 = player.between(1.0);
+            commands.insert_resource(player.trails().clone());
             cut.0 = true;
             commands.insert_resource(ActiveCamera(shot.camera.clone()));
             director.step = Step::WarmUp(WARM_UP);

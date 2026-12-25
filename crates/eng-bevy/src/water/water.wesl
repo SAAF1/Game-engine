@@ -45,6 +45,14 @@ struct Patch {
 
 const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
 
+struct WakeTerm {
+    points: array<vec4<f32>, 25>,
+    count: u32,
+    half_length: f32,
+    half_beam: f32,
+    reach: f32,
+}
+
 struct Rings {
     radii: array<vec4<f32>, 80>,
     center: vec2<f32>,
@@ -68,20 +76,24 @@ struct Sea {
     hull_count: u32,
     patch_count: u32,
     show_depth: u32,
+    show_mirror: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
     steepest: f32,
     bunching: f32,
+    wakes: array<WakeTerm, 8>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> interiors: array<vec4<f32>>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(2) var ripples_0: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(3) var ripple_sampler: sampler;
-@group(constants::MATERIAL_BIND_GROUP) @binding(4) var ripples_1: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripples_2: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(6) var streaks: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var mirror_picture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var mirror_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var ripples_0: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripple_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var ripples_1: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var ripples_2: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var streaks: texture_2d<f32>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -209,9 +221,10 @@ fn inside_patches(rest: vec2<f32>) -> f32 {
     return deepest;
 }
 
-/// The sea leaves out what a patch draws, except for a narrow seam where both draw the same surface.
+/// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
+/// seam of only 0.1 m, about one pixel in six million stayed empty.
 fn covered_by_patch(in: Varyings) -> bool {
-    return in.part == 0u && inside_patches(in.rest) > 0.1;
+    return in.part == 0u && inside_patches(in.rest) > 0.5;
 }
 
 // ---------------------------------------------------------------- Ships
@@ -468,6 +481,145 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
     return normalize(to_eye + normalize(mirrored));
 }
 
+// ---------------------------------------------------------------- Bow wave and wake
+
+struct Wake {
+    /// 0 to 1, how much of the water is churned up.
+    foam: f32,
+    /// 0 to 1, fine bubbles under the surface. They make the water pale.
+    milky: f32,
+    slope: vec2<f32>,
+}
+
+/// What passing ships left here. `hull` is the distance to the nearest hull, `pixel` how far one reaches.
+fn wakes(place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
+    var out = Wake(0.0, 0.0, vec2(0.0));
+    for (var i = 0u; i < sea.patch_count; i++) {
+        if sea.wakes[i].count < 2u || distance(place, sea.wakes[i].points[0].xy) > sea.wakes[i].reach {
+            continue;
+        }
+        let one = wake(i, place, hull, pixel);
+        out.foam = max(out.foam, one.foam);
+        out.milky = max(out.milky, one.milky);
+        out.slope += one.slope;
+    }
+    return out;
+}
+
+fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
+    let half_length = sea.wakes[i].half_length;
+    let beam = sea.wakes[i].half_beam;
+    // The nearest point on the ship's path: metres behind her middle, metres to the side, when, how fast.
+    var nearest = 1e9;
+    var behind = 0.0;
+    var side = 0.0;
+    var ago = 0.0;
+    var speed = 0.0;
+    var ahead = vec2(0.0);
+    for (var n = 0u; n + 1u < sea.wakes[i].count; n++) {
+        let a = sea.wakes[i].points[n];
+        let b = sea.wakes[i].points[n + 1u];
+        let path = b.xy - a.xy;
+        let long = max(length(path), 1e-3);
+        let along = dot(place - a.xy, path) / (long * long);
+        // The path goes on ahead of the ship's middle, up to and past her bow.
+        let t = clamp(along, select(0.0, -(half_length + 10.0) / long, n == 0u), 1.0);
+        let away = place - (a.xy + path * t);
+        if dot(away, away) < nearest {
+            nearest = dot(away, away);
+            behind = a.w + long * t;
+            ago = mix(a.z, b.z, t);
+            speed = long / max(b.z - a.z, 0.05);
+            ahead = -path / long;
+            side = dot(away, vec2(-ahead.y, ahead.x));
+        }
+    }
+    let going = smoothstep(1.0, 3.5, speed);
+    let from_bow = behind + half_length;
+    if going <= 0.0 || from_bow < 0.0 {
+        return Wake(0.0, 0.0, vec2(0.0));
+    }
+
+    // At the bow the water is pushed up and breaks. It peels off sideways and dies down along the hull.
+    let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
+    let pushed = exp(-from_bow / (1.0 + 0.9 * speed)) * exp(-hull / (0.25 + 0.16 * speed));
+    let peeled = hull - 0.2 * from_bow;
+    let curl = exp(-peeled * peeled / (0.15 + 0.03 * from_bow)) * exp(-from_bow / (2.0 * speed)) * step(hull, 900.0);
+    // Behind the stern lies a band of churned water that spreads and settles.
+    let from_stern = behind - half_length;
+    let since = ago - half_length / max(speed, 0.1);
+    let wide = beam * (0.55 + 0.22 * sqrt(max(from_stern, 0.0) / beam));
+    // Eddies fray the edges more and more.
+    let frayed = abs(side) + (noise(place, 0.125) + 0.6 * noise(place, 0.5) - 0.8) * min(0.4 + 0.05 * from_stern, 2.5);
+    let band = (1.0 - smoothstep(0.4 * wide, 1.2 * wide, frayed)) * smoothstep(-0.15 * half_length, 1.0, from_stern)
+        // The recorded path ends after 36 s, so everything has to be gone by then.
+        * (1.0 - smoothstep(26.0, 34.0, ago));
+    let age = max(since, 0.0);
+    // Most of it is water full of fine bubbles. Lace floats on top, longest along the two edges.
+    let edges = exp(-pow((frayed - 0.8 * wide) / (0.3 * wide), 2.0));
+    let lace = band * (0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0));
+    let milky = going * saturate(max(band * exp(-age / 11.0), 0.8 * pushed)) * (0.6 + 0.5 * noise(place, 0.25));
+    let foam = going * max(max(1.25 * pushed, 0.75 * curl), lace) * (0.35 + 0.85 * torn);
+
+    // The V behind every ship (Kelvin): short waves along both arms, 19.5 degrees off her course, and long
+    // ones across between them. They keep pace with her, so their length follows from her speed.
+    let k = 9.81 / (speed * speed);
+    let arm = 0.354 * from_bow;
+    let off_arm = (abs(side) - arm) / (0.07 * from_bow + 0.4 * beam);
+    let fades = going * exp(-from_bow / 140.0) * (1.0 - smoothstep(26.0, 34.0, ago));
+    let on_arm = fades * exp(-off_arm * off_arm) * exp(-0.7 * pow(1.5 * k * pixel, 2.0));
+    let out_dir = vec2(-ahead.y, ahead.x) * sign(side);
+    let arm_dir = 0.816 * ahead + 0.577 * out_dir;
+    let arm_phase = 1.5 * k * (0.816 * -from_bow + 0.577 * abs(side));
+    let between = fades * (1.0 - smoothstep(0.7 * arm, arm, abs(side))) * smoothstep(0.0, 6.0, from_stern);
+    let slope = arm_dir * 0.34 * on_arm * cos(arm_phase)
+        + ahead * 0.1 * between * exp(-0.7 * pow(k * pixel, 2.0)) * cos(-k * from_bow);
+    // Close to the ship the steepest of them spill over.
+    let spilling = going * on_arm * smoothstep(0.55, 1.0, sin(arm_phase)) * exp(-from_bow / 30.0) * smoothstep(3.0, 6.0, speed);
+    return Wake(saturate(max(foam, 0.6 * spilling * (0.4 + torn))), saturate(milky), slope);
+}
+
+// ---------------------------------------------------------------- Mirror
+
+/// Metres along the water to the nearest hull that has a patch. The numbers are the patch's margins, see
+/// `PATCH_SIDE` and `PATCH_BEHIND` in `grid.rs`.
+fn to_nearest_ship(world: vec3<f32>) -> f32 {
+    var nearest = 1000.0;
+    for (var i = 0u; i < sea.patch_count; i++) {
+        let p = sea.patches[i];
+        let away = world.xz - p.center;
+        let place = vec2(dot(away, vec2(p.astern.y, -p.astern.x)), dot(away, p.astern) + 7.5);
+        let outside = max(abs(place) - (p.half_size - vec2(10.0, 17.5)), vec2(0.0));
+        nearest = min(nearest, length(outside));
+    }
+    return nearest;
+}
+
+/// The mirrored ship seen in the water at `world`: color, and how much of it there is.
+///
+/// The picture was drawn for a flat sea. A ray that a wave sends another way hits the ship somewhere else,
+/// so this follows the ray to about where the ship is and looks up the mirror image of that point.
+fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> vec4<f32> {
+    let far = to_nearest_ship(world);
+    if far >= 1000.0 {
+        return vec4(0.0);
+    }
+    let ray = reflect(-to_eye, normal);
+    let reach = clamp(far / max(length(ray.xz), 0.2), 0.3, 80.0);
+    var sum = vec4(0.0);
+    // Ripples too small to see spread the reflection up and down.
+    for (var i = -2; i <= 2; i++) {
+        let bent = normalize(ray + vec3(0.0, f32(i) * 0.5 * roughness * roughness, 0.0));
+        let hit = world + bent * reach;
+        let clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
+        if clip.w > 0.0 && all(uv >= vec2(0.0)) && all(uv <= vec2(1.0)) {
+            sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
+        }
+    }
+    return sum / 5.0;
+}
+
 // ---------------------------------------------------------------- Picture
 
 @if(!PREPASS_PIPELINE)
@@ -486,10 +638,12 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         return vec4(floor(depth), floor(part), fract(part), 100.0);
     }
 
+    let pixel = sqrt(length(dx) * length(dy));
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
+    let passed = wakes(in.world.xz, ships.distance, pixel);
+    var slope = water.slope + passed.slope;
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.steepest > 0.0;
-    var slope = water.slope;
     if windy {
         slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
     }
@@ -509,13 +663,18 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         let soft = 0.3 + sqrt(lost);
         breaking = smoothstep(-soft, soft, mixed - sea.whitecaps);
     }
-    let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.35 + 0.6 * noise(in.rest, 0.5) + 0.6 * noise(in.rest, 0.125));
-    let bubbles = foam(in.rest, saturate(max(breaking, churned)), sqrt(length(dx) * length(dy)));
+    // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
+    // foam rides on the water, so it stays behind when the ship moves on.
+    let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
+    let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
+    let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+    let bubbles = foam(in.rest, saturate(max(max(breaking, churned), passed.foam)), pixel);
 
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
     let thin = smoothstep(-0.2, 1.0, water.crest) * (1.0 - 0.7 * abs(to_eye.y));
-    let body = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
+    let clear = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
+    let body = mix(clear, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
 
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
@@ -531,12 +690,21 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         pbr.N = -normal;
     }
     let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
-    pbr.material.base_color = vec4(mix(body, vec3(0.75, 0.79, 0.8), bubbles), 1.0);
+    pbr.material.base_color = vec4(mix(body, mix(vec3(0.5, 0.58, 0.6), vec3(0.8, 0.83, 0.84), bubbles), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
     pbr.material.reflectance = vec3(0.354);
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
-    return main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+    var ship = vec4(0.0);
+    if sea.show_mirror != 0u && to_eye.y > 0.0 {
+        ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
+        // The ship hides the sky behind it.
+        pbr.specular_occlusion = 1.0 - ship.a;
+    }
+    var light = apply_pbr_lighting(pbr);
+    let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
+    light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
+    return main_pass_post_lighting_processing(pbr, light);
 }
 
 // ---------------------------------------------------------------- Prepass

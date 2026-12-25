@@ -118,9 +118,8 @@ impl Studio {
         lens.fov = fov as f32;
     }
 
-    fn shoot(&mut self, checks: WaterChecks) -> Picture {
-        self.app.insert_resource(checks);
-        (0..4).for_each(|_| self.app.update());
+    /// Reads the target back from the GPU.
+    fn photograph(&mut self) -> Vec<(u32, u32, [f32; 4])> {
         let picture = Arc::new(Mutex::new(None));
         let into = picture.clone();
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(
@@ -128,12 +127,21 @@ impl Studio {
                 *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
             },
         );
-        let picture = (0..200)
+        (0..200)
             .find_map(|_| {
                 self.app.update();
                 picture.lock().unwrap().take()
             })
-            .expect("no picture arrived");
+            .expect("no picture arrived")
+            .enumerate_pixels()
+            .map(|(x, y, pixel)| (x, y, pixel.0))
+            .collect()
+    }
+
+    fn shoot(&mut self, checks: WaterChecks) -> Picture {
+        self.app.insert_resource(checks);
+        (0..4).for_each(|_| self.app.update());
+        let picture = self.photograph();
         let problems = self.app.world().resource::<crate::shaders::ShaderProblems>().list();
         assert!(problems.is_empty(), "{problems:?}");
 
@@ -145,13 +153,13 @@ impl Studio {
         let half_height = (lens.fov as f64 / 2.0).tan();
         let half_width = half_height * WIDTH as f64 / HEIGHT as f64;
         let (eye, turn) = (camera.translation.as_dvec3() + origin, camera.rotation.as_dquat().normalize());
-        let empty = picture.pixels().map(|p| p.0[0] == NOTHING.red && p.0[3] == NOTHING.alpha).collect();
+        let empty = picture.iter().map(|(.., p)| p[0] == NOTHING.red && p[3] == NOTHING.alpha).collect();
         let water = picture
-            .enumerate_pixels()
+            .into_iter()
             .map(|(x, y, pixel)| {
                 let right = (x as f64 + 0.5) / WIDTH as f64 * 2.0 - 1.0;
                 let up = 1.0 - (y as f64 + 0.5) / HEIGHT as f64 * 2.0;
-                water_depth(pixel.0).map(|d| eye + turn * DVec3::new(right * half_width, up * half_height, -1.0) * d)
+                water_depth(pixel).map(|d| eye + turn * DVec3::new(right * half_width, up * half_height, -1.0) * d)
             })
             .collect();
         Picture { water, empty }
@@ -174,15 +182,23 @@ fn ships_in_view_come_first() {
         ..default()
     };
     let prepared = Prepared {
+        radii: super::grid::radii(&Swell::new(&default())),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
     };
     let lens = Projection::default();
-    let view = View::new(&Transform::IDENTITY, &lens, 1080, 0.0);
+    let view = View::new(&Transform::IDENTITY, &lens, 0.0);
     let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
-    let terms =
-        sea_terms(&prepared, &CurrentFrame(frame), &Origin::default(), WaterChecks::default(), &view, Some(&frustum));
+    let terms = sea_terms(
+        &prepared,
+        &CurrentFrame(frame),
+        &Origin::default(),
+        &default(),
+        WaterChecks::default(),
+        &view,
+        Some(&frustum),
+    );
     assert_eq!(terms.hull_count, 8);
     // Where the camera is, seen from each ship.
     let places: Vec<f32> = (terms.hulls.iter()).map(|h| h.ship_from_render.w_axis.z).collect();
@@ -353,6 +369,7 @@ fn water_holds_still_while_the_camera_moves() {
             before = Some(water);
         }
         println!("{what}: in the worst step, 99% of pixels moved up to {most:.2} pixels, 99.9% up to {worst:.2}");
+        assert!(most <= 0.1 && worst <= 0.3, "{what} makes the water twitch");
     }
 }
 
@@ -616,4 +633,100 @@ fn cut_out_exactly(mask: MaskMesh) {
             assert!(hidden > 1000, "the hull should hide some water");
         }
     }
+}
+
+/// `bevy_metalfx` 0.5.0 stops working when this query finds two views (`metalfx_upscale` in its
+/// `node.rs`). It also draws the scene smaller and shifts it a little every frame, so this does the same.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_mirror_is_no_second_camera() {
+    use super::{WaterMirror, mirror::LastMirrorCost};
+    use bevy::{
+        camera::MainPassResolutionOverride, core_pipeline::prepass::MotionVectorPrepass, render::camera::TemporalJitter,
+    };
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert((
+        MotionVectorPrepass,
+        TemporalJitter { offset: Vec2::new(0.3, -0.2) },
+        MainPassResolutionOverride(UVec2::new(WIDTH, HEIGHT) * 2 / 3),
+    ));
+    studio.app.insert_resource(ActiveCamera("outside".into()));
+    studio.app.insert_resource(WaterMirror(false));
+    let without = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+    studio.app.insert_resource(WaterMirror(true));
+    let with = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+    assert!(with == without, "the mirror may not change the waves");
+
+    let cost = *studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap();
+    println!("{cost:?}");
+    assert!(cost.draws > 0 && cost.size == UVec2::new(WIDTH, HEIGHT) / 2, "{cost:?}");
+    assert_eq!(cost.views, 1);
+
+    // An ordinary reflection camera is what it refuses.
+    let mut image = Image::new_target_texture(64, 64, TextureFormat::Rgba16Float, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
+    (0..4).for_each(|_| studio.app.update());
+    assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
+}
+
+/// A sail with holes cut out by its texture, lit by the sun: the mirror needs the texture's color and holes.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_mirror_shows_textures() {
+    use super::{MirrorImage, WaterMirror};
+    use bevy::{
+        asset::RenderAssetUsages,
+        render::{
+            gpu_readback::{Readback, ReadbackComplete},
+            render_resource::{Extent3d, TextureDimension},
+        },
+    };
+    let _alone = alone();
+    let mut studio = Studio::new(&fake_sim(), false, |data| data.scenario.objects.clear());
+    // Left half green, right half see-through.
+    let size = Extent3d { width: 2, height: 1, ..default() };
+    let data = vec![0, 255, 0, 255, 255, 0, 0, 0];
+    let format = TextureFormat::Rgba8UnormSrgb;
+    let mut picture = Image::new(size, TextureDimension::D2, data, format, RenderAssetUsages::default());
+    picture.sampler = bevy::image::ImageSampler::nearest();
+    let world = studio.app.world_mut();
+    let picture = world.resource_mut::<Assets<Image>>().add(picture);
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial {
+        base_color_texture: Some(picture),
+        alpha_mode: AlphaMode::Mask(0.5),
+        ..default()
+    });
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(20.0, 20.0));
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 12.0, -30.0)));
+    world.spawn((DirectionalLight::default(), Transform::default().looking_to(Vec3::new(0.0, -0.3, -1.0), Vec3::Y)));
+    world.insert_resource(WaterMirror(true));
+    studio.aim(DVec3::ZERO, DVec3::Y * 5.0, Vec3::new(0.0, -0.4, -1.0), 1.2, 0.0);
+    studio.shoot(WaterChecks::default());
+    // A screenshot would redirect a camera, and none draws this picture.
+    let mirror = studio.app.world().resource::<MirrorImage>().0.clone();
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let into = bytes.clone();
+    studio.app.world_mut().spawn(Readback::texture(mirror)).observe(move |done: On<ReadbackComplete>| {
+        *into.lock().unwrap() = done.data.clone();
+    });
+    (0..200).find(|_| {
+        studio.app.update();
+        !bytes.lock().unwrap().is_empty()
+    });
+    let size = Extent3d { width: WIDTH / 2, height: HEIGHT / 2, ..default() };
+    let bytes = bytes.lock().unwrap().clone();
+    let picture =
+        Image::new(size, TextureDimension::D2, bytes, TextureFormat::Rgba16Float, RenderAssetUsages::default());
+    let pixels: Vec<[f32; 4]> = picture.try_into_dynamic().unwrap().to_rgba32f().pixels().map(|p| p.0).collect();
+    let green = pixels.iter().filter(|p| p[1] > 0.01 && p[1] > 5.0 * p[0]).count();
+    let other = pixels.iter().filter(|p| p[3] > 0.5).count() - green;
+    println!("{green} green pixels, {other} others");
+    assert!(green > 1000, "{green}");
+    assert!(other * 20 < green, "the see-through half should be gone: {other}");
 }
