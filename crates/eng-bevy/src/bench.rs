@@ -39,6 +39,10 @@ use std::{
 const SETTLE: f32 = 2.0;
 /// Seconds. A Mac preparing its shaders was seen to take nine for one frame.
 const HITCH: f32 = 0.1;
+/// Seconds without any new picture after which the window must be hidden, even if the system doesn't say so.
+const NO_PICTURES: f32 = 2.0;
+/// A camera starts over at most this often. Some machine might say "hidden" for ever.
+const MOST_RESTARTS: usize = 3;
 /// Seconds the window may be hidden before anyone is told.
 const TELL_HIDDEN: f32 = 3.0;
 /// Give up if nobody brings the window back.
@@ -121,6 +125,8 @@ struct Bench {
     watch: Watch,
     /// The size every picture should have.
     size: Option<(u32, u32)>,
+    /// How often this camera has started over.
+    restarts: usize,
     /// Notes for a camera that starts over.
     again: Vec<String>,
 }
@@ -139,8 +145,13 @@ fn count_shown(shown: Res<Shown>, windows: Query<&ExtractedWindow>) {
 #[derive(Default)]
 struct Watch {
     last: u64,
-    /// Frames since the last picture went to the window. Drawing runs a little behind, so one or two are normal.
-    missing: u32,
+    /// Frames and seconds since the last picture went to the window. Drawing runs a little behind, more so while
+    /// things load.
+    missing: (u32, f32),
+    /// Whether any picture has reached the window yet. A new window takes a moment to appear.
+    appeared: bool,
+    /// Seconds spent waiting for that.
+    waited: f32,
     occluded: bool,
     /// Seconds, for the camera being measured.
     hidden: f32,
@@ -148,11 +159,13 @@ struct Watch {
 
 impl Watch {
     /// Whether the window is hidden now.
-    fn look(&mut self, shown: u64, occluded: Option<bool>) -> bool {
-        self.missing = if shown == self.last { self.missing + 1 } else { 0 };
+    fn look(&mut self, shown: u64, occluded: Option<bool>, frame: f32) -> bool {
+        self.missing = if shown == self.last { (self.missing.0 + 1, self.missing.1 + frame) } else { (0, 0.0) };
         self.last = shown;
+        self.appeared |= shown > 0;
         self.occluded = occluded.unwrap_or(self.occluded);
-        self.occluded || self.missing > 3
+        // Several frames, because one slow frame can take seconds.
+        self.appeared && (self.occluded || (self.missing.0 > 3 && self.missing.1 > NO_PICTURES))
     }
 }
 
@@ -208,6 +221,7 @@ impl Plugin for Benchmark {
             results: Vec::new(),
             watch: Watch::default(),
             size: None,
+            restarts: 0,
             again: Vec::new(),
         })
         .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin))
@@ -255,7 +269,8 @@ fn measure(
     }
     let bench = &mut *bench;
     let (window, on) = *window;
-    let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded.read().last().map(|now| now.occluded));
+    let occluded = occluded.read().last().map(|now| now.occluded);
+    let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded, time.delta_secs());
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
         // The one the window is on comes first.
         let mut screens: Vec<_> = monitors.iter().collect();
@@ -307,6 +322,15 @@ fn measure(
         return;
     }
     let frame = time.delta_secs().max(f32::EPSILON);
+    if !bench.watch.appeared {
+        // Measuring now would time frames that nobody draws.
+        bench.watch.waited += frame;
+        if bench.watch.waited > LONGEST_HIDDEN {
+            eprintln!("No picture ever reached the window, so nothing could be measured.");
+            exit.write(AppExit::error());
+        }
+        return;
+    }
     if hidden {
         let before = bench.watch.hidden;
         bench.watch.hidden += frame;
@@ -325,7 +349,14 @@ fn measure(
     if bench.watch.hidden > 0.0 || resized {
         // From the start, because everything measured since may be wrong.
         let mut notes = std::mem::take(&mut bench.results.pop().unwrap().notes);
-        notes.extend(why_again(bench.measuring || bench.stage != Stage::Frames, resized));
+        let measured = bench.measuring || bench.stage != Stage::Frames;
+        bench.restarts += 1;
+        if bench.restarts > MOST_RESTARTS {
+            eprintln!("The window keeps disappearing or changing its size, so nothing could be measured.");
+            exit.write(AppExit::error());
+            return;
+        }
+        notes.extend(why_again(measured, resized));
         bench.watch.hidden = 0.0;
         (bench.stage, bench.started) = (Stage::Frames, false);
         gpu.measure(false);
@@ -388,6 +419,7 @@ fn measure(
     bench.started = false;
     if bench.stage == Stage::Frames {
         bench.camera += 1;
+        bench.restarts = 0;
     }
 }
 
@@ -606,11 +638,13 @@ mod tests {
     #[test]
     fn a_hidden_window_is_noticed() {
         let mut watch = Watch::default();
-        assert!((1..9).all(|shown| !watch.look(shown, None)), "every frame shows a picture");
-        assert!(!watch.look(8, None) && !watch.look(8, None), "drawing may run behind");
-        assert!((0..9).any(|_| watch.look(8, None)), "no pictures any more");
-        assert!(!watch.look(9, None));
-        assert!(watch.look(10, Some(true)) && watch.look(11, None) && !watch.look(12, Some(false)));
+        assert!((0..9).all(|_| !watch.look(0, Some(true), 1.0)), "a new window takes a moment");
+        assert!((1..9).all(|shown| !watch.look(shown, Some(false), 0.1)), "every frame shows a picture");
+        assert!((0..9).all(|_| !watch.look(8, None, 0.1)), "drawing may run behind");
+        assert!(!watch.look(9, None, 5.0) && !watch.look(9, None, 5.0), "slow frames alone are no reason");
+        assert!((0..30).any(|_| watch.look(9, None, 0.1)), "no pictures any more");
+        assert!(!watch.look(10, None, 0.1));
+        assert!(watch.look(11, Some(true), 0.1) && watch.look(12, None, 0.1) && !watch.look(13, Some(false), 0.1));
     }
 
     #[test]

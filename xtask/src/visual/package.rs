@@ -84,7 +84,7 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
     let unix = |open: &str| {
         let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("{open} {file}"));
         format!(
-            "#!/bin/sh\ncd \"$(dirname \"$0\")\"\nif ./{program} {options}; then {then}; else echo; echo \"{sorry}\"; fi\n"
+            "#!/bin/sh\ncd \"$(dirname \"$0\")\"\nif ./{program} {options} \"$@\"; then {then}; else echo; echo \"{sorry}\"; fi\n"
         )
     };
     let (ending, text) = match std::env::consts::OS {
@@ -93,7 +93,7 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
             let lines = [
                 "@echo off".into(),
                 "cd /d \"%~dp0\"".into(),
-                format!("{program} {options}"),
+                format!("{program} {options} %*"),
                 "if errorlevel 1 goto sorry".into(),
                 // A crash gives a negative number.
                 "if not errorlevel 0 goto sorry".into(),
@@ -103,7 +103,8 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
                 "echo.".into(),
                 format!("echo {sorry}"),
                 ":end".into(),
-                "pause".into(),
+                // Nobody is there to press a key on a test machine.
+                "if not defined CI pause".into(),
             ];
             ("bat", lines.join("\r\n") + "\r\n")
         }
