@@ -6,8 +6,32 @@ import sharp from 'sharp';
 import { CookError } from './read.mjs';
 import { Pool, packImage } from './textures.mjs';
 
-const KEYS = ['about', 'scan', 'size', 'grain', 'boards', 'textureSize', 'color', 'roughness', 'metal', 'look'];
-const LOOK = ['variation', 'wear', 'wearColor', 'grime', 'soak', 'patina', 'patinaColor'];
+const number = (low, high) => ({ ok: (v) => typeof v === 'number' && v >= low && v <= high, want: `a number from ${low} to ${high}` });
+const three = (low, high) => ({ ok: (v) => Array.isArray(v) && v.length === 3 && v.every(number(low, high).ok), want: `three numbers from ${low} to ${high}` });
+const rising = (v) => Array.isArray(v) && v.length === 2 && v.every(number(0, 1).ok) && v[0] < v[1];
+const text = { ok: (v) => typeof v === 'string' && v.length > 0, want: 'some text' }, share = number(0, 1);
+/** Every setting, what it may be, and whether it can be left out. A list of settings inside a setting is checked the same way. */
+const SURFACE = {
+  about: [text], scan: [{ ok: (v) => /^\w+$/.test(v), want: 'the name of a scan' }], size: [number(0.01, 100)],
+  grain: [{ ok: (v) => v === 'u' || v === 'v', want: '"u" or "v"' }, true],
+  boards: [{ ok: (v) => Array.isArray(v) && v.length > 0 && v.every(rising), want: 'a list of [from, to], each from 0 to 1 and rising' }, true],
+  textureSize: [{ ok: (v) => Number.isInteger(v) && v >= 4 && v <= 4096 && v % 4 === 0, want: 'a multiple of 4 from 4 to 4096' }, true],
+  color: [{ tint: [three(0, 10), true], saturation: [number(0, 4), true] }, true],
+  roughness: [{ ok: rising, want: 'two rising numbers from 0 to 1' }, true], metal: [share, true],
+  look: [{ variation: [share], wear: [share], wearColor: [three(0, 1)], grime: [share], soak: [share], patina: [share], patinaColor: [three(0, 1)] }],
+};
+
+function check(value, rules, at, fail) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) fail(`${at || 'the file'} must hold settings in { }`);
+  const inside = (key) => (at ? `${at}.${key}` : key);
+  for (const key of Object.keys(value)) if (!Object.hasOwn(rules, key)) fail(`unknown setting \`${inside(key)}\`. Use ${Object.keys(rules).join(', ')}`);
+  for (const [key, [rule, optional]] of Object.entries(rules)) {
+    if (value[key] === undefined) { if (!optional) fail(`\`${inside(key)}\` is missing`); continue; }
+    if (!rule.want) check(value[key], rule, inside(key), fail);
+    else if (!rule.ok(value[key])) fail(`\`${inside(key)}\` is ${JSON.stringify(value[key])}; it must be ${rule.want}`);
+  }
+}
+
 /** Image, how it is stored, and where a model uses it. */
 const MAPS = { color: 'color', normal: 'normal', orm: 'data' };
 
@@ -16,10 +40,7 @@ export function readSurface(folder, name) {
   if (!existsSync(path)) fail(`no such surface. There are: ${listSurfaces(folder).join(', ')}`);
   let surface;
   try { surface = JSON.parse(readFileSync(path, 'utf8')); } catch (error) { fail(error.message); }
-  const unknown = [...Object.keys(surface).filter((k) => !KEYS.includes(k)), ...Object.keys(surface.look ?? {}).filter((k) => !LOOK.includes(k))];
-  if (unknown.length) fail(`unknown setting ${unknown}`);
-  if (!surface.scan || !(surface.size > 0)) fail('needs `scan`, and `size` in metres for one repeat');
-  if (LOOK.some((k) => surface.look?.[k] === undefined)) fail(`\`look\` needs ${LOOK.join(', ')}`);
+  check(surface, SURFACE, '', fail);
   return surface;
 }
 

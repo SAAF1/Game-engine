@@ -127,7 +127,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
     if terms.wetness > 0.0 {
         let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
-        // The deck has shallow hollows a metre or two wide. Edges of planks stand out of the water first.
+        // Flat floors have shallow hollows a metre or two wide. Edges of planks stand out of the water first.
         let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
         let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
         color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);

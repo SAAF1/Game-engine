@@ -1,5 +1,5 @@
 #![enable(implicit_some)]
-// The detailed test ship, to judge surfaces and detail levels on. tools/cooker/README.md says how to make her.
+// The detailed test ship, to judge surfaces and detail levels on. Make her first: `npm run detailed-ship` in tools/cooker.
 (seed: 1, duration: 20.0, sea: "../../scenarios/calm.sea.ron", characters: [], events: [], light: Morning,
  objects: [(name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
    motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false),

@@ -3,6 +3,7 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
+use crate::models::SceneStatus;
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
@@ -17,6 +18,12 @@ use serde::Deserialize;
 /// How wet everything is: 0 is dry, 0.5 damp after spray, 1 streaming with puddles.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wetness(pub f32);
+
+impl Wetness {
+    fn share(self) -> f32 {
+        if self.0.is_finite() { self.0.clamp(0.0, 1.0) } else { 0.0 }
+    }
+}
 
 pub struct SurfacePlugin;
 
@@ -90,6 +97,7 @@ fn dress(
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     mut made: ResMut<Made>,
     wetness: Res<Wetness>,
+    mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
     for (entity, material, extras) in &parts {
@@ -97,7 +105,7 @@ fn dress(
             Ok(Some(look)) => look,
             Ok(None) => continue,
             Err(error) => {
-                error!("a model's surface settings can't be read, so it stays plain: {error}");
+                *status = SceneStatus::Failed(format!("a model's surface settings can't be read: {error}"));
                 continue;
             }
         };
@@ -109,7 +117,7 @@ fn dress(
                 variation: look.variation,
                 grime: look.grime,
                 soak: look.soak,
-                wetness: wetness.0,
+                wetness: wetness.share(),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
             };
@@ -122,7 +130,7 @@ fn dress(
 fn soak(wetness: Res<Wetness>, mut surfaces: ResMut<Assets<SurfaceMaterial>>) {
     if wetness.is_changed() {
         for (_, material) in surfaces.iter_mut() {
-            material.extension.terms.wetness = wetness.0.clamp(0.0, 1.0);
+            material.extension.terms.wetness = wetness.share();
         }
     }
 }
@@ -132,10 +140,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wetness_stays_within_its_range() {
+        assert_eq!([-1.0, 0.4, 7.0, f32::NAN].map(|w| Wetness(w).share()), [0.0, 0.4, 1.0, 0.0]);
+    }
+
+    #[test]
     fn reads_what_the_cooker_writes() {
         let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0]"#;
         let read_look = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
         assert_eq!((read_look.wear, read_look.wear_color[0]), (0.5, 0.4));
+        assert!(read(&format!(r#"{{"surface":{{{}}}}}"#, look.replace("0.5", "\"a lot\""))).is_err());
         assert!(read(r#"{"other":1}"#).unwrap().is_none());
         assert!(read(&format!(r#"{{"surface":{{{look},"shine":1}}}}"#)).is_err());
     }
