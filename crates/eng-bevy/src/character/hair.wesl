@@ -1,18 +1,22 @@
 // Hair: a white shine near the root side, a second in the hair's own colour near the tip side, and
 // light that comes through from behind.
 import bevy_pbr::render::{
-    forward_io::{VertexOutput, FragmentOutput},
+    forward_io::VertexOutput,
     mesh_view_bindings::view,
-    pbr_bindings::base_color_texture,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::PbrInput,
 };
 import super::common::{Lamp, lamp, lamps, sun};
+import super::strands::{card_of, samples};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;  // full, white shine, coloured shine, from behind
 
-const CUTOFF: f32 = 0.4;
+struct Drawn {
+    @location(0) color: vec4<f32>,
+    @if(MULTISAMPLED)
+    @builtin(sample_mask) mask: u32,
+}
 
 // Shine of a bundle of threads running along `strand`.
 fn threads(strand: vec3<f32>, H: vec3<f32>, sharpness: f32) -> f32 {
@@ -37,23 +41,17 @@ fn shine(p: PbrInput, l: Lamp, strand: vec3<f32>, own: f32) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
     var p = pbr_input_from_standard_material(in, is_front);
-    let full = settings.x > 0.5;
-    if full {
-        // Up close, edges one pixel wide.
-        let a = p.material.base_color.a;
-        let step = max(length(dpdx(in.uv)), length(dpdy(in.uv))) * f32(textureDimensions(base_color_texture).x);
-        let sharp = saturate((a - CUTOFF) / max(fwidth(a), 0.02) + 0.5);
-        // From afar one point of the picture covers several hairs: then alpha is how much they cover.
-        let edge = mix(sharp, saturate(a * 1.7), saturate(log2(max(step, 1.0)) / 2.0));
-        if edge < 0.02 {
-            discard;
-        }
-        p.material.base_color.a = edge;
-    } else {
-        p.material.base_color = alpha_discard(p.material.flags, p.material.alpha_cutoff, p.material.base_color);
+    var card = 0.0;
+    @if(VERTEX_COLORS)
+    card = card_of(in.color);
+    let mask = samples(in.position.xy, in.uv, card);
+    if mask == 0u {
+        discard;
     }
+    p.material.base_color.a = 1.0;
+    let full = settings.x > 0.5;
     // Seen from behind, a card still belongs to the same round tuft.
     p.N = normalize(in.world_normal);
     if dot(p.N, p.V) < 0.0 {
@@ -65,7 +63,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if full {
         let strand = normalize(cross(in.world_normal, in.world_tangent.xyz) * in.world_tangent.w);
         // Every tuft shines at a slightly different place.
-        let own = (fract(floor(in.uv.x * 8.0) * 0.618) - 0.5) * 0.10 + (p.material.base_color.g - 0.2) * 0.15;
+        let own = (card - 0.5) * 0.12 + (p.material.base_color.g - 0.2) * 0.15;
         var more = vec3(0.0);
         let list = lamps(p);
         for (var i = 0u; i < list.suns; i++) {
@@ -76,7 +74,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         }
         color = vec4(color.rgb + more * view.exposure, color.a);
     }
-    var out: FragmentOutput;
+    var out: Drawn;
+    @if(MULTISAMPLED)
+    out.mask = mask;
     out.color = main_pass_post_lighting_processing(p, color);
     return out;
 }

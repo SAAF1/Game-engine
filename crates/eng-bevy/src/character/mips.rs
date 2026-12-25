@@ -7,26 +7,27 @@ use bevy::{
     render::render_resource::TextureFormat,
 };
 
-/// `cutoff`: for cut-out pictures. Keeps as much of the picture solid in every copy, or hair thins out
-/// with distance.
-pub fn add(image: &mut Image, cutoff: Option<f32>) {
-    let format = image.texture_descriptor.format;
-    let srgb = match format {
-        TextureFormat::Rgba8UnormSrgb => true,
-        TextureFormat::Rgba8Unorm => false,
-        _ => return,
-    };
-    let (mut w, mut h) = (image.width() as usize, image.height() as usize);
-    let Some(data) = &mut image.data else { return };
-    if image.texture_descriptor.mip_level_count > 1 || data.len() != w * h * 4 || w.max(h) < 2 {
-        return;
+/// Whether this is a picture [`add`] can help.
+pub fn missing(image: &Image) -> bool {
+    let known = matches!(image.texture_descriptor.format, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm);
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    let whole = image.data.as_ref().is_some_and(|data| data.len() == w * h * 4);
+    known && whole && image.texture_descriptor.mip_level_count == 1 && w.max(h) > 1
+}
+
+/// Returns whether it changed anything. `cutout`: hair and the like, where alpha says how much of a place is covered.
+pub fn add(image: &mut Image, cutout: bool) -> bool {
+    if !missing(image) {
+        return false;
     }
+    let srgb = image.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb;
+    let (mut w, mut h) = (image.width() as usize, image.height() as usize);
+    let data = image.data.as_mut().expect("just checked");
     let light: Vec<f32> = (0..256).map(|v| if srgb { to_light(v as f32 / 255.) } else { v as f32 / 255. }).collect();
     let mut level: Vec<[f32; 4]> = data
         .chunks_exact(4)
         .map(|p| [light[p[0] as usize], light[p[1] as usize], light[p[2] as usize], p[3] as f32 / 255.])
         .collect();
-    let solid = cutoff.map(|c| (c, coverage(&level, c)));
     let mut count = 1;
     while w.max(h) > 1 {
         let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
@@ -38,7 +39,7 @@ pub fn add(image: &mut Image, cutoff: Option<f32>) {
                 for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                     let p = level[(y * 2 + dy).min(h - 1) * w + (x * 2 + dx).min(w - 1)];
                     // Colour counts by how solid it is.
-                    let a = if cutoff.is_some() { p[3] + 1e-3 } else { 1.0 };
+                    let a = if cutout { p[3] + 1e-3 } else { 1.0 };
                     for c in 0..3 {
                         sum[c] += p[c] * a;
                     }
@@ -49,10 +50,9 @@ pub fn add(image: &mut Image, cutoff: Option<f32>) {
             }
         }
         (level, w, h) = (next, nw, nh);
-        let scale = solid.map_or(1.0, |(cutoff, wanted)| alpha_scale(&level, cutoff, wanted));
         for p in &level {
             let color = |v: f32| ((if srgb { to_srgb(v) } else { v }) * 255. + 0.5) as u8;
-            let alpha = ((p[3] * scale).min(1.) * 255. + 0.5) as u8;
+            let alpha = (p[3] * 255. + 0.5) as u8;
             data.extend_from_slice(&[color(p[0]), color(p[1]), color(p[2]), alpha]);
         }
         count += 1;
@@ -62,25 +62,13 @@ pub fn add(image: &mut Image, cutoff: Option<f32>) {
         mipmap_filter: ImageFilterMode::Linear,
         anisotropy_clamp: 8,
         // Cut-outs hold several strips side by side. Smaller copies than this would run them together.
-        lod_max_clamp: if cutoff.is_some() { 3.0 } else { 32.0 },
+        lod_max_clamp: if cutout { 4.0 } else { 32.0 },
         ..match &image.sampler {
             ImageSampler::Descriptor(now) => now.clone(),
             ImageSampler::Default => ImageSamplerDescriptor::linear(),
         }
     });
-}
-
-fn coverage(level: &[[f32; 4]], cutoff: f32) -> f32 {
-    level.iter().filter(|p| p[3] >= cutoff).count() as f32 / level.len() as f32
-}
-
-fn alpha_scale(level: &[[f32; 4]], cutoff: f32, wanted: f32) -> f32 {
-    let (mut low, mut high) = (1.0f32, 4.0f32);
-    for _ in 0..10 {
-        let middle = (low + high) / 2.;
-        if coverage(level, cutoff / middle) < wanted { low = middle } else { high = middle }
-    }
-    (low + high) / 2.
+    true
 }
 
 fn to_light(v: f32) -> f32 {
@@ -108,7 +96,7 @@ mod tests {
     #[test]
     fn averages_as_light() {
         let mut image = picture(2, |x, _| if x == 0 { [0, 0, 0, 255] } else { [255, 255, 255, 255] });
-        add(&mut image, None);
+        add(&mut image, false);
         assert_eq!(image.texture_descriptor.mip_level_count, 2);
         // Half the light is 188 in sRGB, not 128.
         assert_eq!(image.data.unwrap()[16..], [188, 188, 188, 255]);
@@ -118,11 +106,11 @@ mod tests {
     fn hair_stays_as_dense() {
         // Every fourth column is a hair.
         let mut image = picture(64, |x, _| [120, 90, 60, if x % 4 == 0 { 255 } else { 0 }]);
-        add(&mut image, Some(0.4));
+        add(&mut image, true);
         let data = image.data.unwrap();
         let half = &data[64 * 64 * 4..][..32 * 32 * 4];
-        let solid = half.chunks_exact(4).filter(|p| p[3] as f32 / 255. >= 0.4).count();
-        assert!(solid >= 32 * 32 / 4, "{solid} of 1024 left");
+        let covered = |part: &[u8]| part.chunks_exact(4).map(|p| p[3] as f32).sum::<f32>() / (part.len() / 4) as f32;
+        assert!((covered(half) - 255. / 4.).abs() < 1.);
         // Empty places don't darken the hair.
         assert!(half.chunks_exact(4).all(|p| p[0].abs_diff(120) <= 1));
     }
@@ -132,7 +120,7 @@ mod tests {
         let mut image = picture(4, |_, _| [1, 2, 3, 255]);
         image.texture_descriptor.mip_level_count = 3;
         let before = image.data.clone();
-        add(&mut image, None);
+        add(&mut image, false);
         assert_eq!(image.data, before);
     }
 }

@@ -13,6 +13,8 @@ pub enum Order {
     Shape(String, f32),
     Set(String, f32),
     Detail(CharacterDetail),
+    /// With multisampling, or as the game draws: one sample, smoothed edges, soft shade in corners.
+    Samples(bool),
     /// Frames to time after each picture.
     Time(u32),
     /// Take the pictures. A name goes in front of their file names.
@@ -53,6 +55,8 @@ fn order(text: &str) -> Result<Order, String> {
         }
         ("detail", ["high"]) => Order::Detail(CharacterDetail::High),
         ("detail", ["low"]) => Order::Detail(CharacterDetail::Low),
+        ("samples", ["four"]) => Order::Samples(true),
+        ("samples", ["game"]) => Order::Samples(false),
         ("time", [frames]) => Order::Time(frames.parse().map_err(|_| format!("`{frames}` isn't a number of frames"))?),
         ("shoot", []) => Order::Shoot(None),
         ("shoot", [name]) if name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => {

@@ -14,7 +14,7 @@ tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
 freckles = 0.1
 beard_shade = 0.1
-scalp_shade = 0.45
+scalp_shade = 0.8
 
 [eyes]
 iris = [84, 58, 36]

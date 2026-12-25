@@ -7,12 +7,14 @@ mod orders;
 
 use bevy::{
     animation::RepeatAnimation,
+    anti_alias::smaa::{Smaa, SmaaPreset},
     app::ScheduleRunnerPlugin,
     camera::{RenderTarget, ShadowLodOrigin},
     core_pipeline::tonemapping::Tonemapping,
     ecs::system::SystemParam,
     gltf::Gltf,
     mesh::morph::MorphWeights,
+    pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     prelude::*,
     render::{
         RenderPlugin,
@@ -78,6 +80,10 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 960)]
     height: u32,
+    /// Four samples a pixel instead of what the game does: one, with edges smoothed after (SMAA) and soft
+    /// shade in corners (ambient occlusion).
+    #[arg(long)]
+    four: bool,
     /// Small pictures (360 x 480), for a first look.
     #[arg(long)]
     quick: bool,
@@ -104,11 +110,13 @@ impl Args {
         text.extend(self.shape.iter().map(|pair| format!("shape {pair}")));
         text.extend(self.set.iter().map(|pair| format!("set {pair}")));
         text.extend(self.off.iter().map(|name| format!("set {name}=0")));
+        text.push(format!("samples {}", if self.four { "four" } else { "game" }));
         text.push(format!("time {}; shoot", self.time));
-        let mut all = vec![Order::Light(self.light)];
+        let mut all = Vec::new();
         for part in text {
             all.extend(orders::read(&part)?);
         }
+        all.insert(all.len() - 1, Order::Light(self.light));
         Ok(all)
     }
 }
@@ -158,6 +166,7 @@ struct Studio {
     live: Option<Mutex<Receiver<String>>>,
     step: Step,
     light: Rig,
+    four: bool,
     new_light: bool,
     views: Vec<String>,
     /// Still to take, with their file names.
@@ -200,6 +209,7 @@ fn main() -> AppExit {
         live: args.live.then(|| Mutex::new(listen())),
         step: Step::Loading,
         light: args.light,
+        four: args.four,
         new_light: false,
         views: Vec::new(),
         pictures: VecDeque::new(),
@@ -268,7 +278,7 @@ struct Stage<'w, 's> {
 }
 
 impl Stage<'_, '_> {
-    fn build(&mut self, rig: Rig, target: &Handle<Image>) {
+    fn build(&mut self, rig: Rig, four: bool, target: &Handle<Image>) {
         for old in &self.old {
             self.commands.entity(old).despawn();
         }
@@ -279,11 +289,22 @@ impl Stage<'_, '_> {
                 SceneCamera,
                 ShadowLodOrigin,
                 Camera3d::default(),
-                Msaa::Sample4,
                 Tonemapping::TonyMcMapface,
                 RenderTarget::Image(target.clone().into()),
             ))
             .id();
+        if four {
+            self.commands.entity(camera).insert(Msaa::Sample4);
+        } else {
+            self.commands.entity(camera).insert((
+                Msaa::Off,
+                Smaa { preset: SmaaPreset::Ultra },
+                ScreenSpaceAmbientOcclusion {
+                    quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
+                    ..default()
+                },
+            ));
+        }
         let lamp = light::spawn(rig, &mut self.commands, &mut self.images, camera);
         if let Some(lamp) = lamp {
             self.commands.entity(lamp).insert(Set);
@@ -402,7 +423,13 @@ fn direct(
                 Order::Light(light) => {
                     studio.light = light;
                     studio.new_light = true;
-                    stage.build(light, &studio.target);
+                    stage.build(light, studio.four, &studio.target);
+                    Ok(())
+                }
+                Order::Samples(four) => {
+                    studio.four = four;
+                    studio.new_light = true;
+                    stage.build(studio.light, four, &studio.target);
                     Ok(())
                 }
                 Order::Views(views) => {

@@ -131,7 +131,9 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
                  NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.uv(p["uv"]),
                  JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(bytes4(p["weights"]), "VEC4", U8, norm=True))
         if "color" in p:
-            a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1) * 65535 + 0.5, np.full(len(p["pos"]), 65535)], "VEC4", U16, norm=True)
+            # hair cards carry a number of their own, 0 to 1, in the top tenth of alpha
+            alpha = 1 - 0.1 * p["own"] if "own" in p else np.ones(len(p["pos"]))
+            a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1), alpha] * 65535 + 0.5, "VEC4", U16, norm=True)
         prim = dict(attributes=a, material=index[p["material"]],
                     indices=w.acc(p["tri"].reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
         mesh = dict(name=p["name"], primitives=[prim])

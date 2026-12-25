@@ -64,22 +64,20 @@ values! {
     thin = 1.0,
 }
 
-/// Below this, a hair's edge is empty.
-pub const HAIR_CUTOFF: f32 = 0.4;
-
 macro_rules! shader {
     ($file:literal) => {
         ShaderRef::Path(AssetPath::from_path_buf(embedded_path!($file)).with_source("embedded"))
     };
 }
 
-/// Keeps the file the others import from alive.
+/// Keeps the files the others import from alive.
 #[derive(Resource)]
-pub struct Common(#[allow(dead_code)] Handle<Shader>);
+pub struct Common(#[allow(dead_code)] [Handle<Shader>; 2]);
 
 pub fn load_common(mut commands: Commands, server: Res<AssetServer>) {
-    let path = AssetPath::from_path_buf(embedded_path!("common.wesl")).with_source("embedded");
-    commands.insert_resource(Common(server.load(path)));
+    let files = [embedded_path!("common.wesl"), embedded_path!("strands.wesl")];
+    commands
+        .insert_resource(Common(files.map(|file| server.load(AssetPath::from_path_buf(file).with_source("embedded")))));
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -127,6 +125,9 @@ impl MaterialExtension for Hair {
     fn fragment_shader() -> ShaderRef {
         shader!("hair.wesl")
     }
+    fn prepass_fragment_shader() -> ShaderRef {
+        shader!("hair_depth.wesl")
+    }
 }
 impl MaterialExtension for Cloth {
     fn fragment_shader() -> ShaderRef {
@@ -164,7 +165,8 @@ pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &Characte
 }
 
 pub fn hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Hair> {
-    base.alpha_mode = if high { AlphaMode::AlphaToCoverage } else { AlphaMode::Mask(HAIR_CUTOFF) };
+    // Tells Bevy that parts are cut out. Which parts, `strands.wesl` decides.
+    base.alpha_mode = AlphaMode::Mask(0.5);
     base.double_sided = false;
     base.cull_mode = None;
     base.perceptual_roughness = 0.7;
@@ -256,6 +258,6 @@ pub fn pores() -> Image {
         min_filter: ImageFilterMode::Linear,
         ..default()
     });
-    super::mips::add(&mut image, None);
+    super::mips::add(&mut image, false);
     image
 }

@@ -11,34 +11,38 @@ from .skin import BROW, LIPS, LM68, NOSE_BASE, TRAGUS, _seg_dist, _step, beard_t
 KINDS = 8  # columns of the strand picture: dense, medium, sparse, wisps
 
 
-def strand_picture(size=1024, seed=5):
-    """RGBA, float 0..1. Grey is the shade of each hair, alpha its cover. Root at the top of the picture.
+def strand_picture(size=2048, seed=5):
+    """RGBA, float 0..1, twice as wide as high. Grey is the shade of each hair, alpha its cover. Root at the top.
     Columns 0-2 dense tufts, 3-4 medium, 5-6 sparse, 7 a single hair."""
-    ss = 3
-    w, h = size // KINDS, size
+    ss = 2
+    w, h = size // KINDS, size // 2
     rng = np.random.default_rng(seed)
     out = np.zeros((h, size, 4), np.float32)
-    for k, n in enumerate((24, 21, 18, 12, 10, 6, 4, 1)):
-        shade, alpha = np.full((h * ss // 2, w * ss), 0.6, np.float32), np.zeros((h * ss // 2, w * ss), np.float32)
-        order = np.argsort(rng.uniform(size=n))
-        for i in order:
-            x0 = 0.5 if n == 1 else 0.10 + 0.80 * (i + rng.uniform(0.1, 0.9)) / n
+    for k, n in enumerate((38, 34, 30, 20, 16, 10, 6, 1)):
+        shade, alpha = np.full((h * ss, w * ss), 0.6, np.float32), np.zeros((h * ss, w * ss), np.float32)
+        for i in rng.permutation(n):
+            one = n == 1
+            x0 = 0.5 if one else 0.07 + 0.86 * (i + rng.uniform(0, 1)) / n
             t = np.linspace(0, 1, 40)
-            end = rng.uniform(0.45, 0.985) if n > 1 else 0.985
-            pull = (0.5 - x0) * rng.uniform(0.1, 0.75)  # tufts close towards the tip
-            x = x0 + pull * t ** 1.5 + 0.018 * np.sin(t * rng.uniform(3, 8) + rng.uniform(0, 6)) * (n > 1) * t
-            pts = np.stack([x * w * ss, t * end * h * ss / 2], 1)
+            # roots and tips each at their own height, or a tuft looks cut with scissors at both ends
+            start = 0.004 if one else rng.uniform(0.004, 0.22)
+            end = 0.985 if one else 1 - 0.55 * rng.uniform() ** 1.6 - 0.012
+            pull = (0.5 - x0) * rng.uniform(-0.1, 0.5)  # some tufts close towards the tip
+            x = x0 + pull * t ** 1.5 + 0.03 * np.sin(t * rng.uniform(2, 6) + rng.uniform(0, 6)) * (not one) * t
+            pts = np.stack([np.clip(x, 0.03, 0.97) * w * ss, (start + t * (end - start)) * h * ss], 1)
             tone = np.clip(rng.normal(0.62, 0.17), 0.2, 1)
-            # a hair is 0.06 to 0.1 mm, on cards of 1 to 3 mm; a single one fills much of its narrow card
-            width = rng.uniform(3.0, 5.2) * ss * size / 1024 * (1.0 if n > 1 else 9.0)
-            for a, b, q in zip(pts[:-1], pts[1:], t):
-                th = max(1, int(round(width * (1 - 0.85 * max(q - 0.35, 0) / 0.65))))
-                pa, pb = np.int32(a * 16).tolist(), np.int32(b * 16).tolist()
-                cv2.line(alpha, pa, pb, 1.0, th, cv2.LINE_AA, 4)
-                cv2.line(shade, pa, pb, float(tone), th, cv2.LINE_AA, 4)
+            # a hair is 0.06 to 0.1 mm, on cards of 2 to 3 mm; a single one fills much of its narrow card
+            width = rng.uniform(5.0, 8.5) * ss * size / 2048 * (9.0 if one else 1.0)
+            pts = np.int32(pts * 16).tolist()
+            for part, light in ((1.0, 0.72), (0.5, 1.08)):  # a hair is round: lighter along its middle
+                for a, b, q in zip(pts[:-1], pts[1:], t):
+                    th = max(1, int(round(part * width * min(1, 0.5 + q * 6) * (1 - 0.88 * max(q - 0.45, 0) / 0.55))))
+                    if part == 1:
+                        cv2.line(alpha, a, b, 1.0, th, cv2.LINE_AA, 4)
+                    cv2.line(shade, a, b, float(tone * light), th, cv2.LINE_AA, 4)
         a = cv2.resize(alpha, (w, h), interpolation=cv2.INTER_AREA)
         c = cv2.resize(shade, (w, h), interpolation=cv2.INTER_AREA)
-        a[:, :2] = a[:, -2:] = 0
+        a[:, :4] = a[:, -4:] = 0
         out[:, k * w:(k + 1) * w, :3], out[:, k * w:(k + 1) * w, 3] = c[..., None], a
     return out
 
@@ -172,7 +176,7 @@ def cards(head, strands, width, kind, color_root, color_tip, rng, roll=0.5):
     nor = _unit(np.stack([up - side * 0.6, up + side * 0.6], 2))
     f = lambda x: x.reshape(-1, x.shape[-1]).astype(np.float32)
     return dict(pos=f(pos), normal=f(nor), tangent=f(np.repeat(tan[:, :, None], 2, 2)), uv=f(uv), color=f(col),
-                tri=tri.astype(np.int64), root=np.repeat(np.arange(n), s * 2), first=np.repeat(np.arange(n) * s * 2, s * 2))
+                own=np.repeat(rng.random(n), s * 2).astype(np.float32), tri=tri.astype(np.int64), root=np.repeat(np.arange(n), s * 2), first=np.repeat(np.arange(n) * s * 2, s * 2))
 
 
 def join(parts):
@@ -186,7 +190,7 @@ def join(parts):
         cards_ += p["root"].max() + 1
     out["root"], out["first"] = np.concatenate(root), np.concatenate(first)
     out["tri"] = np.concatenate(tri)
-    for k in ("pos", "normal", "tangent", "uv", "color"):
+    for k in ("pos", "normal", "tangent", "uv", "color", "own"):
         out[k] = np.concatenate([p[k] for p in parts])
     return out
 
@@ -272,7 +276,10 @@ def scalp(head, style, rng):
     s = children(g, per, np.full(len(g), style.get("tuft", 0.25)), 0.45, rng, 0.07)
     n = len(s)
     kind = rng.choice([0, 1, 2, 3, 4, 5], n, p=[0.10, 0.12, 0.16, 0.24, 0.22, 0.16])
-    wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * (1 - 0.35 * np.repeat(burn, per))
+    # at the edge single hairs start, not tufts
+    rim = np.repeat(np.clip(hairline(q0, style), 0, 1), per) < rng.uniform(0.2, 0.95, n)
+    kind = np.where(rim, rng.integers(5, 8, n), kind)
+    wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * np.where(kind == 7, 0.22, 1) * (1 - 0.35 * np.repeat(burn, per))
     base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(rng.normal(0, style.get("streaks", 0.2), (n, 1)))
     under = np.repeat(layer, per)
     base *= (0.72 + 0.35 * _step(under, 0.2, 1.0))[:, None]
@@ -285,7 +292,7 @@ def scalp(head, style, rng):
     ul = style.get("undercoat_length", 2.0) * (0.45 + 0.55 * inside) * np.exp(rng.normal(0, 0.2, len(uq)))
     us = grow(head, ur, unn, comb, ul, np.full(len(uq), 0.12), np.full(len(uq), 0.10), rng, steps=2, gravity=0.3, messy=0.12, seed=13)
     c = tint(len(uq), style["colors"], rng, 0.2) * 0.62
-    ukind = np.where(rng.random(len(uq)) < inside * inside, rng.integers(0, 3, len(uq)), rng.integers(3, 6, len(uq)))
+    ukind = np.where(rng.random(len(uq)) < inside * inside, rng.integers(0, 3, len(uq)), rng.integers(4, 7, len(uq)))
     under_ = cards(head, us, rng.uniform(0.34, 0.60, len(uq)), ukind, c * 0.8, c * 1.1, rng, 0.12)
     # loose single hairs that break the outline
     m = style.get("loose", 900)
@@ -337,9 +344,10 @@ def beard(head, style, rng, photo_density=None):
     lift = rng.uniform(0.35, 0.95, len(q)) * (1 - 0.45 * lip)
     s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=3, gravity=0.15,
              messy=style.get("messy", 0.45), stiff=0.7, seed=23)
-    kind = np.where(rng.random(len(q)) < 0.55 + 0.35 * d, rng.integers(5, 7, len(q)), 7)
+    kind = np.where(rng.random(len(q)) < 0.25 + 0.45 * d, rng.integers(5, 7, len(q)), 7)
     kind = np.where((rng.random(len(q)) < 0.35 * d) & (chin + lip > 0.4), rng.integers(3, 5, len(q)), kind)
-    wid = np.where(kind == 7, 0.055, np.where(kind < 5, 0.24, 0.20)) * rng.uniform(0.8, 1.25, len(q))
+    # beard hair is thicker than that on the head
+    wid = np.where(kind == 7, 0.045, np.where(kind < 5, 0.24, 0.26)) * rng.uniform(0.8, 1.25, len(q))
     c = tint(len(q), style["colors"], rng, 0.2)
     if "chin_colors" in style:
         c2 = tint(len(q), style["chin_colors"], rng, 0.2)
@@ -372,9 +380,9 @@ def brows(head, style, rng):
         ln = style.get("length", 0.8) * (0.6 + 0.5 * _step(u, 0, 0.5)) * np.exp(rng.normal(0, 0.18, len(q)))
         st = grow(head, root, nor, comb, ln, rng.uniform(0.1, 0.4, len(q)), np.full(len(q), 0.12), rng, steps=4,
                   gravity=0.0, messy=0.16, stiff=0.6, seed=31)
-        kind = np.where(rng.random(len(q)) < 0.45, rng.integers(5, 7, len(q)), 7)
+        kind = np.where(rng.random(len(q)) < 0.4, rng.integers(5, 7, len(q)), 7)
         c = tint(len(q), style["colors"], rng, 0.18)
-        parts.append(cards(head, st, np.where(kind == 7, 0.05, 0.16), kind, c * 0.8, c * 1.1, rng, 0.5))
+        parts.append(cards(head, st, np.where(kind == 7, 0.036, 0.17), kind, c * 0.8, c * 1.1, rng, 0.5))
     return join(parts)
 
 

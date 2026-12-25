@@ -11,7 +11,11 @@ mod surface;
 mod swatches;
 
 use bevy::{
-    asset::embedded_asset, gltf::GltfMaterialExtras, pbr::ExtendedMaterial, platform::collections::HashMap, prelude::*,
+    asset::embedded_asset,
+    gltf::GltfMaterialExtras,
+    pbr::ExtendedMaterial,
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
 };
 use kinds::Kind;
 pub use surface::CharacterLook;
@@ -43,6 +47,10 @@ struct Made {
     hair: HashMap<AssetId<StandardMaterial>, Swapped<Hair>>,
     cloth: HashMap<AssetId<StandardMaterial>, Swapped<Cloth>>,
     pores: Option<Handle<Image>>,
+    /// Pictures that need smaller copies, and whether they are cut out.
+    pictures: HashMap<AssetId<Image>, bool>,
+    /// Hair, which needs to know which way it runs.
+    strands: HashSet<AssetId<Mesh>>,
 }
 
 impl Plugin for CharacterPlugin {
@@ -50,7 +58,9 @@ impl Plugin for CharacterPlugin {
         embedded_asset!(app, "common.wesl");
         embedded_asset!(app, "skin.wesl");
         embedded_asset!(app, "eye.wesl");
+        embedded_asset!(app, "strands.wesl");
         embedded_asset!(app, "hair.wesl");
+        embedded_asset!(app, "hair_depth.wesl");
         embedded_asset!(app, "cloth.wesl");
         app.init_resource::<CharacterDetail>()
             .init_resource::<CharacterLook>()
@@ -62,7 +72,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
             .add_systems(Startup, surface::load_common)
-            .add_systems(Update, (dress, retune, forget).chain());
+            .add_systems(Update, (dress, renew, retune, forget).chain());
     }
 
     fn finish(&self, app: &mut App) {
@@ -99,8 +109,9 @@ fn dress(
         let id = material.id();
         let Some(base) = standard.get(id).cloned() else { continue };
         for picture in [&base.base_color_texture, &base.normal_map_texture, &base.metallic_roughness_texture] {
-            if let Some(mut image) = picture.as_ref().and_then(|p| images.get_mut(p)) {
-                mips::add(&mut image, (kind == Kind::Hair).then_some(surface::HAIR_CUTOFF));
+            if let Some(picture) = picture {
+                made.pictures.insert(picture.id(), kind == Kind::Hair);
+                prepare_picture(&mut images, picture.id(), kind == Kind::Hair);
             }
         }
         let mut on = commands.entity(entity);
@@ -116,9 +127,8 @@ fn dress(
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Hair => {
-                if let Some(mut mesh) = meshes.get_mut(mesh) {
-                    mesh::add_strand_directions(&mut mesh);
-                }
+                made.strands.insert(mesh.id());
+                prepare_strands(&mut meshes, mesh.id());
                 let (_, new) =
                     made.hair.entry(id).or_insert_with(|| (kind, hairs.add(surface::hair(base, &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
@@ -137,6 +147,47 @@ fn dress(
             Kind::Mouth => continue,
         }
         on.remove::<MeshMaterial3d<StandardMaterial>>();
+    }
+}
+
+/// True if there was something to do.
+fn prepare_picture(images: &mut Assets<Image>, id: AssetId<Image>, cutout: bool) -> bool {
+    images.get(id).is_some_and(mips::missing)
+        && images.get_mut(id).is_some_and(|mut image| mips::add(&mut image, cutout))
+}
+
+fn prepare_strands(meshes: &mut Assets<Mesh>, id: AssetId<Mesh>) {
+    if meshes.get(id).is_some_and(|mesh| !mesh.contains_attribute(Mesh::ATTRIBUTE_TANGENT))
+        && let Some(mut mesh) = meshes.get_mut(id)
+    {
+        mesh::add_strand_directions(&mut mesh);
+    }
+}
+
+/// A file that is loaded again replaces what was prepared, without a word. Then it must be prepared again,
+/// and the materials must pick up the new pictures.
+fn renew(
+    mut new_images: MessageReader<AssetEvent<Image>>,
+    mut new_meshes: MessageReader<AssetEvent<Mesh>>,
+    made: Res<Made>,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut look: ResMut<CharacterLook>,
+) {
+    for event in new_images.read() {
+        if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event
+            && let Some(&cutout) = made.pictures.get(id)
+            && prepare_picture(&mut images, *id, cutout)
+        {
+            look.set_changed();
+        }
+    }
+    for event in new_meshes.read() {
+        if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event
+            && made.strands.contains(id)
+        {
+            prepare_strands(&mut meshes, *id);
+        }
     }
 }
 
@@ -192,7 +243,22 @@ fn retune(
 }
 
 /// Lets go of materials when the model they came from is unloaded.
-fn forget(mut gone: MessageReader<AssetEvent<StandardMaterial>>, mut made: ResMut<Made>) {
+fn forget(
+    mut gone: MessageReader<AssetEvent<StandardMaterial>>,
+    mut gone_images: MessageReader<AssetEvent<Image>>,
+    mut gone_meshes: MessageReader<AssetEvent<Mesh>>,
+    mut made: ResMut<Made>,
+) {
+    for event in gone_images.read() {
+        if let AssetEvent::Removed { id } = event {
+            made.pictures.remove(id);
+        }
+    }
+    for event in gone_meshes.read() {
+        if let AssetEvent::Removed { id } = event {
+            made.strands.remove(id);
+        }
+    }
     for event in gone.read() {
         if let AssetEvent::Removed { id } = event {
             made.skin.remove(id);

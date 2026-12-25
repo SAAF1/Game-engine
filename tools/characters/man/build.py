@@ -332,7 +332,7 @@ class Man:
             lips = self.zones(sheet)["lips"]
             grown = self.zones(sheet)["scalp"] if "hair" in self.r else 0.0
             rough = 0.62 + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
-            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.55 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
+            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.75 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
         # body sheet
@@ -394,7 +394,7 @@ class Man:
         for i, (k, f) in enumerate((("hair", hair.scalp), ("beard", hair.beard), ("brows", hair.brows), ("lashes", hair.lashes))):
             if k in self.r:
                 self.cards[k] = f(H, style(k), np.random.default_rng(self.r[k].get("seed", i + 1)))
-        p = hair.strand_picture(1024)
+        p = hair.strand_picture()
         img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
         a = p[..., 3] > 0.02
@@ -494,7 +494,7 @@ class Man:
             sh = None
             if k != "hair":
                 sh = {n: d[: ict.SKIN][i] for n, d in shapes.items()}
-            self.parts.append(dict(name=k, material="hair", pos=c["pos"] + self.off, normal=c["normal"], uv=c["uv"], tri=c["tri"], color=c["color"],
+            self.parts.append(dict(name=k, material="hair", pos=c["pos"] + self.off, normal=c["normal"], uv=c["uv"], tri=c["tri"], color=c["color"], own=c["own"],
                                    joints=j, weights=w, shapes=sh, strip=c["root"]))
         # clothes
         from .refine import laplacian
@@ -604,7 +604,7 @@ class Man:
                 if n == 2:
                     q.pop("shapes", None)
             use, inv = np.unique(q["tri"], return_inverse=True)
-            for a in ("pos", "normal", "uv", "joints", "weights", "color"):
+            for a in ("pos", "normal", "uv", "joints", "weights", "color", "own"):
                 if a in q:
                     q[a] = q[a][use]
             if q.get("shapes"):
@@ -633,8 +633,8 @@ class Man:
                 x = dict(x)
                 for t in ("color", "normal", "orm"):
                     if n and t in x:
-                        s = max(int(x[t].shape[0] / 2 ** (1 if n == 1 else 3)), 64)
-                        x[t] = cv2.resize(x[t], (s, s), interpolation=cv2.INTER_AREA)
+                        s = [max(int(a / 2 ** (1 if n == 1 else 3)), 64) for a in x[t].shape[1::-1]]
+                        x[t] = cv2.resize(x[t], s, interpolation=cv2.INTER_AREA)
                 mats[k] = x
             f = self.out / f"{name}_lod{n}.glb"
             gltf.write(f, parts, self.sk, mats, clips if n == 0 else None, extras=dict(private=self.private))
