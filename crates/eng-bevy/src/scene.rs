@@ -48,7 +48,11 @@ impl SceneData {
                 } else if allow_stand_ins {
                     stand_ins.push(object.name.clone());
                 } else {
-                    return Err(format!("the model of `{}` is missing: {}", object.name, file.display()));
+                    return Err(format!(
+                        "the model of `{}` is missing: {}. `--stand-ins` draws its collision shape",
+                        object.name,
+                        file.display()
+                    ));
                 }
                 models.insert(object.name.clone(), manifest.clone());
             }

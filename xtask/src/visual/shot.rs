@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf, absolute};
 #[derive(clap::Args)]
 pub struct Scene {
     pub scenario: PathBuf,
-    /// Use made-up motion instead of the real simulation, and collision shapes where a model file is missing.
+    /// Use made-up motion instead of the real simulation.
     #[arg(long)]
     pub fake: bool,
+    /// Draw a collision shape where a model file is missing, instead of failing. `--fake` does this too.
+    #[arg(long)]
+    pub stand_ins: bool,
     /// low or medium
     #[arg(long, default_value = "medium")]
     pub quality: String,
@@ -21,6 +24,9 @@ impl Scene {
         let mut options = vec!["--quality", &self.quality];
         if self.fake {
             options.push("--fake");
+        }
+        if self.stand_ins {
+            options.push("--stand-ins");
         }
         if let Some(light) = &self.light {
             options.extend(["--light", light]);

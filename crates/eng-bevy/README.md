@@ -29,8 +29,8 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
   shadows except the sky itself.
 - **Opaque water must take part in the depth prepass**, moved by the same waves. With `enable_prepass` off, reflections
   break and the hull shows through. Known flaw: ambient occlusion draws faint specks on water near the horizon.
-- **Nothing is replaced silently.** A missing model, texture or camera target fails. Only `--fake` draws collision
-  shapes instead of missing models, and `shots.json` lists them.
+- **Nothing is replaced silently.** A missing model, texture or camera target fails. Only `--stand-ins` or `--fake`
+  draws collision shapes instead of missing models, and `shots.json` lists them.
 - **Quality:** both presets use SMAA, not the TAA planned in the blueprint: water has no motion vectors yet, so TAA
   would smear it. Medium has no screen-space reflections, which Bevy only offers with deferred rendering, and no
   volumetric fog.
