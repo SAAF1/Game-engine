@@ -27,3 +27,5 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **What a spyglass costs:** on average 10 to 40 steps for each pixel, depending on the sea, worked out on a CPU. Each adds up the real waves twice. A few rays just below the horizon take thousands. Fine for a handful of waves, **far too dear for a sea of a hundred**.
 - **Triangles seen edge-on** can be thinner than a pixel, and GPUs then put that pixel metres outside the triangle. `back_into_cell` corrects it.
 - Not here yet: textures and people in reflections, wakes, and a view from under water.
+- **Whitecaps on a wind's sea** cover the share measured at sea for that wind (Monahan and O'Muircheartaigh 1980): 1.8% at 12 m/s. They break where long crests, short crests and a pattern of streaks along the wind add up. `ripples.rs` and `breaking` in the shader decide where and how much; `foam` decides how it looks.
+- **Short waves have sharp crests,** because water bunches up there. The bunching is exact only for waves that all run one way.

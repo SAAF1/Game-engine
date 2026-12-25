@@ -16,6 +16,8 @@ const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
 /// Seas fold at 1. Up to here every ray towards the horizon was seen to arrive, at 0.95 many weren't.
 const STEEPEST_TRACED: f64 = 0.8;
+/// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
+const FOAM_LEFT: f64 = 0.75;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -129,7 +131,7 @@ impl Swell {
             // Too many waves to follow each ray through all of them.
             traceable: false,
             roughness: ripples.roughness,
-            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m)) as f32,
+            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
             steepest: (3.5 * steep) as f32,
             ripples: Some(ripples),
         }

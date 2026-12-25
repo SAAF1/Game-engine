@@ -499,7 +499,7 @@ struct Surface {
     hidden: f32,
     /// From -1 in the deepest trough to 1 where the crests of all real waves meet.
     crest: f32,
-    /// How much waves of 0.5 to 10 m bunch the water up here, in standard deviations. Then the share of their
+    /// How much waves of 2 to 10 m bunch the water up here, in standard deviations. Then the share of their
     /// variance that is too small to see from here.
     bunched: f32,
     unseen: f32,
@@ -570,7 +570,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
             out.hidden += gusts * gusts * lost;
-            if i < 2u {
+            if i == 0u {
                 out.bunched += ripple.w / sea.bunching;
                 out.unseen += lost / (sea.bunching * sea.bunching);
             }
