@@ -1,4 +1,4 @@
-# ADR-011: Carry a patched copy of `oxijolt`
+# ADR-012: Carry a patched copy of `oxijolt`
 
 - **Status:** Proposed
 - **Date:** 2026-12-25
@@ -25,8 +25,8 @@ With the patch every number that can be read out has the same bits at the end, a
 **Rocking crates.** Single crates rock for ever where a deck's parts meet at an angle. One line cures nearly all of it. Numbers and cost are in [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
 
 ## Decision
-1. Put `oxijolt` 2.0.1 in `vendor/oxijolt` (5.5 MB, Rust only) with [this patch](./adr-011/oxijolt.patch), and point `[patch.crates-io]` at it. `oxijolt-sys`, which holds Jolt itself, stays as published, so nobody has to build Jolt.
-2. Replace `crates/eng-physics/src/exact.rs` with [this version](./adr-011/exact.rs.txt). It checks all of Jolt's bytes before Jolt reads them, because Jolt doesn't.
+1. Put `oxijolt` 2.0.1 in `vendor/oxijolt` (5.5 MB, Rust only) with [this patch](./adr-012/oxijolt.patch), and point `[patch.crates-io]` at it. `oxijolt-sys`, which holds Jolt itself, stays as published, so nobody has to build Jolt.
+2. Replace `crates/eng-physics/src/exact.rs` with [this version](./adr-012/exact.rs.txt). It checks all of Jolt's bytes before Jolt reads them, because Jolt doesn't.
 3. Change nothing else in the copy. Offer both changes to `oxijolt`, and drop the copy once a release has them.
 
 **Licence:** MIT or Apache-2.0, so we may copy and change it. The published crate leaves out the licence texts, so we add them from its repository.

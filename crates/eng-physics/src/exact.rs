@@ -2,7 +2,7 @@
 //! Only with that does a loaded world go on bit for bit.
 //!
 //! `oxijolt` 2.0.1 can't give it out, so [`export`] returns `None` and loaded worlds go on nearly the
-//! same. See ADR-011 for the change to `oxijolt` that would fill in the two functions here.
+//! same. See ADR-012 for the change to `oxijolt` that would fill in the two functions here.
 
 use crate::*;
 use oxijolt::PhysicsWorld;

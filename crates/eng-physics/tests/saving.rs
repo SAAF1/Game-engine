@@ -176,13 +176,17 @@ fn a_loaded_world_goes_on_like_the_one_that_was_saved() {
 fn go_on_in_a_new_process() {
     let Ok(file) = std::env::var("ENG_PHYSICS_SAVE") else { return };
     let ship = file.ends_with("ship.save");
-    let (mut scene, exact) = Scene::load(&std::fs::read_to_string(&file).unwrap(), ship, HALF);
+    let (mut scene, _) = Scene::load(&std::fs::read_to_string(&file).unwrap(), ship, HALF);
     scene.run(HALF);
-    std::fs::write(format!("{file}.end"), format!("{exact} {}", scene.all())).unwrap();
+    std::fs::write(format!("{file}.end"), scene.all()).unwrap();
 }
 
+/// KNOWN FAILURE: gate 3 for physics isn't met with `oxijolt` as published, see ADR-012. Once it is,
+/// this test goes red: then remove `should_panic` and "known_failure".
 #[test]
-fn another_process_can_go_on() {
+#[should_panic = "not the same after 60 s"]
+fn gate_3_known_failure_a_new_process_ends_exactly_the_same() {
+    let mut different = Vec::new();
     for name in ["ship", "land"] {
         let mut scene = Scene::new(name == "ship");
         scene.run(HALF);
@@ -196,11 +200,13 @@ fn another_process_can_go_on() {
         let found = std::fs::read_to_string(&end).unwrap();
         std::fs::remove_file(&file).unwrap();
         std::fs::remove_file(&end).unwrap();
-        let (exact, found) = found.split_once(' ').unwrap();
         let same = found == scene.all();
         println!("{name}: 60 s without a break and 30 s + save + new process + 30 s end the same: {same}");
-        assert!(exact == "false" || same);
+        if !same {
+            different.push(name);
+        }
     }
+    assert!(different.is_empty(), "not the same after 60 s: {different:?}");
 }
 
 /// Jolt counts how often it used each place for a body, up to 256.
