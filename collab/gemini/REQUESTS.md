@@ -5,8 +5,8 @@
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
 | **G12** | Eyebrows and stubble from very close | 4 | | **open, first** |
-| **G09** | Irises | 2 sheets | | **open** |
-| **G10** | Cloth from straight above | 6 | | **open** |
+| **G09** | Irises | 2 sheets | | delivered |
+| **G10** | Cloth from straight above | 6 | | delivered |
 | **G11** | Our own views as photos | 4 | | **open from 2 PM** |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
