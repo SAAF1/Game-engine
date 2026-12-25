@@ -20,4 +20,6 @@ Water that reacts to a ship: real foam at the hull, a bow wave and wake that dep
 - [ ] What can't be done without touching the height is written down
 
 ## Where it stands
-Not started. Next: a, then b, then c.
+Branch `m2/l8a-living-water`, on top of L3. Done: a (`water.wesl`: `wake`, `foam`), b (`wake.rs`, trails recorded in `play.rs`), textures in the mirror. A made-up ship keeps the speed it starts with (`eng-sim`, `fake.rs`), so wakes can be drawn without the real simulation.
+
+Next: gates and full check, pictures in three lights beside reference photos, then the PR.

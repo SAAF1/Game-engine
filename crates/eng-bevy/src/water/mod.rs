@@ -86,6 +86,11 @@ fn mirror_image(size: UVec2) -> Image {
     let half = (size / 2).max(UVec2::ONE);
     let mut image = Image::new_target_texture(half.x, half.y, mirror::MIRROR_FORMAT, None);
     image.sampler = bevy::image::ImageSampler::linear();
+    // The tests read it back.
+    #[cfg(test)]
+    {
+        image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+    }
     image
 }
 

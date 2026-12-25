@@ -511,7 +511,9 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let between = fades * (1.0 - smoothstep(0.7 * arm, arm, abs(side))) * smoothstep(0.0, 6.0, from_stern);
     let slope = arm_dir * 0.34 * on_arm * cos(arm_phase)
         + ahead * 0.1 * between * exp(-0.7 * pow(k * pixel, 2.0)) * cos(-k * from_bow);
-    return Wake(saturate(foam), saturate(milky), slope);
+    // Close to the ship the steepest of them spill over.
+    let spilling = going * on_arm * smoothstep(0.55, 1.0, sin(arm_phase)) * exp(-from_bow / 30.0) * smoothstep(3.0, 6.0, speed);
+    return Wake(saturate(max(foam, 0.6 * spilling * (0.4 + torn))), saturate(milky), slope);
 }
 
 // ---------------------------------------------------------------- Mirror

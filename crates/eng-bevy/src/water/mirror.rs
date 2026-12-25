@@ -20,9 +20,12 @@ use bevy::{
         camera::ExtractedCamera,
         mesh::{RenderMesh, RenderMeshBufferInfo, allocator::MeshAllocator},
         render_asset::RenderAssets,
-        render_resource::{binding_types::uniform_buffer, *},
+        render_resource::{
+            binding_types::{sampler, texture_2d, uniform_buffer},
+            *,
+        },
         renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
-        texture::{GpuImage, TextureCache},
+        texture::{FallbackImage, GpuImage, TextureCache},
         view::{ExtractedView, ViewTarget},
     },
     shader::Shader,
@@ -124,6 +127,8 @@ struct Caster {
     emissive: Vec4,
     roughness: f32,
     metallic: f32,
+    texture: Option<AssetId<Image>>,
+    cutoff: f32,
 }
 
 /// What the main world wants mirrored in this frame.
@@ -166,6 +171,8 @@ fn extract(
             emissive: material.emissive.to_vec4(),
             roughness: material.perceptual_roughness,
             metallic: material.metallic,
+            texture: material.base_color_texture.as_ref().map(|t| t.id()),
+            cutoff: if let AlphaMode::Mask(cutoff) = material.alpha_mode { cutoff } else { 0.0 },
         })
     });
     seen.casters.extend(found);
@@ -183,6 +190,7 @@ struct DrawTerm {
     lowest: f32,
     roughness: f32,
     metallic: f32,
+    cutoff: f32,
 }
 
 #[derive(Resource)]
@@ -190,6 +198,7 @@ struct MirrorPipeline {
     mesh: MeshPipeline,
     shader: Handle<Shader>,
     layout: BindGroupLayoutDescriptor,
+    texture_layout: BindGroupLayoutDescriptor,
 }
 
 fn start(mut commands: Commands, mesh: Res<MeshPipeline>, assets: Res<AssetServer>) {
@@ -200,6 +209,13 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>, assets: Res<AssetServe
         layout: BindGroupLayoutDescriptor::new(
             "water_mirror",
             &BindGroupLayoutEntries::single(ShaderStages::VERTEX_FRAGMENT, uniform_buffer::<DrawTerm>(true)),
+        ),
+        texture_layout: BindGroupLayoutDescriptor::new(
+            "water_mirror_texture",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::FRAGMENT,
+                (texture_2d(TextureSampleType::Float { filterable: true }), sampler(SamplerBindingType::Filtering)),
+            ),
         ),
     });
 }
@@ -219,6 +235,7 @@ impl SpecializedMeshPipeline for MirrorPipeline {
         wanted.label = Some("water_mirror".into());
         wanted.layout.truncate(2);
         wanted.layout.push(self.layout.clone());
+        wanted.layout.push(self.texture_layout.clone());
         wanted.vertex.shader = self.shader.clone();
         // Mirrored triangles face the other way. Without culling, open sails work too.
         wanted.primitive.cull_mode = None;
@@ -238,6 +255,7 @@ struct DrawCall {
     pipeline: CachedRenderPipelineId,
     mesh: AssetId<Mesh>,
     offset: u32,
+    texture: BindGroup,
 }
 
 /// Everything the pass needs, for the one view that shows water.
@@ -256,7 +274,7 @@ fn prepare(
     pipeline: Res<MirrorPipeline>,
     mut pipelines: ResMut<SpecializedMeshPipelines<MirrorPipeline>>,
     cache: Res<PipelineCache>,
-    (meshes, images): (Res<RenderAssets<RenderMesh>>, Res<RenderAssets<GpuImage>>),
+    (meshes, images, fallback): (Res<RenderAssets<RenderMesh>>, Res<RenderAssets<GpuImage>>, Res<FallbackImage>),
     (device, queue): (Res<RenderDevice>, Res<RenderQueue>),
     mut textures: ResMut<TextureCache>,
     views: Query<&ExtractedView, With<Camera3d>>,
@@ -273,6 +291,7 @@ fn prepare(
 
     let size = UVec2::new(image.size_2d().x, image.size_2d().y);
     let mut spent = MirrorCost { size, views: counted.iter().count(), ..default() };
+    let texture_layout = cache.get_bind_group_layout(&pipeline.texture_layout);
     for caster in &seen.casters {
         let Some(mesh) = meshes.get(caster.mesh) else { continue };
         let key = *view_key | MeshPipelineKey::from_bits_retain(mesh.key_bits.bits());
@@ -292,8 +311,15 @@ fn prepare(
             lowest: seen.level - seen.wave_height,
             roughness: caster.roughness,
             metallic: caster.metallic,
+            cutoff: caster.cutoff,
         });
-        ready.draws.push(DrawCall { pipeline: id, mesh: caster.mesh, offset });
+        let picture = caster.texture.and_then(|t| images.get(t)).unwrap_or(&fallback.d2);
+        let texture = device.create_bind_group(
+            "water_mirror_texture",
+            &texture_layout,
+            &BindGroupEntries::sequential((&picture.texture_view, &picture.sampler)),
+        );
+        ready.draws.push(DrawCall { pipeline: id, mesh: caster.mesh, offset, texture });
         spent.draws += 1;
         spent.triangles += match mesh.buffer_info {
             RenderMeshBufferInfo::Indexed { count, .. } => count,
@@ -364,6 +390,7 @@ fn draw(
         };
         pass.set_render_pipeline(pipeline);
         pass.set_bind_group(2, bind_group, &[call.offset]);
+        pass.set_bind_group(3, &call.texture, &[]);
         pass.set_vertex_buffer(0, vertices.buffer.slice(..));
         match &mesh.buffer_info {
             RenderMeshBufferInfo::Indexed { count, index_format } => {
