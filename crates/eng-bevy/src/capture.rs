@@ -73,6 +73,7 @@ impl Default for CaptureSettings {
             height: 720,
             quality: Quality::default(),
             light: None,
+            look: None,
             takes: None,
             wetness: 0.0,
             mirror: false,

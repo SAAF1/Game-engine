@@ -22,7 +22,7 @@
         (name: "man", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (-5.380127018922193, 1.7, 0.681346652052679)), model: "../assets/cooked/public_man/public_man"),
     ],
     events: [
-        Walk(at: 0.0, character: "man", input: (walk: (0.39282032302755093, 0.0, -0.9196152422706632), jump: false)),
+        Walk(at: 0.0, character: "man", input: (walk: (0.686384387633061, 0.0, -0.7311473670974872), jump: false)),
         Walk(at: 0.25, character: "man", input: (walk: (0.0, 0.0, 0.0), jump: false)),
     ],
     cameras: [

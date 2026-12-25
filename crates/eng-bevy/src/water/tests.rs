@@ -354,6 +354,7 @@ const FULL: UVec2 = UVec2::new(1920, 1080);
 /// Three seas: the milestone's own, a short steep breeze and a long swell.
 fn seas() -> [(&'static str, SeaState); 3] {
     let sea = |waves: &[[f64; 5]]| SeaState {
+        wind: None,
         waves: (waves.iter())
             .map(|&[amplitude, wavelength, heading_deg, steepness, phase]| Wave {
                 amplitude,
