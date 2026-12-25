@@ -1,5 +1,6 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
+mod camera;
 pub mod fake;
 pub mod gates;
 mod load;
@@ -28,7 +29,7 @@ pub struct Scenario {
     pub duration: f64,
     pub sea: PathBuf,
     pub objects: Vec<Object>,
-    pub characters: Vec<Named<CharacterDesc>>,
+    pub characters: Vec<Person>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
@@ -53,6 +54,16 @@ pub struct Named<T> {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Person {
+    pub name: String,
+    pub value: CharacterDesc,
+    /// Name of a cooked model, loaded as `<name>.model.ron`, with its origin at the feet and facing -Z. `None` draws
+    /// a capsule. Only changes the pictures, never the simulation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Object {
     pub name: String,
     pub body: BodyDesc,
@@ -60,6 +71,18 @@ pub struct Object {
     pub float: Option<HullFloat>,
     /// Name of a cooked model, loaded as `<name>.model.ron`. `None` draws the collision shape.
     pub model: Option<String>,
+    /// What keeps it moving, such as sails, an engine or a tow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<Push>,
+}
+
+/// A force that never changes, in the object's own space, so it turns with the object.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Push {
+    /// Newtons.
+    pub force: DVec3,
+    /// Where it acts. At the centre of mass it doesn't tilt or turn the object.
+    pub at: DVec3,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -109,6 +132,19 @@ pub enum Follow {
 pub struct Camera {
     pub name: String,
     pub follow: Follow,
+    pub position: DVec3,
+    pub look_at: DVec3,
+    pub fov_deg: f64,
+    /// For a moving camera: where it is at each time, instead of the three fields above. Ask
+    /// [`Camera::view`], which also works for cameras that stand still.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<CameraKey>,
+}
+
+/// One point of a camera's path. `position` and `look_at` mean the same as in [`Camera`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CameraKey {
+    pub at: f64,
     pub position: DVec3,
     pub look_at: DVec3,
     pub fov_deg: f64,
@@ -163,8 +199,8 @@ pub enum SimError {
 pub trait SimApi: Sized {
     fn load(scenario: &Path) -> Result<Self, SimError>;
     fn scenario(&self) -> &Scenario;
-    /// The manifest of an object's model, if it has one.
-    fn model(&self, object: &str) -> Option<&AssetManifest>;
+    /// The manifest of an object's or a person's model, if it has one. All their names differ.
+    fn model(&self, name: &str) -> Option<&AssetManifest>;
     fn sea(&self) -> &SeaState;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;

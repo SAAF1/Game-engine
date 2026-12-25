@@ -1,0 +1,10 @@
+// The same wind as m2_breeze.sea.ron, for the spectral sea. Only loads once L7 has landed.
+// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+(wind: Some((
+    wind_speed_10m: 8.0,
+    heading_deg: 210.0,
+    fetch: 40000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 0.4, period: 8.0, heading_deg: 185.0)],
+)))

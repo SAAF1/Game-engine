@@ -82,7 +82,7 @@ impl<P: PhysicsApi> Runner<P> {
             floats.push(float);
         }
         let mut characters = Vec::new();
-        for Named { name, value } in &scenario.characters {
+        for Person { name, value, .. } in &scenario.characters {
             characters.push(physics.add_character(value).map_err(|e| SimError::Scenario {
                 path: path.to_owned(),
                 message: format!("character `{name}`: {e}"),
@@ -232,6 +232,16 @@ impl<P: PhysicsApi> Runner<P> {
         }
         for (i, _) in changed.iter().enumerate().filter(|(_, changed)| **changed) {
             self.physics.set_character_input(self.characters[i], self.inputs[i])?;
+        }
+        Ok(())
+    }
+
+    fn push_objects(&mut self) -> Result<(), SimError> {
+        for (object, id) in self.scenario.objects.iter().zip(&self.bodies) {
+            let Some(push) = object.push else { continue };
+            let pose = self.physics.body(*id)?.pose;
+            let force = ForceAt { force: pose.rotation * push.force, point: pose.point_to_world(push.at) };
+            self.physics.add_force(*id, force)?;
         }
         Ok(())
     }
@@ -415,6 +425,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn step(&mut self) -> Result<(), SimError> {
         self.start_events()?;
+        self.push_objects()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();

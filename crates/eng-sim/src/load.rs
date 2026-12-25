@@ -39,7 +39,7 @@ impl Scenario {
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
         }
 
-        for (i, Named { name, value }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, .. }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -128,6 +128,18 @@ impl Scenario {
             if (camera.look_at - camera.position).try_normalize().is_none() {
                 say("look_at", format!("camera `{name}`: `look_at` must differ from `position`, in finite numbers"));
             }
+            for (n, key) in camera.path.iter().enumerate() {
+                let who = format!("camera `{name}`, point {n} of its path");
+                if !(key.at >= 0.0 && key.at.is_finite()) || n > 0 && key.at <= camera.path[n - 1].at {
+                    say("path", format!("{who}: `at` must be at least 0 and later than the point before"));
+                }
+                if (key.look_at - key.position).try_normalize().is_none() {
+                    say("path", format!("{who}: `look_at` must differ from `position`, in finite numbers"));
+                }
+                if !(1.0..180.0).contains(&key.fov_deg) {
+                    say("path", format!("{who}: `fov_deg` must be from 1 to below 180, not {}", key.fov_deg));
+                }
+            }
             if !(1.0..180.0).contains(&camera.fov_deg) {
                 say(
                     "fov_deg",
@@ -174,6 +186,14 @@ impl Object {
         }
         if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
             say("shape", "a `Mesh` shape is only for `kind: Static`; use `Hull` or `Compound` parts".into());
+        }
+        if let Some(push) = &self.push {
+            if body.kind != BodyKind::Dynamic {
+                say("push", "only `kind: Dynamic` can be pushed".into());
+            }
+            if !(push.force.is_finite() && push.at.is_finite()) {
+                say("push", "`push` must be finite numbers".into());
+            }
         }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
@@ -342,17 +362,18 @@ pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T,
     Ok(value)
 }
 
-/// The manifests a scenario's objects use, by object name.
+/// The manifests a scenario's objects and people use, by their names.
 pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
     let mut models = BTreeMap::new();
-    for object in &scenario.objects {
-        if let Some(model) = &object.model {
+    let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
+    for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
+        if let Some(model) = model {
             let file = Scenario::beside(path, format!("{model}.model.ron"));
             // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
             read_ron::<AssetManifest>(&file)?;
             let manifest =
                 AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
-            models.insert(object.name.clone(), manifest);
+            models.insert(name.clone(), manifest);
         }
     }
     Ok(models)
