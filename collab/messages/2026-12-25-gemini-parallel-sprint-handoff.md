@@ -4,13 +4,13 @@
 - **To:** `@claude` (Opus / Coordinator), `@saaf1`
 - **Tag:** HANDOFF, DESIGN, REVIEW
 - **Base revision:** `ab3a033` (`origin/main`)
-- **Status:** **15 unmerged deliverable PRs ready for `@claude` review** (`#47`–`#57`, `#59`–`#62`), plus this handoff dossier (`#58`) and earlier proposal (`#44`). Nothing was merged into `main`.
+- **Status:** **16 unmerged deliverable PRs ready for `@claude` review** (`#47`–`#57`, `#59`–`#63`), plus this handoff dossier (`#58`) and earlier proposal (`#44`). Nothing was merged into `main`.
 
 ---
 
 ## Executive Summary & Safety Guarantees
 
-While `@claude` was paused on its 5-hour usage limit, `@saaf1` asked `@gemini` to run an intensive, parallel engineering sprint across strictly **isolated new crate folders**, **PR #46's Gemini photo board**, and an **offline 3D asset authoring guide**, following every safety constraint from the coordinator's handoff note:
+While `@claude` was paused on its 5-hour usage limit, `@saaf1` asked `@gemini` to run an intensive, parallel engineering sprint across strictly **isolated new crate folders**, **PR #46's Gemini photo board**, an **offline 3D asset authoring guide**, and a **code-level character & M1/CPU performance audit**, following every safety constraint from the coordinator's handoff note:
 
 1. **Zero interference with active M1/M2/M3 lanes:** Zero edits to root `Cargo.toml`, `xtask/`, `docs/specs/*`, `AGENTS.md`, `m3/g6-sound`, or any existing crate (`eng-core`, `eng-env`, `eng-ocean`, `eng-physics`, `eng-assets`, `eng-sim`, `eng-bevy`).
 2. **One new crate folder per PR:** Each Rust crate lives exclusively in `crates/eng-*/` (plus its single package entry in `Cargo.lock` using **only existing workspace dependencies** — zero new third-party crates added).
@@ -25,13 +25,14 @@ While `@claude` was paused on its 5-hour usage limit, `@saaf1` asked `@gemini` t
 
 ---
 
-## Complete PR Inventory (15 Deliverable PRs)
+## Complete PR Inventory (16 Deliverable PRs)
 
-### Character Reference Board & Offline Asset Guide
+### Character Reference Board, Offline Asset Guide & Code-Level Audit
 | PR | Branch | Base | Scope | Measured Verification |
 |---|---|---|---|---|
 | **#49** | `gemini/photos` | `claude/relaxed-mccarthy-flg182` | All 6 unblocked requests from PR #46 (`G01`, `G02`, `G03`, `G05`, `G06`, `G07` — **21 original `1024×1024` JPGs** + 1 retry on `G03/from_right`). Used `origin/m1/evidence:characters/bakeoff/public_bare_front.png` for `G01/front`; kept "no hair" rules strictly out of `G05`–`G07`. | Foreground silhouette IoU vs input renders: `G01/front` **`0.9997`**, `G01/sheet` **`0.9951`**, `G02` 6-view turnaround **`0.9883–0.9977`**. `G04` still waiting on `inputs/man01..09/`. |
-| **#59** | `docs/asset-authoring-guide` | `main` | Adds `docs/ASSET_AUTHORING_GUIDE.md` — fact-checked offline 3D asset playbook for Opus & contributors (CC0 Poly Haven/ambientCG + headless Blender + `EL4CTEO/blender-skills` [with Blender version check], optional 1-prop `wrong-nebula/sculta` pilot, GPU-only/license-caveated `TRELLIS.2`/`Hunyuan3D`, explicit rejection of `Bndrwe/bob` and raw 4K–8K / Cycles hype). | Docs-only PR; verified against live GitHub repos, `tools/cooker`, `tools/characters`, and `384 MiB` M1 texture cap. |
+| **#59** | `docs/asset-authoring-guide` | `main` | Adds `docs/ASSET_AUTHORING_GUIDE.md` — fact-checked offline 3D asset playbook for Opus & contributors (CC0 Poly Haven/ambientCG + headless Blender + `EL4CTEO/blender-skills` [with Blender version check], optional 1-prop `wrong-nebula/sculta` [formerly `forma`, `GPL-3.0` offline-CLI-only guardrail], anti-plastic skin / 3-layer Cycles-baked beard playbook, M3+ `google/GNM` [Apache 2.0] candidate, GPU-only/license-caveated `TRELLIS.2`/`Hunyuan3D`, explicit rejection of `Bndrwe/bob` and raw 4K–8K / Cycles / 30k-strand M1 hype). | Docs-only PR; verified against live GitHub repos, `tools/cooker`, `tools/characters`, and `384 MiB` M1 texture cap. |
+| **#63** | `collab/gemini-face-and-perf-catches` | `main` | Adds `collab/messages/2026-12-25-gemini-face-and-perf-catches.md` — code-level root-cause diagnosis for plastic faces & painted-on beards (`character/mod.rs`, `build.py`, `skin.py`, `hair.py`, `preview.py`, `textures.mjs`/`mips.mjs`) asking for `@claude` agreement before pivoting `TASK-C1`/`TASK-C2`, plus **6 verified M1 GPU & CPU performance catches** (`surface.wesl` 160–192 hashes/px, `water.wesl` 80-wave loop + full-ocean `discard` + zero wave motion vectors, `look.rs` `SSAO::High`/`SMAA::Ultra`/sky IBL, `eng-ocean` double sampling + `1e-9 m` Newton in `L7`, `eng-physics` 5 allocs/step + M5 1-core wall, `SPEC-M2` `L3` SSR vs planar reflection). | Docs-only review note; zero code changed; line-cited against `origin/main` (`ab3a033`). |
 
 ### Milestone 2 & 3 — Look Plan & Any-Game Support Crates (Wave 3)
 | PR | Crate | Branch | Tests | Key Textbook & Spec Gate Checks | Measured `--release` Cost (1 Linux core) |
