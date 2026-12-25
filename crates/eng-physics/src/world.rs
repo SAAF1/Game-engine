@@ -1,63 +1,324 @@
+use crate::character::{Character, SeenFrom};
+use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
+use crate::units::*;
 use crate::*;
+use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-/// Jolt behind [`PhysicsApi`]. Built in task P1; until then every call reports that.
-#[derive(Default)]
-pub struct World {}
+/// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
+const PENETRATION_SLOP: f32 = 0.001;
+/// Solver passes in each collision step. With Jolt's default of 10, stacks of five crates never stop
+/// rocking on a floating hull, not even in calm water.
+const VELOCITY_STEPS: u32 = 20;
+/// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
+const LOOSE_SPIN_DAMPING: f32 = 0.05;
+
+/// Jolt behind [`PhysicsApi`].
+pub struct World {
+    jolt: PhysicsWorld,
+    next: u64,
+    bodies: BTreeMap<BodyId, Body>,
+    characters: BTreeMap<CharacterId, Character>,
+    seen_from: Arc<SeenFrom>,
+    contacts: Contacts,
+    /// Kinematic bodies given a target for the next step.
+    moving: BTreeSet<BodyId>,
+    /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
+    arrived: BTreeSet<BodyId>,
+}
+
+struct Body {
+    jolt: oxijolt::BodyId,
+    kind: BodyKind,
+    /// Kilograms.
+    mass: f64,
+    swept: bool,
+}
 
 impl World {
+    /// # Panics
+    /// If Jolt can't allocate its fixed buffers.
     pub fn new() -> Self {
-        Self::default()
+        let settings = oxijolt::WorldSettings::default()
+            .gravity(vec_in(-DVec3::Y * GRAVITY))
+            .penetration_slop(PENETRATION_SLOP)
+            .velocity_steps(VELOCITY_STEPS)
+            // Results are the same with Jolt's thread pool, but for a ship and ten crates it takes
+            // twice as long, and under load it prints warnings to standard output.
+            .single_threaded()
+            .layers(layers::table());
+        let mut jolt = PhysicsWorld::new(settings).expect("Jolt accepts our fixed settings");
+        jolt.set_event_settings(EventSettings::default().persisted_contacts(true));
+        Self {
+            seen_from: SeenFrom::listen(&mut jolt),
+            jolt,
+            next: 0,
+            bodies: BTreeMap::new(),
+            characters: BTreeMap::new(),
+            contacts: Contacts::default(),
+            moving: BTreeSet::new(),
+            arrived: BTreeSet::new(),
+        }
+    }
+
+    /// Never 0, which is what Jolt reports for bodies that aren't ours.
+    fn next_id(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    fn get(&self, id: BodyId) -> Result<&Body, PhysicsError> {
+        self.bodies.get(&id).ok_or(PhysicsError::NotFound)
+    }
+
+    fn get_mut(&mut self, id: BodyId) -> Result<oxijolt::BodyMut<'_>, PhysicsError> {
+        let jolt = self.get(id)?.jolt;
+        self.jolt.body_mut(jolt).map_err(invalid)
+    }
+
+    fn before_step(&self) -> Before {
+        let approach = |b: &Body| {
+            let body = self.jolt.body(b.jolt).ok().filter(|_| b.kind != BodyKind::Static)?;
+            let mut motion = motion(&body);
+            if b.kind == BodyKind::Dynamic && body.is_active() {
+                motion.linear -= DVec3::Y * GRAVITY * DT;
+            }
+            let mass = (b.kind == BodyKind::Dynamic).then_some(b.mass);
+            Some((b.jolt, Approach { motion, center: point_out(body.center_of_mass_position()), mass, swept: b.swept }))
+        };
+        self.bodies.values().filter_map(approach).collect()
     }
 }
 
-fn todo() -> PhysicsError {
-    PhysicsError::Invalid("eng_physics::World is not built yet (task P1); use fake::FakeWorld".into())
+impl Default for World {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PhysicsApi for World {
-    fn add_body(&mut self, _desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
-        Err(todo())
+    fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
+        let shape = shape::build(desc)?;
+        let mut settings = match desc.kind {
+            BodyKind::Static => BodySettings::new_static(),
+            BodyKind::Kinematic => BodySettings::new_kinematic(),
+            BodyKind::Dynamic => BodySettings::new_dynamic(),
+        };
+        if desc.kind != BodyKind::Static {
+            settings = settings
+                .mass(mass_in(desc.mass))
+                .linear_velocity(vec_in(desc.motion.linear))
+                .angular_velocity(vec_in(desc.motion.angular));
+        }
+        let swept = desc.continuous && desc.kind == BodyKind::Dynamic && desc.layer != Layer::Sensor;
+        if swept {
+            settings = settings.motion_quality(MotionQuality::LinearCast);
+        }
+        let id = BodyId(self.next_id());
+        let settings = settings
+            .position(point_in(desc.pose.position))
+            .rotation(rotation_in(desc.pose.rotation)?)
+            .object_layer(layers::object_layer(desc.layer))
+            .sensor(desc.layer == Layer::Sensor)
+            .friction(desc.friction)
+            .restitution(desc.restitution)
+            .linear_damping(0.0)
+            .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
+            .user_data(id.0);
+        let jolt = self.jolt.create_body(&shape, &settings).map_err(invalid)?;
+        self.bodies.insert(id, Body { jolt, kind: desc.kind, mass: desc.mass, swept });
+        Ok(id)
     }
-    fn remove_body(&mut self, _id: BodyId) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+        let jolt = self.get(id)?.jolt;
+        self.jolt.remove_body(jolt).map_err(invalid)?;
+        self.bodies.remove(&id);
+        self.moving.remove(&id);
+        self.arrived.remove(&id);
+        Ok(())
     }
-    fn body(&self, _id: BodyId) -> Result<BodyState, PhysicsError> {
-        Err(todo())
+
+    fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
+        let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
+        Ok(BodyState {
+            pose: pose(&body),
+            motion: motion(&body),
+            center_of_mass: point_out(body.center_of_mass_position()),
+            asleep: body.is_sleeping(),
+        })
     }
-    fn set_pose(&mut self, _id: BodyId, _pose: Pose) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
+        let rotation = rotation_in(pose.rotation)?;
+        if self.moving.remove(&id) {
+            // It was on its way somewhere, at a speed that made sense from its old place.
+            self.set_motion(id, Motion::default())?;
+        }
+        self.get_mut(id)?
+            .set_position_and_rotation(point_in(pose.position), rotation, Activation::Activate)
+            .map_err(invalid)
     }
-    fn set_motion(&mut self, _id: BodyId, _motion: Motion) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError> {
+        if self.get(id)?.kind == BodyKind::Static {
+            return Ok(());
+        }
+        let mut body = self.get_mut(id)?;
+        body.set_linear_velocity(vec_in(motion.linear)).map_err(invalid)?;
+        body.set_angular_velocity(vec_in(motion.angular)).map_err(invalid)?;
+        // A velocity set by hand lasts; one from `move_kinematic` doesn't.
+        self.moving.remove(&id);
+        self.arrived.remove(&id);
+        Ok(())
     }
-    fn move_kinematic(&mut self, _id: BodyId, _target: Pose) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn move_kinematic(&mut self, id: BodyId, target: Pose) -> Result<(), PhysicsError> {
+        let rotation = rotation_in(target.rotation)?;
+        self.get_mut(id)?.move_kinematic(point_in(target.position), rotation, DT as f32).map_err(invalid)?;
+        self.moving.insert(id);
+        Ok(())
     }
-    fn add_force(&mut self, _id: BodyId, _force: ForceAt) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn add_force(&mut self, id: BodyId, force: ForceAt) -> Result<(), PhysicsError> {
+        self.get_mut(id)?.add_force_at_point(force_in(force.force), point_in(force.point)).map_err(invalid)
     }
-    fn add_impulse(&mut self, _id: BodyId, _impulse: ForceAt) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn add_impulse(&mut self, id: BodyId, impulse: ForceAt) -> Result<(), PhysicsError> {
+        self.get_mut(id)?.add_impulse_at_point(force_in(impulse.force), point_in(impulse.point)).map_err(invalid)
     }
-    fn cast_ray(&self, _from: DVec3, _to: DVec3, _ignore: &[BodyId]) -> Option<RayHit> {
-        None
+
+    fn cast_ray(&self, from: DVec3, to: DVec3, ignore: &[BodyId]) -> Option<RayHit> {
+        let ignored: Vec<_> = ignore.iter().filter_map(|id| self.bodies.get(id)).map(|b| b.jolt).collect();
+        let keep = |id: oxijolt::BodyId| {
+            !ignored.contains(&id) && self.jolt.body(id).is_ok_and(|b| !b.is_sensor() && b.user_data() != 0)
+        };
+        let ray = RayCast::new(point_in(from), vec_in(to - from));
+        let hit = self.jolt.cast_ray(&ray, &QueryFilter::new().body_filter(&keep)).ok()??;
+        let along = to - from;
+        Some(RayHit {
+            body: BodyId(self.jolt.body(hit.body).ok()?.user_data()),
+            point: from + along * f64::from(hit.fraction),
+            normal: vec_out(hit.normal),
+            distance: along.length() * f64::from(hit.fraction),
+        })
     }
-    fn add_character(&mut self, _desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
-        Err(todo())
+
+    fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
+        let character = Character::new(&mut self.jolt, desc)?;
+        let id = CharacterId(self.next_id());
+        self.characters.insert(id, character);
+        Ok(id)
     }
-    fn remove_character(&mut self, _id: CharacterId) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.characters.remove(&id).ok_or(PhysicsError::NotFound)?.remove(&mut self.jolt)
     }
-    fn set_character_input(&mut self, _id: CharacterId, _input: CharacterInput) -> Result<(), PhysicsError> {
-        Err(todo())
+
+    fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
+        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.input = input;
+        Ok(())
     }
-    fn character(&self, _id: CharacterId) -> Result<CharacterState, PhysicsError> {
-        Err(todo())
+
+    fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
+        self.characters.get(&id).ok_or(PhysicsError::NotFound)?.state(&self.jolt)
     }
+
     fn step(&mut self) -> Result<(), PhysicsError> {
-        Err(todo())
+        // Jolt keeps the velocity it used to reach a target, so without this a deck would overshoot.
+        for id in std::mem::take(&mut self.arrived) {
+            if !self.moving.contains(&id) {
+                self.set_motion(id, Motion::default())?;
+            }
+        }
+        for character in self.characters.values() {
+            character.brace(&mut self.jolt)?;
+        }
+        let before = self.before_step();
+        let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
+        self.arrived = std::mem::take(&mut self.moving);
+        self.contacts.update(&mut self.jolt, &before);
+        if !report.is_complete() {
+            return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
+        }
+        if !self.characters.is_empty() {
+            self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
+        }
+        for character in self.characters.values_mut() {
+            character.step(&mut self.jolt, &self.seen_from)?;
+        }
+        Ok(())
     }
+
     fn contacts(&self) -> &[Contact] {
-        &[]
+        &self.contacts.list
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 900 t block, light enough for Jolt without scaling, is thrown onto a floor and pushed.
+    #[test]
+    fn scaled_and_unscaled_runs_match() {
+        const MASS: f64 = 900_000.0;
+        let push = DVec3::new(2.0e6, 0.0, 1.0e6);
+        let slab = BodyDesc {
+            kind: BodyKind::Static,
+            layer: Layer::World,
+            shape: Shape::Box { half: Vec3::new(100.0, 1.0, 100.0) },
+            pose: Pose { position: -DVec3::Y, ..Pose::IDENTITY },
+            motion: Motion::default(),
+            mass: 0.0,
+            center_of_mass: None,
+            friction: 0.5,
+            restitution: 0.0,
+            continuous: false,
+        };
+        let block = BodyDesc {
+            kind: BodyKind::Dynamic,
+            layer: Layer::Hull,
+            shape: Shape::Box { half: Vec3::new(5.0, 3.0, 8.0) },
+            pose: Pose { position: DVec3::Y * 6.0, rotation: DQuat::from_rotation_z(0.3) },
+            motion: Motion { linear: DVec3::X, angular: DVec3::Y * 0.2 },
+            mass: MASS,
+            ..slab.clone()
+        };
+
+        let mut scaled = World::new();
+        scaled.add_body(&slab).unwrap();
+        let id = scaled.add_body(&block).unwrap();
+
+        // The same scene in a second world, but with the block added straight to Jolt in kilograms.
+        let mut plain = World::new();
+        plain.add_body(&slab).unwrap();
+        let settings = BodySettings::new_dynamic()
+            .mass(MASS as f32)
+            .position(point_in(block.pose.position))
+            .rotation(rotation_in(block.pose.rotation).unwrap())
+            .linear_velocity(vec_in(block.motion.linear))
+            .angular_velocity(vec_in(block.motion.angular))
+            .object_layer(layers::object_layer(Layer::Hull))
+            .friction(block.friction)
+            .linear_damping(0.0)
+            .angular_damping(0.0);
+        let raw = plain.jolt.create_body(&shape::build(&block).unwrap(), &settings).unwrap();
+
+        for _ in 0..300 {
+            let point = scaled.body(id).unwrap().center_of_mass + DVec3::Y;
+            scaled.add_force(id, ForceAt { force: push, point }).unwrap();
+            let mut body = plain.jolt.body_mut(raw).unwrap();
+            let point = point_out(body.center_of_mass_position()) + DVec3::Y;
+            body.add_force_at_point(vec_in(push), point_in(point)).unwrap();
+            scaled.step().unwrap();
+            plain.step().unwrap();
+        }
+        let (a, b) = (scaled.body(id).unwrap().pose, plain.jolt.body(raw).unwrap());
+        assert!((a.position - block.pose.position).length() > 1.0, "nothing happened");
+        let (gap, turn) =
+            ((a.position - point_out(b.position())).length(), a.rotation.angle_between(rotation_out(b.rotation())));
+        assert!(gap < 1e-3 && turn < 1e-3, "{gap} m and {turn} rad apart");
     }
 }
