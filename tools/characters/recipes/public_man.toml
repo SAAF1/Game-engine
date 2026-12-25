@@ -82,11 +82,11 @@ buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stit
 [clothes.shirt]
 pitch = 1.3
 width = 74
-length = 60
+length = 66
 sleeve_width = 27
-sleeve_length = 30
-neck = 20
-slit = 26
+sleeve_length = 24
+neck = 15
+slit = 14
 fall = 8
 fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
 

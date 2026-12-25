@@ -54,11 +54,11 @@ Cloth in the five test poses: share of edges stretched over 1.6 times, and the w
 
 | Pose | Shirt | Trousers |
 |---|---|---|
-| Arms down | 0.6%, 5.2x | 0.0%, 1.0x |
-| Arms up | **5.2%, 17.5x** | 0.0%, 1.4x |
-| Reach | **3.3%, 12.2x** | 0.0%, 1.6x |
-| Stride | 0.4%, 4.6x | **5.9%, 7.5x** |
-| Sit | 1.0%, 6.0x | 0.2%, 6.6x |
+| Arms down | 0.4%, 4.6x | 0.0%, 1.0x |
+| Arms up | **4.2%, 15.8x** | 0.0%, 1.4x |
+| Reach | **2.5%, 10.9x** | 0.0%, 1.6x |
+| Stride | 0.3%, 4.1x | **5.9%, 7.5x** |
+| Sit | 1.5%, 5.2x | 0.2%, 6.6x |
 
 - **The armpit is still open.** With the arms up there are dark open slits under them. A real fix is a gusset in the pattern, or draping again with the arm up and blending. Wide trousers have the same trouble at the crotch in a long stride.
 - **No Colab so far.** Marigold's weights can't be reached from the cloud machine. Even studio light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
