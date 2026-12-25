@@ -1,9 +1,9 @@
 # L8a: Living water
 
-- **Status:** IN PROGRESS
+- **Status:** IN REVIEW on branch `m2/l8a-living-water`. The PR opens when L3 (#26) is merged
 - **Owner:** Ocean lane
 - **Owns:** `crates/eng-bevy/src/water/`
-- **Depends on:** L3 (`m2/l3-mirror-trial`)
+- **Depends on:** L3 (#26)
 
 ## Goal
 Water that reacts to a ship: real foam at the hull, a bow wave and wake that depend on speed, and a complete reflection.
@@ -13,11 +13,31 @@ Water that reacts to a ship: real foam at the hull, a bow wave and wake that dep
 - Everything follows from what the simulation gives at that moment, so a picture is repeatable. Nothing builds up from frame to frame.
 
 ## Done when
-- [ ] a. Foam at the hull is broken, thick at the bow, thin amidships, left behind and fading
-- [ ] b. Bow wave and wake depend on speed. A still ship has none
-- [ ] c. Textures in the mirror, and people if cheap
-- [ ] Pictures at noon, low sun and overcast beside linked reference photos
-- [ ] What can't be done without touching the height is written down
+- [x] a. Foam at the hull is broken, thick at the bow, thin amidships, left behind and fading
+- [x] b. Bow wave and wake depend on speed. A still ship has none
+- [x] c. Textures in the mirror. People with a skeleton aren't cheap: they need Bevy's bone data in our pass
+- [ ] Pictures at noon, low sun and overcast beside reference photos. The pictures are there; the photos aren't, because Wikimedia refused our requests (429)
+- [x] What can't be done without touching the height is written down
 
 ## Where it stands
-Not started. Next: a, then b, then c.
+- **Trails:** `play.rs` notes where each object is every 1.5 s of simulated time and keeps 24 points, 36 s. A test finds the same trail however a run is cut into pictures.
+- **Wake** (`wake.rs`, `wake` in `water.wesl`): for each water pixel, the nearest point on the ship's path says how long ago she passed, how fast, and how far to the side. From that follow the foam at the bow, the pale bubbly band with lace on its edges, and the V of short waves 19.5 degrees off her course. Nothing below 1 m/s, everything from 3.5 m/s.
+- **At rest:** waves leave ragged patches along the hull instead of an even line.
+- **Mirror:** base color textures and their cut-out holes, with a test.
+- **For pictures:** the made-up simulation now lets a ship keep the speed she starts with (`eng-sim`, `fake.rs`).
+
+Gates 5 and 9 pass unchanged: only the shading differs.
+
+## Can't be done without touching the height
+- A bow wave that stands up against the hull, and the hollow amidships. Seen from low down the water at the bow stays as flat as the sea around it.
+- V waves with a real outline against the sky or the hull.
+- Spray. It needs particles, not the water surface.
+
+## Known gaps
+- A wake is at most 34 s long, because the recorded trail ends at 36 s.
+- A path is made of straight pieces 1.5 s long. In a tight turn the V may show corners. Not tried.
+- Not tried with the real simulation, which has no driving force yet.
+- Cost: up to 24 steps per ship in each water pixel near a trail. Not measured on a real GPU.
+
+## Next
+Review, then reference photos and a turning ship.
