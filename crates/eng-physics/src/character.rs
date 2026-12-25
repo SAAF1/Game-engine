@@ -302,10 +302,12 @@ impl Character {
             None
         };
         if let Some(touch) = touch {
+            let found = self.footing.take();
             self.put(world, touch)?;
             if self.footing.is_none() {
                 // The edge of something, where nobody can stand. Stopping there would leave them hanging.
                 self.put(world, after)?;
+                self.footing = found;
             }
         }
         // Nobody is thrown aside, however deep something got into them. The rest follows next step.
@@ -365,8 +367,8 @@ impl Character {
     /// Where the feet are when someone who falls `by` from `start` first touches ground they can stand on. `None` if
     /// something else comes first.
     ///
-    /// Looks from a little further back, because the ground can be there already: a deck that rises to meet them, or
-    /// the last step ended a hair above it.
+    /// Looks from a little higher up, because the ground can be there already: a deck that rises to meet them, or the
+    /// last step ended a hair above it. Not from further back, where someone who walks off an edge has just been.
     fn touchdown(
         &self,
         world: &PhysicsWorld,
@@ -374,7 +376,7 @@ impl Character {
         by: DVec3,
         up: DVec3,
     ) -> Result<Option<DVec3>, PhysicsError> {
-        let back = by.normalize_or(-up) * STEP;
+        let back = -up * STEP;
         let (start, by) = (start - back, by + back);
         let length = (self.height / 2.0 - self.radius).max(0.01);
         let shape = oxijolt::Shape::new_capsule(length as f32, self.radius as f32).map_err(invalid)?;
