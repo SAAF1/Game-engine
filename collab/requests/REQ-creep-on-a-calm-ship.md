@@ -1,0 +1,27 @@
+# REQ: In dead calm, crates creep across a floating ship
+
+- **Status:** OPEN
+- **From:** Physics lane, found while measuring crates on the corrected test ship
+- **Engine revision:** branch `m1/P4-people-and-crates`, with `m1/a2-ships-2` at `4c1c1b8`
+- **Crate:** `eng-physics`
+
+## Problem
+On the test ship in calm water, crates move about 17 to 24 mm a minute across the upper deck, and 7 to 14 mm the other way below. They all go together, too slowly to see. They don't on a deck moved with `move_kinematic`.
+
+**Likely cause.** Jolt leaves out any rotation of less than 0.000001 radians in a step (`Body::AddRotationStep`). With four collision steps per `DT`, that is any turn slower than 0.24 mrad/s. The ship reported 0.239 mrad/s, just under it, while her tilt stayed about the same. So she has a speed but doesn't move, and friction carries the crates along with that speed. Not proven by changing Jolt.
+
+In waves she turns much faster than that, so this shouldn't matter there. Not measured. No Milestone 1 gate is affected.
+
+## Reproduction
+Float the test ship in calm water for a minute, put crates on both decks, and compare their places in deck space a minute later.
+
+## Ideas
+- Take the turning speed of a hull as zero while it is below that limit.
+- Fewer collision steps while nothing moves. One step per `DT` lowers the limit to 0.06 mrad/s.
+
+## Done when
+- [ ] The reproduction is an automated test, and crates move less than 1 mm a minute
+- [ ] Gates 4 and 6 to 8 are as good as before
+
+## Result
+*(PR link)*
