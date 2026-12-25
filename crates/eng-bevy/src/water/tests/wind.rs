@@ -103,3 +103,38 @@ fn far_water_and_waterlines_are_right_in_a_wind() {
         assert!(e.count > 50 && e.metres <= 0.05, "{} m", e.metres);
     }
 }
+
+/// A light wind raises no wave long enough to move a ship. Its water must still not be a sheet of glass.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_light_wind_ruffles_the_water() {
+    let _alone = alone();
+    let sim = fake_sim();
+    // How much neighbouring pixels differ, on average, compared with how bright they are.
+    let grain = |sea: &SeaState| {
+        let mut studio = studio(&sim, sea, false);
+        let world = studio.app.world_mut();
+        world.spawn((
+            DirectionalLight { illuminance: 1e5, ..default() },
+            Transform::from_xyz(1.0, 1.0, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+        studio.aim(DVec3::ZERO, DVec3::Y * 4.0, Vec3::new(0.3, -0.5, -1.0), 50f64.to_radians(), 12.0);
+        (0..4).for_each(|_| studio.app.update());
+        let picture = studio.photograph();
+        let (mut change, mut whole) = (0.0, 0.0);
+        for pair in picture.windows(2).filter(|pair| pair[0].1 == pair[1].1) {
+            let [before, here] = [&pair[0], &pair[1]].map(|(.., pixel)| f64::from(pixel[1]));
+            change += (here - before).abs();
+            whole += here;
+        }
+        change / whole
+    };
+    let mut light_wind = wind_sea(1);
+    let wind = light_wind.wind.as_mut().unwrap();
+    (wind.wind_speed_10m, wind.fetch) = (4.0, 1000.0);
+    wind.swell.clear();
+    assert!(wind.waves().is_empty());
+    let (light, strong) = (grain(&light_wind), grain(&wind_sea(1)));
+    println!("neighbouring pixels differ by {light:.4} in a light wind, {strong:.4} in a strong one");
+    assert!(light > 0.2 * strong, "{light} and {strong}");
+}

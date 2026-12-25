@@ -330,12 +330,20 @@ const NOISE_PERIOD: f64 = 1024.0;
 /// How many pictures use the spyglass's shader at the start, whatever the lens.
 pub(crate) const SPYGLASS_FIRST: u32 = 10;
 
+/// What [`update`] remembers from one picture to the next.
+#[derive(Default)]
+struct Drawn {
+    pictures: u32,
+    /// The simulated time that the ripples were worked out for.
+    ripples_at: Option<f64>,
+}
+
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
 #[allow(clippy::too_many_arguments)]
 fn update(
-    (prepared, meshes, mut drawn): (Res<Prepared>, Res<SeaMeshes>, Local<u32>),
+    (prepared, meshes, mut drawn): (Res<Prepared>, Res<SeaMeshes>, Local<Drawn>),
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
@@ -350,8 +358,8 @@ fn update(
     let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
     // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
     // arrives after a few pictures and needs another version of it.
-    if *drawn < SPYGLASS_FIRST && prepared.swell.traceable {
-        *drawn += 1;
+    if drawn.pictures < SPYGLASS_FIRST && prepared.swell.traceable {
+        drawn.pictures += 1;
         terms.pixel = view.pixel;
     }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
@@ -376,7 +384,10 @@ fn update(
             && let Some(mut material) = materials.get_mut(&material.0)
         {
             material.sea = terms.clone();
-            if let Some(ripples) = &prepared.swell.ripples {
+            // A megabyte for the GPU, so not again while the game is paused.
+            if let Some(ripples) = &prepared.swell.ripples
+                && drawn.ripples_at.replace(frame.0.time) != Some(frame.0.time)
+            {
                 let handles = [&material.ripples_0, &material.ripples_1, &material.ripples_2];
                 for (handle, data) in handles.into_iter().zip(ripples.pictures(frame.0.time)) {
                     if let Some(mut image) = images.get_mut(handle) {
