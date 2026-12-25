@@ -317,6 +317,25 @@ fn every_bounce_is_a_new_hit() {
     }
 }
 
+/// Something holds up a ball that spins fast and flies just above the floor, without ever touching it.
+#[test]
+fn skimming_over_the_floor_is_not_a_hit() {
+    for (gap, speed) in (2..40).flat_map(|i| [4.0, 12.0, 30.0].map(|speed| (0.0005 * f64::from(i), speed))) {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let ball = Shape::Sphere { radius: 0.2 };
+        let mut desc = body(BodyKind::Dynamic, Layer::Prop, ball, at(-20.0, 0.2 + gap, 0.0), 10.0);
+        desc.motion = Motion { linear: DVec3::X * speed, angular: DVec3::new(0.0, 9.0, -44.0) };
+        let id = world.add_body(&desc).unwrap();
+        for _ in 0..ticks(1.0) {
+            let point = world.body(id).unwrap().center_of_mass;
+            world.add_force(id, ForceAt { force: DVec3::Y * 10.0 * GRAVITY, point }).unwrap();
+            world.step().unwrap();
+            assert!(!world.contacts().iter().any(|c| c.started), "a hit {gap} m above the floor at {speed} m/s");
+        }
+    }
+}
+
 /// Tumbled crates that fly sideways and land on a corner or an edge. Friction and the lever change the blow a lot.
 #[test]
 fn the_blow_of_a_tumbled_crate_is_right() {

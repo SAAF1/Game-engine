@@ -13,8 +13,9 @@ pub const COLLISION_STEPS: u32 = 4;
 const TOUCH_GAP: f64 = 0.002;
 /// Slowest hit that bounces, m/s. Jolt's default.
 const MIN_BOUNCE_SPEED: f64 = 1.0;
-/// Less than this is rounding, m/s.
-const NO_CHANGE: f64 = 1e-3;
+/// What gravity and whatever holds something up do to its speed in a step, m/s, with a little to spare. Forces aren't
+/// known here, so a smaller change is no sign of a hit.
+const NO_HIT: f64 = 1.05 * GRAVITY * DT;
 /// After this many the number no longer changes much.
 const BLOW_ROUNDS: u32 = 20;
 
@@ -24,6 +25,8 @@ pub type Before = HashMap<oxijolt::BodyId, Approach>;
 pub struct Approach {
     /// Including the gravity of this step.
     pub motion: Motion,
+    /// Without it, m/s.
+    pub start: DVec3,
     pub center: DVec3,
     /// Kilograms. `None` if collisions can't move it.
     pub mass: Option<f64>,
@@ -37,7 +40,7 @@ impl Approach {
     fn center_at_the_hit(&self, body: &oxijolt::BodyRef<'_>) -> DVec3 {
         let after = vec_out(body.linear_velocity());
         let change = self.motion.linear - after;
-        let time = if change.length() < NO_CHANGE {
+        let time = if after.distance(self.start) < NO_HIT {
             // Nothing has hit it, but something is near. That was seen in the last round, or it would have.
             DT * (1.0 - 1.0 / f64::from(COLLISION_STEPS))
         } else {

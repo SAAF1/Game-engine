@@ -33,5 +33,8 @@ The likely cause was right. Where the body was at the moment of the hit now foll
 | Tumbled crate with friction 0.5, which was left out | 36% | 0.7% |
 | Bounces of a ball at 0 to 16 m/s sideways that were never reported as new | 29 of 2,675 | 0 |
 | Hits reported a step too early | 66 | 0 |
+| Hits reported while a spinning ball at 12 m/s, held up by a force, only skims the floor | 40 of 40 flights | 1 of 40, half a millimetre above it |
 
 Still open: when a second corner hits in the same step, only the first blow is reported. In the test's 60 frictionless crates, 18 were 26 to 66% too low because of that.
+
+Forces from `add_force` aren't known to this estimate. Of 60 balls half held up by one, 1 still had its hit reported a step early, as before.
