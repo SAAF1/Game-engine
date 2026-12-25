@@ -230,6 +230,9 @@ fn a_save_from_elsewhere_goes_on_nearly_the_same() {
     scene.run(HALF);
     let text = scene.world.save().unwrap();
     assert!(text.contains("made_by: \"oxijolt"));
+    let made_by = &text[text.find("made_by").unwrap()..];
+    println!("{}", made_by.lines().next().unwrap());
+    assert_eq!(made_by.lines().next().unwrap().contains(" by "), cfg!(target_arch = "x86_64"));
     let text = mend(&text.replacen("made_by: \"oxijolt", "made_by: \"another oxijolt", 1));
     let (mut other, exact) = Scene::load(&text, false, HALF);
     assert!(!exact);

@@ -410,6 +410,49 @@ fn a_ladder_that_leans_over_the_climber() {
     assert!(end.ladder.is_none() && end.grounded, "{end:?}");
 }
 
+/// The taller people are, the further out they hold on where a ladder leans over them.
+#[test]
+fn getting_up_on_a_ladder_that_leans_over_the_climber() {
+    // Which way the climb goes on, and whether there is a wall behind them that leaves no room to stand.
+    for (tilt, speed, wall) in [(0.0, 0.0, false), (5.0, 0.0, false), (10.0, 0.5, false), (18.0, 0.0, false)]
+        .into_iter()
+        .chain([(18.0, 0.5, false), (18.0, -0.3, false), (18.0, 0.5, true)])
+    {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let v = DVec3::new;
+        let mut solid = vec![(v(-1.0, 0.0, -0.3), v(1.0, 9.0, 0.0))];
+        if wall {
+            solid.push((v(-1.0, 1.0, 0.75), v(1.0, 9.0, 1.0)));
+        }
+        let mut leaning = boxes(BodyKind::Static, Layer::World, &solid);
+        leaning.pose.rotation = DQuat::from_rotation_x(f64::to_radians(tilt));
+        let leaning = world.add_body(&leaning).unwrap();
+        let ladder = LadderDesc { bottom: DVec3::ZERO, top: DVec3::Y * 9.0, facing: DVec3::Z, width: 0.6 };
+        world.add_ladder(leaning, &ladder).unwrap();
+        let who = CharacterDesc { height: HEIGHT, radius: RADIUS, mass: 80.0, position: v(0.0, 0.0, 0.9) };
+        let who = world.add_character(&who).unwrap();
+        let mut go = |height, climb, seconds| {
+            let input = CharacterInput { height, climb: Some(climb), ..Default::default() };
+            world.set_character_input(who, input).unwrap();
+            (0..ticks(seconds)).for_each(|_| world.step().unwrap());
+            world.character(who).unwrap()
+        };
+        go(Some(0.8), 0.0, 0.5);
+        let low = go(Some(0.8), 1.0, 4.0);
+        assert!(low.ladder.is_some() && low.height < 0.9 && low.position.y > 2.0, "{tilt} degrees: {low:?}");
+        let up = go(None, speed, 1.5);
+        println!(
+            "{tilt} degrees, {speed} m/s, wall {wall}: {:.2} m tall, {:.2} m higher",
+            up.height,
+            up.position.y - low.position.y
+        );
+        assert!(up.ladder.is_some(), "{tilt} degrees: {up:?}");
+        assert!(if wall { up.height < 0.9 } else { up.height == HEIGHT }, "{tilt} degrees: {up:?}");
+        assert!((up.position.y - low.position.y - 1.5 * speed).abs() < 0.4, "{tilt} degrees: {low:?}, then {up:?}");
+    }
+}
+
 /// Anything goes: any ladder, any sea, a person who changes their mind all the time, and in every
 /// third case loose crates that fall down the hatch or slide into them.
 fn anything(case: u64) -> (bool, bool) {
