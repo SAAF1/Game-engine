@@ -90,7 +90,8 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
     g = w.g
     names = [s[0] for s in skeleton]
     pos = {n: workshop_to_game(p) for n, _, p in skeleton}
-    g["nodes"].append(dict(name=root, children=[]))
+    # he is built facing +X, as the games' clips are; the engine wants -Z ahead
+    g["nodes"].append(dict(name=root, rotation=[0, 0.70710678, 0, 0.70710678], children=[]))
     if extras:
         g["nodes"][0]["extras"] = extras
     at = {n: i + 1 for i, n in enumerate(names)}

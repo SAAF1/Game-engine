@@ -179,6 +179,12 @@ impl PhysicsApi for TestWorld {
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
     }
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        self.inner.add_ladder(body, desc)
+    }
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.inner.remove_ladder(id)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
     }
@@ -410,6 +416,23 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
     model("floats");
     let error = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
     assert!(error.contains("boat.model.ron") && error.contains("line 3: unknown field `floats`"), "{error}");
+}
+
+#[test]
+fn a_person_can_have_a_model() {
+    let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
+    let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
+    let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
+    assert!(missing.contains("man.model.ron"), "{missing}");
+    let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
+        interior_mask: None, sockets: [])";
+    std::fs::write(path.with_file_name("man.model.ron"), text).unwrap();
+    let sim = calm(&path, TestWorld::default());
+    assert_eq!(sim.model("sailor").unwrap().gltf_path, Path::new("man.glb"));
+    // The model is only for pictures: the raft is still the only thing added.
+    assert_eq!(sim.physics().added.len(), sim.scenario().objects.len());
 }
 
 #[test]

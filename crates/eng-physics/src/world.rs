@@ -1,4 +1,5 @@
 use crate::character::{Character, SeenFrom};
+use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::units::*;
 use crate::*;
@@ -20,8 +21,11 @@ const LOOSE_SPIN_DAMPING: f32 = 0.05;
 pub struct World {
     jolt: PhysicsWorld,
     next: u64,
+    /// Whether Jolt may merge the contacts with neighbouring parts of a body.
+    merge_contacts: bool,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
+    ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
     contacts: Contacts,
     /// Kinematic bodies given a target for the next step.
@@ -58,13 +62,24 @@ impl World {
             seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
+            merge_contacts: false,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
+            ladders: BTreeMap::new(),
             contacts: Contacts::default(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
             targets: BTreeMap::new(),
         }
+    }
+
+    /// For games with hundreds of loose things. They take less time where they lie across several
+    /// parts of a body, but some never stop rocking there. See ADR-012.
+    ///
+    /// # Panics
+    /// Like [`World::new`].
+    pub fn with_merged_contacts() -> Self {
+        Self { merge_contacts: true, ..Self::new() }
     }
 
     /// Never 0, which is what Jolt reports for bodies that aren't ours.
@@ -151,6 +166,9 @@ impl PhysicsApi for World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure:
+            // it would cost several times as much there.
+            .manifold_reduction(self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }))
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
@@ -162,6 +180,7 @@ impl PhysicsApi for World {
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.remove_body(jolt).map_err(invalid)?;
+        self.ladders.retain(|_, ladder| ladder.body != jolt);
         self.bodies.remove(&id);
         self.moving.remove(&id);
         self.arrived.remove(&id);
@@ -249,6 +268,18 @@ impl PhysicsApi for World {
         })
     }
 
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        ladder::check(desc)?;
+        let body = self.get(body)?.jolt;
+        let id = LadderId(self.next_id());
+        self.ladders.insert(id, Ladder { body, desc: *desc });
+        Ok(id)
+    }
+
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.ladders.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let character = Character::new(&mut self.jolt, desc)?;
         let id = CharacterId(self.next_id());
@@ -266,7 +297,8 @@ impl PhysicsApi for World {
             return Err(invalid(format!("nobody can walk at {} m/s", input.walk)));
         }
         // Far beyond any runner. Much faster and a single step would leave the world that Jolt can count in.
-        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), ..input };
+        let climb = input.climb.map(|speed| speed.clamp(-100.0, 100.0));
+        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), climb, ..input };
         Ok(())
     }
 
@@ -296,7 +328,7 @@ impl PhysicsApi for World {
             self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
         }
         for character in self.characters.values_mut() {
-            character.step(&mut self.jolt, &self.seen_from)?;
+            character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
         }
         Ok(())
     }
@@ -309,6 +341,30 @@ impl PhysicsApi for World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_person_leaves_nothing_behind() {
+        let fine = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+        let far = DVec3::Y * (oxijolt::limits::MAX_POSITION - 0.5);
+        let mut world = World::new();
+        for wish in [
+            // Jolt accepts the first three as a character, but not as a body.
+            CharacterDesc { mass: 0.0, ..fine },
+            CharacterDesc { mass: 0.0001, ..fine },
+            CharacterDesc { position: far, ..fine },
+            CharacterDesc { mass: 1e12, ..fine },
+            CharacterDesc { position: DVec3::NAN, ..fine },
+            CharacterDesc { height: f64::NAN, ..fine },
+            CharacterDesc { height: 0.600_000_000_01, ..fine },
+        ] {
+            assert!(world.add_character(&wish).is_err(), "{wish:?}");
+            assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (0, 0), "{wish:?}");
+        }
+        let someone = world.add_character(&fine).unwrap();
+        assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (1, 1));
+        world.remove_character(someone).unwrap();
+        assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (0, 0));
+    }
 
     /// A 900 t block, light enough for Jolt without scaling, is thrown onto a floor and pushed.
     #[test]

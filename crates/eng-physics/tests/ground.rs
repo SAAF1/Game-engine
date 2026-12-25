@@ -131,7 +131,7 @@ fn walking_neither_catches_nor_hops() {
                 steps(&mut world, 30);
                 let (sin, cos) = heading.to_radians().sin_cos();
                 let walk = DVec3::new(sin, 0.0, cos) * speed;
-                world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+                world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
                 let first = world.character(id).unwrap().position;
                 let count = (40.0 / speed / DT) as u32;
                 let (mut airborne, mut uneven, mut worst_gap, mut worst_pace) = (0, 0, 0.0f64, 0.0f64);
@@ -171,7 +171,7 @@ fn steep_ground_can_be_too_steep() {
         let id = person(&mut world, &ground, 0.0, 0.0);
         steps(&mut world, 10);
         let start = world.character(id).unwrap().position;
-        world.set_character_input(id, CharacterInput { walk: DVec3::X * 2.0, jump: false }).unwrap();
+        world.set_character_input(id, CharacterInput { walk: DVec3::X * 2.0, ..Default::default() }).unwrap();
         steps(&mut world, 180);
         let end = world.character(id).unwrap().position;
         let above = end.y - ground.height(end.x, end.z).unwrap();
@@ -319,7 +319,7 @@ fn deepest_landing(
             let position = place + DVec3::Y * (height(world, place).unwrap() + 5.0 + 0.41 * i as f64);
             let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position };
             let id = world.add_character(&desc).unwrap();
-            world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+            world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
             (id, place)
         })
         .collect();
@@ -438,7 +438,7 @@ fn walking_off_an_edge_never_snaps_back_up() {
             for step in 0..360 {
                 if step == 20 {
                     for (id, walk) in &people {
-                        world.set_character_input(*id, CharacterInput { walk: *walk, jump: false }).unwrap();
+                        world.set_character_input(*id, CharacterInput { walk: *walk, ..Default::default() }).unwrap();
                     }
                 }
                 if moving {
@@ -501,7 +501,7 @@ fn maps_side_by_side_have_no_holes() {
             let id = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
             steps(&mut world, 60);
             let walk = way.normalize() * 2.0;
-            world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+            world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
             for _ in 0..360 {
                 world.step().unwrap();
                 let person = world.character(id).unwrap();
@@ -591,4 +591,32 @@ fn bad_grounds_are_refused_with_a_reason() {
     assert!(World::new().add_body(&desc).unwrap_err().to_string().contains("static"));
     desc.kind = BodyKind::Static;
     assert!(World::new().add_body(&desc).is_ok());
+}
+
+/// Crouched people fall under a ceiling that leaves them little room, and land on the surface as well.
+#[test]
+fn crouched_landings_stop_at_the_surface() {
+    for (height, room) in [(0.7, 1.0), (1.0, 1.5), (1.4, 2.0), (1.8, 2.4)] {
+        for (degrees, walk) in [(0.0f64, 0.0), (0.0, 1.4), (20.0, 0.0), (20.0, 1.4), (40.0, 0.0)] {
+            let rotation = DQuat::from_rotation_z(degrees.to_radians());
+            let mut world = World::new();
+            let slab = |y: f64| Pose { position: rotation * DVec3::Y * y, rotation };
+            for pose in [slab(-0.5), slab(0.5 + room / degrees.to_radians().cos())] {
+                world.add_body(&body(BodyKind::Static, Layer::World, cuboid(30.0, 0.5, 30.0), pose, 0.0)).unwrap();
+            }
+            // Start small, as high as there is room for.
+            let position = DVec3::Y * (room - height - 0.05).max(0.05);
+            let id = world.add_character(&CharacterDesc { height, radius: 0.3, mass: 80.0, position }).unwrap();
+            let input = CharacterInput { walk: DVec3::Z * walk, ..Default::default() };
+            world.set_character_input(id, input).unwrap();
+            for step in 0..120 {
+                world.step().unwrap();
+                let state = world.character(id).unwrap();
+                // The round end of the capsule touches the slope beside its lowest point.
+                let gap = (rotation.inverse() * (state.position + DVec3::Y * 0.3)).y - 0.3;
+                assert!(gap > -0.012, "{height} m high, {degrees} degrees, walking {walk}, step {step}: {gap}");
+                assert!(step < 60 || state.grounded, "{height} m high, {degrees} degrees: {state:?}");
+            }
+        }
+    }
 }

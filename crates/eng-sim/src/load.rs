@@ -39,7 +39,7 @@ impl Scenario {
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
         }
 
-        for (i, Named { name, value }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, .. }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -356,11 +356,12 @@ pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T,
     Ok(value)
 }
 
-/// The manifests a scenario's objects use, by object name.
+/// The manifests a scenario's objects and people use, by their names.
 pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
     let mut models = BTreeMap::new();
-    for object in &scenario.objects {
-        if let Some(model) = &object.model {
+    let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
+    for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
+        if let Some(model) = model {
             let file = Scenario::beside(path, format!("{model}.model.ron"));
             if !file.exists() {
                 let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
@@ -371,7 +372,7 @@ pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<S
             read_ron::<AssetManifest>(&file)?;
             let manifest =
                 AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
-            models.insert(object.name.clone(), manifest);
+            models.insert(name.clone(), manifest);
         }
     }
     Ok(models)

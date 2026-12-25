@@ -84,7 +84,7 @@ impl Voyage {
     }
 
     fn walk(&mut self, x: f64, z: f64) {
-        let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
+        let input = CharacterInput { walk: DVec3::new(x, 0.0, z), ..Default::default() };
         self.world.set_character_input(self.person, input).unwrap();
     }
 }
@@ -234,7 +234,7 @@ fn every_jump_at_sea_happens_and_lands_nearby() {
     let mut worst: f64 = 0.0;
     for jump in 0..40 {
         let from = (0..15 + jump % 7 * 5).map(|_| voyage.step()).last().unwrap();
-        let input = |jump| CharacterInput { walk: DVec3::ZERO, jump };
+        let input = |jump| CharacterInput { walk: DVec3::ZERO, jump, ..Default::default() };
         voyage.world.set_character_input(voyage.person, input(true)).unwrap();
         voyage.step();
         voyage.world.set_character_input(voyage.person, input(false)).unwrap();
