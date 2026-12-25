@@ -6,8 +6,8 @@ use crate::gerstner::Particle;
 use eng_core::DVec3;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-const LANES: usize = 16;
-type Lanes = [f64; LANES];
+pub(crate) const LANES: usize = 16;
+pub(crate) type Lanes = [f64; LANES];
 
 /// Sixteen waves, the fastest number on x86-64 of 4, 8, 16 and 32. Angles count in turns, so the whole ones can be dropped without rounding.
 #[derive(Clone, Copy, Debug, Default)]
@@ -91,7 +91,7 @@ fn series<const N: usize>(x: &Lanes, terms: [f64; N]) -> Lanes {
 
 /// Sine and cosine of an angle in turns, to about 1e-15. Only plain arithmetic, so all systems agree.
 #[inline(always)]
-fn sin_cos(turns: Lanes) -> (Lanes, Lanes) {
+pub(crate) fn sin_cos(turns: Lanes) -> (Lanes, Lanes) {
     /// Adding this rounds to a whole number, which ends up in the lowest bits.
     const ROUND: f64 = 6_755_399_441_055_744.0;
     /// Taylor series. At an eighth of a turn, the first term left out is about 1e-15.

@@ -1,11 +1,13 @@
 //! Waves and buoyancy as pure math. Knows nothing about physics engines or rendering.
 
 mod buoyancy;
+mod chop;
 mod gerstner;
 mod many;
 mod spectrum;
 
 pub use buoyancy::buoyancy;
+pub use chop::{CHOP_SIDE, Chop, ChopPoint, ChopTile};
 pub use gerstner::GerstnerOcean;
 pub use spectrum::SHORTEST_FELT;
 

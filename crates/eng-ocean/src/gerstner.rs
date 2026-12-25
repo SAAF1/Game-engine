@@ -1,6 +1,8 @@
+use crate::chop::{Chop, ChopPoint};
 use crate::many::Many;
 use crate::{OceanError, SeaState, WaterSample, WaterSurface, Wave};
 use eng_core::*;
+use std::sync::Arc;
 
 impl Wave {
     /// Direction of travel as world (x, z).
@@ -76,6 +78,8 @@ pub struct GerstnerOcean {
     terms: Vec<Term>,
     /// Waves made by the wind. One of the two is empty.
     many: Many,
+    /// The wind's shorter waves.
+    chop: Option<Arc<Chop>>,
     /// No particle is ever displaced sideways by more than this.
     reach: f64,
 }
@@ -139,17 +143,34 @@ impl GerstnerOcean {
             })
             .collect();
         let windy = sea.wind.as_ref().map(|wind| wind.waves()).unwrap_or_default();
-        let reach = sea.waves.iter().chain(&windy).map(|w| w.steepness * w.amplitude).sum();
-        Ok(Self { sea, terms, many: Many::new(&windy), reach })
+        let chop = sea.wind.as_ref().map(|wind| Arc::new(Chop::new(wind)));
+        let reach = sea.waves.iter().chain(&windy).map(|w| w.steepness * w.amplitude).sum::<f64>()
+            + chop.as_ref().map_or(0.0, |chop| chop.reach());
+        Ok(Self { sea, terms, many: Many::new(&windy), chop, reach })
+    }
+
+    /// Leaves out the wind's shorter waves, so that the sea is only what [`SeaState::felt_waves`] lists.
+    pub fn without_chop(self) -> Self {
+        Self { chop: None, ..self }
     }
 
     pub fn sea(&self) -> &SeaState {
         &self.sea
     }
 
-    fn particle(&self, x: f64, z: f64, t: f64) -> Particle {
+    /// The wind's shorter waves, which pictures read too.
+    pub fn chop(&self) -> Option<&Chop> {
+        self.chop.as_deref()
+    }
+
+    /// `points` are those of the chop at the same time.
+    fn particle(&self, x: f64, z: f64, t: f64, points: &[Vec<ChopPoint>]) -> Particle {
         if self.sea.wind.is_some() {
-            return self.many.particle(x, z, t);
+            let mut p = self.many.particle(x, z, t);
+            if let Some(chop) = &self.chop {
+                chop.add_to(&mut p, points, x, z);
+            }
+            return p;
         }
         let mut p = Particle::default();
         for w in &self.terms {
@@ -189,8 +210,10 @@ impl GerstnerOcean {
 
         // How far the particle resting at (px, pz) lands from where we want it.
         let miss = |px: f64, pz: f64, p: &Particle| (x - px - p.x, z - pz - p.z);
+        let points = self.chop.as_ref().map(|chop| chop.points(t));
+        let points = points.as_deref().map_or(&[][..], |points| points);
         let (mut px, mut pz) = (x, z);
-        let mut now = self.particle(px, pz, t);
+        let mut now = self.particle(px, pz, t, points);
         for _ in 0..MAX_STEPS {
             let (mx, mz) = miss(px, pz, &now);
             let distance = self.length(mx, mz);
@@ -208,7 +231,7 @@ impl GerstnerOcean {
             let longest = (2.0 * self.reach / self.length(nx, nz)).min(1.0);
             let shorter = (0..24).map(|halvings| longest * 0.5f64.powi(halvings)).find_map(|step| {
                 let (qx, qz) = (px + step * nx, pz + step * nz);
-                let next = self.particle(qx, qz, t);
+                let next = self.particle(qx, qz, t, points);
                 let (ex, ez) = miss(qx, qz, &next);
                 (self.length(ex, ez) <= (1.0 - 0.25 * step) * distance).then_some((qx, qz, next))
             });
@@ -225,5 +248,29 @@ impl WaterSurface for GerstnerOcean {
         let p = self.particle_above(x, z, t);
         let (slope_x, slope_z) = p.unsqueeze(p.height_dx, p.height_dz);
         WaterSample { height: p.height, normal: DVec3::new(-slope_x, 1.0, -slope_z).normalize(), velocity: p.velocity }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sends particles out and asks for the water where they land, chop included.
+    #[test]
+    fn samples_are_the_particles_that_land_there() {
+        let sea = SeaState::from_ron(include_str!("../../../scenarios/m2.sea.ron")).unwrap();
+        let ocean = GerstnerOcean::new(sea).unwrap();
+        let mut worst = [0f64; 2];
+        for i in 0..20_000 {
+            let (x, z, t) = (f64::from(i % 200) * 3.1, f64::from(i / 200) * 2.7 - 1e5, f64::from(i / 1000) * 60.0);
+            let p = ocean.particle(x, z, t, &ocean.chop().unwrap().points(t));
+            let (a, b, d) = (1.0 - p.squeeze_xx, p.squeeze_xz, 1.0 - p.squeeze_zz);
+            assert!(a > 0.0 && a * d - b * b > 0.0, "the sea folds at ({x}, {z})");
+            let got = ocean.sample(x + p.x, z + p.z, t);
+            let errors = [got.height - p.height, (got.velocity - p.velocity).length()];
+            worst = std::array::from_fn(|i| worst[i].max(errors[i].abs()));
+        }
+        println!("worst error {:.1e} m, {:.1e} m/s", worst[0], worst[1]);
+        assert!(worst[0] < 1e-7 && worst[1] < 2e-3, "{worst:?}");
     }
 }

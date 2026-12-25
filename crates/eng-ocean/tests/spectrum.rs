@@ -113,7 +113,7 @@ fn the_wind_and_its_waves_written_by_hand_are_the_same_sea() {
     // Less sharp, because waves written by hand must be unable to fold even if all crests meet.
     let wind = WindSea { sharpness: 0.3, ..m2().wind.unwrap() };
     let by_hand = GerstnerOcean::new(SeaState { waves: wind.waves(), ..Default::default() }).unwrap();
-    let made = ocean(wind);
+    let made = ocean(wind).without_chop();
     let (mut worst, mut turned) = (0f64, 0f64);
     for i in 0..3000 {
         let (x, z, t) = (f64::from(i) * 37.7 - 5e4, f64::from(i % 83) * 1200.0 - 5e4, f64::from(i) * 3.1);
@@ -130,7 +130,7 @@ fn the_wind_and_its_waves_written_by_hand_are_the_same_sea() {
 fn samples_lie_on_the_displaced_surface() {
     let sea = m2();
     let waves = sea.felt_waves();
-    let ocean = GerstnerOcean::new(sea).unwrap();
+    let ocean = GerstnerOcean::new(sea).unwrap().without_chop();
     let (mut worst, mut turned) = (0f64, 0f64);
     for i in 0..20_000 {
         let (x, z, t) = (f64::from(i % 200) * 3.1, f64::from(i / 200) * 2.7, f64::from(i % 11) * 60.0);
@@ -155,16 +155,19 @@ fn samples_lie_on_the_displaced_surface() {
 /// The exact bits. If this fails on one system only, ships would float on different waves there.
 #[test]
 fn every_machine_gets_the_same_sea() {
-    let ocean = GerstnerOcean::new(m2()).unwrap();
-    let mut fingerprint = 0xcbf2_9ce4_8422_2325u64;
-    for i in 0..500 {
-        let i = f64::from(i);
-        let s = ocean.sample(i * 211.0 - 5e4, i * -97.0, i * 7.7);
-        for value in [s.height, s.normal.x, s.normal.y, s.normal.z, s.velocity.x, s.velocity.y, s.velocity.z] {
-            fingerprint = (fingerprint ^ value.to_bits()).wrapping_mul(0x0000_0100_0000_01b3);
+    let whole = GerstnerOcean::new(m2()).unwrap();
+    for (ocean, expected) in [(whole.clone().without_chop(), 0x5632_04c6_46b0_36a2u64), (whole, 0xfb67_2253_a999_c819)]
+    {
+        let mut fingerprint = 0xcbf2_9ce4_8422_2325u64;
+        for i in 0..500 {
+            let i = f64::from(i);
+            let s = ocean.sample(i * 211.0 - 5e4, i * -97.0, i * 7.7);
+            for value in [s.height, s.normal.x, s.normal.y, s.normal.z, s.velocity.x, s.velocity.y, s.velocity.z] {
+                fingerprint = (fingerprint ^ value.to_bits()).wrapping_mul(0x0000_0100_0000_01b3);
+            }
         }
+        assert_eq!(fingerprint, expected, "{fingerprint:#x}");
     }
-    assert_eq!(fingerprint, 0x5632_04c6_46b0_36a2, "{fingerprint:#x}");
 }
 
 #[test]
@@ -206,7 +209,7 @@ fn nothing_repeats_before_the_horizon() {
     assert!(most.0 < 0.75, "{most:?}");
 }
 
-/// A light wind, or one that has just left the coast, raises no wave long enough to move a ship.
+/// A light wind, or one that has just left the coast, raises no wave long enough to move a ship. Only chop.
 #[test]
 fn a_wind_without_felt_waves_is_flat_water() {
     for (wind_speed_10m, fetch) in [(1.0, 1000.0), (5.0, 4000.0), (3.0, 7000.0)] {
@@ -214,7 +217,8 @@ fn a_wind_without_felt_waves_is_flat_water() {
             let wind = WindSea { wind_speed_10m, fetch, sharpness, ..wind() };
             assert!(wind.waves().is_empty());
             let ocean = ocean(wind);
-            assert_eq!(ocean.sample(3.0, -4.0, 5.0), FlatWater::default().sample(3.0, -4.0, 5.0));
+            assert!(ocean.sample(3.0, -4.0, 5.0).height.abs() < 0.3);
+            assert_eq!(ocean.without_chop().sample(3.0, -4.0, 5.0), FlatWater::default().sample(3.0, -4.0, 5.0));
         }
     }
 }
