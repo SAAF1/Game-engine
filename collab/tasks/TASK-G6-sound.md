@@ -23,4 +23,5 @@ Numbers and limits are in the [crate README](../../crates/eng-audio/README.md).
 ## Log
 - The first version used Kira. It always brings in an MPL-2.0 library, so the mixer is our own now. The Kira version is in the branch's history.
 - Every sound is made from numbers in `banks/plain.sounds.ron`, so there is nothing to credit.
-- Next: review.
+- `cargo xtask check --all` builds the `speakers` feature too. `tools/setup-vm.sh` already installs what Linux needs for it.
+- Next: review. After G1: the land scene with an optional sea, then its sounds.

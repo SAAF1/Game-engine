@@ -36,9 +36,11 @@ cargo bench -p eng-audio
 | One step with 32 voices, wind and rain | 0.27 ms on one cloud core, without the rays |
 
 ## Limits
-- **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
-- Playing through a sound card compiles but has never run: no machine here has one. `cargo xtask check` doesn't build that feature.
-- A sound stays where it began. Things that keep sounding while they move, such as engines, aren't supported yet.
-- Left and right only: ahead, behind and above sound the same. No echo.
-- Sound arrives at once, however far away. Real sound takes 3 s per kilometre.
-- WAV only, held in memory. No long music.
+Worst first for a game:
+1. **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
+2. **Speakers have never been tried.** `cargo xtask check --all` builds that code, but no machine here has a sound card.
+3. **A sound stays where it began.** Things that keep sounding while they move, such as engines, a fire on a cart or a voice, aren't supported.
+4. **No long music.** WAV only, held in memory.
+5. **No echo.** A cave sounds like a field.
+6. **Left and right only.** Ahead, behind and above sound the same.
+7. **Sound arrives at once,** however far away. Real sound takes 3 s per kilometre, which matters for distant blasts and thunder.
