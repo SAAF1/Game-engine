@@ -29,6 +29,8 @@ fn main() -> std::process::ExitCode {
         quality: Quality::Low,
         light: None,
         takes: None,
+        camera: None,
+        allow_stand_ins: false,
     };
     capture(sim, &scenario, settings).report()
 }

@@ -2,7 +2,7 @@
 
 use crate::scene::{SceneCamera, SceneSet};
 use bevy::{
-    asset::{AssetPath, RecursiveDependencyLoadState},
+    asset::{AssetPath, RecursiveDependencyLoadState, UntypedAssetLoadFailedEvent},
     camera::primitives::Aabb,
     prelude::*,
     world_serialization::WorldInstanceReady,
@@ -41,12 +41,16 @@ struct Parts {
 
 impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
-    pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, WorldAssetRoot) {
-        let path = AssetPath::from_path_buf(file.to_owned());
+    pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, WorldAssetRoot, Visibility) {
+        // Bevy would look for a relative path in its own `assets` folder.
+        let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
+        let path = AssetPath::from_path_buf(full);
         let scene = GltfAssetLabel::Scene(0).from_asset(path.clone());
         (
-            Self { file: assets.load_builder().override_unapproved().load(path), lods, parts: None },
-            WorldAssetRoot(assets.load_builder().override_unapproved().load(scene)),
+            Self { file: assets.load(path), lods, parts: None },
+            WorldAssetRoot(assets.load(scene)),
+            // Until a detail level is chosen. All of them at once would be wrong.
+            Visibility::Hidden,
         )
     }
 
@@ -56,19 +60,34 @@ impl Model {
     }
 }
 
+/// Set this when the camera jumps. Detail is then chosen afresh instead of depending on the view before.
+#[derive(Resource, Default)]
+pub struct CameraCut(pub bool);
+
 pub struct ModelPlugin;
 
 impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SceneStatus>()
             .add_observer(find_parts)
+            .init_resource::<CameraCut>()
             .add_systems(PreUpdate, check_status)
             .add_systems(Update, choose_levels.after(SceneSet::Draw));
     }
 }
 
-fn check_status(models: Query<&Model>, assets: Res<AssetServer>, mut status: ResMut<SceneStatus>) {
+fn check_status(
+    models: Query<&Model>,
+    assets: Res<AssetServer>,
+    mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
+    mut status: ResMut<SceneStatus>,
+) {
     if matches!(*status, SceneStatus::Failed(_)) {
+        return;
+    }
+    // Any file at all: Bevy only logs a missing texture and draws the model without it.
+    if let Some(failure) = failures.read().next() {
+        *status = SceneStatus::Failed(format!("{}: {}", failure.path, failure.error));
         return;
     }
     let mut now = SceneStatus::Ready;
@@ -160,18 +179,21 @@ fn choose_levels(
     camera: Query<(&Transform, &Projection), With<SceneCamera>>,
     places: TransformHelper,
     mut models: Query<(Entity, &mut Model)>,
+    mut cut: ResMut<CameraCut>,
     mut commands: Commands,
 ) {
     let Ok((eye, projection)) = camera.single() else { return };
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
+    let cut = std::mem::take(&mut cut.0);
     for (entity, mut model) in &mut models {
         let Model { lods, parts: Some(parts), .. } = &mut *model else { continue };
         let Ok(place) = places.compute_global_transform(entity) else { continue };
         let distance = place.transform_point(parts.center).distance(eye.translation);
         let height = screen_height(parts.radius * place.scale().max_element(), distance, fov);
         let limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
-        let level = choose(&limits, height, parts.level);
+        let level = choose(&limits, height, parts.level.filter(|_| !cut));
         if parts.level != Some(level) {
+            commands.entity(entity).insert(Visibility::Inherited);
             parts.level = Some(level);
             for (mesh, shown) in &parts.meshes {
                 let now = if shown[level] { Visibility::Inherited } else { Visibility::Hidden };

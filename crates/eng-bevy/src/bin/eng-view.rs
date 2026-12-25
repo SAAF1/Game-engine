@@ -48,7 +48,7 @@ fn open(settings: ViewSettings) -> AppExit {
 }
 
 fn run<S: SimApi + Send + 'static>(settings: ViewSettings) -> AppExit {
-    match S::load(&settings.scene.scenario).and_then(|sim| view(sim, settings)) {
+    match S::load(&settings.scene.scenario).map_err(|e| e.to_string()).and_then(|sim| view(sim, settings)) {
         Ok(exit) => exit,
         Err(error) => {
             eprintln!("{error}");

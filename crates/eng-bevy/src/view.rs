@@ -1,7 +1,8 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    EnginePlugins, bench::Benchmark, bevy_plugins, look::Look, options::SceneOptions, play::PlayPlugin, scene::*,
+    EnginePlugins, bench::Benchmark, bevy_plugins, look::Look, models::CameraCut, options::SceneOptions,
+    play::PlayPlugin, scene::*,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -10,7 +11,7 @@ use bevy::{
     winit::WinitSettings,
 };
 use eng_core::{DQuat, DVec3};
-use eng_sim::{SimApi, SimError};
+use eng_sim::SimApi;
 
 pub const CONTROLS: &str = "Tab: next camera of the scenario. Or fly: W A S D, Q E for down and up,
 Shift for faster, scroll to change speed, hold the right mouse button to look around. Escape: quit.";
@@ -23,9 +24,10 @@ pub struct ViewSettings {
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
-pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, SimError> {
+pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
     let ViewSettings { scene, start, benchmark } = settings;
     let path = &scene.scenario;
+    let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     let look = Look { light: scene.light.unwrap_or(sim.scenario().light), quality: scene.quality };
     let mut window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     if benchmark.is_some() {
@@ -37,7 +39,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     let mut app = App::new();
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
-        .insert_resource(SceneData::new(&sim, path))
+        .insert_resource(data)
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn((SceneCamera, Camera3d::default()));
         });
@@ -50,7 +52,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
         (None, None) => {}
     }
-    app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time))?);
+    app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time)).map_err(|e| e.to_string())?);
     match benchmark {
         Some(benchmark) => {
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
@@ -62,7 +64,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     }
     #[cfg(feature = "dev")]
     app.register_type::<Eye>().register_type::<ActiveCamera>().add_plugins((
-        crate::snapshot::SnapshotKey { scenario: path.clone(), fake: scene.fake },
+        crate::snapshot::SnapshotKey { scene: scene.clone() },
         // Only listens on this machine: 127.0.0.1, port 15702.
         bevy::remote::RemotePlugin::default(),
         bevy::remote::http::RemoteHttpPlugin::default(),
@@ -75,6 +77,7 @@ fn next_camera(
     data: Res<SceneData>,
     active: Option<Res<ActiveCamera>>,
     mut last: Local<usize>,
+    mut cut: ResMut<CameraCut>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -85,6 +88,7 @@ fn next_camera(
     if keys.just_pressed(KeyCode::Tab) && !cameras.is_empty() {
         // After flying, Tab returns to the camera that was left.
         *last = if active.is_some() { (*last + 1) % cameras.len() } else { *last };
+        cut.0 = true;
         commands.insert_resource(ActiveCamera(cameras[*last].name.clone()));
     }
 }

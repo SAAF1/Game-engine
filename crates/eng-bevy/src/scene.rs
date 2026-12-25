@@ -1,6 +1,9 @@
 //! Turns a scenario and its [`Frame`]s into Bevy entities: models, or collision shapes without one.
 
-use crate::{models::Model, shapes};
+use crate::{
+    models::{Model, SceneStatus},
+    shapes,
+};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use eng_assets::AssetManifest;
@@ -20,21 +23,42 @@ pub struct SceneData {
     pub models: HashMap<String, AssetManifest>,
     /// The glTF files of `models`, also by object name.
     files: HashMap<String, PathBuf>,
+    /// Objects whose model file is missing, drawn as their collision shape instead.
+    pub stand_ins: Vec<String>,
 }
 
 impl SceneData {
-    /// `path` is the scenario file `sim` was loaded from. Models are found beside it.
-    pub fn new(sim: &impl SimApi, path: &Path) -> Self {
+    /// `path` is the scenario file `sim` was loaded from. Models are found beside it. A missing model file
+    /// is an error, unless `allow_stand_ins`.
+    pub fn new(sim: &impl SimApi, path: &Path, allow_stand_ins: bool) -> Result<Self, String> {
         let scenario = sim.scenario().clone();
-        let (mut models, mut files) = (HashMap::default(), HashMap::default());
+        let (mut models, mut files, mut stand_ins) = (HashMap::default(), HashMap::default(), Vec::new());
+        for camera in &scenario.cameras {
+            if let Follow::FollowPosition(name) | Follow::FollowPose(name) = &camera.follow
+                && !scenario.objects.iter().any(|o| o.name == *name)
+            {
+                return Err(format!("camera `{}` follows `{name}`, which doesn't exist", camera.name));
+            }
+        }
         for object in &scenario.objects {
             if let (Some(name), Some(manifest)) = (&object.model, sim.model(&object.name)) {
                 let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
-                files.insert(object.name.clone(), Scenario::beside(&manifest_file, &manifest.gltf_path));
+                let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
+                if file.is_file() {
+                    files.insert(object.name.clone(), file);
+                } else if allow_stand_ins {
+                    stand_ins.push(object.name.clone());
+                } else {
+                    return Err(format!(
+                        "the model of `{}` is missing: {}. `--stand-ins` draws its collision shape",
+                        object.name,
+                        file.display()
+                    ));
+                }
                 models.insert(object.name.clone(), manifest.clone());
             }
         }
-        Self { scenario, sea: sim.sea().clone(), models, files }
+        Ok(Self { scenario, sea: sim.sea().clone(), models, files, stand_ins })
     }
 }
 
@@ -139,6 +163,7 @@ fn spawn_scene(
     mut commands: Commands,
     data: Res<SceneData>,
     assets: Res<AssetServer>,
+    mut status: ResMut<SceneStatus>,
     mut balls: ResMut<Balls>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -153,12 +178,9 @@ fn spawn_scene(
         let thing =
             commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
         if let Some(file) = data.files.get(&object.name) {
-            if file.is_file() {
-                let lods = data.models[&object.name].lods.clone();
-                commands.spawn((Model::load(&assets, file, lods), ChildOf(thing)));
-                continue;
-            }
-            warn!("{} doesn't exist, so `{}` is drawn as its collision shape", file.display(), object.name);
+            let lods = data.models[&object.name].lods.clone();
+            commands.spawn((Model::load(&assets, file, lods), ChildOf(thing)));
+            continue;
         }
         let shape = match &object.body.shape {
             Shape::FromModel => {
@@ -172,7 +194,7 @@ fn spawn_scene(
             commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing)));
         }
         for problem in problems {
-            warn!("can't draw part of `{}`: {problem}", object.name);
+            *status = SceneStatus::Failed(format!("part of `{}`: {problem}", object.name));
         }
     }
 

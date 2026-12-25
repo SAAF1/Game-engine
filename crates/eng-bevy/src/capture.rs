@@ -3,7 +3,7 @@
 use crate::{
     EnginePlugins, bevy_plugins,
     look::{Look, Quality},
-    models::SceneStatus,
+    models::{CameraCut, SceneStatus},
     play::Player,
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
@@ -40,6 +40,10 @@ pub struct CaptureSettings {
     pub light: Option<Light>,
     /// Instead of the scenario's own shots.
     pub takes: Option<Vec<Take>>,
+    /// Only this camera's shots. If it has none, one at the time of the first shot.
+    pub camera: Option<String>,
+    /// Draw a collision shape where a model file is missing, instead of failing.
+    pub allow_stand_ins: bool,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
 }
@@ -84,7 +88,19 @@ struct Report {
     device_type: String,
     quality: String,
     light: String,
+    /// Objects drawn as their collision shape, because their model file is missing.
+    stand_ins: Vec<String>,
+    seconds: Seconds,
     shots: Vec<Picture>,
+}
+
+/// Where the time went. Building the program isn't included.
+#[derive(Clone, Copy, Default, Serialize)]
+struct Seconds {
+    start_up: f32,
+    loading: f32,
+    /// Includes simulating up to each shot, and compiling shaders.
+    drawing: f32,
 }
 
 #[derive(Serialize)]
@@ -103,6 +119,7 @@ const WARM_UP: u32 = 8;
 const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
 enum Step {
+    Loading,
     Next,
     WarmUp(u32),
     /// For pictures that are being written.
@@ -113,7 +130,8 @@ enum Step {
 struct Director<S: SimApi + Send + Sync + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
     player: Mutex<Player<S>>,
-    started: Instant,
+    /// When the current part of [`Seconds`] began.
+    since: Instant,
     todo: VecDeque<Take>,
     last: Option<From>,
     settings: CaptureSettings,
@@ -130,12 +148,29 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         eprintln!("{}: {error}", settings.out.display());
         return AppExit::error();
     }
+    let began = Instant::now();
+    let data = match SceneData::new(&sim, path, settings.allow_stand_ins) {
+        Ok(data) => data,
+        Err(problem) => {
+            eprintln!("the scene can't be drawn: {problem}");
+            return AppExit::error();
+        }
+    };
+    let mut shots = sim.scenario().shots.clone();
+    shots.sort_by(|a, b| a.at.total_cmp(&b.at));
+    if let Some(camera) = &settings.camera {
+        let first = shots.first().map_or(0.0, |shot| shot.at);
+        shots.retain(|shot| shot.camera == *camera);
+        if shots.is_empty() {
+            shots.push(Shot { at: first, camera: camera.clone() });
+        }
+    }
     let from_shot = |shot: &Shot| Take {
         at: shot.at,
         from: From::Camera(shot.camera.clone()),
         file: format!("{}_{:.2}s.png", shot.camera, shot.at),
     };
-    let mut takes = settings.takes.clone().unwrap_or_else(|| sim.scenario().shots.iter().map(from_shot).collect());
+    let mut takes = settings.takes.clone().unwrap_or_else(|| shots.iter().map(from_shot).collect());
     takes.sort_by(|a, b| a.at.total_cmp(&b.at));
     for take in &takes {
         if let From::Camera(name) = &take.from
@@ -159,19 +194,23 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         app.add_plugins(DumpShaders(folder.clone()));
     }
     let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
-    let report =
-        Report { quality: format!("{:?}", look.quality), light: format!("{:?}", look.light), ..Report::default() };
-    app.insert_resource(SceneData::new(&sim, path))
+    let report = Report {
+        stand_ins: data.stand_ins.clone(),
+        quality: format!("{:?}", look.quality),
+        light: format!("{:?}", look.light),
+        ..Report::default()
+    };
+    app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             player: Mutex::new(Player::new(sim)),
-            started: Instant::now(),
+            since: began,
             todo: takes.into(),
             last: None,
             settings,
             target: Handle::default(),
-            step: Step::Next,
+            step: Step::Loading,
             pending: 0,
             report,
         })
@@ -192,6 +231,7 @@ fn setup<S: SimApi + Send + Sync + 'static>(
     director.target = images.add(image);
     commands.spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(director.target.clone().into())));
 
+    director.report.seconds.start_up = lap(&mut director.since);
     println!("adapter: {} ({}, {:?})", adapter.name, adapter.backend, adapter.device_type);
     director.report.adapter = adapter.name.clone();
     director.report.backend = adapter.backend.to_string();
@@ -206,6 +246,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut exit: MessageWriter<AppExit>,
     mut hits: ResMut<Hits>,
     mut eye: ResMut<Eye>,
+    mut cut: ResMut<CameraCut>,
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -214,7 +255,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     let problem = match &*status {
         SceneStatus::Ready => None,
         SceneStatus::Failed(problem) => Some(problem.clone()),
-        SceneStatus::Loading if director.started.elapsed() < LONGEST_LOAD => return,
+        SceneStatus::Loading if director.since.elapsed() < LONGEST_LOAD => return,
         SceneStatus::Loading => Some(format!("still loading after {} s", LONGEST_LOAD.as_secs())),
     };
     if let Some(problem) = problem {
@@ -222,7 +263,12 @@ fn direct<S: SimApi + Send + Sync + 'static>(
         exit.write(AppExit::error());
         return;
     }
+    if let Step::Loading = director.step {
+        director.report.seconds.loading = lap(&mut director.since);
+        director.step = Step::Next;
+    }
     match director.step {
+        Step::Loading => {}
         Step::Next => {
             let Some(take) = director.todo.front() else {
                 if director.pending > 0 {
@@ -233,6 +279,13 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                     eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
                     exit.write(AppExit::error());
                     return;
+                }
+                let seconds = &mut director.report.seconds;
+                seconds.drawing = lap(&mut director.since);
+                let Seconds { start_up, loading, drawing } = *seconds;
+                println!("seconds: start-up {start_up:.1}, loading {loading:.1}, drawing {drawing:.1}");
+                if !director.report.stand_ins.is_empty() {
+                    println!("drawn as collision shapes, model missing: {}", director.report.stand_ins.join(", "));
                 }
                 let file = director.settings.out.join("shots.json");
                 let text = serde_json::to_string_pretty(&director.report).expect("plain data");
@@ -258,6 +311,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             let filming = take.is_film() && director.last.as_ref() == Some(&take.from);
             director.last = Some(take.from.clone());
             if !filming {
+                cut.0 = true;
                 director.step = Step::WarmUp(WARM_UP);
                 return;
             }
@@ -305,6 +359,11 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             }
         },
     );
+}
+
+/// Seconds since `since`, which starts again.
+fn lap(since: &mut Instant) -> f32 {
+    std::mem::replace(since, Instant::now()).elapsed().as_secs_f32()
 }
 
 fn report_result(file: &std::path::Path, result: std::io::Result<()>) -> AppExit {

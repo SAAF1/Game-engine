@@ -26,6 +26,9 @@ struct Args {
     /// Also write the engine's shaders as plain WGSL into this folder.
     #[arg(long)]
     dump_shaders: Option<PathBuf>,
+    /// Only the shots of this camera. If it has none, one at the time of the first shot.
+    #[arg(long)]
+    camera: Option<String>,
     /// Play everything this many metres further east and south. The pictures shouldn't change.
     #[arg(long, default_value_t = 0.0)]
     shift: f64,
@@ -74,6 +77,8 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         height: args.height,
         quality: args.scene.quality,
         light: args.scene.light,
+        camera: args.camera,
+        allow_stand_ins: args.scene.allow_stand_ins(),
         takes: filming.or(args.take.map(|take| vec![take])),
         dump_shaders: args.dump_shaders,
     };

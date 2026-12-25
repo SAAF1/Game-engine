@@ -24,6 +24,7 @@ pub struct Snapshot {
     /// Relative to the folder the program was started in, normally the root of the repo.
     pub scenario: PathBuf,
     pub fake: bool,
+    pub stand_ins: bool,
     pub seed: u64,
     pub time: f64,
     pub eye: Eye,
@@ -55,6 +56,7 @@ impl Snapshot {
         SceneOptions {
             scenario: self.scenario.clone(),
             fake: self.fake,
+            stand_ins: self.stand_ins,
             quality: self.quality,
             light: Some(self.light),
         }
@@ -71,23 +73,20 @@ fn commit() -> String {
 
 /// Adds the F9 key to a window. Pictures go in `out/snapshots`.
 pub struct SnapshotKey {
-    pub scenario: PathBuf,
-    pub fake: bool,
+    pub scene: SceneOptions,
 }
 
-#[derive(Resource, Clone)]
-struct Source {
-    scenario: PathBuf,
-    fake: bool,
-}
+#[derive(Resource)]
+struct Source(SceneOptions);
 
 impl Plugin for SnapshotKey {
     fn build(&self, app: &mut App) {
         // Saved relative if possible: absolute paths are different on every machine.
         let here = std::env::current_dir().unwrap_or_default();
-        let full = absolute(&self.scenario).unwrap_or_else(|_| self.scenario.clone());
+        let full = absolute(&self.scene.scenario).unwrap_or_else(|_| self.scene.scenario.clone());
         let scenario = full.strip_prefix(&here).unwrap_or(&full).to_owned();
-        app.insert_resource(Source { scenario, fake: self.fake }).add_systems(Update, save.after(SceneSet::Camera));
+        app.insert_resource(Source(SceneOptions { scenario, ..self.scene.clone() }))
+            .add_systems(Update, save.after(SceneSet::Camera));
     }
 }
 
@@ -106,8 +105,9 @@ fn save(
         return;
     }
     let mut snapshot = Snapshot {
-        scenario: source.scenario.clone(),
-        fake: source.fake,
+        scenario: source.0.scenario.clone(),
+        fake: source.0.fake,
+        stand_ins: source.0.stand_ins,
         seed: data.scenario.seed,
         time: frame.0.time,
         eye: *eye,

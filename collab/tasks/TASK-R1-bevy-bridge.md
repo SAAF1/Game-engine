@@ -19,10 +19,10 @@ Show any `Frame` in Bevy, in a window or without one.
 - A tiny external project that depends on the engine by git and shows an engine shader.
 
 ## Done when
-- [ ] `shot` works on the fake frames, then on S1's scenarios
+- [x] `shot` works on the fake frames, then on S1's scenarios
 - [x] The same shot twice is within tolerance
 - [x] No jitter 100 km from the origin, shown with pictures
-- [ ] The external project builds in CI
+- [ ] The external project builds in CI (added to `ci.yml`, waiting for its first run)
 
 ## Known facts
 - Start the Bevy build first; it takes about 12 minutes.
@@ -31,12 +31,13 @@ Show any `Frame` in Bevy, in a window or without one.
 ## Progress and result
 Pictures: [`render/` on `m1/evidence`](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render).
 
-- `shot` works on the fake frames. **Not yet on S1's scenarios**, which don't exist.
+- `shot` works on the fake frames, and on S1's and S2's scenarios with the real simulation (a trial merge, not on `main` yet).
 - The same shot twice was byte-identical (8 pictures).
 - 100 km away, at most 0.37% of pixels differ by more than 4 of 255. With the floating origin switched off it was 17 to 81%.
-- `cargo xtask external` builds a separate project through git and draws the engine's water. **CI doesn't run it yet**: the
-  coordinator owns `ci.yml`. It should follow `cargo xtask shaders` in the Linux job, to reuse that build.
-- Models and detail levels were tested with a small generated raft, not yet with a cooked ship.
+- `cargo xtask external` builds a separate project through git, also from a shallow clone like CI's.
+- Models: the cooked test character (A1) draws one detail level, near 26,018 and far 6,282 triangles. No cooked ship yet.
+- Speed on 4 cores without a GPU: one quick picture (`--quick --camera deck`) 5 s, three 1280 x 720 pictures 16 s. Start-up is
+  0.1 s; nearly all of it is drawing and compiling shaders.
 - Hit marks were checked with made-up hits, because the fake simulation reports none.
 - The window was checked on a virtual screen: camera switching, mouse look, flying and quitting.
 

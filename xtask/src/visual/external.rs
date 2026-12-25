@@ -31,7 +31,22 @@ pub fn run() -> Outcome {
         git
     };
     start(git().args(["init", "--quiet", "--bare", "--initial-branch=main"]).arg(&engine))?;
-    start(git().args(["-c", "push.negotiate=false", "push", "--quiet"]).arg(&engine).arg("HEAD:refs/heads/main"))?;
+    // One new commit without history, because CI only has the newest commit and git won't pass on half a history.
+    let commit = git()
+        .args(["-c", "user.name=engine", "-c", "user.email=engine@localhost"])
+        .args(["commit-tree", "HEAD^{tree}", "-m", "The engine"])
+        .output()
+        .map_err(io)?;
+    if !commit.status.success() {
+        return Err(format!("git commit-tree: {}", String::from_utf8_lossy(&commit.stderr)));
+    }
+    let commit = String::from_utf8_lossy(&commit.stdout).trim().to_owned();
+    start(
+        git()
+            .args(["-c", "push.negotiate=false", "push", "--quiet"])
+            .arg(&engine)
+            .arg(format!("{commit}:refs/heads/main")),
+    )?;
 
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo

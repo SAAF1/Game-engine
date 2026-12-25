@@ -5,17 +5,26 @@ use clap::{Args, ValueEnum};
 use eng_sim::Light;
 use std::path::PathBuf;
 
-#[derive(Args)]
+#[derive(Args, Clone, Debug)]
 pub struct SceneOptions {
     pub scenario: PathBuf,
     /// Use made-up motion instead of the real simulation.
     #[arg(long)]
     pub fake: bool,
+    /// Draw a collision shape where a model file is missing, instead of failing. `--fake` does this too.
+    #[arg(long)]
+    pub stand_ins: bool,
     #[arg(long, value_enum, default_value_t)]
     pub quality: Quality,
     /// Instead of the scenario's own light.
     #[arg(long, value_parser = light)]
     pub light: Option<Light>,
+}
+
+impl SceneOptions {
+    pub fn allow_stand_ins(&self) -> bool {
+        self.stand_ins || self.fake
+    }
 }
 
 impl ValueEnum for Quality {
