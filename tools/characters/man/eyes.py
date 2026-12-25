@@ -67,8 +67,9 @@ def look_at(info, cam, lm):
     return out
 
 
-def sheet(side, colors, size=1024, seed=3):
-    """Colour (linear) of the ball. colors: iris, inner, ring, white (linear rgb)."""
+def sheet(side, colors, size=1024, seed=3, photo=None):
+    """Colour (linear) of the ball. colors: iris, inner, ring, white (linear rgb).
+    photo: a square, linear picture of one iris, which it fills; without it the iris is made from the colours."""
     from .raster import interp, raster
     m = ict.load()
     v0 = m["neutral"]
@@ -104,6 +105,9 @@ def sheet(side, colors, size=1024, seed=3):
     col = col * (1 - edge) + ring * edge
     p = 1 / (1 + np.exp((r - pupil) * 90))[..., None]
     col = col * (1 - p) + 0.002 * p
+    if photo is not None:
+        at = [(photo.shape[0] / 2 * (1 + 0.985 * np.clip(r, 0, 1) * f(phi))).astype(np.float32) for f in (np.cos, lambda a: -np.sin(a))]
+        col = cv2.remap(photo, *at, cv2.INTER_LINEAR)
     # white of the eye: warm, veins thicker towards the corners
     side_ = np.abs(d[..., 0])
     w = white * (1 - 0.18 * np.clip((ang - 30) / 50, 0, 1)[..., None] * np.float32([0.25, 1, 1.15]))

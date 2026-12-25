@@ -280,7 +280,9 @@ class Man:
         flat = [skin.delight(w, c, v, tri, n, ao, away)[0] for w, c in zip(views, cams)]
         # the first view's tone is his; the others may be a little lighter or warmer
         flat = skin.same_tone(flat, cams, v, tri)
-        return [skin.blend(skin.lay(sheet, views, flat, cams, v, n), range(len(views))) for sheet in tiles]
+        # where a close picture shows him, it wins over one from farther away
+        near = [(c.f / cams[0].f) ** 2 for c in cams]
+        return [skin.blend([(c, w * k) for (c, w), k in zip(skin.lay(sheet, views, flat, cams, v, n), near)], range(len(views))) for sheet in tiles]
 
     # ---- surface ------------------------------------------------------------------------------
     def skins(self):
@@ -394,9 +396,17 @@ class Man:
         ao = interp(ids, bary, tt, self.ao["skin"][: B.BODY]).astype(np.float32)
         orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.full_like(ao, 0.58), interp(ids, bary, tt, self.thin[: B.BODY]).astype(np.float32)], -1)), mk)
         self.mat["skin_body"] = self.pictures(c, skin.normal_map(np.float32(h), bmm), orm, metallic=0.0, extras=dict(kind="skin", sheet_mm=float(size / bmm)))
-        ec = {k: lin(x) for k, x in self.r["eyes"].items()}
+        cfg = dict(self.r["eyes"])
+        photo = None
+        if "photo" in cfg:
+            # box: left, top, right, bottom of the iris in the picture, as shares of its size
+            pic = skin.to_linear(skin.load_photo(self.file(cfg.pop("photo"))) / 255.0)
+            x0, y0, x1, y1 = (int(round(a * pic.shape[1])) for a in cfg.pop("box"))
+            photo = cv2.resize(pic[y0:y1, x0:x1], (512, 512), interpolation=cv2.INTER_AREA) * cfg.pop("shade", 1.0)
+            photo = cv2.GaussianBlur(photo, (0, 0), 1.0)
+        ec = {k: lin(x) for k, x in cfg.items()}
         for q in "rl":
-            e = eyes.sheet(q, ec, 512)
+            e = eyes.sheet(q, ec, 512, photo=photo)
             self.mat[f"eye_{q}"] = dict(color=self.u8(e), roughness=0.08, extras=dict(kind="eye", iris=eyes.iris_uv(q)))
         self.mat["mouth"] = dict(factor=[1, 1, 1, 1], roughness=0.25, extras=dict(kind="mouth"))
         log("skin and eyes painted")

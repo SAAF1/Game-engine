@@ -429,7 +429,8 @@ def same_tone(images, cams, v, tri):
         cos = (n * to).sum(1) / np.linalg.norm(to, axis=1)
         soft = cv2.GaussianBlur(img, (0, 0), 6)
         c = cv2.remap(soft, np.float32(p[:, 0]), np.float32(p[:, 1]), cv2.INTER_LINEAR)
-        seen.append(cos > 0.45)
+        w, h = cam.size
+        seen.append((cos > 0.45) & (p[:, 0] > 0.04 * w) & (p[:, 0] < 0.96 * w) & (p[:, 1] > 0.04 * h) & (p[:, 1] < 0.96 * h))
         col.append(np.log(np.clip(c.reshape(-1, 3), 0.004, 2)))
     out, tone, have = [images[0]], col[0].copy(), seen[0].copy()
     for img, c, s in zip(images[1:], col[1:], seen[1:]):
@@ -453,6 +454,9 @@ def over(under, color, trust, sheet, mm):
     rest = under + np.where(k > 0.02, shift, far)
     w = cv2.GaussianBlur(np.clip((trust - 0.03) / 0.12, 0, 1).astype(np.float32) * sheet.mask, (0, 0), 0.8 * mm)[..., None]
     w = np.minimum(w, (trust > 0.01)[..., None])
+    # the image AI likes its pores darker than skin has them
+    soft = cv2.GaussianBlur(log, (0, 0), 0.5 * mm)
+    log = soft + np.where(log < soft, -0.16 * np.tanh((soft - log) / 0.16), log - soft)
     return (log * w + rest * (1 - w)).astype(np.float32)
 
 
