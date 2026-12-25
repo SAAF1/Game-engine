@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as zlib from 'node:zlib'; // by name, `zstdCompressSync` stops older Node versions without a clear message
-import { TextureInfo } from '@gltf-transform/core';
+import { ExtensionProperty, TextureInfo } from '@gltf-transform/core';
 import { listTextureSlots } from '@gltf-transform/functions';
 import * as ktx from 'ktx-parse';
 import sharp from 'sharp';
@@ -24,10 +24,10 @@ const SLOTS = {
 };
 const ALPHA_MODES = ['OPAQUE', 'MASK', 'BLEND'];
 
-/** Adds separate image files to materials, as listed in the recipe. */
+/** Adds separate image files to materials, as listed in the recipe. Returns `limits`, the most mipmaps for each limited texture, and `warnings`. */
 export async function attachTextures(document, wanted, folder) {
   const materials = document.getRoot().listMaterials();
-  const loaded = new Map();
+  const loaded = new Map(), limited = [];
   for (const [name, settings] of Object.entries(wanted ?? {})) {
     const matches = materials.filter((m) => m.getName() === name);
     const known = () => materials.map((m) => m.getName()).join(', ');
@@ -38,6 +38,9 @@ export async function attachTextures(document, wanted, folder) {
         matches.forEach((m) => m.setAlphaMode(value));
       } else if (key === 'alphaCutoff') {
         matches.forEach((m) => m.setAlphaCutoff(value));
+      } else if (key === 'mipLevels') {
+        if (!(Number.isInteger(value) && value >= 1)) throw new CookError(`textures: ${name}.mipLevels must be a whole number, 1 or more`);
+        matches.forEach((m) => limited.push([m, value]));
       } else if (SLOTS[key]) {
         const path = join(folder, value);
         if (!existsSync(path)) throw new CookError(`textures: ${name}.${key}: no file ${path}`);
@@ -48,7 +51,7 @@ export async function attachTextures(document, wanted, folder) {
         }
         matches.forEach((m) => SLOTS[key](m, loaded.get(path)));
       } else {
-        throw new CookError(`textures: ${name}.${key} isn't a slot. Use ${Object.keys(SLOTS).join(', ')}, alphaMode or alphaCutoff`);
+        throw new CookError(`textures: ${name}.${key} isn't a slot. Use ${Object.keys(SLOTS).join(', ')}, alphaMode, alphaCutoff or mipLevels`);
       }
     }
     for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -57,10 +60,20 @@ export async function attachTextures(document, wanted, folder) {
       }
     }
   }
+  // Only now, when every texture is in place. Extensions such as clearcoat hold textures of their own.
+  const limits = new Map(), warnings = [], graph = document.getGraph();
+  const parents = (property) => graph.listParentEdges(property).map((e) => e.getParent());
+  for (const [material, levels] of limited) {
+    const textures = document.getRoot().listTextures().filter((t) => parents(t).some((p) => p === material || (p instanceof ExtensionProperty && parents(p).includes(material))));
+    if (!textures.length) warnings.push(`textures: ${material.getName()}.mipLevels does nothing, because the material has no textures`);
+    // A shared texture gets the smallest limit of all its materials.
+    for (const texture of textures) limits.set(texture, Math.min(levels, limits.get(texture) ?? Infinity));
+  }
+  return { limits, warnings };
 }
 
 /** A few threads that compress strips. Strips don't affect each other, so the result never depends on timing. */
-class Pool {
+export class Pool {
   #waiting = new Map(); #next = 0;
   constructor(size = availableParallelism()) {
     this.workers = Array.from({ length: size }, () => {
@@ -149,11 +162,28 @@ export function cookedSize(width, height, largest = Infinity) {
   return [fit(width), fit(height)];
 }
 
+/** One image with its mipmaps, as a file for each format. */
+export async function packImage(pool, image, { kind, cutoff, size, most, quality = 2, zstd = true }) {
+  const srgb = kind === 'color', levels = mipmaps(image, { kind, cutoff, size, most }), [{ width, height }] = levels;
+  const packed = await Promise.all(levels.map((level) => compress(pool, level, srgb, quality)));
+  const file = (format) => container(format, srgb, width, height, packed.map((p) => p[format]), zstd);
+  const squared = packed[0].squared / packed[0].values;
+  return {
+    bc7: file('bc7'), astc: file('astc'),
+    report: {
+      levels: levels.length,
+      gpuBytes: packed.reduce((sum, p) => sum + p.bc7.length, 0),
+      gpuBytesUncompressed: levels.reduce((sum, l) => sum + l.width * l.height * 4, 0),
+      psnrDb: squared ? Math.round(100 * Math.log10(255 ** 2 / squared)) / 10 : null,
+    },
+  };
+}
+
 /**
  * Compresses all textures. Returns the files for each format and a report line for each texture.
  * The document itself still has its old images: `useTextures` swaps them.
  */
-export async function cookTextures(document, { maxTextureSize, textureQuality = 2, zstd = true }) {
+export async function cookTextures(document, { maxTextureSize, textureQuality = 2, zstd = true }, most = new Map()) {
   const textures = document.getRoot().listTextures();
   if (!textures.length) return { files: null, report: [] };
   const pool = new Pool(), files = { bc7: [], astc: [] }, report = [];
@@ -167,17 +197,9 @@ export async function cookTextures(document, { maxTextureSize, textureQuality = 
       const data = new Uint8Array(await source.toColourspace('srgb').ensureAlpha().raw({ depth: 'uchar' }).toBuffer());
       if (!alpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
 
-      const srgb = kind === 'color';
-      const levels = mipmaps({ width, height, data }, { kind, cutoff, size: [w, h] });
-      const packed = await Promise.all(levels.map((level) => compress(pool, level, srgb, textureQuality)));
-      for (const format of ['bc7', 'astc']) files[format].push(container(format, srgb, w, h, packed.map((p) => p[format]), zstd));
-      const squared = packed[0].squared / packed[0].values;
-      report.push({
-        name: texture.getName() || texture.getURI(), kind, source: [width, height], cooked: [w, h], levels: levels.length,
-        gpuBytes: packed.reduce((sum, p) => sum + p.bc7.length, 0),
-        gpuBytesUncompressed: levels.reduce((sum, l) => sum + l.width * l.height * 4, 0),
-        psnrDb: squared ? Math.round(100 * Math.log10(255 ** 2 / squared)) / 10 : null,
-      });
+      const packed = await packImage(pool, { width, height, data }, { kind, cutoff, size: [w, h], most: most.get(texture), quality: textureQuality, zstd });
+      for (const format of ['bc7', 'astc']) files[format].push(packed[format]);
+      report.push({ name: texture.getName() || texture.getURI(), kind, source: [width, height], cooked: [w, h], ...packed.report });
     }
   } finally { await pool.close(); }
 

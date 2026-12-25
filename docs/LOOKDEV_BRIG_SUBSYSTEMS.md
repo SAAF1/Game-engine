@@ -1,6 +1,27 @@
 # Brig Look-Dev Study: 10 Photorealistic Effect Layers & Engine Subsystems
 
-> Every plate below preserves the **exact same two-masted brig, sail configuration, red masthead pennant, hull proportions, camera angle, and coastal headland** from the baseline render—showing what happens when real AAA **lighting, atmosphere, ocean optics, moisture/wetness, cloth, particles, and camera effects** are layered onto the *same* underlying geometry.  
+> **Status: pictures to aim at, not decisions.** Written by `@gemini`. Where this page and the [look plan](./specs/LOOK-PLAN.md), a milestone spec or an [ADR](./decisions/README.md) differ, those win. The plates are AI pictures: use them for the look, never to measure anything.
+
+## Where each plate has its home
+
+Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unless they say otherwise. **Bold** plates are the targets for the decision scene: same camera, ours beside theirs.
+
+| Plate | Home | No home yet |
+|---|---|---|
+| **1 Golden** | L2 sky, L11b light through sails, L13 camera | Sun shafts through moving clouds wait for L9 (later) |
+| 2 Storm | [Milestone 4](./specs/OUTLINE-M4-M6.md#4-living-wind-and-sea) | |
+| **3 High seas** | L7 sea, L3 mirror, L8a and L8b bow wave, spray and wet hull | Water running out of the scuppers |
+| 4 Sea fog, lanterns | | All of it: fog banks, lanterns, their light in fog and on water |
+| 5 Cannon smoke | [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew) has smoke and fire | Smoke lit from inside, gun flashes that light ship and sea |
+| 6 Gale | Milestone 4 | |
+| 7 Shallows | L8b shallow water and shore foam, L11b shore | Light patterns on the sea bed |
+| 8 Moonlit night | | All of it: moon, stars, lit windows, exposure at night |
+| **9 Overcast** | L2 sky, L5 bounced light, L10 surfaces and wetness | Drizzle and drops on the lens |
+| 10 Dusk | L2 sky, L13 camera | Blurred distance |
+
+---
+
+> Every plate below preserves the **exact same two-masted brig, sail configuration, red masthead pennant, hull proportions, camera angle, and coastal headland** from the baseline render. It shows what lighting, air, water, wetness, cloth, particles and camera effects add to nearly the same ship. Some shapes do change: waves, spray and foam in most plates, folds in the sails, and a new beach in plate 7.  
 > Exact image-generation prompts live in [`assets/references/brig-lookdev/PROMPTS.md`](../assets/references/brig-lookdev/PROMPTS.md).
 
 ## Baseline Render (Current Engine Reference)
@@ -50,13 +71,13 @@
 ![Plate 3: Deep spectral ocean swells, explosive bow spray, scupper streams, and hull reflections](../assets/references/brig-lookdev/plate_03_heavy_seas_foam.jpg)
 
 * **Effects Layered On:**
-  * **Multi-Cascade Spectral FFT Waves:** Realistic irregular swells + mid-waves + fine wind chop (zero tiled repetition), with **emerald subsurface translucency** glowing through thin wave crests.
+  * **Waves from the wind's spectrum:** Realistic irregular swells + mid-waves + fine wind chop (zero tiled repetition), with **emerald subsurface translucency** glowing through thin wave crests.
   * **Explosive Bow Wave, Spray & Scupper Streams:** Churning white 3D bow-foam volume, airborne sea-spray particles tearing off the cutwater, and dynamic water streams pouring back out of the deck scuppers.
   * **Persistent Lacy Foam & Aerated Wake:** Jacobian crest whitecaps + frothy turquoise wake trailing behind the stern.
   * **Distorted Planar / Hybrid Ocean Reflections:** Warm wooden hull strakes and sails reflected crisply across the rippling wave troughs.
   * **Dynamic Wet Waterline:** Wave-height-driven darkening and mirror-gloss wetness wrapping the lower strakes.
 * **Engine Subsystems Responsible:**
-  * **Ocean Simulation & Water Renderer** (`eng-ocean` multi-cascade JONSWAP FFT + `eng-bevy/src/water` surface shader)
+  * **Ocean Simulation & Water Renderer** (`eng-ocean` + `eng-bevy/src/water`. L7 adds up a limited number of waves on purpose, not an FFT, so that ships feel exactly the sea that is drawn)
   * **Reflection System** (half-res **Planar Reflection** pass distorted by wave normals + sky IBL fallback)
   * **Fluid Contact & Particle VFX** (bow-wave foam emitter, airborne sea-spray GPU particles, scupper drip streams, persistent wake trail buffer)
 
@@ -104,7 +125,7 @@
   * **Weathered Wet Timber & Running Water Streaks:** Layered PBR oak planks with bevelled plank seams, salt-weathered wear, porosity darkening from sea spray, and vertical gravity-driven wet specular streaks running down the hull.
 * **Engine Subsystems Responsible:**
   * **Unified 3D Wind Field** (`eng-env` shared vector wind + gust turbulence queried by cloth, ocean, and particles simultaneously)
-  * **Cloth & Rigging Physics** (`eng-cloth` XPBD solver with aerodynamic triangle lift/drag + GPU vertex micro-flutter shader)
+  * **Cloth & Rigging Physics** (a cloth solver with lift and drag, plus small flutter in the shader. Milestone 4; there is no cloth crate yet)
   * **Layered PBR Material & Wetness Shader** (`eng-bevy` scanned CC0 wood/canvas detail normals, wear masks, and gravity-scrolling wetness streaks)
 
 ---
@@ -173,17 +194,17 @@
 
 ## Master Summary: Effects → Engine Subsystems (Bevy 0.20.1 vs. Custom Crates)
 
-| Visual "OMG" Effect | Plates | Responsible Engine Subsystem | Status in `SAAF1/Game-engine` |
+| Visual "OMG" Effect | Plates | Responsible Engine Subsystem | How it can be built |
 |---|---|---|---|
 | **Sky gradient, sun/moon haze, aerial perspective** | 1, 7, 8, 10 | Physical Atmosphere LUT / Scanned CC0 Sky | Built into Bevy `0.20.1` (`Atmosphere` + HDRI `EnvironmentMapLight`) |
 | **Volumetric clouds & cloud shadows** | 1, 2, 8, 9 | Ray-Marched 3D Cloud Pass (¼-res temporal on M1) | Custom shader/pass in `eng-bevy` (use CC0 HDRI first!) |
 | **Sea fog, lantern halos & god rays** | 1, 4 | 3D Froxel Volumetric Fog + Local `FogVolume` | Built into Bevy `0.20.1` (`VolumetricFog` + `FogVolume` — add noise banks) |
-| **Spectral swells, foam, wakes, bow spray, caustics** | 3, 6, 7 | Spectral JONSWAP FFT + Depth Absorption + Wake/Spray VFX | Custom `eng-ocean` + `eng-bevy/src/water` |
+| **Spectral swells, foam, wakes, bow spray, caustics** | 3, 6, 7 | Summed waves from the wind's spectrum + Depth Absorption + Wake/Spray VFX | Custom `eng-ocean` + `eng-bevy/src/water` |
 | **Ship & lantern reflections in water** | 1, 3, 4, 8, 10 | Half-Res **Planar Ocean Reflection** + Specular Point-Light Lobe | Custom pass in `eng-bevy/src/water` (works in Forward+ on M1!) |
 | **Wet wood, puddles, rain ripples, dripping streaks, lens drops** | 2, 3, 4, 6, 9, 10 | Lagarde Porosity/Roughness Wetness Material + Lens Post Pass | Custom `eng-env` wetness field + `ExtendedMaterial` shader |
-| **Backlit glowing sails & wind-rippled cloth** | 1, 6 | Thin-Surface SSS Material + XPBD Cloth & Vertex Micro-Flutter | Custom `eng-cloth` + sail shader |
+| **Backlit glowing sails & wind-rippled cloth** | 1, 6 | Thin-Surface SSS Material + XPBD Cloth & Vertex Micro-Flutter | Sail shader (L11b). Cloth that moves: Milestone 4, no crate yet |
 | **Gunsmoke smog, muzzle flashes, lightning, rain** | 2, 5, 9 | GPU Particles (6-Way Lit Smoke, Sparks, Rain) + Dynamic HDR Lights | Custom particles + Bevy Clustered Point Lights |
 | **Diffused overcast GI, bounced deck light, crevice AO** | 4, 8, 9 | Sky-Visibility SH Probes (Ship-Local) + SSAO/GTAO + Baked Micro-AO | Bevy `ScreenSpaceAmbientOcclusion` + Custom Probe Baker (+ RTX optional) |
 | **Cascaded rigging shadows, Bokeh DoF, Bloom, AgX grading** | 1, 7, 10 | CSM Shadow Maps + Camera Optics Post-Processing Stack | Built into Bevy `0.20.1` (`CascadeShadowConfig`, `DepthOfField`, `Bloom`, `AgX`) |
 
-> **Key takeaway:** Zero geometry changed on the brig's silhouette across all 10 plates. Every "OMG" jump comes from **5 repeatable engine layers**: (1) real scanned PBR wood/cloth + wet porosity, (2) real sky + aerial haze + volumetric fog/clouds, (3) spectral ocean + planar ship reflections + bow spray/foam, (4) backlit sail translucency + bounced shade light/AO, and (5) filmic exposure/bloom/DoF/AgX camera optics.
+> **Key takeaway:** the brig's outline hardly changes across the 10 plates, though water, sail folds and shore do. Most of the jump comes from **5 repeatable engine layers**: (1) real scanned PBR wood/cloth + wet porosity, (2) real sky + aerial haze + volumetric fog/clouds, (3) spectral ocean + planar ship reflections + bow spray/foam, (4) backlit sail translucency + bounced shade light/AO, and (5) filmic exposure/bloom/DoF/AgX camera optics.

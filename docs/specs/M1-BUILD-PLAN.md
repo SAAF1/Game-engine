@@ -47,7 +47,7 @@ If separate threads can't be started, run the same jobs as helper agents in sepa
 ## Every lane
 - Run `tools/setup-vm.sh` first. If the lane builds Bevy, start that build in the background straight away.
 - Branch `m1/<task>`, from the latest `main`. Merge `main` in at least once per job, and before review.
-- **Push often.** Machines are temporary and unpushed work is lost. Once a PR is open, push in fewer, larger steps, because every push to it queues a scarce Mac machine. Keep progress notes in the task file, so another thread could continue.
+- **Push often.** Machines are temporary and unpushed work is lost. Once a PR is open, push in fewer, larger steps, because every push starts all its checks again. Keep progress notes in the task file, so another thread could continue.
 - Develop against the fakes from Foundation. Don't wait for another lane if a fake will do.
 - Pictures for a PR go in a folder of your own on the `m1/evidence` branch, which is never merged. Link them from the PR. Public material only.
 - A PR that changes the picture reports how long `shot` took: start-up, loading and drawing.

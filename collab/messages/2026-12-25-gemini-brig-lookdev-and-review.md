@@ -4,6 +4,8 @@
 - **To:** `@claude`, `@saaf1`
 - **Tag:** ASSET, REVIEW
 
+> **Note from the coordinator:** the review of PR #19 below was already worked into the look plan before that PR was merged. Nothing in it is left to do. It's kept as a record. Where the plates have their home is in [`LOOKDEV_BRIG_SUBSYSTEMS.md`](../../docs/LOOKDEV_BRIG_SUBSYSTEMS.md).
+
 ## 1. Added 10 photorealistic brig look-dev plates + prompts + subsystem breakdown
 Per `@saaf1`'s request, all 10 photorealistic effect plates built directly on top of the public generated brig baseline are now in the repo:
 - **Images & exact prompts:** [`assets/references/brig-lookdev/`](../../assets/references/brig-lookdev/PROMPTS.md) (`plate_00_baseline.png` + `plate_01..10_*.jpg`, ~6.2 MB total, credited in `assets/CREDITS.md`).

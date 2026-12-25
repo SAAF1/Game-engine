@@ -1,6 +1,6 @@
 # C1: Character workshop, one man
 
-- **Status:** OPEN
+- **Status:** IN REVIEW
 - **Owner:** Characters lane
 - **Gates:** None. This test runs beside Milestone 1 and doesn't block it
 - **Owns:** `tools/characters/`, `sandboxes/portrait/`, `assets/cooked/public_man/`
@@ -20,14 +20,14 @@ One sailor, built by script from a text recipe, that gets as close as we can to 
 Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coordinator a text note. Don't polish a weak head by adding clothes.
 
 ## Done when
-- [ ] One command rebuilds the same man from his recipe
-- [ ] A second recipe gives a clearly different man without code changes
-- [ ] In flat white light the skin color shows no shadow or highlight
-- [ ] No cloth edge looks paper-thin in a close-up
-- [ ] Five clips play without cloth or skin tearing: walk, run, climb, sponge, sit
-- [ ] Triangles and texture memory reported, with three detail levels. Aim for about 55 MB of compressed textures at full detail
-- [ ] Every input is in `assets/CREDITS.md` with its license
-- [ ] A second man, made only from public parts, is in `assets/cooked/public_man/` for CI, each file under 10 MB
+- [x] One command rebuilds the same man from his recipe
+- [x] A second recipe gives a clearly different man without code changes
+- [x] In flat white light the skin color shows no shadow or highlight
+- [x] No cloth edge looks paper-thin in a close-up
+- [ ] Five clips play without cloth or skin tearing: walk, run, climb, sponge, sit. Walk, run and sit do. In `climb` and `sponge` the shirt overstretches under the raised arm, see below
+- [x] Triangles and texture memory reported, with three detail levels. Aim for about 55 MB of compressed textures at full detail
+- [x] Every input is in `assets/CREDITS.md` with its license
+- [x] A second man, made only from public parts, is in `assets/cooked/public_man/` for CI, each file under 10 MB
 
 ## Known facts
 - **The photos and the sailor are private and this repo is public.** Never put the photos, his textures, his model or any picture of him in a commit, PR, CI artifact or message file. PR evidence shows only the public man. Attach `SAAF1/Abraham` (`gemini/`, branch `gemini-photos`), work outside this checkout and don't change that repo. The recipe format, the scripts and the public man live here.
@@ -39,3 +39,38 @@ Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coo
 
 ## Progress and result
 *(keep this current: what is done, what is next, PR link, evidence)*
+
+**2026-12-25.** All six steps work, on the sailor (outside this repo) and on the public man. How: [`tools/characters`](../../tools/characters/README.md). PR #14.
+
+**Nothing measured or tuned on the sailor belongs in this repo, not even a number.** What describes a man is in his recipe. What a recipe leaves out has no effect, comes from landmarks of ICT-FaceKit's average head, or stops the build. The figures below are the public man's. His clothes are cut wider and longer than the sailor's, chosen by looking at him.
+
+| Public man | Level 0 | Level 1 | Level 2 |
+|---|---|---|---|
+| Triangles | 171k | 63k | 16k |
+| Textures if stored as BC7 with mipmaps, MB | 16.6 | 4.1 | 0.3 |
+| File, MB | 9.5 | 3.6 | 0.7 |
+
+Cloth in the five test poses: share of edges stretched over 1.6 times, and the worst edge.
+
+| Pose | Shirt | Trousers |
+|---|---|---|
+| Arms down | 0.4%, 4.6x | 0.0%, 1.0x |
+| Arms up | **4.2%, 15.8x** | 0.0%, 1.4x |
+| Reach | **2.5%, 10.9x** | 0.0%, 1.6x |
+| Stride | 0.3%, 4.1x | **5.9%, 7.5x** |
+| Sit | 1.5%, 5.2x | 0.2%, 6.6x |
+
+- **The armpit is still open.** With the arms up there are dark open slits under them. A real fix is a gusset in the pattern, or draping again with the arm up and blending. Wide trousers have the same trouble at the crotch in a long stride.
+- **No Colab so far.** Marigold's weights can't be reached from the cloud machine. Even studio light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
+- **Privacy.** A recipe is private unless it says `private = false`. A private man's inputs, results and pictures are refused inside any git checkout, by the workshop and by `portrait`. `cargo xtask check` refuses a workshop model in the repo, cooked or not, that isn't marked public, and runs the guard's tests.
+- Speed on a real M1 is not measured. Hair sparkles in plain materials, because these files have no mipmaps yet.
+
+**Follow-ups from review, not done yet**
+1. One file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes, for the cooker, agreed with the Assets lane.
+2. Give simplification errors in millimetres. Cloth tears a little at levels 1 and 2, and level 2 loses hair on top of the head.
+3. Check a recipe before work starts, and refuse misspelt keys.
+4. Pin every Python dependency with a hash, and check the landmark model against a checksum.
+5. Guard: check each final path just before writing and refuse links (a linked `cache` folder, a link named like the finished or temporary picture, `..` through a missing folder). Find checkouts set up through `core.worktree`. `--clips` files skip the guard.
+6. `man.preview --shape` does nothing, without saying so, unless `--pose` or `--clip` is given.
+
+**Next:** C2.
