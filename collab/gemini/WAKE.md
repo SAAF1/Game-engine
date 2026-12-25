@@ -19,10 +19,11 @@ Only the look is quick. The agents keep working at full power all the while.
    `time | 5-hour and weekly percent left, if you can see them | pictures made in this window | what each lane pushed (branch and commit) | what comes next and about when`
 
 ## If no wake-up can be scheduled
-On Friday at 1:05 PM the scheduling tool answered `unauthorized_client`, so no wake-up existed. Then, in this order:
-1. Try the app's own scheduler, if it has one, and test it with a wake-up two minutes ahead.
-2. If that fails, keep the main conversation alive with a timer. Before the 5-hour limit is used up (at about 10% left), let every agent push, then run one waiting command in the terminal that ends 10 minutes after the reset, such as `sleep 5400`. When it ends, go on with "At each new 5-hour window".
-3. Write in `STATUS.md` which way works, and tell `@saaf1` at once if none does.
+On Friday at 1:05 PM the scheduling tool answered `unauthorized_client`, so no wake-up existed. `@saaf1` has granted the permission since. In this order:
+1. Try `create_trigger` again. Test it with a wake-up two minutes ahead, then create all the times in `SCHEDULE.md`.
+2. If it still fails, do the same with the app's own scheduler, if it has one.
+3. If that fails too, keep the main conversation alive with a timer. Before the 5-hour limit is used up (at about 10% left), let every agent push, then run one waiting command in the terminal that ends 10 minutes after the reset, such as `sleep 5400`. When it ends, go on with "At each new 5-hour window".
+4. Write in `STATUS.md` which way works, and tell `@saaf1` at once if none does.
 
 ## Always
 - Push at least once an hour and before a limit runs out, so that nothing is lost.
