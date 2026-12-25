@@ -306,7 +306,9 @@ impl Character {
         }
         let moved = (after - before) / DT;
         if on_ground {
-            self.velocity = moved;
+            // Being squeezed upwards, or lifted onto a step, isn't a speed to fly off with.
+            let own = self.carried.unwrap_or_default().y + velocity.y;
+            self.velocity = DVec3 { y: moved.y.min(own.max(0.0)), ..moved };
             if self.footing.is_none() {
                 // Walked off an edge: start to fall, whatever the last bump did.
                 self.velocity.y = self.carried.unwrap_or_default().y;

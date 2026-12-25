@@ -14,6 +14,7 @@
 - **Momentum disappears.** The person's body is put back after every step, so what a crate loses to someone who stands goes nowhere: neither they nor the deck feel it.
 - **A wedged person** may still hold a light raft in place. Not measured again.
 - **Crates sink in for a moment** when they fall on someone, up to 23 mm.
+- **Heavy loads stay inside people.** Cargo of 1 t or more that leans on someone on a slope of 20 to 30 degrees can stay about 8 cm deep. Loads that fall on someone, or pin them against something, overlap them completely for a while. From the review of PR #17.
 - **Jumps get lost in very high waves:** 5 of 150 in waves 2.5 times as high as the test sea. None in the test sea.
 
 No Milestone 1 gate needs these.

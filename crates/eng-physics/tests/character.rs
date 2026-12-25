@@ -397,3 +397,42 @@ fn a_heavy_crate_shoves_people_out_of_its_way() {
         assert!(deepest < 0.15, "{deepest} m deep");
     }
 }
+
+/// How high someone's feet get when something heavy slides into them beside the ship's side, metres
+/// above the deck. They walk away from the side, and jump every so often if `jumps`.
+fn pinned(mass: f64, speed: f64, x: f64, side: f64, jumps: bool) -> f64 {
+    let mut world = World::new();
+    world.add_body(&test_hull(BodyKind::Static)).unwrap();
+    let who = person(&mut world, x, 0.0, 3.0);
+    let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(4.0, 0.41, 3.0 + side), mass);
+    desc.motion.linear.x = speed;
+    world.add_body(&desc).unwrap();
+    let mut highest = 0.0f64;
+    for tick in 1..=ticks(3.0) {
+        let input = CharacterInput { walk: -DVec3::X * 1.4, jump: jumps && tick % 5 == 0 };
+        world.set_character_input(who, input).unwrap();
+        world.step().unwrap();
+        highest = highest.max(world.character(who).unwrap().position.y);
+    }
+    highest
+}
+
+#[test]
+fn being_pinned_against_the_side_does_not_launch_anyone() {
+    // They may end up on top of the crate or the side, and jump from there, but not into the sky.
+    for (jumps, limit) in [(false, 1.3), (true, 1.8)] {
+        let mut worst = (0.0, String::new());
+        for (mass, speed) in
+            [(200.0, 8.0), (2000.0, 6.0), (2000.0, 8.0), (2000.0, 10.0), (20_000.0, 8.0), (20_000.0, 10.0)]
+        {
+            for (x, side) in [6.45, 6.3, 6.0].into_iter().flat_map(|x| [0.0, 0.1, -0.25].map(|side| (x, side))) {
+                let high = pinned(mass, speed, x, side, jumps);
+                if high > worst.0 {
+                    worst = (high, format!("{mass} kg at {speed} m/s, x = {x}, {side} m aside"));
+                }
+            }
+        }
+        println!("pinned against the side, jumps {jumps}: up to {:.2} m high, by {}", worst.0, worst.1);
+        assert!(worst.0 < limit, "jumps {jumps}: {worst:?}");
+    }
+}
