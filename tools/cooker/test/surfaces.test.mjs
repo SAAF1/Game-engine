@@ -65,8 +65,9 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3], u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
       const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      // Slivers with no area to speak of face nowhere.
-      if (Math.hypot(...face) > 1e-7 && [0, 1, 2].reduce((sum, k) => sum + face[k] * (n[a + k] + n[b + k] + n[c + k]), 0) < -0.1 * Math.hypot(...face)) inward++;
+      // Slivers thinner than the rounding of the numbers, a hundredth of a millimetre, face nowhere.
+      const widest = Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...u.map((c, k) => c - v[k])));
+      if (Math.hypot(...face) > 1e-5 * widest && [0, 1, 2].reduce((sum, k) => sum + face[k] * (n[a + k] + n[b + k] + n[c + k]), 0) < -0.1 * Math.hypot(...face)) inward++;
     }
     assert.equal(inward, 0, `${mesh.getName()} has triangles facing inward`);
   }
