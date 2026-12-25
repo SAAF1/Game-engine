@@ -21,24 +21,30 @@ use bevy::{
     },
     asset::AssetPath,
     camera::{Exposure, Hdr, visibility::RenderLayers},
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::{prepass::PreviousViewData, tonemapping::Tonemapping},
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
     light::{
         CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, EnvironmentMapLight,
         ShadowFilteringMethod, Skybox,
     },
-    pbr::{DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
+    math::Vec3A,
+    pbr::{
+        DistanceFog, FogFalloff, PreviousGlobalTransform, ScreenSpaceAmbientOcclusion,
+        ScreenSpaceAmbientOcclusionQualityLevel,
+    },
     post_process::bloom::Bloom,
     prelude::*,
     render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
 };
+use eng_core::DVec3;
 use eng_sim::Light;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The look in use. Insert it before the app starts, together with a [`Look`] for the same light.
 #[derive(Resource, Clone, Debug)]
 pub struct Cinema {
+    path: PathBuf,
     file: LookFile,
     choice: SkyChoice,
     sky: SkyFile,
@@ -53,7 +59,7 @@ impl Cinema {
         let sky = SkyFile::load(&beside(path, &choice.sky))?;
         if let Some(sun) = sky.sun {
             let ours = (-sun_direction(light).normalize().y).asin().to_degrees();
-            if (ours - sun.elevation).abs() > 0.5 {
+            if !(ours - 0.5..=ours + 0.5).contains(&sun.elevation) {
                 return Err(format!(
                     "{}: its sun is {:.1} degrees high, but {light:?} has it at {ours:.1}",
                     choice.sky.display(),
@@ -61,7 +67,12 @@ impl Cinema {
                 ));
             }
         }
-        Ok(Self { file, choice, sky })
+        Ok(Self { path: path.to_owned(), file, choice, sky })
+    }
+
+    /// The same look in another light.
+    pub fn in_light(&self, light: Light) -> Result<Self, String> {
+        Self::load(&self.path, light)
     }
 
     pub fn sky_name(&self) -> String {
@@ -69,8 +80,8 @@ impl Cinema {
     }
 
     /// Whether pictures only look right after several frames of real motion.
-    pub fn collects_frames(&self, look: &Look) -> bool {
-        self.file.step(look.quality).smoothing == Smoothing::Frames
+    pub fn collects_frames(&self, look: &Look, without: &Without) -> bool {
+        !without.smoothing && self.file.step(look.quality).smoothing == Smoothing::Frames
     }
 }
 
@@ -83,11 +94,37 @@ impl Plugin for CinemaPlugin {
             .init_resource::<Without>()
             // Before anything asks for a model.
             .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
-            .add_systems(PostStartup, light_the_world.run_if(on))
-            .add_systems(PreUpdate, (dress_cameras, wait_for_sky.after(check_status)).run_if(on))
-            .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
+            .add_systems(
+                PreUpdate,
+                (
+                    // The sky and the sun must always be those of the same light.
+                    (change_light, load_sky.run_if(resource_exists_and_changed::<Cinema>)).chain(),
+                    light_the_world,
+                    dress_cameras,
+                    wait_for_sky.after(check_status),
+                )
+                    .chain()
+                    .run_if(on),
+            )
+            .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on))
+            // After whatever moves the origin, and before anything is drawn.
+            .add_systems(PostUpdate, move_the_past.run_if(resource_exists_and_changed::<Origin>));
     }
 }
+
+/// Someone may ask for another light while the program runs, as the studio does.
+fn change_light(mut cinema: ResMut<Cinema>, look: Res<Look>, mut status: ResMut<SceneStatus>) {
+    if cinema.choice.light != look.light {
+        match cinema.in_light(look.light) {
+            Ok(other) => *cinema = other,
+            Err(problem) => *status = SceneStatus::Failed(problem),
+        }
+    }
+}
+
+/// The light this look shines with.
+#[derive(Component)]
+struct ScannedLight;
 
 #[derive(Resource)]
 struct Sky {
@@ -120,7 +157,17 @@ fn filter_textures(cinema: Res<Cinema>, look: Res<Look>, sampler: Option<Res<Def
     }
 }
 
-fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>, without: Res<Without>) {
+fn light_the_world(
+    mut commands: Commands,
+    cinema: Res<Cinema>,
+    look: Res<Look>,
+    without: Res<Without>,
+    old: Query<Entity, With<ScannedLight>>,
+) {
+    if !cinema.is_changed() && !look.is_changed() && !without.is_changed() {
+        return;
+    }
+    old.iter().for_each(|light| commands.entity(light).despawn());
     let shadows = cinema.file.step(look.quality).shadows;
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.size });
     let (direction, lux, color) = match cinema.sky.sun {
@@ -133,6 +180,8 @@ fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>,
     // Strength belongs in `illuminance`, and a color above 1 would be cut off by some tools.
     let most = color.max_element();
     commands.spawn((
+        ScannedLight,
+        // Also for the studio, where one object can be alone on layer 1.
         RenderLayers::from_layers(&[0, 1]),
         DirectionalLight {
             illuminance: lux * most,
@@ -179,10 +228,32 @@ fn watch_for_close_ups(
     }
 }
 
-/// Old frames don't fit after the camera jumps, or after everything moves with [`Origin`].
-fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Query<&mut TemporalAntiAliasing>) {
-    if cut.0 || origin.is_changed() {
+/// Old frames don't fit after the camera jumps.
+fn forget_after_cuts(cut: Res<CameraCut>, mut cameras: Query<&mut TemporalAntiAliasing>) {
+    if cut.0 {
         cameras.iter_mut().for_each(|mut camera| camera.reset = true);
+    }
+}
+
+/// Everything drawn moves when [`Origin`] does. Where things were in the last picture must move along, or they seem
+/// to have jumped a kilometre and smoothing starts over.
+fn move_the_past(
+    origin: Res<Origin>,
+    mut last: Local<Option<DVec3>>,
+    mut things: Query<&mut PreviousGlobalTransform>,
+    mut cameras: Query<&mut PreviousViewData>,
+) {
+    let step = (last.replace(origin.0).unwrap_or(origin.0) - origin.0).as_vec3();
+    if step == Vec3::ZERO {
+        return;
+    }
+    things.iter_mut().for_each(|mut thing| thing.0.translation += Vec3A::from(step));
+    let (there, back) = (Mat4::from_translation(step), Mat4::from_translation(-step));
+    for mut camera in &mut cameras {
+        camera.view_from_world *= back;
+        camera.clip_from_world *= back;
+        camera.unjittered_clip_from_world *= back;
+        camera.world_from_clip = there * camera.world_from_clip;
     }
 }
 
@@ -199,7 +270,7 @@ fn dress_cameras(
     sky: Res<Sky>,
     cameras: Query<Entity, Added<SceneCamera>>,
 ) {
-    let Cinema { file: LookFile { film, haze, .. }, choice, sky: scan } = &*cinema;
+    let Cinema { file: LookFile { film, haze, .. }, choice, sky: scan, .. } = &*cinema;
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;

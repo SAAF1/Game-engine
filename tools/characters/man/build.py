@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import body as B
-from . import eyes, fabric, gltf, hair, ict, skin, wardrobe
+from . import eyes, fabric, gltf, moves, hair, ict, skin, wardrobe
 from .paths import REPO, checked_name, guard, is_private
 from .raster import Camera
 
@@ -211,6 +211,12 @@ class Man:
                 self.hidden[j] = sum(both.ray_cast(o, Vector(q), 90)[0] is None for q in w) <= 1
             # what cloth covers and lies well inside every opening can go too, even if light gets in down a wide leg
             from scipy.spatial import cKDTree
+            # a single point that sees out through a slit doesn't make an opening
+            from .refine import laplacian
+            L, soft = laplacian(self.skin_t, len(self.skin_v)), covered.astype(float)
+            for _ in range(12):
+                soft = soft - 0.7 * (L @ soft)
+            covered = soft > 0.5
             bare = cKDTree(self.skin_v[~covered & (self.ao["skin"] > 0.25)])
             self.hidden |= (covered | (self.ao["skin"] < 0.25)) & (np.arange(len(self.skin_v)) < B.BODY) & (bare.query(self.skin_v)[0] > self.r["clothes"].get("margin", 6.0))
         log(f"shaded; {self.hidden.mean():.0%} of the skin lies hidden under cloth")
@@ -623,7 +629,8 @@ class Man:
         clips = None
         c = self.r.get("clips")
         if c:
-            clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"])
+            clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"]) if "file" in c else []
+            clips += [moves.clip(self.sk, n) for n in c.get("made", [])]
         parts = []
         for n in range(3):
             level = self.level(n)
@@ -640,7 +647,22 @@ class Man:
         # what tools/cooker needs to know. Hair keeps few mipmaps, or neighbouring strands run together
         side = max(x[t].shape[1] for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
         (self.out / f"{name}.cook.json").write_text(json.dumps(dict(
-            source=f.name, forward="+X", maxTextureSize=side, lodScreenHeights=[0.45, 0.12, 0], textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
+            source=f.name, forward="-Z", lodScreenHeights=LEVELS, maxTextureSize=side, textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
+        # lets the engine draw him as he is, uncooked
+        lods = "".join(f"        (nodes: {json.dumps([p['node'] for p in parts if p['node'].endswith(f'_LOD{n}')])}, min_screen_height: {h}),\n" for n, h in enumerate(LEVELS))
+        (self.out / f"{name}.model.ron").write_text(f"""#![enable(implicit_some)]
+// Written by tools/characters. The raw file: tools/cooker makes a smaller, faster one from {name}.cook.json.
+(
+    gltf_path: "{f.name}",
+    lods: [
+{lods}    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
+""")
         log(f"{f.name}: {' / '.join(str(x['total_triangles']) for x in rep['levels'])} triangles, {rep['textures_mb_bc7']} MB of textures (BC7), file {f.stat().st_size / 1e6:.1f} MB")
         (self.out / f"{name}.json").write_text(json.dumps(rep, indent=1) + "\n")
 
@@ -654,6 +676,8 @@ class Man:
         self.assemble()
         self.write()
 
+
+LEVELS = [0.45, 0.12, 0.0]  # share of the picture's height at which each detail level takes over
 
 # What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
 DEFAULT_SHAPES = {

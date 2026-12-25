@@ -202,13 +202,23 @@ impl LookFile {
 }
 
 impl SkyFile {
+    fn check(&self) -> Result<(), String> {
+        if let Some(sun) = self.sun {
+            let parts = sun.color.to_array();
+            let color = parts.iter().all(|part| (0.0..=20.0).contains(part)) && parts.iter().any(|part| *part > 0.1);
+            if !(color && (0.0..=90.0).contains(&sun.elevation) && (1.0..=200_000.0).contains(&sun.lux)) {
+                return Err(format!("this can't be a sun: {sun:?}"));
+            }
+        }
+        let bright = |value: &f32| (1e-3..=1e6).contains(value);
+        let horizon = [self.horizon, self.horizon_at_sun].iter().all(|c| c.to_array().iter().all(bright));
+        (bright(&self.nits) && horizon).then_some(()).ok_or_else(|| "brightness must be above 0".into())
+    }
+
     /// With its files as full paths.
     pub fn load(path: &Path) -> Result<Self, String> {
         let mut sky: Self = read(path)?;
-        let positive = [sky.horizon, sky.horizon_at_sun].iter().all(|c| c.is_finite() && c.min_element() > 0.0);
-        if !(sky.nits.is_finite() && sky.nits > 0.0 && positive) {
-            return Err(format!("{}: brightness must be above 0", path.display()));
-        }
+        sky.check().map_err(|problem| format!("{}: {problem}", path.display()))?;
         for file in [&mut sky.background, &mut sky.reflections, &mut sky.diffuse] {
             *file = beside(path, file);
             if !file.is_file() {
@@ -245,6 +255,25 @@ mod tests {
             count += 1;
         }
         assert!(count > 0);
+    }
+
+    #[test]
+    fn broken_suns_are_refused() {
+        let sky: SkyFile = read(&assets().join("skies/low_sun.sky.ron")).unwrap();
+        let sun = sky.sun.unwrap();
+        assert!(sky.check().is_ok());
+        for broken in [
+            ScannedSun { lux: f32::NAN, ..sun },
+            ScannedSun { lux: -1.0, ..sun },
+            ScannedSun { lux: f32::INFINITY, ..sun },
+            ScannedSun { color: Vec3::ZERO, ..sun },
+            ScannedSun { color: Vec3::new(1.0, f32::NAN, 1.0), ..sun },
+            ScannedSun { color: Vec3::new(1.0, -0.1, 1.0), ..sun },
+            ScannedSun { elevation: f32::NAN, ..sun },
+        ] {
+            assert!(SkyFile { sun: Some(broken), ..sky.clone() }.check().is_err(), "{broken:?}");
+        }
+        assert!(SkyFile { nits: f32::NAN, ..sky.clone() }.check().is_err());
     }
 
     #[test]

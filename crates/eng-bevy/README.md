@@ -37,8 +37,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that
   moves corners in its own shader must write it too, as `water.wesl` does.
-- **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. Only the first of
-  several shots at the same moment gets that motion. To judge smearing, use `--camera`, or film
+- **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. `shots.json` says if some of them
+  stood still, because the scenario hadn't begun. To judge smearing, film
   `look-motion.scenario.ron` with `cargo xtask video`.
 - Contrast isn't Bevy's own, which cuts dark colors off to black.
 - **Not here:** light bounced between surfaces, clouds that move, rays of light, and shadows from clouds.
@@ -60,6 +60,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
   therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
   change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
+- **Shadow maps draw simpler models than the camera.** The map for close-ups uses the finest detail level, those up to
+  100 m the second (25 m on Low), and further ones the third, but never a finer one than the camera sees. A model needs
+  detail levels for this. `shadow_level` in `models.rs` decides.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 

@@ -11,7 +11,7 @@
     "eye_l": 1536,
     "tears": 652,
     "mouth": 5103,
-    "body": 11706,
+    "body": 11510,
     "hair": 30384,
     "beard": 8000,
     "brows": 4800,
@@ -21,8 +21,8 @@
     "trousers": 8984,
     "buttons": 960
    },
-   "total_triangles": 126203,
-   "vertices": 104136,
+   "total_triangles": 126007,
+   "vertices": 103986,
    "shapes_mb": 4.0
   },
   {
@@ -33,7 +33,7 @@
     "eye_l": 522,
     "tears": 221,
     "mouth": 1723,
-    "body": 3980,
+    "body": 3912,
     "hair": 10360,
     "beard": 2720,
     "brows": 1632,
@@ -43,8 +43,8 @@
     "trousers": 3054,
     "buttons": 326
    },
-   "total_triangles": 42922,
-   "vertices": 35983,
+   "total_triangles": 42854,
+   "vertices": 35912,
    "shapes_mb": 0.9
   },
   {
@@ -55,7 +55,7 @@
     "eye_l": 138,
     "tears": 58,
     "mouth": 759,
-    "body": 1053,
+    "body": 1035,
     "hair": 3080,
     "beard": 800,
     "brows": 480,
@@ -64,11 +64,11 @@
     "trousers": 807,
     "buttons": 86
    },
-   "total_triangles": 11908,
-   "vertices": 10541,
+   "total_triangles": 11890,
+   "vertices": 10508,
    "shapes_mb": 0.0
   }
  ],
- "bytes": 9607584,
+ "bytes": 9865260,
  "textures_mb_bc7": 18.0
 }

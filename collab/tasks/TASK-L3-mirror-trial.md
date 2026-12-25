@@ -42,4 +42,5 @@ Pictures, in `ocean/` on `m1/evidence`: `l3-mirror.png` (noon and sunset, before
 - Moving people and anything with a skeleton aren't mirrored.
 - Mirrored things are chosen by distance only, up to 3 km, not by whether the water can show them.
 - Only ships with a patch of fine water are mirrored, so at most 8.
+- **Two ships close together:** water nearer to the near ship stops showing the far one, which cuts a hard-edged band out of her reflection. To be cured, with a two-ship test, before anything turns the mirror on.
 - The mirror is off by default, except while `cargo xtask shaders` collects our shaders
