@@ -40,14 +40,23 @@ pub struct World {
 
 pub struct Body {
     pub jolt: oxijolt::BodyId,
-    /// As it was added. Only its pose and motion have changed since.
+    /// As it was added. Only its pose and motion have changed since. Without the shape if that is big ground.
     pub desc: BodyDesc,
+    /// The checksum of big ground.
+    pub ground: Option<u64>,
+    /// Whether it is in one piece, and how far it reaches from its origin, metres.
+    pub size: (bool, f64),
     swept: bool,
 }
 
 impl Body {
     pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc) -> Self {
-        Self { jolt, desc: desc.clone(), swept: is_swept(desc) }
+        let ground = shape::ground_checksum(desc);
+        let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
+        let size = shape::size(&desc.shape);
+        // Not `desc.clone()`, which would copy a whole map.
+        let desc = BodyDesc { shape, ..*desc };
+        Self { jolt, swept: is_swept(&desc), desc, ground, size }
     }
 }
 

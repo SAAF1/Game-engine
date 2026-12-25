@@ -113,7 +113,7 @@ impl Scene {
     }
 
     fn load(text: &str, ship: bool, tick: u32) -> (Self, bool) {
-        let Loaded { world, exact } = World::load(text).unwrap();
+        let Loaded { world, exact } = World::load(text, &|_| None).unwrap();
         (Self { world, ship, tick }, exact)
     }
 }
@@ -254,9 +254,9 @@ fn places_that_were_used_many_times() {
             world.remove_body(other).unwrap();
         }
     }
-    let Loaded { mut world, .. } = World::load(&world.save().unwrap()).unwrap();
+    let Loaded { mut world, .. } = World::load(&world.save().unwrap(), &|_| None).unwrap();
     world.step().unwrap();
-    World::load(&world.save().unwrap()).unwrap();
+    World::load(&world.save().unwrap(), &|_| None).unwrap();
 }
 
 /// The checksum of a changed file, put right again.
@@ -272,7 +272,7 @@ fn bad_files_are_refused() {
     scene.run(300);
     let text = scene.world.save().unwrap();
     let refused = |text: &str, why: &str| {
-        let error = World::load(text).err().unwrap_or_else(|| panic!("loaded one with {why}")).to_string();
+        let error = World::load(text, &|_| None).err().unwrap_or_else(|| panic!("loaded one with {why}")).to_string();
         assert!(error.contains(why), "{error}, not {why}");
     };
     refused("", "isn't a save");
@@ -287,7 +287,7 @@ fn bad_files_are_refused() {
     let jolt = text.find("made_by").unwrap();
     let part = jolt + text[jolt..].find("8000f8ffffff").unwrap();
     let eighth = format!("{}8000f7ffffff{}", &text[..part], &text[part + 12..]);
-    let Loaded { mut world, exact } = World::load(&mend(&eighth)).unwrap();
+    let Loaded { mut world, exact } = World::load(&mend(&eighth), &|_| None).unwrap();
     assert!(!exact);
     (0..5).for_each(|_| world.step().unwrap());
     // Any change that gets past the checksum either still makes sense or is refused, and never crashes.
@@ -302,7 +302,7 @@ fn bad_files_are_refused() {
                 bytes[at] = b'0' + dice.between(0.0, 10.0) as u8;
             }
         }
-        if let Ok(Loaded { mut world, .. }) = World::load(&mend(&String::from_utf8(bytes).unwrap())) {
+        if let Ok(Loaded { mut world, .. }) = World::load(&mend(&String::from_utf8(bytes).unwrap()), &|_| None) {
             loaded += 1;
             // It may go wrong later, but only with an error.
             (0..5).for_each(|_| drop(world.step()));
@@ -327,7 +327,7 @@ fn the_size_and_time_of_a_save() {
     let start = std::time::Instant::now();
     let text = world.save().unwrap();
     let saved = start.elapsed();
-    World::load(&text).unwrap();
+    World::load(&text, &|_| None).unwrap();
     println!(
         "100 crates and 10 people: {} kB, saved in {:.1} ms and loaded in {:.1} ms",
         text.len() / 1000,
@@ -366,9 +366,18 @@ fn worlds_with_hills_are_saved_too() {
         let start = std::time::Instant::now();
         let text = world.save().unwrap();
         let saved = start.elapsed();
-        let Loaded { world: other, exact } = World::load(&text).unwrap();
+        let Loaded { world: other, exact } = World::load(&text, &|_| Some(Shape::Ground(ground.clone()))).unwrap();
         let loaded = start.elapsed() - saved;
         println!("{side} x {side} points: {} kB, saved in {saved:.1?}, loaded in {loaded:.1?}", text.len() / 1000);
+        let refused = |ground: &dyn Fn(BodyId) -> Option<Shape>, why: &str| {
+            let error = World::load(&text, ground).err().expect("loaded with the wrong ground").to_string();
+            assert!(error.contains(why), "{error}, not {why}");
+        };
+        refused(&|_| None, "needs the ground of body 1");
+        let mut changed = ground.clone();
+        changed.heights[5] += 0.001;
+        refused(&|_| Some(Shape::Ground(changed.clone())), "ground of body 1 has changed");
+        refused(&|_| Some(Shape::Sphere { radius: 1.0 }), "ground of body 1 has changed");
         let (mut a, mut b) = (Scene { world, ship: false, tick: 0 }, Scene { world: other, ship: false, tick: 0 });
         for _ in 0..300 {
             a.world.step().unwrap();

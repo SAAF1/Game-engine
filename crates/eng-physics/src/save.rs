@@ -53,6 +53,8 @@ struct SavedBody {
     id: BodyId,
     raw: Raw,
     asleep: bool,
+    /// The checksum of big ground. Its shape isn't in the save.
+    ground: Option<u64>,
     desc: BodyDesc,
 }
 
@@ -195,7 +197,7 @@ impl Saved {
             let now = world.jolt.body(body.jolt).map_err(invalid)?;
             let desc = BodyDesc { pose: pose(&now), motion: motion(&now), ..body.desc.clone() };
             let asleep = desc.kind != BodyKind::Static && !now.is_active();
-            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, desc })
+            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, ground: body.ground, desc })
         });
         let characters = world.characters.iter().map(|(id, who)| {
             let me = world.jolt.character(who.jolt).map_err(invalid)?;
@@ -257,6 +259,19 @@ impl Saved {
         })
     }
 
+    /// Puts back the shapes of big ground.
+    fn fill_in(&mut self, ground: &dyn Fn(BodyId) -> Option<Shape>) -> Result<(), PhysicsError> {
+        for body in &mut self.bodies {
+            let Some(sum) = body.ground else { continue };
+            let id = body.id.0;
+            body.desc.shape = ground(body.id).ok_or_else(|| bad(format!("it needs the ground of body {id}")))?;
+            if shape::ground_checksum(&body.desc) != Some(sum) {
+                return Err(bad(format!("the ground of body {id} has changed since")));
+            }
+        }
+        Ok(())
+    }
+
     fn build(self) -> Result<Loaded, PhysicsError> {
         let mut world = if self.merge_contacts { World::with_merged_contacts() } else { World::new() };
         let places = Places { last: self.places, free: self.free };
@@ -283,7 +298,7 @@ impl Saved {
         let maybe = |raw: Option<Raw>| raw.map(find).transpose();
         world.next = self.next_id;
         world.places = places;
-        for SavedBody { id, raw, asleep, desc } in &self.bodies {
+        for SavedBody { id, raw, asleep, desc, .. } in &self.bodies {
             let jolt = find(*raw)?;
             if *asleep {
                 world.jolt.body_mut(jolt).map_err(invalid)?.deactivate().map_err(invalid)?;
@@ -335,7 +350,7 @@ impl Saved {
         let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
         let exact = match &self.jolt {
             Some(state) => {
-                let sizes = world.bodies.values().map(|body| (body.jolt, shape::size(&body.desc.shape)));
+                let sizes = world.bodies.values().map(|body| (body.jolt, body.size));
                 let sizes: BTreeMap<_, _> = sizes.collect();
                 // People's own bodies aren't in the list.
                 let person = (true, 3.0);
@@ -370,7 +385,10 @@ impl World {
     }
 
     /// Refuses a file that is damaged, cut off, of another version or makes no sense.
-    pub fn load(text: &str) -> Result<Loaded, PhysicsError> {
+    ///
+    /// Static meshes and height maps aren't in the file. `ground` is asked for the shape of each, by the id of its body,
+    /// and must give the same one as before.
+    pub fn load(text: &str, ground: &dyn Fn(BodyId) -> Option<Shape>) -> Result<Loaded, PhysicsError> {
         let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
         let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
@@ -381,6 +399,8 @@ impl World {
             return Err(bad("it is damaged or cut off"));
         }
         check_numbers(body)?;
-        ron::from_str::<Saved>(body).map_err(bad)?.build()
+        let mut saved: Saved = ron::from_str(body).map_err(bad)?;
+        saved.fill_in(ground)?;
+        saved.build()
     }
 }

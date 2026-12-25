@@ -13,13 +13,14 @@ A physics world goes into one versioned file, comes back in another process, and
 ## Where it stands
 **Gate 3 passes for physics.** 60 s without a break and 30 s + save + new process + 30 s end with exactly the same numbers, in a ship-like scene and on land. Worlds with height maps go on exactly too. Linux only.
 
-Left to do:
-1. Wait for #39 and #40, merge `main`, run all checks again, then open the PR.
-2. Decide with the Sim lane how to keep big ground out of saves. A map of 1 km at 1 m makes 12 MB. The scene file already describes it, so a save could name it and get it back when loading.
+Static meshes and height maps stay out of the save. `World::load` asks for them and compares a checksum.
+
+Left to do: wait for #39 and #40, merge `main`, run all checks again, then open the PR.
 
 ## What `eng-sim` must store itself
 - The text from `World::save`, whole.
 - Its step count or time, and the sea with its seed.
+- Nothing for big ground: it hands `World::load` the mesh or height map of a body from the scene file.
 - The ids that `add_body`, `add_character` and `add_ladder` gave, beside the names of things. They stay the same after loading.
 - Whatever decides the next inputs, such as the place in a list of events or a random number. Inputs that were already set are in the physics save.
 - What its fingerprint has hashed so far, or start a new hash at the save in both runs.

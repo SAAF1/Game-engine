@@ -68,3 +68,28 @@ pub fn size(shape: &Shape) -> (bool, f64) {
         Shape::FromModel => (false, 0.0),
     }
 }
+
+/// A checksum of the shape, for static meshes and height maps. They can be too big to be in every save, and the game
+/// has them anyway.
+pub fn ground_checksum(desc: &BodyDesc) -> Option<u64> {
+    if desc.kind != BodyKind::Static {
+        return None;
+    }
+    // FNV-1a, with whole numbers instead of bytes.
+    let mut sum = 0xcbf2_9ce4_8422_2325u64;
+    let mut add = |word: u32| sum = (sum ^ u64::from(word)).wrapping_mul(0x0100_0000_01b3);
+    match &desc.shape {
+        Shape::Mesh { vertices, triangles } => {
+            add(vertices.len() as u32);
+            vertices.iter().flat_map(|v| v.to_array()).for_each(|x| add(x.to_bits()));
+            triangles.iter().flatten().for_each(|i| add(*i));
+        }
+        Shape::Ground(ground) => {
+            add(ground.side);
+            add(ground.spacing.to_bits());
+            ground.heights.iter().for_each(|h| add(h.to_bits()));
+        }
+        _ => return None,
+    }
+    Some(sum)
+}
