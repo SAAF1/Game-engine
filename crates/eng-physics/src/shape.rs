@@ -34,7 +34,16 @@ fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError
                     user_data: 0,
                 })
                 .collect();
-            oxijolt::Shape::new_compound(&children).map_err(invalid)
+            oxijolt::Shape::new_compound(&children).map_err(|problem| {
+                if !shape.has_ground() {
+                    return invalid(problem);
+                }
+                let others = parts.len() - 1;
+                invalid(format!(
+                    "a height ground and {others} other parts don't fit into one shape ({problem}). Make the other \
+                     parts a body of their own"
+                ))
+            })
         }
         Shape::Mesh { .. } if kind != BodyKind::Static => Err(invalid("a mesh shape is for static bodies only")),
         Shape::Mesh { vertices, triangles } => {
