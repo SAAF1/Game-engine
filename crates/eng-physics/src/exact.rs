@@ -21,7 +21,19 @@ pub struct JoltState {
 
 fn made_by() -> String {
     let (system, processor) = (std::env::consts::OS, std::env::consts::ARCH);
-    format!("oxijolt 2.0.1, Jolt 5.7.0, double precision, {system}, {processor}")
+    format!("oxijolt 2.0.1, Jolt 5.7.0, double precision, {system}, {processor}{}", maker())
+}
+
+/// Jolt's friction uses an instruction that is only roughly defined, and Intel and AMD answer it differently.
+fn maker() -> String {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let id = std::arch::x86_64::__cpuid(0);
+        let letters = [id.ebx, id.edx, id.ecx].into_iter().flat_map(u32::to_le_bytes).map(char::from);
+        " by ".chars().chain(letters.filter(char::is_ascii_alphanumeric)).collect()
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    String::new()
 }
 
 fn hex(bytes: &[u8]) -> String {
