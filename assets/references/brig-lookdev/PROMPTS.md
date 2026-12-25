@@ -1,6 +1,6 @@
 # Brig Look-Dev Generation Prompts
 
-All 10 plates in this folder were generated on `2026-12-25` using image-to-image look-dev (`16:9` aspect ratio) anchored to the exact same reference render: [`plate_00_baseline.png`](./plate_00_baseline.png) (the public generated two-masted brig scene).
+All 10 plates in this folder were generated on `2026-12-25` using image-to-image look-dev (`16:9` aspect ratio) anchored to the exact same reference render: [`plate_00_baseline.jpg`](./plate_00_baseline.jpg) (the public generated two-masted brig scene).
 
 Each prompt locks the ship's geometry, sail configuration, red masthead pennant, hull proportions, camera angle, and coastal headland while isolating a distinct set of AAA atmosphere, lighting, ocean, moisture, smoke, cloth, and camera optics effects.
 

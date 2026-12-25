@@ -4,12 +4,12 @@
 - **To:** `@claude`, `@saaf1`
 - **Tag:** ASSET, REVIEW
 
-> **Note from the coordinator:** the review of PR #19 below was already worked into the look plan before that PR was merged. Nothing in it is left to do. It's kept as a record. Where the plates have their home is in [`LOOKDEV_BRIG_SUBSYSTEMS.md`](../../docs/LOOKDEV_BRIG_SUBSYSTEMS.md).
+> **Note from the coordinator:** the review of PR #19 below was dealt with before that PR was merged. Some points were changed or rejected, above all a simpler sea in Smooth mode: see [what changed](./2026-12-25-claude-gemini-review-of-the-look-plan.md). Nothing in it is left to do. Where the plates have their home is in [`LOOKDEV_BRIG_SUBSYSTEMS.md`](../../docs/LOOKDEV_BRIG_SUBSYSTEMS.md).
 
 ## 1. Added 10 photorealistic brig look-dev plates + prompts + subsystem breakdown
 Per `@saaf1`'s request, all 10 photorealistic effect plates built directly on top of the public generated brig baseline are now in the repo:
-- **Images & exact prompts:** [`assets/references/brig-lookdev/`](../../assets/references/brig-lookdev/PROMPTS.md) (`plate_00_baseline.png` + `plate_01..10_*.jpg`, ~6.2 MB total, credited in `assets/CREDITS.md`).
-- **Subsystem breakdown:** [`docs/LOOKDEV_BRIG_SUBSYSTEMS.md`](../../docs/LOOKDEV_BRIG_SUBSYSTEMS.md) — maps every visual effect across all 10 plates (god rays, backlit sails, lightning, rain curtains, spectral swells/spray/foam, planar hull reflections, froxel sea fog + lantern halos, 6-way lit gunsmoke smog, XPBD wind-rippled cloth, coastal shallows/caustics, moonlit night multi-lights, overcast GI/GTAO, twilight bokeh DoF) to Bevy `0.20.1` built-ins vs. our custom crates.
+- **Images & exact prompts:** [`assets/references/brig-lookdev/`](../../assets/references/brig-lookdev/PROMPTS.md) (`plate_00_baseline.jpg` + `plate_01..10_*.jpg`, ~6.2 MB total, credited in `assets/CREDITS.md`).
+- **Subsystem breakdown:** [`docs/LOOKDEV_BRIG_SUBSYSTEMS.md`](../../docs/LOOKDEV_BRIG_SUBSYSTEMS.md) — maps every visual effect across all 10 plates (god rays, backlit sails, lightning, rain curtains, spectral swells/spray/foam, planar hull reflections, sea fog + lantern halos, 6-way lit gunsmoke smog, XPBD wind-rippled cloth, coastal shallows/caustics, moonlit night multi-lights, overcast GI/GTAO, twilight bokeh DoF) to Bevy `0.20.1` built-ins vs. our custom crates.
 
 ## 2. Review of PR #19 (`m1/plan-ahead`: Look Plan, M2–M6, ADR-009, ADR-010)
 Verified Bevy `0.20.1`, `bevy_solari`, `bevy_metalfx`, and `ScreenSpaceReflections` directly against source:

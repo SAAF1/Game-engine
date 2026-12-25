@@ -4,20 +4,20 @@
 
 ## Where each plate has its home
 
-Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unless they say otherwise. **Bold** plates are the targets for the decision scene: same camera, ours beside theirs.
+Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unless they say otherwise. **Bold** plates show the direction for Milestone 2's scene. They don't replace the photos in its gate 2, and they include work from after the decision point (L5, L8b, L11b), so they aren't the bar for that decision.
 
 | Plate | Home | No home yet |
 |---|---|---|
 | **1 Golden** | L2 sky, L11b light through sails, L13 camera | Sun shafts through moving clouds wait for L9 (later) |
-| 2 Storm | [Milestone 4](./specs/OUTLINE-M4-M6.md#4-living-wind-and-sea) | |
-| **3 High seas** | L7 sea, L3 mirror, L8a and L8b bow wave, spray and wet hull | Water running out of the scuppers |
+| 2 Storm | [Milestone 4](./specs/OUTLINE-M4-M6.md#4-living-wind-and-sea) | Drops on the lens |
+| **3 High seas** | L7 sea, L8a mirrored ship, foam, wake and bow wave, L8b light through crests, spray and wet hull | Water running out of the scuppers |
 | 4 Sea fog, lanterns | | All of it: fog banks, lanterns, their light in fog and on water |
-| 5 Cannon smoke | [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew) has smoke and fire | Smoke lit from inside, gun flashes that light ship and sea |
+| 5 Cannon smoke | [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew) has smoke and fire | Smoke lit from inside, gun flashes that light ship and sea, rings on the water from the blast |
 | 6 Gale | Milestone 4 | |
 | 7 Shallows | L8b shallow water and shore foam, L11b shore | Light patterns on the sea bed |
-| 8 Moonlit night | | All of it: moon, stars, lit windows, exposure at night |
-| **9 Overcast** | L2 sky, L5 bounced light, L10 surfaces and wetness | Drizzle and drops on the lens |
-| 10 Dusk | L2 sky, L13 camera | Blurred distance |
+| 8 Moonlit night | | All of it: moon, stars, lit windows, tuning exposure for night |
+| **9 Overcast** | L2 sky, L5 bounced light, L10 surfaces and wetness, drizzle in Milestone 4 | Drops on the lens |
+| 10 Dusk | L2 sky, L13 camera | Blurred distance, lanterns and their light on the water |
 
 ---
 
@@ -26,9 +26,9 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
 
 ## Baseline Render (Current Engine Reference)
 
-![Baseline engine render of the two-masted brig](../assets/references/brig-lookdev/plate_00_baseline.png)
+![Baseline engine render of the two-masted brig](../assets/references/brig-lookdev/plate_00_baseline.jpg)
 
-**Why it reads as early CG right now:** flat sky dome with no haze/clouds, opaque paper-flat sails with zero translucency or cloth micro-folds, uniform dry wood, painted-on white bow foam with no spray or hull reflection, and zero aerial perspective between the ship and the distant hillside.
+**Why it reads as early CG right now:** a sky with only a few small clouds and little haze, sails that let little light through and have no fine folds, uniform dry wood, painted-on white bow foam with no spray or hull reflection, and little aerial perspective between the ship and the distant hillside.
 
 ---
 
@@ -43,7 +43,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **HDR Bloom & AgX Filmic Tonemapping:** Soft warm halation around the bright sun-side sky and specular glints without clipping colors to harsh yellow.
 * **Engine Subsystems Responsible:**
   * **Atmosphere & Sky System** (`eng-bevy` sky LUT / CC0 HDRI + volumetric cloud ray-marcher)
-  * **Volumetric Fog / Froxel System** (Bevy `VolumetricFog` + directional sun shaft scattering)
+  * **Volumetric fog** (Bevy `VolumetricFog`, which marches rays per pixel, + `VolumetricLight` on the sun)
   * **Material / Shader System** (`ExtendedMaterial` / PBR thin-translucency SSS + stitched detail normal map)
   * **Post-Processing Pipeline** (Bevy HDR `Bloom` + `AgX` tonemap + auto-exposure)
 
@@ -59,7 +59,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Slanted Rain Sheets & Rain Curtains:** Wind-advected GPU rain streaks near the camera + distant grey rain-curtain billboards sweeping over the island.
   * **Surface Moisture & Rain-Soaked Wood:** Darkened porous oak planks and soaked canvas glistening with sharp wet specular highlights + water streams pouring off the deck.
 * **Engine Subsystems Responsible:**
-  * **Weather & Climate Controller** (`eng-env` squall/storm state machine driving cloud density, wind vector, rain rate, lightning triggers)
+  * **Weather** (`eng-env`: wind, cloud and rain as a pure function of seed, place and time. It has no lightning yet)
   * **Dynamic Lighting & VFX System** (transient HDR lightning light source + procedural ribbon/bolt mesh + bloom)
   * **GPU Particle System** (wind-slanted rain streaks & sea-surface raindrop splashes)
   * **Physically Based Wetness System** (Lagarde porosity albedo darkening + roughness drop + water-film clearcoat)
@@ -77,7 +77,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Distorted Planar / Hybrid Ocean Reflections:** Warm wooden hull strakes and sails reflected crisply across the rippling wave troughs.
   * **Dynamic Wet Waterline:** Wave-height-driven darkening and mirror-gloss wetness wrapping the lower strakes.
 * **Engine Subsystems Responsible:**
-  * **Ocean Simulation & Water Renderer** (`eng-ocean` + `eng-bevy/src/water`. L7 adds up a limited number of waves on purpose, not an FFT, so that ships feel exactly the sea that is drawn)
+  * **Ocean Simulation & Water Renderer** (`eng-ocean` + `eng-bevy/src/water`. L7 adds up a limited number of waves for everything ships feel, not an FFT. Shorter ripples are only drawn)
   * **Reflection System** (half-res **Planar Reflection** pass distorted by wave normals + sky IBL fallback)
   * **Fluid Contact & Particle VFX** (bow-wave foam emitter, airborne sea-spray GPU particles, scupper drip streams, persistent wake trail buffer)
 
@@ -93,7 +93,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Specular Water Reflections of Local Lights:** Shimmering vertical golden light trails dancing across the oil-smooth dark water beneath each lantern.
   * **Cold Marine Moisture / Dew Sheen:** Subtle damp darkening and glossy low-angle Fresnel sheen across every timber and damp canvas panel.
 * **Engine Subsystems Responsible:**
-  * **Volumetric Fog Engine** (3D frustum-aligned **Froxel Grid** with temporal reprojection + 3D noise density injection + `FogVolume` banks)
+  * **Volumetric fog** (Bevy `VolumetricFog` + `FogVolume` banks with a 3D density texture. A froxel grid would be our own work, and nobody has decided on one)
   * **Clustered Local Lighting** (HDR point lights injected into both surface shading *and* the volumetric fog scattering pass)
   * **Water Surface & Reflection Shader** (analytic specular lobe for local point lights on capillary ripples)
 
@@ -111,7 +111,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
 * **Engine Subsystems Responsible:**
   * **GPU Particle & Volumetric VFX System** (soft particles with depth-fade, 6-way lit smoke flipbooks / ray-marched smoke puffs, wind-field advection, spark trails)
   * **Dynamic Clustered Lighting** (short-lived high-intensity HDR orange point lights spawned by simulation `Fire` events)
-  * **Interactive Water Ripple System** (radial impulse injected into local water height/normal ripple buffer)
+  * **Interactive Water Ripple System** (rings drawn as tilted light only, so that drawn and simulated height still agree)
 
 ---
 
@@ -156,7 +156,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Warm Multi-Light Interior Cabin & Gunport Spill:** Warm 2200 K candlelight shining out through the stern cabin windows and gunports, bouncing warm orange light across the red bulwarks, lower main sail, and shimmering vertically across the dark rippling sea.
 * **Engine Subsystems Responsible:**
   * **Time-of-Day Sky & Celestial Lighting** (continuous sun/moon elevation rig driving sky scattering, ambient irradiance, and directional moonlight)
-  * **Clustered Multi-Light Shading** (dozens of cheap local warm point/spot lights for cabin windows, gunports, and deck lanterns without tanking M1 FPS)
+  * **Clustered Multi-Light Shading** (dozens of cheap local warm point/spot lights for cabin windows, gunports, and deck lanterns cost on an M1 not measured)
   * **Auto-Exposure / Eye Adaptation** (histogram-driven night exposure tuning so shadows stay rich blue-black instead of muddy grey)
 
 ---
@@ -172,7 +172,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Muted Filmic Color Grading (3D LUT):** Subtle desaturated cool-slate palette inspired by *Master and Commander*.
 * **Engine Subsystems Responsible:**
   * **Global Illumination & Ambient Occlusion** (sky-visibility SH probes + **GTAO / SSAO** + baked micro-AO in scanned PBR textures)
-  * **Wetness & Weather Blending** (`eng-env` continuous rain-accumulation and drying curves modulating material porosity/roughness)
+  * **Wetness & Weather Blending** (`eng-env` gives rain and drying rates; how wet a surface is gets added up outside it)
   * **Color Grading Pipeline** (32³ **3D LUT** + subtle film grain)
 
 ---
@@ -198,10 +198,10 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
 |---|---|---|---|
 | **Sky gradient, sun/moon haze, aerial perspective** | 1, 7, 8, 10 | Physical Atmosphere LUT / Scanned CC0 Sky | Built into Bevy `0.20.1` (`Atmosphere` + HDRI `EnvironmentMapLight`) |
 | **Volumetric clouds & cloud shadows** | 1, 2, 8, 9 | Ray-Marched 3D Cloud Pass (¼-res temporal on M1) | Custom shader/pass in `eng-bevy` (use CC0 HDRI first!) |
-| **Sea fog, lantern halos & god rays** | 1, 4 | 3D Froxel Volumetric Fog + Local `FogVolume` | Built into Bevy `0.20.1` (`VolumetricFog` + `FogVolume` — add noise banks) |
+| **Sea fog, lantern halos & god rays** | 1, 4 | Ray-marched volumetric fog + local `FogVolume` | Built into Bevy `0.20.1` (`VolumetricFog`, `FogVolume` with a density texture). Cost on an M1 not measured. Bevy calls using it together with `Atmosphere` untested |
 | **Spectral swells, foam, wakes, bow spray, caustics** | 3, 6, 7 | Summed waves from the wind's spectrum + Depth Absorption + Wake/Spray VFX | Custom `eng-ocean` + `eng-bevy/src/water` |
-| **Ship & lantern reflections in water** | 1, 3, 4, 8, 10 | Half-Res **Planar Ocean Reflection** + Specular Point-Light Lobe | Custom pass in `eng-bevy/src/water` (works in Forward+ on M1!) |
-| **Wet wood, puddles, rain ripples, dripping streaks, lens drops** | 2, 3, 4, 6, 9, 10 | Lagarde Porosity/Roughness Wetness Material + Lens Post Pass | Custom `eng-env` wetness field + `ExtendedMaterial` shader |
+| **Ship & lantern reflections in water** | 1, 3, 4, 8, 10 | Half-Res **Planar Ocean Reflection** + Specular Point-Light Lobe | Custom pass in `eng-bevy/src/water` (fits forward drawing; not yet run on a real M1) |
+| **Wet wood, puddles, rain ripples, dripping streaks, lens drops** | 2, 3, 4, 6, 9, 10 | Lagarde Porosity/Roughness Wetness Material + Lens Post Pass | Surface wetness (L10) + rain and drying rates from `eng-env` + our own lens pass |
 | **Backlit glowing sails & wind-rippled cloth** | 1, 6 | Thin-Surface SSS Material + XPBD Cloth & Vertex Micro-Flutter | Sail shader (L11b). Cloth that moves: Milestone 4, no crate yet |
 | **Gunsmoke smog, muzzle flashes, lightning, rain** | 2, 5, 9 | GPU Particles (6-Way Lit Smoke, Sparks, Rain) + Dynamic HDR Lights | Custom particles + Bevy Clustered Point Lights |
 | **Diffused overcast GI, bounced deck light, crevice AO** | 4, 8, 9 | Sky-Visibility SH Probes (Ship-Local) + SSAO/GTAO + Baked Micro-AO | Bevy `ScreenSpaceAmbientOcclusion` + Custom Probe Baker (+ RTX optional) |
