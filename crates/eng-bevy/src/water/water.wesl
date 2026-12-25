@@ -660,7 +660,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         let mixed = 0.65 * 3.5 * water.crest + 0.6 * water.bunched + 0.466 * streak.x;
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
-        let soft = 0.3 + sqrt(lost);
+        let soft = 1.0 + sqrt(lost);
         breaking = smoothstep(-soft, soft, mixed - sea.whitecaps);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
