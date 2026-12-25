@@ -17,7 +17,7 @@
 
 | # | Lane | Gemini owns | Delivers |
 |---|---|---|---|
-| 1 | [Commands, recording and replay](../tasks/TASK-G2-commands.md), **the most useful one** | `incoming/eng-input/` | Pull request |
+| 1 | [Commands, recording and replay](../tasks/TASK-G2-commands.md), **the most useful one** | `incoming/eng-input/`, now with Claude's save lane | Pull request |
 | 2 | [Machine that breaks things](../tasks/TASK-breaker.md) | `tools/breaker/` | Pull request, and a list of faults |
 | 3 | [Hair and beard cards](../tasks/TASK-hair-atlas.md) | `tools/hair-atlas/` | Pull request |
 | 4 | [Cheaper surface noise](../tasks/TASK-surface-noise.md) | `tools/surface-noise/` | Pull request |
