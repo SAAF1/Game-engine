@@ -24,7 +24,7 @@ The ship's middle level has 103,274 triangles with the shared parts, and the coa
 
 ## Ideas
 - Shadow maps draw one level coarser than the camera, and the far maps the coarsest.
-- Small rigging stays out of the far maps. At noon, watch the sails: thin shadows on them are easy to see.
+- Small rigging stays out of the far maps. All lines are in the nodes `rope_LODN` and `rope_tarred_LODN`, and nothing else is: about 34,000 triangles at the finest level. At noon, watch the sails: thin shadows on them are easy to see.
 - The budget also counts the mirror.
 
 ## Done when
