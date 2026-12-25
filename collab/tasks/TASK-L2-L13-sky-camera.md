@@ -55,3 +55,9 @@ From `m2/l2b-golden-sky`.
 - If the root `Cargo.toml` ends up with `libm` twice, keep one. Git reports no conflict, but Cargo refuses the file.
 - `m3/g1-optional-sea` makes the sea optional. The skies in `assets/skies` have a sea painted below the horizon, which also lights things from
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
+
+## Fourth round: `m2/l2c-overcast`, beside plate 9
+From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
+- Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
+- Corner darkening is stronger in every light now. Only overcast was looked at. **Look at noon and golden again.**
+- Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.
