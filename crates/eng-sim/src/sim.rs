@@ -1,3 +1,4 @@
+use crate::facing::Facing;
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -29,6 +30,7 @@ pub struct Runner<P> {
     floats: Vec<Option<HullFloat>>,
     characters: Vec<CharacterId>,
     inputs: Vec<CharacterInput>,
+    facings: Vec<Facing>,
     /// Everything fired so far, by projectile id.
     flights: Vec<Flight>,
     forces: Vec<ForceAt>,
@@ -99,6 +101,15 @@ impl<P: PhysicsApi> Runner<P> {
             ..Frame::default()
         };
         let inputs = vec![CharacterInput::default(); characters.len()];
+        let mut facings = Vec::new();
+        for person in &scenario.characters {
+            let feet = person.value.position;
+            let ground = physics.cast_ray(feet + DVec3::Y * 0.5, feet - DVec3::Y, &[]);
+            facings.push(Facing::new(match ground {
+                Some(hit) => Some((hit.body, physics.body(hit.body)?.pose.rotation)),
+                None => None,
+            }));
+        }
         let mut runner = Self {
             path: path.to_owned(),
             scenario,
@@ -112,6 +123,7 @@ impl<P: PhysicsApi> Runner<P> {
             floats,
             characters,
             inputs,
+            facings,
             flights: Vec::new(),
             forces: Vec::new(),
             frame,
@@ -327,8 +339,9 @@ impl<P: PhysicsApi> Runner<P> {
             slot.value = self.physics.body(*id)?.pose;
             check(&slot.name, &slot.value)?;
         }
-        for (slot, id) in self.frame.characters.iter_mut().zip(&self.characters) {
+        for ((slot, id), facing) in self.frame.characters.iter_mut().zip(&self.characters).zip(&self.facings) {
             slot.value.position = self.physics.character(*id)?.position;
+            slot.value.rotation = facing.rotation();
             check(&slot.name, &slot.value)?;
         }
         self.frame.projectiles.clear();
@@ -447,6 +460,13 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.physics.step()?;
         self.tick += 1;
+        for (i, id) in self.characters.iter().enumerate() {
+            let ground = match self.physics.character(*id)?.ground {
+                Some(body) => Some((body, self.physics.body(body)?.pose.rotation)),
+                None => None,
+            };
+            self.facings[i].step(self.inputs[i].walk, ground);
+        }
         self.update_frame()?;
         self.find_impacts(&balls);
         Ok(())
