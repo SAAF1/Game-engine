@@ -10,7 +10,11 @@ A person's solid body can't be moved by what hits it. That keeps people on their
 
 - **Momentum disappears.** A crate that hits someone stops, whatever it weighs, and neither the person nor the deck feels it.
 - **A wedged person anchors a raft.** Someone stuck between loose things holds a light raft in place.
-- **Crates sink in for a moment.** The reviewer saw up to 37 mm of overlap; the 84 stands in `tests/floating.rs` reach 21 mm.
+- **Crates sink in.** Up to 37 mm for a moment. In 9 of 120 cases where someone walks into crates and stops, one stays more than 10 mm deep, 29 mm at worst. Moving people clear of loose things once, before they are planted, may fix that.
+- **Crates get flung.** The person's body can't be moved, so someone jostling among crates can fling one. In 160 minutes of deliberate jostling, 20 steps jumped from under 2 m/s to over 2.5 m/s, once to about 21 m/s. It never happened with nobody near.
+- **Jumps get lost in very high waves:** 5 of 150 in waves 2.5 times as high as the test sea. None in the test sea.
+
+The numbers come from the last review of PR #7.
 
 No Milestone 1 gate needs this. It matters once heavy cargo breaks loose, or people should be knocked over.
 

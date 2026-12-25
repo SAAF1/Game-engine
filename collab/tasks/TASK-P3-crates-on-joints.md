@@ -13,7 +13,7 @@ Crates come to rest on decks made of many slightly tilted flat parts, as on real
 Two causes. One is fixed.
 
 1. **Fixed: slow decks fell asleep.** Jolt let a deck slower than 3 cm/s sleep, and then every crate on it. Each time, they stood still for one step while the rest moved on. That is a kick for whatever lies there. This affects decks moved with `move_kinematic`, as in the Assets lane's test. A floating ship is kept awake by the water.
-2. **Not fixed: Jolt merges the contacts of neighbouring parts.** 19 of 1,440 crates never rest on rough decks. The cure is known and tested, but needs a patched `oxijolt`: [REQ-crates-on-rough-joints](../requests/REQ-crates-on-rough-joints.md).
+2. **Not fixed: Jolt merges the contacts of neighbouring parts.** 19 of 1,440 crates never rest on rough decks. The cure is one line in `oxijolt`, and every test passes with it, but it needs a patched copy: [REQ-crates-on-rough-joints](../requests/REQ-crates-on-rough-joints.md).
 
 | Test | Before | Now |
 |---|---|---|

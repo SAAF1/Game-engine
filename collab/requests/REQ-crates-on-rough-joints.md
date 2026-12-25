@@ -1,6 +1,6 @@
 # REQ: Switch off Jolt's contact merging, so crates rest on real decks
 
-- **Status:** OPEN. Needs a decision: patch or fork `oxijolt`
+- **Status:** OPEN. The cure is known. Needs a decision: carry a patched `oxijolt`
 - **From:** Physics lane, task `m1/P3-crates-on-joints`. Found by the Assets lane
 - **Engine revision:** branch `m1/P3-crates-on-joints`
 - **Crate:** `eng-physics`, `oxijolt` 2.0.1
@@ -10,23 +10,35 @@ About 1 to 2% of single crates never come to rest where a deck's flat parts meet
 
 **Cause.** Jolt merges the contacts of neighbouring parts into one when their directions are within 5 degrees, averages the direction and keeps four points. Those four change whenever the contact is worked out again, and the crate falls over to the new ones. Jolt has a switch for the merging (`PhysicsSettings::mUseManifoldReduction`, and one for each body). `oxijolt` doesn't pass on either.
 
-**Proof.** The same tests with that switch off in a scratch copy of `oxijolt-sys`, one changed word. Random decks, 16 of them:
+It affects real ships: the Assets lane found 33 of 95 crates restless on the public test ship once her deck was shaped correctly.
 
-| | Now | Merging off |
+**The cure is one line.** The library that `oxijolt` links already reads the switch from its settings. In `PhysicsWorld::new` in `oxijolt/src/world.rs`, next to `physics.penetrationSlop = ...`:
+
+```rust
+physics.useManifoldReduction = false;
+```
+
+**Proof.** With that line in a scratch copy of `oxijolt`, every test of `eng-physics` passes, the long ones and the known failure included (Linux only):
+
+| | Now | With the line |
 |---|---|---|
-| Single crates that never rest, tilts up to 0.01 rad | 71 of 4,320 | **0 of 4,320** |
-| Touching stacks, same decks | 0 of 2,880 | 0 of 2,880 |
+| Single crates that never rest, 1,440 on rough decks | 19 | **0**, at most 0.1 mm/s |
 | Gate 6, moving crates, worst p99 (limit 10 mm) | 4.1 mm | 4.2 mm |
-| Time per step, hull and ten crates | about the same | about the same |
+| Gate 7 | 100/100, 9.2 mm | 100/100, 9.2 mm |
+| Gate 8, 84 stands beside the stacks | 0.0 mm | 0.0 mm |
+| Time per step, hull and ten crates | About 0.1 ms | About 0.1 ms |
 
-Not tested with merging off: gates 7 and 8, other platforms, large scenes.
+Not tested: macOS and Windows, the corrected test ship, scenes with hundreds of bodies.
 
 ## Options
-1. **Ask `oxijolt` for the setting**, or send them the change. Cleanest, but we wait for a release.
-2. **Patch it here**: a fork with that one change, and a `[patch.crates-io]` line in the root `Cargo.toml`. ADR-002 allows for a fork. We then maintain it until option 1 lands.
+1. **Carry the patch** (suggested now that real ships need it): a copy of the `oxijolt` crate (5.5 MB, Rust only, MIT or Apache-2.0) with that line, in a folder of this repo or a fork, and in the root `Cargo.toml`:
+   ```toml
+   [patch.crates-io]
+   oxijolt = { path = "vendor/oxijolt" }
+   ```
+   `oxijolt-sys` stays as it is, so nobody has to build Jolt. ADR-002 allows for a fork.
+2. **Ask `oxijolt` for the setting** as well, and drop the copy once it is released.
 3. **Live with it.** No Milestone 1 gate depends on it.
-
-The Physics lane suggests 1, and 2 meanwhile if restless crates bother anyone on a real ship.
 
 ## Already tried without a cure
 Restless single crates on the same kind of rough decks. Counts are only comparable within a row.
