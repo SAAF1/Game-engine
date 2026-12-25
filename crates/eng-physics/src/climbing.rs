@@ -191,9 +191,11 @@ impl Character {
         let from = spot + up * (STEP + LIP);
         let ray = RayCast::new(point_in(from), vec_in(spot - up * STEP - from));
         let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
-        let hit = world.cast_ray(&ray, &QueryFilter::new().object_layers(&fixed)).ok().flatten();
+        // All hits come in a fixed order. Jolt's own closest one of several at the same distance can be another after
+        // loading a save.
+        let hits = world.cast_ray_all(&ray, &QueryFilter::new().object_layers(&fixed)).unwrap_or_default();
         let steepest = world.character(self.jolt).map_or(1.0, |me| me.cos_max_slope_angle().into());
-        hit.is_some_and(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest)
+        hits.first().is_some_and(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest)
     }
 }
 
