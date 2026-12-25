@@ -1,0 +1,18 @@
+[package]
+name = "land"
+description = "Rolling ground and a building, without a sea"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bevy.workspace = true
+clap.workspace = true
+eng-bevy.workspace = true
+eng-core.workspace = true
+eng-physics.workspace = true
+eng-sim.workspace = true
