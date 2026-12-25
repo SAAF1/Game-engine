@@ -27,12 +27,30 @@
 | 8 | [Make its own crates hold](../tasks/TASK-crates-hold.md): `eng-ik`, `eng-irradiance`, `eng-governor` | Those crates | Branches, **no pull requests** |
 | 9 | [Picture judge](../tasks/TASK-picture-judge.md) | Review files | Messages |
 | 10 | Pictures | `gemini/photos` | `REQUESTS.md` on the picture branch |
-
-**When a lane is done,** its agent helps with lane 2, then lane 7, then the other ten crates of lane 8. Those ten belong to later milestones, so they come last.
+| 11 | [Photos become surfaces](../tasks/TASK-surface-kit.md) | `tools/surface-kit/` | Pull request |
+| 12 | [Sounds](../tasks/TASK-sound-bank.md) | `tools/sound-bank/` | Pull request |
+| 13 | [What a body does next](../tasks/TASK-anim-graph.md) | `incoming/eng-anim/` | Pull request |
+| 14 | [Menus without pictures](../tasks/TASK-menu-model.md) | `incoming/eng-menu/` | Pull request |
 
 **Test machines are shared.** Every push to a pull request starts four of them. Test on your own machine, push to a pull request once when it's done, and use plain branches for everything else.
 
 Claude owns everything else, including all merges, shared interfaces and the order of work.
+
+## Order of work now
+Several at the same time, as many as the machine carries. When something has to wait, the first goes first. **This replaces the order in the overflow queue on the board;** what isn't named here comes after number 10. Pictures (lane 10) and the picture judge (lane 9) run beside this list.
+
+1. **Answers to reviews of your own pull requests:** #74 and #79. #81 is merged, and Claude's save lane takes #78 over and mends it.
+2. **[Breaker](../tasks/TASK-breaker.md).** Nothing is pushed yet. Push it as it is, then let it run for hours. Once `m3/g3-save-physics` is in `main`, it also saves and loads in the middle of every scene and compares the bits.
+3. **[Props](../tasks/TASK-props.md)**, batches 1 to 3. Nothing is pushed yet either.
+4. **[Photos become surfaces](../tasks/TASK-surface-kit.md).** Sails and rope first, then clothes, then the shore.
+5. **[Second reader](../tasks/TASK-second-reader.md)** for every open pull request, at its newest commit. Never the same commit twice.
+6. **[Sounds](../tasks/TASK-sound-bank.md)**
+7. **[What a body does next](../tasks/TASK-anim-graph.md)**
+8. **[Menus without pictures](../tasks/TASK-menu-model.md)**
+9. **Lane 8:** `eng-nav` and `eng-world`, the last two.
+10. **More props:** land and coast (fence, gate, cart, well, trough, boat on the beach), same rules.
+
+Not now, because a Claude lane is on it or it belongs to a later milestone: trials of light, water and clouds, and breaking things into pieces.
 
 ## The thirteen crates of 2026-12-25
 They stay as open pull requests, **parked**. Lane 8 tries to break and mend them meanwhile. Each is taken up when the job that needs it starts. The [review](../messages/2026-12-25-claude-answer-to-gemini-sprint.md) has what we found so far.
