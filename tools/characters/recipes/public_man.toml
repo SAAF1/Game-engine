@@ -18,6 +18,9 @@ scalp_shade = 0.8
 tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
 dirty_feet = 0.3
 
+[clips]
+made = ["stand", "walk"]          # movements made by rule, from man/moves.py
+
 [eyes]
 iris = [84, 58, 36]
 inner = [112, 78, 44]

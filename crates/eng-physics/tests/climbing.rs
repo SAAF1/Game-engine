@@ -330,6 +330,7 @@ fn ladders_that_make_no_sense_are_refused() {
         LadderDesc { top: DVec3::ZERO, ..good },
         LadderDesc { facing: DVec3::Y, ..good },
         LadderDesc { facing: DVec3::ZERO, ..good },
+        LadderDesc { top: DVec3::Y * 0.05, ..good },
         LadderDesc { width: 0.0, ..good },
         LadderDesc { width: f64::NAN, ..good },
         LadderDesc { top: DVec3::splat(f64::NAN), ..good },
@@ -337,6 +338,76 @@ fn ladders_that_make_no_sense_are_refused() {
         assert!(matches!(world.add_ladder(floor, &bad), Err(PhysicsError::Invalid(_))), "{bad:?}");
     }
     assert!(matches!(world.add_ladder(BodyId(99), &good), Err(PhysicsError::NotFound)));
+}
+
+/// Someone climbs up a ladder on a static body made of boxes, from its foot, and `aside` from its middle. Its line goes up
+/// from the origin on the +z side. Returns how it ends after `seconds`.
+fn climb_up(
+    solid: &[(DVec3, DVec3)],
+    tilt: f64,
+    top: f64,
+    width: f64,
+    aside: f64,
+    extra: Option<BodyDesc>,
+) -> CharacterState {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let mut wall = boxes(BodyKind::Static, Layer::World, solid);
+    wall.pose.rotation = DQuat::from_rotation_x(tilt.to_radians());
+    let wall = world.add_body(&wall).unwrap();
+    let desc = LadderDesc { bottom: DVec3::ZERO, top: DVec3::Y * top, facing: DVec3::Z, width };
+    world.add_ladder(wall, &desc).unwrap();
+    if let Some(extra) = extra {
+        world.add_body(&extra).unwrap();
+    }
+    let position = DVec3::new(aside, 0.0, 0.45);
+    let who = CharacterDesc { height: HEIGHT, radius: RADIUS, mass: 80.0, position };
+    let who = world.add_character(&who).unwrap();
+    world.set_character_input(who, CharacterInput { climb: Some(1.0), ..Default::default() }).unwrap();
+    (0..ticks(8.0)).for_each(|_| world.step().unwrap());
+    world.character(who).unwrap()
+}
+
+/// What counts is the floor in front of the climber, not in front of the middle of the ladder.
+#[test]
+fn getting_off_a_wide_ladder_at_its_side() {
+    let v = DVec3::new;
+    // A floor at the top on the right, and nothing on the left.
+    let solid = [(v(-1.5, 0.0, -0.1), v(1.5, 3.9, 0.0)), (v(0.4, 3.9, -2.0), v(1.5, 4.0, 0.0))];
+    let right = climb_up(&solid, 0.0, 4.0, 3.0, 1.0, None);
+    assert!(right.grounded && (right.position.y - 4.0).abs() < 0.01, "{right:?}");
+    let left = climb_up(&solid, 0.0, 4.0, 3.0, -1.0, None);
+    assert!(left.ladder.is_some() && (left.position.y - 3.0).abs() < 0.01, "{left:?}");
+}
+
+/// Neither a steep spar nor a loose crate is a floor to get off on.
+#[test]
+fn a_ladder_past_things_that_are_no_floor() {
+    let v = DVec3::new;
+    let mast = [(v(-0.05, 0.0, -0.1), v(0.05, 3.9, 0.0))];
+    let turned = DQuat::from_rotation_x(75f64.to_radians());
+    let spar = Pose { position: v(0.0, 4.0, -0.25), rotation: turned };
+    let spar = body(BodyKind::Static, Layer::World, cuboid(0.5, 0.05, 0.5), spar, 0.0);
+    let hung = body(BodyKind::Kinematic, Layer::Prop, cuboid(0.4, 0.1, 0.2), at(0.0, 3.9, -0.35), 20.0);
+    for extra in [spar, hung] {
+        let end = climb_up(&mast, 0.0, 4.0, 0.4, 0.0, Some(extra));
+        assert!(end.ladder.is_some() && end.position.y < 3.1, "{end:?}");
+    }
+}
+
+/// Where the wall leans over the climber, their head needs the room and not their feet.
+#[test]
+fn a_ladder_that_leans_over_the_climber() {
+    let v = DVec3::new;
+    let solid = [(v(-1.0, 0.0, -0.3), v(1.0, 9.0, 0.0))];
+    for tilt in [5.0, 10.0, 15.0] {
+        let end = climb_up(&solid, tilt, 6.0, 0.6, 0.0, None);
+        let highest = (6.0 * f64::to_radians(tilt).cos()) - 1.0;
+        assert!(end.ladder.is_some() && (end.position.y - highest).abs() < 0.05, "{tilt} degrees: {end:?}");
+    }
+    // Nobody climbs what hangs over them this far.
+    let end = climb_up(&solid, 25.0, 6.0, 0.6, 0.0, None);
+    assert!(end.ladder.is_none() && end.grounded, "{end:?}");
 }
 
 /// Anything goes: any ladder, any sea, a person who changes their mind all the time, and in every

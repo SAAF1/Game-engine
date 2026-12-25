@@ -8,10 +8,11 @@ use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
     light::TransmittedShadowReceiver,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     platform::collections::HashMap,
     prelude::*,
-    render::render_resource::{AsBindGroup, ShaderType},
+    render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
     shader::ShaderRef,
 };
 use serde::Deserialize;
@@ -26,15 +27,20 @@ impl Wetness {
     }
 }
 
+/// While true, every surface has the same middling wear everywhere. Only to measure what working out the noise costs.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ConstantNoise(pub bool);
+
 pub struct SurfacePlugin;
 
 impl Plugin for SurfacePlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "surface.wesl");
         app.init_resource::<Wetness>()
+            .init_resource::<ConstantNoise>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
-            .add_systems(Update, (dress, soak));
+            .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<ConstantNoise>)));
     }
 }
 
@@ -67,9 +73,25 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+#[bind_group_data(SurfaceKey)]
 pub(crate) struct Surface {
+    /// See [`ConstantNoise`].
+    constant_noise: bool,
     #[uniform(100)]
     terms: SurfaceTerms,
+}
+
+/// Chooses the shader.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SurfaceKey {
+    constant_noise: bool,
+}
+
+impl From<&Surface> for SurfaceKey {
+    fn from(surface: &Surface) -> Self {
+        Self { constant_noise: surface.constant_noise }
+    }
 }
 
 #[derive(ShaderType, Clone, Debug)]
@@ -89,11 +111,31 @@ impl MaterialExtension for Surface {
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("surface.wesl")).with_source("embedded"))
     }
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.constant_noise
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("CONSTANT_NOISE".into());
+        }
+        Ok(())
+    }
 }
 
 /// The surface material made for each material of a model, so that parts keep sharing them.
 #[derive(Resource, Default)]
-struct Made(HashMap<AssetId<StandardMaterial>, Handle<SurfaceMaterial>>);
+pub(crate) struct Made(HashMap<AssetId<StandardMaterial>, Handle<SurfaceMaterial>>);
+
+impl Made {
+    /// Whether anything in the scene has such a surface.
+    pub(crate) fn any(&self) -> bool {
+        !self.0.is_empty()
+    }
+}
 
 type NewPart = (Entity, &'static MeshMaterial3d<StandardMaterial>, &'static GltfMaterialExtras);
 
@@ -129,13 +171,32 @@ fn dress(
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            surfaces.add(ExtendedMaterial { base, extension: Surface { terms } })
+            surfaces.add(ExtendedMaterial { base, extension: Surface { constant_noise: false, terms } })
         });
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
             commands.entity(entity).insert(TransmittedShadowReceiver);
         }
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
+    }
+}
+
+/// Gives every surface a new material, because one that is already drawn keeps its shader.
+fn change_noise(
+    noise: Res<ConstantNoise>,
+    mut parts: Query<&mut MeshMaterial3d<SurfaceMaterial>>,
+    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
+) {
+    let mut others = HashMap::new();
+    for mut part in &mut parts {
+        let other = others.entry(part.id()).or_insert_with(|| {
+            let mut other = surfaces.get(&part.0).filter(|now| now.extension.constant_noise != noise.0)?.clone();
+            other.extension.constant_noise = noise.0;
+            Some(surfaces.add(other))
+        });
+        if let Some(other) = other {
+            part.0 = other.clone();
+        }
     }
 }
 

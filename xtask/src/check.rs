@@ -26,7 +26,7 @@ pub fn run(args: Args) -> Outcome {
     let mut test = vec!["test", "--locked", "--quiet"];
     if args.all {
         for command in [&mut clippy, &mut test] {
-            command.extend(["--workspace", "--features", "eng-bevy/dev"]);
+            command.extend(["--workspace", "--features", "eng-bevy/dev,eng-audio/speakers"]);
         }
     }
     clippy.extend(["--", "-D", "warnings"]);
