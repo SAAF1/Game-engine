@@ -45,3 +45,5 @@ Open:
 - The Mac package was built in CI, but nobody has opened it on a Mac.
 - The benchmark still plays the made-up scene. It should play the real ships once S2 has merged.
 - `snap --paint` only changes plain materials, not our own shaders.
+
+Where it stands, 25 December 09:05 UTC: the review's two last races in `source::build` are fixed and tested. The branch also has the two film fixes (camera paths, hit marks on the drawn planks) and #28, whose code they need. Next: review of this diff, then L1 on `m2/l1-benchmark`.

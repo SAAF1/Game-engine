@@ -273,6 +273,8 @@ mod tests {
     fn an_edit_undone_during_the_build_is_noticed() {
         let code = workspace("undone");
         let (target, bob, kept) = (code.join("target"), code.join("crates/low/src/bob.rs"), code.join("kept.rs"));
+        // Cargo writes its lock file the first time, which would be noticed too.
+        assert_eq!(draw(&code, &target), "one");
         crate::run(Command::new("cp").arg("-p").args([&bob, &kept])).unwrap();
         let mut tries = 0;
         let program = build(&code, &target, |_| {

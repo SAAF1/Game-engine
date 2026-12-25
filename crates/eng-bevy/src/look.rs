@@ -130,7 +130,7 @@ fn light_the_world(
             shadow_depth_bias: 0.002,
             ..default()
         },
-        shadow_maps(look.quality, false),
+        shadow_maps(look.quality, f64::INFINITY),
         Transform::default().looking_to(sun.direction, Vec3::Y),
     ));
     if look.light != Light::Overcast {
@@ -143,21 +143,31 @@ fn light_the_world(
     }
 }
 
-/// How the shadow maps are spread over the distance. `close` spends the first one on the nearest 2 m, or it
-/// would be too coarse for a face. That blurs shadows further away, so it is only for close-ups.
-fn shadow_maps(quality: Quality, close: bool) -> CascadeShadowConfig {
+/// How the shadow maps are spread over the distance, while the nearest person is `distance` metres away.
+fn shadow_maps(quality: Quality, distance: f64) -> CascadeShadowConfig {
     let (count, reach) = match quality {
         Quality::Low => (2, 150.0),
         Quality::Medium => (3, 250.0),
     };
-    CascadeShadowConfigBuilder {
+    let mut maps = CascadeShadowConfigBuilder {
         num_cascades: count,
-        // With only two, everything beyond the first would suffer too much.
-        first_cascade_far_bound: if close && count > 2 { 2.0 } else { 20.0 },
+        first_cascade_far_bound: 20.0,
         maximum_distance: reach,
         ..default()
     }
-    .build()
+    .build();
+    if let Some(reach) = close_up(distance).filter(|_| quality == Quality::Medium) {
+        maps.bounds.insert(0, reach);
+    }
+    maps
+}
+
+/// Near a person one more shadow map covers the nearest metres, because the others are too coarse for a face. They
+/// stay as they are, so no shadow further away changes. Only the distance counts, not what was drawn before: the
+/// same view must always look the same.
+pub(crate) fn close_up(distance: f64) -> Option<f32> {
+    // It grows from almost nothing, so nobody sees it arrive.
+    (distance < 3.0).then(|| 0.3 + 1.7 * ((3.0 - distance) / 1.5).min(1.0) as f32)
 }
 
 fn watch_for_close_ups(
@@ -165,15 +175,12 @@ fn watch_for_close_ups(
     eye: Res<Eye>,
     frame: Res<CurrentFrame>,
     mut suns: Query<&mut CascadeShadowConfig, With<DirectionalLight>>,
-    mut close: Local<bool>,
 ) {
     let nearest = frame.0.characters.iter().map(|c| distance_to_person(eye.position, c.value.position));
-    let now = is_close(nearest.fold(f64::INFINITY, f64::min), *close);
-    let changed = std::mem::replace(&mut *close, now) != now;
+    let wanted = shadow_maps(look.quality, nearest.fold(f64::INFINITY, f64::min));
     for mut maps in &mut suns {
-        // A new sun starts without knowing about a close-up.
-        if changed || maps.is_added() {
-            *maps = shadow_maps(look.quality, now);
+        if maps.bounds != wanted.bounds {
+            *maps = wanted.clone();
         }
     }
 }
@@ -182,11 +189,6 @@ fn watch_for_close_ups(
 pub(crate) fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     let height = (eye.y - feet.y).clamp(0.0, 1.8);
     eye.distance(feet + DVec3::Y * height)
-}
-
-/// Starts at 1.5 m and ends at 2 m, so that it doesn't switch back and forth.
-pub(crate) fn is_close(distance: f64, was: bool) -> bool {
-    distance < if was { 2.0 } else { 1.5 }
 }
 
 /// How far below sea level the sky's planet starts, so that no wave trough is under ground.
@@ -296,16 +298,40 @@ fn half(value: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_core::Pose;
+    use eng_sim::{Frame, Named};
 
     #[test]
-    fn a_close_up_starts_and_ends_at_different_distances() {
+    fn a_close_up_adds_a_shadow_map_and_changes_no_other() {
         let feet = DVec3::new(10.0, 4.0, 0.0);
         let face = distance_to_person(DVec3::new(10.0, 5.7, 1.0), feet);
         assert!((face - 1.0).abs() < 1e-9, "at eye height only the horizontal distance counts: {face}");
         assert!((distance_to_person(DVec3::new(10.0, 6.8, 0.0), feet) - 1.0).abs() < 1e-9);
-        assert_eq!([1.4, 1.7, 2.1].map(|d| is_close(d, false)), [true, false, false]);
-        assert_eq!([1.4, 1.7, 2.1].map(|d| is_close(d, true)), [true, true, false]);
-        assert!(!is_close(f64::INFINITY, true), "nobody there");
+        assert_eq!([0.5, 1.5, 3.0, f64::INFINITY].map(close_up), [Some(2.0), Some(2.0), None, None]);
+        let (near, far) = (shadow_maps(Quality::Medium, 1.0), shadow_maps(Quality::Medium, 9.0));
+        assert_eq!(near.bounds[1..], far.bounds, "shadows further away must not change");
+        assert_eq!(shadow_maps(Quality::Low, 1.0).bounds.len(), 2);
+    }
+
+    #[test]
+    fn shadows_dont_depend_on_the_view_before() {
+        let mut world = World::new();
+        world.insert_resource(Look::default());
+        let feet = DVec3::new(10.0, 4.0, 0.0);
+        let person = Named { name: "sailor".into(), value: Pose { position: feet, ..Pose::IDENTITY } };
+        world.insert_resource(CurrentFrame(Frame { characters: vec![person], ..Default::default() }));
+        let mut bounds_after = |distances: &[f64]| {
+            let sun = world.spawn((DirectionalLight::default(), shadow_maps(Quality::Medium, f64::INFINITY))).id();
+            for distance in distances {
+                world.insert_resource(Eye { position: feet + DVec3::new(*distance, 1.7, 0.0), ..default() });
+                world.run_system_once(watch_for_close_ups).unwrap();
+            }
+            world.get::<CascadeShadowConfig>(sun).unwrap().bounds.clone()
+        };
+        assert_eq!(bounds_after(&[1.7]), bounds_after(&[1.0, 1.7]));
+        assert_eq!(bounds_after(&[1.7]), bounds_after(&[9.0, 1.7]));
+        assert_ne!(bounds_after(&[1.7]), bounds_after(&[9.0]));
     }
 
     #[test]
