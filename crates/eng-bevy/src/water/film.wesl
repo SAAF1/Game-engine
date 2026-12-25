@@ -94,7 +94,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let lines = line_at(p);
     // Water piles up against a moving bow and runs up the planks there.
     let from_bow = p.z - film.low.z;
-    let piled = 0.3 * film.speed * film.speed / 19.6 * exp(-from_bow / 3.0);
+    let piled = 0.55 * film.speed * film.speed / 19.6 * exp(-from_bow / (0.8 + 0.9 * film.speed));
     let now = lines.z + piled;
     if outside <= 0.0 || p.y > lines.x + piled + 1.6 {
         discard;
@@ -112,7 +112,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let film_of_water = 1.0 - smoothstep(-0.35, 0.1, to_dripping);
 
     // Foam is left behind when a wave falls, and slides down in threads.
-    let above = max(p.y - now - (streaks + 0.4 * drips - 0.7) * (0.25 + 1.6 * piled), 0.0);
+    let above = max(p.y - now - (0.6 * streaks + 0.3 * drips + 0.8 * noise(p * vec3(1.7, 0.5, 1.7) + 3.0) - 0.85) * (0.25 + 1.1 * piled), 0.0);
     let sliding = p + vec3(0.0, 0.35 * film.time, 0.0);
     let threads = noise(sliding * vec3(9.0, 1.1, 9.0)) * 0.6 + noise(sliding * vec3(31.0, 5.0, 31.0)) * 0.4;
     let left_behind = 1.0 - smoothstep(0.0, max(lines.y - lines.z, 0.05) + 0.25, above);

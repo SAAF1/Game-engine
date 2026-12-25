@@ -75,6 +75,7 @@ struct Burst {
     velocity: vec2<f32>,
     ago: f32,
     seed: f32,
+    half_width: vec4<f32>,
 }
 
 struct Rings {
@@ -609,7 +610,7 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
 
     // At the bow the water is pushed up and breaks. It peels off sideways and dies down along the hull.
     let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
-    let pushed = lead * exp(-from_bow / (1.0 + 0.9 * speed)) * exp(-hull / (0.25 + 0.16 * speed));
+    let pushed = lead * exp(-from_bow / (1.0 + 1.5 * speed)) * exp(-hull / (0.3 + 0.22 * speed));
     let peeled = hull - 0.2 * from_bow;
     let curl = lead * exp(-peeled * peeled / (0.15 + 0.03 * from_bow)) * exp(-from_bow / (2.0 * speed)) * step(hull, 900.0);
     // Behind the stern lies a band of churned water that spreads and settles.
@@ -930,13 +931,13 @@ fn vertex(in: Vertex) -> Card {
             let far = chance(card, seed, 1u);
             let up = chance(card, seed, 2u);
             // Thrown by the bow as it moves on, up to three metres behind the stem.
-            let from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.25 + 0.35 * far) - ahead * 3.0 * far;
+            let thrown_from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.3 * chance(card, seed, 9u) + mix(b.half_width[u32(3.0 * far)], b.half_width[min(u32(3.0 * far) + 1u, 3u)], fract(3.0 * far))) - ahead * 3.0 * far;
             let v = vec3(out_dir * (0.8 + 1.8 * chance(card, seed, 3u)) + 0.55 * b.velocity, 0.0).xzy
                 + vec3(0.0, (1.0 + 4.0 * up * up) * (0.45 + 0.85 * b.strength), 0.0);
-            place = vec3(from.x, b.place.y, from.y) + thrown(v, age);
+            place = vec3(thrown_from.x, b.place.y, thrown_from.y) + thrown(v, age);
             life = 0.55 + 0.9 * up * (0.4 + 0.6 * b.strength);
             size = (0.12 + 0.5 * age) * (0.7 + 0.8 * chance(card, seed, 4u));
-            dense = 0.75 * smoothstep(0.0, 0.5, b.strength);
+            dense = 1.3 * smoothstep(0.0, 0.4, b.strength);
         }
     } else {
         // Each cell of a grid around the camera looks for a breaking crest, once in a while.
@@ -978,7 +979,7 @@ fn vertex(in: Vertex) -> Card {
             place = top + thrown(v, age);
             life = 0.5 + 0.6 * up;
             size = (0.15 + 0.55 * age) * (0.7 + 0.8 * chance(card, seed, 4u));
-            dense = 0.5 * most;
+            dense = most;
         }
     }
     let part = age / life;
@@ -1012,7 +1013,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     let drops = smoothstep(0.62, 0.8, noise(at + 11.0, 8.0));
     let body = smoothstep(0.35 + 0.35 * in.state.y, 0.85, clumps + 0.45 * (1.0 - from_middle));
     let falls_off = 1.0 - smoothstep(0.3, 1.0, from_middle);
-    let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y) * (1.0 - in.state.y);
+    let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y);
     let alpha = saturate(in.state.x * fades * falls_off * (0.75 * body + 0.7 * drops));
     if alpha < 0.004 {
         discard;

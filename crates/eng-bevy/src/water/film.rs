@@ -34,12 +34,17 @@ const MEMORY: f64 = 35.0;
 
 pub struct FilmPlugin;
 
+/// Finds out what is wet and what the bows throw up.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Soak;
+
 impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "film.wesl");
-        app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
-            .init_resource::<Films>()
-            .add_systems(Update, (dress, soak).chain().in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+        app.add_plugins(MaterialPlugin::<FilmMaterial>::default()).init_resource::<Films>().add_systems(
+            Update,
+            (dress, soak).chain().in_set(Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
+        );
     }
 }
 
@@ -137,7 +142,7 @@ fn dress(
 #[derive(Resource, Clone, Default)]
 pub struct Bursts(pub [Burst; BURSTS]);
 
-pub fn soak(
+fn soak(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     films: Res<Films>,
@@ -249,10 +254,17 @@ impl Past {
             let speed = velocity.length();
             let sinking = ((high[0] - low[0]) / seconds).max(0.0);
             // A bow that is out of the water, or deep under it, throws nothing.
-            let blow = 0.16 * speed + 0.28 * sinking * (speed / 3.0).min(1.0) - 0.55;
+            let blow = 0.18 * speed + 0.35 * sinking * (speed / 3.0).min(1.0) - 0.36;
             if blow <= 0.0 {
                 return None;
             }
+            // Bows flare outwards, so where spray clears the hull is wider than at the waterline.
+            let last = sides[STATIONS - 1].z - sides[0].z;
+            let half_width = Vec4::from_array(std::array::from_fn(|metres| {
+                let at = (metres as f64 / last * (STATIONS - 1) as f64).min((STATIONS - 2) as f64);
+                let (first, part) = (at as usize, at.fract());
+                (sides[first].x + (sides[first + 1].x - sides[first].x) * part) as f32 * 1.25 + 0.3
+            }));
             let stem = DVec3::new(0.0, high[0], sides[0].z);
             Some(Burst {
                 place: to_render(point.pose.point_to_world(stem), origin),
@@ -261,6 +273,7 @@ impl Past {
                 ago: (now - point.time) as f32,
                 // Repeats after eight minutes.
                 seed: (point.time * 2.0).round().rem_euclid(1000.0) as f32,
+                half_width,
             })
         })
     }

@@ -37,6 +37,8 @@ pub struct Burst {
     pub ago: f32,
     /// Makes every burst different.
     pub seed: f32,
+    /// Half the hull's width a metre above the water, 0 to 3 m behind the stem.
+    pub half_width: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]

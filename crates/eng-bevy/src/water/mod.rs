@@ -242,7 +242,7 @@ impl Plugin for WaterPlugin {
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
-            .add_systems(Update, update.after(film::soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+            .add_systems(Update, update.after(film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
 }
 
@@ -368,7 +368,7 @@ fn update(
     let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
     terms.show_mirror = mirror.0 as u32;
     terms.bursts = bursts.0;
-    for (_, mut spray) in sprays.iter_mut() {
+    for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
     }
     for (water, mut visibility, material) in &mut water {

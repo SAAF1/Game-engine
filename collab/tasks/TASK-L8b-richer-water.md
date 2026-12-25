@@ -7,8 +7,8 @@
 ## Done when
 - [x] 1. Hull and sea meet: wet, dark planks that follow the waves and dry upwards, foam that clings and runs off
 - [x] 2. Shallow water and shore, in the picture only
-- [ ] 3. Spray at the bow and off breaking crests
-- [ ] 4. Light through thin crests, stronger toward the sun
+- [x] 3. Spray at the bow and off breaking crests
+- [x] 4. Light through thin crests, stronger toward the sun
 - [ ] 5. The V of the wake: only if gate 5 allows it
 
 ## Where it stands
@@ -25,8 +25,16 @@ Only where the ground is less than 4.5 m under the sea's middle level. From 4.5 
 - Wet stones: the same film as on hulls.
 - Missing: the ground under water isn't bent by ripples, and has no dancing light.
 
+## Spray and light
+- **Correction:** the commit "Spray and light through crests, unfinished" didn't compile, although its message and this file said it did. The pictures taken then came from the program before it. Fixed since.
+- **Spray** (`spray.rs`): 2,592 soft cards, placed by the shader from the simulated time. A bow throws some whenever it digs in, from her real sides, and breaking crests lose some around the camera. Faint on open water.
+- **Bow wave:** foam climbs the planks with the square of her speed, because the water's own height has to stay.
+- **Light through crests:** green, toward the sun.
+
+## Everything together (`m2/together-l8b`)
+- The ship looked parked there because `m2/together` had only L8a: flat foam can't be seen from 47 m away and 2 m up. With L8b she visibly moves.
+- **The soft near sea comes mostly from smoothing over frames.** Without it, neighbouring pixels differ 1.6 times as much from top to bottom. Finer texture sampling changed nothing. Likely cause, not tested: the motion data follow the water, but ripples run across it, so several positions of a ripple are averaged.
+
 ## Next
-1. **Spray is written but doesn't show yet** (`spray.rs`, the end of `water.wesl`). It builds, with warnings, and its last pictures have no spray in them. Find out why: is the pipeline there, are the bursts empty, are the cards placed outside the picture?
-2. Light through crests (`shine_through`) is in and shows as a faint green at low sun. Compare with it switched off.
-3. The V: only light, unless gate 5 allows height.
-4. `check --all`, `shaders` and `external`. None has been run since the shore; only this crate's own tests passed then.
+1. The V: leave it, gate 5 allows 5 cm there, and waves that low don't show.
+2. `check --all`, `shaders` and `external`, then review. Compare with real photos.
