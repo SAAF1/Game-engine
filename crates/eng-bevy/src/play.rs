@@ -28,7 +28,7 @@ impl<S: SimApi> Player<S> {
     pub fn step(&mut self, hits: &mut Hits) -> Result<(), SimError> {
         self.previous = self.sim.frame().clone();
         self.sim.step()?;
-        hits.0.extend(new_hits(self.sim.frame()));
+        hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         Ok(())
     }
 
@@ -87,16 +87,23 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
 }
 
 /// This frame's impacts, in the space of what was hit, so a mark can stay on a moving ship.
-fn new_hits(frame: &Frame) -> impl Iterator<Item = Hit> + '_ {
-    frame.impacts.iter().map(|impact| {
-        let object = frame.objects.iter().find(|o| o.name == impact.object).map(|o| o.value).unwrap_or_default();
-        let radius = frame.projectiles.iter().find(|p| p.id == impact.projectile).map_or(0.1, |p| p.radius);
+fn new_hits<'a>(before: &'a Frame, frame: &'a Frame) -> impl Iterator<Item = Hit> + 'a {
+    let pose =
+        |frame: &Frame, name: &str| frame.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
+    frame.impacts.iter().map(move |impact| {
+        let object = pose(frame, &impact.object);
+        let ball = |frame: &'a Frame| frame.projectiles.iter().find(|p| p.id == impact.projectile);
+        let point = object.point_to_local(impact.point);
+        let normal = object.rotation.inverse() * impact.normal;
+        // As seen from what was hit, which moves too. A ball fired in this very step has no place before it.
+        let from = ball(before).map(|ball| pose(before, &impact.object).point_to_local(ball.position));
         Hit {
             time: frame.time,
             object: impact.object.clone(),
-            point: object.point_to_local(impact.point),
-            normal: object.rotation.inverse() * impact.normal,
-            radius,
+            point,
+            normal,
+            path: from.and_then(|from| (point - from).try_normalize()).unwrap_or(-normal),
+            radius: ball(frame).or(ball(before)).map_or(0.1, |p| p.radius),
         }
     })
 }
@@ -220,7 +227,8 @@ mod tests {
             normal: DVec3::NEG_Z,
             impulse: 1.0,
         });
-        let hit = new_hits(&now).next().unwrap();
+        let hit = new_hits(&frame(0.0, 10.0, std::f64::consts::FRAC_PI_2, &[(1, 5.0)]), &now).next().unwrap();
+        assert!(hit.path.distance(DVec3::new(8.0, 2.0, 10.0).normalize()) < 1e-9, "{:?}", hit.path);
         assert!(hit.point.distance(DVec3::new(3.0, 2.0, 0.0)) < 1e-9, "{:?}", hit.point);
         assert!(hit.normal.distance(DVec3::X) < 1e-9);
         assert_eq!(hit.radius, 0.08);

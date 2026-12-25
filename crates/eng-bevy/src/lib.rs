@@ -10,6 +10,7 @@ pub mod bench;
 pub mod capture;
 pub mod character;
 pub mod look;
+mod marks;
 pub mod models;
 pub mod options;
 pub mod play;
@@ -48,6 +49,7 @@ impl PluginGroup for EnginePlugins {
             .add(scene::ScenePlugin)
             .add(look::LookPlugin)
             .add(models::ModelPlugin)
+            .add(marks::MarkPlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)
