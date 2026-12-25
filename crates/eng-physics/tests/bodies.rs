@@ -371,6 +371,53 @@ fn the_blow_of_a_tumbled_crate_is_right() {
     }
 }
 
+/// A tumbling crate comes down on one corner after another, also while it still rests on the last one. Whatever changes
+/// its speed by more than 1 m/s is reported, and nothing is reported as much harder than it was.
+#[test]
+fn every_kick_of_a_tumbling_crate_is_reported() {
+    let (mut kicks, mut reports, mut too_much) = (0, 0, 0);
+    let mut worst: f64 = 0.0;
+    for (sideways, friction) in [(0.0, 0.0), (4.0, 0.5), (20.0, 0.0)] {
+        for i in (0..60).map(f64::from) {
+            let mut world = World::new();
+            world.add_body(&BodyDesc { friction, shape: cuboid(400.0, 1.0, 400.0), ..floor() }).unwrap();
+            let turn = DQuat::from_rotation_x(0.2 * i) * DQuat::from_rotation_y(0.3 * i);
+            let place = Pose { position: DVec3::Y * (1.5 + 0.02 * i), rotation: turn };
+            let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.3, 0.3, 0.3), place, 10.0);
+            let spin = DVec3::new((i * 1.3).sin() * 6.0, (i * 0.7).cos() * 3.0, (i * 2.1).sin() * 6.0);
+            desc.motion = Motion { linear: DVec3::X * sideways, angular: spin };
+            (desc.friction, desc.restitution) = (friction, 0.5);
+            let id = world.add_body(&desc).unwrap();
+            let speed = |world: &World| world.body(id).unwrap().motion.linear.y;
+            // What it got in each step, N s, and what was reported.
+            let steps: Vec<(f64, Option<f64>)> = (0..240)
+                .map(|_| {
+                    let before = speed(&world);
+                    world.step().unwrap();
+                    let got = 10.0 * (speed(&world) - before + GRAVITY * DT);
+                    (got.max(0.0), world.contacts().iter().find(|c| c.started).map(|c| c.impulse))
+                })
+                .collect();
+            // Jolt may spread a hit over two steps.
+            for three in steps.windows(3) {
+                let [(_, earlier), (got, now), (rest, _)] = three else { unreachable!() };
+                if *got > 10.0 {
+                    kicks += 1;
+                    assert!(earlier.is_some() || now.is_some(), "a blow of {got} N s was never reported");
+                }
+                if let Some(blow) = now {
+                    reports += 1;
+                    let excess = blow - 1.3 * (got + rest);
+                    worst = worst.max(excess);
+                    too_much += u32::from(excess > 5.0);
+                }
+            }
+        }
+    }
+    println!("{kicks} kicks, {reports} reports, {too_much} of them much too hard, by up to {worst:.1} N s");
+    assert!(kicks > 500 && too_much * 200 < reports && worst < 15.0);
+}
+
 /// A plank lands on its end, so most of the blow goes into turning it.
 #[test]
 fn an_off_centre_hit_is_softer() {

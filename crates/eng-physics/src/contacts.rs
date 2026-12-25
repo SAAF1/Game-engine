@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 /// Rounds of collision detection and solving in each `DT`. With one, a crate that falls over at 5 m/s
 /// is 8 cm into the deck before Jolt notices.
 pub const COLLISION_STEPS: u32 = 4;
+/// How long one takes, seconds.
+const ROUND: f64 = DT / COLLISION_STEPS as f64;
 /// Bodies closer than this still touch, metres. Resting things hover by rounding, and a contact that
 /// opens this little between two rolls of the ship isn't a new hit when it closes.
 const TOUCH_GAP: f64 = 0.002;
@@ -46,7 +48,7 @@ impl Approach {
         let change = self.motion.linear - after;
         let time = if after.distance(self.start) < NO_HIT {
             // Nothing has hit it, but something is near. That was seen in the last round, or it would have.
-            DT * (1.0 - 1.0 / f64::from(COLLISION_STEPS))
+            DT - ROUND
         } else {
             let moved = point_out(body.center_of_mass_position()) - self.center;
             (moved - after * DT).dot(change) / change.length_squared()
@@ -67,8 +69,7 @@ pub struct Contacts {
 
 impl Contacts {
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before) {
-        // Where each pair is in `found`, and how near it was if it is only a guess that it touched by then. A pair
-        // comes up once for every collision step.
+        // Where each pair is in `found`, and its gap there. A pair comes up once for every collision step.
         let mut seen = HashMap::new();
         let mut found: Vec<Contact> = Vec::new();
         let touched_before = self.touching.clone();
@@ -95,7 +96,8 @@ impl Contacts {
             // How fast they came together is only known for the start of the step. If another corner hit first, this
             // one may have come faster, but then the step stopped it.
             let hit = stopped > HIT;
-            let reaches = gap <= 0.0 || closing * DT / f64::from(COLLISION_STEPS) >= gap;
+            let reaches =
+                gap <= 0.0 || (closing * ROUND >= gap && (gap < TOUCH_GAP || is_pushed(world, &manifold, before)));
             if !reaches && !hit && !(known && gap < TOUCH_GAP) {
                 if !seen.contains_key(&pair) {
                     self.touching.remove(&pair);
@@ -104,12 +106,12 @@ impl Contacts {
             }
             self.touching.insert(pair);
             // Something that rests on one corner may come down hard on another.
-            let started = !known || (hit && closing > HIT && !self.goes_on(&manifold, before));
-            let guess = (!reaches).then_some(gap);
-            let earlier: Option<(usize, Option<f64>)> = seen.get(&pair).copied();
-            let better = earlier.is_none_or(|(i, last)| {
-                started && (!found[i].started || last.is_some_and(|last| guess.is_none_or(|gap| gap < last)))
-            });
+            let started = (!known || (hit && closing > HIT)) && !self.goes_on(&manifold, before);
+            // It hit when it was nearest. What is swept can be anywhere by then, so its first contact counts.
+            let swept = [pair.body1, pair.body2].iter().any(|id| before.get(id).is_some_and(|b| b.swept));
+            let earlier: Option<(usize, f64)> = seen.get(&pair).copied();
+            let better =
+                earlier.is_none_or(|(i, last)| started && (!found[i].started || (!swept && last > 0.0 && gap < last)));
             let blow = if started && better && !settings.is_sensor() {
                 blow(world, &manifold, &settings, before)
             } else {
@@ -118,7 +120,7 @@ impl Contacts {
             let Some(new) = contact(world, &manifold, blow, started) else { continue };
             match earlier {
                 None => {
-                    seen.insert(pair, (found.len(), guess));
+                    seen.insert(pair, (found.len(), gap));
                     found.push(new);
                 }
                 // Where it first hit, but the deepest it got, so nothing within a step goes unseen.
@@ -126,7 +128,7 @@ impl Contacts {
                     let depth = found[i].depth.max(new.depth);
                     if better {
                         found[i] = new;
-                        seen.insert(pair, (i, guess));
+                        seen.insert(pair, (i, gap));
                     }
                     found[i].depth = depth;
                 }
@@ -179,6 +181,14 @@ fn is_asleep(world: &PhysicsWorld, pair: &SubShapeIdPair) -> bool {
 fn middle(manifold: &ContactManifold) -> DVec3 {
     let sum: DVec3 = manifold.points.iter().map(|p| point_out(p.point_on1) + point_out(p.point_on2)).sum();
     sum / (2 * manifold.points.len().max(1)) as f64
+}
+
+/// Whether the step changed the speed of either body by more than gravity and what holds it up can.
+fn is_pushed(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> bool {
+    [manifold.pair.body1, manifold.pair.body2].iter().any(|id| {
+        let (Some(b), Ok(body)) = (before.get(id), world.body(*id)) else { return false };
+        b.swept || vec_out(body.linear_velocity()).distance(b.start) > NO_HIT
+    })
 }
 
 /// How fast the two bodies approached each other at the contact, and how much of that the step took away, m/s.
@@ -254,9 +264,9 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
         let now = speed + give(normal * push + drag);
         push = (push - (now.dot(normal) - bounce * closing) / normal.dot(give(normal))).max(0.0);
     }
-    // Jolt may leave the rest of it for the next step. A small rest is only a doubt about where the bodies were.
-    let (_, stopped) = meeting(world, manifold, before);
-    let rest = Some(closing - stopped).filter(|rest| *rest > HIT).unwrap_or(0.0);
+    // Jolt may leave the rest of it for the next step: as much speed as just closes the gap in one round.
+    let gap = -f64::from(manifold.penetration_depth);
+    let rest = gap.max(0.0) / ROUND;
     push.min(most + heaviest * rest * (1.0 + bounce))
 }
 
