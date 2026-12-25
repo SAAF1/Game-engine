@@ -3,10 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-pub fn check(man: &Path, out: &Path) -> Result<(), String> {
+/// Returns what the file says about itself.
+pub fn check(man: &Path, out: &Path) -> Result<serde_json::Value, String> {
     let file = std::fs::read(man).map_err(|error| format!("{}: {error}", man.display()))?;
-    if says_public(&file) {
-        return Ok(());
+    let json = json(&file).ok_or_else(|| format!("{} isn't a .glb file", man.display()))?;
+    if says_public(&json) {
+        return Ok(json);
     }
     for path in [man, out] {
         if let Some(tree) = work_tree(path).map_err(|error| format!("{}: {error}", path.display()))? {
@@ -17,16 +19,16 @@ pub fn check(man: &Path, out: &Path) -> Result<(), String> {
             ));
         }
     }
-    Ok(())
+    Ok(json)
+}
+
+fn json(glb: &[u8]) -> Option<serde_json::Value> {
+    let length = u32::from_le_bytes(glb.get(12..16)?.try_into().expect("four bytes"));
+    serde_json::from_slice(glb.get(20..20usize.checked_add(length as usize)?)?).ok()
 }
 
 /// Only a file that says `private: false` is public.
-fn says_public(glb: &[u8]) -> bool {
-    let Some(length) = glb.get(12..16).map(|b| u32::from_le_bytes(b.try_into().expect("four bytes"))) else {
-        return false;
-    };
-    let json = 20usize.checked_add(length as usize).and_then(|end| glb.get(20..end)).unwrap_or_default();
-    let Ok(file) = serde_json::from_slice::<serde_json::Value>(json) else { return false };
+fn says_public(file: &serde_json::Value) -> bool {
     let mut marks =
         file["nodes"].as_array().into_iter().flatten().filter_map(|n| n["extras"].get("private")).peekable();
     marks.peek().is_some() && marks.all(|mark| mark == false)
@@ -65,15 +67,19 @@ mod tests {
         file
     }
 
+    fn public(glb: &[u8]) -> bool {
+        json(glb).is_some_and(|file| says_public(&file))
+    }
+
     #[test]
     fn private_unless_marked_public() {
-        assert!(says_public(&glb(r#"{"nodes":[{"name":"man","extras":{"private":false}},{"name":"pelvis"}]}"#)));
-        assert!(!says_public(&glb(r#"{"nodes":[{"extras":{"private":true}}]}"#)));
-        assert!(!says_public(&glb(r#"{"nodes":[{"extras":{"private":"false"}}]}"#)));
-        assert!(!says_public(&glb(r#"{"nodes":[{"extras":{"private":false}},{"extras":{"private":true}}]}"#)));
-        assert!(!says_public(&glb(r#"{"nodes":[{"name":"man"}]}"#)));
-        assert!(!says_public(b"short"));
-        assert!(!says_public(&[255; 40]));
+        assert!(public(&glb(r#"{"nodes":[{"name":"man","extras":{"private":false}},{"name":"pelvis"}]}"#)));
+        assert!(!public(&glb(r#"{"nodes":[{"extras":{"private":true}}]}"#)));
+        assert!(!public(&glb(r#"{"nodes":[{"extras":{"private":"false"}}]}"#)));
+        assert!(!public(&glb(r#"{"nodes":[{"extras":{"private":false}},{"extras":{"private":true}}]}"#)));
+        assert!(!public(&glb(r#"{"nodes":[{"name":"man"}]}"#)));
+        assert!(!public(b"short"));
+        assert!(!public(&[255; 40]));
     }
 
     #[test]

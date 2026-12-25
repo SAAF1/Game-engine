@@ -1,0 +1,12 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "plank.glb",
+    gltf_path_astc: "plank.astc.glb",
+    lods: [],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
