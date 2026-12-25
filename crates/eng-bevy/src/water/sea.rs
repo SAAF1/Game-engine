@@ -103,7 +103,7 @@ impl Swell {
 
         // Slope variance measured at sea (Cox and Munk 1954). The spectrum explains all of it but the
         // smallest ripples, so the waves below 2 m are raised, the shortest most, until it adds up.
-        let measured = 0.003 + 0.00512 * wind.speed;
+        let measured = 0.003 + 0.00512 * wind.wind_speed_10m;
         let roughness = 0.05 * measured;
         let mut ripples = wind.ripples(WIND_RIPPLES, 0.04);
         let short = |w: &Wave| ((2.0 / w.wavelength).ln() / 50f64.ln()).clamp(0.0, 1.0);
@@ -122,7 +122,7 @@ impl Swell {
             bend: bend as f32,
             height: height as f32,
             roughness: roughness as f32,
-            whitecaps: ((wind.speed - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            whitecaps: ((wind.wind_speed_10m - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: (3.5 * steep) as f32,
         }
     }

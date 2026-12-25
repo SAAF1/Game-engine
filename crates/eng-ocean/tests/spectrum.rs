@@ -25,7 +25,7 @@ fn height(waves: &[Wave]) -> f64 {
 #[test]
 fn wind_waves_are_a_little_higher_than_jonswaps_own_height_law() {
     for (speed, fetch) in [(8.0, 60e3), (12.0, 150e3), (15.0, 200e3), (20.0, 300e3)] {
-        let wind = WindSea { speed, fetch, sharpness: 0.5, ..wind() };
+        let wind = WindSea { wind_speed_10m: speed, fetch, sharpness: 0.5, ..wind() };
         let mut waves = wind.waves();
         waves.extend(wind.ripples(60, 0.05));
         let law = 0.0016 * (GRAVITY * fetch / (speed * speed)).sqrt() * speed * speed / GRAVITY;
@@ -188,15 +188,15 @@ fn impossible_winds_are_rejected_with_a_reason() {
     let good = wind();
     let swell = |height, period| vec![SwellTrain { height, period, heading_deg: 0.0 }];
     let cases = [
-        (WindSea { speed: 0.0, ..good.clone() }, "speed"),
-        (WindSea { speed: f64::NAN, ..good.clone() }, "finite"),
+        (WindSea { wind_speed_10m: 0.0, ..good.clone() }, "speed"),
+        (WindSea { wind_speed_10m: f64::NAN, ..good.clone() }, "finite"),
         (WindSea { fetch: 1e6, ..good.clone() }, "fetch"),
         (WindSea { fetch: 0.0, ..good.clone() }, "fetch"),
         (WindSea { sharpness: 1.5, ..good.clone() }, "sharpness"),
         (WindSea { swell: swell(1.0, 0.0), ..good.clone() }, "period"),
         (WindSea { swell: swell(9.0, 8.0), ..good.clone() }, "height"),
         (WindSea { swell: [swell(1.0, 9.0), swell(1.0, 9.0), swell(1.0, 9.0)].concat(), ..good.clone() }, "2 swells"),
-        (WindSea { speed: 40.0, fetch: 2.7e6, ..good.clone() }, "fold"),
+        (WindSea { wind_speed_10m: 40.0, fetch: 2.7e6, ..good.clone() }, "fold"),
     ];
     for (wind, reason) in cases {
         let sea = SeaState { wind: Some(wind.clone()), ..Default::default() };

@@ -24,13 +24,15 @@ const LONGEST_FETCH: f64 = 17_036.0;
 impl WindSea {
     pub(crate) fn validate(&self) -> Result<(), OceanError> {
         let invalid = |message: String| Err(OceanError::Invalid(message));
-        let Self { speed, heading_deg, fetch, sharpness, seed: _, ref swell } = *self;
+        let Self { wind_speed_10m: speed, heading_deg, fetch, sharpness, seed: _, ref swell } = *self;
         let trains = swell.iter().flat_map(|s| [s.height, s.period, s.heading_deg]);
         if ![speed, heading_deg, fetch, sharpness].into_iter().chain(trains).all(f64::is_finite) {
             return invalid("wind: every value must be a finite number".into());
         }
         if !(1.0..=40.0).contains(&speed) {
-            return invalid(format!("wind: speed must be from 1 to 40 m/s, not {speed}. For a calm, leave `wind` out"));
+            return invalid(format!(
+                "wind: wind_speed_10m must be from 1 to 40 m/s, not {speed}. For a calm, leave `wind` out"
+            ));
         }
         let longest = LONGEST_FETCH * speed * speed / GRAVITY;
         if !(1000.0..=longest).contains(&fetch) {
@@ -68,12 +70,12 @@ impl WindSea {
 
     /// Angular frequency with the most energy, rad/s (Hasselmann et al. 1973, JONSWAP).
     pub fn peak(&self) -> f64 {
-        22.0 * libm::cbrt(GRAVITY * GRAVITY / (self.speed * self.fetch))
+        22.0 * libm::cbrt(GRAVITY * GRAVITY / (self.wind_speed_10m * self.fetch))
     }
 
     /// Energy at an angular frequency, m² per rad/s (Hasselmann et al. 1973, JONSWAP).
     pub fn energy(&self, omega: f64) -> f64 {
-        let alpha = 0.076 * libm::pow(self.speed * self.speed / (self.fetch * GRAVITY), 0.22);
+        let alpha = 0.076 * libm::pow(self.wind_speed_10m * self.wind_speed_10m / (self.fetch * GRAVITY), 0.22);
         alpha * GRAVITY * GRAVITY * jonswap_shape(omega, self.peak(), WIND_GAMMA)
     }
 

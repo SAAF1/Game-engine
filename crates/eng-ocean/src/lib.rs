@@ -53,8 +53,8 @@ pub struct SeaState {
 /// the same waves. [`WindSea::waves`] move ships, [`WindSea::ripples`] are only for pictures.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WindSea {
-    /// Wind 10 m above the water, m/s.
-    pub speed: f64,
+    /// Mean wind over 10 minutes, 10 m above the water, without gusts, m/s. JONSWAP takes it as it is.
+    pub wind_speed_10m: f64,
     /// Where the wind blows to, degrees clockwise from north (-Z), like [`Wave::heading_deg`].
     pub heading_deg: f64,
     /// Metres of open water the wind has blown over. More makes higher and longer waves.
