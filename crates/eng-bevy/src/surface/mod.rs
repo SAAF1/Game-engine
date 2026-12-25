@@ -7,6 +7,7 @@ use crate::models::SceneStatus;
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
+    light::TransmittedShadowReceiver,
     pbr::{ExtendedMaterial, MaterialExtension},
     platform::collections::HashMap,
     prelude::*,
@@ -130,6 +131,10 @@ fn dress(
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
             surfaces.add(ExtendedMaterial { base, extension: Surface { terms } })
         });
+        if look.translucent > 0.0 {
+            // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
+            commands.entity(entity).insert(TransmittedShadowReceiver);
+        }
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }
 }

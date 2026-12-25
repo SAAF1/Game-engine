@@ -71,11 +71,11 @@ cargo xtask shot tools/cooker/detailed-ship.scenario.ron --light morning --wet 0
 
 | Level | Triangles | Used up to, in a 45° picture |
 |---|---|---|
-| 0 | 280,000 | 65 m |
-| 1 | 103,000 | 116 m |
+| 0 | 279,000 | 59 m coming closer, 65 m going away |
+| 1 | 103,000 | 106 m coming closer, 116 m going away |
 | 2 | 36,000 | any distance |
 
-A level is kept until she is 10% past its limit, so coming closer they change at about 59 and 106 m.
+A level is kept until she is 10% past its limit, which is why the two differ.
 
 - `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
 
