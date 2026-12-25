@@ -472,8 +472,8 @@ export function facingRotation(facing) {
 }
 
 /** A shape made elsewhere: `{ box: { at, half, turn } }` or `{ hull: [corners] }`, in the recipe's axes. */
-function readySolid({ box, hull }, index, turn) {
-  if (!box && !(hull?.length >= 4)) throw new CookError(`ship: solid ${index} is neither a box nor a hull of at least 4 corners`);
+export function readySolid({ box, hull }, index, turn) {
+  if (!box && !(hull?.length >= 4)) throw new CookError(`solid ${index} is neither a box nor a hull of at least 4 corners`);
   if (hull) return { kind: 'ready', points: hull.map(turn) };
   const [x, y, z, w] = box.turn ?? [0, 0, 0, 1];
   const corner = (p) => {

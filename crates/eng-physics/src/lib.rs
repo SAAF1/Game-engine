@@ -115,7 +115,7 @@ pub struct Contact {
     /// The blow of a new contact, newton-seconds: an estimate for the two bodies alone.
     /// 0 for contacts that last, because Jolt doesn't report the force of resting weight.
     pub impulse: f64,
-    /// These two weren't touching here before this step.
+    /// A new hit: these two weren't touching here before this step, or came down hard on another corner.
     pub started: bool,
 }
 
