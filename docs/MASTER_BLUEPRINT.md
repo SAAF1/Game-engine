@@ -71,6 +71,8 @@ Starting budgets, not measurements. They get replaced once someone runs the benc
 Clustered Forward+ is the starting renderer on the M1. MetalFX and FSR upscaling are not in Bevy 0.20.1, so they are open work, not a given. Neither are volumetric clouds.
 
 ## Roadmap
+> **A new roadmap is proposed** in [the look plan](./specs/LOOK-PLAN.md#roadmap-two-tracks-side-by-side). The table below stays in force until `@saaf1` accepts it.
+
 Each milestone ends in something playable and gets its own spec first. Order after Milestone 1 can change with `@saaf1`'s feedback.
 
 | Milestone | Delivers |
