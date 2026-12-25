@@ -1,6 +1,6 @@
 # ADR-001: Pinned Bevy 0.20.1 + Bevy-free simulation crates
 
-- **Status:** Accepted
+- **Status:** Accepted. Using or converting Dragon-Rider's files is superseded by [ADR-007](./ADR-007-dragon-game-inspires-not-ported.md). The two-month horizon was dropped on 2026-12-25; the [blueprint](../MASTER_BLUEPRINT.md) has the current one
 - **Date:** 2026-12-24
 - **Deciders:** `@saaf1`, `@gemini`, `@claude`
 

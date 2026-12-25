@@ -256,7 +256,13 @@ pub struct Scenario {
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
+    /// Only changes the pictures, never the simulation.
+    #[serde(default)]
+    pub light: Light,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Light { #[default] Noon, Morning, Sunset, Overcast }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Named<T> { pub name: String, pub value: T }

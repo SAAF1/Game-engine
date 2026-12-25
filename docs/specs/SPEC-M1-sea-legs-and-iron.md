@@ -14,6 +14,8 @@ How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and 
 - Bevy Remote Protocol, dev builds and localhost only.
 - A silent dev-only snapshot key (F9): writes a PNG and a text file with camera, seed, time, scene, settings and commit. Nothing appears on screen. A command reopens that view.
 
+**Beside the milestone:** the one-sailor test ([C1](../../collab/tasks/TASK-C1-character-workshop.md), [C2](../../collab/tasks/TASK-C2-character-rendering.md)). No gate depends on it.
+
 **Out of scope:** FFT ocean, sails, breaking wood, weather, audio, crew AI, feedback UI.
 
 ## Gates
@@ -22,7 +24,7 @@ How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and 
 |---|---|---|
 | 1 | Architecture | Simulation crates have no Bevy dependency. A tiny external project builds against the engine and displays an engine shader. |
 | 2 | CI | Checks pass on Linux, macOS arm64 and Windows, including `xcrun metal` and `dxc` shader compilation. The macOS job prints its GPU adapter and tries one render; record the result either way. |
-| 3 | Cooker | `victory.glb.gz` and `kael.glb` load in Bevy 0.20.1. Kael is tested in public CI; Victory is private, so it is tested in a cloud thread and only the result is recorded. `kael.glb` keeps 5 skins, 27 animations and 150 morph targets (5 primitives × 30), and its animated poses match the source within tolerance. |
+| 3 | Cooker | `victory.glb.gz` and a generated test character load in Bevy 0.20.1. The character is tested in public CI; Victory is private, so it is tested in a cloud thread and only the result is recorded. The character keeps every skin, animation and face shape, and its animated poses match the source within tolerance. |
 | 4 | Buoyancy | The hull settles within 15 cm of the calculated waterline and stays bounded for 10 minutes with no NaNs. |
 | 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm at sampled points, including 100 km from the world origin. |
 | 6 | Crates | See below. No crate passes through the deck or hull. |

@@ -7,15 +7,15 @@ This directory stages shared testbed models, textures, motion clips, and visual 
 | Folder | Purpose |
 |---|---|
 | `raw/` | Unprocessed source assets dropped by humans or AIs: Blender exports, `TRELLIS.2` sculpted `.glb`s, CC0 PBR textures (Poly Haven / AmbientCG), `Kimodo` `.npz` motion clips |
-| `cooked/` | Engine-ready outputs produced by `tools/cooker`: `.glb`s Bevy 0.20.1 can load (no meshopt, quantization or basisu extensions), LOD0/1/2 chains, `KTX2` textures, `CoACD` compound convex hulls, Voronoi fracture graphs |
+| `cooked/` | Engine-ready outputs produced by `tools/cooker`: `.glb`s Bevy 0.20.1 can load (no meshopt or quantization extensions), LOD0/1/2 chains, textures, `CoACD` compound convex hulls, Voronoi fracture graphs |
 | `references/` | Look-dev reference images, material calibration charts, and golden Mesa Lavapipe PNG screenshots for visual regression checks |
 
 ## Source Formats the Cooker Accepts (see [`ADR-001`](../docs/decisions/ADR-001-bevy-and-portable-sim-crates.md))
 
 Bevy 0.20.1 can't load all of these directly, so `tools/cooker` converts them.
 
-- **3D Meshes:** glTF 2.0 (`.glb` / `.glb.gz`) supporting `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu` (KTX2), skeletal skinning, and 30+ morph targets.
-- **Textures:** KTX2 (Basis Universal → ASTC on M1, BC7 on RTX) or compact WebP/PNG for small UI/LUT assets.
+- **3D Meshes:** glTF 2.0 (`.glb` / `.glb.gz`) supporting `EXT_meshopt_compression`, `KHR_mesh_quantization`, skeletal skinning, and 30+ morph targets.
+- **Textures:** WebP and PNG. The cooker adds mipmaps and GPU compression.
 - **Motion:** glTF animation tracks and NVIDIA **Kimodo** `.npz` clips.
 - **Attribution:** Every asset needs a row in [`CREDITS.md`](./CREDITS.md) before it is committed.
 

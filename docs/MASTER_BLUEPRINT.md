@@ -6,7 +6,7 @@
 - **Pinned Bevy 0.20.1** handles rendering, animation, UI, input and windowing. We don't rebuild what it already does.
 - **Our own Bevy-free Rust crates** handle what makes these games special: ocean, buoyancy, ship physics, wind, wetness, sails, destruction and flight.
 - A thin **`eng-bevy`** crate connects the two.
-- The project horizon is about two months. After that `@saaf1` may move to another engine, so the simulation crates must be easy to take along.
+- We go as fast as possible, one milestone at a time, with no fixed end date. `@saaf1` may move to another engine later, so the simulation crates must be easy to take along.
 - The naval game lives in **its own repo** and depends on this one.
 
 Targets: M1 MacBook Pro (Metal) and Windows RTX 4070/4080. Development happens in cloud threads on Linux machines without a GPU, and `@saaf1` rarely runs a build, so no work waits for a Mac test. The web is not a current target.
@@ -29,6 +29,7 @@ Game-engine/
 │   ├── eng-assets/       # Cooked-asset manifest and collision data
 │   └── eng-bevy/         # The only engine crate that depends on Bevy: plugins, shaders, water mask
 ├── tools/cooker/         # Turns source models into files Bevy 0.20.1 can load, plus colliders
+├── tools/characters/     # Builds people from text recipes (ADR-008)
 ├── tools/setup-vm.sh     # Prepares a fresh cloud machine
 ├── scenarios/            # Text scenarios used by tests, pictures and demos
 ├── xtask/                # check, sim, shot, compare
@@ -79,6 +80,6 @@ Each milestone ends in something playable and gets its own spec first. Order aft
 | **3. Sails & destruction** | `eng-aero`, `eng-cloth`, `eng-destruction`, particles |
 | **4. Crew & sound** | Animation, foot placement on moving decks, ragdolls, spatial audio, crew navigation |
 | **5. World** | Terrain and islands, streaming, save/load, in-game UI building blocks |
-| **6. Flight proof** | Dragon/glider sandbox on the same crates, clouds |
+| **6. Flight proof** | Glider sandbox on the same crates, clouds |
 
 The naval-game repo can start using the engine once Milestone 1 passes.
