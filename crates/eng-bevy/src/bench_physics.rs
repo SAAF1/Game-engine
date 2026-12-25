@@ -82,7 +82,7 @@ const CRATE: f64 = 0.4;
 /// The first floating ship of a scenario in its sea, with crates in stacks of two all over the deck.
 fn ship(scenario: &Path, crates: usize, merged: bool, each: Duration) -> Result<(Vec<f64>, String)> {
     let scene = Scenario::load(scenario)?;
-    let sea = Scenario::beside(scenario, &scene.sea);
+    let sea = Scenario::beside(scenario, scene.sea.as_ref().ok_or("the scene has no sea")?);
     let sea: SeaState = ron::from_str(&std::fs::read_to_string(sea)?)?;
     let ocean = GerstnerOcean::new(sea)?;
     let is_ship = |object: &&Object| object.body.layer == Layer::Hull && object.model.is_some();
