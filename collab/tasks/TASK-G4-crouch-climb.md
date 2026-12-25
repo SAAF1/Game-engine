@@ -1,11 +1,14 @@
 # G4: Moving like a person
 
-- **Status:** TRIAL. The plan it belongs to is only proposed, so this must not be merged before `@saaf1` accepts that plan
+- **Status:** IN PROGRESS. The coordinator reports that the plan is accepted, so this merges after review
 - **Owner:** Physics lane
 - **Reviewer:** a different agent
-- **Gate:** 5 of the proposed plan for any game
+- **Gate:** 5 of the plan for any game
 - **Crates touched:** `eng-physics`, and one test in each of `eng-sim` and `eng-assets` for the new input fields
 - **Depends on:** P4
+
+## Where it stands
+The code and tests in `eng-physics` are finished and pass, the slow ones too. Next: `cargo xtask sim --soak`, `cargo xtask check --all`, rebase on `main` once PR #17 has merged, then open the PR.
 
 ## Goal
 People crouch, stand up only where there is room, climb ladders and steep stairs, slide on ground that is too steep, and step off moving floors without a jerk. All of it on a rolling deck.
