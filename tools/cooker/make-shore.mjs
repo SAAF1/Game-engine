@@ -28,6 +28,12 @@ function noise(x, z, k = 0) {
 }
 const layered = (x, z, k) => noise(x, z, k) * 0.6 + noise(x * 2.1, z * 2.1, k + 1) * 0.28 + noise(x * 4.3, z * 4.3, k + 2) * 0.12;
 
+/** 0 on open slopes to 1 along the bed of a gully. They run down to the beach and wind a little. */
+function gully(x, z) {
+  const winding = z + 9 * noise(x * 0.025, z * 0.012, 60) + 3 * noise(x * 0.09, 7, 61), at = Math.abs(noise(winding * 0.034, 3.7, 64) + 0.35 * noise(winding * 0.09, x * 0.012, 65));
+  return smooth(clamp(1 - at / 0.17));
+}
+
 export function ground(x, z) {
   const i = clamp(ALONG.findIndex((q) => q > z) - 1, 0, 3) + (z >= 260 ? 3 : 0), a = Math.min(3, i), t = smooth(clamp((z - ALONG[a]) / (ALONG[a + 1] - ALONG[a])));
   const at = PROFILE.map(([px, h]) => [px, mix(h[a], h[a + 1], t)]);
@@ -39,7 +45,14 @@ export function ground(x, z) {
   // Storms leave a ridge of pebbles along the top of the beach, and the waves leave shallow scallops.
   y += 0.16 * Math.exp(-(((inland - 11 - noise(z * 0.06, 3) * 1.5) / 1.6) ** 2)) + 0.05 * Math.sin(z * 0.75 + noise(z * 0.1, 9) * 3) * Math.exp(-(((inland - 3) / 3) ** 2));
   y += 0.06 * layered(x * 0.5, z * 0.5, 20);
-  y += layered(x * 0.09, z * 0.09, 30) * mix(0.02, 0.9, smooth(clamp((inland - 17) / 25))) + layered(x * 0.02, z * 0.02, 40) * 5 * smooth(clamp((inland - 40) / 90));
+  const hill = smooth(clamp((inland - 17) / 25));
+  y += layered(x * 0.09, z * 0.09, 30) * mix(0.02, 0.9, hill) + layered(x * 0.02, z * 0.02, 40) * 5 * smooth(clamp((inland - 40) / 90));
+  // Broken ground starts above the bank, so that the beach and the house keep the outline agreed with the scene.
+  const broken = smooth(clamp((inland - 25) / 22));
+  y -= gully(x, z) * 2.8 * broken;
+  // Ledges: here and there the slope goes in steps, where harder rock comes through.
+  const firm = smooth(clamp((noise(x * 0.018, z * 0.03, 62) - 0.05) * 2.6)) * broken, step = 1.7, k2 = y / step + 0.25 * noise(x * 0.05, z * 0.05, 63), part = k2 - Math.floor(k2);
+  y += firm * step * (smooth(clamp((part - 0.35) / 0.3)) - part) * 0.85;
   // Level ground for the house, and a bed for its slip.
   const [hx, , hz] = HOUSE, out = Math.max(Math.abs(x - hx) - 6.2, Math.abs(z - hz) - 4.0, 0);
   if (out < 2.5) y = mix(1.55, y, smooth(out / 2.5));
@@ -48,12 +61,12 @@ export function ground(x, z) {
 }
 const normalAt = (x, z, e = 0.2) => unit([ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)]);
 
-/** Numbers from `a` to `b`, `fine` apart around the middle part and further apart towards the ends. */
-function spread(a, from, to, b, fine, growth = 1.22) {
+/** Numbers from `a` to `b`, `fine` apart around the middle part and further apart towards the ends, `most` at most. */
+function spread(a, from, to, b, fine, most = Infinity, growth = 1.22) {
   const list = [];
   for (let v = from; v < to + 1e-6; v += fine) list.push(v);
-  for (let v = to, s = fine; v < b;) { s *= growth; v = Math.min(b, v + s); list.push(v); }
-  for (let v = from, s = fine; v > a;) { s *= growth; v = Math.max(a, v - s); list.unshift(v); }
+  for (let v = to, s = fine; v < b;) { s = Math.min(most, s * growth); v = Math.min(b, v + s); list.push(v); }
+  for (let v = from, s = fine; v > a;) { s = Math.min(most, s * growth); v = Math.max(a, v - s); list.unshift(v); }
   return list;
 }
 
@@ -63,12 +76,24 @@ const grassFrom = (z) => 15.5 + noise(z * 0.11, 50) * 2.2 + noise(z * 0.5, 51) *
 /** Light and dark, green and dry stretches of hill. The surface shader reads it as it does the number of a plank. */
 const shade = (kind, x, z) => (kind === 'turf' ? 0.48 + 0.06 * clamp(1.6 * layered(x * 0.035, z * 0.035, 95) + 0.5 * noise(x * 0.3, z * 0.3, 96), -1, 1) : 0.5);
 
+/** How much shows through: earth where the grass has worn away on steep places and in gullies, sand and grit between the pebbles. */
+function bare(kind, x, z) {
+  const inland = SHORE - x;
+  if (kind === 'turf') return clamp((0.93 - normalAt(x, z, 0.8)[1]) * 5.5 + gully(x, z) * 0.55 + 0.5 * layered(x * 0.06, z * 0.06, 97) - 0.12 + 0.5 * clamp(1 - (inland - grassFrom(z)) / 3));
+  // Fine stuff lies at the water's edge and below it, and in drifts higher up.
+  return clamp(smooth(clamp((3.2 - inland + noise(z * 0.25, 98) * 1.2) / 2.5)) * 0.85 + clamp(layered(x * 0.35, z * 0.16, 99) * 1.9 - 0.28) + 0.75 * clamp((inland - 13) / 5));
+}
+
 function land(m) {
-  const xs = spread(-370, -96, -65, -26, 0.75), zs = spread(-260, 13, 60, 260, 0.75);
+  const xs = [...spread(-370, -210, -200, -200, 4), ...spread(-196, -96, -65, -26, 0.9, 4)], zs = spread(-260, 13, 60, 260, 0.9, 4.2);
   const parts = { pebbles: m.part('surface:pebbles'), turf: m.part('surface:turf') }, sizes = { pebbles: 2.16, turf: 2.0 }, made = { pebbles: new Map(), turf: new Map() };
   const corner = (kind, i, j) => {
     const key = i * 10000 + j;
-    if (!made[kind].has(key)) made[kind].set(key, m.vertex(parts[kind], [xs[i], ground(xs[i], zs[j]), zs[j]], normalAt(xs[i], zs[j]), [xs[i] / sizes[kind], zs[j] / sizes[kind]], [shade(kind, xs[i], zs[j]), 0.5]));
+    if (!made[kind].has(key)) {
+      // Points next to the edge of the grass move onto it, so that it runs smoothly.
+      const z = zs[j], edge = SHORE - grassFrom(z), x = Math.abs(xs[i] - edge) < 0.5 * (xs[Math.min(xs.length - 1, i + 1)] - xs[i]) ? edge : xs[i];
+      made[kind].set(key, m.vertex(parts[kind], [x, ground(x, z), z], normalAt(x, z), [x / sizes[kind], z / sizes[kind]], [shade(kind, x, z), 0.5 - 0.5 * bare(kind, x, z)]));
+    }
     return made[kind].get(key);
   };
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
@@ -115,18 +140,53 @@ function stone(m, material, at, r, { turn = 0, tip = 0, rough = 0, detail = 0 } 
 /** Rocks big enough to stop someone, for the picture and the collisions: x, z, size. */
 const ROCKS = (() => {
   restart('rocks');
-  const list = [[-71.5, 33.5, 0.75], [-69.8, 35.2, 1.05], [-68.6, 32.6, 0.6], [-66.5, 36.5, 0.9], [-90.2, 35.5, 0.9], [-91.6, 38.4, 1.4], [-93.5, 33.2, 1.1], [-88.8, 57.0, 1.2], [-91.5, 60.0, 1.9], [-72.2, 63.0, 1.2], [-69.0, 66.0, 1.7], [-66.0, 61.0, 1.0], [-74.5, 70.0, 1.5], [-68.0, 74.0, 2.2], [-63.5, 78.0, 1.8], [-86.2, 27.4, 0.55]];
-  for (let k = 0; k < 34; k++) { const z = between(-120, 230), x = random() < 0.35 ? between(-72, -62) : between(-150, -96); if (Math.hypot(x - EYE[0], z - EYE[1]) > 14 && !(z > 25 && z < 62 && x < -70 && x > -92)) list.push([x, z, between(0.8, 1.6) * (x < -96 ? 2.2 : 1)]); }
+  const list = [[-71.5, 33.5, 0.75], [-69.8, 35.2, 1.05], [-68.6, 32.6, 0.6], [-66.5, 36.5, 0.9], [-72.2, 63.0, 1.2], [-69.0, 66.0, 1.7], [-66.0, 61.0, 1.0], [-74.5, 70.0, 1.5], [-68.0, 74.0, 2.2], [-63.5, 78.0, 1.8], [-70.6, 68.2, 0.7], [-86.2, 27.4, 0.55]].map((r) => [...r, random() * TAU]);
+  const clear = (x, z) => Math.hypot(x - EYE[0], z - EYE[1]) > 9 && !(z > 24 && z < 62 && x < -70 && x > -90) && Math.hypot(x - HOUSE[0], z - HOUSE[2]) > 10;
+  // Rock comes through where the slope is steep: outcrops along ledges, all layered the same way, with fallen pieces below.
+  let made = 0;
+  for (let k = 0; k < 900 && made < 40; k++) {
+    const x = -88 - 150 * random() ** 1.5, z = between(-190, 240), steep = 1 - normalAt(x, z, 1.5)[1];
+    if (steep < 0.035 + 0.06 * random() || !clear(x, z)) continue;
+    made++;
+    const big = between(0.9, 2.6) * (x < -110 ? 1.3 : 1), n = normalAt(x, z, 1.5), along = [-n[2], n[0]], l = Math.hypot(...along) || 1, count = Math.floor(between(3, 8));
+    for (let i = 0; i < count; i++) {
+      const t = (i - (count - 1) / 2) * big * 1.05 + between(-0.5, 0.5), down = i % 3 === 2 ? between(1.5, 4) * big : between(-0.4, 0.4) * big, px = x + (along[0] / l) * t + n[0] * down * 2, pz = z + (along[1] / l) * t + n[2] * down * 2;
+      if (clear(px, pz)) list.push([px, pz, big * (i % 3 === 2 ? between(0.2, 0.45) : between(0.55, 1)), Math.atan2(along[1], along[0]) + between(-0.25, 0.25)]);
+    }
+  }
+  // A few loose ones on the beach.
+  for (let k = 0; k < 16; k++) { const z = between(-110, 200), x = between(-73, -64); if (clear(x, z)) for (let i = 0; i < 3; i++) list.push([x + between(-2, 2), z + between(-2, 2), between(0.35, 1.3) / (i + 1), random() * TAU]); }
   return list;
 })();
 function rocks(m) {
-  ROCKS.forEach(([x, z, r], k) => { restart(`rock ${k}`); stone(m, 'surface:rock', [x, ground(x, z) + r * 0.22, z], [r * between(0.9, 1.25), r * between(0.6, 0.85), r * between(0.85, 1.15)], { turn: random() * TAU, tip: between(-0.25, 0.25), rough: 1, detail: Math.hypot(x - EYE[0], z - EYE[1]) < 32 ? 3 : r > 1.5 ? 2 : 1 }); });
+  ROCKS.forEach(([x, z, r, turn], k) => {
+    restart(`rock ${k}`);
+    const near = Math.hypot(x - EYE[0], z - EYE[1]);
+    // More than half of each lies in the ground.
+    stone(m, 'surface:rock', [x, ground(x, z) + r * between(-0.12, 0.1), z], [r * between(1.0, 1.5), r * between(0.5, 0.8), r * between(0.7, 1.0)], { turn: -turn, tip: 0.18 + between(-0.08, 0.08), rough: 1, detail: near < 22 ? 3 : near < 32 ? 2 : r > 1.4 && near < 50 ? 2 : r > 0.6 ? 1 : 0 });
+  });
+}
+
+/** Gorse and heather: ragged clumps that keep to hollows, the lee of rocks and the foot of the slope. */
+function scrub(m) {
+  let made = 0;
+  for (let k = 0; k < 6000 && made < 340; k++) {
+    restart(`scrub ${k}`);
+    const x = -88 - 165 * random() ** 1.3, z = between(-230, 245), patch = noise(x * 0.028, z * 0.028, 110) + 0.45 * noise(x * 0.11, z * 0.11, 111) + 0.35 * gully(x, z);
+    if (patch < 0.24 + 0.3 * random() || SHORE - x < grassFrom(z) + 2.5 || Math.hypot(x - HOUSE[0], z - HOUSE[2]) < 9) continue;
+    made++;
+    const near = Math.hypot(x - EYE[0], z - EYE[1]) < 45, r = between(0.5, 1.45), part = m.part(random() < 0.3 ? 'surface:turf/heather' : 'surface:turf/gorse'), { p, t } = ball(near ? 2 : 1), id = random(), first = part.p.length / 3, base = ground(x, z), wide = between(1.0, 1.7), high = between(0.55, 0.85);
+    // Every point of the ball sticks out a different way, which gives a ragged outline and broken light.
+    const place = p.map((v, i) => { const k2 = 1 + 0.42 * (hash(i, k, 7) - 0.5) + 0.25 * noise(v[0] * 2 + k, v[2] * 2, 112); return [x + v[0] * r * wide * k2, base + (v[1] * high + 0.12) * r * k2, z + v[2] * r * wide * k2]; });
+    place.forEach((v, i) => { const n = unit(add(add(p[i], Y, 0.5), [hash(i, k, 8) - 0.5, hash(i, k, 9) - 0.5, hash(i, k, 10) - 0.5], 1.1)); m.vertex(part, v, n, [v[0] * 0.9 + v[1] * 0.5, v[2] * 0.9 + v[1] * 0.5], [0.42 + 0.12 * id, 0.5]); });
+    for (const [a, b, c] of t) if (place[a][1] > base - 0.3 || place[b][1] > base - 0.3) part.index.push(first + a, first + b, first + c);
+  }
 }
 
 function pebbles(m) {
   const { level } = m, colors = ['grey', 'grey', 'tan', 'dark', 'grey', 'tan'];
   // Many small ones at the camera's feet, fewer and larger ones further on; the scan carries on below them.
-  const zones = [[19.5, 23.5, -79.5, -70, 34, 0.78], [23.5, 29, -82, -69, 13, 1.05], [29, 37, -84, -69, 5, 1.35], [37, 56, -80, -69, 2, 1.7], [13, 19.5, -80, -69, 1.6, 1.4]];
+  const zones = [[19.5, 23.5, -79.5, -70, 22, 0.85], [23.5, 29, -82, -69, 9, 1.1], [29, 37, -84, -69, 3.5, 1.4], [37, 56, -80, -69, 2, 1.7], [13, 19.5, -80, -69, 1.6, 1.4]];
   zones.forEach(([z0, z1, x0, x1, dense, big], n) => {
     const count = Math.round((z1 - z0) * (x1 - x0) * dense);
     for (let k = 0; k < count; k++) {
@@ -145,12 +205,12 @@ function pebbles(m) {
 
 /** Blades bend over and are drawn from both sides. */
 function grass(m) {
-  const { level } = m, tufts = [1000, 420, 0][level];
+  const { level } = m, tufts = [880, 420, 0][level];
   for (let k = 0; k < tufts; k++) {
     restart(`tuft ${k}`);
     const near = k % 3 !== 0, z = near ? between(19, 60) : between(-10, 95), inland = grassFrom(z) - 0.9 + Math.abs(random() + random() - 0.6) * (near ? 7 : 15), x = SHORE - inland, dry = random() < 0.35;
     if (Math.abs(x - HOUSE[0]) < 5.7 && Math.abs(z - HOUSE[2]) < 3.7) continue;
-    const part = m.part(dry ? 'surface:turf/dry' : 'surface:turf/blade'), blades = level ? 6 : 9, tall = between(0.16, 0.42) * (dry ? 1.25 : 1), id = random();
+    const part = m.part(dry ? 'surface:turf/dry' : 'surface:turf/blade'), blades = level ? 6 : 7, tall = between(0.16, 0.42) * (dry ? 1.25 : 1), id = random();
     for (let b = 0; b < blades; b++) {
       const a = random() * TAU, foot = [x + Math.cos(a) * random() * 0.13, 0, z + Math.sin(a) * random() * 0.13], h = tall * between(0.6, 1.1), lean = between(0.2, 0.75) * h, w = level ? 0.013 : 0.0075, side = [-Math.sin(a) * w, 0, Math.cos(a) * w], out = [Math.cos(a), 0, Math.sin(a)];
       foot[1] = ground(foot[0], foot[2]) - 0.02;
@@ -198,12 +258,12 @@ function gear(m) {
     const foot = on(x, z, -0.3), tip = add(foot, unit([between(-0.08, 0.08), 1, between(-0.08, 0.08)]), 1.35), way = unit(minus(tip, foot));
     m.lathe('surface:tarred', foot, way, [[0, 0.13], [0.7, 0.125], [1.2, 0.12], [1.3, 0.1], [1.33, 0.0001]], { sides: 14, wear: 0.9 });
     const turns = [], r = 0.145; for (let i = 0; i <= 44; i++) { const a = (i / 14.5) * TAU; turns.push(add(add(foot, way, 0.86 + i * 0.0034), [Math.cos(a) * r, 0, Math.sin(a) * r])); }
-    if (level === 0) m.rope(turns, 0.017); else m.lathe('surface:rope', add(foot, way, 0.85), way, [[0, 0.13], [0, 0.16], [0.16, 0.16], [0.16, 0.13]], { sides: 12 });
+    if (level === 0 && k === 0) m.rope(turns, 0.017); else m.lathe('surface:rope', add(foot, way, 0.85), way, [[0, 0.13], [0, 0.16], [0.16, 0.16], [0.16, 0.13]], { sides: 12 });
   });
   const sag = (a, b, drop) => Array.from({ length: 9 }, (_, i) => { const t = i / 8, p = add(a, minus(b, a), t); p[1] = Math.max(p[1] - drop * 4 * t * (1 - t), ground(p[0], p[2]) + 0.02); return p; });
   m.rope(sag(on(-73.2, 39.2, 0.62), on(-73.6, 42.3, 0.62), 0.55), 0.017);
   m.rope([on(-73.2, 39.2, 0.6), on(-73.6, 38.4, 0.03), on(-74.6, 37.7, 0.03), on(-75.6, 37.2, 0.3)], 0.014);
-  restart('coil on the beach'); m.at(on(-74.4, 36.0, 0.0), X, 1, () => coil(m, [0, 0.02, 0], 0.3, level ? 3 : 6, 0.02));
+  restart('coil on the beach'); m.at(on(-74.4, 36.0, 0.0), X, 1, () => coil(m, [0, 0.02, 0], 0.3, level ? 3 : 5, 0.024));
 
   for (const [k, x, z, tipped] of [[0, -80.4, 41.0, 0], [1, -81.2, 41.35, 0], [2, -79.5, 40.2, 1]]) {
     restart(`barrel ${k}`);
@@ -257,8 +317,9 @@ const HALF = [5, 3], WALL = 0.5, EAVES = 3.0, RIDGE = 6.1, DOOR = { half: 1.45, 
 const roofLine = (z) => mix(RIDGE, EAVES, Math.abs(z) / HALF[1]);
 
 /** A wall of uneven stones in rough courses. `at(u, y)` is a point of its face, `out` the way it looks, `inside(u, y)` whether there is wall. */
-function rubble(m, name, long, high, at, out, inside) {
-  const { level } = m, part = m.part('surface:stone/wall'), s = m.surface('surface:stone/wall'), along = unit(minus(at(1, 0), at(0, 0)));
+function rubble(m, name, long, high, at, out, inside, fine = true) {
+  // The two walls that face away from the beach never need the finest stones.
+  const level = fine ? m.level : Math.max(1, m.level), part = m.part('surface:stone/wall'), s = m.surface('surface:stone/wall'), along = unit(minus(at(1, 0), at(0, 0)));
   const warp = (u, y) => [u + 0.085 * noise(u * 1.9, y * 2.3, name.length), y + 0.1 * noise(u * 1.15 + 9, y * 1.5, name.length + 7) + 0.03 * noise(u * 4.1, y * 3.7, name.length + 8)];
   let y = -0.9, row = 0;
   while (y < high - 0.12) {
@@ -310,7 +371,7 @@ function house(m) {
   const WINDOW = { x: -0.6, y: 1.35, half: [0.36, 0.42] };
   for (const side of [1, -1]) {
     const seen = side < 0, hole = (u, y, w, h) => seen && Math.abs(u - hx - WINDOW.x) < WINDOW.half[0] + w * 0.5 && Math.abs(y - WINDOW.y) < WINDOW.half[1] + h * 0.5;
-    rubble(m, `long ${side}`, hx * 2, EAVES, (u, y) => [u - hx, y, side * hz], [0, 0, side], (u, y, w, h) => !hole(u, y, w, h));
+    rubble(m, `long ${side}`, hx * 2, EAVES, (u, y) => [u - hx, y, side * hz], [0, 0, side], (u, y, w, h) => !hole(u, y, w, h), seen);
     const z = side * (hz - 0.03), [a, b, c, d] = [WINDOW.x - WINDOW.half[0], WINDOW.x + WINDOW.half[0], WINDOW.y - WINDOW.half[1], WINDOW.y + WINDOW.half[1]];
     const sheets = seen ? [[-hx, a, -1, EAVES], [b, hx, -1, EAVES], [a, b, -1, c], [a, b, d, EAVES]] : [[-hx, hx, -1, EAVES]];
     for (const [x0, x1, y0, y1] of sheets) flatWall(m, MORTAR, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, side]);
@@ -329,7 +390,7 @@ function house(m) {
   }
   for (const side of [1, -1]) {
     const front = side > 0;
-    rubble(m, `gable ${side}`, hz * 2, RIDGE, (u, y) => [side * hx, y, u - hz], [side, 0, 0], (u, y, w, h) => y + h * 0.6 < roofLine(Math.min(hz, Math.abs(u - hz) + w * 0.5)) - 0.02 && !(front && inDoor(u - hz, y - h * 0.4, w * 0.6)) && !(front && y > DOOR.high - 0.1 && y < DOOR.high + 0.36 && Math.abs(u - hz) < DOOR.half + 0.45));
+    rubble(m, `gable ${side}`, hz * 2, RIDGE, (u, y) => [side * hx, y, u - hz], [side, 0, 0], (u, y, w, h) => y + h * 0.6 < roofLine(Math.min(hz, Math.abs(u - hz) + w * 0.5)) - 0.02 && !(front && inDoor(u - hz, y - h * 0.4, w * 0.6)) && !(front && y > DOOR.high - 0.1 && y < DOOR.high + 0.36 && Math.abs(u - hz) < DOOR.half + 0.45), front);
     const x = side * (hx - 0.03), d = DOOR.half;
     if (front) for (const [z0, z1] of [[-hz, -d], [d, hz]]) flatWall(m, MORTAR, [[x, -1, z0], [x, -1, z1], [x, roofLine(z1), z1], [x, roofLine(z0), z0]], [side, 0, 0]);
     flatWall(m, MORTAR, front ? [[x, DOOR.high, -d], [x, DOOR.high, d], [x, roofLine(d), d], [x, RIDGE, 0], [x, roofLine(d), -d]] : [[x, -1, -hz], [x, -1, hz], [x, EAVES, hz], [x, RIDGE, 0], [x, EAVES, -hz]], [side, 0, 0]);
@@ -431,13 +492,13 @@ function slip(m) {
 // ---- Collisions.
 const boxOf = ([x0, y0, z0], [x1, y1, z1]) => ({ box: { at: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] } });
 function landSolids() {
-  const xs = [-26, -34, -42, -48, -54, -60, -65, ...Array.from({ length: 17 }, (_, i) => -68 - i * 2), -108, -118, -134, -160, -200, -270, -370], steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n), zs = [...steps(-260, -20, 8), ...steps(-20, 12, 4), ...steps(12, 62, 20), ...steps(62, 100, 5), ...steps(100, 260, 6), 260], list = [];
+  const xs = [-26, -34, -42, -48, -54, -60, -65, ...Array.from({ length: 9 }, (_, i) => -68 - i * 2), ...Array.from({ length: 12 }, (_, i) => -85.5 - i * 1.5), -108, -118, -134, -160, -200, -270, -370], steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n), zs = [...steps(-260, -60, 8), ...steps(-60, 100, 64), ...steps(100, 260, 8), 260], list = [];
   // Blocks side by side, without holes, from the hills to 8 m under the sea.
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
     const corners = [[xs[i], zs[j]], [xs[i], zs[j + 1]], [xs[i + 1], zs[j]], [xs[i + 1], zs[j + 1]]].map(([x, z]) => [x, ground(x, z), z]), low = Math.min(...corners.map((c) => c[1])) - 1;
     list.push({ hull: [...corners, ...corners.map(([x, , z]) => [x, low, z])] });
   }
-  for (const [x, z, r] of ROCKS) list.push({ hull: ball(0).p.map((v) => [x + v[0] * r * 0.8, ground(x, z) + r * 0.22 + v[1] * r * 0.58, z + v[2] * r * 0.8]) });
+  for (const [x, z, r] of ROCKS) if (r > 0.45) list.push({ hull: ball(0).p.map((v) => [x + v[0] * r * 0.85, ground(x, z) + v[1] * r * 0.58, z + v[2] * r * 0.85]) });
   return list;
 }
 function houseSolids() {
@@ -466,7 +527,7 @@ export async function makeShore(library) {
     for (const level of levels) { const m = new Parts(library, level); draw(m); addParts(document, m, levels.length > 1 ? `_LOD${level}` : ''); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
     models[name] = await io.writeBinary(document);
   };
-  await build('shore', [0], (m) => { land(m); rocks(m); });
+  await build('shore', [0], (m) => { land(m); rocks(m); scrub(m); });
   await build('beach', [0, 1, 2], (m) => { pebbles(m); grass(m); tideline(m); gear(m); });
   await build('boathouse', [0, 1, 2], house);
   return { models, counts, solids: { shore: landSolids(), beach: beachSolids(), boathouse: houseSolids() } };
