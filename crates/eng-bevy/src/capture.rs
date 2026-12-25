@@ -132,6 +132,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             return AppExit::error();
         }
     }
+    data.report_stand_ins();
     let mut app = App::new();
     app.add_plugins((
         bevy_plugins()
@@ -230,9 +231,6 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 seconds.drawing = lap(&mut director.since);
                 let Seconds { start_up, loading, drawing } = *seconds;
                 println!("seconds: start-up {start_up:.1}, loading {loading:.1}, drawing {drawing:.1}");
-                if !director.report.stand_ins.is_empty() {
-                    println!("drawn as collision shapes, model missing: {}", director.report.stand_ins.join(", "));
-                }
                 let file = director.settings.out.join("shots.json");
                 let text = serde_json::to_string_pretty(&director.report).expect("plain data");
                 exit.write(report_result(&file, std::fs::write(&file, text)));

@@ -35,6 +35,7 @@ pub fn view<S: SimApi + Send + 'static>(
         }
     };
     println!("{CONTROLS}");
+    data.report_stand_ins();
     let look = Look { light: light.unwrap_or(sim.scenario().light), quality };
     let mut app = App::new();
     let window = Window { title: format!("eng-view: {}", path.display()), ..default() };
