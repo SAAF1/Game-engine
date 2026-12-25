@@ -2373,6 +2373,8 @@ dependencies = [
  "bevy",
  "clap",
  "eng-assets",
+ "eng-core",
+ "eng-physics",
  "serde",
  "serde_json",
 ]
