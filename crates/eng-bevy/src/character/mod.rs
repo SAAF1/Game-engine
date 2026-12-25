@@ -8,6 +8,7 @@ mod kinds;
 mod mesh;
 mod mips;
 mod moves;
+mod person;
 mod surface;
 mod swatches;
 
@@ -20,6 +21,7 @@ use bevy::{
 };
 use kinds::Kind;
 pub use moves::Moves;
+pub use person::Person;
 pub use surface::CharacterLook;
 use surface::{Cloth, Eye, Hair, Skin};
 
@@ -73,7 +75,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Hair>>::default(),
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
-            .add_plugins(moves::plugin)
+            .add_plugins((moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (dress, renew, retune, forget).chain());
     }

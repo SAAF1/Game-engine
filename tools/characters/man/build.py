@@ -647,7 +647,22 @@ class Man:
         # what tools/cooker needs to know. Hair keeps few mipmaps, or neighbouring strands run together
         side = max(x[t].shape[1] for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
         (self.out / f"{name}.cook.json").write_text(json.dumps(dict(
-            source=f.name, forward="+X", maxTextureSize=side, lodScreenHeights=[0.45, 0.12, 0], textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
+            source=f.name, forward="-Z", lodScreenHeights=LEVELS, maxTextureSize=side, textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
+        # lets the engine draw him as he is, uncooked
+        lods = "".join(f"        (nodes: {json.dumps([p['node'] for p in parts if p['node'].endswith(f'_LOD{n}')])}, min_screen_height: {h}),\n" for n, h in enumerate(LEVELS))
+        (self.out / f"{name}.model.ron").write_text(f"""#![enable(implicit_some)]
+// Written by tools/characters. The raw file: tools/cooker makes a smaller, faster one from {name}.cook.json.
+(
+    gltf_path: "{f.name}",
+    lods: [
+{lods}    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
+""")
         log(f"{f.name}: {' / '.join(str(x['total_triangles']) for x in rep['levels'])} triangles, {rep['textures_mb_bc7']} MB of textures (BC7), file {f.stat().st_size / 1e6:.1f} MB")
         (self.out / f"{name}.json").write_text(json.dumps(rep, indent=1) + "\n")
 
@@ -661,6 +676,8 @@ class Man:
         self.assemble()
         self.write()
 
+
+LEVELS = [0.45, 0.12, 0.0]  # share of the picture's height at which each detail level takes over
 
 # What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
 DEFAULT_SHAPES = {
