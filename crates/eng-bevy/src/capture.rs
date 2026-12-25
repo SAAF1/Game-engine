@@ -52,6 +52,12 @@ pub struct Take {
     pub file: String,
 }
 
+impl Take {
+    fn is_film(&self) -> bool {
+        self.file.starts_with("film_")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum From {
     /// A camera of the scenario, by name.
@@ -94,14 +100,12 @@ struct Picture {
 /// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
 const WARM_UP: u32 = 8;
 
-/// The same between pictures of one film, where only the simulation has moved on.
-const WARM_UP_FILM: u32 = 1;
-
 const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
 enum Step {
     Next,
     WarmUp(u32),
+    /// For pictures that are being written.
     Waiting,
 }
 
@@ -115,6 +119,8 @@ struct Director<S: SimApi + Send + Sync + 'static> {
     settings: CaptureSettings,
     target: Handle<Image>,
     step: Step,
+    /// Pictures being written. More than one only while filming.
+    pending: u32,
     report: Report,
 }
 
@@ -166,6 +172,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             settings,
             target: Handle::default(),
             step: Step::Next,
+            pending: 0,
             report,
         })
         .add_systems(Startup, setup::<S>)
@@ -218,6 +225,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     match director.step {
         Step::Next => {
             let Some(take) = director.todo.front() else {
+                if director.pending > 0 {
+                    return;
+                }
                 let problems = shaders.list();
                 if !problems.is_empty() {
                     eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
@@ -245,45 +255,56 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                     *eye = *fixed;
                 }
             }
-            let filming = take.file.starts_with("film_") && director.last.as_ref() == Some(&take.from);
+            let filming = take.is_film() && director.last.as_ref() == Some(&take.from);
             director.last = Some(take.from.clone());
-            director.step = Step::WarmUp(if filming { WARM_UP_FILM } else { WARM_UP });
+            if !filming {
+                director.step = Step::WarmUp(WARM_UP);
+                return;
+            }
+            // Only the simulation has moved on, so this very frame can be the next picture.
         }
-        Step::WarmUp(0) => {
-            let take = director.todo.pop_front().expect("checked in Next");
-            let file = director.settings.out.join(&take.file);
-            let stats = stats.get();
-            director.report.shots.push(Picture {
-                file: take.file,
-                camera: match take.from {
-                    From::Camera(name) => name,
-                    From::Eye(_) => "free".into(),
-                },
-                time: frame.0.time,
-                over_budget: stats.over_budget(director.settings.quality),
-                stats,
-            });
-            director.step = Step::Waiting;
-            commands.spawn(Screenshot::image(director.target.clone())).observe(
-                move |captured: On<ScreenshotCaptured>,
-                      mut director: ResMut<Director<S>>,
-                      mut exit: MessageWriter<AppExit>| {
-                    let saved = match captured.image.clone().try_into_dynamic() {
-                        Ok(image) => image.to_rgb8().save(&file).map_err(std::io::Error::other),
-                        Err(error) => Err(std::io::Error::other(error.to_string())),
-                    };
-                    match report_result(&file, saved) {
-                        AppExit::Success => director.step = Step::Next,
-                        failed => {
-                            exit.write(failed);
-                        }
-                    }
-                },
-            );
+        Step::WarmUp(0) => {}
+        Step::WarmUp(left) => {
+            director.step = Step::WarmUp(left - 1);
+            return;
         }
-        Step::WarmUp(left) => director.step = Step::WarmUp(left - 1),
-        Step::Waiting => {}
+        Step::Waiting => return,
     }
+
+    let take = director.todo.pop_front().expect("checked in Next");
+    let file = director.settings.out.join(&take.file);
+    let stats = stats.get();
+    director.report.shots.push(Picture {
+        file: take.file,
+        camera: match take.from {
+            From::Camera(name) => name,
+            From::Eye(_) => "free".into(),
+        },
+        time: frame.0.time,
+        over_budget: stats.over_budget(director.settings.quality),
+        stats,
+    });
+    director.pending += 1;
+    director.step = if director.todo.front().is_some_and(|next| next.is_film()) { Step::Next } else { Step::Waiting };
+    commands.spawn(Screenshot::image(director.target.clone())).observe(
+        move |captured: On<ScreenshotCaptured>, mut director: ResMut<Director<S>>, mut exit: MessageWriter<AppExit>| {
+            let saved = match captured.image.clone().try_into_dynamic() {
+                Ok(image) => image.to_rgb8().save(&file).map_err(std::io::Error::other),
+                Err(error) => Err(std::io::Error::other(error.to_string())),
+            };
+            match report_result(&file, saved) {
+                AppExit::Success => {
+                    director.pending -= 1;
+                    if director.pending == 0 && matches!(director.step, Step::Waiting) {
+                        director.step = Step::Next;
+                    }
+                }
+                failed => {
+                    exit.write(failed);
+                }
+            }
+        },
+    );
 }
 
 fn report_result(file: &std::path::Path, result: std::io::Result<()>) -> AppExit {

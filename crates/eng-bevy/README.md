@@ -16,6 +16,7 @@ cargo xtask external                                  # a separate project that 
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `look` | Sun, sky, haze, exposure and the quality presets |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
+| `bench` | Frame times of every camera, as a text report |
 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
 
@@ -30,4 +31,17 @@ cargo xtask external                                  # a separate project that 
   break and the hull shows through. Known flaw: ambient occlusion draws faint specks on water near the horizon.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
-- Feature `dev` adds Bevy Remote Protocol. Never in a build people play.
+
+## Tools for agents (feature `dev`)
+Never in a build people play: `cargo xtask package` fails if it finds them.
+
+- **F9** in `view` silently saves a picture and a `.snapshot.ron` in `out/snapshots`. Check it with
+  `cargo xtask reopen <file>`, or look around from there with `cargo xtask view <file>`.
+- **Remote access** to a running `view`, from the same machine only:
+
+```sh
+ask() { curl -s localhost:15702 -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
+ask world.get_resources '{"resource":"eng_bevy::scene::Eye"}'     # where the camera is
+ask world.mutate_resources '{"resource":"eng_bevy::scene::ActiveCamera","path":".0","value":"deck"}'
+ask world.query '{"data":{"components":["bevy_transform::components::transform::Transform"]}}'
+```

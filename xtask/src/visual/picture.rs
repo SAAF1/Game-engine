@@ -30,10 +30,15 @@ pub fn list(folder: &Path) -> Result<Vec<PathBuf>, String> {
 pub const PIXEL_TOLERANCE: u8 = 6;
 /// A picture counts as changed when more than this share of its pixels did.
 pub const PICTURE_TOLERANCE: f64 = 0.0005;
+/// Far fewer pixels are enough if they changed by more than [`STRONG`], such as a distant sailor.
+pub const STRONG_TOLERANCE: f64 = 0.00005;
+const STRONG: u8 = 40;
 
 pub struct Difference {
     /// Share of changed pixels, 0 to 1.
     pub changed: f64,
+    /// Share of pixels that changed by more than [`STRONG`].
+    pub strong: f64,
     pub largest: u8,
     /// Changed pixels in bright red over a dim copy of the new picture.
     pub map: RgbImage,
@@ -41,7 +46,7 @@ pub struct Difference {
 
 impl Difference {
     pub fn matches(&self) -> bool {
-        self.changed <= PICTURE_TOLERANCE
+        self.changed <= PICTURE_TOLERANCE && self.strong <= STRONG_TOLERANCE
     }
 }
 
@@ -49,21 +54,22 @@ pub fn difference(before: &RgbImage, after: &RgbImage) -> Result<Difference, Str
     if before.dimensions() != after.dimensions() {
         return Err(format!("different sizes: {:?} and {:?}", before.dimensions(), after.dimensions()));
     }
-    let (mut changed, mut largest) = (0u64, 0);
+    let (mut changed, mut strong, mut largest) = (0u64, 0u64, 0);
     let mut map = after.clone();
     for ((old, new), out) in before.pixels().zip(after.pixels()).zip(map.pixels_mut()) {
         let by = (0..3).map(|i| old[i].abs_diff(new[i])).max().unwrap_or(0);
         largest = largest.max(by);
         if by > PIXEL_TOLERANCE {
             changed += 1;
+            strong += (by > STRONG) as u64;
             *out = Rgb([255, 128u8.saturating_sub(by), 0]);
         } else {
             let grey = (new[0] as u16 + new[1] as u16 + new[2] as u16) / 9;
             *out = Rgb([grey as u8; 3]);
         }
     }
-    let pixels = before.width() as f64 * before.height() as f64;
-    Ok(Difference { changed: changed as f64 / pixels.max(1.0), largest, map })
+    let share = |count: u64| count as f64 / (before.width() as f64 * before.height() as f64).max(1.0);
+    Ok(Difference { changed: share(changed), strong: share(strong), largest, map })
 }
 
 /// Height of the bar that [`grid`] puts above each picture.
@@ -128,6 +134,13 @@ mod tests {
         let found = difference(&before, &after).unwrap();
         assert!(!found.matches());
         assert_eq!((found.changed, found.largest), (0.0006, 30));
+    }
+
+    #[test]
+    fn a_few_strongly_changed_pixels_are_enough() {
+        let mut after = plain([100, 100, 100]);
+        after.put_pixel(5, 5, Rgb([100, 100, 200]));
+        assert!(!difference(&plain([100, 100, 100]), &after).unwrap().matches());
     }
 
     #[test]

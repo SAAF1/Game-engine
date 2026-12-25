@@ -63,6 +63,8 @@ fn draw_older(args: &Args, work: &Path) -> Result<PathBuf, String> {
         git(&["worktree", "prune"], Path::new(ROOT))?;
         git(&["worktree", "add", "--quiet", "--force", "--detach", &code.to_string_lossy(), &commit], Path::new(ROOT))?;
     }
+    // Cargo also reads the settings of the folders above. Having them twice would build Bevy again.
+    let _ = std::fs::remove_file(code.join(".cargo/config.toml"));
     let full = absolute(&args.scene.scenario).map_err(|e| e.to_string())?;
     let root = std::fs::canonicalize(ROOT).map_err(|e| e.to_string())?;
     let old = std::fs::canonicalize(&full).ok().and_then(|f| Some(code.join(f.strip_prefix(root).ok()?)));
