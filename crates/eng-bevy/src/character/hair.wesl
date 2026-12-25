@@ -10,7 +10,7 @@ import bevy_pbr::render::{
 };
 import super::common::{Lamp, lamp, lamps, sun};
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;  // full, white shine, coloured shine, from behind
 
 const CUTOFF: f32 = 0.4;
 
@@ -26,10 +26,10 @@ fn shine(p: PbrInput, l: Lamp, strand: vec3<f32>, own: f32) -> vec3<f32> {
     let H = normalize(l.L + p.V);
     let facing = dot(p.N, l.L);
     let lit = saturate(facing * 0.6 + 0.4) * l.shadow;
-    let first = threads(normalize(strand - p.N * (0.10 + own)), H, 90.0) * 0.032;
-    let second = threads(normalize(strand + p.N * (0.16 - own)), H, 20.0) * 0.18;
+    let first = threads(normalize(strand - p.N * (0.10 + own)), H, 90.0) * 0.032 * settings.y;
+    let second = threads(normalize(strand + p.N * (0.16 - own)), H, 20.0) * 0.18 * settings.z;
     // From behind, only near the outline, where little hair is in the way.
-    let through = pow(saturate(dot(-p.V, l.L)), 6.0) * 0.35;
+    let through = pow(saturate(dot(-p.V, l.L)), 6.0) * 0.35 * settings.w;
     // Round threads catch light beyond the edge where a flat card would go dark.
     let round = (saturate(facing * 0.7 + 0.3) - saturate(facing)) * 0.32;
     return l.color * ((vec3(first) + color * second + color * round) * lit

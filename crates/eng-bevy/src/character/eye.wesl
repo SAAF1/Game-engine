@@ -7,7 +7,7 @@ import bevy_pbr::render::{
 };
 import super::common::slope_of;
 
-// Middle of the iris, its radius, and 1 for the full version.
+// Middle of the iris, its radius, and how deep it lies: 0 is flat.
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> iris: vec4<f32>;
 
 // Depth of the iris behind the middle of the front, in metres.
@@ -22,9 +22,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let uy = dpdy(in.uv);
     let slope = slope_of(in.world_position.xyz, in.uv, p.world_normal);
 
-    if iris.w > 0.5 && clear > 0.0 {
+    if iris.w > 0.0 && clear > 0.0 {
         let inside = refract(-p.V, p.N, 1.0 / 1.376);
-        let depth = DEPTH * saturate(1.0 - out_from_middle * out_from_middle);
+        let depth = DEPTH * iris.w * saturate(1.0 - out_from_middle * out_from_middle);
         let across = inside * (depth / max(-dot(inside, p.N), 0.3));
         let shift = vec2(
             dot(across, slope.du) / max(dot(slope.du, slope.du), 1e-12),

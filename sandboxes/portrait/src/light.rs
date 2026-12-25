@@ -38,7 +38,8 @@ fn towards(azimuth_deg: f32, height_deg: f32) -> Vec3 {
     Vec3::new(a.cos() * h.cos(), h.sin(), a.sin() * h.cos())
 }
 
-pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, camera: Entity) {
+/// Lights him and returns the lamp, if there is one.
+pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, camera: Entity) -> Option<Entity> {
     let (sky, ev100, to_sun) = match rig {
         Rig::Morning => (
             Sky {
@@ -108,16 +109,12 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
             Transform::default().looking_to(-to_sun, Vec3::Y),
         )
     };
-    match rig {
-        Rig::Morning => {
-            commands.spawn(sun(26_000., Color::linear_rgb(1.0, 0.72, 0.44)));
-        }
-        Rig::Noon => {
-            commands.spawn(sun(95_000., Color::linear_rgb(1.0, 0.95, 0.87)));
-        }
-        Rig::Overcast | Rig::Flat => {}
-        Rig::Lantern => {
-            commands.spawn((
+    Some(match rig {
+        Rig::Morning => commands.spawn(sun(26_000., Color::linear_rgb(1.0, 0.72, 0.44))).id(),
+        Rig::Noon => commands.spawn(sun(95_000., Color::linear_rgb(1.0, 0.95, 0.87))).id(),
+        Rig::Overcast | Rig::Flat => return None,
+        Rig::Lantern => commands
+            .spawn((
                 PointLight {
                     intensity: 260.,
                     color: Color::linear_rgb(1.0, 0.50, 0.17),
@@ -127,9 +124,9 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
                     ..default()
                 },
                 Transform::from_translation(Vec3::Y * 1.45 + to_sun * 1.0),
-            ));
-        }
-    }
+            ))
+            .id(),
+    })
 }
 
 fn cubemap(sky: &Sky, to_sun: Vec3) -> Image {

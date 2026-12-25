@@ -6,7 +6,7 @@ import bevy_pbr::render::{
 };
 import super::common::{slope_of, way};
 
-// x: threads across the sheet. y: sheen. z: 1 for the full version.
+// x: threads across the sheet. y: sheen. z: depth of the threads.
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;
 
 const PI: f32 = 3.14159265;
@@ -14,7 +14,7 @@ const PI: f32 = 3.14159265;
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, is_front);
-    if settings.z > 0.5 {
+    if settings.z > 0.0 {
         let t = in.uv * settings.x;
         let wide = fwidth(t);
         // Threads narrower than about two pixels would only flicker.
@@ -26,7 +26,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let f = fract(t) * 2.0 - 1.0;
             let lean = select(vec2(f.x * 0.35, f.y), vec2(f.x, f.y * 0.35), over);
             let slope = slope_of(in.world_position.xyz, in.uv, p.world_normal);
-            p.N = normalize(p.N + (way(slope.du) * lean.x + way(slope.dv) * lean.y) * 0.55 * near);
+            p.N = normalize(p.N + (way(slope.du) * lean.x + way(slope.dv) * lean.y) * 0.55 * near * settings.z);
             let gap = max(abs(f.x), abs(f.y));
             let dark = 1.0 - 0.45 * near * smoothstep(0.72, 1.0, gap);
             // No two threads were spun alike.

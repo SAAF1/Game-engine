@@ -23,10 +23,10 @@ pub fn show(
         let square = Mesh3d(meshes.add(square));
         let at = |i: f32| Transform::from_xyz(-0.09 + 0.06 * i, 0.0, -0.4);
         let pores = images.add(surface::pores());
-        let skin = skins.add(surface::skin(default(), 250.0, pores, true));
-        let eye = eyes.add(surface::eye(default(), [0.5, 0.5, 0.2], true));
-        let hair = hairs.add(surface::hair(default(), true));
-        let cloth = cloths.add(surface::cloth(default(), 0.4, 60.0, 0.1, true));
+        let skin = skins.add(surface::skin(default(), 250.0, pores, &default(), true));
+        let eye = eyes.add(surface::eye(default(), [0.5, 0.5, 0.2], &default(), true));
+        let hair = hairs.add(surface::hair(default(), &default(), true));
+        let cloth = cloths.add(surface::cloth(default(), 0.4, 60.0, 0.1, &default(), true));
         commands.entity(camera).with_children(|parent| {
             parent.spawn((square.clone(), MeshMaterial3d(skin), at(0.0)));
             parent.spawn((square.clone(), MeshMaterial3d(eye), at(1.0)));

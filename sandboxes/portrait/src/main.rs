@@ -1,14 +1,14 @@
 //! One man, posed, in one light, from fixed cameras, to PNG. No window, no simulation.
-//! Everything is an argument, so before and after pictures differ only in what changed.
+//! Everything is an argument or an order, so before and after pictures differ only in what changed.
 
 mod guard;
 mod light;
+mod orders;
 
 use bevy::{
     animation::RepeatAnimation,
     app::ScheduleRunnerPlugin,
-    asset::{AssetPlugin, UnapprovedPathMode},
-    camera::RenderTarget,
+    camera::{RenderTarget, ShadowLodOrigin},
     core_pipeline::tonemapping::Tonemapping,
     ecs::system::SystemParam,
     gltf::Gltf,
@@ -21,14 +21,26 @@ use bevy::{
     },
     window::ExitCondition,
     winit::WinitPlugin,
-    world_serialization::WorldInstanceReady,
 };
 use clap::{Parser, ValueEnum};
-use eng_bevy::character::CharacterDetail;
-use eng_bevy::shaders::{ShaderProblems, WatchShaders};
+use eng_bevy::{
+    EnginePlugins, bevy_plugins,
+    character::{CharacterDetail, CharacterLook},
+    models::{Model, SceneStatus},
+    scene::{Eye, SceneCamera, SceneSet},
+    shaders::{ShaderProblems, WatchShaders},
+    stats::LastStats,
+};
 use light::Rig;
+use orders::Order;
 use std::{
+    collections::VecDeque,
+    io::BufRead,
     path::PathBuf,
+    sync::{
+        Mutex,
+        mpsc::{Receiver, TryRecvError, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -40,8 +52,8 @@ struct Args {
     #[arg(long, value_enum, default_value = "noon")]
     light: Rig,
     /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hem.
-    #[arg(long, value_delimiter = ',', default_value = "full,bust,face")]
-    views: Vec<String>,
+    #[arg(long, default_value = "full,bust,face")]
+    views: String,
     /// A clip in the man's file.
     #[arg(long)]
     clip: Option<String>,
@@ -51,6 +63,12 @@ struct Args {
     /// Face shapes, such as smile=0.6. May be repeated.
     #[arg(long)]
     shape: Vec<String>,
+    /// Surface values, such as pores=0. May be repeated. A wrong name lists them all.
+    #[arg(long)]
+    set: Vec<String>,
+    /// Effects to turn off, separated by commas: the same names as for `--set`.
+    #[arg(long, value_delimiter = ',')]
+    off: Vec<String>,
     /// How his skin, eyes, hair and cloth are drawn: high, low, or Bevy's plain material to compare with.
     #[arg(long, value_enum, default_value = "high")]
     detail: Detail,
@@ -60,13 +78,39 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 960)]
     height: u32,
+    /// Small pictures (360 x 480), for a first look.
+    #[arg(long)]
+    quick: bool,
+    /// Frames to time after each picture.
+    #[arg(long, default_value_t = 0)]
+    time: u32,
+    /// Then keep him loaded and read more orders from standard input. See the README.
+    #[arg(long)]
+    live: bool,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum Detail {
     High,
     Low,
     Plain,
+}
+
+impl Args {
+    /// The command line as orders.
+    fn orders(&self) -> Result<Vec<Order>, String> {
+        let mut text = vec![format!("views {}", self.views)];
+        text.extend(self.clip.iter().map(|clip| format!("pose {clip} {}", self.at)));
+        text.extend(self.shape.iter().map(|pair| format!("shape {pair}")));
+        text.extend(self.set.iter().map(|pair| format!("set {pair}")));
+        text.extend(self.off.iter().map(|name| format!("set {name}=0")));
+        text.push(format!("time {}; shoot", self.time));
+        let mut all = vec![Order::Light(self.light)];
+        for part in text {
+            all.extend(orders::read(&part)?);
+        }
+        Ok(all)
+    }
 }
 
 /// Camera: degrees round him from the front towards his left, what it looks at, distance, opening in degrees.
@@ -88,29 +132,53 @@ fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
     })
 }
 
-/// Frames timed before each picture.
-const TIMED: u32 = 4;
+/// Frames drawn before a picture: after a new light, whose sky takes a few to arrive, and otherwise.
+const SETTLE_LIGHT: u32 = 6;
+const SETTLE: u32 = 3;
+const LONGEST_LOAD: Duration = Duration::from_secs(300);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Loading,
+    /// Nothing to draw: read orders.
+    Idle,
+    Settle(u32),
+    Saving,
+    /// Frames still to time, and how many there were.
+    Timing(u32, u32),
+}
 
 #[derive(Resource)]
 struct Studio {
     target: Handle<Image>,
-    camera: Entity,
     man: Handle<Gltf>,
-    spawned: bool,
-    ready: bool,
-    next: usize,
-    /// Frames still to draw before the next picture.
-    wait: u32,
-    taking: bool,
-    since: Option<Instant>,
+    him: Entity,
+    todo: VecDeque<Order>,
+    /// More orders, one line each.
+    live: Option<Mutex<Receiver<String>>>,
+    step: Step,
+    light: Rig,
+    new_light: bool,
+    views: Vec<String>,
+    /// Still to take, with their file names.
+    pictures: VecDeque<(String, PathBuf)>,
+    time: u32,
+    since: Instant,
+    frame: Instant,
 }
 
 fn main() -> AppExit {
-    let args = Args::parse();
-    if let Some(bad) = args.views.iter().find(|v| view(v).is_none()) {
-        eprintln!("there is no camera called `{bad}`");
-        return AppExit::error();
+    let mut args = Args::parse();
+    if args.quick {
+        (args.width, args.height) = (360, 480);
     }
+    let todo = match args.orders() {
+        Ok(todo) => todo,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
+    };
     if let Err(refused) = guard::check(&args.man, &args.out) {
         eprintln!("{refused}");
         return AppExit::error();
@@ -124,211 +192,348 @@ fn main() -> AppExit {
         Detail::Low => CharacterDetail::Low,
         Detail::Plain => CharacterDetail::Plain,
     };
+    let studio = Studio {
+        target: Handle::default(),
+        man: Handle::default(),
+        him: Entity::PLACEHOLDER,
+        todo: todo.into(),
+        live: args.live.then(|| Mutex::new(listen())),
+        step: Step::Loading,
+        light: args.light,
+        new_light: false,
+        views: Vec::new(),
+        pictures: VecDeque::new(),
+        time: 0,
+        since: Instant::now(),
+        frame: Instant::now(),
+    };
     App::new()
         .add_plugins((
-            DefaultPlugins
+            bevy_plugins()
                 .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
                 .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
-                // Men may live anywhere: private ones are never inside this repo.
-                .set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Allow, ..default() })
                 .disable::<WinitPlugin>(),
             ScheduleRunnerPlugin::run_loop(Duration::ZERO),
-            eng_bevy::character::CharacterPlugin,
+            EnginePlugins,
             WatchShaders,
         ))
         .insert_resource(detail)
         .insert_resource(args)
+        .insert_resource(studio)
         .add_systems(Startup, setup)
-        .add_systems(Update, (spawn_man, take_pictures).chain())
+        .add_systems(Update, direct.before(SceneSet::Camera))
         .run()
+}
+
+fn listen() -> Receiver<String> {
+    let (send, receive) = channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    receive
 }
 
 fn setup(
     mut commands: Commands,
     args: Res<Args>,
     server: Res<AssetServer>,
+    mut studio: ResMut<Studio>,
     mut images: ResMut<Assets<Image>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let mut image = Image::new_target_texture(args.width, args.height, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-    let target = images.add(image);
-    let camera = commands
-        .spawn((
-            Camera3d::default(),
-            Msaa::Sample4,
-            Tonemapping::TonyMcMapface,
-            RenderTarget::Image(target.clone().into()),
-        ))
-        .id();
-    light::spawn(args.light, &mut commands, &mut images, camera);
-    if args.light != Rig::Flat {
-        commands.spawn((
-            Mesh3d(meshes.add(Plane3d::default().mesh().size(6., 6.))),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::srgb(0.42, 0.36, 0.29),
-                perceptual_roughness: 0.9,
-                ..default()
-            })),
-        ));
-    }
+    studio.target = images.add(image);
     let path = args.man.canonicalize().expect("checked in main");
-    commands.insert_resource(Studio {
-        target,
-        camera,
-        man: server.load(path),
-        spawned: false,
-        ready: false,
-        next: 0,
-        wait: 0,
-        taking: false,
-        since: None,
-    });
+    studio.man = server.load(path.clone());
+    studio.him = commands.spawn(Model::load(&server, &path, Vec::new())).id();
+    println!("seconds: start-up {:.1}", lap(&mut studio.since));
 }
 
-fn spawn_man(
-    mut commands: Commands,
-    mut studio: ResMut<Studio>,
-    files: Res<Assets<Gltf>>,
-    server: Res<AssetServer>,
-    mut exit: MessageWriter<AppExit>,
-) {
-    if studio.spawned {
-        return;
+/// The camera, the lamps and the floor, all made again when the light changes.
+#[derive(Component)]
+struct Set;
+
+#[derive(SystemParam)]
+struct Stage<'w, 's> {
+    commands: Commands<'w, 's>,
+    old: Query<'w, 's, Entity, With<Set>>,
+    images: ResMut<'w, Assets<Image>>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    eye: ResMut<'w, Eye>,
+}
+
+impl Stage<'_, '_> {
+    fn build(&mut self, rig: Rig, target: &Handle<Image>) {
+        for old in &self.old {
+            self.commands.entity(old).despawn();
+        }
+        let camera = self
+            .commands
+            .spawn((
+                Set,
+                SceneCamera,
+                ShadowLodOrigin,
+                Camera3d::default(),
+                Msaa::Sample4,
+                Tonemapping::TonyMcMapface,
+                RenderTarget::Image(target.clone().into()),
+            ))
+            .id();
+        let lamp = light::spawn(rig, &mut self.commands, &mut self.images, camera);
+        if let Some(lamp) = lamp {
+            self.commands.entity(lamp).insert(Set);
+        }
+        if rig != Rig::Flat {
+            self.commands.spawn((
+                Set,
+                Mesh3d(self.meshes.add(Plane3d::default().mesh().size(6., 6.))),
+                MeshMaterial3d(self.materials.add(StandardMaterial {
+                    base_color: Color::srgb(0.42, 0.36, 0.29),
+                    perceptual_roughness: 0.9,
+                    ..default()
+                })),
+            ));
+        }
     }
-    if let bevy::asset::LoadState::Failed(error) = server.load_state(&studio.man) {
-        eprintln!("the man doesn't load: {error}");
-        exit.write(AppExit::error());
-        return;
+
+    fn aim(&mut self, name: &str) {
+        let (angle, target, distance, opening) = view(name).expect("checked when it was asked for");
+        let a = angle.to_radians();
+        // His left is -Z.
+        let eye = target + distance * Vec3::new(a.cos(), 0.02, -a.sin());
+        *self.eye = Eye {
+            position: eye.as_dvec3(),
+            rotation: Transform::from_translation(eye).looking_at(target, Vec3::Y).rotation.as_dquat(),
+            fov_deg: opening.into(),
+        };
     }
-    if !server.is_loaded_with_dependencies(&studio.man) {
-        return;
-    }
-    let file = files.get(&studio.man).expect("just loaded");
-    commands.spawn(WorldAssetRoot(file.scenes[0].clone())).observe(pose);
-    studio.spawned = true;
 }
 
 #[derive(SystemParam)]
 struct Rigging<'w, 's> {
+    commands: Commands<'w, 's>,
     children: Query<'w, 's, &'static Children>,
     players: Query<'w, 's, &'static mut AnimationPlayer>,
     weights: Query<'w, 's, &'static mut MorphWeights>,
     files: Res<'w, Assets<Gltf>>,
-    meshes: Res<'w, Assets<Mesh>>,
     clips: ResMut<'w, Assets<AnimationGraph>>,
 }
 
-fn pose(
-    ready: On<WorldInstanceReady>,
-    mut commands: Commands,
-    args: Res<Args>,
-    mut studio: ResMut<Studio>,
-    mut rig: Rigging,
-    mut exit: MessageWriter<AppExit>,
-) {
-    let file = rig.files.get(&studio.man).expect("loaded before he was spawned");
-    let mut shapes_found = args.shape.is_empty();
-    let parts: Vec<_> = rig.children.iter_descendants(ready.entity).collect();
-    if let Some(name) = &args.clip {
-        let Some(clip) = file.named_animations.get(name.as_str()) else {
-            eprintln!("there is no clip called `{name}` in this man");
-            exit.write(AppExit::error());
-            return;
-        };
+impl Rigging<'_, '_> {
+    fn pose(&mut self, studio: &Studio, name: &str, at: f32) -> Result<(), String> {
+        let file = self.files.get(&studio.man).expect("he is loaded");
+        let clip = file.named_animations.get(name).ok_or(format!("there is no clip called `{name}` in this man"))?;
         let (graph, node) = AnimationGraph::from_clip(clip.clone());
-        let graph = rig.clips.add(graph);
-        for &part in &parts {
-            if let Ok(mut player) = rig.players.get_mut(part) {
-                player.play(node).set_repeat(RepeatAnimation::Never).seek_to(args.at).pause();
-                commands.entity(part).insert(AnimationGraphHandle(graph.clone()));
+        let graph = self.clips.add(graph);
+        for part in self.children.iter_descendants(studio.him) {
+            if let Ok(mut player) = self.players.get_mut(part) {
+                player.stop_all();
+                player.play(node).set_repeat(RepeatAnimation::Never).seek_to(at).pause();
+                self.commands.entity(part).insert(AnimationGraphHandle(graph.clone()));
             }
         }
+        Ok(())
     }
-    for &part in &parts {
-        let Ok(mut weights) = rig.weights.get_mut(part) else { continue };
-        let names = weights.first_mesh().and_then(|m| rig.meshes.get(m)).and_then(|m| m.morph_target_names());
-        let Some(names) = names.map(<[String]>::to_vec) else { continue };
-        for shape in &args.shape {
-            let Some((name, value)) = shape.split_once('=') else { continue };
-            if let (Some(i), Ok(value)) = (names.iter().position(|n| n == name), value.parse::<f32>()) {
+
+    /// Each part carries only the shapes that move it.
+    fn shape(&mut self, meshes: &Assets<Mesh>, studio: &Studio, name: &str, value: f32) -> Result<(), String> {
+        let mut found = false;
+        for part in self.children.iter_descendants(studio.him) {
+            let Ok(mut weights) = self.weights.get_mut(part) else { continue };
+            let names = weights.first_mesh().and_then(|m| meshes.get(m)).and_then(|m| m.morph_target_names());
+            if let Some(i) = names.and_then(|names| names.iter().position(|n| n == name)) {
                 weights.weights_mut()[i] = value;
-                shapes_found = true;
+                found = true;
             }
         }
+        if found { Ok(()) } else { Err(format!("there is no face shape called `{name}` in this man")) }
     }
-    if !shapes_found {
-        eprintln!("none of the face shapes {:?} exist in this man", args.shape);
-        exit.write(AppExit::error());
-    }
-    studio.ready = true;
 }
 
-fn take_pictures(
-    mut commands: Commands,
+#[allow(clippy::too_many_arguments)]
+fn direct(
     args: Res<Args>,
     mut studio: ResMut<Studio>,
+    mut stage: Stage,
+    mut rig: Rigging,
+    mut look: ResMut<CharacterLook>,
+    mut detail: ResMut<CharacterDetail>,
+    status: Res<SceneStatus>,
     problems: Res<ShaderProblems>,
-    mut cameras: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
+    stats: Res<LastStats>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if !studio.ready || studio.taking {
-        return;
-    }
-    if studio.wait == 0 {
-        let Some(name) = args.views.get(studio.next) else {
-            let problems = problems.list();
-            if problems.is_empty() {
-                exit.write(AppExit::Success);
-            } else {
-                eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
-                exit.write(AppExit::error());
+    let studio = &mut *studio;
+    if studio.step == Step::Loading {
+        match &*status {
+            SceneStatus::Ready => {
+                println!("seconds: loading {:.1}", lap(&mut studio.since));
+                studio.step = Step::Idle;
             }
-            return;
-        };
-        let (angle, target, distance, opening) = view(name).expect("checked in main");
-        let a = angle.to_radians();
-        // His left is -Z.
-        let eye = target + distance * Vec3::new(a.cos(), 0.02, -a.sin());
-        let (mut place, mut lens) = cameras.get_mut(studio.camera).expect("spawned in setup");
-        *place = Transform::from_translation(eye).looking_at(target, Vec3::Y);
-        *lens = Projection::Perspective(PerspectiveProjection { fov: opening.to_radians(), near: 0.05, ..default() });
-        studio.wait = if studio.next == 0 { 12 } else { 6 };
-        return;
+            SceneStatus::Loading if studio.since.elapsed() < LONGEST_LOAD => return,
+            SceneStatus::Loading => return fail(&mut exit, "the man is still loading after 5 minutes"),
+            SceneStatus::Failed(problem) => return fail(&mut exit, &format!("the man doesn't load: {problem}")),
+        }
     }
-    studio.wait -= 1;
-    if studio.wait == TIMED {
-        studio.since = Some(Instant::now());
-    }
-    if studio.wait > 0 {
-        return;
-    }
-    if let Some(since) = studio.since.take() {
-        // Only good for comparing pictures taken on the same machine.
-        let each = since.elapsed().as_secs_f32() * 1000. / TIMED as f32;
-        println!("{}: {each:.0} ms a frame", args.views[studio.next]);
-    }
-    let light = format!("{:?}", args.light).to_lowercase();
-    let file = args.out.join(format!("{light}_{}.png", args.views[studio.next]));
-    studio.taking = true;
-    commands.spawn(Screenshot::image(studio.target.clone())).observe(
-        move |captured: On<ScreenshotCaptured>, mut studio: ResMut<Studio>, mut exit: MessageWriter<AppExit>| {
-            let saved = match captured.image.clone().try_into_dynamic() {
-                Ok(image) => image.to_rgb8().save(&file).map_err(|e| e.to_string()),
-                Err(error) => Err(error.to_string()),
+    match studio.step {
+        Step::Loading | Step::Saving => {}
+        Step::Idle => {
+            if let Some((view, _)) = studio.pictures.front() {
+                stage.aim(view);
+                studio.step = Step::Settle(if std::mem::take(&mut studio.new_light) { SETTLE_LIGHT } else { SETTLE });
+                return;
+            }
+            let Some(order) = next_order(studio) else {
+                if studio.live.is_none() {
+                    exit.write(AppExit::Success);
+                } else {
+                    // Waiting for someone to write. No need to redraw him all the time.
+                    std::thread::sleep(Duration::from_millis(20));
+                    studio.since = Instant::now();
+                }
+                return;
             };
-            match saved {
-                Ok(()) => {
-                    println!("wrote {}", file.display());
-                    studio.taking = false;
-                    studio.next += 1;
+            let done: Result<(), String> = match order {
+                Order::Light(light) => {
+                    studio.light = light;
+                    studio.new_light = true;
+                    stage.build(light, &studio.target);
+                    Ok(())
                 }
-                Err(error) => {
-                    eprintln!("{}: {error}", file.display());
-                    exit.write(AppExit::error());
+                Order::Views(views) => {
+                    studio.views = views;
+                    Ok(())
                 }
+                Order::Pose(clip, at) => rig.pose(studio, &clip, at),
+                Order::Shape(name, value) => rig.shape(&stage.meshes, studio, &name, value),
+                Order::Set(name, value) => {
+                    look.set(&name, value);
+                    Ok(())
+                }
+                Order::Detail(_) if args.detail == Detail::Plain => {
+                    Err("plain can't change while he is on screen. Start again".into())
+                }
+                Order::Detail(new) => {
+                    *detail = new;
+                    Ok(())
+                }
+                Order::Time(frames) => {
+                    studio.time = frames;
+                    Ok(())
+                }
+                Order::Shoot(name) => {
+                    let light = format!("{:?}", studio.light).to_lowercase();
+                    let name = name.map(|n| n + "_").unwrap_or_default();
+                    for view in &studio.views {
+                        let file = args.out.join(format!("{name}{light}_{view}.png"));
+                        studio.pictures.push_back((view.clone(), file));
+                    }
+                    Ok(())
+                }
+                Order::Quit => {
+                    exit.write(AppExit::Success);
+                    Ok(())
+                }
+            };
+            if let Err(problem) = done {
+                complain(studio, &mut exit, &problem);
             }
-        },
-    );
+        }
+        Step::Settle(0) => {
+            // Bevy only logs a broken shader and leaves the part out.
+            let problems = problems.list();
+            if !problems.is_empty() {
+                return fail(&mut exit, &format!("the pictures can't be trusted:\n{}", problems.join("\n")));
+            }
+            let (_, file) = studio.pictures.front().cloned().expect("aimed at it");
+            studio.step = Step::Saving;
+            stage.commands.spawn(Screenshot::image(studio.target.clone())).observe(
+                move |captured: On<ScreenshotCaptured>,
+                      mut studio: ResMut<Studio>,
+                      mut exit: MessageWriter<AppExit>| {
+                    let saved = match captured.image.clone().try_into_dynamic() {
+                        Ok(image) => image.to_rgb8().save(&file).map_err(|e| e.to_string()),
+                        Err(error) => Err(error.to_string()),
+                    };
+                    if let Err(error) = saved {
+                        return fail(&mut exit, &format!("{}: {error}", file.display()));
+                    }
+                    println!("wrote {}", file.display());
+                    // The first frame after a picture still pays for saving it.
+                    studio.step = if studio.time > 0 { Step::Timing(studio.time + 1, studio.time) } else { Step::Idle };
+                    if studio.time == 0 {
+                        finish_picture(&mut studio);
+                    }
+                },
+            );
+        }
+        Step::Settle(left) => studio.step = Step::Settle(left - 1),
+        Step::Timing(0, all) => {
+            // Only good for comparing pictures taken on the same machine.
+            let each = studio.frame.elapsed().as_secs_f32() * 1000. / all as f32;
+            let (view, _) = studio.pictures.front().expect("just taken");
+            let cost = stats.get();
+            println!(
+                "{view}: {each:.1} ms a frame, {} triangles in {} draws, {} more in shadows",
+                cost.view.triangles, cost.view.draws, cost.shadows.triangles
+            );
+            studio.step = Step::Idle;
+            finish_picture(studio);
+        }
+        Step::Timing(left, all) => {
+            if left == all {
+                studio.frame = Instant::now();
+            }
+            studio.step = Step::Timing(left - 1, all);
+        }
+    }
+}
+
+fn finish_picture(studio: &mut Studio) {
+    studio.pictures.pop_front();
+    if studio.pictures.is_empty() {
+        println!("seconds: drawing {:.1}", lap(&mut studio.since));
+    }
+}
+
+/// The next order, or none for now.
+fn next_order(studio: &mut Studio) -> Option<Order> {
+    if studio.todo.is_empty()
+        && let Some(live) = &mut studio.live
+    {
+        match live.get_mut().expect("nothing panics while holding this").try_recv() {
+            Ok(line) => match orders::read(&line) {
+                Ok(orders) => studio.todo.extend(orders),
+                Err(problem) => println!("not done: {problem}"),
+            },
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => studio.live = None,
+        }
+    }
+    studio.todo.pop_front()
+}
+
+/// A wrong order ends a single run. A live one goes on, but drops the rest of the line.
+fn complain(studio: &mut Studio, exit: &mut MessageWriter<AppExit>, problem: &str) {
+    if studio.live.is_some() {
+        println!("not done: {problem}");
+        studio.todo.clear();
+    } else {
+        fail(exit, problem);
+    }
+}
+
+fn fail(exit: &mut MessageWriter<AppExit>, problem: &str) {
+    eprintln!("{problem}");
+    exit.write(AppExit::error());
+}
+
+/// Seconds since `since`, which starts again.
+fn lap(since: &mut Instant) -> f32 {
+    std::mem::replace(since, Instant::now()).elapsed().as_secs_f32()
 }

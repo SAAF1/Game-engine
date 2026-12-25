@@ -11,6 +11,59 @@ use bevy::{
     shader::{Shader, ShaderRef},
 };
 
+macro_rules! values {
+    ($($(#[$doc:meta])* $name:ident = $value:literal),* $(,)?) => {
+        /// The numbers that make up a man's surfaces, for all men at once. Change them while he is on screen to
+        /// tune him. 0 turns an effect off, and what it cost with it.
+        #[derive(Resource, Clone, Copy, Debug, PartialEq)]
+        pub struct CharacterLook { $($(#[$doc])* pub $name: f32),* }
+
+        impl Default for CharacterLook {
+            fn default() -> Self {
+                Self { $($name: $value),* }
+            }
+        }
+
+        impl CharacterLook {
+            pub const NAMES: &[&str] = &[$(stringify!($name)),*];
+
+            /// Changes one by name. False if there is none with that name.
+            pub fn set(&mut self, name: &str, value: f32) -> bool {
+                match name {
+                    $(stringify!($name) => self.$name = value,)*
+                    _ => return false,
+                }
+                true
+            }
+        }
+    };
+}
+
+values! {
+    /// Depth of the repeating pores.
+    pores = 0.5,
+    /// Strength of skin's second, sharper shine.
+    grease = 0.24,
+    /// Skin's roughness, times what his own picture says.
+    skin_rough = 1.0,
+    /// Light that sinks into skin and comes out beside.
+    sink = 1.0,
+    /// How deep the iris lies behind the clear front.
+    eye_depth = 1.0,
+    /// The white shine along hair.
+    hair_shine = 1.0,
+    /// The coloured shine along hair.
+    hair_glow = 1.0,
+    /// Light coming through hair from behind.
+    hair_through = 1.0,
+    /// Depth of the threads in cloth.
+    threads = 1.0,
+    /// Fuzz at the edges of cloth, times what the cloth's own file says.
+    fuzz = 1.0,
+    /// Light through thin cloth, times what the cloth's own file says.
+    thin = 1.0,
+}
+
 /// Below this, a hair's edge is empty.
 pub const HAIR_CUTOFF: f32 = 0.4;
 
@@ -31,7 +84,7 @@ pub fn load_common(mut commands: Commands, server: Res<AssetServer>) {
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct Skin {
-    /// x: pore tiles across the sheet. y: strength of pores. z: 1 for the full version. w: unused.
+    /// x: pore tiles across the sheet. y: strength of pores. z: 1 for the full version. w: light that sinks in.
     #[uniform(100)]
     settings: Vec4,
     #[texture(101)]
@@ -41,21 +94,21 @@ pub struct Skin {
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct Eye {
-    /// Middle of the iris, its radius, and 1 for the full version.
+    /// Middle of the iris, its radius, and how deep it lies: 0 is flat.
     #[uniform(100)]
     iris: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct Hair {
-    /// x: 1 for the full version. The rest is unused.
+    /// x: 1 for the full version. y: white shine. z: coloured shine. w: light from behind.
     #[uniform(100)]
     settings: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct Cloth {
-    /// x: threads across the sheet. y: sheen. z: 1 for the full version. w: unused.
+    /// x: threads across the sheet. y: sheen. z: depth of the threads. w: unused.
     #[uniform(100)]
     settings: Vec4,
 }
@@ -84,42 +137,58 @@ impl MaterialExtension for Cloth {
 /// Millimetres one pore tile covers.
 const PORE_TILE_MM: f32 = 14.0;
 
-pub fn skin(mut base: StandardMaterial, sheet_mm: f32, pores: Handle<Image>, high: bool) -> Extended<Skin> {
+pub fn skin(
+    mut base: StandardMaterial,
+    sheet_mm: f32,
+    pores: Handle<Image>,
+    look: &CharacterLook,
+    high: bool,
+) -> Extended<Skin> {
     // The sheet's blue channel holds how thin he is there; the shader takes it out again.
     base.metallic = 1.0;
     // Skin reflects a little less than Bevy's 4%.
     base.reflectance = 0.42;
+    base.perceptual_roughness *= look.skin_rough;
     if high {
         // The second, sharper shine: grease. Its roughness follows the first in the shader.
-        base.clearcoat = 0.24;
+        base.clearcoat = look.grease;
         base.clearcoat_perceptual_roughness = 0.3;
     }
-    let settings = Vec4::new(sheet_mm / PORE_TILE_MM, 0.5, f32::from(high), 0.0);
+    let settings = Vec4::new(sheet_mm / PORE_TILE_MM, look.pores, f32::from(high), look.sink);
     Extended { base, extension: Skin { settings, pores } }
 }
 
-pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], high: bool) -> Extended<Eye> {
+pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &CharacterLook, high: bool) -> Extended<Eye> {
     base.reflectance = 0.45;
-    Extended { base, extension: Eye { iris: Vec4::new(u, v, radius, f32::from(high)) } }
+    Extended { base, extension: Eye { iris: Vec4::new(u, v, radius, f32::from(high) * look.eye_depth) } }
 }
 
-pub fn hair(mut base: StandardMaterial, high: bool) -> Extended<Hair> {
+pub fn hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Hair> {
     base.alpha_mode = if high { AlphaMode::AlphaToCoverage } else { AlphaMode::Mask(HAIR_CUTOFF) };
     base.double_sided = false;
     base.cull_mode = None;
     base.perceptual_roughness = 0.7;
     // The shader adds hair's own shine.
     base.reflectance = 0.12;
-    Extended { base, extension: Hair { settings: Vec4::new(f32::from(high), 0.0, 0.0, 0.0) } }
+    let settings = Vec4::new(f32::from(high), look.hair_shine, look.hair_glow, look.hair_through);
+    Extended { base, extension: Hair { settings } }
 }
 
-pub fn cloth(mut base: StandardMaterial, sheen: f32, threads: f32, thin: f32, high: bool) -> Extended<Cloth> {
+pub fn cloth(
+    mut base: StandardMaterial,
+    sheen: f32,
+    threads: f32,
+    thin: f32,
+    look: &CharacterLook,
+    high: bool,
+) -> Extended<Cloth> {
     base.reflectance = 0.3;
     if high {
-        base.diffuse_transmission = thin;
+        base.diffuse_transmission = thin * look.thin;
         base.thickness = 0.002;
     }
-    Extended { base, extension: Cloth { settings: Vec4::new(threads, sheen, f32::from(high), 0.0) } }
+    let settings = Vec4::new(threads, sheen * look.fuzz, f32::from(high) * look.threads, 0.0);
+    Extended { base, extension: Cloth { settings } }
 }
 
 /// The wet line along the lids: nothing but shine.

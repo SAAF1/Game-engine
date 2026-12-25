@@ -39,18 +39,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     p.material.metallic = 0.0;
     let full = settings.z > 0.5;
 
-    var depth = 1.0;
-    if full {
+    if full && settings.y > 0.0 {
         let slope = slope_of(in.world_position.xyz, in.uv, p.world_normal);
         let grain = textureSample(pores, pores_sampler, in.uv * settings.x).xyz;
         let lean = (grain.xy * 2.0 - 1.0) * settings.y;
         p.N = normalize(p.N - way(slope.du) * lean.x - way(slope.dv) * lean.y);
-        depth = grain.z;
-        p.clearcoat_N = p.N;
-        p.material.clearcoat_perceptual_roughness = clamp(p.material.perceptual_roughness * 0.56, 0.089, 1.0);
+        let depth = grain.z;
         // Pores are dull and a little darker.
         p.material.clearcoat *= mix(0.5, 1.0, depth);
         p.material.base_color = vec4(p.material.base_color.rgb * mix(vec3(0.86, 0.80, 0.80), vec3(1.0), depth), 1.0);
+    }
+    if full {
+        p.clearcoat_N = p.N;
+        p.material.clearcoat_perceptual_roughness = clamp(p.material.perceptual_roughness * 0.56, 0.089, 1.0);
     }
     // Light from everywhere can't reach far into nostrils and ears, and neither can its reflection.
     p.specular_occlusion *= saturate(dot(p.diffuse_occlusion, vec3(0.3333)) * 1.3);
@@ -59,7 +60,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     var color = apply_pbr_lighting(p);
 
-    if full {
+    if full && settings.w > 0.0 {
         var more = vec3(0.0);
         let list = lamps(p);
         let beside = p.world_position.xyz + p.world_normal * 0.003;
@@ -71,7 +72,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let plain = lamp(p, list, i, p.world_position.xyz, p.world_normal).shadow;
             more += sunk(p, lamp(p, list, i, beside, p.world_normal), plain, thin);
         }
-        color = vec4(max(color.rgb + more * view.exposure, vec3(0.0)), color.a);
+        color = vec4(max(color.rgb + more * settings.w * view.exposure, vec3(0.0)), color.a);
     }
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p, color);

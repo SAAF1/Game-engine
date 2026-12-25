@@ -14,11 +14,12 @@ use bevy::{
     asset::embedded_asset, gltf::GltfMaterialExtras, pbr::ExtendedMaterial, platform::collections::HashMap, prelude::*,
 };
 use kinds::Kind;
+pub use surface::CharacterLook;
 use surface::{Cloth, Eye, Hair, Skin};
 
 pub struct CharacterPlugin;
 
-/// How much work each man is. Set it before he is spawned.
+/// How much work each man is. `Low` and `High` may change while he is on screen; `Plain` only before he is spawned.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CharacterDetail {
     /// Bevy's own material, for comparison.
@@ -31,13 +32,16 @@ pub enum CharacterDetail {
 
 type Extended<E> = ExtendedMaterial<StandardMaterial, E>;
 
+/// The new material, and what the old one said about itself.
+type Swapped<E> = (Kind, Handle<Extended<E>>);
+
 /// One man's sheets are shared by his detail levels, and men of one kind share all of them.
 #[derive(Resource, Default)]
 struct Made {
-    skin: HashMap<AssetId<StandardMaterial>, Handle<Extended<Skin>>>,
-    eye: HashMap<AssetId<StandardMaterial>, Handle<Extended<Eye>>>,
-    hair: HashMap<AssetId<StandardMaterial>, Handle<Extended<Hair>>>,
-    cloth: HashMap<AssetId<StandardMaterial>, Handle<Extended<Cloth>>>,
+    skin: HashMap<AssetId<StandardMaterial>, Swapped<Skin>>,
+    eye: HashMap<AssetId<StandardMaterial>, Swapped<Eye>>,
+    hair: HashMap<AssetId<StandardMaterial>, Swapped<Hair>>,
+    cloth: HashMap<AssetId<StandardMaterial>, Swapped<Cloth>>,
     pores: Option<Handle<Image>>,
 }
 
@@ -49,6 +53,7 @@ impl Plugin for CharacterPlugin {
         embedded_asset!(app, "hair.wesl");
         embedded_asset!(app, "cloth.wesl");
         app.init_resource::<CharacterDetail>()
+            .init_resource::<CharacterLook>()
             .init_resource::<Made>()
             .add_plugins((
                 MaterialPlugin::<Extended<Skin>>::default(),
@@ -57,7 +62,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
             .add_systems(Startup, surface::load_common)
-            .add_systems(Update, (dress, forget).chain());
+            .add_systems(Update, (dress, retune, forget).chain());
     }
 
     fn finish(&self, app: &mut App) {
@@ -73,6 +78,7 @@ fn dress(
     mut commands: Commands,
     new: Query<(Entity, &GltfMaterialExtras, &MeshMaterial3d<StandardMaterial>, &Mesh3d), Added<GltfMaterialExtras>>,
     detail: Res<CharacterDetail>,
+    look: Res<CharacterLook>,
     mut made: ResMut<Made>,
     mut standard: ResMut<Assets<StandardMaterial>>,
     mut skins: ResMut<Assets<Extended<Skin>>>,
@@ -99,29 +105,28 @@ fn dress(
         }
         let mut on = commands.entity(entity);
         match kind {
-            Kind::Skin { sheet_mm } => {
+            Kind::Skin { .. } => {
                 let pores = made.pores.get_or_insert_with(|| images.add(surface::pores())).clone();
-                let handle =
-                    made.skin.entry(id).or_insert_with(|| skins.add(surface::skin(base, sheet_mm, pores, high)));
-                on.insert(MeshMaterial3d(handle.clone()));
+                let (_, new) =
+                    made.skin.entry(id).or_insert_with(|| (kind, skins.add(skin(kind, base, pores, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
             }
-            Kind::Eye { iris } => {
-                let handle = made.eye.entry(id).or_insert_with(|| eyes.add(surface::eye(base, iris, high)));
-                on.insert(MeshMaterial3d(handle.clone()));
+            Kind::Eye { .. } => {
+                let (_, new) = made.eye.entry(id).or_insert_with(|| (kind, eyes.add(eye(kind, base, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Hair => {
                 if let Some(mut mesh) = meshes.get_mut(mesh) {
                     mesh::add_strand_directions(&mut mesh);
                 }
-                let handle = made.hair.entry(id).or_insert_with(|| hairs.add(surface::hair(base, high)));
-                on.insert(MeshMaterial3d(handle.clone()));
+                let (_, new) =
+                    made.hair.entry(id).or_insert_with(|| (kind, hairs.add(surface::hair(base, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
             }
-            Kind::Cloth { sheen, sheet_cm, threads_per_cm, thin } => {
-                let handle = made
-                    .cloth
-                    .entry(id)
-                    .or_insert_with(|| cloths.add(surface::cloth(base, sheen, sheet_cm * threads_per_cm, thin, high)));
-                on.insert(MeshMaterial3d(handle.clone()));
+            Kind::Cloth { .. } => {
+                let (_, new) =
+                    made.cloth.entry(id).or_insert_with(|| (kind, cloths.add(cloth(kind, base, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Tears => {
                 if let Some(mut wet) = standard.get_mut(id) {
@@ -133,6 +138,57 @@ fn dress(
         }
         on.remove::<MeshMaterial3d<StandardMaterial>>();
     }
+}
+
+fn skin(kind: Kind, base: StandardMaterial, pores: Handle<Image>, look: &CharacterLook, high: bool) -> Extended<Skin> {
+    let Kind::Skin { sheet_mm } = kind else { unreachable!("kept with its own kind") };
+    surface::skin(base, sheet_mm, pores, look, high)
+}
+
+fn eye(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Eye> {
+    let Kind::Eye { iris } = kind else { unreachable!("kept with its own kind") };
+    surface::eye(base, iris, look, high)
+}
+
+fn cloth(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Cloth> {
+    let Kind::Cloth { sheen, sheet_cm, threads_per_cm, thin } = kind else { unreachable!("kept with its own kind") };
+    surface::cloth(base, sheen, sheet_cm * threads_per_cm, thin, look, high)
+}
+
+/// Makes every material again when [`CharacterLook`] or [`CharacterDetail`] changes.
+#[allow(clippy::too_many_arguments)]
+fn retune(
+    detail: Res<CharacterDetail>,
+    look: Res<CharacterLook>,
+    made: Res<Made>,
+    standard: Res<Assets<StandardMaterial>>,
+    mut skins: ResMut<Assets<Extended<Skin>>>,
+    mut eyes: ResMut<Assets<Extended<Eye>>>,
+    mut hairs: ResMut<Assets<Extended<Hair>>>,
+    mut cloths: ResMut<Assets<Extended<Cloth>>>,
+) {
+    if !(look.is_changed() || detail.is_changed()) || *detail == CharacterDetail::Plain {
+        return;
+    }
+    let high = *detail == CharacterDetail::High;
+    fn again<E: bevy::pbr::MaterialExtension>(
+        made: &HashMap<AssetId<StandardMaterial>, Swapped<E>>,
+        standard: &Assets<StandardMaterial>,
+        all: &mut Assets<Extended<E>>,
+        make: impl Fn(Kind, StandardMaterial) -> Extended<E>,
+    ) {
+        for (id, (kind, new)) in made {
+            if let (Some(base), Some(mut old)) = (standard.get(*id), all.get_mut(new)) {
+                *old = make(*kind, base.clone());
+            }
+        }
+    }
+    if let Some(pores) = &made.pores {
+        again(&made.skin, &standard, &mut skins, |kind, base| skin(kind, base, pores.clone(), &look, high));
+    }
+    again(&made.eye, &standard, &mut eyes, |kind, base| eye(kind, base, &look, high));
+    again(&made.hair, &standard, &mut hairs, |_, base| surface::hair(base, &look, high));
+    again(&made.cloth, &standard, &mut cloths, |kind, base| cloth(kind, base, &look, high));
 }
 
 /// Lets go of materials when the model they came from is unloaded.
