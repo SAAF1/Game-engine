@@ -17,7 +17,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Jolt rounds the edges of boxes by 5 cm. Something that touches a corner looks up to 37 mm deep in a sharp-edged picture of the crate.
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
-- **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
+- Our copy of `oxijolt` lets us stop Jolt from merging the contacts with neighbouring parts of a `Shape::Compound`, or crates would rock for ever where the parts of a deck meet at an angle. That costs time with many crates on such bodies, not on meshes or height maps, and `World::with_merged_contacts` leaves it out. See [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md).
 - People can be told to walk at up to 100 m/s; more is cut to that.
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.

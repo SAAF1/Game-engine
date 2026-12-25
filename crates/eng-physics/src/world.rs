@@ -20,6 +20,8 @@ const LOOSE_SPIN_DAMPING: f32 = 0.05;
 pub struct World {
     jolt: PhysicsWorld,
     next: u64,
+    /// Whether Jolt may merge the contacts with neighbouring parts of a body.
+    merge_contacts: bool,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
     seen_from: Arc<SeenFrom>,
@@ -58,6 +60,7 @@ impl World {
             seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
+            merge_contacts: false,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
             contacts: Contacts::default(),
@@ -65,6 +68,15 @@ impl World {
             arrived: BTreeSet::new(),
             targets: BTreeMap::new(),
         }
+    }
+
+    /// For games with hundreds of loose things. They take less time where they lie across several
+    /// parts of a body, but some never stop rocking there. See ADR-012.
+    ///
+    /// # Panics
+    /// Like [`World::new`].
+    pub fn with_merged_contacts() -> Self {
+        Self { merge_contacts: true, ..Self::new() }
     }
 
     /// Never 0, which is what Jolt reports for bodies that aren't ours.
@@ -151,6 +163,9 @@ impl PhysicsApi for World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure:
+            // it would cost several times as much there.
+            .manifold_reduction(self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }))
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
@@ -309,6 +324,30 @@ impl PhysicsApi for World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_person_leaves_nothing_behind() {
+        let fine = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+        let far = DVec3::Y * (oxijolt::limits::MAX_POSITION - 0.5);
+        let mut world = World::new();
+        for wish in [
+            // Jolt accepts the first three as a character, but not as a body.
+            CharacterDesc { mass: 0.0, ..fine },
+            CharacterDesc { mass: 0.0001, ..fine },
+            CharacterDesc { position: far, ..fine },
+            CharacterDesc { mass: 1e12, ..fine },
+            CharacterDesc { position: DVec3::NAN, ..fine },
+            CharacterDesc { height: f64::NAN, ..fine },
+            CharacterDesc { height: 0.600_000_000_01, ..fine },
+        ] {
+            assert!(world.add_character(&wish).is_err(), "{wish:?}");
+            assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (0, 0), "{wish:?}");
+        }
+        let someone = world.add_character(&fine).unwrap();
+        assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (1, 1));
+        world.remove_character(someone).unwrap();
+        assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (0, 0));
+    }
 
     /// A 900 t block, light enough for Jolt without scaling, is thrown onto a floor and pushed.
     #[test]
