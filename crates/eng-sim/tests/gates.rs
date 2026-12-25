@@ -86,3 +86,34 @@ fn a_muzzle_inside_the_ship_names_the_event() {
     let error = play(&mut sim, 10.0).unwrap_err().to_string();
     assert!(error.contains("muzzle.scenario.ron: event 2 ") && error.contains("inside `hull`"), "{error}");
 }
+
+/// The report of a passing run, for the tests below to spoil.
+fn report(name: &str, seconds: f64) -> Report {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../scenarios/gates/{name}.scenario.ron"));
+    play(&mut Sim::load(&path).unwrap(), seconds).unwrap().0
+}
+
+#[test]
+fn nothing_measured_is_not_a_pass() {
+    let mut report = report("calm", 6.0);
+    report.prop_contacts =
+        ContactReport { moving: Depths::default(), settled: Depths::default(), longest_over_20mm_s: None };
+    let calm = (gates::find("calm").unwrap().check)(&report).join("\n");
+    assert_eq!(calm.matches("wasn't measured").count(), 2, "{calm}");
+    let waves = (gates::find("waves_1").unwrap().check)(&report).join("\n");
+    assert_eq!(waves.matches("wasn't measured").count(), 3, "{waves}");
+}
+
+#[test]
+fn a_hit_beside_the_plank_fails_even_where_it_was_expected() {
+    let mut report = report("volley", 110.0);
+    let check = gates::find("volley").unwrap().check;
+    assert!(check(&report).is_empty());
+    // On the ship's side, just below the plank and further out.
+    let side = Some(("target".to_owned(), [-7.0, 1.0, 0.0]));
+    report.shots.shots[7].expected = side.clone();
+    report.shots.shots[7].hit = side;
+    report.shots.shots[7].error_m = Some(0.0);
+    let failures = check(&report);
+    assert!(failures.len() == 1 && failures[0].contains("shot 7"), "{failures:?}");
+}

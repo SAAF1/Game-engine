@@ -72,8 +72,8 @@ pub struct ContactReport {
     pub moving: Depths,
     /// Everything once settled, moving or not.
     pub settled: Depths,
-    /// Longest time any pair stayed more than 20 mm deep.
-    pub longest_over_20mm_s: f64,
+    /// Longest time any pair stayed more than 20 mm deep. `None` if nothing touched.
+    pub longest_over_20mm_s: Option<f64>,
 }
 
 /// One sample per touching pair per step: its deepest point, in millimetres.
@@ -161,6 +161,8 @@ pub struct Recorder {
     /// Steps in a row that a pair has been too deep.
     deep: BTreeMap<(BodyId, BodyId), u64>,
     longest_deep: u64,
+    /// Whether any prop has touched anything yet.
+    touched: bool,
 }
 
 struct FloatTrack {
@@ -245,6 +247,7 @@ impl Recorder {
             settled: Vec::new(),
             deep: BTreeMap::new(),
             longest_deep: 0,
+            touched: false,
         }
     }
 
@@ -333,6 +336,7 @@ impl Recorder {
                 *depth = depth.max(contact.depth);
             }
         }
+        self.touched |= !pairs.is_empty();
         let fast = self.props.iter().filter(|p| p.step_speed > MOVING);
         let fast: Vec<BodyId> = fast.map(|p| sim.bodies()[p.object]).collect();
         self.moving.extend(pairs.iter().filter(|((a, b), _)| fast.contains(a) || fast.contains(b)).map(|(_, d)| d));
@@ -403,7 +407,7 @@ impl Recorder {
             prop_contacts: ContactReport {
                 moving: depths(&self.moving),
                 settled: depths(&self.settled),
-                longest_over_20mm_s: self.longest_deep as f64 * DT,
+                longest_over_20mm_s: self.touched.then_some(self.longest_deep as f64 * DT),
             },
             shots: shots(sim.scenario(), sim.flights()),
             characters: characters.collect(),

@@ -272,7 +272,7 @@ fn contact_depths_are_sorted_by_time_and_speed() {
     assert!(
         (contacts.moving.max_mm.unwrap() - 30.0).abs() < 1e-9 && (contacts.settled.max_mm.unwrap() - 2.0).abs() < 1e-9
     );
-    assert!((contacts.longest_over_20mm_s - 20.0 * DT).abs() < 1e-9);
+    assert!((contacts.longest_over_20mm_s.unwrap() - 20.0 * DT).abs() < 1e-9);
 
     // A world where nothing falls has no moving crates.
     let mut sim = calm(&scenario("raft.scenario.ron"), TestWorld { weightless: true, ..TestWorld::default() });
