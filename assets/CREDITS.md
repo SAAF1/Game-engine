@@ -9,3 +9,11 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `skies/low_sun.*` | [Poly Haven](https://polyhaven.com/a/table_mountain_2_puresky) | Greg Zaal, sky edits by Jarod Guest | [CC0](https://polyhaven.com/license) | Cooked by `tools/sky-cooker`: stretched to our sun's height, sun taken out of the light, compressed, sea added below the horizon |
 | `skies/noon.*` | [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, sky edits by Jarod Guest | [CC0](https://polyhaven.com/license) | Cooked by `tools/sky-cooker`: stretched to our sun's height, sun taken out of the light, compressed, sea added below the horizon |
 | `skies/overcast.*` | [Poly Haven](https://polyhaven.com/a/overcast_soil_puresky) | Sergej Majboroda, sky edits by Jarod Guest | [CC0](https://polyhaven.com/license) | Cooked by `tools/sky-cooker`: compressed, sea added below the horizon |
+| `surfaces/scans/wood_planks_grey_*.webp` | [Poly Haven](https://polyhaven.com/a/wood_planks_grey) | Rob Tuytel | CC0 | Resized, saved as WebP |
+| `surfaces/scans/black_painted_planks_*.webp` | [Poly Haven](https://polyhaven.com/a/black_painted_planks) | Dimitrios Savva | CC0 | Resized, saved as WebP |
+| `surfaces/scans/distressed_painted_planks_*.webp` | [Poly Haven](https://polyhaven.com/a/distressed_painted_planks) | Rob Tuytel | CC0 | Resized, saved as WebP |
+| `surfaces/scans/oak_wood_planks_*.webp` | [Poly Haven](https://polyhaven.com/a/oak_wood_planks) | Dimitrios Savva | CC0 | Resized, saved as WebP |
+| `surfaces/scans/rust_coarse_01_*.webp` | [Poly Haven](https://polyhaven.com/a/rust_coarse_01) | Dimitrios Savva, Rico Cilliers | CC0 | Resized, saved as WebP |
+| `surfaces/scans/green_metal_rust_*.webp` | [Poly Haven](https://polyhaven.com/a/green_metal_rust) | Rob Tuytel | CC0 | Resized, saved as WebP |
+| `surfaces/scans/rough_linen_*.webp` | [Poly Haven](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers | CC0 | Resized, saved as WebP |
+| `surfaces/scans/hessian_230_*.webp` | [Poly Haven](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers | CC0 | Resized, saved as WebP |

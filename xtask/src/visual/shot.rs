@@ -23,6 +23,9 @@ pub struct Scene {
     // The programs start in another folder.
     #[arg(long, value_parser = |look: &str| absolute(look).map(|full| full.display().to_string()))]
     pub look: Option<String>,
+    /// How wet everything is, from 0 (dry) to 1 (streaming)
+    #[arg(long)]
+    pub wet: Option<String>,
 }
 
 impl Scene {
@@ -39,6 +42,9 @@ impl Scene {
         }
         if let Some(look) = &self.look {
             options.extend(["--look", look]);
+        }
+        if let Some(wet) = &self.wet {
+            options.extend(["--wet", wet]);
         }
         options
     }

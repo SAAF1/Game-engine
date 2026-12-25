@@ -6,6 +6,7 @@
 //! | `water` | Ocean |
 //! | `cinema` | Sky and camera |
 //! | `character` | Characters |
+//! | `surface` | Assets |
 
 pub mod bench;
 pub mod capture;
@@ -27,6 +28,7 @@ pub mod snapshot;
 pub mod stats;
 #[cfg(feature = "dev")]
 pub mod studio;
+pub mod surface;
 pub mod view;
 pub mod water;
 
@@ -53,6 +55,7 @@ impl PluginGroup for EnginePlugins {
             .add(cinema::CinemaPlugin)
             .add(models::ModelPlugin)
             .add(marks::MarkPlugin)
+            .add(surface::SurfacePlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)
