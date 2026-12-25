@@ -43,9 +43,11 @@ fn check_in(vendor: &Path, work: &Path) -> Outcome {
     ))
 }
 
-/// Git outside any repository, or it would leave out files that ours ignores.
+/// Git outside any repository, or it would leave out files that ours ignores. There, Git on Windows would
+/// also change the line ends of what it patches.
 fn git(work: &Path, folder: &Path) -> Command {
     let mut git = Command::new("git");
+    git.args(["-c", "core.autocrlf=false"]);
     git.current_dir(folder).env("GIT_CEILING_DIRECTORIES", work).env_remove("GIT_DIR").env_remove("GIT_WORK_TREE");
     git
 }
