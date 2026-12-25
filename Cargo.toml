@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "sandboxes/*", "tools/cooker/load-check", "tools/shader-check", "tools/sky-cooker", "xtask"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
-  "crates/eng-core", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
+  "crates/eng-core", "crates/eng-env", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
   "tools/shader-check", "xtask",
 ]
 
@@ -15,6 +15,7 @@ publish = false
 
 [workspace.dependencies]
 eng-core = { path = "crates/eng-core" }
+eng-env = { path = "crates/eng-env" }
 eng-ocean = { path = "crates/eng-ocean" }
 eng-physics = { path = "crates/eng-physics" }
 eng-assets = { path = "crates/eng-assets" }
@@ -27,6 +28,8 @@ glam = { version = "0.33", features = ["f64", "serde"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 # The version Bevy 0.20.1 uses, so our check translates shaders the way the game does.
 naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out", "hlsl-out"] }
+# Pure Rust maths, so every machine gets the same bits. The standard library uses the system's own.
+libm = "0.2.16"
 oxijolt = { version = "=2.0.1", features = ["double-precision", "glam033"] }
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }

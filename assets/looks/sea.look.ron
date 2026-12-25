@@ -27,7 +27,7 @@
     medium: (
         smoothing: Frames,
         occlusion: High,
-        shadows: (size: 2048, maps: 4, first: 9, reach: 200),
+        shadows: (size: 2048, maps: 3, first: 14, reach: 200),
         texture_samples: 8,
         glare: true,
         finish: true,

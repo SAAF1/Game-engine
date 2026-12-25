@@ -10,7 +10,7 @@ pub use file::*;
 pub use finish::Finish;
 
 use crate::{
-    look::{Look, Without, distance_to_person, is_close, sun_direction},
+    look::{Look, Without, close_up, distance_to_person, sun_direction},
     models::{CameraCut, SceneStatus, check_status},
     scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet},
 };
@@ -142,20 +142,25 @@ fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>,
             shadow_depth_bias: 0.002,
             ..default()
         },
-        spread(shadows, false),
+        spread(shadows, f64::INFINITY),
         Transform::default().looking_to(direction, Vec3::Z),
     ));
 }
 
-/// How the shadow maps are spread over the distance. `close` is for faces, as in `look.rs`.
-fn spread(shadows: Shadows, close: bool) -> CascadeShadowConfig {
-    CascadeShadowConfigBuilder {
+/// How the shadow maps are spread over the distance, while the nearest person is `distance` metres away. As in
+/// `look.rs`, a face gets a map of its own if the step pays for three.
+fn spread(shadows: Shadows, distance: f64) -> CascadeShadowConfig {
+    let mut maps = CascadeShadowConfigBuilder {
         num_cascades: shadows.maps,
-        first_cascade_far_bound: if close && shadows.maps > 2 { shadows.first.min(2.0) } else { shadows.first },
+        first_cascade_far_bound: shadows.first,
         maximum_distance: shadows.reach,
         ..default()
     }
-    .build()
+    .build();
+    if let Some(reach) = close_up(distance).filter(|_| shadows.maps == MOST_MAPS) {
+        maps.bounds.insert(0, reach);
+    }
+    maps
 }
 
 fn watch_for_close_ups(
@@ -164,13 +169,12 @@ fn watch_for_close_ups(
     eye: Res<Eye>,
     frame: Res<CurrentFrame>,
     mut suns: Query<&mut CascadeShadowConfig, With<DirectionalLight>>,
-    mut close: Local<bool>,
 ) {
     let nearest = frame.0.characters.iter().map(|c| distance_to_person(eye.position, c.value.position));
-    let now = is_close(nearest.fold(f64::INFINITY, f64::min), *close);
-    if std::mem::replace(&mut *close, now) != now {
-        for mut maps in &mut suns {
-            *maps = spread(cinema.file.step(look.quality).shadows, now);
+    let wanted = spread(cinema.file.step(look.quality).shadows, nearest.fold(f64::INFINITY, f64::min));
+    for mut maps in &mut suns {
+        if maps.bounds != wanted.bounds {
+            *maps = wanted.clone();
         }
     }
 }

@@ -10,6 +10,7 @@ use crate::{
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
+    surface::Wetness,
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -46,6 +47,8 @@ pub struct CaptureSettings {
     pub look: Option<PathBuf>,
     /// Instead of the scenario's own shots.
     pub takes: Option<Vec<Take>>,
+    /// 0 is dry, 1 streaming wet, see [`Wetness`].
+    pub wetness: f32,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -289,6 +292,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     }
     app.insert_resource(data)
         .insert_resource(look)
+        .insert_resource(Wetness(settings.wetness))
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             player: Mutex::new(Player::new(sim)),

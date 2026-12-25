@@ -22,6 +22,9 @@ pub struct SceneOptions {
     /// A `*.look.ron`, instead of the scenario's own look.
     #[arg(long)]
     pub look: Option<PathBuf>,
+    /// How wet everything is, from 0 (dry) to 1 (streaming).
+    #[arg(long, default_value_t = 0.0)]
+    pub wet: f32,
 }
 
 impl SceneOptions {

@@ -2746,6 +2746,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-env"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-ocean"
 version = "0.1.0"
 dependencies = [
@@ -3528,6 +3539,8 @@ dependencies = [
  "moxcms",
  "num-traits",
  "png",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3745,6 +3758,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "364b49d1c98c07972e16fe1346463becc08bcd663da04e6e37ab1bea068dce6a"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "land"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "clap",
+ "eng-bevy",
+ "eng-core",
+ "eng-physics",
+ "eng-sim",
 ]
 
 [[package]]
@@ -4828,7 +4853,11 @@ name = "portrait"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "clap",
+ "eng-assets",
  "eng-bevy",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7033,4 +7062,19 @@ checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
 dependencies = [
  "cc",
  "pkg-config",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+dependencies = [
+ "zune-core",
 ]
