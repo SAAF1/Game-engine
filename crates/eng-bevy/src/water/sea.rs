@@ -14,6 +14,8 @@ pub const MAX_WAVES: usize = 128;
 const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
+/// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
+const FOAM_LEFT: f64 = 0.75;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -113,7 +115,7 @@ impl Swell {
             bend: bend as f32,
             height: height as f32,
             roughness: ripples.roughness,
-            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m)) as f32,
+            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
             steepest: (3.5 * steep) as f32,
             ripples: Some(ripples),
         }
