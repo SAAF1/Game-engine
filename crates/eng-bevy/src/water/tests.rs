@@ -466,7 +466,7 @@ fn water_near_the_horizon_is_right_from_low_down() {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
         let mut studio = Studio::new(&sim, false, |data| {
             data.scenario.objects.clear();
-            data.sea = sea.clone();
+            data.sea = Some(sea.clone());
         });
         let (mut worst, mut count) = (0f64, 0);
         for i in 0..8 {
@@ -514,7 +514,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
         let shortest = sea.waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
         let mut studio = Studio::new(&sim, false, |data| {
             data.scenario.objects.clear();
-            data.sea = sea.clone();
+            data.sea = Some(sea.clone());
         });
         // Also from among the waves, lower than the highest crests.
         // And steeply down from high up, where one step is enough to fall through all of the waves.
