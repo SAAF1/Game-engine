@@ -114,7 +114,7 @@ impl SimApi for FakeSim {
         }
         for event in &self.scenario.events {
             let Event::Fire { at, from, offset, direction, speed, radius, .. } = event else { continue };
-            if (now..now + DT).contains(at)
+            if (at / DT).round() as u64 == self.ticks
                 && let Some(ship) = self.frame.objects.iter().find(|o| o.name == *from)
             {
                 let position = ship.value.point_to_world(*offset);
@@ -155,6 +155,18 @@ mod tests {
         assert!(now.characters[0].value.position.z < start.characters[0].value.position.z - 2.0);
         assert!(now.projectiles[0].position.x > 300.0);
         assert!(sim.model("hull").unwrap().interior_mask.is_some());
+    }
+
+    #[test]
+    fn each_shot_is_fired_once_whatever_its_time() {
+        for tenth in 0..50 {
+            let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
+            sim.scenario.events.retain(|e| matches!(e, Event::Fire { .. }));
+            let Event::Fire { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
+            *at = tenth as f64 / 10.0;
+            (0..310).for_each(|_| sim.step().unwrap());
+            assert_eq!(sim.frame().projectiles.len(), 1, "fired at {tenth}/10 s");
+        }
     }
 
     #[test]

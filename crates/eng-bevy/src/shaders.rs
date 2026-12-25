@@ -2,16 +2,61 @@
 //! the running pipelines used them. `cargo xtask shaders` feeds the result to `metal` and `dxc`.
 
 use bevy::{
-    platform::collections::HashSet,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
-        render_resource::{PipelineCache, PipelineDescriptor},
+        render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor},
         renderer::RenderDevice,
     },
-    shader::{Shader, ShaderCache, ShaderCacheSource, ShaderDefVal},
+    shader::{Shader, ShaderCache, ShaderCacheSource, ShaderDefVal, Source},
 };
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+/// What is wrong with the shaders right now, refreshed every frame. Empty when all is well.
+/// Bevy only logs a broken shader and leaves the object out, which a picture alone can hide.
+#[derive(Resource, Clone, Default)]
+pub struct ShaderProblems {
+    pipelines: Arc<Mutex<Vec<String>>>,
+    dump: Arc<Mutex<Vec<String>>>,
+}
+
+impl ShaderProblems {
+    pub fn list(&self) -> Vec<String> {
+        [&self.pipelines, &self.dump].into_iter().flat_map(|part| part.lock().unwrap().clone()).collect()
+    }
+}
+
+/// Keeps [`ShaderProblems`] up to date.
+pub struct WatchShaders;
+
+impl Plugin for WatchShaders {
+    fn build(&self, app: &mut App) {
+        let problems = ShaderProblems::default();
+        app.insert_resource(problems.clone());
+        app.sub_app_mut(RenderApp)
+            .insert_resource(problems)
+            .add_systems(Render, watch_pipelines.after(RenderSystems::Render));
+    }
+}
+
+fn watch_pipelines(pipelines: Res<PipelineCache>, problems: Res<ShaderProblems>) {
+    let broken = pipelines.pipelines().filter_map(|pipeline| {
+        let state = match &pipeline.state {
+            CachedPipelineState::Ok(_) => return None,
+            CachedPipelineState::Err(error) => error.to_string(),
+            _ => "never became ready".into(),
+        };
+        let label = match &pipeline.descriptor {
+            PipelineDescriptor::RenderPipelineDescriptor(d) => &d.label,
+            PipelineDescriptor::ComputePipelineDescriptor(d) => &d.label,
+            PipelineDescriptor::MeshPipelineDescriptor(d) => &d.label,
+        };
+        Some(format!("pipeline {}: {state}", label.as_deref().unwrap_or("without a name")))
+    });
+    *problems.pipelines.lock().unwrap() = broken.collect();
+}
 
 /// Writes into this folder while the app runs.
 pub struct DumpShaders(pub PathBuf);
@@ -23,7 +68,9 @@ struct Dump {
     folder: PathBuf,
     cache: ShaderCache<String, ()>,
     ours: HashSet<AssetId<Shader>>,
-    names: bevy::platform::collections::HashMap<AssetId<Shader>, String>,
+    /// Ours that some pipeline should be using: files with an entry point, not import-only ones.
+    entry_points: HashSet<AssetId<Shader>>,
+    names: HashMap<AssetId<Shader>, String>,
     seen: HashSet<(AssetId<Shader>, Vec<ShaderDefVal>)>,
 }
 
@@ -34,7 +81,14 @@ impl Plugin for DumpShaders {
             ShaderCacheSource::Wgsl(text) => Ok(text),
             ShaderCacheSource::SpirV(_) => Ok(String::new()),
         });
-        let dump = Dump { folder: self.0.clone(), cache, ours: default(), names: default(), seen: default() };
+        let dump = Dump {
+            folder: self.0.clone(),
+            cache,
+            ours: default(),
+            entry_points: default(),
+            names: default(),
+            seen: default(),
+        };
         app.sub_app_mut(RenderApp)
             .insert_resource(dump)
             .add_systems(ExtractSchedule, collect)
@@ -51,11 +105,22 @@ fn collect(mut dump: ResMut<Dump>, shaders: bevy::render::Extract<Res<Assets<Sha
         dump.names.insert(id, shader.path.clone());
         if shader.path.starts_with(OURS) {
             dump.ours.insert(id);
+            if let Source::Wesl(text) | Source::Wgsl(text) = &shader.source
+                && ["@vertex", "@fragment", "@compute"].iter().any(|stage| text.contains(stage))
+            {
+                dump.entry_points.insert(id);
+            }
         }
     }
 }
 
-fn write(mut dump: ResMut<Dump>, pipelines: Res<PipelineCache>, device: Res<RenderDevice>) {
+fn write(
+    mut dump: ResMut<Dump>,
+    pipelines: Res<PipelineCache>,
+    device: Res<RenderDevice>,
+    problems: Res<ShaderProblems>,
+) {
+    let mut missing = Vec::new();
     let dump = &mut *dump;
     let storage = device.limits().max_storage_buffers_per_shader_stage;
     // Bevy adds these to every shader itself (`PipelineCache::new`).
@@ -88,8 +153,13 @@ fn write(mut dump: ResMut<Dump>, pipelines: Res<PipelineCache>, device: Res<Rend
                     dump.seen.insert(key);
                 }
                 // Usually an import that is still loading. The next frame tries again.
-                Err(error) => debug!("{name}: {error}"),
+                Err(error) => missing.push(format!("{name} was not written: {error}")),
             }
         }
     }
+    let used: HashSet<_> = dump.seen.iter().map(|(id, _)| *id).collect();
+    for id in dump.entry_points.difference(&used) {
+        missing.push(format!("{} is never used by this scene, so it can't be checked", dump.names[id]));
+    }
+    *problems.dump.lock().unwrap() = missing;
 }

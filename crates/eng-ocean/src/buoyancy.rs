@@ -2,7 +2,7 @@ use crate::{HullFloat, WaterSurface};
 use eng_core::*;
 
 /// Pure function: no physics engine needed, so it can be tested alone.
-/// `mass` is the body's mass. Each force acts at the centre of the column's submerged part,
+/// `mass` is the body's mass. `center_of_mass` is in world space, like `BodyState::center_of_mass`. Each force acts at the centre of the column's submerged part,
 /// not at its bottom. Replaces the contents of `out`.
 #[allow(clippy::too_many_arguments)]
 pub fn buoyancy(

@@ -40,7 +40,7 @@ fn step(name: &str, work: impl FnOnce() -> Outcome) -> Outcome {
 }
 
 fn no_bevy() -> Outcome {
-    let output = cargo(&["metadata", "--format-version", "1", "--locked"])
+    let output = cargo(&["metadata", "--format-version", "1", "--locked", "--all-features"])
         .output()
         .map_err(|e| format!("cargo metadata: {e}"))?;
     if !output.status.success() {
@@ -63,6 +63,12 @@ fn bevy_users(metadata: &Value) -> Vec<String> {
         .collect();
 
     let mut problems = Vec::new();
+    for default in list(&metadata["workspace_default_members"]).iter().map(text) {
+        if MAY_USE_BEVY.contains(&names[&default].as_str()) {
+            problems
+                .push(format!("{} must not be in `default-members`: fast checks would build Bevy", names[&default]));
+        }
+    }
     for start in list(&metadata["workspace_members"]).iter().map(text) {
         if MAY_USE_BEVY.contains(&names[&start].as_str()) {
             continue;
@@ -91,13 +97,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn workspace(ocean_uses: &[&str]) -> Value {
+    fn workspace(ocean_uses: &[&str], defaults: &[&str]) -> Value {
         json!({
             "packages": [
                 {"id": "1", "name": "eng-ocean"}, {"id": "2", "name": "eng-bevy"},
                 {"id": "3", "name": "helper"}, {"id": "4", "name": "bevy_math"},
             ],
             "workspace_members": ["1", "2"],
+            "workspace_default_members": defaults,
             "resolve": {"nodes": [
                 {"id": "1", "dependencies": ocean_uses}, {"id": "2", "dependencies": ["4"]},
                 {"id": "3", "dependencies": ["4"]}, {"id": "4", "dependencies": []},
@@ -107,13 +114,18 @@ mod tests {
 
     #[test]
     fn only_the_bridge_may_use_bevy() {
-        assert!(bevy_users(&workspace(&[])).is_empty());
+        assert!(bevy_users(&workspace(&[], &["1"])).is_empty());
+    }
+
+    #[test]
+    fn bevy_crates_stay_out_of_the_fast_check() {
+        assert_eq!(bevy_users(&workspace(&[], &["1", "2"])).len(), 1);
     }
 
     #[test]
     fn an_indirect_use_is_caught_and_explained() {
         assert_eq!(
-            bevy_users(&workspace(&["3"])),
+            bevy_users(&workspace(&["3"], &["1"])),
             ["eng-ocean must not depend on Bevy: eng-ocean -> helper -> bevy_math"]
         );
     }

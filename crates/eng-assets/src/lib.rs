@@ -19,7 +19,7 @@ pub struct AssetManifest {
     pub float: Option<HullFloat>,
     /// Closed volume that water must not be drawn in.
     pub interior_mask: Option<MaskMesh>,
-    /// Named points such as `cannon_port_01` or `helm`. Forward is -Z.
+    /// Named points such as `cannon_starboard_01` or `helm`. Forward is -Z.
     pub sockets: Vec<Socket>,
 }
 

@@ -2,7 +2,10 @@
 resolver = "3"
 members = ["crates/*", "sandboxes/*", "tools/shader-check", "xtask"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
-default-members = ["crates/*", "sandboxes/*", "tools/shader-check", "xtask"]
+default-members = [
+  "crates/eng-core", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
+  "tools/shader-check", "xtask",
+]
 
 [workspace.package]
 version = "0.1.0"

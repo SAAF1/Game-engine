@@ -1,6 +1,10 @@
 //! Renders a scenario's shots to PNG without a window.
 
-use crate::{EnginePlugins, scene::*, shaders::DumpShaders};
+use crate::{
+    EnginePlugins,
+    scene::*,
+    shaders::{DumpShaders, ShaderProblems, WatchShaders},
+};
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::RenderTarget,
@@ -78,6 +82,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, settings: CaptureSetti
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
         EnginePlugins,
+        WatchShaders,
     ));
     if let Some(folder) = &settings.dump_shaders {
         app.add_plugins(DumpShaders(folder.clone()));
@@ -120,11 +125,18 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut director: ResMut<Director<S>>,
     mut frame: ResMut<CurrentFrame>,
     mut exit: MessageWriter<AppExit>,
+    shaders: Res<ShaderProblems>,
 ) {
     let director = &mut *director;
     match director.step {
         Step::Next => {
             let Some(shot) = director.todo.front() else {
+                let problems = shaders.list();
+                if !problems.is_empty() {
+                    eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
+                    exit.write(AppExit::error());
+                    return;
+                }
                 let file = director.settings.out.join("shots.json");
                 let text = serde_json::to_string_pretty(&director.report).expect("plain data");
                 exit.write(report_result(&file, std::fs::write(&file, text)));

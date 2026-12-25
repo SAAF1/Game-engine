@@ -6815,7 +6815,9 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "eng-core",
  "eng-sim",
+ "image",
  "serde",
  "serde_json",
 ]

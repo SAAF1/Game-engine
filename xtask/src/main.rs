@@ -1,5 +1,6 @@
 //! The project's commands. The same ones run locally and in CI.
-//! Only the coordinator edits this file; `sim/` belongs to the Sim lane and `visual/` to Render.
+//! Only the coordinator edits this file. Lanes add commands to the `Task` in their own module:
+//! `sim/` belongs to the Sim lane and `visual/` to Render.
 
 mod check;
 mod sim;
@@ -22,23 +23,17 @@ struct Cli {
 enum Task {
     /// Format, lint, dependency rules and fast tests. Without Bevy unless you add --all.
     Check(check::Args),
-    /// Run a scenario without pictures and print its numbers.
-    Sim(sim::Args),
-    /// Render a scenario's shots to PNG.
-    Shot(visual::shot::Args),
-    /// Before, after and difference pictures against `main`.
-    Compare(visual::compare::Args),
-    /// Compile the engine's shaders with this system's own compiler.
-    Shaders(visual::shaders::Args),
+    #[command(flatten)]
+    Sim(sim::Task),
+    #[command(flatten)]
+    Visual(visual::Task),
 }
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Task::Check(args) => check::run(args),
-        Task::Sim(args) => sim::run(args),
-        Task::Shot(args) => visual::shot::run(args),
-        Task::Compare(args) => visual::compare::run(args),
-        Task::Shaders(args) => visual::shaders::run(args),
+        Task::Sim(task) => sim::run(task),
+        Task::Visual(task) => visual::run(task),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

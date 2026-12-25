@@ -78,6 +78,7 @@ pub struct BodyDesc {
 pub struct BodyState {
     pub pose: Pose,
     pub motion: Motion,
+    /// World space, unlike [`BodyDesc::center_of_mass`].
     pub center_of_mass: DVec3,
     pub asleep: bool,
 }
@@ -107,6 +108,7 @@ pub struct CharacterDesc {
     pub height: f64,
     pub radius: f64,
     pub mass: f64,
+    /// World position of the feet: the lowest point of the capsule.
     pub position: DVec3,
 }
 
@@ -119,6 +121,7 @@ pub struct CharacterInput {
 
 #[derive(Clone, Copy, Debug)]
 pub struct CharacterState {
+    /// World position of the feet.
     pub position: DVec3,
     pub velocity: DVec3,
     pub ground: Option<BodyId>,

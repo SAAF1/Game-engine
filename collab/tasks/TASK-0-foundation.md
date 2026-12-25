@@ -1,6 +1,6 @@
 # Foundation
 
-- **Status:** OPEN
+- **Status:** IN REVIEW
 - **Owner:** Coordinator, alone
 - **Gates:** 1, 2
 - **Owns:** Everything, until it merges
@@ -23,9 +23,15 @@ A skeleton that builds, so every lane can start at once without waiting for each
 
 ## Done when
 - [ ] `cargo xtask check` passes on all three systems
-- [ ] A PNG of the fake frame is attached to the PR
+- [x] A PNG of the fake frame is attached to the PR
 - [ ] The macOS GPU result is recorded in ADR-004
-- [ ] A deliberate Bevy dependency in `eng-core` makes the check fail
+- [x] A deliberate Bevy dependency in `eng-core` makes the check fail
 
 ## Progress and result
-*(keep this current: what is done, what is next, PR link, evidence)*
+[PR #3](https://github.com/SAAF1/Game-engine/pull/3). A fresh reviewer read it; all nine findings were fixed.
+
+- `check` takes 1.4 s warm and never builds Bevy. `check --all` takes about 20 s warm. First Bevy build here: 13 min 47 s.
+- Bevy inside `eng-core` fails the check, with the path to it. So does a Bevy crate in `default-members`.
+- A shader that doesn't compile makes `shot` and `shaders` fail. So does one the scene never uses.
+- Bevy 0.20.1 shaders are **WESL** files. Older WGSL import examples don't apply.
+- Still open: macOS and Windows results from CI, and the macOS GPU answer for ADR-004.

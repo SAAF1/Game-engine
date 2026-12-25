@@ -122,6 +122,7 @@ pub struct Impact {
 pub struct Frame {
     pub time: f64,
     pub objects: Vec<Named<Pose>>,
+    /// Each position is at the feet.
     pub characters: Vec<Named<Pose>>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,

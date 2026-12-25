@@ -1,4 +1,5 @@
 #![enable(implicit_some)]
+// The deck is 4.64 m above the sea, so 4.36 m of the 9 m hull is under water.
 // A scene for work on pictures before the simulation exists. Run it with `--fake`.
 (
     seed: 1,
@@ -9,7 +10,7 @@
             name: "hull",
             body: (
                 kind: Dynamic, layer: Hull, shape: FromModel,
-                pose: (position: (0.0, 4.36, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (0.0, 4.64, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 3500000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -20,7 +21,7 @@
             name: "crate_00",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (-1.0, 4.76, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (-1.0, 5.04, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -31,7 +32,7 @@
             name: "crate_01",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (-1.0, 5.56, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (-1.0, 5.84, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -42,7 +43,7 @@
             name: "crate_02",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (-1.0, 6.36, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (-1.0, 6.64, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -53,7 +54,7 @@
             name: "crate_03",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (-1.0, 7.16, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (-1.0, 7.44, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -64,7 +65,7 @@
             name: "crate_04",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (-1.0, 7.96, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (-1.0, 8.24, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -75,7 +76,7 @@
             name: "crate_05",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (1.0, 4.76, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (1.0, 5.04, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -86,7 +87,7 @@
             name: "crate_06",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (1.0, 5.56, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (1.0, 5.84, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -97,7 +98,7 @@
             name: "crate_07",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (1.0, 6.36, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (1.0, 6.64, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -108,7 +109,7 @@
             name: "crate_08",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (1.0, 7.16, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (1.0, 7.44, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -119,7 +120,7 @@
             name: "crate_09",
             body: (
                 kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
-                pose: (position: (1.0, 7.96, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                pose: (position: (1.0, 8.24, -8.0), rotation: (0.0, 0.0, 0.0, 1.0)),
                 motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
                 mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
             ),
@@ -127,7 +128,7 @@
             model: None,
         ),
     ],
-    characters: [(name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 4.36, 4.0)))],
+    characters: [(name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 4.64, 4.0)))],
     events: [
         Walk(at: 1.0, character: "sailor", input: (walk: (0.0, 0.0, -1.4), jump: false)),
         Fire(at: 2.0, from: "hull", offset: (7.5, 1.0, 0.0), direction: (1.0, 0.0, 0.0), speed: 400.0, radius: 0.08, mass: 14.5),
