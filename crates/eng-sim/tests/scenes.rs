@@ -365,7 +365,11 @@ fn ship_and_shore(model: &str) -> String {
     let ship = hull("ship", model, Pose { position: DVec3::ZERO, rotation: heading() });
     let motion = Motion { linear: seen_from_ship(0.0, 0.0, -speed), angular: DVec3::ZERO };
     // Balances the water's drag of 0.15 per second.
-    let push = Push { force: DVec3::new(0.0, 0.0, -0.15 * mass * speed), at: DVec3::new(0.0, 0.411813, -0.286077) };
+    let push = Push {
+        force: DVec3::new(0.0, 0.0, -0.15 * mass * speed),
+        at: DVec3::new(0.0, 0.411813, -0.286077),
+        sails: Some(sails()),
+    };
     let ship = Object { body: BodyDesc { mass, motion, ..ship.body }, push: Some(push), ..ship };
 
     let mut scene = scene(
@@ -396,6 +400,23 @@ fn ship_and_shore(model: &str) -> String {
         out += &format!("{line}\n");
     }
     out
+}
+
+/// The eight sails of the detailed brig, 333 m², measured from her model: middle, and area facing starboard, up and
+/// ahead. Past her at 3.7 m/s, the wind of 8 m/s from 30 degrees off the stern is left with 5.1 m/s.
+fn sails() -> Sails {
+    let each = [
+        ([-2.9, 6.8, 7.0], [30.9, 4.1, 16.9]),
+        ([-1.5, 9.0, -14.2], [33.1, 12.5, 6.1]),
+        ([-0.5, 6.7, -8.3], [6.5, 7.8, 35.0]),
+        ([-0.5, 13.2, 2.0], [7.5, 7.1, 33.6]),
+        ([-1.5, 8.4, -12.6], [29.8, 8.8, 7.5]),
+        ([-0.5, 12.0, -8.5], [6.1, 6.2, 27.9]),
+        ([-0.4, 18.1, 2.0], [3.7, 3.9, 17.7]),
+        ([-0.4, 16.5, -8.4], [3.2, 3.0, 15.1]),
+    ];
+    let each = each.map(|(at, area)| Sail { at: at.into(), area: area.into() }).into();
+    Sails { wind: 5.1, coefficient: 1.17, each }
 }
 
 const SHIP_AND_SHORE: &str =
