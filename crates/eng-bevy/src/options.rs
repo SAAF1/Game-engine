@@ -19,6 +19,12 @@ pub struct SceneOptions {
     /// Instead of the scenario's own light.
     #[arg(long, value_parser = light)]
     pub light: Option<Light>,
+    /// How wet everything is, from 0 (dry) to 1 (streaming).
+    #[arg(long, default_value_t = 0.0)]
+    pub wet: f32,
+    /// Mirror ships in the water.
+    #[arg(long)]
+    pub mirror: bool,
 }
 
 impl SceneOptions {

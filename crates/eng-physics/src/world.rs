@@ -11,6 +11,8 @@ const PENETRATION_SLOP: f32 = 0.001;
 /// Solver passes in each collision step. With Jolt's default of 10, stacks of five crates never stop
 /// rocking on a floating hull, not even in calm water.
 const VELOCITY_STEPS: u32 = 20;
+/// A body this close to its target is there, metres and radians. Jolt keeps rotations in single precision.
+const ARRIVED: f64 = 1e-5;
 /// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
 const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
@@ -26,6 +28,8 @@ pub struct World {
     moving: BTreeSet<BodyId>,
     /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
     arrived: BTreeSet<BodyId>,
+    /// The last target of each kinematic body that is being moved, and whether it still had to go there.
+    targets: BTreeMap<BodyId, (Pose, bool)>,
 }
 
 struct Body {
@@ -59,6 +63,7 @@ impl World {
             contacts: Contacts::default(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
+            targets: BTreeMap::new(),
         }
     }
 
@@ -75,6 +80,29 @@ impl World {
     fn get_mut(&mut self, id: BodyId) -> Result<oxijolt::BodyMut<'_>, PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.body_mut(jolt).map_err(invalid)
+    }
+
+    /// Jolt decides who sleeps by their speed in the world, so it would stop a crate for a step every
+    /// now and then while the deck under it moves on slowly. A ship that floats needs no help: the
+    /// forces of the water keep her awake, and whatever touches her too.
+    fn keep_passengers_awake(&mut self) -> Result<(), PhysicsError> {
+        let moves = |id: &&BodyId| self.targets.get(id).is_some_and(|(_, moves)| *moves);
+        let carriers: BTreeSet<BodyId> = self.arrived.iter().filter(moves).copied().collect();
+        if carriers.is_empty() {
+            return Ok(());
+        }
+        let mut passengers = BTreeSet::new();
+        for contact in &self.contacts.list {
+            for (carrier, other) in [(contact.a, contact.b), (contact.b, contact.a)] {
+                if carriers.contains(&carrier) {
+                    passengers.insert(other);
+                }
+            }
+        }
+        for id in passengers {
+            self.get_mut(id)?.activate();
+        }
+        Ok(())
     }
 
     fn before_step(&self) -> Before {
@@ -137,6 +165,7 @@ impl PhysicsApi for World {
         self.bodies.remove(&id);
         self.moving.remove(&id);
         self.arrived.remove(&id);
+        self.targets.remove(&id);
         Ok(())
     }
 
@@ -171,12 +200,27 @@ impl PhysicsApi for World {
         // A velocity set by hand lasts; one from `move_kinematic` doesn't.
         self.moving.remove(&id);
         self.arrived.remove(&id);
+        self.targets.remove(&id);
         Ok(())
     }
 
     fn move_kinematic(&mut self, id: BodyId, target: Pose) -> Result<(), PhysicsError> {
         let rotation = rotation_in(target.rotation)?;
-        self.get_mut(id)?.move_kinematic(point_in(target.position), rotation, DT as f32).map_err(invalid)?;
+        let held = self.targets.get(&id).is_some_and(|(last, _)| *last == target) && {
+            let now = self.body(id)?.pose;
+            now.position.distance(target.position) < ARRIVED && now.rotation.angle_between(target.rotation) < ARRIVED
+        };
+        let mut body = self.get_mut(id)?;
+        if held {
+            // Rounding would leave it a tiny speed, which keeps it and all that lies on it awake.
+            body.set_linear_velocity(oxijolt::Vec3::ZERO).map_err(invalid)?;
+            body.set_angular_velocity(oxijolt::Vec3::ZERO).map_err(invalid)?;
+        } else {
+            body.move_kinematic(point_in(target.position), rotation, DT as f32).map_err(invalid)?;
+            // Restarts the sleep timer. Jolt lets slow bodies sleep, which would stop this one for a step.
+            body.activate();
+        }
+        self.targets.insert(id, (target, !held));
         self.moving.insert(id);
         Ok(())
     }
@@ -217,7 +261,12 @@ impl PhysicsApi for World {
     }
 
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
-        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.input = input;
+        let character = self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        if !input.walk.is_finite() {
+            return Err(invalid(format!("nobody can walk at {} m/s", input.walk)));
+        }
+        // Far beyond any runner. Much faster and a single step would leave the world that Jolt can count in.
+        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), ..input };
         Ok(())
     }
 
@@ -239,6 +288,7 @@ impl PhysicsApi for World {
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
         self.contacts.update(&mut self.jolt, &before);
+        self.keep_passengers_awake()?;
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
