@@ -31,7 +31,7 @@ pub fn run() -> Outcome {
         git
     };
     start(git().args(["init", "--quiet", "--bare", "--initial-branch=main"]).arg(&engine))?;
-    start(git().args(["push", "--quiet", "--force"]).arg(&engine).arg("HEAD:refs/heads/main"))?;
+    start(git().args(["-c", "push.negotiate=false", "push", "--quiet"]).arg(&engine).arg("HEAD:refs/heads/main"))?;
 
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo
@@ -43,7 +43,7 @@ pub fn run() -> Outcome {
         .env("GIT_CONFIG_COUNT", "2")
         .env("GIT_CONFIG_KEY_0", format!("url.file://{}.insteadOf", text(&engine)))
         .env("GIT_CONFIG_VALUE_0", URL)
-        // A shallow checkout, as in CI, can be pushed and fetched too.
+        // Git may refuse to fetch from a folder otherwise.
         .env("GIT_CONFIG_KEY_1", "protocol.file.allow")
         .env("GIT_CONFIG_VALUE_1", "always");
     start(&mut cargo)

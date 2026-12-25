@@ -8,7 +8,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-eng-bevy = { git = "https://github.com/SAAF1/Game-engine", branch = "main" }
+# A game leaves out `dev` when it builds for players. Here it saves building Bevy a second time.
+eng-bevy = { git = "https://github.com/SAAF1/Game-engine", branch = "main", features = ["dev"] }
 eng-sim = { git = "https://github.com/SAAF1/Game-engine", branch = "main" }
 
 # The engine's own settings. Bevy is too slow without them.
