@@ -9,12 +9,25 @@ const SCENE: &str = "scenarios/benchmark.scenario.ron";
 const FILES: [&str; 2] = ["scenarios/*.ron", "assets/cooked/test_ship/test_ship.*"];
 /// The same for the speed test, which is a public download: only what it needs. The workflow `speed-test.yml` has the
 /// same list, and refuses to publish anything else.
-const SPEED_TEST_FILES: [&str; 4] = [
+const SPEED_TEST_FILES: [&str; 5] = [
     "scenarios/benchmark.scenario.ron",
+    "scenarios/benchmark-detailed.scenario.ron",
     "scenarios/m1.sea.ron",
     "assets/cooked/test_ship/test_ship.glb",
     "assets/cooked/test_ship/test_ship.model.ron",
 ];
+
+/// The detailed ship isn't in the repo. `npm run detailed-ship` in `tools/cooker` makes these in `out/`. Every Mac reads
+/// the textures for PCs, so the others stay out.
+const DETAILED_SHIP: [&str; 2] = ["detailed_ship/detailed_ship.glb", "detailed_ship/detailed_ship.model.ron"];
+const SURFACES: [&str; 8] = ["canvas", "copper", "deck", "iron", "painted", "rope", "spar", "tarred"];
+
+fn detailed_ship() -> Vec<String> {
+    let textures = SURFACES.iter().flat_map(|surface| {
+        ["color", "normal", "orm"].map(|picture| format!("out/surfaces/{surface}_{picture}.bc7.ktx2"))
+    });
+    DETAILED_SHIP.iter().map(|file| format!("out/{file}")).chain(textures).collect()
+}
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -76,17 +89,29 @@ pub fn run(args: Args) -> Outcome {
             std::fs::copy(root.join(file), copy).map_err(io)?;
         }
     }
+    let mut licenses = licenses::text(&root)?;
+    if args.speed_test {
+        for file in detailed_ship() {
+            let copy = folder.join(&file);
+            std::fs::create_dir_all(copy.parent().unwrap_or(&folder)).map_err(io)?;
+            std::fs::copy(root.join(&file), copy)
+                .map_err(|e| format!("{file}: {e}. Make it first: `npm run detailed-ship` in tools/cooker"))?;
+        }
+        licenses =
+            format!("{}\n{licenses}", scans(&std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?));
+    }
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
     }
     let more = if args.speed_test { "" } else { PLAY };
     std::fs::write(folder.join("README.txt"), format!("{README}{more}\nBuilt from commit {commit}\n")).map_err(io)?;
-    std::fs::write(folder.join("LICENSES.txt"), licenses::text(&root)?).map_err(io)?;
+    std::fs::write(folder.join("LICENSES.txt"), licenses).map_err(io)?;
     let play = format!("{SCENE} --quality low");
     if !args.speed_test {
-        script(&folder, "play", &program, &play, None)?;
+        script(&folder, "play", &program, &play, None, &[])?;
     }
-    script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT))?;
+    let (seconds, more) = if args.speed_test { (" --seconds 8", &MORE[..]) } else { ("", &[][..]) };
+    script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}{seconds}"), Some(REPORT), more)?;
 
     let mut tar = Command::new("tar");
     // Windows opens a zip by itself. Elsewhere `tar` keeps the files runnable.
@@ -106,13 +131,26 @@ pub fn run(args: Args) -> Outcome {
     Ok(())
 }
 
+/// Who scanned the ship's surfaces, from the list of credits.
+fn scans(credits: &str) -> String {
+    let rows = credits.lines().filter(|line| line.contains("surfaces/scans/"));
+    let rows = rows.map(|row| row.trim_matches(['|', ' ']).replace('`', "") + "\n");
+    format!("The detailed ship's surfaces are made from these scans:\n{}", rows.collect::<String>())
+}
+
+/// What the speed test measures after the first scene. Each adds to the report, and none can spoil it.
+const MORE: [&str; 2] = [
+    "scenarios/benchmark-detailed.scenario.ron --quality medium --seconds 8",
+    "scenarios/benchmark.scenario.ron --processor",
+];
+
 fn tools_in(program: &[u8]) -> Vec<&'static str> {
     TOOLS.into_iter().filter(|text| program.windows(text.len()).any(|part| part == text.as_bytes())).collect()
 }
 
 /// A file to double-click. On a Mac those end in `.command`. Afterwards it opens the file `show`, if there is one.
-/// If anything goes wrong, even a crash, it says what to do.
-fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>) -> Outcome {
+/// If anything goes wrong, even a crash, it says what to do. On a Mac it then does `more`, see [`MORE`].
+fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>, more: &[&str]) -> Outcome {
     let sorry = "It didn't work. Please copy all the text in this window into the chat.";
     // The Mac may stop `eng-view` only now, after it has let this script through. Then its exit code is 126 or 137.
     let retry = "for try in 1 2 3; do\n  RUN; code=$?\n  case $code in 126|137) ;; *) break ;; esac\n  [ -t 0 ] || break\n  echo\n  \
@@ -122,9 +160,17 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
     let unix = |open: &str| {
         // Without a keyboard, as from the line for Terminal, nothing may wait for a key or open another window.
         let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("[ ! -t 0 ] || {open} {file}"));
+        let also = show.filter(|_| !more.is_empty()).map_or(String::new(), |file| {
+            let runs: String = more.iter().map(|options| format!("  also {options}\n")).collect();
+            // Whatever is measured counts, also if it ends too early.
+            format!(
+                "\n  also() {{\n    ./{program} \"$@\" --benchmark part.txt || echo \"NOT FINISHED: $1\" >> {file}\n    \
+                 {{ echo; cat part.txt; }} >> {file}\n  }}\n{runs} "
+            )
+        });
         let run = format!("./{program} {options} \"$@\"");
         let test = if cfg!(target_os = "macos") { retry.replace("RUN", &run) } else { format!("if {run}; then") };
-        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test} {then}; else echo; echo \"{sorry}\"; exit 1; fi\n")
+        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test}{also} {then}; else echo; echo \"{sorry}\"; exit 1; fi\n")
     };
     let (ending, text) = match std::env::consts::OS {
         "windows" => {
@@ -172,7 +218,7 @@ hold the right mouse button to look around, Escape to quit.
 const README: &str = "\
 SPEED TEST
 
-It takes about 3 minutes, up to 7 on a slow machine. At the end a small text opens.
+It takes about 4 minutes, up to 10 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
@@ -193,7 +239,8 @@ It holds the speed and the kind of chip, memory and screen. Nothing about you, a
 
 6. If it asks whether Terminal may use your Downloads folder, press \"Allow\".
 
-7. A window with ships opens. Don't cover it and don't touch anything until it closes by itself.
+7. A window with ships opens, closes, and opens once more. Don't cover it and don't touch anything until the text
+   opens. Before that, the Mac works for 20 seconds without a window.
 
 If steps 3 to 5 don't work, there is another way. It only affects this one folder:
    - Press Command and Space, type Terminal and press Enter.
@@ -206,7 +253,7 @@ If steps 3 to 5 don't work, there is another way. It only affects this one folde
 const README: &str = "\
 SPEED TEST
 
-It takes about 3 minutes, up to 7 on a slow machine. At the end a small text opens.
+It takes about 4 minutes, up to 10 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
@@ -226,6 +273,13 @@ It holds the speed and the kind of chip, memory and screen. Nothing about you, a
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_scans_are_credited() {
+        let credits = scans(include_str!("../../../assets/CREDITS.md"));
+        assert_eq!(credits.matches("CC0").count(), SURFACES.len(), "{credits}");
+        assert!(!credits.contains("public_man"));
+    }
 
     #[test]
     fn tools_for_agents_are_noticed() {

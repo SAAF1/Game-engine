@@ -10,15 +10,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # The detailed ship is made from the scripts and scans in the repo. The other jobs get her from here, and the last one
+  # compares what was packed with this.
+  ship:
     if: github.ref == 'refs/heads/main'
-    # Windows comes with a later one.
-    runs-on: macos-15
-    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Make her
+        run: |
+          # The newest Node that GitHub's machine brings along.
+          export PATH="$(ls -d "$RUNNER_TOOL_CACHE"/node/*/x64/bin | sort -V | tail -1):$PATH"
+          node --version
+          npm ci --prefix tools/cooker
+          npm run detailed-ship --prefix tools/cooker
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: detailed-ship
+          path: |
+            out/detailed_ship/detailed_ship.glb
+            out/detailed_ship/detailed_ship.model.ron
+            out/surfaces/*.bc7.ktx2
+          if-no-files-found: error
+
+  build:
+    needs: ship
+    # Windows comes with a later one.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: detailed-ship
+          path: out
       - run: cargo xtask package --speed-test
         env:
           CARGO_INCREMENTAL: 0
@@ -39,9 +69,12 @@ jobs:
           cd "$RUNNER_TEMP"
           { echo '```'; cat pasted.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           head -1 pasted.txt | grep '^Benchmark '
-          test "$(grep -c '^camera .* FPS' pasted.txt)" = 4
+          # Four cameras, then the detailed ship, then the processor.
+          test "$(grep -c '^camera .* FPS' pasted.txt)" = 5
+          grep '^physics, on' pasted.txt
+          test "$(grep -c 'like the first again: ' pasted.txt)" = 2
           # Nobody covers the window here, so noticing one would be a false alarm.
-          if grep -E "can't be seen|the window was hidden|the window changed its size|ERROR|a shader doesn't work" run.log pasted.txt; then
+          if grep -E "can't be seen|the window was hidden|the window changed its size|ERROR|a shader doesn't work|NOT FINISHED" run.log pasted.txt; then
             exit 1
           fi
           # With a wrong sum nothing may start.
@@ -65,8 +98,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          name: speed-test-macos
           path: files
-          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: detailed-ship
+          path: ship
       - name: Refuse anything that isn't on the list
         shell: python3 -I {0}
         env:
@@ -78,10 +115,16 @@ jobs:
           OURS = [
               "assets/cooked/test_ship/test_ship.glb",
               "assets/cooked/test_ship/test_ship.model.ron",
+              "scenarios/benchmark-detailed.scenario.ron",
               "scenarios/benchmark.scenario.ron",
               "scenarios/m1.sea.ron",
           ]
-          SAME = OURS + ["README.txt", "LICENSES.txt"]
+          # And these the very same as the first job made.
+          SURFACES = ["canvas", "copper", "deck", "iron", "painted", "rope", "spar", "tarred"]
+          SHIP = ["detailed_ship/detailed_ship.glb", "detailed_ship/detailed_ship.model.ron"] + [
+              f"surfaces/{name}_{picture}.bc7.ktx2" for name in SURFACES for picture in ["color", "normal", "orm"]
+          ]
+          SAME = OURS + [f"out/{file}" for file in SHIP] + ["README.txt", "LICENSES.txt"]
           ALLOWED = {
               "game-engine-macos.tar.gz": SAME + ["benchmark.command", "eng-view"],
           }
@@ -131,6 +174,10 @@ jobs:
                   data = files.get(f"{top}/{file}", b"")
                   if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != wanted.get(file):
                       wrong.append(f"{name}: {file} differs from the one in the repo")
+              for file in SHIP:
+                  made = os.path.join("ship", file)
+                  if not os.path.isfile(made) or open(made, "rb").read() != files.get(f"{top}/out/{file}"):
+                      wrong.append(f"{name}: {file} isn't the one the first job made")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n".join(lines) + "\n")
           print("\n".join(lines))
