@@ -236,6 +236,16 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
+    fn push_objects(&mut self) -> Result<(), SimError> {
+        for (object, id) in self.scenario.objects.iter().zip(&self.bodies) {
+            let Some(push) = object.push else { continue };
+            let pose = self.physics.body(*id)?.pose;
+            let force = ForceAt { force: pose.rotation * push.force, point: pose.point_to_world(push.at) };
+            self.physics.add_force(*id, force)?;
+        }
+        Ok(())
+    }
+
     fn float_objects(&mut self) -> Result<(), SimError> {
         let t = self.time();
         for (i, float) in self.floats.iter().enumerate() {
@@ -415,6 +425,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn step(&mut self) -> Result<(), SimError> {
         self.start_events()?;
+        self.push_objects()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();

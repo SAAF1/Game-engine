@@ -183,3 +183,19 @@ fn a_hit_beside_the_plank_fails_even_where_it_was_expected() {
     let failures = check(&report);
     assert!(failures.len() == 1 && failures[0].contains("shot 7"), "{failures:?}");
 }
+
+/// Not a gate: Milestone 2's scene for judging the look. The ship must be where the cameras expect her.
+#[test]
+fn the_ship_sails_along_the_shore() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/m2.scenario.ron");
+    let mut sim = Sim::load(&path).unwrap();
+    let ahead = sim.scenario().objects[0].body.motion.linear.normalize();
+    let report = play(&mut sim, 30.0).unwrap().0;
+    let ship = sim.frame().objects[0].value;
+    let (along, aside) = (ship.position.dot(ahead), ship.position.cross(ahead).y.abs());
+    // The push alone makes 3.5 m/s, or 105 m. The waves add about a tenth. The shore begins 54 m to port.
+    assert!((100.0..130.0).contains(&along) && aside < 10.0, "{along} m along, {aside} m aside");
+    let turned = (ship.rotation * eng_core::DVec3::NEG_Z).angle_between(ahead).to_degrees();
+    assert!(turned < 10.0 && report.floats[0].max_heel_deg.unwrap() < 15.0, "turned {turned}, {:?}", report.floats);
+    assert!(report.characters[0].standing_drift_m.unwrap() < 0.05 && report.characters[0].lowest > 1.4);
+}

@@ -64,6 +64,18 @@ pub struct Object {
     pub float: Option<HullFloat>,
     /// Name of a cooked model, loaded as `<name>.model.ron`. `None` draws the collision shape.
     pub model: Option<String>,
+    /// What keeps it moving, such as sails, an engine or a tow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<Push>,
+}
+
+/// A force that never changes, in the object's own space, so it turns with the object.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Push {
+    /// Newtons.
+    pub force: DVec3,
+    /// Where it acts. At the centre of mass it doesn't tilt or turn the object.
+    pub at: DVec3,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

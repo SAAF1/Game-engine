@@ -102,7 +102,7 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None }
+    Object { name, body, float: None, model: None, push: None }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {
@@ -295,6 +295,179 @@ fn film() -> Camera {
     Camera { path, ..still }
 }
 
+// ---- Milestone 2: ship and shore. Places are given as the ship sees them: x to starboard, z astern, y up from
+// the sea. She heads west-southwest, so that the low sun in the west strikes her starboard side at an angle.
+
+/// A third of a turn. Sine and cosine written out, because the last digit differs between systems.
+fn heading() -> DQuat {
+    DQuat::from_xyzw(0.0, 0.8660254037844386, 0.0, 0.5)
+}
+
+fn seen_from_ship(x: f64, y: f64, z: f64) -> DVec3 {
+    let (sin, cos) = (0.8660254037844386, -0.5);
+    DVec3::new(cos * x + sin * z, y, cos * z - sin * x)
+}
+
+/// Water's edge, metres to port of the ship's course.
+const SHORE: f64 = -70.0;
+
+/// Six-sided blocks between a front and a back edge, each a line of points `z, y` at a given x, down to y = -12.
+fn ground(edges: &[(f64, [f64; 5])]) -> Shape {
+    let along = [-260.0, -130.0, -20.0, 90.0, 260.0];
+    let mut parts = Vec::new();
+    for pair in edges.windows(2) {
+        for i in 0..4 {
+            let corner = |(x, heights): &(f64, [f64; 5]), i: usize| DVec3::new(*x, heights[i], along[i]);
+            let top = [corner(&pair[0], i), corner(&pair[0], i + 1), corner(&pair[1], i), corner(&pair[1], i + 1)];
+            let points = top.iter().chain(&top.map(|p| DVec3::new(p.x, -12.0, p.z))).map(|p| p.as_vec3()).collect();
+            parts.push((Pose::IDENTITY, Shape::Hull { points }));
+        }
+    }
+    Shape::Compound { parts }
+}
+
+/// Four walls' worth of block, a pitched roof with eaves, and a slip into the water.
+fn boathouse() -> Shape {
+    let roof = [(3.5, 3.0), (-3.5, 3.0), (0.0, 6.2)];
+    let points = roof.iter().flat_map(|&(z, y)| [-5.6, 5.6].map(|x| Vec3::new(x, y, z))).collect();
+    let slip = [(5.0, 0.1), (17.0, -2.4)];
+    let slip = slip
+        .iter()
+        .flat_map(|&(x, y)| [(-1.6, y), (1.6, y), (-1.6, y - 0.4), (1.6, y - 0.4)].map(|(z, y)| Vec3::new(x, y, z)));
+    Shape::Compound {
+        parts: vec![
+            (at(0.0, 1.0, 0.0), cuboid(5.0, 2.0, 3.0)),
+            (Pose::IDENTITY, Shape::Hull { points }),
+            (Pose::IDENTITY, Shape::Hull { points: slip.collect() }),
+        ],
+    }
+}
+
+/// Both ships have the same collisions, balance and floating, so the same run. Only the picture differs.
+fn ship_and_shore(model: &str) -> String {
+    let fixed = |name: &str, shape: Shape, x: f64, y: f64, z: f64| {
+        let pose = Pose { position: seen_from_ship(x, y, z), rotation: heading() };
+        let thing = object(name.into(), Layer::World, shape, pose, 0.0);
+        Object { body: BodyDesc { kind: BodyKind::Static, ..thing.body }, ..thing }
+    };
+    // Heights at five places along the shore: below the water, its edge, the top of the beach, a bank, a hill.
+    let shore = ground(&[
+        (SHORE + 44.0, [-8.0; 5]),
+        (SHORE + 16.0, [-3.0; 5]),
+        (SHORE, [-0.1, 0.2, 0.0, 0.1, -0.2]),
+        (SHORE - 16.0, [2.4, 2.0, 2.2, 2.6, 2.2]),
+        (SHORE - 26.0, [5.0, 4.0, 3.2, 4.6, 6.0]),
+        (SHORE - 130.0, [22.0, 17.0, 11.0, 15.0, 26.0]),
+        (SHORE - 300.0, [30.0, 38.0, 24.0, 20.0, 34.0]),
+    ]);
+
+    let speed = 3.5;
+    let mass = 344_723.0;
+    let ship = hull("ship", model, Pose { position: DVec3::ZERO, rotation: heading() });
+    let motion = Motion { linear: seen_from_ship(0.0, 0.0, -speed), angular: DVec3::ZERO };
+    // Balances the water's drag of 0.15 per second.
+    let push = Push { force: DVec3::new(0.0, 0.0, -0.15 * mass * speed), at: DVec3::new(0.0, 0.411813, -0.286077) };
+    let ship = Object { body: BodyDesc { mass, motion, ..ship.body }, push: Some(push), ..ship };
+
+    let mut scene = scene(
+        "m2_breeze_wind.sea.ron",
+        30.0,
+        vec![ship, fixed("shore", shore, 0.0, 0.0, 0.0), fixed("boathouse", boathouse(), SHORE - 13.0, 1.6, 46.0)],
+    );
+    let man = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: seen_from_ship(2.1, 1.7, -5.0) };
+    scene.characters = vec![Named { name: "man".into(), value: man }];
+
+    let around = |p: [f64; 3]| seen_from_ship(p[0], p[1], p[2]).to_array();
+    let level = || Follow::FollowPosition("ship".into());
+    scene.cameras = vec![
+        // Low over the water off her starboard bow. Rigged, she is 22 m high and reaches 23 m ahead of her middle.
+        camera("a_ship", level(), around([31.0, 2.2, -37.0]), around([0.0, 9.6, -4.0]), 36.0),
+        camera("b_deck", Follow::FollowPose("ship".into()), [-1.3, 3.2, 2.6], [1.0, 2.7, -5.0], 60.0),
+        camera("c_shore", Follow::World, around([SHORE - 4.0, 2.5, 18.0]), around([SHORE - 5.5, 2.7, 46.0]), 50.0),
+    ];
+    scene.shots = ["a_ship", "b_deck", "c_shore"].map(|camera| Shot { at: 10.0, camera: camera.into() }).into();
+    scene.light = Light::Sunset;
+    scene.look = Some("../assets/looks/sea.look.ron".into());
+
+    let mut out = String::new();
+    for line in text(SHIP_AND_SHORE, 2, &scene).lines() {
+        if let Some((_, swap)) = SWAPS.iter().find(|(start, _)| line.trim_start().starts_with(start)) {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            swap.lines().for_each(|swap| out += &format!("{indent}// {}\n", swap.trim()));
+        }
+        out += &format!("{line}\n");
+    }
+    out
+}
+
+const SHIP_AND_SHORE: &str =
+    "Milestone 2, ship and shore. The three fixed views, in the light of `light` below or of --light:
+// cargo xtask shot scenarios/m2.scenario.ron --light sunset    (then noon, then overcast)
+// Every STAND-IN is swapped by changing the one line under its note.";
+
+/// Notes put above the line that starts like this.
+const SWAPS: [(&str, &str); 5] = [
+    ("sea:", "The wake needs no line: it follows from the ship's speed."),
+    (
+        "(name: \"ship\"",
+        "m2.scenario.ron has the plain ship, m2_detailed.scenario.ron the detailed one of PR #25, which has to be
+        made first: `npm run detailed-ship` in tools/cooker. Nothing else differs.
+        `push` stands in for her sails: it keeps her at 3.5 to 4 m/s.",
+    ),
+    (
+        "(name: \"shore\"",
+        "STAND-IN for the shore (L11b). Then: shape: FromModel and a `model` in this line.
+        That model needs colliders under water too: shallow water takes its depth from them (L8b).",
+    ),
+    ("(name: \"boathouse\"", "STAND-IN for the stone boathouse (L11b). As for the shore."),
+    ("(name: \"man\"", "STAND-IN, a red capsule, for the public man (C1, C2). People can't have a model yet."),
+];
+
+/// Mean wind over 10 minutes, 10 m above the water, m/s, and where it blows to, degrees clockwise from north.
+/// Both seas follow from these two. She heads 240, so it comes over her starboard quarter, slanting onto the shore.
+const WIND_SPEED_10M: f64 = 8.0;
+const WIND_HEADING: f64 = 210.0;
+
+/// What that wind raises over 40 km, as a few waves: 0.9 m from trough to crest for the highest third.
+fn breeze() -> SeaState {
+    let wave = |amplitude: f64, wavelength, off_the_wind: f64, phase| Wave {
+        // Waves grow with the square of the wind.
+        amplitude: amplitude * (WIND_SPEED_10M / 8.0).powi(2),
+        wavelength,
+        heading_deg: WIND_HEADING + off_the_wind,
+        steepness: 0.8,
+        phase,
+    };
+    SeaState {
+        waves: vec![
+            wave(0.20, 34.0, -5.0, 0.0),
+            wave(0.17, 25.0, 20.0, 1.9),
+            wave(0.13, 18.0, -27.0, 4.2),
+            wave(0.10, 13.0, 6.0, 0.7),
+            wave(0.07, 9.0, 35.0, 2.8),
+            wave(0.05, 6.5, -15.0, 5.1),
+        ],
+        wind: None,
+    }
+}
+
+/// The same wind for the spectral sea of L7, as text.
+fn breeze_as_wind() -> String {
+    format!(
+        "// The same wind as m2_breeze.sea.ron, for the spectral sea.
+// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+(wind: Some((
+    wind_speed_10m: {WIND_SPEED_10M:?},
+    heading_deg: {WIND_HEADING:?},
+    fetch: 40000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 0.4, period: 8.0, heading_deg: 185.0)],
+)))
+"
+    )
+}
+
 fn files() -> Vec<(String, String)> {
     let ship = |model: &str, pose| hull("hull", model, pose);
     let level = at(0.0, DECK, 0.0);
@@ -365,6 +538,10 @@ fn files() -> Vec<(String, String)> {
             "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
+        ("m2.scenario.ron".into(), ship_and_shore("../assets/cooked/test_ship/test_ship")),
+        ("m2_detailed.scenario.ron".into(), ship_and_shore("../out/detailed_ship/detailed_ship")),
+        ("m2_breeze_wind.sea.ron".into(), breeze_as_wind()),
+        ("m2_breeze.sea.ron".into(), text("A fresh breeze near a shore, about 1 m high.", 2, &breeze())),
         (
             "m1_gentle.sea.ron".into(),
             text("m1.sea.ron with waves 0.4 times as high, for the small brig.", 2, &gentle()),
