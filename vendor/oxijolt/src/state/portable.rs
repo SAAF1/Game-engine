@@ -7,11 +7,13 @@ use crate::PhysicsWorld;
 impl PhysicsWorld {
     /// Jolt's saved stream of the whole physics system, as [`save_state`](Self::save_state) keeps
     /// it, without the characters, and the bodies whose kept contacts the next step throws away.
-    /// Not for worlds with vehicles.
-    pub fn export_state(&self) -> (Vec<u8>, Vec<u32>) {
+    ///
+    /// # Safety
+    /// The world has no vehicles: Jolt leaves some bytes of a wheel's contact unset.
+    pub unsafe fn export_state(&self) -> (Vec<u8>, Vec<u32>) {
         let mut jolt = Vec::new();
         self.record_into(None, &mut jolt);
-        // SAFETY: only a wheel's contact data may lack a defined value, and we have no vehicles.
+        // SAFETY: only a wheel's contact data may lack a defined value, and the caller has no vehicles.
         let jolt = jolt.into_iter().map(|b: MaybeUninit<u8>| unsafe { b.assume_init() }).collect();
         (jolt, self.pending_cache_invalidations.iter().copied().collect())
     }

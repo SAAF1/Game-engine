@@ -19,11 +19,14 @@ const VERSION: u32 = 1;
 const NAME: &str = "eng-physics save";
 /// No world gives out so many ids.
 const MOST_IDS: u64 = 1 << 60;
+/// Jolt can't put back anything farther out.
+const FARTHEST: f64 = oxijolt::limits::MAX_POSITION;
 /// Longer files are refused, bytes.
 const LONGEST: usize = 1 << 30;
 
 /// A body by its number in Jolt: its place, and above that how often the place was used.
 type Raw = u32;
+type JoltIds = BTreeMap<Raw, oxijolt::BodyId>;
 const PLACE_BITS: u32 = 23;
 
 #[derive(Serialize, Deserialize)]
@@ -88,6 +91,8 @@ struct SavedCharacter {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedFooting {
+    /// It may be gone since the last step, here and in a hold. Someone who stood on it falls differently from
+    /// someone who stood on nothing.
     body: Raw,
     point: DVec3,
     normal: DVec3,
@@ -128,12 +133,13 @@ impl Places {
     }
 
     /// Fills an empty Jolt world so every place was used as often as before. `make` puts in the
-    /// bodies that are still there.
+    /// bodies that are still there. Also gives the ids of the bodies in `gone`.
     fn rebuild(
         self,
         world: &mut PhysicsWorld,
+        gone: &BTreeSet<Raw>,
         mut make: impl FnMut(&mut PhysicsWorld, Raw) -> Result<oxijolt::BodyId, PhysicsError>,
-    ) -> Result<(Self, BTreeMap<Raw, oxijolt::BodyId>), PhysicsError> {
+    ) -> Result<(Self, JoltIds, JoltIds), PhysicsError> {
         let free: BTreeSet<Raw> = self.free.iter().copied().collect();
         if free.len() != self.free.len() || !free.iter().all(|raw| self.last.contains(raw)) {
             return Err(bad("its free places don't add up"));
@@ -141,16 +147,23 @@ impl Places {
         let filler = oxijolt::Shape::new_sphere(0.1).map_err(invalid)?;
         let mut there = BTreeMap::new();
         let mut empty = BTreeMap::new();
+        let mut left = BTreeMap::new();
         for wanted in &self.last {
             let stays = !free.contains(wanted);
             // The number starts again at 0 after 256 uses.
             // Bodies that never get into the world are much quicker to make.
-            let uses = match wanted >> PLACE_BITS & 0xff {
+            let uses = |raw: Raw| match raw >> PLACE_BITS & 0xff {
                 0 => 256,
                 uses => uses,
             };
+            let place = |raw: Raw| raw & ((1 << PLACE_BITS) - 1);
+            let wrapped = gone.iter().any(|raw| place(*raw) == place(*wanted) && uses(*raw) > uses(*wanted));
+            let uses = uses(*wanted) + if wrapped { 256 } else { 0 };
             for _ in 1..uses {
                 let body = world.create_body_detached(&filler, &BodySettings::new_static()).map_err(invalid)?;
+                if gone.contains(&body.to_raw()) {
+                    left.insert(body.to_raw(), body);
+                }
                 world.destroy_body(body).map_err(invalid)?;
             }
             let body = if stays {
@@ -166,7 +179,8 @@ impl Places {
         for raw in &self.free {
             world.destroy_body(empty[raw]).map_err(invalid)?;
         }
-        Ok((self, there))
+        left.append(&mut empty);
+        Ok((self, there, left))
     }
 }
 
@@ -185,6 +199,14 @@ fn check_numbers(body: &str) -> Result<(), PhysicsError> {
     odd.map_or(Ok(()), |odd| Err(invalid(format!("a world with {odd} in it can't be saved or loaded"))))
 }
 
+/// Saying so now is better than a file that can't be loaded.
+fn check_place(who: std::fmt::Arguments, place: DVec3) -> Result<(), PhysicsError> {
+    if place.abs().max_element() <= FARTHEST {
+        return Ok(());
+    }
+    Err(invalid(format!("{who} is too far away to be saved, at {place}: remove it first")))
+}
+
 impl Saved {
     fn of(world: &World) -> Result<Self, PhysicsError> {
         let raw = |id: oxijolt::BodyId| world.jolt.body(id).is_ok().then(|| id.to_raw());
@@ -198,7 +220,11 @@ impl Saved {
         };
         let bodies = world.bodies.iter().map(|(id, body)| {
             let now = world.jolt.body(body.jolt).map_err(invalid)?;
-            let desc = BodyDesc { pose: pose(&now), motion: motion(&now), ..body.desc.clone() };
+            let mut desc = BodyDesc { pose: pose(&now), motion: motion(&now), ..body.desc.clone() };
+            if desc.kind == BodyKind::Static {
+                desc.mass = 0.0; // It has none, whatever number it came with.
+            }
+            check_place(format_args!("body {}", id.0), desc.pose.position)?;
             let asleep = desc.kind != BodyKind::Static && !now.is_active();
             Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, ground: body.ground, desc })
         });
@@ -209,12 +235,14 @@ impl Saved {
                 climb: who.input.climb.filter(|speed| speed.is_finite()),
                 ..who.input
             };
-            let footing = who.footing.as_ref().and_then(|f| {
-                Some(SavedFooting { body: raw(f.body)?, point: f.point, normal: f.normal, home: f.home })
+            check_place(format_args!("person {}", id.0), point_out(me.position()))?;
+            let footing = who.footing.as_ref().map(|f| {
+                let Footing { body, point, normal, home } = *f;
+                SavedFooting { body: body.to_raw(), point, normal, home }
             });
-            let hold = who.hold.as_ref().and_then(|h| {
+            let hold = who.hold.as_ref().map(|h| {
                 let Hold { ladder, body, point, reached, stuck } = *h;
-                Some(SavedHold { ladder, body: raw(body)?, point, reached, stuck })
+                SavedHold { ladder, body: body.to_raw(), point, reached, stuck }
             });
             Ok(SavedCharacter {
                 id: *id,
@@ -298,7 +326,11 @@ impl Saved {
         if distinct != ids.len() || self.next_id > MOST_IDS || ids.iter().any(|id| *id == 0 || *id > self.next_id) {
             return Err(bad("two things have the same id, or one has an id that wasn't given out yet"));
         }
-        let (places, there) = places.rebuild(&mut world.jolt, |jolt, raw| {
+        let held = self.characters.iter().flat_map(|who| {
+            [who.footing.as_ref().map(|f| f.body), who.hold.as_ref().map(|h| h.body)].into_iter().flatten()
+        });
+        let held: BTreeSet<Raw> = held.collect();
+        let (places, there, gone) = places.rebuild(&mut world.jolt, &held, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
                 return World::create(jolt, body.id, &body.desc, self.merge_contacts);
             }
@@ -310,6 +342,7 @@ impl Saved {
             return Err(bad("a body has no place"));
         }
         let find = |raw: Raw| there.get(&raw).copied().ok_or_else(|| bad("it names a body that isn't there"));
+        let even_gone = |raw: Raw| gone.get(&raw).map_or_else(|| find(raw), |id| Ok(*id));
         let maybe = |raw: Option<Raw>| raw.map(find).transpose();
         world.next = self.next_id;
         world.places = places;
@@ -346,10 +379,10 @@ impl Saved {
             new.ship = maybe(who.ship)?;
             new.slope = who.slope.map(|(raw, normal)| Ok::<_, PhysicsError>((find(raw)?, normal))).transpose()?;
             if let Some(SavedFooting { body, point, normal, home }) = who.footing {
-                new.footing = Some(Footing { body: find(body)?, point, normal, home });
+                new.footing = Some(Footing { body: even_gone(body)?, point, normal, home });
             }
             if let Some(SavedHold { ladder, body, point, reached, stuck }) = who.hold {
-                new.hold = Some(Hold { ladder, body: find(body)?, point, reached, stuck });
+                new.hold = Some(Hold { ladder, body: even_gone(body)?, point, reached, stuck });
             }
             world.characters.insert(who.id, new);
         }

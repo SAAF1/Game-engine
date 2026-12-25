@@ -552,3 +552,129 @@ fn silly_numbers_are_refused() {
     world.add_body(&of(deep(8))).unwrap();
     assert!(World::load(&world.save().unwrap(), &|_| None).unwrap().exact);
 }
+
+/// Someone climbs from the ground over a ladder onto a deck, and in one step both or one of them is taken away, just
+/// before a save. `uses` is how often the place in Jolt was used before.
+fn pulled_away(stop: u32, what: [bool; 2], uses: u32, refill: bool) {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let v = DVec3::new;
+    let ship = |parts: &[(DVec3, DVec3)]| BodyDesc { mass: 1000.0, ..boxes(BodyKind::Kinematic, Layer::Hull, parts) };
+    for _ in 0..uses {
+        let id = world.add_body(&crate_at(v(9.0, 9.0, 9.0))).unwrap();
+        world.remove_body(id).unwrap();
+    }
+    let rungs = world.add_body(&ship(&[(v(-0.5, 0.0, 0.0), v(0.5, 2.0, 0.1))])).unwrap();
+    let deck = world.add_body(&ship(&[(v(-2.0, 1.8, -4.0), v(2.0, 2.0, 0.0))])).unwrap();
+    let ladder = LadderDesc { bottom: v(0.0, 0.0, 0.1), top: v(0.0, 2.0, 0.1), facing: DVec3::Z, width: 0.6 };
+    world.add_ladder(rungs, &ladder).unwrap();
+    let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: v(0.0, 0.0, 0.7) };
+    let who = world.add_character(&desc).unwrap();
+    let input = CharacterInput { walk: v(0.0, 0.0, -1.0), climb: Some(3.0), ..Default::default() };
+    world.set_character_input(who, input).unwrap();
+    (0..stop).for_each(|_| world.step().unwrap());
+    for id in [rungs, deck].into_iter().zip(what).filter_map(|(id, taken)| taken.then_some(id)) {
+        world.remove_body(id).unwrap();
+        if refill {
+            world.add_body(&crate_at(v(9.0, 9.0, 9.0))).unwrap();
+        }
+    }
+    let name = format!("after {stop} steps, {what:?}, {uses} uses, {refill}");
+    let text = world.save().unwrap();
+    let Loaded { world: mut other, exact } = World::load(&text, &|_| None).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert!(exact && other.save().unwrap() == text, "{name}: another world");
+    for step in 0..60 {
+        world.step().unwrap();
+        other.step().unwrap();
+        assert!(world.save().unwrap() == other.save().unwrap(), "{name}: different after {step} steps");
+    }
+}
+
+#[test]
+fn ladders_and_decks_that_were_just_removed() {
+    for stop in 1..70 {
+        for what in [[true, false], [false, true], [true, true]] {
+            // The number of uses starts again at 0 after 255.
+            for (uses, refill) in [(0, false), (0, true), (254, true), (255, true)] {
+                pulled_away(stop, what, uses, refill);
+            }
+        }
+    }
+}
+
+/// Rays that meet two bodies at the same distance, on the seams of a tiled floor.
+#[test]
+fn rays_name_the_same_body_after_loading() {
+    let mut world = World::new();
+    let mut tiles = Vec::new();
+    for i in 0..400 {
+        let tile = body(
+            BodyKind::Static,
+            Layer::World,
+            cuboid(0.5, 0.1, 0.5),
+            at(f64::from(i % 20), 0.0, f64::from(i / 20)),
+            // Nonsense that was always let in.
+            f64::INFINITY,
+        );
+        tiles.push(world.add_body(&tile).unwrap());
+        if i % 3 == 0 {
+            world.step().unwrap();
+        }
+    }
+    for id in tiles.iter().step_by(7) {
+        world.remove_body(*id).unwrap();
+    }
+    world.step().unwrap();
+    let Loaded { world: other, exact } = World::load(&world.save().unwrap(), &|_| None).unwrap();
+    assert!(exact);
+    let mut seams = 0;
+    for (x, z) in (0..80).flat_map(|x| (0..80).map(move |z| (f64::from(x) * 0.25, f64::from(z) * 0.25))) {
+        let hit =
+            |world: &World| world.cast_ray(DVec3::new(x, 3.0, z), DVec3::new(x, -3.0, z), &[]).map(|hit| hit.body);
+        assert_eq!(hit(&world), hit(&other), "at {x}, {z}");
+        seams += u32::from(x.fract() == 0.5 || z.fract() == 0.5);
+    }
+    assert!(seams > 2000);
+}
+
+#[test]
+fn what_is_too_far_away_is_named() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let lost = world.add_body(&crate_at(DVec3::Y * -9_999_999.9)).unwrap();
+    world.set_motion(lost, Motion { linear: DVec3::Y * -400.0, angular: DVec3::ZERO }).unwrap();
+    let mut failed = None;
+    for step in 0..60 {
+        world.step().unwrap();
+        match world.save() {
+            Ok(text) => assert!(World::load(&text, &|_| None).unwrap().exact, "step {step}"),
+            Err(error) => failed = Some(error.to_string()),
+        }
+    }
+    assert!(failed.unwrap().contains("body 2 is too far away"));
+    world.remove_body(lost).unwrap();
+    World::load(&world.save().unwrap(), &|_| None).unwrap();
+}
+
+/// Places and gravity that Jolt kept have to agree with the rest of the file.
+#[test]
+fn jolts_part_is_checked_too() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    world.add_body(&crate_at(DVec3::new(0.0, 7.0, 0.0))).unwrap();
+    world.step().unwrap();
+    let text = world.save().unwrap();
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let start = text.find("made_by").unwrap();
+    // 1 byte of what is in it, the last step's length, and x of gravity.
+    let gravity = start + text[start..].find(&hex(&[15])).unwrap() + 2 * (1 + 4 + 4);
+    let up = hex(&30.0f32.to_le_bytes());
+    let changed = format!("{}{up}{}", &text[..gravity], &text[gravity + 8..]);
+    assert!(World::load(&mend(&changed), &|_| None).is_err(), "gravity");
+    let y = world.body(BodyId(2)).unwrap().center_of_mass.y;
+    assert!(text.contains(&hex(&y.to_le_bytes())));
+    for silly in [1e300, 1e6, -20.0] {
+        let changed = text.replacen(&hex(&y.to_le_bytes()), &hex(&f64::to_le_bytes(silly)), 1);
+        assert!(World::load(&mend(&changed), &|_| None).is_err(), "{silly}");
+    }
+}

@@ -289,7 +289,10 @@ impl PhysicsApi for World {
             !ignored.contains(&id) && self.jolt.body(id).is_ok_and(|b| !b.is_sensor() && b.user_data() != 0)
         };
         let ray = RayCast::new(point_in(from), vec_in(to - from));
-        let hit = self.jolt.cast_ray(&ray, &QueryFilter::new().body_filter(&keep)).ok()??;
+        // All hits, in a fixed order. Of several at the same distance, Jolt's own closest one can be another after
+        // loading a save.
+        let hits = self.jolt.cast_ray_all(&ray, &QueryFilter::new().body_filter(&keep)).ok()?;
+        let hit = hits.first()?;
         let along = to - from;
         Some(RayHit {
             body: BodyId(self.jolt.body(hit.body).ok()?.user_data()),

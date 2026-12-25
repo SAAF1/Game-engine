@@ -37,7 +37,8 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 pub fn export(world: &PhysicsWorld, characters: &[oxijolt::CharacterId]) -> Option<JoltState> {
     let characters = characters.iter().map(|id| Some(hex(&world.character(*id).ok()?.save_state().to_bytes())));
     let characters = characters.collect::<Option<_>>()?;
-    let (bytes, renewed) = world.export_state();
+    // SAFETY: this crate never makes a vehicle.
+    let (bytes, renewed) = unsafe { world.export_state() };
     Some(JoltState { made_by: made_by(), world: hex(&bytes), renewed, characters })
 }
 
@@ -55,8 +56,14 @@ pub fn import(
     let bad = || invalid("can't load this save: what it kept of Jolt makes no sense");
     let bytes = unhex(&state.world).ok_or_else(bad)?;
     let ids: Vec<_> = world.body_ids().collect();
-    let moves = |id| world.body(id).is_ok_and(|b| b.motion_type() != MotionType::Static);
-    let touches = Reader(&bytes).world(ids.iter().map(|id| (id.to_raw(), moves(*id))).collect()).ok_or_else(bad)?;
+    let mut known = BTreeMap::new();
+    for id in &ids {
+        let body = world.body(*id).map_err(invalid)?;
+        known
+            .insert(id.to_raw(), (body.motion_type() != MotionType::Static, point_out(body.center_of_mass_position())));
+    }
+    let gravity = vec_out(world.gravity());
+    let touches = Reader(&bytes).world(gravity, known).ok_or_else(bad)?;
     let there: BTreeMap<u32, oxijolt::BodyId> = ids.into_iter().map(|id| (id.to_raw(), id)).collect();
     if !state.renewed.iter().all(|id| there.contains_key(id)) {
         return Err(bad());
@@ -120,6 +127,11 @@ struct Touch {
     parts: Vec<(u32, u32)>,
 }
 
+/// As far as Jolt lets anything be, and then some for what falls in the next step.
+const FARTHEST: f64 = oxijolt::limits::MAX_POSITION + 100.0;
+/// Nothing is this far from where the rest of the file says it is, metres.
+const SAME_PLACE: f64 = 10.0;
+
 /// Follows the layout of Jolt's `SaveState` functions. `None` for anything they wouldn't write.
 struct Reader<'a>(&'a [u8]);
 
@@ -154,8 +166,10 @@ impl Reader<'_> {
         Some(DVec3::new(x, y, z)).filter(|v| v.is_finite() && v.length() < 1e7)
     }
 
-    fn doubles(&mut self, count: usize) -> Option<()> {
-        (0..count).try_for_each(|_| f64::from_le_bytes(self.take()?).is_finite().then_some(()))
+    /// A position in the world.
+    fn point(&mut self) -> Option<DVec3> {
+        let [x, y, z] = [self.take()?, self.take()?, self.take()?].map(f64::from_le_bytes);
+        Some(DVec3::new(x, y, z)).filter(|p| p.abs().max_element() <= FARTHEST)
     }
 
     fn unit(&mut self, count: usize) -> Option<()> {
@@ -164,19 +178,20 @@ impl Reader<'_> {
         ((length - 1.0).abs() < 1e-2).then_some(())
     }
 
-    /// `bodies` are the numbers of all bodies, and whether they can move.
-    fn world(mut self, mut bodies: BTreeMap<u32, bool>) -> Option<Vec<Touch>> {
+    /// `bodies` are the numbers of all bodies, whether they can move, and where their centres are.
+    fn world(mut self, gravity: DVec3, mut bodies: BTreeMap<u32, (bool, DVec3)>) -> Option<Vec<Touch>> {
         (self.take()? == [15u8]).then_some(())?;
-        self.floats(4)?;
+        self.floats(1)?;
+        (self.vector()? == gravity).then_some(())?;
         for _ in 0..self.word()? {
-            let moves = bodies.remove(&self.word()?)?;
+            let (moves, center) = bodies.remove(&self.word()?)?;
             let awake = self.at_most(1)?;
             (moves || awake == 0).then_some(())?;
-            self.doubles(3)?;
+            (self.point()?.distance(center) < SAME_PLACE).then_some(())?;
             self.unit(4)?;
             if moves {
                 self.floats(12)?;
-                self.doubles(3)?;
+                self.point()?;
                 self.floats(13)?;
                 self.at_most(1)?;
             }
@@ -211,15 +226,15 @@ impl Reader<'_> {
     fn character(mut self) -> Option<()> {
         (self.word()? <= 3).then_some(())?;
         self.words::<2>()?;
-        self.doubles(3)?;
+        self.point()?;
         self.floats(6)?;
-        self.doubles(3)?;
+        self.point()?;
         self.unit(4)?;
         self.floats(4)?;
         self.at_most(1)?;
         for _ in 0..self.word()? {
             self.words::<3>()?;
-            self.doubles(3)?;
+            self.point()?;
             self.floats(11)?;
             self.at_most(2)?;
             (0..4).try_for_each(|_| self.at_most(1).map(drop))?;
