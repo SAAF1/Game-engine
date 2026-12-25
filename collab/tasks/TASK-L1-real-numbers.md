@@ -17,5 +17,5 @@ One program to double-click on a Mac or PC. After about 90 seconds there is one 
 - [ ] `@saaf1`'s M1 report is pasted into this file. Until then real speed is **not measured**
 
 ## Result
-Where it stands: works on Linux, with sensible times for each part. A trial of the packaged program on CI's Mac and Windows runs from the throwaway branch `mac-shot/l1-benchmark` (delete it afterwards).
-Next: read its reports, fix what they show, `cargo xtask check --all`, open the PR. Merges after #13, which it contains.
+Where it stands, 25 December 08:30 UTC: the packaged program runs on Linux from another folder and names nobody. `check --all` passes. The second trial on CI's Mac and Windows is run 51754750661, from the throwaway branch `mac-shot/l1-benchmark` (delete it afterwards). In the first, my script broke on Windows and no Mac was free.
+Next: read its two reports, fix what they show, open the PR. It contains #13, so that merges first.
