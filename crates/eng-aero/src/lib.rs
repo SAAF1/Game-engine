@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn induced_drag_matches_prandtl_formula_exactly() {
         for foil in
-            [FoilPolar::naca_0012(), FoilPolar::naca_2412(), FoilPolar::high_camber_wing(), FoilPolar::ship_keel_foil()]
+            [FoilPolar::naca_0012(), FoilPolar::naca_2412(), FoilPolar::high_camber_wing(), FoilPolar::keel_foil()]
         {
             for deg in [-8.0_f64, -3.0, 0.0, 4.0, 8.0] {
                 let s = foil.evaluate(deg.to_radians());
@@ -172,7 +172,7 @@ mod tests {
                 polar: sail_polar.clone(),
             }],
         };
-        let hull = HullHydroSpec::brig_hull();
+        let hull = HullHydroSpec::displacement_hull();
         let tws = 12.0;
 
         let pt = solve_equilibrium(&rig, &hull, tws, PI, AIR_DENSITY_ISA, None, 1.0).unwrap();
@@ -215,9 +215,9 @@ mod tests {
     }
 
     #[test]
-    fn square_rigged_brig_sailing_polar_physics() {
-        let rig = SailRig::square_rigged_brig();
-        let hull = HullHydroSpec::brig_hull();
+    fn square_rigged_vessel_sailing_polar_physics() {
+        let rig = SailRig::square_rigged_vessel();
+        let hull = HullHydroSpec::displacement_hull();
         let v_hull = hull.hull_speed_mps();
 
         // 0 deg TWA (in irons): strictly zero forward progress.
@@ -535,7 +535,7 @@ mod tests {
         let sea_env = Environment::new(sea_climate, 42).unwrap();
         let sea_moment = sea_env.at(120.0);
 
-        let rig = SailRig::square_rigged_brig();
+        let rig = SailRig::square_rigged_vessel();
         let mean_wind_10m = sea_moment.mean_wind(10.0);
         let controls = rig.auto_trim(mean_wind_10m, 1.0);
 
@@ -587,11 +587,11 @@ mod tests {
         let polar_ron = FoilPolar::naca_2412().to_ron().unwrap();
         assert_eq!(FoilPolar::from_ron(&polar_ron).unwrap(), FoilPolar::naca_2412());
 
-        let rig_ron = SailRig::square_rigged_brig().to_ron().unwrap();
-        assert_eq!(SailRig::from_ron(&rig_ron).unwrap(), SailRig::square_rigged_brig());
+        let rig_ron = SailRig::square_rigged_vessel().to_ron().unwrap();
+        assert_eq!(SailRig::from_ron(&rig_ron).unwrap(), SailRig::square_rigged_vessel());
 
-        let hull_ron = HullHydroSpec::brig_hull().to_ron().unwrap();
-        assert_eq!(HullHydroSpec::from_ron(&hull_ron).unwrap(), HullHydroSpec::brig_hull());
+        let hull_ron = HullHydroSpec::displacement_hull().to_ron().unwrap();
+        assert_eq!(HullHydroSpec::from_ron(&hull_ron).unwrap(), HullHydroSpec::displacement_hull());
 
         let airframe_ron = AirframeAero::standard_glider().to_ron().unwrap();
         assert_eq!(AirframeAero::from_ron(&airframe_ron).unwrap(), AirframeAero::standard_glider());
@@ -613,7 +613,7 @@ mod tests {
         bad_rig.sails[0].area_m2 = -5.0;
         assert!(bad_rig.validate().is_err());
 
-        let mut bad_hull = HullHydroSpec::brig_hull();
+        let mut bad_hull = HullHydroSpec::displacement_hull();
         bad_hull.waterline_length_m = f64::INFINITY;
         assert!(bad_hull.validate().is_err());
 
@@ -631,8 +631,8 @@ mod tests {
         let env = Environment::new(Climate::preset("gale").unwrap(), 1337).unwrap();
         let moment = env.at(420.5);
 
-        let rig = SailRig::square_rigged_brig();
-        let hull = HullHydroSpec::brig_hull();
+        let rig = SailRig::square_rigged_vessel();
+        let hull = HullHydroSpec::displacement_hull();
         let glider = AirframeAero::standard_glider();
 
         let pose = Pose {
@@ -671,18 +671,18 @@ mod tests {
     }
 
     #[test]
-    fn fore_and_aft_sloop_outpoints_square_rigged_brig_upwind() {
-        let brig = SailRig::square_rigged_brig();
-        let brig_hull = HullHydroSpec::brig_hull();
+    fn fore_and_aft_sloop_outpoints_square_rigged_vessel_upwind() {
+        let vessel = SailRig::square_rigged_vessel();
+        let vessel_hull = HullHydroSpec::displacement_hull();
         let sloop = SailRig::fore_and_aft_sloop();
         let sloop_hull = HullHydroSpec::sloop_hull();
 
         // At 45 deg TWA in 10 m/s wind, fore-and-aft sloop achieves positive upwind VMG while
-        // square-rigged brig (limited by 35 deg yard brace angle) points much worse.
+        // square-rigged vessel (limited by 35 deg yard brace angle) points much worse.
         let sloop_45 =
             solve_equilibrium(&sloop, &sloop_hull, 10.0, 45.0_f64.to_radians(), AIR_DENSITY_ISA, None, 1.0).unwrap();
-        let brig_45 =
-            solve_equilibrium(&brig, &brig_hull, 10.0, 45.0_f64.to_radians(), AIR_DENSITY_ISA, None, 1.0).unwrap();
+        let vessel_45 =
+            solve_equilibrium(&vessel, &vessel_hull, 10.0, 45.0_f64.to_radians(), AIR_DENSITY_ISA, None, 1.0).unwrap();
 
         assert!(
             sloop_45.vmg_mps > 1.0,
@@ -690,14 +690,15 @@ mod tests {
             sloop_45.vmg_mps
         );
         assert!(
-            sloop_45.boat_speed_mps / sloop_hull.hull_speed_mps() > brig_45.boat_speed_mps / brig_hull.hull_speed_mps(),
-            "sloop should outperform square-rigged brig in relative hull speed at 45 deg TWA"
+            sloop_45.boat_speed_mps / sloop_hull.hull_speed_mps()
+                > vessel_45.boat_speed_mps / vessel_hull.hull_speed_mps(),
+            "sloop should outperform square-rigged vessel in relative hull speed at 45 deg TWA"
         );
     }
 
     #[test]
     fn force_at_conversion_matches_total_force_and_torque() {
-        let rig = SailRig::square_rigged_brig();
+        let rig = SailRig::square_rigged_vessel();
         let wind = UniformWind::new(DVec3::new(9.0, 0.0, -3.0));
         let pose = Pose { position: DVec3::new(10.0, 0.0, -20.0), rotation: DQuat::from_rotation_y(0.5) };
         let controls = rig.auto_trim(DVec3::new(9.0, 0.0, -3.0), 1.0);

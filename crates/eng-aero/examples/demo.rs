@@ -15,9 +15,9 @@ use eng_env::{Climate, Environment};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=== eng-aero: Sailing Polar, Glider L/D Sweep & Release Benchmarks ===\n");
 
-    // 1. Sailing polar table at 10 m/s (~19.4 kt) true wind for Brig and Sloop.
-    let brig_rig = SailRig::square_rigged_brig();
-    let brig_hull = HullHydroSpec::brig_hull();
+    // 1. Sailing polar table at 10 m/s (~19.4 kt) true wind for Square-Rigged Vessel and Sloop.
+    let vessel_rig = SailRig::square_rigged_vessel();
+    let vessel_hull = HullHydroSpec::displacement_hull();
     let sloop_rig = SailRig::fore_and_aft_sloop();
     let sloop_hull = HullHydroSpec::sloop_hull();
 
@@ -25,18 +25,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let twas = [45.0, 60.0, 75.0, 90.0, 105.0, 120.0, 135.0, 150.0, 165.0, 180.0];
 
     println!(
-        "1) 18th-Century Square-Rigged Brig Polar (TWS = {tws:.1} m/s, L_wl = {:.1} m, v_hull = {:.2} m/s / {:.1} kt)",
-        brig_hull.waterline_length_m,
-        brig_hull.hull_speed_mps(),
-        brig_hull.hull_speed_mps() * 1.943_84
+        "1) Square-Rigged Vessel Polar (TWS = {tws:.1} m/s, L_wl = {:.1} m, v_hull = {:.2} m/s / {:.1} kt)",
+        vessel_hull.waterline_length_m,
+        vessel_hull.hull_speed_mps(),
+        vessel_hull.hull_speed_mps() * 1.943_84
     );
     println!(
         "{:>6} | {:>8} | {:>7} | {:>7} | {:>7} | {:>6} | {:>6} | {:>9}",
         "TWA", "V_boat", "Knots", "VMG", "Heel", "Leeway", "Fn", "Drive (N)"
     );
     println!("{}", "-".repeat(76));
-    let brig_polar = compute_sailing_polar(&brig_rig, &brig_hull, tws, &twas)?;
-    for p in &brig_polar {
+    let vessel_polar = compute_sailing_polar(&vessel_rig, &vessel_hull, tws, &twas)?;
+    for p in &vessel_polar {
         println!(
             "{:>5.0}° | {:>5.2} m/s | {:>5.2} kt | {:>5.2} m/s | {:>5.1}° | {:>5.2}° | {:>6.3} | {:>9.0}",
             p.true_wind_angle_rad.to_degrees(),
@@ -107,9 +107,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let moment = env.at(300.0);
     let env_wind = EnvWind::new(&moment, 0.0);
 
-    let ship_pose = Pose { position: DVec3::new(50.0, 0.0, -100.0), rotation: DQuat::from_rotation_z(-0.12) };
-    let ship_motion = Motion { linear: DVec3::new(0.2, 0.0, -5.2), angular: DVec3::new(0.01, -0.02, 0.03) };
-    let sail_ctrl = brig_rig.auto_trim(DVec3::new(8.0, 0.0, 0.2), 1.0);
+    let vessel_pose = Pose { position: DVec3::new(50.0, 0.0, -100.0), rotation: DQuat::from_rotation_z(-0.12) };
+    let vessel_motion = Motion { linear: DVec3::new(0.2, 0.0, -5.2), angular: DVec3::new(0.01, -0.02, 0.03) };
+    let sail_ctrl = vessel_rig.auto_trim(DVec3::new(8.0, 0.0, 0.2), 1.0);
 
     let air_pose = Pose { position: DVec3::new(0.0, 400.0, 0.0), rotation: DQuat::from_rotation_x(0.04) };
     let air_motion = Motion { linear: DVec3::new(0.0, -0.9, -24.0), angular: DVec3::new(0.05, 0.02, -0.08) };
@@ -120,20 +120,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let t0 = Instant::now();
     let mut acc = 0.0;
     for _ in 0..ITERS {
-        let f =
-            brig_rig.evaluate(black_box(ship_pose), black_box(ship_motion), &uniform_wind, black_box(&sail_ctrl))?;
+        let f = vessel_rig.evaluate(
+            black_box(vessel_pose),
+            black_box(vessel_motion),
+            &uniform_wind,
+            black_box(&sail_ctrl),
+        )?;
         acc += f.driving_force_n;
     }
-    let brig_uniform_us = t0.elapsed().as_secs_f64() * 1e6 / ITERS as f64;
+    let rig_uniform_us = t0.elapsed().as_secs_f64() * 1e6 / ITERS as f64;
     black_box(acc);
 
     let t1 = Instant::now();
     let mut acc = 0.0;
     for _ in 0..ITERS {
-        let f = brig_rig.evaluate(black_box(ship_pose), black_box(ship_motion), &env_wind, black_box(&sail_ctrl))?;
+        let f =
+            vessel_rig.evaluate(black_box(vessel_pose), black_box(vessel_motion), &env_wind, black_box(&sail_ctrl))?;
         acc += f.driving_force_n;
     }
-    let brig_env_us = t1.elapsed().as_secs_f64() * 1e6 / ITERS as f64;
+    let rig_env_us = t1.elapsed().as_secs_f64() * 1e6 / ITERS as f64;
     black_box(acc);
 
     let t2 = Instant::now();
@@ -155,8 +160,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     black_box(acc);
 
     println!("4) Measured Timings ({ITERS} iterations each):");
-    println!("   SailRig::evaluate (6 sails + blanketing, UniformWind):  {brig_uniform_us:6.2} us/step");
-    println!("   SailRig::evaluate (6 sails + blanketing, eng-env):      {brig_env_us:6.2} us/step");
+    println!("   SailRig::evaluate (6 sails + blanketing, UniformWind):  {rig_uniform_us:6.2} us/step");
+    println!("   SailRig::evaluate (6 sails + blanketing, eng-env):      {rig_env_us:6.2} us/step");
     println!("   AirframeAero::evaluate (4 panels / 12 strips, Uniform): {glider_uniform_us:6.2} us/step");
     println!("   AirframeAero::evaluate (4 panels / 12 strips, eng-env): {glider_env_us:6.2} us/step");
 

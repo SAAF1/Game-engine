@@ -495,17 +495,17 @@ impl SailRig {
             .collect()
     }
 
-    // ---- Built-in validated ship rig presets ----
+    // ---- Built-in validated rig presets ----
 
-    /// Classic two-masted 18th-century square-rigged brig (~390 m^2 working sail area, 28 m LWL).
+    /// Two-masted square-rigged vessel (~390 m^2 working sail area, 28 m LWL).
     /// Includes jib, fore course, fore topsail, main course, main topsail, and gaff spanker.
-    pub fn square_rigged_brig() -> Self {
+    pub fn square_rigged_vessel() -> Self {
         let sq = FoilPolar::square_sail();
         let jib = FoilPolar::fore_and_aft_jib();
         let gaff = FoilPolar::gaff_mainsail();
 
         Self {
-            name: "18th-Century Square-Rigged Brig".into(),
+            name: "Square-Rigged Vessel".into(),
             blanketing_strength: 0.65,
             sails: vec![
                 SailSpec {

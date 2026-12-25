@@ -301,10 +301,10 @@ impl FoilPolar {
         }
     }
 
-    /// Symmetric underwater ship keel / hull lateral hydrofoil (`AR = 1.4`, `e = 0.75`).
-    pub fn ship_keel_foil() -> Self {
+    /// Symmetric underwater keel / hull lateral hydrofoil (`AR = 1.4`, `e = 0.75`).
+    pub fn keel_foil() -> Self {
         Self {
-            name: "Ship Keel Hydrofoil".into(),
+            name: "Keel Hydrofoil".into(),
             aspect_ratio: 1.4,
             oswald_efficiency: 0.75,
             section_lift_slope: TAU,

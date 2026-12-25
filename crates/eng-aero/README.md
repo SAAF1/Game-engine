@@ -17,10 +17,10 @@ Pure-Rust, Bevy-free, deterministic aerodynamics and hydrodynamics for sailing r
 
 | Need | Use |
 |---|---|
-| Full-range `[-pi, pi]` lift/drag/moment polar + 7 presets | `FoilPolar`, `PolarSample` (`square_sail`, `fore_and_aft_jib`, `gaff_mainsail`, `naca_0012`, `naca_2412`, `high_camber_wing`, `ship_keel_foil`) |
+| Full-range `[-pi, pi]` lift/drag/moment polar + 7 presets | `FoilPolar`, `PolarSample` (`square_sail`, `fore_and_aft_jib`, `gaff_mainsail`, `naca_0012`, `naca_2412`, `high_camber_wing`, `keel_foil`) |
 | Uniform or `eng-env` wind fields | `WindField`, `UniformWind`, `EnvWind`, `impl WindField for eng_env::Moment` |
-| Multi-sail rig forces, torques, blanketing, reefing & auto-trim | `SailSpec`, `SailControl`, `SailRig`, `RigForces`, `RigForces::to_forces_at` |
-| Hull viscous + wave drag, keel leeway & equilibrium VPP polar | `HullHydroSpec`, `ittc_1957_cf`, `solve_equilibrium`, `compute_sailing_polar`, `PolarPoint` |
+| Multi-sail rig forces, torques, blanketing, reefing & auto-trim | `SailSpec`, `SailControl`, `SailRig` (`square_rigged_vessel`, `fore_and_aft_sloop`), `RigForces`, `RigForces::to_forces_at` |
+| Hull viscous + wave drag, keel leeway & equilibrium VPP polar | `HullHydroSpec` (`displacement_hull`, `sloop_hull`), `ittc_1957_cf`, `solve_equilibrium`, `compute_sailing_polar`, `PolarPoint` |
 | Multi-panel fixed-wing, control surfaces, damping & glide solver | `WingPanel`, `ControlSurface`, `ControlInputs`, `AirframeAero`, `AirframeForces`, `steady_glide`, `best_glide` |
 | Text-only validated configs | `from_ron` / `to_ron` / `validate` on `FoilPolar`, `SailRig`, `HullHydroSpec`, `AirframeAero` |
 
@@ -30,7 +30,7 @@ Pure-Rust, Bevy-free, deterministic aerodynamics and hydrodynamics for sailing r
 cargo run --release -p eng-aero --example demo
 ```
 
-Prints full `45..=180 deg` sailing polars at 10 m/s true wind for the 18th-century square-rigged brig and 12 m fore-and-aft sloop, a 15 m sailplane steady glide `L/D` sweep, and release microsecond step timings.
+Prints full `45..=180 deg` sailing polars at 10 m/s true wind for the square-rigged displacement vessel (`SailRig::square_rigged_vessel` + `HullHydroSpec::displacement_hull`) and 12 m fore-and-aft sloop, a 15 m sailplane steady glide `L/D` sweep, and release microsecond step timings.
 
 ## Textbook Checks
 
@@ -43,7 +43,7 @@ Every check below is verified by `cargo test -p eng-aero` (17 unit/integration t
 | Symmetric foil odd/even parity & `C_d(90 deg) = C_d90` | Abbott & von Doenhoff; Hoerner | `< 1e-12` across `[-pi, pi]` |
 | ITTC-1957 skin-friction line | ITTC-1957 (`Re = 1e7 -> 0.00300`, `Re = 1e8 -> 0.002083`) | Exact to `< 1e-12` (`< 1%` of rounded `0.00207` table) |
 | Downwind sailing equilibrium vs. closed-form drag balance | M4 gate: within 10% of theory | `< 0.1%` speed error (`< 1e-6` force residual) |
-| Square-rigged brig polar (`TWS = 10 m/s`, `v_hull = 6.61 m/s`) | Marchaj; historical square-rigger polars | `0.00 m/s` at `0 deg` TWA; `5.35 m/s` (`10.39 kt`) peak reach; `3.36 m/s` blanketed dead run |
+| Square-rigged vessel polar (`TWS = 10 m/s`, `v_hull = 6.61 m/s`) | Marchaj; historical square-rigger polars | `0.00 m/s` at `0 deg` TWA; `5.35 m/s` (`10.39 kt`) peak reach; `3.36 m/s` blanketed dead run |
 | Winged glider steady glide `L/D` | Pure-wing analytical `C_l / C_d` & `\|F\| = m*g` | `< 1e-6` relative error; 15 m sailplane `L/D_max = 26.23` |
 | Bit-exact determinism | Identical `f64::to_bits()` across repeats + `eng-env::Moment` | Exact bit match on all forces, torques & VPP outputs |
 

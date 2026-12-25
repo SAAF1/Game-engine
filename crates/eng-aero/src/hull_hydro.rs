@@ -265,10 +265,10 @@ impl HullHydroSpec {
 
     // ---- Built-in validated hull presets ----
 
-    /// 18th-century wooden brig hull (`L_wl = 28 m`, `280 t` displacement, `v_hull = 6.61 m/s` / 12.8 kt).
-    pub fn brig_hull() -> Self {
+    /// Large wooden displacement hull (`L_wl = 28 m`, `280 t` displacement, `v_hull = 6.61 m/s` / 12.8 kt).
+    pub fn displacement_hull() -> Self {
         Self {
-            name: "18th-Century Brig Hull".into(),
+            name: "Displacement Hull".into(),
             waterline_length_m: 28.0,
             beam_m: 7.6,
             draft_m: 3.4,
@@ -279,7 +279,7 @@ impl HullHydroSpec {
             wave_drag_coeff: 0.16,
             keel_area_m2: 55.0,
             keel_clr_depth_m: 1.6,
-            keel_polar: FoilPolar::ship_keel_foil(),
+            keel_polar: FoilPolar::keel_foil(),
             seawater_density: WATER_DENSITY,
             kinematic_viscosity: SEAWATER_KINEMATIC_VISCOSITY,
         }
@@ -299,7 +299,7 @@ impl HullHydroSpec {
             wave_drag_coeff: 0.14,
             keel_area_m2: 4.5,
             keel_clr_depth_m: 1.1,
-            keel_polar: FoilPolar::ship_keel_foil(),
+            keel_polar: FoilPolar::keel_foil(),
             seawater_density: WATER_DENSITY,
             kinematic_viscosity: SEAWATER_KINEMATIC_VISCOSITY,
         }
@@ -341,16 +341,16 @@ fn evaluate_at_speed(
     // Damped fixed-point loop to converge coupled heel and leeway at this speed.
     for _ in 0..8 {
         let (sin_l, cos_l) = libm::sincos(leeway_rad);
-        // Ship bow is -Z, drifting to starboard (+X) by leeway_rad.
+        // Hull bow is -Z, drifting to starboard (+X) by leeway_rad.
         let v_hat = DVec3::new(sin_l, 0.0, -cos_l);
         let side_hat = DVec3::new(cos_l, 0.0, sin_l);
-        let v_ship = v_hat * speed_mps;
+        let v_body = v_hat * speed_mps;
 
         // Positive starboard heel = negative rotation about body +Z.
         let pose = Pose { position: DVec3::ZERO, rotation: DQuat::from_rotation_z(-heel_rad) };
-        let motion = Motion { linear: v_ship, angular: DVec3::ZERO };
+        let motion = Motion { linear: v_body, angular: DVec3::ZERO };
 
-        let v_app_world = v_wind_world - v_ship;
+        let v_app_world = v_wind_world - v_body;
         let v_app_body = pose.rotation.inverse() * v_app_world;
         app_wind_speed = libm::sqrt(v_app_world.x * v_app_world.x + v_app_world.z * v_app_world.z);
         app_wind_angle = libm::atan2(libm::fabs(v_app_world.x), v_app_world.z);
