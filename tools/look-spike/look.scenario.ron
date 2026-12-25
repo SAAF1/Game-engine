@@ -1,0 +1,8 @@
+#![enable(implicit_some)]
+(seed: 1, duration: 20.0, sea: "m1.sea.ron", characters: [], events: [],
+ objects: [(name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.75, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+   motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 300000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "test_ship")],
+ light: Morning,
+ cameras: [(name: "low", follow: FollowPosition("ship"), position: (17.0, 1.6, -33.0), look_at: (-0.6, 6.6, -4.0), fov_deg: 38.0),
+           (name: "deck", follow: FollowPose("ship"), position: (0.1, 2.75, 7.5), look_at: (1.35, 1.85, 0.0), fov_deg: 52.0)],
+ shots: [(at: 7.5, camera: "low"), (at: 6.0, camera: "deck")])

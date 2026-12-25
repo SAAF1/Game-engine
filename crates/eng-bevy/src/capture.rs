@@ -153,6 +153,13 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         light: format!("{:?}", look.light),
         ..Report::default()
     };
+    if crate::look::spike("ssr") {
+        app.insert_resource(bevy::pbr::DefaultOpaqueRendererMethod::deferred());
+    }
+    if std::env::var("AUTO").is_ok() {
+        app.add_plugins(bevy::post_process::auto_exposure::AutoExposurePlugin);
+    }
+    app.add_systems(Update, spike_materials);
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(CurrentFrame(sim.frame().clone()))
@@ -245,7 +252,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             frame.0 = player.between(1.0);
             cut.0 = true;
             commands.insert_resource(ActiveCamera(shot.camera.clone()));
-            director.step = Step::WarmUp(WARM_UP);
+            director.step = Step::WarmUp(std::env::var("WARM").ok().and_then(|w| w.parse().ok()).unwrap_or(WARM_UP));
         }
         Step::WarmUp(0) => {
             let shot = director.todo.pop_front().expect("checked in Next");
@@ -294,6 +301,76 @@ fn report_result(file: &std::path::Path, result: std::io::Result<()>) -> AppExit
         Err(error) => {
             eprintln!("{}: {error}", file.display());
             AppExit::error()
+        }
+    }
+}
+
+/// Throwaway experiment: mipmaps, anisotropic filtering, and light through sails.
+fn spike_materials(
+    mut events: MessageReader<AssetEvent<Image>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    names: Query<(&MeshMaterial3d<StandardMaterial>, &bevy::gltf::GltfMaterialName)>,
+    mut done: Local<std::collections::HashSet<AssetId<Image>>>,
+    mut sails: Local<bool>,
+) {
+    if std::env::var("LOOK").is_err() {
+        return;
+    }
+    for event in events.read() {
+        let AssetEvent::Added { id } = event else { continue };
+        if !done.insert(*id) {
+            continue;
+        }
+        let Some(mut image) = images.get_mut(*id) else { continue };
+        let format = image.texture_descriptor.format;
+        let srgb = format == TextureFormat::Rgba8UnormSrgb;
+        if !(srgb || format == TextureFormat::Rgba8Unorm) || image.width() < 64 {
+            continue;
+        }
+        let Some(data) = image.data.clone() else { continue };
+        let (mut w, mut h) = (image.width() as usize, image.height() as usize);
+        if data.len() != w * h * 4 || image.texture_descriptor.usage.contains(TextureUsages::RENDER_ATTACHMENT) {
+            continue;
+        }
+        let to = |v: u8| if srgb { (v as f32 / 255.0).powf(2.2) } else { v as f32 / 255.0 };
+        let table: Vec<f32> = (0..=255u8).map(to).collect();
+        let back = |v: f32| ((if srgb { v.powf(1.0 / 2.2) } else { v }) * 255.0 + 0.5) as u8;
+        let (mut all, mut last, mut levels) = (data.clone(), data, 1);
+        while w > 1 || h > 1 {
+            let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+            let mut next = vec![0u8; nw * nh * 4];
+            for y in 0..nh {
+                for x in 0..nw {
+                    for c in 0..4 {
+                        let at = |x: usize, y: usize| table[last[(y.min(h - 1) * w + x.min(w - 1)) * 4 + c] as usize];
+                        let sum =
+                            at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1);
+                        next[(y * nw + x) * 4 + c] = back(sum / 4.0);
+                    }
+                }
+            }
+            all.extend_from_slice(&next);
+            (last, w, h, levels) = (next, nw, nh, levels + 1);
+        }
+        image.data = Some(all);
+        image.texture_descriptor.mip_level_count = levels;
+        image.sampler = bevy::image::ImageSampler::Descriptor(bevy::image::ImageSamplerDescriptor {
+            anisotropy_clamp: 16,
+            address_mode_u: bevy::image::ImageAddressMode::Repeat,
+            address_mode_v: bevy::image::ImageAddressMode::Repeat,
+            ..bevy::image::ImageSamplerDescriptor::linear()
+        });
+    }
+    if !*sails {
+        for (material, name) in &names {
+            if name.0 == "sail"
+                && let Some(mut material) = materials.get_mut(&material.0)
+            {
+                material.diffuse_transmission = 0.22;
+                material.thickness = 0.002;
+                *sails = true;
+            }
         }
     }
 }

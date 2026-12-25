@@ -56,7 +56,16 @@ struct Sun {
     ev100: f32,
 }
 
+/// Throwaway experiment: `LOOK` switches everything on, and lists what to leave out.
+pub(crate) fn spike(name: &str) -> bool {
+    std::env::var("LOOK").is_ok_and(|off| !off.split(',').any(|o| o == name))
+}
+
 fn sun(light: Light) -> Sun {
+    if spike("sun") {
+        let ev = std::env::var("EV").ok().and_then(|v| v.parse().ok()).unwrap_or(13.0);
+        return Sun { direction: Vec3::new(0.79, -0.30, -0.62), lux: lux::RAW_SUNLIGHT, ev100: ev };
+    }
     // Clear skies use sunlight from outside the atmosphere: the sky dims and reddens it.
     let (direction, lux, ev100) = match light {
         Light::Noon => (Vec3::new(-0.4, -1.0, 0.3), lux::RAW_SUNLIGHT, 14.2),
@@ -73,9 +82,15 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
         Quality::Low => (2, 1024, 150.0),
         Quality::Medium => (3, 2048, 250.0),
     };
+    let shadows = if spike("shadows") { (4, 4096, 140.0) } else { shadows };
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.1 });
     commands.spawn((
-        DirectionalLight { illuminance: sun.lux, shadow_maps_enabled: true, ..default() },
+        DirectionalLight {
+            illuminance: sun.lux,
+            shadow_maps_enabled: true,
+            contact_shadows_enabled: spike("contact"),
+            ..default()
+        },
         CascadeShadowConfigBuilder {
             num_cascades: shadows.0,
             first_cascade_far_bound: 20.0,
@@ -85,6 +100,12 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
         .build(),
         Transform::default().looking_to(sun.direction, Vec3::Y),
     ));
+    if spike("volumetric") {
+        commands.spawn((
+            bevy::light::FogVolume { density_factor: 0.0012, absorption: 0.05, scattering: 0.6, ..default() },
+            Transform::from_scale(Vec3::new(400.0, 40.0, 400.0)).with_translation(Vec3::Y * 15.0),
+        ));
+    }
     if look.light != Light::Overcast {
         // Beyond the drawn water the planet shows, so it is as dark as the sea.
         let air = Atmosphere {
@@ -127,6 +148,61 @@ fn dress_cameras(
         ));
         if look.quality == Quality::Medium {
             camera.insert(Bloom::NATURAL);
+        }
+        if std::env::var("LOOK").is_ok() {
+            let deck = std::env::var("DOF").ok().and_then(|v| v.parse::<f32>().ok());
+            if spike("ssao") {
+                camera.insert(ScreenSpaceAmbientOcclusion {
+                    quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Ultra,
+                    ..default()
+                });
+            }
+            if spike("contact") {
+                camera.insert(bevy::pbr::ContactShadows { linear_steps: 32, thickness: 0.15, length: 0.6 });
+            }
+            if spike("ssr") {
+                camera.insert(bevy::pbr::ScreenSpaceReflections { linear_steps: 32, ..default() });
+            }
+            if spike("taa") {
+                camera.remove::<Smaa>();
+                camera.insert((
+                    bevy::anti_alias::taa::TemporalAntiAliasing::default(),
+                    bevy::light::ShadowFilteringMethod::Temporal,
+                ));
+            }
+            if spike("volumetric") {
+                camera.insert(bevy::light::VolumetricFog {
+                    ambient_intensity: 0.0,
+                    jitter: 0.5,
+                    step_count: 48,
+                    ..default()
+                });
+            }
+            if spike("autoexposure") && std::env::var("AUTO").is_ok() {
+                camera.insert(bevy::post_process::auto_exposure::AutoExposure::default());
+            }
+            if let Some(focal_distance) = deck {
+                camera.insert(bevy::post_process::dof::DepthOfField {
+                    mode: bevy::post_process::dof::DepthOfFieldMode::Bokeh,
+                    focal_distance,
+                    aperture_f_stops: 2.8,
+                    ..default()
+                });
+            }
+            if spike("grade") {
+                use bevy::render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
+                let part = |contrast, saturation, lift| ColorGradingSection { contrast, saturation, lift, ..default() };
+                camera.insert(ColorGrading {
+                    global: ColorGradingGlobal { post_saturation: 1.08, ..default() },
+                    shadows: part(1.0, 1.0, 0.0),
+                    midtones: part(1.05, 1.02, 0.0),
+                    highlights: part(1.03, 1.0, 0.0),
+                });
+            }
+            camera.insert(Bloom { intensity: 0.22, ..Bloom::NATURAL });
+            if std::env::var("AGX").is_ok() {
+                camera.insert(Tonemapping::AgX);
+            }
         }
         if look.light == Light::Overcast {
             let sky = images.add(cloudy_sky());
