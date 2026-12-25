@@ -27,5 +27,6 @@ Jobs L2 and L13 of `docs/specs/SPEC-M2-one-breathtaking-scene.md` (on `m1/plan-a
 ## Next
 1. Merge into `main`. `m2/l2b-golden-sky` (golden evening, haze, Morning) and `m2/water-taa` (sharper near water) build on this.
 2. Ask `@saaf1`: the scanned low sun is white-yellow, the old computed one was orange. `film.warmth` or another scan changes that.
-3. The studio can't change the light of a scene with a look: the sky stays the one it started with.
-4. When the sea of L7 lands, its shader needs last picture's positions too, as `phases_before` gives them now.
+3. Even smoothing in still shots: `smooth.wesl` on `m2/water-taa` can average frames evenly after a cut. Its own PR.
+4. A walking person's step depends on earlier pictures: `character/person.rs`, for whoever owns it.
+5. When the sea of L7 lands, its shader needs last picture's positions too, as `phases_before` gives them now.
