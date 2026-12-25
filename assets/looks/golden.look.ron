@@ -3,8 +3,8 @@
     skies: [
         (light: Sunset, sky: "../skies/golden.sky.ron", ev100: 11.7, visibility_km: 9),
         (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 15),
-        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.7, visibility_km: 15),
-        (light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 11.2, overhead_lux: 2500, visibility_km: 8),
+        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.5, visibility_km: 15),
+        (light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.8, overhead_lux: 2500, visibility_km: 8),
     ],
     film: (
         tone: Neutral,
