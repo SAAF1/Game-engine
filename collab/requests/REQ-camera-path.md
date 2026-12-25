@@ -1,6 +1,6 @@
 # REQ: Cameras that follow a path
 
-- **Status:** OPEN
+- **Status:** DONE
 - **From:** Sim lane, `m1/integration-scene`
 - **Engine revision:** the commit that adds this file
 - **Crate:** `eng-bevy`
@@ -20,7 +20,8 @@ let view = view.view(frame.0.time);
 `shifted.rs` must also move the points of the path for cameras with `Follow::World`. The film camera follows a ship, so it doesn't need that.
 
 ## Done when
-- [ ] A test shows that the camera moves
-- [ ] The film matches [the trial](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/sim/m1-film-trial.mp4)
+- [x] A test shows that the camera moves
+- [x] The film matches [the trial](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/sim/m1-film-trial.mp4)
 
 ## Result
+Fixed on `m1/r4-film-fixes`. `follow` asks `Camera::view`, and a shifted world moves the points of a path too. [Film](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/render/r4/m1-film.mp4), and [compared with the trial](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/render/r4/film-now-above-trial-below.jpg).
