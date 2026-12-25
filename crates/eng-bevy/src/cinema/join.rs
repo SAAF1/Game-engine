@@ -205,6 +205,7 @@ struct Terms {
     full: Vec2,
     fresh: f32,
     spare: f32,
+    knobs: Vec4,
 }
 
 /// What was joined so far, and what was nearest at each pixel. Two of each: one is read, the other written.
@@ -331,11 +332,15 @@ fn join(
     let (Some(depth), Some(motion)) = (&prepass.depth, &prepass.motion_vectors) else { return };
     let size = |size: Extent3d| Vec2::new(size.width as f32, size.height as f32);
     let mut terms = UniformBuffer::from(Terms {
-        jitter: jitter.offset,
+        jitter: jitter.offset * std::env::var("ENG_S").map_or(1.0, |v| v.parse().unwrap()),
         small: size(scene.main_texture().size()),
         full: size(histories.size),
         fresh: f32::from(joining.fresh || histories.empty),
         spare: 0.0,
+        knobs: std::env::var("ENG_J").map_or(Vec4::new(1.0, 1.25, 12.0, 0.5), |v| {
+            let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
+            Vec4::new(v[0], v[1], v[2], v[3])
+        }),
     });
     terms.write_buffer(ctx.render_device(), &queue);
     let (write, read) = (histories.turn, 1 - histories.turn);

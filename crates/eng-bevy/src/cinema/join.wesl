@@ -11,6 +11,8 @@ struct Join {
     /// 1 if there is nothing to go on from.
     fresh: f32,
     spare: f32,
+    /// lock, clip reach, most while moving, reach of a sample
+    knobs: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> join: Join;
@@ -69,6 +71,10 @@ fn nearest_then(at: vec2<f32>) -> vec4<f32> {
     return textureLoad(nearest_before, clamp(vec2<i32>(at), vec2(0), vec2<i32>(join.full) - 1), 0);
 }
 
+fn same_place(a: f32, b: f32) -> bool {
+    return abs(a - b) <= 0.04 * max(a, b) + 1e-7;
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> Output {
     let last = vec2<i32>(join.small) - 1;
@@ -84,7 +90,6 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     var mean = vec3(0.0);
     var squares = vec3(0.0);
     var nearest = -1.0;
-    var farthest = 2.0;
     var nearest_at = vec2<i32>(0);
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
@@ -93,7 +98,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             let color = to_tones(dim(textureLoad(picture, texel, 0).rgb));
             let away = (cell + 0.5 + join.jitter - at) * scale;
             let far = dot(away, away);
-            let weight = exp(-far / (2.0 * REACH * REACH));
+            let weight = exp(-far / (2.0 * join.knobs.w * join.knobs.w));
             sum += color * weight;
             total += weight;
             let soft = exp(-far / (scale.x * scale.x * 0.5));
@@ -102,7 +107,6 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             mean += color;
             squares += color * color;
             let depth = textureLoad(depths, texel, 0);
-            farthest = min(farthest, depth);
             if depth > nearest {
                 nearest = depth;
                 nearest_at = texel;
@@ -110,27 +114,23 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
         }
     }
     let soft = soft_sum / soft_all;
-    // Something stands in front of something else here.
-    let edge = f32(nearest > farthest * 1.05 + 1e-7);
     var motion = textureLoad(motions, nearest_at, 0).rg;
 
-    // A thin rope is missing from many of the small pictures. If the last ones had something nearer here that moves to
-    // this very place, it is still there.
-    var thin = 0.0;
-    var kept = 0.0;
+    // The history only holds the same thing if it was as far away. Everything around a rope counts as the rope, so that a
+    // rope thinner than a small pixel isn't lost between them.
+    var trusted = false;
+    var life = 1.0;
     if join.fresh == 0.0 {
-        for (var i = 0; i < 5; i++) {
-            let aside = vec2(select(0.0, f32(i * 2 - 3) * 1.5, i == 1 || i == 2), select(0.0, f32(i * 2 - 7) * 1.5, i > 2));
-            let one = nearest_then((in.uv - motion) * join.full + aside);
-            if one.w <= 0.0 || one.x <= nearest * 1.02 + 1e-7 {
-                continue;
-            }
-            let same = nearest_then((in.uv - one.yz) * join.full);
-            if same.w > 0.0 && abs(same.x - one.x) < one.x * 0.05 {
-                motion = same.yz;
-                kept = same.x;
-                thin = same.w - 0.04;
-                break;
+        let then = nearest_then((in.uv - motion) * join.full);
+        trusted = same_place(then.x, nearest);
+        if !trusted && then.x > nearest && join.knobs.x > 0.0 {
+            // Something nearer was here. It may have moved on, or this small picture has only missed it.
+            let there = nearest_then((in.uv - then.yz) * join.full);
+            if there.w > 0.0 && same_place(there.x, then.x) {
+                motion = there.yz;
+                nearest = there.x;
+                life = there.w - join.knobs.x;
+                trusted = true;
             }
         }
     }
@@ -141,20 +141,22 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     if join.fresh != 0.0 || !inside {
         out.picture = vec4(undim(from_tones(soft)), 1.0);
         out.history = vec4(from_tones(soft), 0.3);
-        out.nearest = vec4(nearest, motion, edge);
+        out.nearest = vec4(nearest, motion, 1.0);
         return out;
     }
 
     let old = before(from_uv);
     var so_far = old.a;
+    if !trusted {
+        so_far = min(so_far, 1.0);
+    }
     let speed = length(motion * join.full);
-    so_far = min(so_far, mix(MOST, MOST_MOVING, saturate(speed)));
+    so_far = min(so_far, mix(MOST, join.knobs.z, saturate(speed)));
 
     // The old color may not be far from the colors around it now, or it has nothing to do with them.
     mean /= 9.0;
     let spread = sqrt(max(squares / 9.0 - mean * mean, vec3(0.0)));
-    // A small picture that missed the rope shows only what is behind it, so its colors say nothing about the rope.
-    let reach = max(spread * select(1.25, 100.0, thin > 0.0), vec3(0.004));
+    let reach = max(spread * select(0.75, join.knobs.y, trusted), vec3(0.004));
     let was = to_tones(old.rgb);
     let from_mean = was - mean;
     let over = abs(from_mean) / reach;
@@ -169,6 +171,6 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let joined = mix(held, color, share / (so_far + share));
     out.history = vec4(max(from_tones(joined), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
-    out.nearest = select(vec4(nearest, motion, edge), vec4(kept, motion, thin), thin > 0.0);
+    out.nearest = vec4(nearest, motion, life);
     return out;
 }
