@@ -31,6 +31,8 @@ pub struct TrailPoint {
 }
 
 pub const TRAIL_STEP: f64 = 0.5;
+/// Metres per second. Nothing that leaves a wake is faster, so a longer step is a jump.
+pub const FASTEST: f64 = 50.0;
 /// Points kept for each object.
 pub const TRAIL_POINTS: usize = 72;
 
@@ -42,8 +44,17 @@ impl Trails {
         if !((frame.time / DT).round() as u64).is_multiple_of(every) {
             return;
         }
+        // Whoever is gone and comes back later starts afresh.
+        self.0.retain(|name, _| frame.objects.iter().any(|o| o.name == *name));
         for object in &frame.objects {
             let trail = self.0.entry(object.name.clone()).or_default();
+            // One that was put somewhere else didn't sail there.
+            if trail
+                .back()
+                .is_some_and(|last| last.pose.position.distance(object.value.position) > FASTEST * TRAIL_STEP)
+            {
+                trail.clear();
+            }
             trail.push_back(TrailPoint { time: frame.time, pose: object.value });
             if trail.len() > TRAIL_POINTS {
                 trail.pop_front();
@@ -281,6 +292,20 @@ mod tests {
         assert!(hit.point.distance(DVec3::new(3.0, 2.0, 0.0)) < 1e-9, "{:?}", hit.point);
         assert!(hit.normal.distance(DVec3::X) < 1e-9);
         assert_eq!(hit.radius, 0.08);
+    }
+
+    #[test]
+    fn a_jump_or_a_return_starts_a_new_trail() {
+        let mut trails = Trails::default();
+        let mut at = |step: u32, x: Option<f64>| {
+            let mut now = frame(step as f64 * TRAIL_STEP, x.unwrap_or(0.0), 0.0, &[]);
+            now.objects.truncate(x.is_some() as usize);
+            trails.record(&now);
+            trails.0.get("ship").map_or(0, |trail| trail.len())
+        };
+        assert_eq!([at(0, Some(0.0)), at(1, Some(7.0)), at(2, Some(14.0))], [1, 2, 3]);
+        assert_eq!([at(3, Some(264.0)), at(4, Some(271.0))], [1, 2], "a jump of 250 m");
+        assert_eq!([at(5, None), at(6, Some(278.0))], [0, 1], "gone and back");
     }
 
     /// A wake is drawn from the trail, so the trail may not depend on which pictures were asked for.

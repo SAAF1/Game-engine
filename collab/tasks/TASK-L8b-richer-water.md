@@ -42,6 +42,13 @@ The first one read as white paint on the planks. Now:
 - **The film no longer copies the whole ship:** only triangles from 4 m below to 3.5 m above the waterline that don't face her interior.
 - **Smoothing over frames:** water ends up with alpha 2, for L2's branch `m2/water-taa`.
 
-## Next
-1. `check --all`, `shaders` and `external`, then review. Compare with real photos.
-2. Hull forces: see `m2/hull-in-waves`.
+## Next, in this order
+1. **The bow and the sea against the plate** (`sim/together/r2-a-golden-beside-target.jpg` on `m1/evidence`): the plate's bow wave curls back along her side, ours is still a puff at the stem. The plate's sea is full of short, crisp waves that mirror the bright sky, ours is smooth and dark.
+   - First look at what the wind sea already has: waves shorter than 10 m (about 8 cm in standard deviation) only tilt the light and never stand up.
+   - `m2/together-l8b` has all of `m2/water-taa` (finer ripples, motion of the waves). This branch has only the alpha part; the rest needs the wind sea (#29) first.
+2. **The shore:** done as far as seen on the real scene at 11.5 and 13 s (breakers, run-up, colour by depth, no hard border). The wet pebbles' grey haze was turned down afterwards; not looked at yet.
+3. **Hull forces** (`m2/hull-in-waves`). Straight-up columns lacked the sideways push of the waves and their fading with depth (Froude-Krylov). Worst roll of the brig over 4 minutes: 24.5 degrees before, 5.5 with both. Lift damping alone: 20.7. Open:
+   - The test seas now roll the hull 6 to 8 degrees instead of 12, so gate scenes for crates measure nothing. Sim makes those seas rougher; no limit moves.
+   - One recoil test fails, she drifts 10.4 m aside (limit 10), and wanders up to 26 degrees without a helm. For each: is the model wrong or the test, with a number from a textbook or a real ship?
+   - Water work for 60 columns and 112 waves went up to 0.38 ms a step.
+4. `check --all`, `shaders` and `external` for this branch. Only this crate's tests have run (62 pass).
