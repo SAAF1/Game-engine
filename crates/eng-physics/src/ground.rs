@@ -95,20 +95,22 @@ impl HeightGround {
 
     pub(crate) fn build(&self) -> Result<oxijolt::Shape, PhysicsError> {
         self.check()?;
-        let [half_x, half_z] = self.half().map(|half| half as f32);
+        // Jolt only takes squares. The rest of the square is a hole, which it marks with its largest number. The holes
+        // go evenly on both sides, or a long strip would reach further from the middle than Jolt allows.
+        let side = self.columns.max(self.rows);
+        let before = [side - self.columns, side - self.rows].map(|missing| missing / 2);
+        let [half_x, half_z] = self.half();
+        let start = |half: f64, before: u32| -(half + f64::from(before) * f64::from(self.spacing)) as f32;
         let settings = oxijolt::HeightFieldSettings::default()
-            .offset(Vec3::new(-half_x, 0.0, -half_z).into())
+            .offset(Vec3::new(start(half_x, before[0]), 0.0, start(half_z, before[1])).into())
             .scale(Vec3::new(self.spacing, 1.0, self.spacing).into())
             // With Jolt's default of 8 a steep place can be 1 cm off.
             .bits_per_sample(16);
-        // Jolt only takes squares. The rest of the square is a hole, which it marks with its largest number.
-        let side = self.columns.max(self.rows);
-        let columns = self.columns as usize;
-        let square: Vec<f32> = (0..side as usize * side as usize)
-            .map(|i| (i % side as usize, i / side as usize))
-            .map(|(x, z)| if x < columns { self.heights.get(z * columns + x).copied() } else { None })
-            .map(|height| height.unwrap_or(f32::MAX))
-            .collect();
+        let mut square = vec![f32::MAX; side as usize * side as usize];
+        for (z, row) in self.heights.chunks(self.columns as usize).enumerate() {
+            let first = (z + before[1] as usize) * side as usize + before[0] as usize;
+            square[first..first + row.len()].copy_from_slice(row);
+        }
         oxijolt::Shape::new_height_field(side, &square, &settings).map_err(units::invalid)
     }
 }

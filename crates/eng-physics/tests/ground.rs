@@ -98,6 +98,31 @@ fn ground_need_not_be_square_or_in_the_middle() {
 }
 
 #[test]
+fn long_strips_work_up_to_the_full_width() {
+    // Everything that `check` lets through must also be good enough for physics.
+    for (long, wide, spacing) in
+        [(1050, 42, 2.0), (2500, 500, 1.0), (1000, 500, 3.0), (3901, 4, 1.0), (3901, 5, 1.0), (391, 390, 10.0)]
+    {
+        for (columns, rows) in [(long, wide), (wide, long)] {
+            let ground = HeightGround::rectangle(columns, rows, spacing, hills);
+            ground.check().unwrap();
+            let world = world_with(&ground);
+            let [half_x, half_z] = ground.half();
+            let hit = |x: f64, z: f64| world.cast_ray(DVec3::new(x, 20.0, z), DVec3::new(x, -20.0, z), &[]);
+            // Close to all four corners, in the middle, and just outside.
+            for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (0.0, 0.0), (0.51, -0.37)] {
+                let (x, z) = (x * (half_x - 0.01), z * (half_z - 0.01));
+                let off = hit(x, z).unwrap().point.y - ground.height(x, z).unwrap();
+                assert!(off.abs() < 1e-3, "{columns} x {rows} at {spacing} m: {off} m off at {x}, {z}");
+            }
+            for (x, z) in [(half_x + 0.05, 0.0), (-half_x - 0.05, 0.0), (0.0, half_z + 0.05), (0.0, -half_z - 0.05)] {
+                assert!(hit(x, z).is_none(), "{columns} x {rows}: something past the border at {x}, {z}");
+            }
+        }
+    }
+}
+
+#[test]
 fn standing_still_means_still() {
     for (name, ground) in [
         ("flat", slope(0.0)),
