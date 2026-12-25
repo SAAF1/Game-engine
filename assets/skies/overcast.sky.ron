@@ -1,10 +1,10 @@
 // Written by `cargo run --release -p sky-cooker`. Change tools/sky-cooker/skies.ron instead.
 (
     source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/overcast_soil_puresky_8k.hdr",
-    // Lux on flat ground from the sky alone: 9000. The scan's brightest spot was at 34.7 degrees.
+    // Lux on flat ground from the sky alone: 7500. The scan's brightest spot was at 34.7 degrees.
     sun: None,
     // cd/m2 for a 1 in the files.
-    nits: 2864.8,
+    nits: 2387.3,
     background: "overcast.background.ktx2",
     reflections: "overcast.reflections.ktx2",
     diffuse: "overcast.diffuse.ktx2",

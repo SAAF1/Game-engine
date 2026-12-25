@@ -56,6 +56,10 @@ pub struct WaterChecks {
     pub ignore_hulls: bool,
 }
 
+/// While true, no pixel of the water is left out, so it shows inside ships. Only to measure what leaving them out costs.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeepEveryPixel(pub bool);
+
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
 /// the camera, measured along the view direction. `None` if it isn't water.
 pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
@@ -67,8 +71,10 @@ pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
 const WATER_MARKER: f32 = 100.0;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
-#[bind_group_data(u32)]
+#[bind_group_data(WaterKey)]
 struct WaterMaterial {
+    /// See [`KeepEveryPixel`].
+    keep_every_pixel: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
@@ -88,13 +94,6 @@ struct WaterMaterial {
     ripples_2: Handle<Image>,
     #[texture(8)]
     streaks: Handle<Image>,
-}
-
-/// Whether there is a shore, as a number. Only then is water see-through.
-impl From<&WaterMaterial> for u32 {
-    fn from(water: &WaterMaterial) -> Self {
-        water.sea.shore.exists() as u32
-    }
 }
 
 /// Whether the water reflects ships. Off by default; `--mirror` of `cargo xtask shot` and `view` turns it on.
@@ -129,6 +128,21 @@ fn fit_mirror(
     let wanted = mirror_image(if on.0 { size } else { UVec2::splat(2) });
     if images.get(&mirror.0).is_some_and(|image| image.size() != wanted.size()) {
         let _ = images.insert(&mirror.0, wanted);
+    }
+}
+
+/// Chooses the shader without `discard`.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct WaterKey {
+    keep_every_pixel: bool,
+    /// Whether there is a shore. Only then is water see-through.
+    shallow: bool,
+}
+
+impl From<&WaterMaterial> for WaterKey {
+    fn from(material: &WaterMaterial) -> Self {
+        Self { keep_every_pixel: material.keep_every_pixel, shallow: material.sea.shore.exists() }
     }
 }
 
@@ -185,7 +199,7 @@ impl Material for WaterMaterial {
     }
     fn alpha_mode(&self) -> AlphaMode {
         // Tells Bevy that the shader leaves pixels out. The number isn't used.
-        AlphaMode::Mask(0.5)
+        if self.keep_every_pixel { AlphaMode::Opaque } else { AlphaMode::Mask(0.5) }
     }
     fn specialize(
         _: &MaterialPipeline,
@@ -193,11 +207,17 @@ impl Material for WaterMaterial {
         _: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.keep_every_pixel
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("KEEP_EVERY_PIXEL".into());
+        }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
         // Shallow water lets the ground shine through. Bevy draws materials with holes after all solid ones, so
         // the ground is already there.
-        if key.bind_group_data != 0
+        if key.bind_group_data.shallow
+            && !key.bind_group_data.keep_every_pixel
             && let Some(Some(target)) = descriptor.fragment.as_mut().and_then(|f| f.targets.first_mut())
             && !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass"))
         {
@@ -269,6 +289,7 @@ impl Plugin for WaterPlugin {
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
+            .init_resource::<KeepEveryPixel>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin))
@@ -355,6 +376,7 @@ fn spawn(
     let [ripples_0, ripples_1, ripples_2, streaks] =
         std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let material = materials.add(WaterMaterial {
+        keep_every_pixel: false,
         mirror,
         ripples_0,
         ripples_1,
@@ -402,8 +424,9 @@ fn update(
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
+    keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
+    mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>, &mut Mesh3d)>,
     (mut materials, mut images, mut sprays): (
         ResMut<Assets<WaterMaterial>>,
         ResMut<Assets<Image>>,
@@ -422,6 +445,13 @@ fn update(
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
+    }
+    // A new material, because one that is already drawn keeps its shader.
+    let current = water.iter().next().and_then(|(_, _, material, _)| materials.get(&material.0));
+    if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
+        other.keep_every_pixel = keep_every_pixel.0;
+        let other = materials.add(other);
+        water.iter_mut().for_each(|(_, _, mut material, _)| material.0 = other.clone());
     }
     let wanted = if grid::looks_down(&view, &prepared.radii) { &meshes.down } else { &meshes.ahead };
     for (water, mut visibility, material, mut mesh) in &mut water {

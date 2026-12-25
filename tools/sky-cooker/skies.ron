@@ -38,7 +38,11 @@
         name: "overcast",
         source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/overcast_soil_puresky_8k.hdr",
         sun_elevation: None,
-        sky_lux: 9000,
+        sky_lux: 7500,
+        // A white balance for cold sea air, and the depth of cloud that the camera flattened.
+        cloud_contrast: 1.35,
+        color: 0.35,
+        tint: (0.98, 1.0, 1.02),
         size: 1024,
     ),
 ]
