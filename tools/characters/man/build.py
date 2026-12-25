@@ -330,7 +330,7 @@ class Man:
         L = laplacian(self.htri, ict.SKIN)
         for _ in range(14):
             hz, bz = hz - 0.7 * (L @ hz), bz - 0.7 * (L @ bz)
-        hz = np.clip(hz * 1.7 - 0.62 * tint_hair, 0, tint_hair) * np.exp(rng.normal(0, 0.25, ict.SKIN)).clip(0.5, 1.2)
+        hz = np.clip(hz * 1.7 - 0.62 * tint_hair, 0, tint_hair) * np.exp(rng.normal(0, 0.25 if "strands" not in self.r.get("hair", {}) else 0.0, ict.SKIN)).clip(0.5, 1.2)
         # under hair the skin takes some of the hair's own dark, as it does through real roots
         roots = np.zeros((ict.SKIN, 4))
         for z_, k_, deep in ((hz, "hair", 0.5), (bz, "beard", 1.0)):
@@ -406,7 +406,7 @@ class Man:
             photo = cv2.GaussianBlur(photo, (0, 0), 1.0)
         ec = {k: lin(x) for k, x in cfg.items()}
         for q in "rl":
-            e = eyes.sheet(q, ec, 512, photo=photo)
+            e = eyes.sheet(q, ec, 1024 if photo is not None else 512, photo=photo)
             self.mat[f"eye_{q}"] = dict(color=self.u8(e), roughness=0.08, extras=dict(kind="eye", iris=eyes.iris_uv(q)))
         self.mat["mouth"] = dict(factor=[1, 1, 1, 1], roughness=0.25, extras=dict(kind="mouth"))
         log("skin and eyes painted")
@@ -435,8 +435,13 @@ class Man:
             return s
         for i, (k, f) in enumerate((("hair", hair.scalp), ("beard", hair.beard), ("brows", hair.brows), ("lashes", hair.lashes))):
             if k in self.r:
-                H.hairs = self.r[k].get("strands")
-                self.cards[k] = f(H, style(k), np.random.default_rng(self.r[k].get("seed", i + 1)))
+                rng = lambda: np.random.default_rng(self.r[k].get("seed", i + 1))
+                own = self.r[k].get("strands")
+                H.hairs = own if own and "count" not in own else None
+                self.cards[k] = f(H, style(k), rng())
+                if own and "count" in own:
+                    H.hairs = own
+                    self.cards[k]["threads"] = f(H, style(k) | dict(cards=own["count"]), rng())["threads"]
         p = hair.strand_picture()
         img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
@@ -614,7 +619,7 @@ class Man:
             w = d @ np.stack([a, np.cross(n, a), n])
             o = Vector(self.h[j] + n * 0.03)
             out[k] = sum(tree.ray_cast(o, Vector(q), 5.0)[0] is None for q in w) / 64
-        return np.clip(0.25 + 1.15 * out, 0.25, 1)
+        return np.clip(0.18 + 1.12 * out ** 1.25, 0.18, 1)
 
     # ---- detail levels ------------------------------------------------------------------------
     def level(self, n):

@@ -11,7 +11,7 @@
 - The cheek in five lamps gave no relief: after alignment, opposite lamps darken the same spots. Don't repeat it.
 
 ## Open
-- **Not good enough yet.** A blind review of the version before the close-up photos said "computer picture" with 96 to 97% certainty. Worst first: hair, brows and stubble, then eyes and cloth. The present version hasn't been reviewed.
+- **Not good enough yet.** The blind reviews and what they named worst are in the messages and the coordinator's notes; eyes, hair and cloth are still open.
 - The recipe with photos isn't in the repo yet, because its pictures lie on `gemini/photos`. They need a row in `assets/CREDITS.md`.
 - Strands ignore face shapes (`smile`, `jaw_open`), and there are about a million triangles of them. Speed on an M1 isn't measured.
 - `cargo xtask check --all` and `cargo xtask shaders` haven't been run on this branch.

@@ -454,9 +454,11 @@ def over(under, color, trust, sheet, mm):
     rest = under + np.where(k > 0.02, shift, far)
     w = cv2.GaussianBlur(np.clip((trust - 0.03) / 0.12, 0, 1).astype(np.float32) * sheet.mask, (0, 0), 0.8 * mm)[..., None]
     w = np.minimum(w, (trust > 0.01)[..., None])
-    # the image AI likes its pores darker than skin has them
+    # the image AI likes its pores darker than skin has them, most of all on the forehead
+    v0 = sheet.bake(ict.load()["neutral"])
+    most = (0.34 - 0.18 * _step(v0[..., 1], 4.5, 6.0))[..., None].astype(np.float32)
     soft = cv2.GaussianBlur(log, (0, 0), 0.5 * mm)
-    log = soft + np.where(log < soft, -0.16 * np.tanh((soft - log) / 0.16), log - soft)
+    log = soft + np.where(log < soft, -most * np.tanh((soft - log) / most), log - soft)
     return (log * w + rest * (1 - w)).astype(np.float32)
 
 

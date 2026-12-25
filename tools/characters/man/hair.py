@@ -196,11 +196,12 @@ def cards(head, strands, width, kind, color_root, color_tip, rng, roll=0.5):
 def threads(head, strands, side, up, width, kind, color_root, color_tip):
     """The single hairs a card stands for, for when he is close. head.hairs: `per_card` hairs on a whole tuft,
     `radius` in cm, `loose` how far they stray from it, `spread` how much wider
-    than the card they stand, `steps` pieces along each."""
+    than the card they stand, `steps` pieces along each.
+    With `count`, that many hairs grow from roots of their own instead, for beards and brows."""
     o = head.hairs
     rng = np.random.default_rng(len(strands))
     n, s, _ = strands.shape
-    each = np.where(np.asarray(kind) == 7, 1, np.maximum(1, np.round(o["per_card"] * np.clip(width / 0.25, 0.4, 2)))).astype(int)
+    each = np.ones(n, int) if o.get("count") else np.where(np.asarray(kind) == 7, 1, np.maximum(1, np.round(o["per_card"] * np.clip(width / 0.25, 0.4, 2)))).astype(int)
     c = np.repeat(np.arange(n), each)
     m = len(c)
     k = o.get("steps", 6)
@@ -354,6 +355,7 @@ def scalp(head, style, rng):
     ok = with_neighbours(s)
     s, wid, kind, base = s[ok], wid[ok], kind[ok], base[ok]
     a = cards(head, s, wid, kind, base * style.get("root", 1), base * style.get("tip", 1), rng, 0.45)
+    own = head.hairs
     # undercoat: short, dense, close to the skin, so that hair and not paint covers the scalp
     un = style["undercoat"]
     ur, unn, uq = head.roots(lambda p: np.clip(dens(p) - 0.3, 0, 1) ** 0.7, un, rng)
@@ -363,7 +365,10 @@ def scalp(head, style, rng):
     us = grow(head, ur, unn, comb, ul, np.full(len(uq), 0.12), np.full(len(uq), 0.10), rng, steps=2, gravity=0.3, messy=0.12, seed=13)
     c = tint(len(uq), style["colors"], rng, 0.2) * 0.62
     ukind = np.where(rng.random(len(uq)) < inside * inside, rng.integers(0, 3, len(uq)), rng.integers(4, 7, len(uq)))
+    if head.hairs:  # close up it is an even coat, not tufts
+        head.hairs = dict(head.hairs, spread=3.5, loose=0.12, per_card=head.hairs["per_card"] * head.hairs.get("under", 1.0))
     under_ = cards(head, us, rng.uniform(0.34, 0.60, len(uq)), ukind, c * 0.8, c * 1.1, rng, 0.12)
+    head.hairs = own
     # loose single hairs that break the outline
     m = style["loose"]
     pick = rng.integers(0, len(g), m)
@@ -379,7 +384,8 @@ def beard_zone(p, style):
     lips = _seg_dist(p, v0[LIPS + LIPS[:1]])
     mouth = (np.hypot(x / 2.5, (y + 3.45) / 0.95) < 1) & (z > 9)
     top = beard_top(x, style.get("line"))
-    d = _step(top - y, -0.25, 0.5) * _step(lips, 0.16, 0.32) * (~mouth)
+    fade = style.get("fade", 0)  # cm over which it thins out on the cheek
+    d = _step(top - y, -0.25 - fade * 0.4, 0.5 + fade) * _step(lips, 0.16, 0.32) * (~mouth)
     d = d * _step(z, 1.4, 2.4) * _step(y + 0.15 * z, -10.6, -8.2)
     philtrum = 1 + style.get("moustache", 0) * _step(y, -3.4, -2.7) * _step(x, 3.0, 2.2) - 0.6 * np.exp(-(x / 0.35) ** 2) * (y > -2.6)
     under_lip = 1 - style.get("under_lip_gap", 0) * _step(x, 0.7, 1.2) * _step(x, 2.6, 2.0) * _step(y, -5.6, -5.0) * (y < -4.2)
