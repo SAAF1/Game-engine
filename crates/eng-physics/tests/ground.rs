@@ -95,8 +95,8 @@ fn standing_still_means_still() {
 #[test]
 fn walking_neither_catches_nor_hops() {
     for (name, ground) in [("flat", slope(0.0)), ("hills", hilly())] {
-        // All round, so that no lucky direction can hide a bad step over an edge.
-        for heading in (0..360).step_by(10).map(f64::from) {
+        // All round, so that no lucky direction can hide a bad step over an edge, and along the cells' diagonals.
+        for heading in (0..360).step_by(10).map(f64::from).chain([45.0, 135.0, 17.0]) {
             for speed in [1.5, 5.0] {
                 let mut world = world_with(&ground);
                 let id = person(&mut world, &ground, 0.13, 0.21);

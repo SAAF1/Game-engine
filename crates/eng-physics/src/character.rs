@@ -180,7 +180,13 @@ impl Character {
             .linear_damping(0.0)
             .object_layer(layers::person())
             .position(point_in(position + DVec3::Y * height / 2.0));
-        let solid = world.create_body(&solid_body, &solid).map_err(invalid)?;
+        let solid = match world.create_body(&solid_body, &solid) {
+            Ok(solid) => solid,
+            Err(error) => {
+                world.remove_character(jolt).map_err(invalid)?;
+                return Err(invalid(error));
+            }
+        };
         let mut character = Self {
             jolt,
             solid,
@@ -202,14 +208,23 @@ impl Character {
             carried: None,
             ship: None,
         };
-        character.refresh(world)?;
-        if let Some(found) = character.find_footing(world)? {
-            character.board(world, found.body);
-            character.stand_up(world)?;
-            character.refresh(world)?;
-            character.footing = character.find_footing(world)?;
+        if let Err(error) = character.land(world) {
+            character.remove(world)?;
+            return Err(error);
         }
         Ok(character)
+    }
+
+    /// Finds what someone new stands on.
+    fn land(&mut self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        self.refresh(world)?;
+        if let Some(found) = self.find_footing(world)? {
+            self.board(world, found.body);
+            self.stand_up(world)?;
+            self.refresh(world)?;
+            self.footing = self.find_footing(world)?;
+        }
+        Ok(())
     }
 
     fn refresh(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {

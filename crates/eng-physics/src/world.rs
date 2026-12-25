@@ -327,6 +327,30 @@ impl PhysicsApi for World {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_refused_person_leaves_nothing_behind() {
+        let fine = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+        let far = DVec3::Y * (oxijolt::limits::MAX_POSITION - 0.5);
+        let mut world = World::new();
+        for wish in [
+            // Jolt accepts the first three as a character, but not as a body.
+            CharacterDesc { mass: 0.0, ..fine },
+            CharacterDesc { mass: 0.0001, ..fine },
+            CharacterDesc { position: far, ..fine },
+            CharacterDesc { mass: 1e12, ..fine },
+            CharacterDesc { position: DVec3::NAN, ..fine },
+            CharacterDesc { height: f64::NAN, ..fine },
+            CharacterDesc { height: 0.600_000_000_01, ..fine },
+        ] {
+            assert!(world.add_character(&wish).is_err(), "{wish:?}");
+            assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (0, 0), "{wish:?}");
+        }
+        let someone = world.add_character(&fine).unwrap();
+        assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (1, 1));
+        world.remove_character(someone).unwrap();
+        assert_eq!((world.jolt.character_count(), world.jolt.body_count()), (0, 0));
+    }
+
     /// A 900 t block, light enough for Jolt without scaling, is thrown onto a floor and pushed.
     #[test]
     fn scaled_and_unscaled_runs_match() {

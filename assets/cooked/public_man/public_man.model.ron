@@ -1,0 +1,15 @@
+#![enable(implicit_some)]
+// Written by tools/characters. The raw file: tools/cooker makes a smaller, faster one from public_man.cook.json.
+(
+    gltf_path: "public_man.glb",
+    lods: [
+        (nodes: ["face_LOD0", "neck_LOD0", "eye_r_LOD0", "eye_l_LOD0", "tears_LOD0", "mouth_LOD0", "body_LOD0", "hair_LOD0", "beard_LOD0", "brows_LOD0", "lashes_LOD0", "kerchief_LOD0", "shirt_LOD0", "trousers_LOD0", "buttons_LOD0"], min_screen_height: 0.45),
+        (nodes: ["face_LOD1", "neck_LOD1", "eye_r_LOD1", "eye_l_LOD1", "tears_LOD1", "mouth_LOD1", "body_LOD1", "hair_LOD1", "beard_LOD1", "brows_LOD1", "lashes_LOD1", "kerchief_LOD1", "shirt_LOD1", "trousers_LOD1", "buttons_LOD1"], min_screen_height: 0.12),
+        (nodes: ["face_LOD2", "neck_LOD2", "eye_r_LOD2", "eye_l_LOD2", "tears_LOD2", "mouth_LOD2", "body_LOD2", "hair_LOD2", "beard_LOD2", "brows_LOD2", "kerchief_LOD2", "shirt_LOD2", "trousers_LOD2", "buttons_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
