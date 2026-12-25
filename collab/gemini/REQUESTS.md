@@ -1,11 +1,17 @@
 # Requests
 
-**Round 2: G04, all nine sheets first.** At most 10 pictures for retries. What is over isn't needed: please don't fill it up.
+**Round 3, in this order.** At most 2 retries for each job. Make G12, G09 and G10 before the window ends at 1:47 PM New York time.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G04** | Nine more men | 9 sheets | | **open** |
-| G08 | The public man from close up | 4 | | delivered |
+| **G12** | Eyebrows and stubble from very close | 4 | | **open, first** |
+| **G09** | Irises | 2 sheets | | **open** |
+| **G10** | Cloth from straight above | 6 | | **open** |
+| **G11** | Our own views as photos | 4 | | **open from 2 PM** |
+| G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
+| G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
+| G04 | Nine more men | 9 sheets, 4 fronts | | delivered |
+| G08 | The public man from close up | 4 | | accepted, on his 3D head already |
 | G01 | Test: one view alone against four views in one | 2 | | accepted. **Sheets win:** views in one sheet agree far better |
 | G02 | The public man, all round | 6 | | accepted |
 | G03 | One patch of cheek in five lights | 5 | | **failed its trial, don't repeat:** three lamps predict the fourth worse than the flat photo does |
@@ -52,6 +58,21 @@ Inputs: `inputs/man01/` to `man09/`; each README has a line about him. Output: `
 2. **Then stop.** Pictures are scarce. We first put the sheets on the men, and then ask only for the views that are missing.
 
 If you already made some fronts, keep and push them, and use them as the reference for that man's sheet. Give each man his own skin: age, tone, scars, freckles, sunburn.
+
+## G09 Irises
+Two sheets of 2 × 2 on black, no input. Each quarter: one human iris from straight ahead, filling the quarter, with the whole ring and the pupil 3 mm wide. Even soft light, **no reflection anywhere on it**, no lids, no lashes. `irises_1`: dark brown, brown, light brown, hazel. `irises_2`: green, grey, blue, grey-brown.
+
+## G10 Cloth from straight above
+One picture each, no input, for weave, wear and stitches on our clothes. A flat piece of cloth of exactly 10 × 10 cm fills the whole square, seen from straight above. Flat even light, no shadow, no folds, no edge, no print, no text. All handmade, about 1800, worn but clean: `linen_shirt` (coarse, off-white), `wool_jacket` (dark blue), `canvas_trousers` (washed out), `knit_cap` (dark wool), `cotton_scarf` (faded red), `leather_belt`.
+
+## G11 Our own views as photos
+They show what our pictures still lack. Take them from branch `m1/evidence`: `sim/together/a-ship-golden-all.png`, `b-deck-golden-all.png`, `c-shore-golden-all.png` and `a-ship-natural-all.png`, or a newer picture of the same view there. Prompt: *"Make this a real photograph. Keep the camera, the ship, every rope, the shore, the people, the sun's direction and all shapes exactly where they are. Change only how real the materials, the water, the light and the skin look. Add nothing and remove nothing."* Keep the input's shape and name. Add one line for each: the three biggest differences between ours and the photo.
+
+## G12 Eyebrows and stubble from very close
+No input. An invented man with black hair, about 30, flat even light, no shine, sharp everywhere. `brow_front`: his left eyebrow from straight ahead, 6 cm wide. `brow_side`: the same one from 45 degrees. `stubble_jaw`: three days of beard on jaw and cheek, 6 cm wide, with the soft edge where it thins out. `stubble_lip`: upper lip and chin, 6 cm wide. We copy how the hairs lie, their number, thickness and color.
+
+## G13 and G14
+Each opens when its inputs are on this branch. The board says so.
 
 ## G05 Eyes
 Output: `photos/G05/`. No input.
