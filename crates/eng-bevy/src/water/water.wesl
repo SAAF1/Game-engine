@@ -311,7 +311,8 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         let at = eye.xz + t * ray.xz;
         let water = real_water(at, &sideways);
         let gap = height + t * climb - up * water.x;
-        let close = max(0.2 * sea.pixel * t, 0.001);
+        // Beside a hull, water has to be right to 5 cm at any distance.
+        let close = clamp(0.2 * sea.pixel * t, 0.001, 0.02);
         if gap <= close || i == MOST_STEPS - 1 {
             // Two more rounds for the place where this water rests.
             let exact = real_water(at, &sideways);

@@ -558,8 +558,8 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn water_beside_a_hull_is_exact_at_any_distance() {
     let [milestone, breeze, _] = seas();
-    let mut wrong = measure_beside_a_hull(&[milestone.clone(), breeze], 4, DVec3::ZERO);
-    wrong.extend(measure_beside_a_hull(&[milestone], 3, FAR_AWAY));
+    let mut wrong = measure_beside_a_hull(&[milestone.clone(), breeze], 7, DVec3::ZERO);
+    wrong.extend(measure_beside_a_hull(&[milestone], 7, FAR_AWAY));
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
