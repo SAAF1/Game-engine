@@ -219,7 +219,7 @@ fn final_scene(sea: &str) -> Scenario {
         man("below", 0.0, -0.45, 4.0),
     ];
     let walk = |at: f64, z: f64| {
-        let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false };
+        let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false, ..Default::default() };
         Event::Walk { at, character: "walker".into(), input }
     };
     scene.events = vec![walk(8.0, 1.4), walk(13.0, 0.0), walk(25.0, -1.4), walk(30.0, 0.0)];
