@@ -5,7 +5,7 @@ use clap::{Args, ValueEnum};
 use eng_sim::Light;
 use std::path::PathBuf;
 
-#[derive(Args)]
+#[derive(Args, Clone, Debug)]
 pub struct SceneOptions {
     pub scenario: PathBuf,
     /// Use made-up motion instead of the real simulation.

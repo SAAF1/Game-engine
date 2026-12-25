@@ -31,6 +31,8 @@ pub struct TrailPoint {
 }
 
 pub const TRAIL_STEP: f64 = 0.5;
+/// Metres per second. Nothing that leaves a wake is faster, so a longer step is a jump.
+pub const FASTEST: f64 = 50.0;
 /// Points kept for each object.
 pub const TRAIL_POINTS: usize = 72;
 
@@ -42,8 +44,17 @@ impl Trails {
         if !((frame.time / DT).round() as u64).is_multiple_of(every) {
             return;
         }
+        // Whoever is gone and comes back later starts afresh.
+        self.0.retain(|name, _| frame.objects.iter().any(|o| o.name == *name));
         for object in &frame.objects {
             let trail = self.0.entry(object.name.clone()).or_default();
+            // One that was put somewhere else didn't sail there.
+            if trail
+                .back()
+                .is_some_and(|last| last.pose.position.distance(object.value.position) > FASTEST * TRAIL_STEP)
+            {
+                trail.clear();
+            }
             trail.push_back(TrailPoint { time: frame.time, pose: object.value });
             if trail.len() > TRAIL_POINTS {
                 trail.pop_front();
@@ -71,17 +82,19 @@ impl<S: SimApi> Player<S> {
     pub fn step(&mut self, hits: &mut Hits) -> Result<(), SimError> {
         self.previous = self.sim.frame().clone();
         self.sim.step()?;
-        hits.0.extend(new_hits(self.sim.frame()));
+        hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         self.trails.record(self.sim.frame());
         Ok(())
     }
 
-    /// Steps until the newest frame is the one closest to `time`.
-    pub fn run_to(&mut self, time: f64, hits: &mut Hits) -> Result<(), SimError> {
-        while self.sim.frame().time < time - DT / 2.0 {
+    /// Plays until `time` and returns that moment, blended if it falls between two steps.
+    pub fn play_to(&mut self, time: f64, hits: &mut Hits) -> Result<Frame, SimError> {
+        const ROUNDING: f64 = 1e-6;
+        while self.sim.frame().time < time - ROUNDING {
             self.step(hits)?;
         }
-        Ok(())
+        let left = self.sim.frame().time - time;
+        Ok(self.between(if left < ROUNDING { 1.0 } else { 1.0 - left / DT }))
     }
 
     /// The moment `part` (0 to 1) of the way from the previous frame to the newest.
@@ -129,26 +142,36 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
 }
 
 /// This frame's impacts, in the space of what was hit, so a mark can stay on a moving ship.
-fn new_hits(frame: &Frame) -> impl Iterator<Item = Hit> + '_ {
-    frame.impacts.iter().map(|impact| {
-        let object = frame.objects.iter().find(|o| o.name == impact.object).map(|o| o.value).unwrap_or_default();
-        let radius = frame.projectiles.iter().find(|p| p.id == impact.projectile).map_or(0.1, |p| p.radius);
+fn new_hits<'a>(before: &'a Frame, frame: &'a Frame) -> impl Iterator<Item = Hit> + 'a {
+    let pose =
+        |frame: &Frame, name: &str| frame.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
+    frame.impacts.iter().map(move |impact| {
+        let object = pose(frame, &impact.object);
+        let ball = |frame: &'a Frame| frame.projectiles.iter().find(|p| p.id == impact.projectile);
+        let point = object.point_to_local(impact.point);
+        let normal = object.rotation.inverse() * impact.normal;
+        // As seen from what was hit, which moves too. A ball fired in this very step has no place before it.
+        let from = ball(before).map(|ball| pose(before, &impact.object).point_to_local(ball.position));
         Hit {
             time: frame.time,
             object: impact.object.clone(),
-            point: object.point_to_local(impact.point),
-            normal: object.rotation.inverse() * impact.normal,
-            radius,
+            point,
+            normal,
+            path: from.and_then(|from| (point - from).try_normalize()).unwrap_or(-normal),
+            radius: ball(frame).or(ball(before)).map_or(0.1, |p| p.radius),
         }
     })
 }
 
 /// Runs the simulation in real time, for a window.
-pub struct PlayPlugin<S: SimApi>(Mutex<Option<S>>);
+pub struct PlayPlugin<S: SimApi>(Mutex<Option<Player<S>>>, Hits);
 
 impl<S: SimApi> PlayPlugin<S> {
-    pub fn new(sim: S) -> Self {
-        Self(Mutex::new(Some(sim)))
+    /// Starts at `time`, after playing everything before it at once.
+    pub fn new(sim: S, time: f64) -> Result<Self, SimError> {
+        let (mut player, mut hits) = (Player::new(sim), Hits::default());
+        player.play_to(time, &mut hits)?;
+        Ok(Self(Mutex::new(Some(player)), hits))
     }
 }
 
@@ -162,10 +185,11 @@ struct Playing<S: Send + 'static> {
 
 impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
     fn build(&self, app: &mut App) {
-        let sim = self.0.lock().unwrap().take().expect("this plugin is only added once");
-        app.insert_resource(CurrentFrame(sim.frame().clone()))
-            .init_resource::<Trails>()
-            .insert_resource(Playing { player: Mutex::new(Player::new(sim)), waiting: 0.0 })
+        let player = self.0.lock().unwrap().take().expect("this plugin is only added once");
+        app.insert_resource(CurrentFrame(player.between(1.0)))
+            .insert_resource(player.trails().clone())
+            .insert_resource(self.1.clone())
+            .insert_resource(Playing { player: Mutex::new(player), waiting: 0.0 })
             .add_systems(Update, advance::<S>.before(SceneSet::Camera));
     }
 }
@@ -235,6 +259,18 @@ mod tests {
     }
 
     #[test]
+    fn a_moment_between_steps_comes_back_exactly() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron");
+        let load = || Player::new(eng_sim::fake::FakeSim::load(&path).unwrap());
+        for time in [0.0, 1.0, 1.0 + DT * 0.3] {
+            let now = load().play_to(time, &mut Hits::default()).unwrap();
+            assert!((now.time - time).abs() < 1e-9, "{} instead of {time}", now.time);
+            let again = load().play_to(now.time, &mut Hits::default()).unwrap();
+            assert!(now.objects[0].value.position.distance(again.objects[0].value.position) < 1e-9);
+        }
+    }
+
+    #[test]
     fn a_new_ball_waits_and_a_removed_one_goes() {
         let (a, b) = (frame(0.0, 0.0, 0.0, &[(1, 0.0)]), frame(1.0, 0.0, 0.0, &[(2, 0.0)]));
         assert!(interpolate(&a, &b, 0.5).projectiles.is_empty());
@@ -251,10 +287,25 @@ mod tests {
             normal: DVec3::NEG_Z,
             impulse: 1.0,
         });
-        let hit = new_hits(&now).next().unwrap();
+        let hit = new_hits(&frame(0.0, 10.0, std::f64::consts::FRAC_PI_2, &[(1, 5.0)]), &now).next().unwrap();
+        assert!(hit.path.distance(DVec3::new(8.0, 2.0, 10.0).normalize()) < 1e-9, "{:?}", hit.path);
         assert!(hit.point.distance(DVec3::new(3.0, 2.0, 0.0)) < 1e-9, "{:?}", hit.point);
         assert!(hit.normal.distance(DVec3::X) < 1e-9);
         assert_eq!(hit.radius, 0.08);
+    }
+
+    #[test]
+    fn a_jump_or_a_return_starts_a_new_trail() {
+        let mut trails = Trails::default();
+        let mut at = |step: u32, x: Option<f64>| {
+            let mut now = frame(step as f64 * TRAIL_STEP, x.unwrap_or(0.0), 0.0, &[]);
+            now.objects.truncate(x.is_some() as usize);
+            trails.record(&now);
+            trails.0.get("ship").map_or(0, |trail| trail.len())
+        };
+        assert_eq!([at(0, Some(0.0)), at(1, Some(7.0)), at(2, Some(14.0))], [1, 2, 3]);
+        assert_eq!([at(3, Some(264.0)), at(4, Some(271.0))], [1, 2], "a jump of 250 m");
+        assert_eq!([at(5, None), at(6, Some(278.0))], [0, 1], "gone and back");
     }
 
     /// A wake is drawn from the trail, so the trail may not depend on which pictures were asked for.
@@ -263,7 +314,9 @@ mod tests {
         let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
         let run = |stops: &[f64]| {
             let mut player = Player::new(eng_sim::fake::FakeSim::load(std::path::Path::new(scenario)).unwrap());
-            stops.iter().for_each(|stop| player.run_to(*stop, &mut Hits::default()).unwrap());
+            stops.iter().for_each(|stop| {
+                player.play_to(*stop, &mut Hits::default()).unwrap();
+            });
             player.trails().0.clone()
         };
         let whole = run(&[50.0]);

@@ -54,17 +54,32 @@ fn a_minute_with_a_crate_against_someone() {
     assert!(failures.len() == 1 && failures[0].contains("not 5 minutes"), "{failures:?}");
 }
 
+/// Not a gate: the scene that is shown to people, and the same in the full test sea.
 #[test]
-fn the_whole_scene_plays_and_repeats_exactly() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/m1.scenario.ron");
-    let once = || {
-        let mut sim = Sim::load(&path).unwrap();
-        play(&mut sim, 30.0).unwrap().0
+fn the_final_scene_plays_and_repeats_exactly() {
+    let run = |name: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../scenarios/{name}.scenario.ron"));
+        play(&mut Sim::load(&path).unwrap(), 40.0).unwrap().0
     };
-    let report = once();
-    assert_eq!(report, once());
-    assert_eq!((report.shots.fired, report.shots.on_target), (6, 6), "{:?}", report.shots);
-    assert_eq!((report.floats.len(), report.props.len(), report.characters.len()), (2, 10, 1));
+    let (first, second, stress) = std::thread::scope(|scope| {
+        let runs = ["m1", "m1", "m1_stress"].map(|name| scope.spawn(move || run(name)));
+        runs.map(|run| run.join().unwrap()).into()
+    });
+    assert_eq!(first, second);
+    // In the full sea the upper crates fall off the lower ones. They must still stay aboard.
+    for (report, roll, slide) in [(first, 20.0, 0.10), (stress, 40.0, f64::INFINITY)] {
+        assert_eq!((report.floats.len(), report.props.len(), report.characters.len()), (2, 10, 3));
+        for ship in &report.floats {
+            assert!((3.0..roll).contains(&ship.max_heel_deg.unwrap()), "{ship:?}");
+        }
+        assert_eq!((report.shots.fired, report.shots.on_target), (6, 6), "{:?}", report.shots);
+        for item in &report.props {
+            assert!(item.overboard.is_none() && item.lowest > 1.5 && item.max_slide_m.unwrap() < slide, "{item:?}");
+        }
+        for person in &report.characters {
+            assert!(person.lowest > -0.6 && person.standing_drift_m.unwrap() < 0.05, "{person:?}");
+        }
+    }
 }
 
 #[test]

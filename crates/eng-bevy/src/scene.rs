@@ -4,6 +4,7 @@ use crate::{
     models::{Model, SceneStatus},
     shapes,
 };
+use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use eng_assets::AssetManifest;
@@ -11,6 +12,7 @@ use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
 use eng_sim::{Follow, Frame, Scenario, SimApi};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// What doesn't change while a scenario plays. Insert it before the app starts.
@@ -20,7 +22,7 @@ pub struct SceneData {
     pub sea: SeaState,
     /// Manifests by object name.
     pub models: HashMap<String, AssetManifest>,
-    /// The glTF files of `models`, also by object name.
+    /// The manifest files of `models`, also by object name. Without those in `stand_ins`.
     files: HashMap<String, PathBuf>,
     /// Objects whose model file is missing, drawn as their collision shape instead.
     pub stand_ins: Vec<String>,
@@ -44,7 +46,7 @@ impl SceneData {
                 let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
                 let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
                 if file.is_file() {
-                    files.insert(object.name.clone(), file);
+                    files.insert(object.name.clone(), manifest_file);
                 } else if allow_stand_ins {
                     stand_ins.push(object.name.clone());
                 } else {
@@ -78,12 +80,14 @@ pub struct Hit {
     pub object: String,
     pub point: DVec3,
     pub normal: DVec3,
+    /// The way the projectile flew, with length 1.
+    pub path: DVec3,
     /// Of the projectile.
     pub radius: f64,
 }
 
 /// Every hit so far, oldest first. Effects can remember how many they have already shown.
-#[derive(Resource, Default)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct Hits(pub Vec<Hit>);
 
 /// World position of Bevy's (0, 0, 0). Bevy works in `f32`, so this stays within a kilometre of the
@@ -94,7 +98,8 @@ pub struct Origin(pub DVec3);
 const ORIGIN_STEP: f64 = 1000.0;
 
 /// Where the camera is and which way it looks, in the world.
-#[derive(Resource, Clone, Copy, Debug)]
+#[derive(Resource, Reflect, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[reflect(Resource)]
 pub struct Eye {
     pub position: DVec3,
     pub rotation: DQuat,
@@ -108,7 +113,8 @@ impl Default for Eye {
 }
 
 /// What [`Eye`] follows. Without this resource, whoever moves `Eye` has full control.
-#[derive(Resource, Clone, Debug, PartialEq)]
+#[derive(Resource, Reflect, Clone, Debug, PartialEq)]
+#[reflect(Resource)]
 pub struct ActiveCamera(pub String);
 
 /// Marks the Bevy camera that shows what [`Eye`] sees.
@@ -138,7 +144,7 @@ impl Plugin for ScenePlugin {
                 Update,
                 (
                     (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
-                    (place_things, place_balls, mark_hits).in_set(SceneSet::Draw),
+                    (place_things, place_balls).in_set(SceneSet::Draw),
                 ),
             );
     }
@@ -156,17 +162,26 @@ pub(crate) enum Thing {
     Character(String),
 }
 
+#[cfg(feature = "dev")]
+impl Thing {
+    pub(crate) fn name(&self) -> &str {
+        let (Thing::Object(name) | Thing::Character(name)) = self;
+        name
+    }
+}
+
 #[derive(Resource, Default)]
 struct Balls {
     look: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
-    mark: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
     drawn: HashMap<u64, Entity>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_scene(
     mut commands: Commands,
     data: Res<SceneData>,
     assets: Res<AssetServer>,
+    textures: Option<Res<CompressedImageFormatSupport>>,
     mut status: ResMut<SceneStatus>,
     mut balls: ResMut<Balls>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -176,14 +191,17 @@ fn spawn_scene(
         materials.add(StandardMaterial { base_color: Color::srgb(r, g, b), perceptual_roughness: 0.85, ..default() })
     };
     let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
-    let (iron, hole) = (paint(0.08, 0.08, 0.09), paint(0.03, 0.025, 0.02));
+    let iron = paint(0.08, 0.08, 0.09);
 
     for object in &data.scenario.objects {
         let thing =
             commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
         if let Some(file) = data.files.get(&object.name) {
-            let lods = data.models[&object.name].lods.clone();
-            commands.spawn((Model::load(&assets, file, lods), ChildOf(thing)));
+            let manifest = &data.models[&object.name];
+            // PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
+            let bc = textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
+            let model = Scenario::beside(file, manifest.gltf_for(bc));
+            commands.spawn((Model::load(&assets, &model, manifest.lods.clone()), ChildOf(thing)));
             continue;
         }
         let shape = match &object.body.shape {
@@ -214,13 +232,13 @@ fn spawn_scene(
     }
 
     balls.look = Some((meshes.add(Sphere::new(1.0)), iron));
-    balls.mark = Some((meshes.add(Circle::new(1.0)), hole));
 }
 
 fn follow(data: Res<SceneData>, frame: Res<CurrentFrame>, active: Option<Res<ActiveCamera>>, mut eye: ResMut<Eye>) {
     let Some(view) = active.and_then(|a| data.scenario.cameras.iter().find(|c| c.name == a.0)) else { return };
     let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
-    let base = match &view.follow {
+    let (follow, view) = (&view.follow, view.view(frame.0.time));
+    let base = match follow {
         Follow::World => Pose::IDENTITY,
         Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
         Follow::FollowPose(name) => object(name),
@@ -289,23 +307,38 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
     }
 }
 
-/// A dark hole wherever something was hit, fixed to what was hit.
-fn mark_hits(
-    mut commands: Commands,
-    hits: Res<Hits>,
-    balls: Res<Balls>,
-    things: Query<(Entity, &Thing)>,
-    mut marked: Local<usize>,
-) {
-    let Some((mesh, material)) = &balls.mark else { return };
-    for hit in &hits.0[*marked..] {
-        let target = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(name) if *name == hit.object));
-        let Some((target, _)) = target else { continue };
-        let normal = hit.normal.as_vec3().normalize_or(Vec3::Y);
-        let at = Transform::from_translation(hit.point.as_vec3() + normal * 0.005)
-            .with_rotation(Quat::from_rotation_arc(Vec3::Z, normal))
-            .with_scale(Vec3::splat(hit.radius as f32 * 1.3));
-        commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at, ChildOf(target)));
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_sim::{CameraKey, SimApi, fake::FakeSim};
+    use std::path::Path;
+
+    #[test]
+    fn a_camera_moves_along_its_path() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron");
+        let mut data = SceneData::new(&FakeSim::load(&file).unwrap(), &file, true).unwrap();
+        let camera = &mut data.scenario.cameras[0];
+        let name = camera.name.clone();
+        camera.follow = Follow::World;
+        camera.path = [(0.0, 0.0, 40.0), (2.0, 10.0, 60.0)]
+            .map(|(at, x, fov_deg)| CameraKey {
+                at,
+                position: DVec3::X * x,
+                look_at: DVec3::new(x, 0.0, -9.0),
+                fov_deg,
+            })
+            .into();
+        let mut world = World::new();
+        world.insert_resource(data);
+        world.insert_resource(ActiveCamera(name));
+        world.init_resource::<Eye>();
+        let mut at = |time| {
+            world.insert_resource(CurrentFrame(Frame { time, ..Default::default() }));
+            world.run_system_once(follow).unwrap();
+            let eye = world.resource::<Eye>();
+            (eye.position.x, eye.fov_deg)
+        };
+        assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
     }
-    *marked = hits.0.len();
 }

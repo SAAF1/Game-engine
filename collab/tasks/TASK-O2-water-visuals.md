@@ -42,7 +42,7 @@ Branch `m1/O2-water-visuals`, stacked on O1 and R1. How it works is in the [wate
 | Holes left where water is hidden, with the game's depth prepass | 0 |
 | 2 s film at 12 frames per second | No popping: change per frame stays between 2.3 and 3.8 of 255 |
 
-- **Gate 5 passes within 150 m of the camera and fails beyond.** The gate has no distance limit, so this stays open until the owner decides. The follow-up is on `m1/O3-water-far`.
+- **Gate 5 passes within 150 m of the camera and fails beyond.** The owner has since set the limit there to one pixel, see [`REQ-gate-5-water`](../requests/REQ-gate-5-water.md). The follow-up is on `m1/O3-water-far`.
 - The DirectX shader check gave texture arrays overlapping registers, which broke it for the water. Fixed here in `tools/shader-check`, with the coordinator's approval.
 - The mask test is a signed point-in-volume count in the shader instead of back faces or entry and exit depth. It needs no extra passes and has no special case for a camera inside.
 - Pixels within 2 cm of the mask's surface aren't judged, because rounding decides those.

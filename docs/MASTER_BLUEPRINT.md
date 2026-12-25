@@ -68,7 +68,7 @@ Starting budgets, not measurements. They get replaced once someone runs the benc
 | Fog | Distance fog | Volumetric fog | Higher quality | Highest quality |
 | Anti-aliasing | TAA or SMAA | TAA | TAA / DLSS | TAA / DLSS |
 
-After Milestone 1, [ADR-009](./decisions/ADR-009-the-look-comes-first.md) replaces the Ocean and reflections rows: every machine has the same waves, and the sea uses a planar reflection. On the M1, **Smooth** keeps Low's limits. **Beautiful** keeps Medium's, but Low's 384 MB of textures until we know the Mac's memory.
+After Milestone 1, [ADR-009](./decisions/ADR-009-the-look-comes-first.md) replaces the Ocean and reflections rows: every machine has the same waves, and the sea uses a planar reflection. On the M1, **Smooth** keeps Low's limits. **Beautiful** keeps Medium's, but Low's 384 MB of textures until the benchmark has run on the Mac.
 
 Clustered Forward+ is the starting renderer on the M1. MetalFX and FSR upscaling are not in Bevy 0.20.1, so they are open work, not a given. Neither are volumetric clouds.
 
