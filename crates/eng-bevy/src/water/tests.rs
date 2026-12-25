@@ -447,7 +447,8 @@ fn open_water_is_right_to_a_pixel_through_a_normal_lens() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn open_water_is_right_to_a_pixel_through_a_spyglass() {
-    for row in measure_open_water(&seas()[..1], &[5.0, 2.5], DVec3::ZERO) {
+    let rows = [DVec3::ZERO, FAR_AWAY].map(|home| measure_open_water(&seas()[..1], &[5.0, 2.5], home));
+    for row in rows.into_iter().flatten() {
         // Each pixel stops 0.2 pixels above the water, so more than that is a mistake.
         assert!(row.near <= 0.05 && row.far <= 0.3, "{}°: {} m, {} pixels", row.fov_deg, row.near, row.far);
     }
