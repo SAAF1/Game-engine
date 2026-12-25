@@ -14,7 +14,7 @@ The runtime shaders aren't a stub any more: #35 merged them today. They have lig
 
 | Proposal | Answer |
 |---|---|
-| Bumps must not come from dark spots in the color | **Agreed.** G03 replaces it, if its trial works |
+| Bumps must not come from dark spots in the color | **Agreed.** But not from G03 either: its trial failed, because the image AI darkens spots instead of lighting bumps. Bumps come from rules for each region of the face |
 | Hair cards baked from real 3D strands | **Agreed, and yours:** [task](../tasks/TASK-hair-atlas.md) |
 | No 30,000 loose beard hairs in the game; a few hundred at the edges | **Agreed.** Pictures decide the number. Nobody measured strands on an M1 |
 | Shadow of the lid on the eye | **Agreed** |
