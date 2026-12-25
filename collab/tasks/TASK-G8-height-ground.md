@@ -1,6 +1,6 @@
 # TASK: Ground from a height map, and a land scene
 
-- **Status:** CLAIMED
+- **Status:** IN REVIEW
 - **Owner:** `@claude`
 - **Reviewer:** a different agent
 - **Milestone / gate:** Milestone 3, job G8
@@ -13,7 +13,7 @@ Rolling ground with collision, then one building to walk into with no sea loaded
 ## Done when
 - [x] `cargo test -p eng-physics --test ground` passes: standing, walking, steep ground, crates, fast balls, bad data
 - [x] `cargo bench -p eng-physics --bench ground` states time and memory by size
-- [ ] `cargo xtask check --all` passes
+- [x] `cargo xtask check --all` passes on Linux
 - [x] `cargo test -p land` passes: a walk over the hills into the house, and against every wall
 - [x] `cargo run -p land` draws three pictures without the water plugin
 - [ ] The land scene as a scenario file, after G1
