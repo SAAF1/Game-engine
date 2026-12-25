@@ -21,8 +21,9 @@ dev = ["bevy/bevy_remote", "dep:async-channel"]
 [dependencies]
 # What Bevy's remote protocol passes messages with.
 async-channel = { version = "2", optional = true }
-# `sysinfo_plugin` names the chip and memory in benchmark reports.
-bevy = { workspace = true, features = ["sysinfo_plugin"] }
+# `sysinfo_plugin` names the chip and memory in benchmark reports. The raw public man keeps his pictures as JPEG to
+# stay small.
+bevy = { workspace = true, features = ["jpeg", "sysinfo_plugin"] }
 clap.workspace = true
 eng-core.workspace = true
 eng-ocean.workspace = true

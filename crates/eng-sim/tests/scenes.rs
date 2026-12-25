@@ -167,9 +167,9 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
 }
 
 /// Someone 1.8 m tall. The position is where they stand on the deck.
-fn person(name: &str, x: f64, z: f64) -> Named<CharacterDesc> {
+fn person(name: &str, x: f64, z: f64) -> Person {
     let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
-    Named { name: name.into(), value }
+    Person { name: name.into(), value, model: None }
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
@@ -178,8 +178,7 @@ fn walk(at: f64, x: f64, z: f64) -> Event {
 }
 
 const FINAL: &str = "The Milestone 1 scene: two brigs, crates, a broadside and people, in a gentle sea.
-// STAND-INS: the people are named stand_in_ and drawn as red capsules until the Characters lane's sailor lands.
-// `film` is the camera for the short video. Its path needs a renderer that asks `Camera::view`.";
+// `film` is the camera for the short video: cargo xtask video scenarios/m1.scenario.ron --camera film --seconds 25";
 const STRESS: &str = "The Milestone 1 scene in the full test sea, which is rough for a ship of 30 m.";
 
 /// The test sea is made for the 56 m hull and rolls the brig to 32 degrees. In this one it is 16.
@@ -209,19 +208,19 @@ fn final_scene(sea: &str) -> Scenario {
     }
     let mut scene = scene(sea, 60.0, objects);
 
-    let stand_in = |name: &str, x, y, z| {
+    let man = |name: &str, x, y, z| {
         let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
-        Named { name: format!("stand_in_{name}"), value }
+        Person { name: name.into(), value, model: Some("../assets/cooked/public_man/public_man".into()) }
     };
     scene.characters = vec![
-        stand_in("walker", 1.0, 1.7, -4.0),
-        stand_in("helm", 0.0, 1.75, 11.0),
+        man("walker", 1.0, 1.7, -4.0),
+        man("helm", 0.0, 1.75, 11.0),
         // On the lower deck, for the view inside the dry hull.
-        stand_in("below", 0.0, -0.45, 4.0),
+        man("below", 0.0, -0.45, 4.0),
     ];
     let walk = |at: f64, z: f64| {
         let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false };
-        Event::Walk { at, character: "stand_in_walker".into(), input }
+        Event::Walk { at, character: "walker".into(), input }
     };
     scene.events = vec![walk(8.0, 1.4), walk(13.0, 0.0), walk(25.0, -1.4), walk(30.0, 0.0)];
     // Her six starboard gun ports, one after another.
@@ -247,7 +246,7 @@ fn final_scene(sea: &str) -> Scenario {
     scene.cameras = vec![
         camera("both", level("brig"), [8.0, 12.0, 52.0], [23.0, 3.0, 0.0], 48.0),
         camera("waterline", level("brig"), [-16.0, 1.6, -20.0], [0.0, 2.0, -4.0], 50.0),
-        camera("deck", aboard("brig"), [-2.6, 4.2, 12.5], [0.3, 1.8, -6.0], 65.0),
+        camera("deck", aboard("brig"), [1.9, 4.6, 14.6], [-0.3, 1.6, -4.0], 62.0),
         camera("below", aboard("brig"), [0.0, 1.1, 11.0], [0.0, 0.3, -6.0], 70.0),
         camera("crates", aboard("brig"), [0.2, 3.4, -1.0], [-1.5, 2.0, 5.0], 60.0),
         camera("above", level("brig"), [25.0, 70.0, 0.1], [25.0, 0.0, 0.0], 50.0),

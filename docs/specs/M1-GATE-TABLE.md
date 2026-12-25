@@ -38,6 +38,6 @@ Gates 4, 6, 7 and 8 use the fixed test hull. The brig below is what people see, 
 - **Video:** the camera `film` flies a 25 s path. `cargo xtask video scenarios/m1.scenario.ron --camera film --seconds 25`.
 
 ### What is missing or doesn't fit yet
-- **People are stand-ins:** red capsules named `stand_in_*`, until the Characters lane's sailor lands.
-- **Guns are missing:** there is no model of a cannon, and no flash or smoke.
+- **Guns are missing:** there is no model of a cannon, and no flash or smoke, so a broadside is six small black dots. Their marks show on the target.
+- **The three people are the same man,** and he stands upright while the deck tilts.
 - **No plank on the target.** The spec's second hull carries a 5 cm plank, but the cooked brig has none. Gate 7 still uses the plank, on the test hull.
