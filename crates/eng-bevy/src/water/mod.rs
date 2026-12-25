@@ -302,7 +302,7 @@ fn update(
     let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
     // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
     // arrives after a few pictures and needs another version of it.
-    if *drawn < SPYGLASS_FIRST {
+    if *drawn < SPYGLASS_FIRST && prepared.swell.traceable {
         *drawn += 1;
         terms.pixel = view.pixel;
     }
@@ -392,6 +392,6 @@ fn sea_terms(
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
         top: swell.height,
-        pixel: if view.traced() { view.pixel } else { 0.0 },
+        pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
     }
 }
