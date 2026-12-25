@@ -100,6 +100,7 @@ impl PhysicsApi for FakeWorld {
             grounded: true,
             ladder: None,
             height,
+            stride: Stride::default(),
         })
     }
     fn step(&mut self) -> Result<(), PhysicsError> {

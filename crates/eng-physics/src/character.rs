@@ -100,6 +100,7 @@ pub struct Character {
     pub carried: Option<DVec3>,
     /// The ship they are on, or were on last.
     ship: Option<oxijolt::BodyId>,
+    pub strides: StrideCounter,
 }
 
 /// Where someone stands, in the space of the body under them.
@@ -207,6 +208,7 @@ impl Character {
             velocity: DVec3::ZERO,
             carried: None,
             ship: None,
+            strides: StrideCounter::default(),
         };
         if let Err(error) = character.land(world) {
             character.remove(world)?;
@@ -801,6 +803,7 @@ impl Character {
             grounded: self.footing.is_some(),
             ladder: self.hold.as_ref().map(|h| h.ladder),
             height: self.height,
+            stride: self.strides.stride,
         })
     }
 }

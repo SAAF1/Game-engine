@@ -3,7 +3,7 @@
 use super::Moves;
 use crate::scene::{CurrentFrame, SceneSet};
 use bevy::prelude::*;
-use eng_physics::Stride;
+use eng_physics::{STEP_LENGTH, Stride};
 
 /// Put this beside the [`Model`](crate::models::Model) of a person, with the entity that follows the
 /// simulation as parent. The model faces -Z, has its origin at the feet and the clips `stand` and `walk`.
@@ -11,8 +11,8 @@ use eng_physics::Stride;
 #[require(Transform)]
 pub struct Person(pub String);
 
-/// The `walk` clip is made for this speed, m/s.
-const WALK_SPEED: f64 = 1.15;
+/// Seconds from one footfall to the next in the clip `walk`. The left foot comes down as it begins.
+const STEP: f64 = 0.55;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, lead.before(super::moves::choose).in_set(SceneSet::Draw));
@@ -32,15 +32,14 @@ fn lead(mut commands: Commands, frame: Res<CurrentFrame>, mut people: Query<(Ent
 }
 
 fn moves(name: &str, stride: Stride) -> Moves {
-    // Neighbours shouldn't breathe as one, nor walk in step.
-    let start = name.bytes().fold(0u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into())) % 80;
-    let start = f64::from(start) * 0.1;
     if stride.walking {
-        // The distance moves the clip on, not the clock, so feet don't slide.
+        // The distance moves the clip on, not the clock, so feet don't slide and come down when they are heard.
         // In the air it stands still, until there is a clip for jumping (G5).
-        Moves { start: start + stride.distance / WALK_SPEED, speed: 0.0, ..Moves::new("walk") }
+        Moves { start: stride.distance / STEP_LENGTH * STEP, speed: 0.0, ..Moves::new("walk") }
     } else {
-        Moves { start, ..Moves::new("stand") }
+        // Neighbours shouldn't breathe as one.
+        let start = name.bytes().fold(0u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into())) % 80;
+        Moves { start: f64::from(start) * 0.1, ..Moves::new("stand") }
     }
 }
 

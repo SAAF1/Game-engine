@@ -8,17 +8,29 @@ const STOPS: f64 = 0.05;
 /// People can't walk where it is steeper than 50 degrees, so anything that rises more is a step up or down.
 const STEEPEST: f64 = 1.2;
 
+/// Metres from one footfall to the next. The clip `walk` decides this, because feet must not slide: 1.1 s for two steps,
+/// at 1.15 m/s.
+pub const STEP_LENGTH: f64 = 1.15 * 1.1 / 2.0;
+
 /// Enough to choose and place a step without looking at earlier frames.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stride {
     /// They want to walk, and get somewhere. Stays as it was in the air.
     pub walking: bool,
-    /// Metres walked since the start, along the ground and over what they stand on. A foot comes down each time this
-    /// grows by the length of a step.
+    /// Metres walked since the start, along the ground and over what they stand on.
     pub distance: f64,
 }
 
-/// Counts someone's [`Stride`]. One for each person, and [`StrideCounter::step`] after every step.
+impl Stride {
+    /// How many times a foot has come down on a walk: whenever `distance` passes a multiple of [`STEP_LENGTH`]. A jump
+    /// and a landing aren't in here.
+    pub fn footfalls(&self) -> u64 {
+        (self.distance / STEP_LENGTH) as u64
+    }
+}
+
+/// Counts someone's [`Stride`]. `World` has one for each person: read [`CharacterState::stride`]. This is for motion
+/// that is made up without physics.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StrideCounter {
     pub stride: Stride,

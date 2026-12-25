@@ -1,4 +1,4 @@
-use crate::character::{Character, SeenFrom};
+use crate::character::{Character, Ground, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::units::*;
@@ -361,6 +361,10 @@ impl PhysicsApi for World {
         }
         for character in self.characters.values_mut() {
             character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
+            let state = character.state(&self.jolt)?;
+            let pose = |id| Some(Ground::of(&self.jolt.body(self.bodies.get(&id)?.jolt).ok()?).pose);
+            let ground = state.ground.filter(|_| state.grounded);
+            character.strides.step(character.input.walk, state.position, ground, pose);
         }
         Ok(())
     }
