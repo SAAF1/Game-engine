@@ -13,26 +13,35 @@ pub(crate) struct Player {
     ahead: Facing,
     /// Leapt off a ladder. They don't take hold again until the climbing key has been up.
     leapt: bool,
-    /// For the coming step.
-    command: Option<Command>,
+    /// The last one. It holds until the next, so that a live run and its recording follow the same rule.
+    command: Command,
 }
 
 impl<P: PhysicsApi> Runner<P> {
-    /// Gives people to players: player 0 moves the first one named, and so on. Call it before the first step.
-    /// Everyone else goes on doing what the scenario says.
+    /// Gives people to players: player 0 moves the first one named, and so on. Only before the first step. From then
+    /// on they stand still until told otherwise and don't follow the scenario's events, as everyone else does.
     pub fn set_players(&mut self, names: &[String]) -> Result<(), SimError> {
+        if self.tick != 0 {
+            return Err(SimError::Input("players have to be named before the first step".into()));
+        }
         let mut players: Vec<Player> = Vec::new();
         for name in names {
             let who = self.scenario.characters.iter().position(|c| c.name == *name);
             let who = who.filter(|who| players.iter().all(|p| p.who != *who));
             let who = who.ok_or_else(|| SimError::Input(format!("`{name}` isn't here, or has a player already")))?;
-            players.push(Player { who, ahead: self.facings[who], leapt: false, command: None });
+            players.push(Player {
+                who,
+                ahead: self.facings[who],
+                leapt: false,
+                command: Command::idle(0, PlayerId(players.len() as u32)),
+            });
         }
         self.players = players;
         Ok(())
     }
 
-    /// What players want in the coming step. Someone without a command goes on as before, but a jump is over.
+    /// What players want in the coming step. Someone without a command goes on as before, also
+    /// looking the same way on something that turns, but a jump is over.
     pub fn command(&mut self, commands: &[Command]) -> Result<(), SimError> {
         for command in commands {
             command.validate().map_err(|e| SimError::Input(e.to_string()))?;
@@ -43,7 +52,7 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         for command in commands {
-            self.players[command.player.0 as usize].command = Some(command.clone());
+            self.players[command.player.0 as usize].command = command.clone();
         }
         Ok(())
     }
@@ -66,7 +75,10 @@ impl<P: PhysicsApi> Runner<P> {
     /// Turns the commands for this step into what people do.
     pub(crate) fn obey(&mut self) -> Result<(), SimError> {
         for player in &mut self.players {
-            let Some(command) = player.command.take() else { continue };
+            if player.command.step != self.tick {
+                player.command = player.command.carried_to(self.tick);
+            }
+            let command = &player.command;
             let climbing = self.physics.character(self.characters[player.who])?.ladder.is_some();
             // Only here is it known who is on a ladder. Holding still is only for them, and a jump lets go.
             let wanted = command.climb.filter(|speed| climbing || *speed != 0.0);

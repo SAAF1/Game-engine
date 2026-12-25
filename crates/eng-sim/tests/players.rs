@@ -110,6 +110,36 @@ fn gate_2_a_recorded_session_replays_to_the_same_fingerprint_twice() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// Plays `commands` live, giving none in the steps without one, and then from the recording.
+fn live_and_replayed(path: &Path, names: Vec<String>, commands: &[Command]) {
+    let mut live = Sim::load(path).unwrap();
+    live.set_players(&names).unwrap();
+    let mut recording = Recording::new(DT, "gaps", live.scenario_hash(), names).unwrap();
+    let mut recorder = Recorder::new(&live);
+    for step in 0..=commands.last().unwrap().step {
+        for command in commands.iter().filter(|c| c.step == step) {
+            recording.record(command).unwrap();
+            live.command(std::slice::from_ref(command)).unwrap();
+        }
+        live.step().unwrap();
+        recorder.observe(&live).unwrap();
+    }
+    recording.set_fingerprint(Some(recorder.report(&live).unwrap().fingerprint));
+    replay(&mut Sim::load(path).unwrap(), &recording).unwrap();
+}
+
+/// The Sim lane found that both of these ended differently.
+#[test]
+fn steps_without_a_command_replay_the_same() {
+    let path = scene("gaps");
+    let walk = |step| Command { walk: [0.0, 1.0], jump: step == 0, ..Command::idle(step, PlayerId(0)) };
+    // ben, on the platform that turns, says nothing for 10 s.
+    live_and_replayed(&path, vec!["ben".into()], &[walk(0), walk(599)]);
+    // The scenario tells this one to walk after 1 s, but the player only comes after 5 s.
+    live_and_replayed(&path, vec!["walker".into()], &[walk(300), walk(500)]);
+    std::fs::remove_file(path).unwrap();
+}
+
 /// Looking and walking ahead on something that turns means ahead on it, also in the air.
 #[test]
 fn ahead_turns_along_with_the_ground() {
@@ -174,4 +204,6 @@ fn wrong_commands_and_players_are_refused() {
         assert!(sim.command(&[fine.clone(), wrong.clone()]).is_err(), "{wrong:?}");
     }
     sim.command(&[fine]).unwrap();
+    sim.step().unwrap();
+    assert!(sim.set_players(&names()).is_err(), "too late");
 }

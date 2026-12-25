@@ -43,5 +43,5 @@ For the next speed test: 10 and 100 crates with merged contacts on and off, in `
 - Whatever decides the next inputs, such as the place in a list of events or a random number. Inputs that were already set are in the physics save.
 - For each person `facings` (`way`, `wanted`, `on`). The body ids in it keep their meaning after loading. The steps they took belong in the physics save (`m3/steps`).
 - `lost_objects` and `lost_people` of #91.
-- For each player `ahead` and `leapt`, and what `Mapper` and `CommandQueue` of `eng-input` remember (G2).
+- For each player `ahead`, `leapt` and the last command, and what `Mapper` and `CommandQueue` of `eng-input` remember (G2).
 - What its fingerprint has hashed so far, or start a new hash at the save in both runs.

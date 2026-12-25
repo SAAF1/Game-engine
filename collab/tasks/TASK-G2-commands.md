@@ -47,4 +47,4 @@ This is the part that needs no change to our crates. The Sim lane connects it to
 
 ## Still open
 - Real keyboards, mice and gamepads: `eng-bevy` has to fill `DeviceInput`.
-- G3 in `eng-sim` has to save `Mapper`, `CommandQueue`, and per player `ahead` and `leapt`.
+- G3 in `eng-sim` has to save `Mapper`, `CommandQueue`, and per player `ahead`, `leapt` and the last command.
