@@ -94,7 +94,6 @@ struct SeaTerms {
     time: f32,
     /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
     top: f32,
-    bend: f32,
     pixel: f32,
 }
 
@@ -243,7 +242,7 @@ const NOISE_PERIOD: f64 = 1024.0;
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
 fn update(
-    prepared: Res<Prepared>,
+    (prepared, mut drawn): (Res<Prepared>, Local<u32>),
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
@@ -254,7 +253,13 @@ fn update(
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in.
+    if *drawn < 2 {
+        *drawn += 1;
+        terms.pixel = view.pixel;
+        terms.patch_count = 0;
+    }
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
@@ -337,7 +342,6 @@ fn sea_terms(
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
         top: swell.height,
-        bend: swell.sharpest,
         pixel: if view.traced() { view.pixel } else { 0.0 },
     }
 }

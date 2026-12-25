@@ -39,8 +39,6 @@ pub struct Swell {
     /// How sharply the real waves can curve, and how high they can rise, if all of their crests meet.
     pub bend: f32,
     pub height: f32,
-    /// How sharply the surface can curve at most, now that the waves also bunch it up sideways.
-    pub sharpest: f32,
     /// Slope variance of everything too small to draw one by one.
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
@@ -57,12 +55,6 @@ impl Swell {
         }
         let real = waves.len();
         let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
-        let sum = |size: fn(&Wave) -> f64| waves.iter().map(size).sum::<f64>();
-        let steepest = sum(|w| w.amplitude * w.wavenumber());
-        let bunched = sum(|w| w.amplitude * w.steepness * w.wavenumber());
-        let bunched_bend = sum(|w| w.amplitude * w.steepness * w.wavenumber().powi(2));
-        // The second derivative of a curve whose points also move sideways, with every term at its largest.
-        let sharpest = (f64::from(bend) * (1.0 + bunched) + steepest * bunched_bend) / (1.0 - bunched).powi(3);
         let highest = waves.iter().map(|w| w.amplitude).sum::<f64>() as f32;
         // The wind that would raise waves of this height, from the Pierson-Moskowitz spectrum.
         let height = 4.0 * (waves.iter().map(|w| w.amplitude * w.amplitude / 2.0).sum::<f64>()).sqrt();
@@ -83,7 +75,6 @@ impl Swell {
             distant,
             bend,
             height: highest,
-            sharpest: sharpest.max(1e-6) as f32,
             roughness: (slopes * 0.05) as f32,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
         }

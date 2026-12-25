@@ -70,9 +70,8 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
-    /// For the spyglass: how high the real waves reach, how sharply the surface can bend, and the angle of a pixel.
+    /// For the spyglass: how high the real waves reach, and the angle of a pixel.
     top: f32,
-    bend: f32,
     pixel: f32,
 }
 
@@ -283,8 +282,32 @@ fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
     return vec3(height + dot(slope, left), slope);
 }
 
+/// Only rays less than a pixel below the horizon come near this, where they run along a crest for kilometres.
 @if(TRACED)
-const MOST_STEPS: i32 = 2000;
+const MOST_STEPS: i32 = 4000;
+
+/// How sharply the surface can bend along a ray at most, in 1 / metres. Along a crest that is far less than
+/// across it, and rays that run along crests are the ones that take most steps.
+@if(TRACED)
+fn sharpest_bend(ray: vec2<f32>) -> f32 {
+    var bunched = 0.0;
+    var steepest = 0.0;
+    for (var i = 0u; i < sea.real_end; i++) {
+        bunched += sea.waves[i].k * sea.waves[i].sideways;
+        steepest += sea.waves[i].k * sea.waves[i].amplitude;
+    }
+    let along = ray / max(length(ray), 1e-6);
+    var bend = 0.0;
+    var bunched_bend = 0.0;
+    for (var i = 0u; i < sea.real_end; i++) {
+        let w = sea.waves[i];
+        // Water that bunches up sideways is crossed faster, and not quite along the ray.
+        let k = w.k * (abs(dot(w.direction, along)) + bunched / (1.0 - bunched));
+        bend += w.amplitude * k * k;
+        bunched_bend += w.sideways * k * k;
+    }
+    return max(bend + steepest / (1.0 - bunched) * bunched_bend, 1e-6);
+}
 
 /// Follows a ray to the first water it meets.
 @if(TRACED)
@@ -300,33 +323,53 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     if height >= sea.top && climb >= 0.0 {
         return hit;
     }
+    let bend = sharpest_bend(ray.xz);
     let furthest = 40000.0 / max(length(ray.xz), 0.01);
     var t = max(height - sea.top, 0.0) / max(-climb, 1e-9);
     // Where the ray leaves the layer that waves reach.
     let leaves = select((sea.top - height) / max(climb, 1e-9), (height + sea.top) / max(-climb, 1e-9), climb < 0.0);
     let end = min(leaves * 1.0001 + 0.1, furthest);
+    var before = t;
     sideways = vec2(0.0);
-    // Most rays take 5 to 20 steps. Just below the horizon, a few run along a crest for kilometres.
     for (var i = 0; i < MOST_STEPS && t < end; i++) {
-        let at = eye.xz + t * ray.xz;
-        let water = real_water(at, &sideways);
-        let gap = height + t * climb - up * water.x;
+        var water = real_water(eye.xz + t * ray.xz, &sideways);
+        var gap = height + t * climb - up * water.x;
         // Beside a hull, water has to be right to 5 cm at any distance.
         let close = clamp(0.2 * sea.pixel * t, 0.001, 0.02);
-        if gap <= close || i == MOST_STEPS - 1 {
-            // Two more rounds for the place where this water rests.
-            let exact = real_water(at, &sideways);
+        if gap < -close {
+            // The least step below went through the surface. Halves the way back until it is found.
+            var under = t;
+            for (var half = 0; half < 12; half++) {
+                let middle = 0.5 * (before + under);
+                let there = height + middle * climb - up * real_water(eye.xz + middle * ray.xz, &sideways).x;
+                if there > 0.0 {
+                    before = middle;
+                } else {
+                    under = middle;
+                }
+            }
+            t = before;
+            gap = 0.0;
+        }
+        if gap <= close {
+            let at = eye.xz + t * ray.xz;
+            water = real_water(at, &sideways);
             hit.found = true;
             hit.world = eye + t * ray;
             hit.rest = at - sideways;
-            hit.slope = exact.yz;
+            hit.slope = water.yz;
             return hit;
         }
-        // The surface never bends more than `sea.bend`, so it can't reach the ray before this.
+        // The surface can't reach the ray before this.
         let closing = climb - up * dot(water.yz, ray.xz);
-        let root = sqrt(closing * closing + 2.0 * sea.bend * gap);
-        t += max(select(2.0 * gap / (root - closing), (closing + root) / sea.bend, closing > 0.0), 0.5 * close);
+        let root = sqrt(closing * closing + 2.0 * bend * gap);
+        let safe = select(2.0 * gap / (root - closing), (closing + root) / bend, closing > 0.0);
+        // Far away that is needlessly careful. In a step this long, a crest rises at most 0.6 pixels above the ray.
+        let least = sqrt(8.0 * 0.6 * sea.pixel * t / bend);
+        before = t;
+        t += max(max(safe, 0.5 * close), least);
     }
+    // Out of steps or past the end of the sea. Nothing is better than water in a wrong place.
     return hit;
 }
 

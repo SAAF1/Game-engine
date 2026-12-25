@@ -305,7 +305,7 @@ fn far_water_is_right_to_about_a_pixel() {
                     "lens {fov_deg}, {height} m up, {time} s, {near} to {far} m: {} pixels, worst {:.3} m, {:.2} pixels, 99% within {:.2}, 99.9% within {:.2}",
                     e.count, e.metres, e.pixels, e.most_pixels, e.nearly_all_pixels
                 );
-                let (most, nearly_all) = if fov_deg == 5.0 { (3.0, 3.5) } else { (0.35, 0.5) };
+                let (most, nearly_all) = if fov_deg == 5.0 { (0.25, 0.25) } else { (0.35, 0.5) };
                 assert!(e.most_pixels <= most && e.nearly_all_pixels <= nearly_all, "too far off");
             }
         }
@@ -442,6 +442,40 @@ fn open_water_is_right_to_a_pixel_through_a_spyglass() {
     for row in measure_open_water(&seas()[..1], &[5.0, 2.5], DVec3::ZERO) {
         // Each pixel stops 0.2 pixels above the water, so more than that is a mistake.
         assert!(row.near <= 0.05 && row.far <= 0.3, "{}°: {} m, {} pixels", row.fov_deg, row.near, row.far);
+    }
+}
+
+/// An eye as low as the crests, looking at the horizon, makes the longest rays. They once ran out of steps, and
+/// water was drawn up to 4.7 pixels from where it is. How bad it is depends on the moment.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_near_the_horizon_is_right_from_low_down() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let fov = 2.5f64.to_radians();
+    for ((name, sea), height) in seas().into_iter().zip([1.9, 0.72, 3.0]) {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = sea.clone();
+        });
+        let (mut worst, mut count) = (0f64, 0);
+        for i in 0..24 {
+            let (time, bearing) = (2.0 + 4.1 * i as f64, 0.3 + 1.7 * i as f64);
+            // A small part of the picture just below the horizon, with pixels as small as at 1080 lines.
+            let eye = DVec3::Y * height;
+            if ocean.sample(0.0, 0.0, time).height > height - 0.02 {
+                continue;
+            }
+            let look = DQuat::from_rotation_y(bearing) * DQuat::from_rotation_x(-0.15 * fov) * DVec3::NEG_Z;
+            let part = 2.0 * ((fov / 2.0).tan() * HEIGHT as f64 / FULL.y as f64).atan();
+            studio.aim(DVec3::ZERO, eye, look.as_vec3(), part, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, time, eye, part, |p| p.distance(eye) > 150.0);
+            (worst, count) = (worst.max(e.pixels), count + e.count);
+        }
+        println!("{name}, {height} m up: {count} pixels, worst {worst:.3}");
+        assert!(count > 100_000 && worst <= 0.3, "{name}: {worst} pixels");
     }
 }
 
