@@ -13,5 +13,7 @@ workspace = true
 bevy.workspace = true
 clap.workspace = true
 eng-assets.workspace = true
+eng-core.workspace = true
+eng-physics.workspace = true
 serde.workspace = true
 serde_json.workspace = true
