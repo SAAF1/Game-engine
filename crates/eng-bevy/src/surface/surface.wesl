@@ -137,7 +137,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let age = fract(piece * 13.7) + (broad - 0.5) * 0.5;
         let grey = vec3(dot(color, vec3(0.3, 0.6, 0.1)));
         color = mix(color, grey * vec3(1.12, 1.04, 0.92), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
-        color *= mix(1.0, 0.62, smoothstep(0.32, 0.08, age) * saturate(terms.variation * 1.4));
+        color *= mix(1.0, 0.62, 1.0 - smoothstep(0.08, 0.32, age) * saturate(terms.variation * 1.4));
     }
 
     // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.

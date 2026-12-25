@@ -56,7 +56,7 @@ const near = (z, reach) => Math.abs(z - FINE_Z) < reach;
 function planking(m, side) {
   const { level } = m;
   for (let j = 0; j < ROWS; j++) for (const [from, to, paint] of stretches(j)) {
-    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
+    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 && copper ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
       const gap = level === 2 ? 0 : copper ? -0.012 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
@@ -79,7 +79,7 @@ function planking(m, side) {
   }
   // The inside above the deck.
   for (let j = 19; j < ROWS; j++) for (const [from, to] of stretches(j)) {
-    const list = level === 2 ? [from, to] : cuts(Math.max(from, 2), Math.min(to, STATIONS - 0.6), BUTT, j + 2);
+    const list = cuts(Math.max(from, 2), Math.min(to, STATIONS - 0.6), BUTT, j + 2);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`inside ${side} ${j} ${list[k].toFixed(2)}`);
       const frames = between2(list[k] + 0.003, list[k + 1] - 0.003, STEP[level]).map((u) => { const { p, up, out, width } = strake(u, j, side, WALL); return { p: add(p, out, -PLANK / 2), side: up, up: out.map((c) => -c), width: width - 0.004 }; });
@@ -120,7 +120,7 @@ function deck(m) {
     if (to - from < 1) continue;
     const hatch = HATCH.z.map((z) => ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS);
     for (const [a, b] of x < HATCH.x ? [[from, hatch[0]], [hatch[1], to]] : [[from, to]]) {
-      const list = level === 2 ? [a, b] : cuts(a, b, BUTT, row * 1.7 + (side > 0 ? 1 : 0));
+      const list = cuts(a, b, BUTT, row * 1.7 + (side > 0 ? 1 : 0));
       for (let k = 0; k + 1 < list.length; k++) {
         restart(`deck ${side} ${row} ${k} ${a.toFixed(1)}`);
         const shift = between(-0.001, 0.0005), tilt = unit([side, -0.0088 * x, 0]), up = unit([0.0088 * x * side, 1, 0]);
