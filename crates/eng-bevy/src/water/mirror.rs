@@ -8,6 +8,7 @@ use super::{MirrorImage, Prepared, WaterMirror};
 use crate::{
     scene::{Origin, SceneCamera, SceneData, to_render},
     shaders::DumpShaders,
+    surface::SurfaceMaterial,
 };
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
@@ -104,12 +105,16 @@ fn sink_a_box(
 #[derive(Component)]
 struct Mirrored;
 
+/// Everything the mirror can draw: Bevy's own material, and the one that [`crate::surface`] builds on it.
+type Drawable = Or<(With<MeshMaterial3d<StandardMaterial>>, With<MeshMaterial3d<SurfaceMaterial>>)>;
+type Look = AnyOf<(&'static MeshMaterial3d<StandardMaterial>, &'static MeshMaterial3d<SurfaceMaterial>)>;
+
 /// Picks a model's coarsest detail level, and everything that has only one.
 #[allow(clippy::type_complexity)]
 fn mark(
     mut commands: Commands,
     data: Option<Res<SceneData>>,
-    new: Query<Entity, (Added<Mesh3d>, With<MeshMaterial3d<StandardMaterial>>, Without<SkinnedMesh>)>,
+    new: Query<Entity, (Added<Mesh3d>, Drawable, Without<SkinnedMesh>)>,
     above: Query<(Option<&Name>, Option<&ChildOf>)>,
 ) {
     let Some(data) = data else { return };
@@ -157,8 +162,8 @@ fn extract(
     image: Extract<Option<Res<MirrorImage>>>,
     prepared: Extract<Option<Res<Prepared>>>,
     origin: Extract<Res<Origin>>,
-    casters: Extract<Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>, &GlobalTransform), With<Mirrored>>>,
-    materials: Extract<Res<Assets<StandardMaterial>>>,
+    casters: Extract<Query<(&Mesh3d, Look, &GlobalTransform), With<Mirrored>>>,
+    (materials, surfaces): (Extract<Res<Assets<StandardMaterial>>>, Extract<Option<Res<Assets<SurfaceMaterial>>>>),
     camera: Extract<Query<&Transform, With<SceneCamera>>>,
 ) {
     seen.casters.clear();
@@ -173,7 +178,12 @@ fn extract(
     // Everything below the lowest trough is never seen in the mirror, nor is anything very far away.
     let near = casters.iter().filter(|(_, _, at)| at.translation().distance(eye.translation) < 3_000.0);
     let found = near.filter_map(|(mesh, material, at)| {
-        let material = materials.get(&material.0)?;
+        // Wear and dirt are too fine to see in moving water.
+        let material = match material {
+            (Some(plain), _) => materials.get(&plain.0)?,
+            (_, Some(surface)) => &surfaces.as_ref()?.get(&surface.0)?.base,
+            _ => return None,
+        };
         Some(Caster {
             mesh: mesh.0.id(),
             world_from_local: at.to_matrix(),

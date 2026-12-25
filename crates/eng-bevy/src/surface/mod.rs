@@ -37,7 +37,7 @@ impl Plugin for SurfacePlugin {
     }
 }
 
-type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
+pub(crate) type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
 
 /// The `look` part of a `.surface.json` file, as the cooker copies it into the model.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -62,7 +62,7 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
-struct Surface {
+pub(crate) struct Surface {
     #[uniform(100)]
     terms: SurfaceTerms,
 }
