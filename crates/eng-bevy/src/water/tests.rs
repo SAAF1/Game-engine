@@ -1,0 +1,327 @@
+//! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
+
+use super::{WaterChecks, WaterPlugin, water_depth};
+use crate::scene::*;
+use bevy::{
+    app::ScheduleRunnerPlugin,
+    camera::{Hdr, RenderTarget},
+    core_pipeline::tonemapping::Tonemapping,
+    log::LogPlugin,
+    prelude::*,
+    render::{
+        RenderPlugin,
+        render_resource::{TextureFormat, TextureUsages},
+        view::window::screenshot::{Screenshot, ScreenshotCaptured},
+    },
+    window::ExitCondition,
+    winit::WinitPlugin,
+};
+use eng_assets::MaskMesh;
+use eng_core::{DQuat, DVec3, Pose};
+use eng_ocean::{GerstnerOcean, WaterSurface};
+use eng_sim::{SimApi, fake::FakeSim};
+use std::{
+    f64::consts::TAU,
+    path::Path,
+    sync::{Arc, Mutex, MutexGuard},
+};
+
+const WIDTH: u32 = 640;
+const HEIGHT: u32 = 360;
+
+/// One at a time: together they would only slow each other down.
+fn alone() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+struct Studio {
+    app: App,
+    target: Handle<Image>,
+}
+
+/// World position of the water in each pixel, or `None` where something else is.
+type Water = Vec<Option<DVec3>>;
+
+impl Studio {
+    /// Draws `sim`'s water, and its ships too if `with_ships`.
+    fn new(sim: &FakeSim, with_ships: bool, change: impl FnOnce(&mut SceneData)) -> Self {
+        let mut data = SceneData::new(sim);
+        change(&mut data);
+        let mut app = App::new();
+        app.add_plugins((
+            DefaultPlugins
+                .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
+                .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
+                .disable::<LogPlugin>()
+                .disable::<WinitPlugin>(),
+            ScheduleRunnerPlugin::default(),
+            crate::shaders::WatchShaders,
+            WaterPlugin,
+        ));
+        app.insert_resource(data).insert_resource(CurrentFrame(sim.frame().clone())).init_resource::<Origin>();
+        if with_ships {
+            app.add_plugins(ScenePlugin);
+        }
+        let mut image = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba16Float, None);
+        image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+        let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+        app.world_mut().spawn((
+            SceneCamera,
+            Camera3d::default(),
+            Hdr,
+            Tonemapping::None,
+            Msaa::Off,
+            RenderTarget::Image(target.clone().into()),
+        ));
+        app.finish();
+        app.cleanup();
+        app.update();
+        Self { app, target }
+    }
+
+    fn shoot(&mut self, checks: WaterChecks) -> Water {
+        self.app.insert_resource(checks);
+        (0..4).for_each(|_| self.app.update());
+        let picture = Arc::new(Mutex::new(None));
+        let into = picture.clone();
+        self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(
+            move |captured: On<ScreenshotCaptured>| {
+                *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
+            },
+        );
+        let picture = (0..200)
+            .find_map(|_| {
+                self.app.update();
+                picture.lock().unwrap().take()
+            })
+            .expect("no picture arrived");
+        let problems = self.app.world().resource::<crate::shaders::ShaderProblems>().list();
+        assert!(problems.is_empty(), "{problems:?}");
+
+        let world = self.app.world_mut();
+        let origin = world.resource::<Origin>().0;
+        let (camera, lens) =
+            world.query_filtered::<(&Transform, &Projection), With<SceneCamera>>().single(world).unwrap();
+        let Projection::Perspective(lens) = lens else { panic!("expected a perspective camera") };
+        let half_height = (lens.fov as f64 / 2.0).tan();
+        let half_width = half_height * WIDTH as f64 / HEIGHT as f64;
+        let (eye, turn) = (camera.translation.as_dvec3() + origin, camera.rotation.as_dquat().normalize());
+        picture
+            .enumerate_pixels()
+            .map(|(x, y, pixel)| {
+                let right = (x as f64 + 0.5) / WIDTH as f64 * 2.0 - 1.0;
+                let up = 1.0 - (y as f64 + 0.5) / HEIGHT as f64 * 2.0;
+                water_depth(pixel.0).map(|d| eye + turn * DVec3::new(right * half_width, up * half_height, -1.0) * d)
+            })
+            .collect()
+    }
+}
+
+fn fake_sim() -> FakeSim {
+    FakeSim::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron")).unwrap()
+}
+
+/// Gate 5.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn drawn_height_matches_the_simulated_height() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
+
+    let far = DVec3::new(1e5, 0.0, -1e5);
+    // Camera, then render origin. The last two see the same water across a shift of the origin.
+    let views = [
+        (DVec3::Y * 12.0, DVec3::ZERO, 0.0),
+        (DVec3::Y * 12.0, DVec3::Y * 12.0, 7.3),
+        (far + DVec3::Y * 12.0, far, 3600.0),
+        (far + DVec3::new(480.0, 12.0, 90.0), far, 61.7),
+        (far + DVec3::new(480.0, 12.0, 90.0), far + DVec3::new(1000.0, 0.0, 0.0), 61.7),
+    ];
+    let mut pictures = Vec::new();
+    for (eye, origin, time) in views {
+        let world = studio.app.world_mut();
+        world.resource_mut::<Origin>().0 = origin;
+        world.resource_mut::<CurrentFrame>().0.time = time;
+        let mut camera = world.query_filtered::<&mut Transform, With<SceneCamera>>().single_mut(world).unwrap();
+        *camera =
+            Transform::from_translation((eye - origin).as_vec3()).looking_to(Vec3::new(0.3, -0.35, -1.0), Vec3::Y);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() });
+
+        let errors: Vec<f64> = (water.iter().flatten())
+            .filter(|p| p.distance(eye) < 150.0)
+            .map(|p| (p.y - ocean.sample(p.x, p.z, time).height).abs())
+            .collect();
+        let worst = errors.iter().copied().fold(0.0, f64::max);
+        println!("eye {eye}, origin {origin}: {} pixels, worst {:.1} mm", errors.len(), worst * 1000.0);
+        assert!(errors.len() > 50_000, "only {} pixels show nearby water", errors.len());
+        assert!(worst <= 0.05, "{worst} m");
+        pictures.push(water);
+    }
+    let moved = (pictures[3].iter().zip(&pictures[4]))
+        .filter_map(|(a, b)| Some((*a)?.distance((*b)?)))
+        .zip(pictures[3].iter().flatten())
+        .filter(|(_, p)| p.distance(views[3].0) < 150.0)
+        .map(|(moved, _)| moved)
+        .fold(0.0, f64::max);
+    println!("moving the origin moved the water by up to {:.1} mm", moved * 1000.0);
+    assert!(moved <= 0.05, "{moved} m");
+}
+
+/// Share of a full turn the volume takes up around `p`, about 1 inside and 0 outside. Slow and
+/// simple on purpose, and nothing like the way the shader does it.
+fn winding(mask: &MaskMesh, p: DVec3) -> f64 {
+    let solid_angle = |t: &[u32; 3]| {
+        let [a, b, c] = t.map(|i| mask.vertices[i as usize].as_dvec3() - p);
+        let (la, lb, lc) = (a.length(), b.length(), c.length());
+        2.0 * a.dot(b.cross(c)).atan2(la * lb * lc + a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb)
+    };
+    (mask.triangles.iter().map(solid_angle).sum::<f64>() / (2.0 * TAU)).abs()
+}
+
+fn distance_to_surface(mask: &MaskMesh, p: DVec3) -> f64 {
+    let nearest = |t: &[u32; 3]| {
+        let [a, b, c] = t.map(|i| mask.vertices[i as usize].as_dvec3());
+        let n = (b - a).cross(c - a).normalize_or_zero();
+        let flat = p - n * (p - a).dot(n);
+        let over = [(a, b), (b, c), (c, a)].iter().all(|(u, v)| (*v - *u).cross(flat - *u).dot(n) >= 0.0);
+        let edge = |u: DVec3, v: DVec3| {
+            p.distance(u + (v - u) * ((p - u).dot(v - u) / (v - u).length_squared()).clamp(0.0, 1.0))
+        };
+        if over { p.distance(flat) } else { edge(a, b).min(edge(b, c)).min(edge(c, a)) }
+    };
+    mask.triangles.iter().map(nearest).fold(f64::INFINITY, f64::min)
+}
+
+struct Count {
+    /// Water pixels drawn inside the volume.
+    wet: usize,
+    /// Water pixels outside the volume that disappeared.
+    missing: usize,
+    hidden: usize,
+    drawn: usize,
+}
+
+fn count(mask: &MaskMesh, ship: Pose, with: &Water, without: &Water) -> Count {
+    let (low, high) = (mask.vertices.iter())
+        .fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(low, high), v| (low.min(v.as_dvec3()), high.max(v.as_dvec3())));
+    let inside = |p: DVec3| {
+        let local = ship.point_to_local(p);
+        // Most water is nowhere near, and the exact test is slow.
+        if (local - local.clamp(low, high)).length() > 0.02 {
+            return Some(false);
+        }
+        // Right at the surface, rounding may decide either way.
+        if distance_to_surface(mask, local) < 0.02 { None } else { Some(winding(mask, local) > 0.5) }
+    };
+    let mut count = Count { wet: 0, missing: 0, hidden: 0, drawn: with.iter().flatten().count() };
+    for (with, without) in with.iter().zip(without) {
+        count.wet += with.is_some_and(|p| inside(p) == Some(true)) as usize;
+        let Some(before) = without else { continue };
+        let gone = with.is_none_or(|p| p.distance(*before) > 0.1);
+        count.hidden += gone as usize;
+        count.missing += (gone && inside(*before) == Some(false)) as usize;
+    }
+    count
+}
+
+/// Gate 9, with the ship drawn.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_water_inside_a_moving_hull() {
+    let _alone = alone();
+    let mut sim = fake_sim();
+    let mask = sim.model("hull").unwrap().interior_mask.clone().unwrap();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    let mut leaked_without_mask = 0;
+    for time in [1.0, 2.5, 4.4, 9.0] {
+        while sim.frame().time < time {
+            sim.step().unwrap();
+        }
+        let ship = sim.frame().objects[0].value;
+        studio.app.insert_resource(CurrentFrame(sim.frame().clone()));
+        for camera in ["outside", "deck", "below"] {
+            studio.app.insert_resource(ActiveCamera(camera.into()));
+            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+            let Count { wet, missing, hidden, drawn } = count(&mask, ship, &with, &without);
+            println!("{camera} at {time} s: {drawn} water pixels, {hidden} hidden, {wet} inside, {missing} missing");
+            assert_eq!((wet, missing), (0, 0), "{camera} at {time} s");
+            if camera == "below" {
+                assert_eq!(drawn, 0, "the hull has no openings, so no water can be seen from inside");
+                leaked_without_mask += hidden;
+            }
+        }
+    }
+    assert!(leaked_without_mask > 10_000, "the test can't fail: there was no water to hide");
+}
+
+/// A pointed bow, raised ends, sides that lean in, and a well in the deck: nothing box-like.
+fn curvy_mask() -> MaskMesh {
+    const ALONG: usize = 24;
+    const AROUND: usize = 16;
+    let mut vertices = Vec::new();
+    for i in 0..=ALONG {
+        let s = i as f64 / ALONG as f64 * 2.0 - 1.0;
+        let width = 6.0 * (1.0 - s * s).max(0.0).sqrt() + 0.01;
+        let sheer = 3.0 * s * s;
+        for j in 0..AROUND {
+            let (sin, cos) = (j as f64 / AROUND as f64 * TAU).sin_cos();
+            let lean = if sin > 0.0 { 1.0 - 0.35 * sin } else { 1.0 };
+            // The top is pushed down in the middle, so a line straight up can cross the volume twice.
+            let top = if sin > 0.0 { sin * (2.5 - 3.5 * (1.0 - s * s) * sin.powi(4)) } else { sin * 5.0 };
+            vertices.push(DVec3::new(width * cos * lean, top + sheer, s * 26.0).as_vec3());
+        }
+    }
+    let ring = |i: usize, j: usize| (i * AROUND + j % AROUND) as u32;
+    let mut triangles = Vec::new();
+    for i in 0..ALONG {
+        for j in 0..AROUND {
+            let (a, b, c, d) = (ring(i, j), ring(i, j + 1), ring(i + 1, j), ring(i + 1, j + 1));
+            triangles.extend([[a, b, d], [a, d, c]]);
+        }
+    }
+    for j in 1..AROUND - 1 {
+        triangles.push([ring(0, 0), ring(0, j + 1), ring(0, j)]);
+        triangles.push([ring(ALONG, 0), ring(ALONG, j), ring(ALONG, j + 1)]);
+    }
+    MaskMesh { vertices, triangles }
+}
+
+/// The same for a curved hull at a heavy list, far from the world's centre and without the ship in
+/// the way, so every pixel on the edge of the volume counts.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_curved_listing_hull_is_cut_out_exactly() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mask = curvy_mask();
+    let mut studio = Studio::new(&sim, false, |data| {
+        data.models.get_mut("hull").unwrap().interior_mask = Some(mask.clone());
+    });
+    let place = DVec3::new(1e5, 0.0, -1e5);
+    for (roll, pitch, yaw) in [(0.0, 0.0, 0.3), (0.6, 0.1, 1.9), (-1.2, -0.25, 4.0)] {
+        let rotation = DQuat::from_rotation_y(yaw) * DQuat::from_rotation_x(pitch) * DQuat::from_rotation_z(roll);
+        let ship = Pose { position: place + DVec3::Y * 0.5, rotation };
+        // From the side, from straight above, and from inside.
+        for (eye, look) in [
+            (DVec3::new(30.0, 14.0, 22.0), DVec3::new(-30.0, -14.0, -22.0)),
+            (DVec3::new(0.0, 45.0, 1.0), DVec3::new(0.0, -1.0, -0.02)),
+            (rotation * DVec3::new(0.0, 0.5, 20.0) + DVec3::Y, rotation * DVec3::new(0.0, -0.1, -1.0)),
+        ] {
+            let world = studio.app.world_mut();
+            world.resource_mut::<Origin>().0 = place;
+            world.resource_mut::<CurrentFrame>().0.objects[0].value = ship;
+            let mut camera = world.query_filtered::<&mut Transform, With<SceneCamera>>().single_mut(world).unwrap();
+            *camera = Transform::from_translation(eye.as_vec3()).looking_to(look.as_vec3(), Vec3::Y);
+            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+            let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
+            println!("roll {roll}, eye {eye:.1}: {hidden} hidden, {wet} inside, {missing} missing");
+            assert_eq!((wet, missing), (0, 0));
+            assert!(hidden > 1000, "the hull should hide some water");
+        }
+    }
+}
