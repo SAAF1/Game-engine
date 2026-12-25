@@ -379,8 +379,8 @@ fn ship_and_shore(model: &str) -> String {
     let around = |p: [f64; 3]| seen_from_ship(p[0], p[1], p[2]).to_array();
     let level = || Follow::FollowPosition("ship".into());
     scene.cameras = vec![
-        // Low over the water off her starboard bow, on the middle of her side, where the detailed part goes.
-        camera("a_ship", level(), around([17.0, 2.0, -21.0]), around([1.0, 3.6, -3.0]), 52.0),
+        // Low over the water off her starboard bow. Rigged, she is 22 m high and reaches 23 m ahead of her middle.
+        camera("a_ship", level(), around([31.0, 2.2, -37.0]), around([0.0, 9.6, -4.0]), 36.0),
         camera("b_deck", Follow::FollowPose("ship".into()), [-1.3, 3.2, 2.6], [1.0, 2.7, -5.0], 60.0),
         camera("c_shore", Follow::World, around([SHORE - 4.0, 2.5, 18.0]), around([SHORE - 5.5, 2.7, 46.0]), 50.0),
     ];
