@@ -1,7 +1,7 @@
 # Milestone 3: Any game
 
 - **Status:** Proposed
-- **Track:** Systems. Runs **beside** [Milestone 2](./SPEC-M2-one-breathtaking-scene.md), with lanes that don't touch the renderer.
+- **Track:** Systems. Runs **beside** [Milestone 2](./SPEC-M2-one-breathtaking-scene.md), with **at most two lanes**, neither touching the renderer. G5 and G7 wait until after Milestone 2's decision point.
 - **Goal:** prove that the engine isn't a sailing engine, and give every later game its basics.
 
 ## What you can do at the end
@@ -16,9 +16,9 @@ One job is about one agent-hour of focused work, plus review. That is the rate M
 | **G2 One door for input** | Commands with step and player number, live or from a file. Recording and replay. Two players | `eng-sim` | G1 | 2 |
 | **G3 Save and restore** | Full simulation state in one versioned file, physics included | `eng-sim`, `eng-physics` | G2 | 2 |
 | **G4 Moving like a person** | Crouch, stand only when there is room, climb ladders and steep stairs, slide on steep ground, step off moving floors | `eng-physics` | P4 merged | 3 |
-| **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground | `eng-bevy/src/animation/` | G4, a public man (C1) | 4 |
+| **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground | `eng-bevy/src/animation/` | G4, a public man (C1), M2's decision | 4 |
 | **G6 Sound** | Sounds from simulation events, placed in space, muffled by walls, by material. Checked by rendering to a file | `crates/eng-audio` | G2 | 3 |
-| **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2 | 3 |
+| **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2, M2's decision | 3 |
 | **G8 Land scene** | Rolling ground from a height map with collision, one building to walk into, no water plugin loaded | `sandboxes/land`, `eng-physics` shape, `eng-assets` | G1 | 3 |
 | **G9 Wind and weather core** | One wind and weather field, a pure function of seed, place and time. No visuals | `crates/eng-env` | Nothing | 2 |
 | **G10 Proof** | Both sandboxes, all gates, a short video of each | Everything here | All | 2 |

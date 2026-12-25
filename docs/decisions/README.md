@@ -10,7 +10,7 @@
 | [ADR-006](./ADR-006-agent-native-design.md) | Agent-native design | Accepted |
 | [ADR-007](./ADR-007-dragon-game-inspires-not-ported.md) | The dragon game inspires the engine but is not ported | Accepted |
 | [ADR-008](./ADR-008-character-workshop.md) | A character workshop beside the engine | Accepted |
-| [ADR-009](./ADR-009-the-look-comes-first.md) | The look comes first, with two ways to light one world | Proposed |
+| [ADR-009](./ADR-009-the-look-comes-first.md) | The look comes first, on one world for every machine | Proposed |
 | [ADR-010](./ADR-010-keep-multiplayer-possible.md) | Keep multiplayer possible without building it | Proposed |
 
 ## Rules

@@ -3,7 +3,7 @@
 - **Status:** Proposed outlines. Each gets a full spec when what it waits for is known. Planning them in detail now would be guessing.
 
 ## 4. Living wind and sea
-*Look track. 30 to 40 jobs. After decision point 1.*
+*Look track. 30 to 40 jobs. After Milestone 2's first slice.*
 
 - **Delivers:** calm to storm in one continuous sea. Sails, flags, ropes and capes that move in the same wind. Rain, wet and drying surfaces, lightning. A ship that sails by her sails.
 - **For any game:** wind, weather, cloth, ropes, wetness. **Only for ships:** `eng-aero` for sails, as a separate crate.

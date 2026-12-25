@@ -1,56 +1,60 @@
 # Milestone 2: One breathtaking scene
 
-- **Status:** Proposed
+- **Status:** Proposed. Revised after [`@gemini`'s review](../../collab/messages/2026-12-25-claude-gemini-review-of-the-look-plan.md)
 - **Track:** Look. Runs beside [Milestone 3](./SPEC-M3-any-game.md)
 - **Why:** [the look plan](./LOOK-PLAN.md)
-- **Goal:** one small scene that makes people say wow, running well on an M1 and better on a 4090.
+- **Goal:** "ship and shore": one small scene that makes people say wow, running well on a plain M1 and better on a 4090.
 
 ## The scene
-A two-masted ship under way in late sun, broken clouds and a fresh breeze, with a sailor at the rail. Three fixed views, each in low sun, noon and overcast:
+A two-masted ship under way in late sun and a fresh breeze, close to a pebble shore, with a sailor standing at mid-distance. Three fixed views, each in low sun, noon and overcast:
 
 | View | Proves |
 |---|---|
-| **A. The ship from the water** | Sea, sky, clouds, hull, wake, scale |
-| **B. On deck, at eye level** | Wood, rope, iron, wet planks, bounced light, a person |
-| **C. Ashore: a stone boathouse** on a pebble shore, seen from outside, then from inside looking out | The same tools without a ship, and light through a window |
+| **A. The ship from the water** | Sea, sky, reflection, hull, wake, scale. The main view for the decision |
+| **B. On deck, at eye level** | Wood, rope, iron, wet planks, light through sails, bounced light |
+| **C. The shore: a stone boathouse**, no ship in sight | The same tools without a ship, shallow water, shoreline foam |
 
-The public scene uses the generated brig, CC0 scans and the public man. The real ships and the sailor use the same recipe privately, shown only in chat.
+The public scene uses the generated ship, CC0 scans and the public man. The real ships and the sailor use the same recipe privately, shown only in chat.
 
-## Stage A: measure and choose, about 15 jobs
+## How to read the job counts
+"Smooth" is the count if every first try works. Look work rarely does: expect **1.5 to 2.5 times** as many. The decision point therefore has a limit: we look after **30 jobs**, whatever is finished.
 
-| Job | Builds | Jobs |
-|---|---|---|
-| **L1 Real numbers** | GPU time per pass on Metal, which Bevy can't do. One benchmark: double-click, 90 seconds, one text file. Mac and Windows | 4 |
-| **L2 Quick wins** | A scanned CC0 sky for background, light and reflections. Smoothing over several frames, better filtering, sharper shadows. No contact shadows: [the experiment](./LOOK-PLAN.md#what-the-look-experiment-showed) showed almost no gain. Before and after pictures | 2 |
-| **L3 Upscaling** | MetalFX on Macs and DLSS on NVIDIA behind one switch. Review `bevy_metalfx` for quality and license before adopting it. Moving water and people must leave no trails | 6 |
-| **L4 Drawing order** | Test forward against deferred on the scene, then decide by ADR. Deferred gives screen reflections but loses occlusion culling in Bevy | 3 |
+## Part 1: up to the decision, about 28 jobs if smooth
 
-## Stage B: the scene, about 89 jobs
-
-| Job | Builds | Waits for | Jobs |
+| Job | Builds | Waits for | Smooth |
 |---|---|---|---|
-| **L5 Bounced light** | Sky visibility stored in probes and relit by the live sky. Probes that travel with a ship. Reflections captured from the scene, not only the sky. Baked by our own tool, on a CPU | L4 | 14 |
-| **L6 Shadows** | Soft with distance, stable, far enough for a fleet, cached where nothing moves. Cloud shadows | L4 | 6 |
-| **L7 Spectral sea** | A real wind-sea spectrum in several sizes, on the GPU for pictures and in `f64` on the CPU for physics. Still a pure function of seed and time | O3 | 8 |
-| **L8 Living water** | Light through crests, foam that lingers, wake and bow wave, spray, reflections of ships, wet hull line | L7, L5 | 10 |
-| **L9 Sky** | Volumetric clouds that light the scene and cast shadows, haze with shafts of light | L3 | 12 |
-| **L10 Real surfaces** | A scanned CC0 library with one naming rule. Detail up close, layers, wear, wetness that darkens and shines. Shared between models and compressed, so a detailed ship fits the M1's memory. Text files | L2 | 8 |
-| **L11 The set** | Hulls with real plank edges, rails and bolts instead of a smooth shell. Rigging, blocks, coiled rope, casks, lanterns, the boathouse, shore. Detail levels made by the cooker | L10 | 10 |
-| **L12 People** | Skin that lets light in, eyes with depth, hair with a real shine, cloth. Continues C2. Cards on the M1, strands later | L5, C2 | 16 |
-| **L13 The camera** | Exposure, film-like contrast, glare, depth of field, a little grain. One look, set in a text file | L9 | 5 |
+| **L1 Real numbers** | One benchmark: double-click, 90 seconds, one text file. GPU time on Metal, which Bevy can't measure. Runs with and without MetalFX | | 4 |
+| **L2 Quick wins** | A scanned CC0 sky for background, light and reflections. Smoothing over several frames, better filtering, sharper shadows, close-range darkening on deck details | | 2 |
+| **L3 Trial: mirror and upscaler** | Planar reflection and MetalFX running together, see [below](#two-traps) | | 2 |
+| **L4 Drawing order** | Forward drawing is the default. A short check that nothing we need is lost, then an ADR | L3 | 1 |
+| **L7 Spectral sea** | A real wind-sea spectrum in several sizes, on the GPU for pictures and in `f64` on the CPU for physics. Still a pure function of seed and time | O3 | 7 |
+| **L8a Living water** | The ship mirrored in the sea, foam that lingers, wake and bow wave | L3, L7 | 4 |
+| **L10 Real surfaces** | A small CC0 library with one naming rule. Detail up close, wear, wetness. Shared between models and compressed. Text files | L2 | 4 |
+| **L11a One detailed corner** | A few metres of ship with real plank edges, rail, bolts, rope and a gun | L10 | 2 |
+| **L13 The camera** | Exposure, film-like contrast, glare, a little grain. Starts on the sky picture. Effects run before upscaling where they must | L2 | 2 |
 
-**Decision point 1** comes when L5, L7, L9 and L10 first stand in one picture. See [the way out](./LOOK-PLAN.md#the-honest-way-out).
+**Decision point.** Judged mainly on **view A**. View B has no bounced light yet, so it uses sky light plus darkening in corners, and its caption says so. What follows from a yes or a no is in [the look plan](./LOOK-PLAN.md#the-decision-point).
 
-## Stage C: scale and polish, about 26 jobs
+## Part 2: after a yes, about 32 jobs if smooth
 
-| Job | Builds | Jobs |
-|---|---|---|
-| **L14 Fits any machine** | Quality ladders, automatic choice on first start, a governor that holds the frame rate | 6 |
-| **L15 The 4090** | Trial of Bevy's ray tracing (Solari) with DLSS, longer shadows and views, denser sea | 8 |
-| **L16 Memory** | Texture and geometry budgets enforced per machine. No streaming yet | 4 |
-| **L17 Rounds** | Fix the worst thing in the picture, then judge again. At least three rounds | 8 |
+| Job | Builds | Waits for | Smooth |
+|---|---|---|---|
+| **L5 Bounced light** | Fixed probes that store how much sky each spot sees, relit live. Sails block light as they move. Captured reflections for everything but the sea. Starts with a 2-job trial on a moving ship | Decision | 8 |
+| **L8b Richer water** | Light through crests, spray, wet hull line, shallow water and shoreline foam | L8a | 4 |
+| **L11b The set** | The rest of the ship, light through sails, boathouse and shore, detail levels | L11a | 4 |
+| **L12 People** | The sailor at mid-distance: skin, eyes, hair and cloth that hold up there. Continues C2 | L5, C2 | 8 to 10 |
+| **L3b Upscaling** | MetalFX on Macs, DLSS on NVIDIA, one switch. No trails behind water, ropes or people | L3 | 3 |
+| **L14 Fits any machine** | Quality steps, a governor that holds the frame rate, texture and geometry limits per machine | L1 | 3 |
+| **L17 Rounds** | Fix the worst thing in the picture, judge again | All | 2 or more |
 
-Total about **130 jobs**, realistically 110 to 180.
+**First slice: about 60 jobs if smooth, more likely 90 to 150.**
+
+## Later, only after this passes
+Volumetric clouds (L9), a boathouse interior, people up close, longer views and denser sea on the 4090, and a trial of Bevy's ray tracing (Solari). About 45 more jobs if smooth.
+
+## Two traps
+1. **The mirror can switch the upscaler off.** `bevy_metalfx` 0.5.0 refuses to run when it finds two 3D cameras, and it counts offscreen ones too. An ordinary reflection camera is a second one. L3 tries drawing the reflection in our own view without a camera, and patching the crate if that fails. L3b and L8a aren't planned further until this is settled.
+2. **Quality must never change the sea.** Ships float on the simulated waves, and all machines must agree on them ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Low settings may drop only small ripples that physics doesn't feel.
 
 ## Gates
 
@@ -58,28 +62,25 @@ Total about **130 jobs**, realistically 110 to 180.
 |---|---|---|
 | 1 | **Wow** | `@saaf1` says yes to all three views, in motion. Only their yes counts |
 | 2 | Blind look | Before `@saaf1` is asked: a fresh reviewer sees each picture beside three photos of the same subject and light, scores light, materials, water or skin, scale and detail from 1 to 5, and names the worst fault. No score under 4 |
-| 3 | M1 speed | On `@saaf1`'s Mac, a plain M1, shown at its full 2560 × 1600: at least 30 fps in Beautiful and 60 in Smooth, for 99% of frames, still true after ten minutes of heat. Gate 1 is judged in Beautiful. **Not measured** until it is run there |
-| 4 | 4090 speed | At least 60 fps at 4K with the extra effects. Same rule |
-| 5 | Scaling | Quality changes while running. When the load doubles, the governor recovers the frame rate within one second, without visible jumps |
+| 3 | M1 speed | On `@saaf1`'s plain M1, shown at 2560 × 1600: at least 30 fps in Beautiful and 60 in Smooth, for 99% of frames, still true after ten minutes of heat. **Not measured** until it is run there |
+| 4 | 4090 speed | At least 60 fps at 4K at higher quality with DLSS. Same rule |
+| 5 | Scaling | When the load doubles, the governor recovers the frame rate within one second, without visible jumps |
 | 6 | Steady picture | No trails, flicker, popping or crawling edges in a slow 20 s move. Measured between frames, then judged |
-| 7 | One world | The same scene and materials on every machine. Only quality steps differ |
+| 7 | One world | The same scene, materials and waves on every machine. Only quality steps differ |
 | 8 | Physics still true | Milestone 1's gates pass with the spectral sea, including drawn against simulated height |
 | 9 | Not only ships | View C passes gates 1 and 2 too |
 
 ## Working rules
-- Every look change shows before, after and the reference photo, with its cost.
+- **Agents can't measure milliseconds.** Each job reports triangles, draws, passes, texture memory and pixels shaded. Real milliseconds come from the M1 at three batched checkpoints: at the decision, in the middle of part 2, and at the end.
+- Every look change shows before, after and the reference photo. No effect is added because it exists: it has to win a comparison.
 - Reference photos need a license that allows storing them here. Otherwise link to them.
-- Mac pictures of public scenes come from CI's Mac GPU, everything else from our software renderer. Neither says anything about speed.
 - Private ships, the sailor and his photos never enter this repo or its CI.
-- No effect is added because it exists. It has to win a comparison.
 
 ## Risks
 
 | Risk | Answer |
 |---|---|
-| A plain M1 can't carry every effect at once | Each job states its cost there before it is accepted. The scene is composed for what fits: one ship, one shore, few people |
-| We tune blind, without a real GPU | L1 first. One run on each machine. A rented GPU costs money, so only with `@saaf1`'s yes |
-| Young crates for upscaling | Wrap them, pin them, and be able to go without |
-| Baked light and moving things don't mix | Probes that travel with the ship. Test it first in L5, with a 3-job trial |
-| People stay uncanny | They stand at mid-distance until they pass up close. The scene must work without a close-up |
-| Everything takes rounds | L17 is planned, and decision point 1 stops us from polishing the wrong thing |
+| A plain M1 can't carry everything at once | [The budget](./LOOK-PLAN.md#starting-budgets) says what gives way first. The scene is composed for what fits |
+| No plain M1 number exists for `bevy_metalfx` | Its author tested much faster chips. L1 measures ours with and without it, and we must be able to go without |
+| Fixed probes and a moving ship don't mix | The trial at the start of L5 |
+| People stay uncanny | Mid-distance only. The scene must work without a close-up |
