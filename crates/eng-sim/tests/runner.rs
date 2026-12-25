@@ -4,7 +4,6 @@ use eng_core::*;
 use eng_ocean::*;
 use eng_physics::fake::FakeWorld;
 use eng_physics::*;
-use eng_sim::fake::stand_in;
 use eng_sim::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,7 +22,7 @@ fn the_renderer_can_hold_the_real_simulation() {
 #[test]
 fn the_example_floats_fires_and_repeats_exactly() {
     let once = || {
-        let mut sim = stand_in(&scenario("raft.scenario.ron")).unwrap();
+        let mut sim = Runner::<FakeWorld>::load(&scenario("raft.scenario.ron")).unwrap();
         play(&mut sim, 10.0).unwrap().0
     };
     let report = once();
@@ -54,7 +53,7 @@ fn a_raft_rests_at_the_calculated_height_in_calm_water() {
 
 #[test]
 fn a_ball_gets_the_ships_velocity_and_the_ship_gets_the_recoil() {
-    let mut sim = stand_in(&scenario("raft.scenario.ron")).unwrap();
+    let mut sim = Runner::<FakeWorld>::load(&scenario("raft.scenario.ron")).unwrap();
     (0..120).for_each(|_| sim.step().unwrap());
     let raft = |sim: &Runner<FakeWorld>| sim.physics().body(sim.bodies()[0]).unwrap().motion.linear;
     let before = raft(&sim);
@@ -64,13 +63,13 @@ fn a_ball_gets_the_ships_velocity_and_the_ship_gets_the_recoil() {
     assert_eq!(sim.frame().projectiles.len(), 1);
     let shot = &sim.flights()[0];
     assert!((shot.velocity - (before + DVec3::new(0.0, 0.0, -400.0))).length() < 1e-9);
-    // 14.5 kg at 400 m/s against 65.6 t. The sideways drag of one step is far smaller.
-    assert!((raft(&sim).z - before.z - 14.5 * 400.0 / 65600.0).abs() < 1e-3);
+    // 14.5 kg at 400 m/s against 65.6 t is 88 mm/s. Water moving at up to 1.5 m/s drags it by at most 4 mm/s in a step.
+    assert!((raft(&sim).z - before.z - 14.5 * 400.0 / 65600.0).abs() < 4e-3);
 }
 
 #[test]
 fn people_walk_when_told() {
-    let mut sim = stand_in(&scenario("fake.scenario.ron")).unwrap();
+    let mut sim = Runner::<FakeWorld>::load(&scenario("fake.scenario.ron")).unwrap();
     let start = sim.frame().characters[0].value.position;
     (0..180).for_each(|_| sim.step().unwrap());
     let walked = sim.frame().characters[0].value.position - start;
@@ -80,7 +79,7 @@ fn people_walk_when_told() {
 
 #[test]
 fn a_ball_that_sinks_is_removed() {
-    let mut sim = stand_in(&scenario("raft.scenario.ron")).unwrap();
+    let mut sim = Runner::<FakeWorld>::load(&scenario("raft.scenario.ron")).unwrap();
     (0..180).for_each(|_| sim.step().unwrap());
     assert_eq!(sim.frame().projectiles.len(), 1);
     (0..200).for_each(|_| sim.step().unwrap());
@@ -273,7 +272,7 @@ fn contact_depths_are_sorted_by_time_and_speed() {
     assert!(
         (contacts.moving.max_mm.unwrap() - 30.0).abs() < 1e-9 && (contacts.settled.max_mm.unwrap() - 2.0).abs() < 1e-9
     );
-    assert!((contacts.longest_over_20mm_s - 20.0 * DT).abs() < 1e-9);
+    assert!((contacts.longest_over_20mm_s.unwrap() - 20.0 * DT).abs() < 1e-9);
 
     // A world where nothing falls has no moving crates.
     let mut sim = calm(&scenario("raft.scenario.ron"), TestWorld { weightless: true, ..TestWorld::default() });
@@ -316,6 +315,10 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
     }
     assert_eq!(jumps, 1);
     let sailor = &recorder.report(&sim).unwrap().characters[0];
+    // Before and after the walk.
+    assert_eq!((sailor.stands, sailor.stands_touched), (2, 0));
+    // Half a second at 1 cm/s, reported on its own.
+    assert!((sailor.stopping_slide_m.unwrap() - 0.005).abs() < 1e-6, "{sailor:?}");
     // The 2 m walk isn't drift; 30 s at 1 cm/s is.
     assert!((sailor.standing_drift_m.unwrap() - 0.3).abs() < 1e-6, "{sailor:?}");
     assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.deck.as_deref()), (30.0, 0.0, Some("raft")));

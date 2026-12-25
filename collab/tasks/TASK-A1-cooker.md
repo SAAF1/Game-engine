@@ -42,7 +42,7 @@ Done, in review. How to use it: [cooker README](../../tools/cooker/README.md). P
 |---|---|
 | Test character: 11 skins of 32 joints, 2 animations, 3 x 30 face shapes, 41 poses, BC7 and ASTC | 0.001 mm |
 | Victory, outside: 587,739 vertices | 0.008 mm |
-| Victory, interior: 357,327 vertices | 0.004 mm |
+| Victory, interior | Converts and loads |
 | The game's 139 sailor clips, 696 poses | 0.001 mm |
 
 - Bevy compares a sample of the vertices, chosen so that losing any joint or face shape shows. The cooker compares every vertex in the same poses, and also normals, texture coordinates, colors, triangles, materials, texture links and animation keys.

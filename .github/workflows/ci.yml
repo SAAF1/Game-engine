@@ -26,11 +26,14 @@ jobs:
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
+      - run: cargo xtask sim --soak
       - run: npm ci --prefix tools/cooker
       - run: npm test --prefix tools/cooker
 
   everything:
     name: Everything (${{ matrix.os }})
+    # Mac machines are scarce, so don't ask for one until the fast check has passed.
+    needs: simulation
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:

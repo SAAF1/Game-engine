@@ -1,11 +1,12 @@
 //! Commands that run the simulation without pictures. Owned by the Sim lane.
 
 use crate::Outcome;
-use eng_sim::{Report, Scenario, Sim, SimApi, SimError, StepTime, fake, play};
+use eng_sim::gates::{self, GATES};
+use eng_sim::{PropReport, Report, Sim, SimApi, SimError, StepTime, play};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const GATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../scenarios/gates");
+const SCENES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../scenarios/gates");
 /// Simulated seconds in a long run. Gate 8 needs 5 minutes and gate 4 needs 10.
 const SOAK_SECONDS: f64 = 600.0;
 
@@ -13,60 +14,121 @@ const SOAK_SECONDS: f64 = 600.0;
 pub enum Task {
     /// Run a scenario without pictures and print its numbers as JSON.
     Sim {
-        /// Leave it out to run every scenario in `scenarios/gates/`.
+        /// Leave it out to run every gate scene and fail if one doesn't pass. Known failures are only printed.
         scenario: Option<PathBuf>,
         /// Run 10 minutes of simulated time, whatever the scenario's `duration` says.
         #[arg(long)]
         soak: bool,
-        /// Use stand-ins for physics and ocean. Nothing collides.
-        #[arg(long)]
-        fake: bool,
     },
 }
 
 #[derive(Serialize)]
 struct Output {
     scenario: PathBuf,
-    fake: bool,
+    /// Only for the scenes in `scenarios/gates/`. Empty means passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failures: Option<Vec<String>>,
+    /// Why these failures don't make the command fail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    known_failure: Option<&'static str>,
     #[serde(flatten)]
     report: Report,
-    /// Real time per step on this machine, milliseconds.
+    /// Real time per step on this machine, milliseconds. Without optimisation it is several times slower.
     step_ms: StepTime,
 }
 
 pub fn run(task: Task) -> Outcome {
-    let Task::Sim { scenario, soak, fake } = task;
+    let Task::Sim { scenario, soak } = task;
     let scenarios = match scenario {
         Some(path) => vec![path],
-        None => gate_scenarios()?,
+        None => GATES.iter().map(|g| Path::new(SCENES).join(format!("{}.scenario.ron", g.name))).collect(),
     };
-    for path in scenarios {
-        let output = measure(&path, soak, fake).map_err(|e| e.to_string())?;
-        println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
+    // Scenes don't share anything, so they can run side by side. Reports still come out in order.
+    let outputs: Vec<_> = std::thread::scope(|scope| {
+        let runs: Vec<_> = scenarios.iter().map(|path| scope.spawn(move || measure(path, soak))).collect();
+        runs.into_iter().map(|run| run.join().expect("a simulation thread panicked")).collect()
+    });
+    let mut problems = Vec::new();
+    for (path, output) in scenarios.iter().zip(outputs) {
+        match output {
+            Ok(output) => {
+                println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
+                if let Some(gate) = gate(path).filter(|gate| output.report.seconds < gate.needs_s - 0.1) {
+                    eprintln!(
+                        "{}: SHORT RUN, {:.0} s of the {:.0} s this gate needs. Use --soak",
+                        path.display(),
+                        output.report.seconds,
+                        gate.needs_s
+                    );
+                }
+                if !output.report.props.is_empty() {
+                    eprintln!("{}: {}", path.display(), lost(&output.report.props));
+                }
+                for person in &output.report.characters {
+                    eprintln!(
+                        "{}: {} walked {:.0} m and stood {} times, {} of them touched by a crate, for {:.0} s in all, at most {:.3} m deep",
+                        path.display(),
+                        person.name,
+                        person.walked_m,
+                        person.stands,
+                        person.stands_touched,
+                        person.touched_s,
+                        person.deepest_box_m.unwrap_or(0.0)
+                    );
+                    if let Some(slide) = person.stopping_slide_m {
+                        eprintln!(
+                            "{}: {} slid up to {slide:.3} m in the 0.5 s after stopping",
+                            path.display(),
+                            person.name
+                        );
+                    }
+                }
+                let failures = output.failures.unwrap_or_default();
+                match output.known_failure {
+                    Some(why) if failures.is_empty() => {
+                        eprintln!("PASSES NOW: {}. Remove its `known_failure` ({why}) in gates.rs", path.display());
+                    }
+                    Some(why) => {
+                        eprintln!("KNOWN FAILURE: {} ({why})\n  {}", path.display(), failures.join("\n  "));
+                    }
+                    None => problems.extend(failures.iter().map(|f| format!("{}: {f}", path.display()))),
+                }
+            }
+            Err(error) => problems.push(format!("{}: {error}", path.display())),
+        }
     }
-    Ok(())
+    if problems.is_empty() { Ok(()) } else { Err(problems.join("\n  ")) }
 }
 
-fn gate_scenarios() -> Result<Vec<PathBuf>, String> {
-    let files = std::fs::read_dir(GATES).into_iter().flatten().flatten().map(|file| file.path());
-    let mut found: Vec<_> = files.filter(|p| p.to_string_lossy().ends_with(".scenario.ron")).collect();
-    found.sort();
-    if found.is_empty() {
-        return Err("there are no scenarios in `scenarios/gates/` yet (task S2); name a scenario to run".into());
-    }
-    Ok(found)
+/// One line about everything loose that didn't stay aboard.
+fn lost(props: &[PropReport]) -> String {
+    let gone = props.iter().filter_map(|prop| {
+        let gone = prop.overboard?;
+        let way = if gone.through_the_side { "THROUGH the side" } else { "over the side" };
+        Some(format!("{} {way} at {:.1} s", prop.name, gone.at_s))
+    });
+    let sunk = props.iter().filter(|p| p.lowest <= 0.0).map(|p| format!("{} THROUGH the deck", p.name));
+    let list: Vec<_> = gone.chain(sunk).collect();
+    if list.is_empty() { "none lost".into() } else { format!("lost {}", list.join(", ")) }
 }
 
-fn measure(path: &Path, soak: bool, fake: bool) -> Result<Output, SimError> {
-    let length = |scenario: &Scenario| if soak { SOAK_SECONDS } else { scenario.duration };
-    let (report, step_ms) = if fake {
-        let mut sim = fake::stand_in(path)?;
-        let seconds = length(sim.scenario());
-        play(&mut sim, seconds)?
-    } else {
-        let mut sim = Sim::load(path)?;
-        let seconds = length(sim.scenario());
-        play(&mut sim, seconds)?
-    };
-    Ok(Output { scenario: path.to_owned(), fake, report, step_ms })
+fn measure(path: &Path, soak: bool) -> Result<Output, SimError> {
+    let mut sim = Sim::load(path)?;
+    let seconds = if soak { SOAK_SECONDS } else { sim.scenario().duration };
+    let (report, step_ms) = play(&mut sim, seconds)?;
+    let gate = gate(path);
+    Ok(Output {
+        scenario: path.to_owned(),
+        failures: gate.map(|gate| (gate.check)(&report)),
+        known_failure: gate.and_then(|gate| gate.known_failure),
+        report,
+        step_ms,
+    })
+}
+
+/// The limits for a scene, if it is one of the gate scenes.
+fn gate(path: &Path) -> Option<&'static gates::Gate> {
+    let folder = path.canonicalize().ok()?.parent()?.to_owned();
+    let name = path.file_name()?.to_str()?.strip_suffix(".scenario.ron")?;
+    (folder == Path::new(SCENES).canonicalize().ok()?).then(|| gates::find(name))?
 }

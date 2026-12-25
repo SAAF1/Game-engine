@@ -1,6 +1,6 @@
 # Foundation
 
-- **Status:** IN REVIEW
+- **Status:** DONE
 - **Owner:** Coordinator, alone
 - **Gates:** 1, 2
 - **Owns:** Everything, until it merges
@@ -22,9 +22,9 @@ A skeleton that builds, so every lane can start at once without waiting for each
 - GitHub Actions: Linux full check; Windows and macOS build, tests and native shader compilers; macOS prints its GPU adapter and tries one render. Cache builds.
 
 ## Done when
-- [ ] `cargo xtask check` passes on all three systems
+- [x] `cargo xtask check` passes on all three systems
 - [x] A PNG of the fake frame is attached to the PR
-- [ ] The macOS GPU result is recorded in ADR-004
+- [x] The macOS GPU result is recorded in ADR-004
 - [x] A deliberate Bevy dependency in `eng-core` makes the check fail
 
 ## Progress and result
@@ -34,4 +34,4 @@ A skeleton that builds, so every lane can start at once without waiting for each
 - Bevy inside `eng-core` fails the check, with the path to it. So does a Bevy crate in `default-members`.
 - A shader that doesn't compile makes `shot` and `shaders` fail. So does one the scene never uses.
 - Bevy 0.20.1 shaders are **WESL** files. Older WGSL import examples don't apply.
-- Still open: macOS and Windows results from CI, and the macOS GPU answer for ADR-004.
+- Merged together with S1, whose CI run was green on Linux, macOS and Windows, with `xcrun metal` and `dxc`.
