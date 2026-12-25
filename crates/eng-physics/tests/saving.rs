@@ -664,6 +664,8 @@ fn jolts_part_is_checked_too() {
     let mut world = World::new();
     world.add_body(&floor()).unwrap();
     world.add_body(&crate_at(DVec3::new(0.0, 7.0, 0.0))).unwrap();
+    let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(4.0, 3.0, 0.0) };
+    let who = world.add_character(&desc).unwrap();
     world.step().unwrap();
     let text = world.save().unwrap();
     let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -678,6 +680,12 @@ fn jolts_part_is_checked_too() {
     for silly in [1e300, 1e6, -20.0] {
         let changed = text.replacen(&hex(&y.to_le_bytes()), &hex(&f64::to_le_bytes(silly)), 1);
         assert!(World::load(&mend(&changed), &|_| None).is_err(), "{silly}");
+        // The last time is in what Jolt keeps for the person, after their own solid body.
+        let feet = hex(&world.character(who).unwrap().position.y.to_le_bytes());
+        let at = text.rfind(&feet).unwrap();
+        assert!(at > text.rfind("renewed").unwrap(), "not in the person's part");
+        let changed = format!("{}{}{}", &text[..at], hex(&f64::to_le_bytes(silly)), &text[at + 16..]);
+        assert!(World::load(&mend(&changed), &|_| None).is_err(), "a person at {silly}");
     }
 }
 
