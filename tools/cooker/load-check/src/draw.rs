@@ -250,7 +250,7 @@ fn outlines(shape: &Shape, at: Transform) -> Vec<(Transform, Mesh)> {
             };
             parts.iter().flat_map(|(pose, part)| outlines(part, place(pose))).collect()
         }
-        Shape::Mesh { .. } | Shape::FromModel => Vec::new(),
+        Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => Vec::new(),
     }
 }
 

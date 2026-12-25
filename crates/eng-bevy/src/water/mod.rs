@@ -68,17 +68,11 @@ struct WaterMaterial {
     mirror: Handle<Image>,
 }
 
-/// Whether the water reflects ships. Off by default, on if the environment variable `ENG_MIRROR` is set.
-#[derive(Resource, Clone, Copy, Debug)]
+/// Whether the water reflects ships. Off by default; `--mirror` of `cargo xtask shot` and `view` turns it on.
+#[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct WaterMirror(pub bool);
 
-impl Default for WaterMirror {
-    fn default() -> Self {
-        Self(std::env::var_os("ENG_MIRROR").is_some())
-    }
-}
-
-/// The mirror's picture, half as wide and high as the camera's.
+/// The mirror's picture, half as wide and high as the camera's, or tiny while there is no mirror.
 #[derive(Resource)]
 struct MirrorImage(Handle<Image>);
 
@@ -97,12 +91,13 @@ fn mirror_image(size: UVec2) -> Image {
 fn fit_mirror(
     camera: Query<&Camera, With<SceneCamera>>,
     mirror: Option<Res<MirrorImage>>,
+    on: Res<WaterMirror>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let (Some(mirror), Some(size)) = (mirror, camera.iter().next().and_then(|c| c.physical_target_size())) else {
         return;
     };
-    let wanted = mirror_image(size);
+    let wanted = mirror_image(if on.0 { size } else { UVec2::splat(2) });
     if images.get(&mirror.0).is_some_and(|image| image.size() != wanted.size()) {
         let _ = images.insert(&mirror.0, wanted);
     }
@@ -300,7 +295,8 @@ fn update(
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
-    terms.show_mirror = mirror.0 as u32;
+    // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
+    terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
