@@ -2749,6 +2749,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-irradiance"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-ocean"
 version = "0.1.0"
 dependencies = [
