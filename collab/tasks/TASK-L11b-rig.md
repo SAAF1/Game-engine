@@ -12,11 +12,12 @@
 - Wales, cutwater, head rails, anchors, an overhanging stern with windows, rudder, open rails, wheel, companion, hatch coaming and grating.
 - Collisions, floating and dry inside are unchanged; the test that compares them with the plain ship still passes.
 
-## Decision needed
-- In the decision scene the wind comes from 65 degrees off the bow, closer than a square-rigged ship can sail. She is built for a wind over the starboard quarter: waves and wind towards about 210 degrees instead of 125.
+## Decided
+- The coordinator agreed to turn the decision scene's wind and waves towards about 210 degrees, over her starboard quarter. The old wind was closer than a square-rigged ship can sail.
 
 ## Open
 - Proportions follow Steel (1794) as quoted on a model builders' forum. The book itself couldn't be opened from here.
 - The bow's plan can't get rounder without changing the hull, and so her collisions.
 - Yards, sails and topmasts have no collisions.
+- Beyond about 60 m, thin lines still break into dashes at 720p, although they get thicker with distance. That needs frame smoothing (L2).
 - Speed is unmeasured: there is no real graphics card here.
