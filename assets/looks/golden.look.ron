@@ -5,8 +5,8 @@
         (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 15),
         (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.5, visibility_km: 15),
         (
-            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 1.5,
-            clear_m: 60, drizzle: 0.7, wetness: 0.7, turn: -131, grade: Some((contrast: 1.45, saturation: 0.95, warmth: 0.0, glare: 0.03)),
+            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 5,
+            clear_m: 60, drizzle: 0.55, wetness: 0.7, turn: -131, grade: Some((contrast: 1.45, saturation: 0.95, warmth: 0.0, glare: 0.03)),
         ),
     ],
     film: (

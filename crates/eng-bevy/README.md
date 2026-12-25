@@ -38,7 +38,10 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
   over the picture, not Bevy's fog, which knows only one color.
-- **Order of effects:** scene, haze, smoothing over frames, glare, tone mapping, then `finish` (sharpness, corners, grain).
+- **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
+  it. It knows no roofs yet: it also falls inside a cabin. Wetness never makes a scene drier than it asks to be.
+- **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
+- **Order of effects:** scene, haze, smoothing over frames, drizzle, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that

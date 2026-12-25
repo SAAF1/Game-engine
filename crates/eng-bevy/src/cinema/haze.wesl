@@ -79,17 +79,17 @@ fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let fallen = height + terms.time * (4.5 + 1.5 * own) + own * spacing;
             let row = floor(fallen / spacing);
             let drop = vec2(i32(column), i32(row));
-            if random(drop, 2u + layer) < 0.75 {
+            if random(drop, 2u + layer) < 0.9 {
                 let aside = abs(fract(around / width) - 0.15 - 0.7 * random(drop, 11u + layer)) * width;
                 let along = abs(fract(fallen / spacing) - 0.5) * spacing;
-                // Thinner than a pixel, it covers only part of it.
-                let thick = 0.0006;
-                let shown = max(thick, 0.5 * pixel * reach);
+                // Thinner than a pixel, it covers only part of it. Close to the lens it is out of focus.
+                let thick = 0.0004;
+                let shown = max(0.0022, 0.5 * pixel * reach);
                 let across = saturate((shown - aside) / shown + 0.5) * thick / shown;
-                amount += across * (1.0 - smoothstep(0.03, 0.06, along));
+                amount += across * (1.0 - smoothstep(0.015, 0.045, along));
             }
         }
         radius *= 1.9;
     }
-    return vec4(horizon(away) * 1.15, min(amount * terms.drizzle, 0.5));
+    return vec4(horizon(away) * 1.15, min(amount * terms.drizzle, 0.3));
 }

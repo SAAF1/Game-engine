@@ -59,6 +59,9 @@ From `m2/l2b-golden-sky`.
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
 - Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
+- Round two: drizzle, wet surfaces, air that stays clear near the camera, a sky as gray and as deep as the plate's on both sides.
+  Worst that remains: the hill is pale (its ground isn't green yet), the lowest sky is 20 levels too bright, drizzle falls through roofs.
+- Still pictures average their frames evenly after a cut. Render's `m2/l2-fewer-pixels` builds on the smoothing with its own pass.
 - Corner darkening is stronger in every light now. Noon and golden were looked at too, and gain from it.
 - Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.
 
