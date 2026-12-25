@@ -1,17 +1,18 @@
-//! `cargo xtask shot` runs this. Separate from xtask so that simulation work never builds Bevy.
+//! `cargo xtask shot`, `video` and `reopen` run this. Separate from xtask so that simulation work never builds Bevy.
 
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    capture::{CaptureSettings, capture},
+    capture::{CaptureSettings, From, Take, capture, film},
     options::SceneOptions,
     shifted::Shifted,
+    snapshot::Snapshot,
 };
 use eng_core::DVec3;
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::path::PathBuf;
 
-/// Render every shot of a scenario to PNG, without a window.
+/// Render every shot of a scenario to PNG, without a window. Give a `.snapshot.ron` to render that view again.
 #[derive(Parser)]
 struct Args {
     #[command(flatten)]
@@ -31,32 +32,61 @@ struct Args {
     /// Play everything this many metres further east and south. The pictures shouldn't change.
     #[arg(long, default_value_t = 0.0)]
     shift: f64,
+    /// Instead of the shots, write every picture of a film from this camera.
+    #[arg(long)]
+    film: Option<String>,
+    #[arg(long, default_value_t = 30)]
+    fps: u32,
+    /// Length of the film. The whole scenario if left out.
+    #[arg(long)]
+    seconds: Option<f64>,
+    /// Draw nothing yet. Stay open and take pictures when `cargo xtask snap` asks.
+    #[arg(long)]
+    studio: bool,
+    #[arg(skip)]
+    take: Option<Take>,
 }
 
 fn main() -> AppExit {
-    let args = Args::parse();
+    let mut args = Args::parse();
+    match Snapshot::load(&args.scene.scenario) {
+        None => {}
+        Some(Err(error)) => {
+            eprintln!("{error}");
+            return AppExit::error();
+        }
+        Some(Ok(snapshot)) => {
+            args.scene = snapshot.options();
+            (args.width, args.height) = (snapshot.width, snapshot.height);
+            args.take = Some(Take { at: snapshot.time, from: From::Eye(snapshot.eye), file: "reopened.png".into() });
+        }
+    }
     if args.scene.fake { run::<FakeSim>(args) } else { run::<Sim>(args) }
 }
 
 fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
-    let Args { scene, out, width, height, dump_shaders, camera, shift } = args;
-    let settings = CaptureSettings {
-        out,
-        width,
-        height,
-        quality: scene.quality,
-        light: scene.light,
-        wetness: scene.wet,
-        mirror: scene.mirror,
-        camera,
-        allow_stand_ins: scene.allow_stand_ins(),
-        dump_shaders,
-    };
-    match S::load(&scene.scenario) {
-        Ok(sim) => capture(Shifted::new(sim, DVec3::new(shift, 0.0, shift)), &scene.scenario, settings),
+    let sim = match S::load(&args.scene.scenario) {
+        Ok(sim) => sim,
         Err(error) => {
             eprintln!("{error}");
-            AppExit::error()
+            return AppExit::error();
         }
-    }
+    };
+    let duration = sim.scenario().duration;
+    let filming = args.film.map(|camera| film(&camera, args.fps, args.seconds.unwrap_or(duration)));
+    let settings = CaptureSettings {
+        out: args.out,
+        width: args.width,
+        height: args.height,
+        quality: args.scene.quality,
+        light: args.scene.light,
+        wetness: args.scene.wet,
+        mirror: args.scene.mirror,
+        camera: args.camera,
+        allow_stand_ins: args.scene.allow_stand_ins(),
+        studio: args.studio,
+        takes: filming.or(args.take.map(|take| vec![take])).or(args.studio.then(Vec::new)),
+        dump_shaders: args.dump_shaders,
+    };
+    capture(Shifted::new(sim, DVec3::new(args.shift, 0.0, args.shift)), &args.scene.scenario, settings)
 }
