@@ -1,12 +1,12 @@
 //! Every physics gate on the floating hulls. `cargo xtask sim --soak` runs the same scenes for 10 minutes each.
 
 use eng_sim::*;
+use naval::{GATES, find, scene};
 use std::path::Path;
 
 fn pass(name: &str) {
-    let gate = gates::find(name).unwrap();
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../scenarios/gates/{name}.scenario.ron"));
-    let mut sim = Sim::load(&path).unwrap();
+    let gate = find(name).unwrap();
+    let mut sim = Sim::load(&scene(name)).unwrap();
     let seconds = sim.scenario().duration;
     let failures = (gate.check)(&play(&mut sim, seconds).unwrap().0);
     assert!(failures.is_empty(), "\n  {}", failures.join("\n  "));
@@ -50,7 +50,7 @@ fn a_hundred_shots_between_moving_ships() {
 /// The first minute of one gate 8 scene. `cargo xtask sim`, which CI runs, plays all of them in full.
 #[test]
 fn a_minute_with_a_crate_against_someone() {
-    let failures = (gates::find("people_leaned_on_2").unwrap().check)(&report("people_leaned_on_2", 60.0));
+    let failures = (find("people_leaned_on_2").unwrap().check)(&report("people_leaned_on_2", 60.0));
     assert!(failures.len() == 1 && failures[0].contains("not 5 minutes"), "{failures:?}");
 }
 
@@ -72,9 +72,9 @@ fn the_final_scene_plays_and_repeats_exactly() {
         for ship in &report.floats {
             assert!((3.0..roll).contains(&ship.max_heel_deg.unwrap()), "{ship:?}");
         }
-        assert_eq!((report.shots.fired, report.shots.on_target), (6, 6), "{:?}", report.shots);
+        assert_eq!((report.shots.launched, report.shots.on_target), (6, 6), "{:?}", report.shots);
         for item in &report.props {
-            assert!(item.overboard.is_none() && item.lowest > 1.5 && item.max_slide_m.unwrap() < slide, "{item:?}");
+            assert!(item.fell_off.is_none() && item.lowest > 1.5 && item.max_slide_m.unwrap() < slide, "{item:?}");
         }
         for person in &report.characters {
             assert!(person.lowest > -0.6 && person.standing_drift_m.unwrap() < 0.05, "{person:?}");
@@ -84,8 +84,9 @@ fn the_final_scene_plays_and_repeats_exactly() {
 
 #[test]
 fn a_muzzle_inside_the_ship_names_the_event() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
-    let text = std::fs::read_to_string(folder.join("gates/volley.scenario.ron")).unwrap();
+    let path = scene("volley");
+    let folder = path.parent().unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
     // Third shot, from the middle of the starboard side.
     let mut shots = text.split("offset: (7.5, 1.0, 0.0)");
     let text = format!(
@@ -95,7 +96,9 @@ fn a_muzzle_inside_the_ship_names_the_event() {
         shots.next().unwrap(),
         shots.collect::<Vec<_>>().join("offset: (7.5, 1.0, 0.0)")
     );
-    let text = text.replace("\"../", &format!("\"{}/", folder.to_str().unwrap().replace('\\', "/")));
+    let here = folder.to_str().unwrap().replace('\\', "/");
+    let text = text.replace("\"../", &format!("\"{here}/../"));
+    let text = text.replace("model: \"", &format!("model: \"{here}/"));
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("muzzle.scenario.ron");
     std::fs::write(&path, text).unwrap();
     let mut sim = Sim::load(&path).unwrap();
@@ -105,12 +108,11 @@ fn a_muzzle_inside_the_ship_names_the_event() {
 
 /// The report of a passing run, for the tests below to spoil.
 fn report(name: &str, seconds: f64) -> Report {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../scenarios/gates/{name}.scenario.ron"));
-    play(&mut Sim::load(&path).unwrap(), seconds).unwrap().0
+    play(&mut Sim::load(&scene(name)).unwrap(), seconds).unwrap().0
 }
 
 fn failures(name: &str, report: &Report) -> String {
-    (gates::find(name).unwrap().check)(report).join("\n")
+    (find(name).unwrap().check)(report).join("\n")
 }
 
 #[test]
@@ -128,7 +130,7 @@ fn a_scene_without_its_ship_fails() {
     let (mut calm, mut volley) = (report("calm", 6.0), report("volley", 6.0));
     calm.floats.clear();
     volley.floats.pop();
-    for name in gates::GATES.iter().map(|gate| gate.name).filter(|name| *name != "volley") {
+    for name in GATES.iter().map(|gate| gate.name).filter(|name| *name != "volley") {
         assert!(failures(name, &calm).contains("floating hulls are [], not [\"hull\"]"), "{name}");
     }
     assert!(failures("volley", &volley).contains("floating hulls are [\"hull\"], not"));
@@ -160,11 +162,11 @@ fn nobody_walking_proves_nothing_about_walking() {
 fn crates_may_go_over_the_side_but_not_through_it() {
     let mut report = report("waves_1", 60.0);
     assert_eq!(failures("waves_1", &report), "");
-    let gone = |through_the_side| Some(Overboard { at_s: 9.7, height: 2.0, through_the_side });
-    report.props[9].overboard = gone(false);
+    let gone = |through_the_side| Some(FellOff { at_s: 9.7, height: 2.0, through_the_side });
+    report.props[9].fell_off = gone(false);
     assert_eq!(failures("waves_1", &report), "crate_09 went overboard");
     assert!(!failures("people", &report).contains("crate_09"));
-    report.props[9].overboard = gone(true);
+    report.props[9].fell_off = gone(true);
     assert!(failures("people", &report).contains("crate_09 went through the side at 9.7 s"));
     report.props[9].lowest = -3.0;
     assert!(failures("people", &report).contains("crate_09 went through the deck"));
@@ -173,7 +175,7 @@ fn crates_may_go_over_the_side_but_not_through_it() {
 #[test]
 fn a_hit_beside_the_plank_fails_even_where_it_was_expected() {
     let mut report = report("volley", 110.0);
-    let check = gates::find("volley").unwrap().check;
+    let check = find("volley").unwrap().check;
     assert!(check(&report).is_empty());
     // On the ship's side, just below the plank and further out.
     let side = Some(("target".to_owned(), [-7.0, 1.0, 0.0]));

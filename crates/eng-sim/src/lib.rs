@@ -3,13 +3,12 @@
 mod camera;
 mod facing;
 pub mod fake;
-pub mod gates;
 mod load;
 mod metrics;
 mod sim;
 
 pub use metrics::{
-    CharacterReport, ContactReport, Depths, FloatReport, Overboard, PropReport, Recorder, Report, ShotReport,
+    CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
     ShotsReport, StepTime, play,
 };
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
@@ -70,7 +69,7 @@ pub struct Person {
 pub struct Object {
     pub name: String,
     pub body: BodyDesc,
-    /// `None` uses the model's float data, if it has any.
+    /// `None` uses the model's float data, if it has any and the scenario has a sea.
     pub float: Option<HullFloat>,
     /// Name of a cooked model, loaded as `<name>.model.ron`. `None` draws the collision shape.
     pub model: Option<String>,
@@ -83,10 +82,11 @@ pub enum Event {
         character: String,
         input: CharacterInput,
     },
-    /// `offset` and `direction` are in the space of object `from`. `speed` is relative to the
-    /// muzzle: the ball also gets the ship's velocity at that point, including rotation.
-    /// The ship gets an equal and opposite impulse there.
-    Fire {
+    /// Sends a ball off: a shot, a throw, a kick. `offset` and `direction` are in the space of object `from`. `speed` is
+    /// relative to it: the ball also gets the velocity of `from` at that point, including rotation, and `from` gets an
+    /// equal and opposite impulse there.
+    #[serde(alias = "Fire")]
+    Launch {
         at: f64,
         from: String,
         offset: DVec3,
@@ -95,9 +95,10 @@ pub enum Event {
         radius: f64,
         mass: f64,
     },
-    /// Like `Fire`, but aimed by a perfect gunner: allows for gravity and for both ships' motion,
-    /// so the ball meets `point`, which is in the space of object `target`.
-    FireAt {
+    /// Like `Launch`, but aimed perfectly: allows for gravity and for the motion of both objects, so that the ball meets
+    /// `point`, which is in the space of object `target`.
+    #[serde(alias = "FireAt")]
+    LaunchAt {
         at: f64,
         from: String,
         offset: DVec3,
@@ -147,7 +148,7 @@ pub struct Shot {
     pub camera: String,
 }
 
-/// Something fired during the run. `id` is never reused, so frames can be interpolated.
+/// Something launched during the run. `id` is never reused, so frames can be interpolated.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Projectile {
     pub id: u64,
@@ -162,6 +163,15 @@ pub struct Stride {
     pub walking: bool,
     /// Metres walked since the start, over what they stand on.
     pub distance: f64,
+}
+
+/// See [`Frame::lost`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lost {
+    Object(String),
+    Character(String),
+    /// By [`Projectile::id`].
+    Projectile(u64),
 }
 
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
@@ -185,6 +195,9 @@ pub struct Frame {
     pub strides: Vec<Stride>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
+    /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
+    /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
+    pub lost: Vec<Lost>,
 }
 
 #[derive(Debug, thiserror::Error)]

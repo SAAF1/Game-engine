@@ -1,11 +1,17 @@
-//! The limits of the physics gates in `docs/specs/SPEC-M1-sea-legs-and-iron.md`, for the scenes in `scenarios/gates/`.
+//! The limits of the physics gates in `docs/specs/SPEC-M1-sea-legs-and-iron.md`, for the scenes in `scenarios/`.
 //! Loosening one needs its own pull request, approved by the owner (AGENTS.md, rule 6).
 
-use crate::Report;
+use eng_sim::Report;
+use std::path::PathBuf;
+
+/// The scene of a gate.
+pub fn scene(name: &str) -> PathBuf {
+    [env!("CARGO_MANIFEST_DIR"), "scenarios", &format!("{name}.scenario.ron")].iter().collect()
+}
 
 /// One scene and what its report must show.
 pub struct Gate {
-    /// `scenarios/gates/<name>.scenario.ron`.
+    /// `scenarios/<name>.scenario.ron`.
     pub name: &'static str,
     /// What went wrong, one line each. Empty means passed.
     pub check: fn(&Report) -> Vec<String>,
@@ -97,7 +103,7 @@ impl Failures {
             self.require(prop.lowest > 0.0, || {
                 format!("{} went through the deck, down to {:.2} m", prop.name, prop.lowest)
             });
-            if let Some(gone) = prop.overboard.filter(|gone| gone.through_the_side) {
+            if let Some(gone) = prop.fell_off.filter(|gone| gone.through_the_side) {
                 self.0.push(format!(
                     "{} went through the side at {:.1} s, {:.2} m up",
                     prop.name, gone.at_s, gone.height
@@ -111,7 +117,7 @@ impl Failures {
         self.nothing_passes_through(report);
         self.at_most("99th percentile of overlap once settled, mm", report.prop_contacts.settled.p99_mm, 5.0);
         self.at_most("longest overlap above 20 mm, s", report.prop_contacts.longest_over_20mm_s, 0.25);
-        for prop in report.props.iter().filter(|prop| prop.overboard.is_some()) {
+        for prop in report.props.iter().filter(|prop| prop.fell_off.is_some()) {
             self.0.push(format!("{} went overboard", prop.name));
         }
     }
@@ -169,11 +175,11 @@ fn volley(report: &Report) -> Vec<String> {
     failures.afloat(report, &["hull", "target"]);
     failures.rolling(report);
     let shots = &report.shots;
-    failures.require((shots.planned, shots.fired, shots.on_target) == (100, 100, 100), || {
-        format!("{} shots planned, {} fired, {} on target, not 100", shots.planned, shots.fired, shots.on_target)
+    failures.require((shots.planned, shots.launched, shots.on_target) == (100, 100, 100), || {
+        format!("{} shots planned, {} fired, {} on target, not 100", shots.planned, shots.launched, shots.on_target)
     });
     for shot in &shots.shots {
-        let who = format!("shot {} at {:.2} s", shot.projectile, shot.fired_at);
+        let who = format!("shot {} at {:.2} s", shot.projectile, shot.launched_at);
         failures.at_most(&format!("{who}: distance from the expected point, m"), shot.error_m, 0.10);
         let on_plank = |(object, point): &(String, [f64; 3])| {
             // Our own allowances. 5 cm in the plank's thickness, because a contact point can lie that far before
