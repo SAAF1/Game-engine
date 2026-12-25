@@ -1,8 +1,9 @@
 //! A walk over the hills and into the house, from the scene's own files, with no sea, water or hull anywhere.
+//! These tests ask what happens, not where: the numbers in the files are free to change.
 
 use eng_core::*;
-use eng_physics::PhysicsApi;
-use eng_sim::*;
+use eng_physics::*;
+use eng_sim::{Sim, SimApi};
 use land::*;
 
 fn load() -> Sim {
@@ -11,52 +12,57 @@ fn load() -> Sim {
     sim
 }
 
+fn called(sim: &Sim, name: &str) -> BodyId {
+    sim.bodies()[sim.scenario().objects.iter().position(|o| o.name == name).unwrap()]
+}
+
 #[test]
 fn someone_walks_over_the_hills_into_the_house() {
     let mut sim = load();
+    let [hills, doorstep, floor] = ["hills", "doorstep", "floor"].map(|name| called(&sim, name));
     let walker = sim.characters()[0];
-    let (mut airborne, mut low, mut high, mut through_the_door) = (0, f64::MAX, f64::MIN, false);
-    let steps = (sim.scenario().duration / DT).round() as u32;
-    for step in 0..steps {
+    let (mut airborne, mut stood_on) = (0, Vec::new());
+    for step in 0..(sim.scenario().duration / DT).round() as u32 {
         sim.step().unwrap();
         let person = sim.physics().character(walker).unwrap();
-        let p = person.position;
-        // They start 2 cm up.
-        airborne += u32::from(step > 10 && !person.grounded);
-        (low, high) = (low.min(p.y), high.max(p.y));
-        if (p.z - HOUSE.z).abs() < 0.1 {
-            through_the_door = true;
-            assert!(p.x.abs() < DOOR.0 - 0.25, "scrapes along the door post at {p}");
+        // They may start a little above the ground.
+        airborne += u32::from(step > 30 && !person.grounded);
+        if let Some(ground) = person.ground.filter(|id| stood_on.last() != Some(id)) {
+            stood_on.push(ground);
         }
     }
-    let end = sim.physics().character(walker).unwrap().position;
-    let goal = PATH[PATH.len() - 1];
-    println!("{:.2} m from lowest to highest, {airborne} steps in the air, ends at {end:.2}", high - low);
-    assert!(high - low > 1.5, "the hills are flat");
+    println!("{airborne} steps in the air, stood on {stood_on:?}");
     assert_eq!(airborne, 0, "steps in the air");
-    assert!(through_the_door && (end - DVec3::new(goal.0, FLOOR, goal.1)).length() < 0.4, "not in the corner: {end}");
+    assert_eq!((stood_on[0], stood_on[1]), (hills, doorstep));
+    assert_eq!(stood_on.last(), Some(&floor));
 }
 
 #[test]
 fn walls_keep_people_out() {
-    for (from, to) in
-        [((2.0, -9.0), (2.0, 0.0)), ((-9.0, 1.0), (0.0, 0.0)), ((9.0, -1.0), (0.0, 0.0)), ((-2.0, 9.0), (-2.0, 0.0))]
-    {
-        let mut world = eng_physics::World::new();
+    let (sin, cos) = (std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2);
+    // From the sides, the back and the corners. The door is at the front.
+    for way in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (sin, cos), (-sin, cos)] {
         let sim = load();
-        let body = &sim.scenario().objects[0].body;
-        let shape = sim.model("land").unwrap().colliders.clone().unwrap();
-        world.add_body(&eng_physics::BodyDesc { shape, ..body.clone() }).unwrap();
-        let position = DVec3::new(from.0, ground().height(from.0, from.1).unwrap() + 0.05, from.1);
-        let id = world
-            .add_character(&eng_physics::CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position })
-            .unwrap();
-        let walk = DVec3::new(to.0 - from.0, 0.0, to.1 - from.1).normalize() * SPEED;
-        world.set_character_input(id, eng_physics::CharacterInput { walk, ..Default::default() }).unwrap();
+        let mut world = World::new();
+        for object in &sim.scenario().objects {
+            let model = object.model.as_ref().and_then(|name| sim.model(name)?.colliders.clone());
+            let shape = model.unwrap_or(object.body.shape.clone());
+            world.add_body(&BodyDesc { shape, ..object.body.clone() }).unwrap();
+        }
+        // The ids are given out in order.
+        let floor = called(&sim, "floor");
+        let walk = DVec3::new(way.0, 0.0, way.1) * 1.5;
+        let start = world.body(floor).unwrap().pose.position - walk * 8.0;
+        let up = DVec3::Y * 50.0;
+        let ground = world.cast_ray(start + up, start - up, &[]).unwrap().point;
+        let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: ground + DVec3::Y * 0.05 };
+        let id = world.add_character(&desc).unwrap();
+        world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
         for _ in 0..900 {
             world.step().unwrap();
-            let p = world.character(id).unwrap().position;
-            assert!(p.x.abs() > HOUSE.x || p.z.abs() > HOUSE.z, "went through a wall at {p}");
+            assert_ne!(world.character(id).unwrap().ground, Some(floor), "came in through a wall, walking {way:?}");
         }
+        let gone = world.character(id).unwrap().position - ground;
+        assert!(gone.length() > 3.0, "never got to the wall: {gone}");
     }
 }

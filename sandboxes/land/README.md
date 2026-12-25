@@ -1,5 +1,5 @@
 # Land
-Someone walks over rolling ground into a house, past a few crates, with no sea. It plays from text files and has sound.
+Someone walks over rolling ground into a house, past a few things that fall, with no sea. It plays from text files and has sound.
 
 ```sh
 cargo test -p land                                                       # the walk, the walls, the sounds
@@ -8,14 +8,20 @@ cargo xtask shot sandboxes/land/scene/land.scenario.ron --stand-ins      # three
 cargo xtask video sandboxes/land/scene/land.scenario.ron --stand-ins --camera eyes   # through the walker's eyes, silent
 ```
 
-| File in [`scene/`](./scene) | Holds |
-|---|---|
-| `land.scenario.ron`, `land.model.ron`, `land.ground.png` | The scene, the house, and the hills as a picture. Written from [`src/scene.rs`](./src/scene.rs): change them there, then run `cargo test -p land --test files -- --ignored` |
-| `land.weather.ron` | The wind, for `eng-env` |
-| `land.sounds.ron` | Every sound, for `eng-audio` |
+The files in [`scene/`](./scene) are the source. Change them by hand; nothing writes them.
 
-- [`src/sound.rs`](./src/sound.rs) shows how a game turns a step of the simulation into sound: a footstep every 0.75 m, contacts between things, and the wind past the ears.
+| File | Holds |
+|---|---|
+| `land.scenario.ron` | Everything in the scene, the walk and the cameras |
+| `hills.model.ron`, `hills.png` | The ground as a grey picture, one pixel per metre |
+| `house.model.ron` | Walls and roof |
+| `land.surfaces.ron` | What each object is made of |
+| `land.sounds.ron` | How hits and footsteps on each material sound |
+| `land.weather.ron` | The wind |
+
+- [`src/lib.rs`](./src/lib.rs) is all a game needs to hear a simulation: `Foley` for hits and footsteps, and the wind past the ears. A name that doesn't exist is refused while loading.
+- The camera `eyes` has a path of its own. Change it together with the walk.
+- The tests ask what happens, not where, so most numbers can change freely. They fail when the walk no longer leads over the doorstep into the house.
 - Nothing here uses Bevy. The pictures come from `cargo xtask`, and no water plugin is loaded.
 - To put sound on the video: `ffmpeg -i out/video.mp4 -i out/land.wav -c:v copy -c:a aac out/land.mp4`. The scene is quiet, so add `-af volume=20dB` for a phone.
 - Placeholders: there are no models, so everything is drawn as its collision shape in one colour, and people are red capsules.
-- House and hills are one body, so `sound.rs` tells wood from grass by the place. A game with more materials needs them from its models.

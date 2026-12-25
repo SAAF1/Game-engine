@@ -30,5 +30,5 @@ Numbers and limits are in the [eng-physics README](../../crates/eng-physics/READ
 - Approved in review, which also measured seams and starts under the surface. Tests for both are in now.
 
 ## Restart here
-- `m3/land-scene` holds the finished scene, on top of #71 (optional sea), #76 (ground from a picture) and #77 (sound follow-ups). Open its PR once those three are in main, after merging main and running `cargo xtask check --all`.
-- `land` no longer uses Bevy, so it left `MAY_USE_BEVY` and joined the fast check.
+- `m3/land-scene` (PR #87) holds the scene, on top of #76 (ground from a picture) and `m3/footsteps` (hits and footsteps in `eng-audio`). Its text files are the source since the review.
+- When both are in main: merge main, run `cargo xtask check --all`, put the result into the PR and take it out of draft.

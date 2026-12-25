@@ -12,8 +12,10 @@
     (between: ("metal", "wood"), sound: "metal-on-wood"),
     (between: ("metal", "metal"), sound: "metal-on-metal"),
     (between: ("metal", "stone"), sound: "metal-on-stone"),
+    (between: ("stone", "stone"), sound: "stone-on-stone"),
     (between: ("wood", "grass"), sound: "thud"),
   ],
+  steps: (stride_m: 0.75, on: {"grass": "step on grass", "wood": "step on wood", "stone": "step on stone"}, other: "step on stone"),
   sounds: {
     "wood-on-wood": (
       loudness_db: -6.0, loudness_spread_db: 1.5, pitch_spread: 0.08,
@@ -45,6 +47,12 @@
         modes: [(hz: 900.0, fade: 0.4, level: 0.5), (hz: 2600.0, fade: 0.3, level: 0.4)],
         noise: [(low_hz: 1000.0, high_hz: 10000.0, fade: 0.08, level: 0.8)])),
     ),
+    "stone-on-stone": (
+      loudness_db: -4.0, loudness_spread_db: 1.5, pitch_spread: 0.08,
+      samples: Made(variants: 4, recipe: (seconds: 0.4,
+        modes: [(hz: 700.0, fade: 0.07, level: 0.6), (hz: 1900.0, fade: 0.05, level: 0.5), (hz: 3100.0, fade: 0.03, level: 0.3)],
+        noise: [(low_hz: 100.0, high_hz: 900.0, fade: 0.08, level: 0.8), (low_hz: 1500.0, high_hz: 9000.0, fade: 0.04, level: 0.6)])),
+    ),
     "thud": (
       loudness_db: -8.0, loudness_spread_db: 1.5, pitch_spread: 0.1,
       samples: Made(variants: 4, recipe: (seconds: 0.35,
@@ -56,6 +64,12 @@
       samples: Made(variants: 6, recipe: (seconds: 0.2,
         modes: [(hz: 110.0, fade: 0.08, level: 0.6)],
         noise: [(low_hz: 300.0, high_hz: 5000.0, fade: 0.09, level: 0.5)])),
+    ),
+    "step on stone": (
+      loudness_db: -23.0, loudness_spread_db: 2.0, pitch_spread: 0.1,
+      samples: Made(variants: 6, recipe: (seconds: 0.15,
+        modes: [(hz: 420.0, fade: 0.04, level: 0.4)],
+        noise: [(low_hz: 700.0, high_hz: 7000.0, fade: 0.05, level: 0.7), (low_hz: 80.0, high_hz: 400.0, fade: 0.05, level: 0.5)])),
     ),
     "step on wood": (
       loudness_db: -22.0, loudness_spread_db: 2.0, pitch_spread: 0.1,
