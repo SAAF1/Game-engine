@@ -156,7 +156,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Warm Multi-Light Interior Cabin & Gunport Spill:** Warm 2200 K candlelight shining out through the stern cabin windows and gunports, bouncing warm orange light across the red bulwarks, lower main sail, and shimmering vertically across the dark rippling sea.
 * **Engine Subsystems Responsible:**
   * **Time-of-Day Sky & Celestial Lighting** (continuous sun/moon elevation rig driving sky scattering, ambient irradiance, and directional moonlight)
-  * **Clustered Multi-Light Shading** (dozens of cheap local warm point/spot lights for cabin windows, gunports, and deck lanterns cost on an M1 not measured)
+  * **Clustered Multi-Light Shading** (dozens of cheap local warm point/spot lights for cabin windows, gunports, and deck lanterns; cost on an M1 not measured)
   * **Auto-Exposure / Eye Adaptation** (histogram-driven night exposure tuning so shadows stay rich blue-black instead of muddy grey)
 
 ---
