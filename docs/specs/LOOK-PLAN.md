@@ -49,7 +49,7 @@ On 2026-12-25 we spent about half an hour seeing how far Bevy gets with nothing 
 2. **Models, materials and sky before effects.** Then the sea and its reflections, then bounced light, then polish.
 3. **One world on every machine.** The same scene, materials and waves. Precomputed sky visibility, relit live, gives bounced light without ray tracing. Nothing may depend on ray tracing.
 4. **Draw fewer pixels, show more.** MetalFX on Macs, DLSS on NVIDIA.
-5. **Every effect is a ladder** with a cost per step. A governor lowers resolution first, then steps, to hold the frame rate.
+5. **Every effect is a ladder** with a cost per step. A governor goes down them to hold the frame rate, in the order [the budgets](#starting-budgets) give.
 6. **Real inputs.** CC0 scans and measured photo references, never eyeballed colors.
 7. **Judge like an audience.** A fresh reviewer compares it blind with photos. Then `@saaf1` decides. Agents don't declare their own pictures beautiful.
 
