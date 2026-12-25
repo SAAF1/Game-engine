@@ -3,7 +3,7 @@ B=open('/home/user/paint/public_man.toml').read()
 def sec(r,name,f):
     i=r.index(f"[{name}]"); j=r.find("\n[",i+1); j=len(r) if j<0 else j; return r[:i]+f(r[i:j])+r[j:]
 men={
- 'man01':dict(hair=([92,74,54],[176,150,116]),beard=([120,92,66],[190,160,126]),len=(4.2,3.4,1.8),sweep=[0.7,0,0.5],iris=(0.026,0.527,0.473,0.974),shirt=[70,86,108],scarf=[40,44,54],fade=1.0),
+ 'man01':dict(g05=1,hair=([92,74,54],[176,150,116]),beard=([120,92,66],[190,160,126]),len=(4.2,3.4,1.8),sweep=[0.7,0,0.5],iris=(0.026,0.527,0.473,0.974),shirt=[70,86,108],scarf=[40,44,54],fade=1.0),
  'man03':dict(hair=([84,82,80],[196,194,190]),beard=([110,108,104],[206,204,200]),len=(2.4,1.8,1.2),sweep=[0,0,-0.6],iris=(0.026,0.023,0.473,0.470),shirt=[150,140,120],scarf=[60,74,60],fade=0.6),
  'man05':dict(hair=([12,10,9],[40,32,27]),beard=([14,11,10],[48,38,32]),len=(3.0,2.4,1.0),sweep=[-0.2,0,0.8],iris=(0.026,0.023,0.473,0.470),shirt=[176,168,150],scarf=[126,92,40],fade=0.4),
  'man07':dict(hair=([14,12,11],[70,64,60]),beard=([22,19,18],[140,134,128]),len=(1.0,0.9,0.7),sweep=[0,0,0.2],iris=(0.026,0.023,0.473,0.470),shirt=[104,62,48],scarf=[34,36,46],fade=0.2),
@@ -17,10 +17,10 @@ for n,m in men.items():
     r=B.replace('name = "public_man"',f'name = "{n}"')
     r=sec(r,'head',lambda s:pick('head')); r=sec(r,'body',lambda s:pick('body'))
     tone=re.search(r'tone = \[.*?\]',own)[0]
-    r=sec(r,'skin',lambda s:re.sub(r'photos = .*',f'photos = {{ folder = "{d}", views = ["front", "left45", "right45", "chinup"] }}',re.sub(r'tone = \[.*?\]',tone,s)).replace('size = 2048','size = 1024'))
-    r=sec(r,'eyes',lambda s:re.sub(r'box = .*',f'box = {list(m["iris"])}',s))
-    t,f,s_=m['len']; r=sec(r,'hair',lambda s:re.sub(r'(?m)^length = .*',f'length = {{ top = {t}, fringe = {f}, side = {s_}, nape = {min(s_,1.2)}, sideburn = {min(s_,.9)} }}',re.sub(r'colors = .*',f'colors = {[list(c) for c in m["hair"]]}',re.sub(r'sweep = \[.*?\]',f'sweep = {m["sweep"]}',s))).replace('per_card = 14','per_card = 9').replace('undercoat_length = 1.5',f'undercoat_length = {min(1.5,s_)}'))
+    r=sec(r,'skin',lambda s:re.sub(r'photos = .*',f'photos = {{ folder = "{d}", views = ["front", "left45", "right45", "chinup"], hem = {{ below_eyes = 13.2, tilt = 2.4 }} }}',re.sub(r'tone = \[.*?\]',tone,s)).replace('size = 2048','size = 1024'))
+    r=sec(r,'eyes',lambda s:s if 'g05' not in m else re.sub(r'photo = .*','photo = "/home/user/photos/G05/irises.jpg"',re.sub(r'box = .*',f'box = {list(m["iris"])}',s)))
+    t,f,s_=m['len']; r=sec(r,'hair',lambda s:re.sub(r'(?m)^length = .*',f'length = {{ top = {t}, fringe = {f}, side = {s_}, nape = {min(s_,1.2)}, sideburn = {min(s_,.9)} }}',re.sub(r'colors = .*',f'colors = {[list(c) for c in m["hair"]]}',re.sub(r'sweep = \[.*?\]',f'sweep = {m["sweep"]}',s))).replace('undercoat_length = 1.5',f'undercoat_length = {min(1.5,s_)}'))
     r=sec(r,'beard',lambda s:re.sub(r'colors = .*',f'colors = {[list(c) for c in m["beard"]]}',re.sub(r'fade = .*',f'fade = {m["fade"]}',s)))
-    k=lambda c,q:[int(a*q) for a in c]; r=sec(r,'brows',lambda s:re.sub(r'colors = .*',f'colors = {[k(m["hair"][0],1.0),k(m["hair"][1],.85)]}',s))
+    k=lambda c,q:[int(a*q) for a in c]; r=sec(r,'brows',lambda s:re.sub(r'colors = .*',f'colors = {[k(m["hair"][0],1.0),k(m["hair"][1],.75)]}',s))
     r=sec(r,'clothes.shirt',lambda s:re.sub(r'\{ color = \[.*?\]',f'{{ color = {m["shirt"]}',s)); r=sec(r,'clothes.kerchief',lambda s:re.sub(r'\{ color = \[.*?\]',f'{{ color = {m["scarf"]}',s))
     open(f'/home/user/paint/{n}.toml','w').write(r)
