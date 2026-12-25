@@ -12,6 +12,13 @@ fn load() -> Sim {
     sim
 }
 
+/// The top of the floor in the house, and half its size.
+fn floor(sim: &Sim) -> (f64, DVec3) {
+    let body = &sim.scenario().objects.iter().find(|o| o.name == "floor").unwrap().body;
+    let Shape::Box { half } = body.shape else { panic!("the floor isn't a box") };
+    (body.pose.position.y + f64::from(half.y), half.as_dvec3())
+}
+
 fn called(sim: &Sim, name: &str) -> BodyId {
     sim.bodies()[sim.scenario().objects.iter().position(|o| o.name == name).unwrap()]
 }
@@ -19,7 +26,7 @@ fn called(sim: &Sim, name: &str) -> BodyId {
 #[test]
 fn someone_walks_over_the_hills_into_the_house() {
     let mut sim = load();
-    let [hills, doorstep, floor] = ["hills", "doorstep", "floor"].map(|name| called(&sim, name));
+    let [hills, doorstep, inside] = ["hills", "doorstep", "floor"].map(|name| called(&sim, name));
     let walker = sim.characters()[0];
     let (mut airborne, mut stood_on, mut low, mut high) = (0, Vec::new(), f64::MAX, f64::MIN);
     for step in 0..(sim.scenario().duration / DT).round() as u32 {
@@ -36,9 +43,10 @@ fn someone_walks_over_the_hills_into_the_house() {
     assert!(high - low > 1.5, "the hills are flat");
     assert_eq!(airborne, 0, "steps in the air");
     assert_eq!((stood_on[0], stood_on[1]), (hills, doorstep));
-    assert_eq!(stood_on.last(), Some(&floor));
+    assert_eq!(stood_on.last(), Some(&inside));
     // Then stands still.
     let arrived = sim.physics().character(walker).unwrap().position;
+    assert!((arrived.y - floor(&sim).0).abs() < 0.03, "not on the floor: {arrived}");
     for _ in 0..600 {
         sim.step().unwrap();
     }
@@ -69,9 +77,11 @@ fn walls_keep_people_out() {
             world.add_body(&BodyDesc { shape, ..object.body.clone() }).unwrap();
         }
         // The ids are given out in order.
-        let floor = called(&sim, "floor");
+        let id = called(&sim, "floor");
+        // The walls stand around the floor.
+        let house = floor(&sim).1 + 0.25;
         let walk = DVec3::new(way.0, 0.0, way.1) * 1.5;
-        let middle = world.body(floor).unwrap().pose.position;
+        let middle = world.body(id).unwrap().pose.position;
         let start = middle - walk * 8.0 + DVec3::new(walk.z, 0.0, -walk.x).normalize() * beside;
         let up = DVec3::Y * 50.0;
         let ground = world.cast_ray(start + up, start - up, &[]).unwrap().point;
@@ -80,11 +90,9 @@ fn walls_keep_people_out() {
         world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
         for _ in 0..900 {
             world.step().unwrap();
-            assert_ne!(
-                world.character(id).unwrap().ground,
-                Some(floor),
-                "came in through a wall, walking {way:?}, {beside} m beside"
-            );
+            let p = world.character(id).unwrap().position - middle;
+            let out = p.x.abs() > house.x || p.z.abs() > house.z;
+            assert!(out, "came in through a wall, walking {way:?}, {beside} m beside, at {p}");
         }
         let gone = world.character(id).unwrap().position - ground;
         assert!(gone.length() > 3.0, "never got to the wall: {gone}");
