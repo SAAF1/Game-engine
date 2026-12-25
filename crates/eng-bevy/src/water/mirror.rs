@@ -1,11 +1,14 @@
-//! Trial (L3): draws ships upside down below the sea's middle level, for the water to reflect.
+//! Draws ships upside down below the sea's middle level, for the water to reflect.
 //!
 //! It is an extra pass in the main camera's own schedule and not a second camera, because
 //! `bevy_metalfx` refuses to work when it finds two of those. It reuses the main view's lights, sky and
 //! shadow maps, so a mirrored ship is lit like the real one.
 
 use super::{MirrorImage, Prepared, WaterMirror};
-use crate::scene::{Origin, SceneCamera, SceneData, to_render};
+use crate::{
+    scene::{Origin, SceneCamera, SceneData, to_render},
+    shaders::DumpShaders,
+};
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     core_pipeline::{Core3d, Core3dSystems, core_3d::CORE_3D_DEPTH_FORMAT},
@@ -59,6 +62,13 @@ impl Plugin for MirrorPlugin {
             .add_systems(Core3d, draw.after(Core3dSystems::Prepass).before(Core3dSystems::MainPass));
         #[cfg(test)]
         render.add_systems(ExtractSchedule, copy_resolution);
+    }
+
+    fn finish(&self, app: &mut App) {
+        // The shader check only sees shaders that are used.
+        if app.is_plugin_added::<DumpShaders>() {
+            app.insert_resource(WaterMirror(true));
+        }
     }
 }
 

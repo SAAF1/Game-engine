@@ -65,7 +65,7 @@ struct WaterMaterial {
     mirror: Handle<Image>,
 }
 
-/// Trial (L3): whether the water reflects ships. Off unless the environment variable `ENG_MIRROR` is set.
+/// Whether the water reflects ships. Off by default, on if the environment variable `ENG_MIRROR` is set.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct WaterMirror(pub bool);
 

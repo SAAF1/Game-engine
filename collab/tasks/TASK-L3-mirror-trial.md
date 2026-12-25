@@ -1,6 +1,6 @@
 # L3: Trial, mirror and upscaler
 
-- **Status:** TRIAL DONE, not to be merged until the look plan (#19) is accepted
+- **Status:** IN REVIEW. The look plan (#19) is accepted. Next: textures and people in the mirror, in [L8a](./TASK-L8a-living-water.md)
 - **Owner:** Ocean lane
 - **Owns:** `crates/eng-bevy/src/water/`
 - **Depends on:** O3
@@ -42,4 +42,4 @@ Pictures, in `ocean/` on `m1/evidence`: `l3-mirror.png` (noon and sunset, before
 - Moving people and anything with a skeleton aren't mirrored.
 - Mirrored things are chosen by distance only, up to 3 km, not by whether the water can show them.
 - Only ships with a patch of fine water are mirrored, so at most 8.
-- `cargo xtask shaders` needs `ENG_MIRROR=1` here, or it reports that `mirror.wesl` is never used. A finished version should be part of the checked scene.
+- The mirror is off by default, except while `cargo xtask shaders` collects our shaders

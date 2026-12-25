@@ -618,7 +618,7 @@ fn cut_out_exactly(mask: MaskMesh) {
     }
 }
 
-/// Trial (L3). `bevy_metalfx` 0.5.0 stops working when this query finds two views (`metalfx_upscale` in its
+/// `bevy_metalfx` 0.5.0 stops working when this query finds two views (`metalfx_upscale` in its
 /// `node.rs`). It also draws the scene smaller and shifts it a little every frame, so this does the same.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
