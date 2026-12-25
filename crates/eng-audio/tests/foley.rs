@@ -807,3 +807,18 @@ fn a_barrel_that_comes_down_a_ramp_is_heard_on_the_floor() {
         }
     }
 }
+
+/// Its foot never leaves the ground.
+#[test]
+fn a_pole_that_tips_over_slams_down() {
+    for push in [0.3, 0.6, 1.0] {
+        let mut scene = Scene::on(clicks(&["wood-on-stone"]), "stone");
+        let mut pole = loose(block(0.05, 2.0, 0.05), at(0.0, 2.0, 0.0), 40.0);
+        pole.motion = Motion { linear: DVec3::X * push * 2.0, angular: DVec3::NEG_Z * push };
+        scene.add(&pole, "wood");
+        // The first steps, in which it only stands there, aren't the point.
+        scene.hear(0.2, NEAR);
+        let slam = loudest(&scene.hear(4.0, NEAR));
+        assert!(slam > 100.0 * AUDIBLE, "{slam:.4} at {push} rad/s");
+    }
+}

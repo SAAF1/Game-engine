@@ -26,4 +26,5 @@ Numbers and limits are in the [crate README](../../crates/eng-audio/README.md).
 - `cargo xtask check --all` builds the `speakers` feature too. `tools/setup-vm.sh` already installs what Linux needs for it.
 - First review: a listener that isn't a number no longer silences the game, faded sounds give up their voices, and recordings above 48 kHz or cut off hard play cleanly. Main is merged and the PR is open.
 - After G1: the land scene with an optional sea, then its sounds. That scene is in #34.
-- **Restart here:** branch `m3/footsteps` adds `Foley`, hits and footsteps of any physics world, to `eng-audio`. The review of the land scene (#87) asked for it. Next: the land scene uses it, with its text files as the source.
+- **Restart here:** `m3/footsteps` adds `Foley`, hits and footsteps of any physics world, to `eng-audio`. It stands on `m2/train-1` (#99). `m3/land-scene` (#87) stands on it. When both have passed `cargo xtask check --all`, open the first and take the second out of draft.
+- **After `m3/steps`:** play a footstep when `CharacterState::stride.footfalls()` grows, remember the first count seen, and drop `stride_m` and `Foley`'s own distance. Keep the landing.

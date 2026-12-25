@@ -261,7 +261,7 @@ impl PhysicsApi for World {
             pose: pose(&body),
             motion: motion(&body),
             center_of_mass: point_out(body.center_of_mass_position()),
-            mass: (known.kind == BodyKind::Dynamic).then_some(known.mass),
+            mass: (known.desc.kind == BodyKind::Dynamic).then_some(known.desc.mass),
             asleep: body.is_sleeping(),
         })
     }
