@@ -229,8 +229,15 @@ def threads(head, strands, side, up, width, kind, color_root, color_tip):
     h, nn = head.height(q)
     p = (q + nn * np.maximum(0.01 - h, 0)[:, None] * (np.tile(np.arange(k + 1), m) > 0)[:, None]).reshape(p.shape)
     way = _unit(np.gradient(p, axis=1))
-    r = o["radius"] * rng.uniform(0.75, 1.25, m)[:, None] * (1 - 0.75 * np.clip((t[..., 0] - 0.4) / 0.6, 0, 1))
+    vary = o.get("vary", 0.25)
+    r = o["radius"] * rng.uniform(1 - vary, 1 + vary, m)[:, None] * (1 - 0.75 * np.clip((t[..., 0] - 0.4) / 0.6, 0, 1))
     tone = np.exp(rng.normal(0, o.get("tone", 0.22), (m, 1, 1)))
+    if getattr(head, "style", None):
+        # the first centimetre behind the hairline: finer, paler, sparser hair
+        edge = np.clip(hairline(head.v0[head.tree.query(p[:, 0])[1]], head.style), 0, 1)
+        soft = _step(edge, 0.15, 0.95)
+        r = r * (0.42 + 0.58 * soft)[:, None]
+        tone = tone * (1.7 - 0.7 * soft)[:, None, None]
     col = (color_root[c][:, None] * (1 - t ** 0.7) + color_tip[c][:, None] * t ** 0.7) * tone
     two = lambda a: np.repeat(a.reshape(-1, a.shape[-1]), 2, 0).astype(np.float32)
     g = np.arange(m * (k + 1)).reshape(m, k + 1)
@@ -375,7 +382,7 @@ def scalp(head, style, rng):
     c = tint(len(uq), style["colors"], rng, 0.2) * 0.62
     ukind = np.where(rng.random(len(uq)) < inside * inside, rng.integers(0, 3, len(uq)), rng.integers(4, 7, len(uq)))
     if head.hairs:  # close up it is an even coat, not tufts
-        head.hairs = dict(head.hairs, spread=3.5, loose=0.12, per_card=head.hairs["per_card"] * head.hairs.get("under", 1.0))
+        head.hairs = dict(head.hairs, steps=2, spread=3.5, loose=0.12, per_card=head.hairs["per_card"] * head.hairs.get("under", 1.0))
     under_ = cards(head, us, rng.uniform(0.34, 0.60, len(uq)), ukind, c * 0.8, c * 1.1, rng, 0.12)
     head.hairs = own
     # loose single hairs that break the outline
@@ -453,7 +460,7 @@ def brows(head, style, rng):
         def dens(p, side=side):
             u = along(p)
             half = style["thick"] * (0.40 + 0.70 * _step(u, 0.0, 0.5) - 0.15 * _step(u, 0.85, 1.0))
-            return _step(brow_dist(p, line.tolist()), half * 1.5, half * 0.1) ** 1.3 * (p[:, 0] * side > 0.7)
+            return _step(brow_dist(p, line.tolist()), half * 1.8, half * 0.0) ** 1.2 * (0.35 + 0.65 * _step(u, 0.0, 0.45)) * (p[:, 0] * side > 0.7)
 
         root, nor, q = head.roots(dens, style["cards"], rng)
         u = along(q)

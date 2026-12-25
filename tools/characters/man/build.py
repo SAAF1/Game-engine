@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import cv2
 import numpy as np
+from scipy.spatial import cKDTree
 
 from . import body as B
 from . import eyes, fabric, gltf, moves, hair, ict, skin, wardrobe
@@ -164,13 +165,49 @@ class Man:
         self.wear = self.kept("clothes", key, lambda: wardrobe.dress(self.skin_v, self.skin_t, self.b, self.J, c, log))
         log("dressed")
 
+    def part_layers(self, p, gap=0.14):
+        """Folded cloth lies in two layers, and the draping lets one cut through the other here and there. Finds which
+        layer lies on which side round about, and moves the points that are on the wrong side."""
+        from scipy.sparse import coo_matrix, identity
+        tri, n = ict.triangles(p.q), len(p.p)
+        e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+        A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)).tocsr()
+        A = ((A + A.T + identity(n)) > 0).astype(np.float32).tocsr()
+        ring = (A @ A @ A > 0).tocsr()
+        mean = A.multiply(1 / np.asarray(A.sum(1))).tocsr()
+        moved = 0
+        for _ in range(12):
+            nor = p.normals()
+            nor = mean @ nor
+            nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
+            d, i = cKDTree(p.p).query(p.p, k=30)
+            near = np.asarray(ring[np.repeat(np.arange(n), 30), i.ravel()]).reshape(n, 30) > 0
+            d = np.where(near, 9.0, d)
+            k = d.argmin(1)
+            other, far = i[np.arange(n), k], d[np.arange(n), k]
+            two = far < 0.9
+            off = ((p.p - p.p[other]) * nor).sum(1) * two
+            side, w = np.clip(off, -0.3, 0.3), two.astype(np.float32)
+            for _ in range(14):
+                side, w = mean @ side, mean @ w
+            side = np.sign(side)
+            bad = two & (off * side < gap) & (np.abs(side) > 0)
+            if not bad.any():
+                break
+            step = np.where(bad, (gap - off * side) * side * 0.55, 0)
+            p.p = p.p + (0.5 * step + 0.5 * (mean @ step))[:, None] * nor
+            moved = max(moved, int(bad.sum()))
+        return moved
+
     def shade(self):
         """Sky seen by every point of the dressed man, and which skin the clothes hide for good."""
         import bpy  # noqa: F401  (brings mathutils)
         from mathutils import Vector
         from mathutils.bvhtree import BVHTree
         vs, ts, k = [self.skin_v], [self.skin_t], len(self.skin_v)
-        for p in self.wear.values():
+        for name, p in self.wear.items():
+            if name in ("shirt", "kerchief"):
+                log(f"{name}: {self.part_layers(p)} points lay on the wrong side of another layer")
             vs.append(p.p)
             ts.append(ict.triangles(p.q) + k)
             k += len(p.p)
@@ -183,6 +220,9 @@ class Man:
         for n, p in self.wear.items():
             a = ao[k: k + len(p.p)]
             k += len(p.p)
+            # where two layers lie together, spots of the inner one come through: they take the outer one's light
+            d, i = cKDTree(p.p).query(p.p, k=10)
+            a = np.where(d < 0.6, a[i], 0).max(1)
             L = laplacian(ict.triangles(p.q), len(p.p))
             for _ in range(4):  # points caught between two layers would leave a grid of dark spots
                 a = a - 0.7 * (L @ a)
@@ -212,7 +252,6 @@ class Man:
                 covered[j] = True
                 self.hidden[j] = sum(both.ray_cast(o, Vector(q), 90)[0] is None for q in w) <= 1
             # what cloth covers and lies well inside every opening can go too, even if light gets in down a wide leg
-            from scipy.spatial import cKDTree
             # a single point that sees out through a slit doesn't make an opening
             from .refine import laplacian
             L, soft = laplacian(self.skin_t, len(self.skin_v)), covered.astype(float)
@@ -315,7 +354,6 @@ class Man:
             head_log = skin.painted(v0, lin(s["tone"]), rng, s.get("red", 1.0))
             patch = None
         # body colour: his neck's tone where they meet, his own paler or browner tone away from it
-        from scipy.spatial import cKDTree
         rim = (v0[:, 1] < -13.5)
         near = np.median(head_log[rim], 0)
         dist = cKDTree(self.h[: ict.SKIN][rim]).query(self.b)[0]
@@ -337,9 +375,10 @@ class Man:
         # the shade begins a little inside the hairline, and softly, or it shows as a painted edge
         from .refine import laplacian
         L = laplacian(self.htri, ict.SKIN)
-        for _ in range(14):
+        single = "strands" in self.r.get("hair", {})
+        for _ in range(40 if single else 14):
             hz, bz = hz - 0.7 * (L @ hz), bz - 0.7 * (L @ bz)
-        hz = np.clip(hz * 1.7 - 0.62 * tint_hair, 0, tint_hair) * np.exp(rng.normal(0, 0.25 if "strands" not in self.r.get("hair", {}) else 0.0, ict.SKIN)).clip(0.5, 1.2)
+        hz = np.clip(hz * (1.25 if single else 1.7) - (0.3 if single else 0.62) * tint_hair, 0, tint_hair) * np.exp(rng.normal(0, 0.25 if "strands" not in self.r.get("hair", {}) else 0.0, ict.SKIN)).clip(0.5, 1.2)
         # under hair the skin takes some of the hair's own dark, as it does through real roots
         roots = np.zeros((ict.SKIN, 4))
         for z_, k_, deep in ((hz, "hair", 0.5), (bz, "beard", 1.0)):
@@ -371,9 +410,10 @@ class Man:
             pos = sheet.bake(v0)
             x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
             oil = np.exp(-(x / 2.2) ** 2 - ((y - 0.5) / 2.6) ** 2) * (z > 9) + 0.6 * np.exp(-(x / 4) ** 2 - ((y - 6.5) / 2) ** 2) + 0.35 * np.exp(-(x / 1.6) ** 2 - ((y + 6.6) / 1.2) ** 2)
+            oil = oil * s.get("oil", 1.0)
             lips = self.zones(sheet)["lips"]
             grown = self.zones(sheet)["scalp"] if "hair" in self.r else 0.0
-            rough = 0.62 + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
+            rough = 0.62 + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
             ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.75 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
@@ -444,6 +484,7 @@ class Man:
             if k in self.r:
                 rng = lambda: np.random.default_rng(self.r[k].get("seed", i + 1))
                 own = self.r[k].get("strands")
+                H.style = None
                 H.hairs = own if own and "count" not in own else None
                 self.cards[k] = f(H, style(k), rng())
                 if own and "count" in own:
@@ -453,7 +494,7 @@ class Man:
         if "atlas" in self.r.get("hair", {}):
             # the same eight columns, baked from real strands by tools/hair-atlas
             q = cv2.cvtColor(cv2.imread(str(self.file(self.r["hair"]["atlas"])), cv2.IMREAD_UNCHANGED), cv2.COLOR_BGRA2RGBA) / np.float32(255)
-            p = np.dstack([skin.to_linear(q[..., :3]), q[..., 3]])
+            p = np.dstack([skin.to_linear(q[..., :3]) * 1.4, q[..., 3]])  # as bright as our own picture
         img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
         a = p[..., 3] > 0.02
@@ -545,7 +586,6 @@ class Man:
         nb = ict.normals(self.b, ict.triangles(bd["f"]))
         add("body", "skin_body", self.b, nb, q.reshape(-1), uv, np.arange(q.size).reshape(-1, 3), self.bw)
         # hair follows the skin it grows on
-        from scipy.spatial import cKDTree
         tree = cKDTree(self.v[: ict.SKIN])
         for k, c in self.cards.items():
             root = c["pos"][c["first"]]
@@ -560,7 +600,7 @@ class Man:
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
                 if "keep" not in self.r[k]["strands"]:
-                    self.parts[-1]["levels"] = (1, 2)
+                    self.parts[-1]["levels"] = range(1, len(LEVELS))
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
@@ -603,8 +643,13 @@ class Man:
             fc = cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"]
             uv, s = fabric.sheets(p, fc, fc.get("size", 1024), self.ao[k], p.p[:, 1], 40 + i)
             self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
-            q = np.concatenate([np.stack([np.arange(len(p.q)) * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
-            add(k, k, p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q, Wc)
+            q = lambda of: np.concatenate([np.stack([np.where(of)[0] * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
+            back = getattr(p, "inner", np.zeros(len(p.q), bool))
+            add(k, k, p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q(~back), Wc)
+            if back.any():
+                # the back of doubled edges is only seen from its own side, or it shows where it cuts through the front
+                self.mat[f"{k}_back"] = dict(self.mat[k], double=False)
+                add(f"{k}_back", f"{k}_back", p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q(back), Wc)
         # A shape costs memory for every point of a part, so each part keeps only those that move it (cm).
         least = {"face": 0.03, "neck": 0.05, "mouth": 0.1, "lashes": 0.1, "brows": 0.1, "beard": 0.35}
         for p in self.parts:
@@ -644,17 +689,16 @@ class Man:
         fn.argtypes = [ptr(ctypes.c_uint), ptr(ctypes.c_uint), size, ptr(flt), size, size, ptr(flt), size, ptr(flt), size,
                        ptr(ctypes.c_ubyte), size, flt, ctypes.c_uint, ptr(flt)]
         out = []
-        share = {0: 1.0, 1: 0.34, 2: 0.09}[n]
+        share, keep_share, g = SHARES[n]
         for p in self.parts:
-            if n not in p.get("levels", (0, 1, 2)):
+            if n not in p.get("levels", range(len(LEVELS))):
                 continue
             q = dict(p)
             if "way" in p:
                 pass
             elif n and "strip" in p:
-                if n == 2 and p["name"] == "lashes":
+                if n == len(LEVELS) - 1 and p["name"] == "lashes":
                     continue
-                keep_share = {1: 0.34, 2: 0.10}[n]
                 s = p["strip"]
                 ids = np.unique(s)
                 ids = np.random.default_rng(7).permutation(ids)[: max(int(len(ids) * keep_share), 1)]
@@ -663,19 +707,18 @@ class Man:
                 a = np.where(on)[0].reshape(-1, 2)
                 pos = p["pos"].copy()
                 mid = (pos[a[:, 0]] + pos[a[:, 1]]) / 2
-                g = {1: 1.7, 2: 2.8}[n]
                 pos[a[:, 0]], pos[a[:, 1]] = mid + (pos[a[:, 0]] - mid) * g, mid + (pos[a[:, 1]] - mid) * g
                 q["pos"] = pos
                 q["tri"] = p["tri"][on[p["tri"][:, 0]]]
                 q.pop("shapes", None)  # too small to see from here, and costly
-            elif n or p["name"] == "mouth":
+            elif n or p["name"] in NEVER_FULL:
                 pos = np.ascontiguousarray(p["pos"], np.float32)
                 idx = np.ascontiguousarray(p["tri"].reshape(-1), np.uint32)
                 att = np.ascontiguousarray(np.c_[p["normal"], p["uv"] * 4], np.float32)
                 dst = np.zeros(len(idx), np.uint32)
-                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share * (0.25 if p["name"] == "mouth" else 1) / 3) * 3, target_error=0.05 * max(n, 0.2))
+                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share * NEVER_FULL.get(p["name"], 1) / 3) * 3, target_error=0.05 * max(n, 0.2))
                 q["tri"] = dst[:k].reshape(-1, 3).astype(np.int64)
-                if n == 2:
+                if n >= 2:
                     q.pop("shapes", None)
             use, inv = np.unique(q["tri"], return_inverse=True)
             for a in ("pos", "normal", "uv", "joints", "weights", "color", "own", "way"):
@@ -683,7 +726,7 @@ class Man:
                     q[a] = q[a][use]
             if q.get("shapes"):
                 q["shapes"] = {a: b[use] for a, b in q["shapes"].items()}
-            if n == 2:
+            if n >= 2:
                 q.pop("shapes", None)
             q["tri"] = inv.reshape(-1, 3)
             out.append(q)
@@ -699,7 +742,7 @@ class Man:
             clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"]) if "file" in c else []
             clips += [moves.clip(self.sk, n) for n in c.get("made", [])]
         parts = []
-        for n in range(3):
+        for n in range(len(LEVELS)):
             level = self.level(n)
             parts += [dict(p, node=f"{p['name']}_LOD{n}") for p in level]
             rep["levels"].append(dict(triangles={p["name"]: len(p["tri"]) for p in level}, total_triangles=sum(len(p["tri"]) for p in level),
@@ -709,7 +752,7 @@ class Man:
             old.unlink()
         f = self.out / f"{name}.glb"
         gltf.write(f, parts, self.sk, self.mat, clips, extras=dict(private=self.private))
-        tex = sum(x[t].shape[0] * x[t].shape[1] * 4 / 3 for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
+        tex = sum(x[t].shape[0] * x[t].shape[1] * 4 / 3 for k, x in self.mat.items() if not k.endswith("_back") for t in ("color", "normal", "orm") if t in x)
         rep |= dict(bytes=f.stat().st_size, textures_mb_bc7=round(tex / 1e6, 1))
         # what tools/cooker needs to know. Hair keeps few mipmaps, or neighbouring strands run together
         side = max(x[t].shape[1] for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
@@ -744,7 +787,11 @@ class Man:
         self.write()
 
 
-LEVELS = [0.45, 0.12, 0.0]  # share of the picture's height at which each detail level takes over
+LEVELS = [0.8, 0.4, 0.12, 0.0]  # share of the picture's height at which each detail level takes over
+# of each level: share of the triangles, share of the hair cards, and how much wider those are, so he doesn't go bald
+SHARES = [(1.0, 1.0, 1.0), (0.5, 0.62, 1.25), (0.3, 0.30, 1.8), (0.08, 0.10, 2.8)]
+# Parts that have more triangles than anyone can see even close up, and the share they keep there.
+NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 
 # What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
 DEFAULT_SHAPES = {

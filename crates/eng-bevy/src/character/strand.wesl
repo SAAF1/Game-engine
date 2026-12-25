@@ -67,7 +67,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
     var color = apply_pbr_lighting(p);
     if settings.x > 0.5 {
         let tone = 0.5 + (card - 0.5) * 0.3;
-        color = vec4(color.rgb + shine(p, along, (card - 0.5) * 0.2, tone, settings) * view.exposure, color.a);
+        // Single hairs line up better than cards, so their shine is clearer.
+        let clearer = settings * vec4(1.0, 2.4, 1.4, 1.0);
+        color = vec4(color.rgb + shine(p, along, (card - 0.5) * 0.2, tone, clearer) * view.exposure, color.a);
     }
     var out: Drawn;
     @if(MULTISAMPLED)
