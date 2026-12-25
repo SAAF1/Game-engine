@@ -1,0 +1,44 @@
+# eng-audio
+Turns what happens in a simulation into sound around a listener. No Bevy, no pictures, no game words. Why it mixes by itself: [ADR-011](../../docs/decisions/ADR-011-sound.md).
+
+| Need | Use |
+|---|---|
+| Read and check a sound file | `Bank::load`; [`banks/plain.sounds.ron`](./banks/plain.sounds.ron) is a small set to start from |
+| Sound without a sound card | `Player::record`, then `recording` and `write_wav` |
+| Sound from the speakers | `Player::speakers`, with the feature `speakers` |
+| Say what happened, once per simulation step | `Player::step` with `Event`s, the `Listener` and the `Weather` there |
+| Walls and roofs | `Physical` asks any `PhysicsApi` with rays. `Open` has none |
+
+```sh
+cargo test -p eng-audio
+cargo run -p eng-audio --example tour -- out/tour.wav   # half a minute to listen to
+cargo bench -p eng-audio
+```
+
+## Good to know
+- **Event ids** must be the same in every run and never used twice. They choose the variation, so nothing has to be saved.
+- **Impacts** name two materials and an impulse. Pairs the bank doesn't list use `other_impacts`. An unknown sound name is an error.
+- **Several listeners** each have their own `Player`.
+- **Weather** is two numbers, wind speed at the listener and rain. The game passes them on from wherever it keeps them.
+- **Sounds** are made from recipes when the bank loads, or read from WAV files. Every sample is brought to the same peak, so `loudness_db` alone sets its level.
+- The whole mix comes out 4 ms late, because the limiter looks that far ahead.
+- After loading a saved game, sounds that were playing don't come back.
+
+## Measured from the recording
+| What | Result |
+|---|---|
+| Heard after its step began | At most 4.1 ms of the 16.7, in 300 events |
+| Straight from one side | 9.5 dB louder in that ear, whichever way the listener faces |
+| Twice as far | 6.0 dB less |
+| Behind a wall, sharp metal sound | 27 dB less, and duller. Behind a post 20 cm wide 4 dB less |
+| 40 blasts at once in a hurricane | Peak 0.95, no clipping |
+| Same events twice | The same file, byte for byte |
+| One step with 32 voices, wind and rain | 0.27 ms on one cloud core, without the rays |
+
+## Limits
+- **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
+- Playing through a sound card compiles but has never run: no machine here has one. `cargo xtask check` doesn't build that feature.
+- A sound stays where it began. Things that keep sounding while they move, such as engines, aren't supported yet.
+- Left and right only: ahead, behind and above sound the same. No echo.
+- Sound arrives at once, however far away. Real sound takes 3 s per kilometre.
+- WAV only, held in memory. No long music.

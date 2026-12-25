@@ -1,7 +1,7 @@
 //! Makes sounds from recipes, and reads them from files. Every sound ends up with a peak of 1.
 
 use crate::bank::{Recipe, Samples};
-use crate::{AudioError, RATE};
+use crate::{AudioError, RATE, mixer::Sample};
 use std::f64::consts::TAU;
 use std::path::Path;
 
@@ -40,17 +40,17 @@ impl LowPass {
 }
 
 /// One mono sample per variant, at [`RATE`]. The variants of a recipe differ by a few percent in tone and fading.
-pub fn samples(name: &str, samples: &Samples) -> Result<Vec<(u32, Vec<f32>)>, AudioError> {
+pub fn samples(name: &str, samples: &Samples) -> Result<Vec<Sample>, AudioError> {
     match samples {
         Samples::Files(files) => files.iter().map(|file| read(file)).collect(),
         Samples::Made { recipe, variants } => {
             let seed = name.bytes().fold(0, |h, b| mix(h ^ u64::from(b)));
-            Ok((0..*variants).map(|v| (RATE, make(recipe, seed.wrapping_add(v.into())))).collect())
+            Ok((0..*variants).map(|v| make(recipe, seed.wrapping_add(v.into()))).collect())
         }
     }
 }
 
-fn make(recipe: &Recipe, seed: u64) -> Vec<f32> {
+fn make(recipe: &Recipe, seed: u64) -> Sample {
     let length = (recipe.seconds * f64::from(RATE)) as usize;
     let mut sound = vec![0.0; length];
     let fading = |fade: f64| -(1000f64.ln()) / fade; // 60 dB
@@ -83,15 +83,15 @@ fn make(recipe: &Recipe, seed: u64) -> Vec<f32> {
     for (n, out) in sound.iter_mut().rev().take(tail).enumerate() {
         *out *= n as f64 / tail as f64;
     }
-    normalised(sound)
+    normalised(RATE, sound)
 }
 
-fn normalised(sound: Vec<f64>) -> Vec<f32> {
+fn normalised(rate: u32, sound: Vec<f64>) -> Sample {
     let peak = sound.iter().fold(0.0f64, |p, v| p.max(v.abs())).max(1e-12);
-    sound.into_iter().map(|v| (v / peak) as f32).collect()
+    Sample { rate, values: sound.into_iter().map(|v| (v / peak) as f32).collect() }
 }
 
-fn read(path: &Path) -> Result<(u32, Vec<f32>), AudioError> {
+fn read(path: &Path) -> Result<Sample, AudioError> {
     let problem = |message: String| AudioError::Invalid(format!("{}: {message}", path.display()));
     let mut file = hound::WavReader::open(path).map_err(|e| problem(e.to_string()))?;
     let spec = file.spec();
@@ -104,5 +104,5 @@ fn read(path: &Path) -> Result<(u32, Vec<f32>), AudioError> {
         return Err(problem("holds no usable sound".into()));
     }
     let channels = usize::from(spec.channels.max(1));
-    Ok((spec.sample_rate, normalised(values.chunks(channels).map(|c| c.iter().sum()).collect())))
+    Ok(normalised(spec.sample_rate, values.chunks(channels).map(|c| c.iter().sum()).collect()))
 }

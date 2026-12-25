@@ -2,20 +2,25 @@
 
 mod bank;
 mod limiter;
-mod muffle;
+mod mixer;
 mod player;
 mod record;
 mod space;
+#[cfg(feature = "speakers")]
+mod speakers;
 mod synth;
 mod weather;
 
 pub use bank::{Bank, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, WeatherSounds};
 pub use player::Player;
-pub use record::{RATE, Recorder, write_wav};
+pub use record::write_wav;
 pub use space::{Open, Physical, Space};
 
 use eng_core::*;
 use eng_physics::BodyId;
+
+/// Values per second and ear of everything we make or record. 800 in each simulation step.
+pub const RATE: u32 = 48_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AudioError {

@@ -279,6 +279,52 @@ fn too_many_sounds_keep_the_ones_that_matter() {
     assert_eq!(player.playing(), 0, "voices come free again");
 }
 
+/// A bank whose only voice plays "thud" as a steady low hum, in which any sudden change stands out.
+fn hum() -> Player {
+    let hum = "\"thud\": (
+      loudness_db: -8.0,
+      samples: Made(variants: 1, recipe: (seconds: 4.0, modes: [(hz: 60.0, fade: 60.0, level: 1.0)])),
+    ),\n    \"step\": (";
+    let text = include_str!("../banks/plain.sounds.ron").replace("voices: 32", "voices: 1");
+    let start = text.find("\"thud\": (").unwrap();
+    let end = text.find("\"step\": (").unwrap() + "\"step\": (".len();
+    Player::record(Bank::from_ron(&format!("{}{hum}{}", &text[..start], &text[end..])).unwrap()).unwrap()
+}
+
+/// The largest change from one value to the next, as a share of the loudest value. The hum itself has 0.8 %.
+fn largest_jump(sound: &[f32]) -> f64 {
+    let jump = sound.windows(3).map(|w| f64::from((w[2] - w[0]).abs())).fold(0.0, f64::max);
+    jump / sound.iter().fold(0.0, |p, v| f64::max(p, v.abs().into()))
+}
+
+#[test]
+fn turning_past_a_steady_sound_is_smooth() {
+    let mut player = hum();
+    for step in 0..90 {
+        let rotation = DQuat::from_rotation_y(f64::from(step) * 0.15);
+        let events = if step == 0 { vec![named(1, "thud", DVec3::NEG_Z * 5.0)] } else { vec![] };
+        player.step(&Listener { rotation, ..HERE }, &events, &CALM, &Open).unwrap();
+    }
+    let jump = largest_jump(player.recording());
+    println!("largest jump {:.1} % while turning past a hum", jump * 100.0);
+    assert!(jump < 0.015);
+}
+
+#[test]
+fn giving_way_makes_no_click() {
+    let mut player = hum();
+    for step in 0..60u64 {
+        // Now and then three sounds in one step, each a little nearer than the last, take the only voice in turn.
+        let count = if step % 7 == 3 { 3 } else { 0 };
+        let events: Vec<_> =
+            (0..count).map(|i| named(step * 10 + i, "thud", DVec3::NEG_Z * (30.0 - 0.4 * (step + i) as f64))).collect();
+        player.step(&HERE, &events, &CALM, &Open).unwrap();
+    }
+    let jump = largest_jump(player.recording());
+    println!("largest jump {:.1} % while giving way", jump * 100.0);
+    assert!(jump < 0.015);
+}
+
 #[test]
 fn wind_and_rain_are_as_loud_as_they_should_be() {
     let hear = |wind: f64, rain_mm_h: f64, space: &dyn Fn() -> World| {

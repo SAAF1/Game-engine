@@ -11,13 +11,13 @@ workspace = true
 
 [features]
 # Plays through the sound card. Off by default, so that tests need neither a card nor its system libraries.
-speakers = ["kira/cpal"]
+speakers = ["dep:cpal"]
 
 [dependencies]
+cpal = { workspace = true, optional = true }
 eng-core.workspace = true
 eng-physics.workspace = true
 hound.workspace = true
-kira.workspace = true
 ron.workspace = true
 serde.workspace = true
 thiserror.workspace = true
