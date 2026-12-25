@@ -47,8 +47,6 @@ pub struct CaptureSettings {
     /// Then stay open and take pictures on request. See [`crate::studio`].
     #[cfg(feature = "dev")]
     pub studio: bool,
-    /// Which code this is, for `compare` to check. Goes into `shots.json`.
-    pub source: String,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
 }
@@ -84,6 +82,13 @@ pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
         })
         .collect()
 }
+
+/// Which code this library was built from, for `cargo xtask` to check. It belongs here and not in the
+/// program: Cargo then builds the library again whenever the code is different.
+const SOURCE: &str = match option_env!("ENG_SOURCE") {
+    Some(source) => source,
+    None => "",
+};
 
 /// Written beside the pictures as `shots.json`.
 #[derive(Default, Serialize)]
@@ -218,7 +223,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     }
     let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
     let report = Report {
-        source: settings.source.clone(),
+        source: SOURCE.into(),
         stand_ins: data.stand_ins.clone(),
         quality: format!("{:?}", look.quality),
         light: format!("{:?}", look.light),
