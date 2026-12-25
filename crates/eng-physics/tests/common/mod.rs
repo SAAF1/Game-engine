@@ -111,3 +111,57 @@ pub fn side_by_side<T: Send, const N: usize>(cases: [T; N], job: impl Fn(T) + Sy
         }
     });
 }
+
+/// A small random number generator, so every case can be run again from its number.
+pub struct Dice(u64);
+
+impl Dice {
+    pub fn new(case: u64) -> Self {
+        Self(case.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x5851_f42d_4c95_7f2d)
+    }
+
+    pub fn between(&mut self, least: f64, most: f64) -> f64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = self.0;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        least + (most - least) * ((x ^ (x >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    pub fn chance(&mut self, share: f64) -> bool {
+        self.between(0.0, 1.0) < share
+    }
+}
+
+/// A body made of boxes, given by two opposite corners each.
+pub fn boxes(kind: BodyKind, layer: Layer, corners: &[(DVec3, DVec3)]) -> BodyDesc {
+    let part = |(a, b): &(DVec3, DVec3)| {
+        let half = ((*b - *a) / 2.0).abs();
+        (Pose { position: (*a + *b) / 2.0, rotation: DQuat::IDENTITY }, Shape::Box { half: half.as_vec3() })
+    };
+    body(kind, layer, Shape::Compound { parts: corners.iter().map(part).collect() }, Pose::IDENTITY, 3_500_000.0)
+}
+
+/// How deep an upright person is in any of these boxes, metres, all in the space of the boxes.
+/// Negative for a gap. Counts corners as sharp, so up to 21 mm at an edge is only a touch.
+pub fn depth(corners: &[(DVec3, DVec3)], feet: DVec3, height: f64, radius: f64) -> f64 {
+    let gap = |(a, b): &(DVec3, DVec3)| {
+        let (low, high) = (a.min(*b), a.max(*b));
+        let line = (0..=60).map(|i| feet + DVec3::Y * (radius + (height - 2.0 * radius) * f64::from(i) / 60.0));
+        line.map(|p| p.distance(p.clamp(low, high))).fold(f64::MAX, f64::min)
+    };
+    radius - corners.iter().map(gap).fold(f64::MAX, f64::min)
+}
+
+/// Runs cases 0 to `count` on four threads and returns what they give, in order.
+pub fn many<T: Send>(count: u64, job: impl Fn(u64) -> T + Sync) -> Vec<T> {
+    let job = &job;
+    let mut done: Vec<(u64, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..4)
+            .map(|w| scope.spawn(move || (w..count).step_by(4).map(|case| (case, job(case))).collect::<Vec<_>>()))
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap()).collect()
+    });
+    done.sort_by_key(|(case, _)| *case);
+    done.into_iter().map(|(_, result)| result).collect()
+}

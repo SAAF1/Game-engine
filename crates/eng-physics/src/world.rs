@@ -1,4 +1,5 @@
 use crate::character::{Character, SeenFrom};
+use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::units::*;
 use crate::*;
@@ -22,6 +23,7 @@ pub struct World {
     next: u64,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
+    ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
     contacts: Contacts,
     /// Kinematic bodies given a target for the next step.
@@ -60,6 +62,7 @@ impl World {
             next: 0,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
+            ladders: BTreeMap::new(),
             contacts: Contacts::default(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
@@ -162,6 +165,7 @@ impl PhysicsApi for World {
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.remove_body(jolt).map_err(invalid)?;
+        self.ladders.retain(|_, ladder| ladder.body != jolt);
         self.bodies.remove(&id);
         self.moving.remove(&id);
         self.arrived.remove(&id);
@@ -249,6 +253,18 @@ impl PhysicsApi for World {
         })
     }
 
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        ladder::check(desc)?;
+        let body = self.get(body)?.jolt;
+        let id = LadderId(self.next_id());
+        self.ladders.insert(id, Ladder { body, desc: *desc });
+        Ok(id)
+    }
+
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.ladders.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let character = Character::new(&mut self.jolt, desc)?;
         let id = CharacterId(self.next_id());
@@ -291,7 +307,7 @@ impl PhysicsApi for World {
             self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
         }
         for character in self.characters.values_mut() {
-            character.step(&mut self.jolt, &self.seen_from)?;
+            character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
         }
         Ok(())
     }

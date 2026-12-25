@@ -179,6 +179,12 @@ impl PhysicsApi for TestWorld {
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
     }
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        self.inner.add_ladder(body, desc)
+    }
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.inner.remove_ladder(id)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
     }

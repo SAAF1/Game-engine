@@ -173,7 +173,7 @@ fn person(name: &str, x: f64, z: f64) -> Named<CharacterDesc> {
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
-    let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
+    let input = CharacterInput { walk: DVec3::new(x, 0.0, z), ..Default::default() };
     Event::Walk { at, character: "sailor".into(), input }
 }
 
