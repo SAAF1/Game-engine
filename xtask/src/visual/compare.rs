@@ -72,8 +72,10 @@ fn draw_older(args: &Args, work: &Path) -> Result<PathBuf, String> {
         println!("{} is new, so the older code draws the new file", full.display());
         full
     });
-    shoot_from(&code, &scenario, &pictures, &args.scene.options())
-        .map_err(|e| format!("drawing `{}` failed: {e}", args.before))?;
+    let drawn = shoot_from(&code, &scenario, &pictures, &args.scene.options());
+    // Leaves the copy clean, so nobody commits the missing file by accident.
+    git(&["checkout", "--quiet", "--", "."], &code)?;
+    drawn.map_err(|e| format!("drawing `{}` failed: {e}", args.before))?;
     Ok(pictures)
 }
 
