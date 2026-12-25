@@ -514,13 +514,14 @@ fn a_walk_is_one_walk_and_as_long_as_told() {
         let mut sim = Sim::load(&scenario(file)).unwrap();
         let walks = sim.scenario().events.iter().filter(|e| matches!(e, Event::Walk { .. })).count();
         let (mut changes, mut before) = (0, false);
+        let start = sim.frame().strides[0].distance;
         for _ in 0..(sim.scenario().duration / DT) as usize {
             sim.step().unwrap();
             let walking = sim.frame().strides[0].walking;
             changes += usize::from(walking != before);
             before = walking;
         }
-        let walked = sim.frame().strides[0].distance;
+        let walked = sim.frame().strides[0].distance - start;
         assert!(
             changes == walks && (walked - told).abs() < 0.1,
             "{file}: {walked:.2} m, {changes} changes in {walks} walks"
