@@ -31,6 +31,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, (choose, keep_time).chain().in_set(SceneSet::Draw));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn choose(
     mut commands: Commands,
     men: Query<(Entity, &Moves, &WorldAssetRoot)>,
