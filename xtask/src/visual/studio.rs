@@ -185,6 +185,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn numbers_json_cannot_write_are_refused() {
+        assert_eq!(number("-1.5"), Ok(-1.5));
+        assert!(["NaN", "inf", "1e999", "x"].iter().all(|text| number(text).is_err()));
+    }
+
+    #[test]
     fn answers_and_errors_are_understood() {
         let http = |body: &str| format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n{body}");
         assert_eq!(read_answer(&http(r#"{"id":1,"result":"working"}"#)), Ok(json!("working")));
