@@ -6,6 +6,7 @@
 //! one inside the hull, and never touches water that is merely seen past or through the ship.
 //! A grid of cells keeps the count to a few triangles.
 
+use super::grid::{PATCH_BEHIND, PATCH_SIDE};
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_assets::MaskMesh;
 use std::collections::HashMap;
@@ -32,6 +33,44 @@ pub struct HullTerm {
     foam_low: Vec2,
     foam_per_metre: f32,
     first_foam: u32,
+}
+
+/// The rectangle of fine water around a ship, on the undisturbed sea.
+#[derive(ShaderType, Clone, Copy, Default, Debug)]
+pub struct Patch {
+    /// In Bevy's space.
+    pub center: Vec2,
+    /// Towards the ship's stern, as (x, z).
+    pub astern: Vec2,
+    /// Across and along the ship.
+    pub half_size: Vec2,
+    pub spare: Vec2,
+}
+
+impl Patch {
+    /// `corners` hold the hull in its own space. `position` is in Bevy's.
+    pub fn around([low, high]: [Vec3; 2], position: Vec3, rotation: Quat) -> Self {
+        let astern = (rotation * Vec3::Z).xz();
+        // A ship standing on its bow or stern has no direction, and any will do.
+        let astern = astern.try_normalize().unwrap_or(Vec2::Y);
+        let across = Vec2::new(astern.y, -astern.x);
+        let (mut from, mut to) = (Vec2::INFINITY, Vec2::NEG_INFINITY);
+        for i in 0..8 {
+            let corner = Vec3::new([low.x, high.x][i & 1], [low.y, high.y][i >> 1 & 1], [low.z, high.z][i >> 2]);
+            let flat = (rotation * corner).xz();
+            let place = Vec2::new(flat.dot(across), flat.dot(astern));
+            (from, to) = (from.min(place), to.max(place));
+        }
+        from -= PATCH_SIDE;
+        to += Vec2::new(PATCH_SIDE, PATCH_BEHIND);
+        let middle = (from + to) / 2.0;
+        Self {
+            center: position.xz() + across * middle.x + astern * middle.y,
+            astern,
+            half_size: (to - from) / 2.0,
+            spare: Vec2::ZERO,
+        }
+    }
 }
 
 /// Appends a ship to `buffer`. `waterline` is the height of calm water in the ship's own space.
@@ -100,7 +139,7 @@ pub fn pack(mask: &MaskMesh, waterline: Option<f32>, buffer: &mut Vec<Vec4>) -> 
     Ok(term)
 }
 
-fn bounds(points: &[Vec3]) -> Option<(Vec3, Vec3)> {
+pub fn bounds(points: &[Vec3]) -> Option<(Vec3, Vec3)> {
     let first = *points.first()?;
     Some(points.iter().fold((first, first), |(low, high), p| (low.min(*p), high.max(*p))))
 }
@@ -128,6 +167,38 @@ fn check_closed(mask: &MaskMesh) -> Result<(), String> {
     }
     let open = edges.values().filter(|count| **count != 0).count();
     if open == 0 { Ok(()) } else { Err(format!("it isn't closed: {open} edges have no matching neighbour")) }
+}
+
+/// How many separate parts of a mask face the other way than its largest part. Where such a part overlaps
+/// another, the two cancel out and water shows.
+pub fn parts_facing_wrong(mask: &MaskMesh) -> usize {
+    // Triangles belong together if they share an edge. A shared corner isn't enough: separate parts may touch
+    // there. `part[i]` leads to the first triangle of the part that triangle `i` belongs to.
+    let place = |i: u32| mask.vertices[i as usize].to_array().map(|part| (part + 0.0).to_bits());
+    let mut part: Vec<usize> = (0..mask.triangles.len()).collect();
+    fn first(part: &mut [usize], mut i: usize) -> usize {
+        while part[i] != i {
+            part[i] = part[part[i]];
+            i = part[i];
+        }
+        i
+    }
+    let mut edges = HashMap::new();
+    for (i, [a, b, c]) in mask.triangles.iter().enumerate() {
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            let (from, to) = (place(*from), place(*to));
+            let neighbour = *edges.entry((from.min(to), from.max(to))).or_insert(i);
+            let (one, other) = (first(&mut part, i), first(&mut part, neighbour));
+            part[one] = other;
+        }
+    }
+    let mut volumes: HashMap<usize, f64> = HashMap::new();
+    for (i, t) in mask.triangles.iter().enumerate() {
+        let [a, b, c] = t.map(|i| mask.vertices[i as usize].as_dvec3());
+        *volumes.entry(first(&mut part, i)).or_default() += a.dot(b.cross(c)) / 6.0;
+    }
+    let largest = volumes.values().copied().max_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0);
+    volumes.values().filter(|volume| **volume * largest < 0.0).count()
 }
 
 impl HullTerm {
@@ -189,6 +260,33 @@ mod tests {
         let mut open = cube();
         open.triangles.pop();
         assert!(pack(&open, None, &mut buffer).unwrap_err().contains("closed"));
+    }
+
+    #[test]
+    fn a_part_that_faces_the_wrong_way_is_noticed() {
+        let cube_at = |x: f32, flipped: bool| {
+            let mut part = cube();
+            part.vertices.iter_mut().for_each(|v| v.x += x);
+            if flipped {
+                part.triangles.iter_mut().for_each(|t| t.swap(0, 1));
+            }
+            part
+        };
+        let both = |a: MaskMesh, b: MaskMesh| {
+            let after = a.vertices.len() as u32;
+            MaskMesh {
+                vertices: [a.vertices, b.vertices].concat(),
+                triangles: a.triangles.into_iter().chain(b.triangles.iter().map(|t| t.map(|i| i + after))).collect(),
+            }
+        };
+        let wrong = |a, b| parts_facing_wrong(&both(cube_at(0.0, a), cube_at(0.7, b)));
+        assert_eq!((wrong(false, false), wrong(true, true)), (0, 0), "facing the same way is enough");
+        assert_eq!((wrong(false, true), wrong(true, false)), (1, 1));
+
+        // The smaller one stands on a corner of the bigger one.
+        let mut small = cube_at(0.0, true);
+        small.vertices.iter_mut().for_each(|v| *v = *v * 0.5 + 2.0);
+        assert_eq!(parts_facing_wrong(&both(cube_at(0.0, false), small)), 1);
     }
 
     #[test]
