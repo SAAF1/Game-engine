@@ -6,7 +6,7 @@
 *Look track. 30 to 40 jobs. After Milestone 2's first slice.*
 
 - **Delivers:** calm to storm in one continuous sea. Sails, flags, ropes and capes that move in the same wind. Rain, wet and drying surfaces, lightning. A ship that sails by her sails.
-- **For any game:** wind, weather, cloth, ropes, wetness. **Only for ships:** `eng-aero` for sails, as a separate crate.
+- **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
 - **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
 - **First gates to define:** no cloth passes through a mast or a body, a sailed ship reaches the speed theory predicts within 10%, and storm pictures pass the same blind look as Milestone 2.

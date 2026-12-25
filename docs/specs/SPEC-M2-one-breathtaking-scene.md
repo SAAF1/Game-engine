@@ -17,9 +17,9 @@ A two-masted ship under way in late sun and a fresh breeze, close to a pebble sh
 The public scene uses the generated ship, CC0 scans and the public man. The real ships and the sailor use the same recipe privately, shown only in chat.
 
 ## How to read the job counts
-"Smooth" is the count if every first try works. Look work rarely does: expect **1.5 to 2.5 times** as many. The decision point therefore has a limit: we look after **30 jobs**, whatever is finished.
+"Smooth" is the count if every first try works. Look work rarely does: expect **1.5 to 2.5 times** as many. The decision point therefore has a limit: we look after **30 jobs**, whatever is finished. If time runs short, these give way first: wear and wetness in L10, the bow wave in L8a, grain and glare in L13.
 
-## Part 1: up to the decision, about 28 jobs if smooth
+## Part 1: up to the decision, about 29 jobs if smooth
 
 | Job | Builds | Waits for | Smooth |
 |---|---|---|---|
@@ -30,7 +30,7 @@ The public scene uses the generated ship, CC0 scans and the public man. The real
 | **L7 Spectral sea** | A real wind-sea spectrum in several sizes, on the GPU for pictures and in `f64` on the CPU for physics. Still a pure function of seed and time | O3 | 7 |
 | **L8a Living water** | The ship mirrored in the sea, foam that lingers, wake and bow wave | L3, L7 | 4 |
 | **L10 Real surfaces** | A small CC0 library with one naming rule. Detail up close, wear, wetness. Shared between models and compressed. Text files | L2 | 4 |
-| **L11a One detailed corner** | A few metres of ship with real plank edges, rail, bolts, rope and a gun | L10 | 2 |
+| **L11a One detailed corner** | A few metres of ship with real plank edges, rail, bolts, rope and a gun. The rest of the side facing view A gets L10's surfaces, and view A is framed on the detailed part | L10 | 3 |
 | **L13 The camera** | Exposure, film-like contrast, glare, a little grain. Starts on the sky picture. Effects run before upscaling where they must | L2 | 2 |
 
 **Decision point.** Judged mainly on **view A**. View B has no bounced light yet, so it uses sky light plus darkening in corners, and its caption says so. What follows from a yes or a no is in [the look plan](./LOOK-PLAN.md#the-decision-point).
@@ -41,7 +41,7 @@ The public scene uses the generated ship, CC0 scans and the public man. The real
 |---|---|---|---|
 | **L5 Bounced light** | Fixed probes that store how much sky each spot sees, relit live. Sails block light as they move. Captured reflections for everything but the sea. Starts with a 2-job trial on a moving ship | Decision | 8 |
 | **L8b Richer water** | Light through crests, spray, wet hull line, shallow water and shoreline foam | L8a | 4 |
-| **L11b The set** | The rest of the ship, light through sails, boathouse and shore, detail levels | L11a | 4 |
+| **L11b The set** | The rest of the ship, light through sails, boathouse and shore, detail levels | L11a | 3 |
 | **L12 People** | The sailor at mid-distance: skin, eyes, hair and cloth that hold up there. Continues C2 | L5, C2 | 8 to 10 |
 | **L3b Upscaling** | MetalFX on Macs, DLSS on NVIDIA, one switch. No trails behind water, ropes or people | L3 | 3 |
 | **L14 Fits any machine** | Quality steps, a governor that holds the frame rate, texture and geometry limits per machine | L1 | 3 |
@@ -54,7 +54,7 @@ Volumetric clouds (L9), a boathouse interior, people up close, longer views and 
 
 ## Two traps
 1. **The mirror can switch the upscaler off.** `bevy_metalfx` 0.5.0 refuses to run when it finds two 3D cameras, and it counts offscreen ones too. An ordinary reflection camera is a second one. L3 tries drawing the reflection in our own view without a camera, and patching the crate if that fails. L3b and L8a aren't planned further until this is settled.
-2. **Quality must never change the sea.** Ships float on the simulated waves, and all machines must agree on them ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Low settings may drop only small ripples that physics doesn't feel.
+2. **Quality must never change the sea.** Ships float on the simulated waves, and every machine must use the same ones ([ADR-009](../decisions/ADR-009-the-look-comes-first.md)). Low settings may drop only small ripples that physics doesn't feel.
 
 ## Gates
 

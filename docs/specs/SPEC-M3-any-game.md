@@ -15,7 +15,7 @@ One job is about one agent-hour of focused work, plus review. That is the rate M
 | **G1 Not only ships** | Sea is optional. `Fire` becomes a general "launch something". Ship gates and hulls move to `sandboxes/naval/`. A check for game words in `crates/` | `eng-sim`, `scenarios`, `sandboxes/naval` | S2 merged | 2 |
 | **G2 One door for input** | Commands with step and player number, live or from a file. Recording and replay. Two players | `eng-sim` | G1 | 2 |
 | **G3 Save and restore** | Full simulation state in one versioned file, physics included | `eng-sim`, `eng-physics` | G2 | 2 |
-| **G4 Moving like a person** | Crouch, stand only when there is room, climb ladders and steep stairs, slide on steep ground, step off moving floors | `eng-physics` | P4 merged | 3 |
+| **G4 Moving like a person** | Crouch, stand only when there is room, climb ladders and steep stairs, slide on steep ground, step off moving floors | `eng-physics` | P4 (people and crates, #17) merged | 3 |
 | **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground | `eng-bevy/src/animation/` | G4, a public man (C1), M2's decision | 4 |
 | **G6 Sound** | Sounds from simulation events, placed in space, muffled by walls, by material. Checked by rendering to a file | `crates/eng-audio` | G2 | 3 |
 | **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2, M2's decision | 3 |

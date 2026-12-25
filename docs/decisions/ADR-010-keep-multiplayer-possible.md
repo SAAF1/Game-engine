@@ -32,7 +32,7 @@ If we ever build it, the model is one computer in charge and the others followin
 
 ## Consequences
 - **Good:** saves, replays, and bugs that repeat exactly.
-- **Cost:** about 2 to 3 jobs in Milestone 3, and some discipline.
+- **Cost:** about 4 jobs in Milestone 3 (G2 and G3), which saves and replays need anyway, and some discipline.
 - **Not covered:** hiding network delay, matchmaking, cheating, or hundreds of players.
 
 ## Revisit if

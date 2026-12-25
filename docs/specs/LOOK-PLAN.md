@@ -53,7 +53,7 @@ On 2026-12-25 we spent about half an hour seeing how far Bevy gets with nothing 
 7. **Judge like an audience.** A fresh reviewer compares it blind with photos. Then `@saaf1` decides. Agents don't declare their own pictures beautiful.
 
 ## The decision point
-After at most **30 jobs**, sky, sea, reflection, materials, one detailed corner of the ship and the camera look stand in one picture for the first time. That is before the expensive parts: bounced light, volumetric clouds and people.
+After at most **30 jobs** we judge whatever stands in one picture. The aim is sky, sea, reflection, materials, one detailed corner of the ship and the camera look together. That is before the expensive parts: bounced light, volumetric clouds and people.
 
 - **`@saaf1` is impressed, or can see it getting there:** we go on.
 - **Not impressed,** and the reviewer can't name fixes worth about 10 more jobs: we build the same view from the same assets in Unreal 5 and compare on both machines. No Unreal work happens before that. The simulation, ships, people and scenarios don't depend on Bevy, so they can come along. We would lose agents that see and test everything without an editor or GPU.
@@ -88,7 +88,7 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 |---|---|---|
 | Now | Milestone 1 finishes | Milestone 1 finishes |
 | Next | **[2. One breathtaking scene](./SPEC-M2-one-breathtaking-scene.md)**, about 60 | **[3. Any game](./SPEC-M3-any-game.md)**, about 26, at most two lanes |
-| Then | Its second part, about 45, and **[4. Living wind and sea](./OUTLINE-M4-M6.md#4-living-wind-and-sea)**, 30 to 40 | **[5. Breaking things and crew](./OUTLINE-M4-M6.md#5-breaking-things-and-crew)**, 35 to 50 |
+| Then | Its "Later" list, about 45, and **[4. Living wind and sea](./OUTLINE-M4-M6.md#4-living-wind-and-sea)**, 30 to 40 | **[5. Breaking things and crew](./OUTLINE-M4-M6.md#5-breaking-things-and-crew)**, 35 to 50 |
 | After | **[6. A world](./OUTLINE-M4-M6.md#6-a-world)**, 40 to 60 | with the above |
 
 That is about 260 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 330 to 470**. A job is about one agent-hour plus review.

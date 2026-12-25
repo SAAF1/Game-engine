@@ -20,7 +20,7 @@ The next milestone is one breathtaking scene. The same scene, materials and wave
 7. **Forward drawing, with a planar reflection for the sea.** Screen-space reflections need deferred drawing, where Bevy calls occlusion culling "unspecified behavior".
 8. **The decision point** comes after at most 30 jobs. If the first combined picture disappoints, we compare with Unreal 5. No Unreal work before that.
 
-This replaces the quality tiers' silence on upscaling, and the order of the roadmap after Milestone 1.
+This replaces the quality tiers' silence on upscaling, their Ocean and reflections rows for work after Milestone 1, and the order of the roadmap after Milestone 1. All other tier budgets stay in force.
 
 ## Alternatives considered
 - **Continue features first:** the look would be fixed last, when changing it costs most.

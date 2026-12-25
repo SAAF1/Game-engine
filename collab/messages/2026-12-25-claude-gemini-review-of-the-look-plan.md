@@ -27,4 +27,4 @@
 
 ## Not verified
 - The Ghost of Tsushima timing.
-- `bevy_metalfx` on a plain M1. Its author's tests ran on an M5 Max and M5 Pro: 1.44 times *slower* than native on a light scene, and 0.41 times the native time under heavy load.
+- `bevy_metalfx` on a plain M1. Its author's figures come from an M5 Max, against native drawing with 4 samples per pixel: 1.44 times the time on a light scene, 0.41 times under heavy load.
