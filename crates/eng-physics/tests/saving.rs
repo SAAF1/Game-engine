@@ -680,3 +680,46 @@ fn jolts_part_is_checked_too() {
         assert!(World::load(&mend(&changed), &|_| None).is_err(), "{silly}");
     }
 }
+
+/// Where a flat and a steep body meet exactly where a climber looks for a floor, the same one counts after loading.
+#[test]
+fn floors_that_meet_where_a_climber_looks() {
+    let v = DVec3::new;
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let mut climbers = Vec::new();
+    for i in 0..200 {
+        let x = f64::from(i) * 3.0;
+        let flat = boxes(BodyKind::Static, Layer::World, &[(v(x - 1.0, 0.0, -2.0), v(x + 1.0, 2.0, 0.0))]);
+        // Its upper side goes through the floor where the climber looks for one, 0.2 m in.
+        let turn = DQuat::from_rotation_z(1.0);
+        // Lower by a bit more each time, down to 0.12 micrometres, so that for some both are equally far as floats.
+        let low = f64::from(i) * 0.6e-9;
+        let pose = Pose { position: v(x, 2.0 - low, -0.2) - turn * v(0.0, 0.05, 0.0), rotation: turn };
+        let steep = body(BodyKind::Static, Layer::World, cuboid(0.3, 0.05, 0.05), pose, 0.0);
+        let [first, second] = if i % 2 == 0 { [&flat, &steep] } else { [&steep, &flat] };
+        let ids = [world.add_body(first).unwrap(), world.add_body(second).unwrap()];
+        let ladder = LadderDesc { bottom: v(x, 0.0, 0.0), top: v(x, 2.0, 0.0), facing: DVec3::Z, width: 0.6 };
+        world.add_ladder(ids[(i % 2) as usize], &ladder).unwrap();
+        let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: v(x, 0.0, 0.35) };
+        let who = world.add_character(&desc).unwrap();
+        world.set_character_input(who, CharacterInput { climb: Some(1.0), ..Default::default() }).unwrap();
+        climbers.push(who);
+        world.step().unwrap();
+    }
+    for _ in 0..5 {
+        world.step().unwrap();
+    }
+    let Loaded { world: mut other, exact } = World::load(&world.save().unwrap(), &|_| None).unwrap();
+    assert!(exact);
+    for step in 0..300 {
+        world.step().unwrap();
+        other.step().unwrap();
+        for who in &climbers {
+            let (a, b) = (world.character(*who).unwrap().position, other.character(*who).unwrap().position);
+            assert_eq!(a, b, "{who:?} after {step} steps");
+        }
+    }
+    let up = climbers.iter().filter(|who| world.character(**who).unwrap().position.y > 1.9).count();
+    assert!((20..=180).contains(&up), "{up} of 200 found the floor");
+}

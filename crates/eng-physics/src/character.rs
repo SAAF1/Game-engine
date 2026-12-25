@@ -680,7 +680,9 @@ impl Character {
         let rotation = rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?;
         let look = |shape: oxijolt::Shape, middle: f64| {
             let cast = ShapeCast::new(&shape, point_in(start + up * middle), rotation, vec_in(by));
-            world.cast_shape(&cast, &QueryFilter::new().object_layers(&solid())).map_err(invalid)
+            // In a fixed order, so that a tie ends the same after loading a save.
+            let hits = world.cast_shape_all(&cast, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
+            Ok::<_, PhysicsError>(hits.into_iter().next())
         };
         let length = (self.height / 2.0 - self.radius).max(0.01);
         let body = oxijolt::Shape::new_capsule(length as f32, self.radius as f32).map_err(invalid)?;
