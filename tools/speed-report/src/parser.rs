@@ -1576,7 +1576,7 @@ fn classify_extra_name(name: &str, is_first: bool) -> ExtraEntry {
 
     if let Some(rest) = strip_prefix_ci(name, "without ") {
         entry.kind = ExtraEntryKind::Ablation;
-        entry.subsystem = Some(rest.trim().to_owned());
+        entry.subsystem = Some(canonicalize_extra_subsystem(rest.trim()));
         return entry;
     }
 
@@ -1600,6 +1600,24 @@ fn classify_extra_name(name: &str, is_first: bool) -> ExtraEntry {
         entry.subsystem = Some(name.to_owned());
     }
     entry
+}
+
+/// Canonicalizes `bench/extra.rs` `without ...` subsystem labels across benchmark revisions.
+///
+/// Commit `449d37c` renamed `without corner shading (SSAO)` to
+/// `without corner shading (SSAO) and without the depth pass it needs` because disabling SSAO also
+/// removes the depth prepass it requires. Mapping both forms to the same label names the depth pass
+/// in the reported cost and keeps diffs matched across old and new reports.
+fn canonicalize_extra_subsystem(raw: &str) -> String {
+    let lower = raw.to_ascii_lowercase();
+    if lower == "corner shading (ssao)"
+        || lower == "corner shading (ssao) and without the depth pass it needs"
+        || (lower.starts_with("corner shading (ssao)") && lower.contains("depth pass"))
+    {
+        "corner shading (SSAO) + depth pass".to_owned()
+    } else {
+        raw.to_owned()
+    }
 }
 
 /// Extracts `(+Y.Y)` or `(-Y.Y)` appearing before the next `,` or `. ` clause boundary.

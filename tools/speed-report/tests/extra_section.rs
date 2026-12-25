@@ -28,7 +28,7 @@ fn parses_and_analyzes_full_benchmark3_extra_8cd302a() {
     assert_eq!(extra.entries[1].frame_delta_ms, Some(9.6));
     assert_eq!(extra.entries[1].gpu_delta_ms, Some(9.30));
 
-    assert_eq!(extra.entries[2].subsystem.as_deref(), Some("corner shading (SSAO)"));
+    assert_eq!(extra.entries[2].subsystem.as_deref(), Some("corner shading (SSAO) + depth pass"));
     assert_eq!(extra.entries[3].subsystem.as_deref(), Some("smooth edges (SMAA)"));
     assert_eq!(extra.entries[4].subsystem.as_deref(), Some("sky light"));
     assert_eq!(extra.entries[5].subsystem.as_deref(), Some("shadows"));
@@ -58,7 +58,7 @@ fn parses_and_analyzes_full_benchmark3_extra_8cd302a() {
             .unwrap_or_else(|| panic!("missing isolated subsystem `{name}`: {:?}", report.isolated_subsystems))
     };
     assert!((sub("shadows").cost_ms - 2.9).abs() < 1e-9);
-    assert!((sub("corner shading (SSAO)").cost_ms - 2.2).abs() < 1e-9);
+    assert!((sub("corner shading (SSAO) + depth pass").cost_ms - 2.2).abs() < 1e-9);
     assert!((sub("sky light").cost_ms - 1.1).abs() < 1e-9);
     assert!((sub("smooth edges (SMAA)").cost_ms - 0.9).abs() < 1e-9);
     assert!((sub("sea discard").cost_ms - 0.8).abs() < 1e-9);
@@ -109,7 +109,7 @@ physics, on 1 of 8 processor cores. A step has 16.7 ms at 60 steps per second
     assert!((report.top_expensive[0].cost_ms - 5.5).abs() < 1e-9);
     assert_eq!(report.top_expensive[1].name, "shadows");
     assert!((report.top_expensive[1].cost_ms - 4.0).abs() < 1e-9);
-    assert_eq!(report.top_expensive[2].name, "corner shading (SSAO)");
+    assert_eq!(report.top_expensive[2].name, "corner shading (SSAO) + depth pass");
     assert!((report.top_expensive[2].cost_ms - 1.8).abs() < 1e-9);
 
     // `like the first again` jumped +4.0 ms (+10.5%) -> thermal throttling warning!
@@ -189,6 +189,57 @@ fn extra_section_survives_quotes_truncation_and_gpu_not_measured() {
 }
 
 #[test]
+fn parses_both_old_and_new_ssao_depth_pass_labels_and_matches_across_diff() {
+    // New label from commit 449d37c (`bench/extra.rs`).
+    let new_report_text = BENCH3_EXTRA.replace(
+        "without corner shading (SSAO):",
+        "without corner shading (SSAO) and without the depth pass it needs:",
+    );
+    assert_ne!(new_report_text, BENCH3_EXTRA);
+
+    let doc = parse_document(&new_report_text);
+    let extra = doc.runs[0].extra.as_ref().expect("extra section parsed");
+    assert_eq!(extra.entries[2].name, "without corner shading (SSAO) and without the depth pass it needs");
+    assert_eq!(extra.entries[2].subsystem.as_deref(), Some("corner shading (SSAO) + depth pass"));
+
+    let new_report = analyze_text(&new_report_text);
+    let ssao_cost = new_report
+        .isolated_subsystems
+        .iter()
+        .find(|s| s.name == "corner shading (SSAO) + depth pass" && s.source == CostSource::Ablation)
+        .expect("new label must report canonical SSAO + depth pass subsystem");
+    assert!((ssao_cost.cost_ms - 2.2).abs() < 1e-9);
+
+    let rendered = render_single("new.txt", &new_report);
+    assert!(rendered.contains("corner shading (SSAO) + depth pass"), "{rendered}");
+
+    // Diffing old label (`without corner shading (SSAO)`) vs new label (`... and without the depth pass it needs`)
+    // must match into a single subsystem diff row!
+    let same_diff = diff_texts("old.txt", BENCH3_EXTRA, "new.txt", &new_report_text);
+    let ssao_row = same_diff
+        .subsystems
+        .iter()
+        .find(|r| r.name == "corner shading (SSAO) + depth pass")
+        .expect("old and new SSAO labels must match in diff");
+    assert_eq!(ssao_row.verdict.as_str(), "no difference");
+
+    // Also verify a real cost change across the label rename is detected cleanly.
+    let faster_new_text = new_report_text.replace(
+        "without corner shading (SSAO) and without the depth pass it needs: frame 13.6 ms (-2.2)",
+        "without corner shading (SSAO) and without the depth pass it needs: frame 14.4 ms (-1.4)",
+    );
+    let changed_diff = diff_texts("old.txt", BENCH3_EXTRA, "faster.txt", &faster_new_text);
+    let changed_row = changed_diff
+        .subsystems
+        .iter()
+        .find(|r| r.name == "corner shading (SSAO) + depth pass")
+        .expect("old and new SSAO labels must match when cost changes");
+    assert!((changed_row.old_ms - 2.2).abs() < 1e-9);
+    assert!((changed_row.new_ms - 1.4).abs() < 1e-9);
+    assert_eq!(changed_row.verdict.as_str(), "faster");
+}
+
+#[test]
 fn cli_renders_benchmark3_extra_cleanly() {
     let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/benchmark3_extra_8cd302a.txt");
     let out = Command::new(env!("CARGO_BIN_EXE_speed-report")).arg(&fixture).output().unwrap();
@@ -199,6 +250,6 @@ fn cli_renders_benchmark3_extra_cleanly() {
     assert!(stdout.contains("TOP 3 MOST EXPENSIVE PARTS"));
     assert!(stdout.contains("1920x1080 Medium Noon"));
     assert!(stdout.contains("2560x1500 Medium Noon"));
-    assert!(stdout.contains("corner shading (SSAO)"));
+    assert!(stdout.contains("corner shading (SSAO) + depth pass"));
     assert!(stdout.contains("sea discard"));
 }

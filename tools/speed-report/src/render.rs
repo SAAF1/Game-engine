@@ -133,7 +133,7 @@ pub fn render_single(source_label: &str, report: &SingleReport) -> String {
         writeln!(out, "ISOLATED SUBSYSTEMS (from runs with that part switched off)").unwrap();
         writeln!(
             out,
-            "  {:<26} {:<17} {:>8} {:>8} {:>8} {:>8}  Basis",
+            "  {:<36} {:<17} {:>8} {:>8} {:>8} {:>8}  Basis",
             "Subsystem", "Size / Quality", "Cost ms", "%16.7ms", "%33.3ms", "%Frame"
         )
         .unwrap();
@@ -159,7 +159,7 @@ pub fn render_single(source_label: &str, report: &SingleReport) -> String {
             };
             writeln!(
                 out,
-                "  {:<26} {:<17} {:>8.2} {:>7.1}% {:>7.1}% {:>8}  {}",
+                "  {:<36} {:<17} {:>8.2} {:>7.1}% {:>7.1}% {:>8}  {}",
                 item.name,
                 item.config_label,
                 item.cost_ms,
@@ -298,7 +298,7 @@ pub fn render_diff(diff: &DiffReport) -> String {
 fn render_diff_table(out: &mut String, rows: &[DiffRow], decimals: usize) {
     writeln!(
         out,
-        "  {:<30} {:>8} {:>8} {:>9} {:>8} {:>9}  Verdict",
+        "  {:<36} {:>8} {:>8} {:>9} {:>8} {:>9}  Verdict",
         "Group / Name", "Old ms", "New ms", "Delta ms", "Delta %", "Spread"
     )
     .unwrap();
@@ -316,7 +316,7 @@ fn render_diff_table(out: &mut String, rows: &[DiffRow], decimals: usize) {
             row.repeat_spread_ms.map(|s| format!("{:.*} ms", decimals, s)).unwrap_or_else(|| "n/a".to_owned());
         writeln!(
             out,
-            "    {:<28} {:>8} {:>8} {:>9} {:>8} {:>9}  {}",
+            "    {:<34} {:>8} {:>8} {:>9} {:>8} {:>9}  {}",
             row.name,
             old_s,
             new_s,
