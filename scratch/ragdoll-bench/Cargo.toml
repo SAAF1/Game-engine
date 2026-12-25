@@ -1,0 +1,9 @@
+[package]
+name="b"
+version="0.0.0"
+edition="2024"
+[workspace]
+[dependencies]
+oxijolt = { version = "=2.0.1", features = ["double-precision", "glam033"] }
+[profile.release]
+debug=false

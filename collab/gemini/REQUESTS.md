@@ -1,14 +1,14 @@
 # Requests
 
-**Round 2, in this order: G08, then G04.** About 22 pictures, at most 10 more for retries. What is over isn't needed: please don't fill it up.
+**Round 2: G04, all nine sheets first.** At most 10 pictures for retries. What is over isn't needed: please don't fill it up.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G08** | The public man from close up | 4 | | **delivered** |
-| **G04** | Nine more men | 2 each, 18 | inputs | **open** for every man who has a folder in `inputs/` (`man01`–`man08` present) |
-| G01 | Test: one view alone against four views in one | 2 | | accepted |
+| **G04** | Nine more men | 9 sheets, then 9 fronts | | **open** |
+| G08 | The public man from close up | 4 | | delivered |
+| G01 | Test: one view alone against four views in one | 2 | | accepted. **Sheets win:** views in one sheet agree far better |
 | G02 | The public man, all round | 6 | | accepted |
-| G03 | One patch of cheek in five lights | 5 | | measured (`flat` is useful, don't repeat the lights) |
+| G03 | One patch of cheek in five lights | 5 | | **failed its trial, don't repeat:** three lamps predict the fourth worse than the flat photo does |
 | G05 | Eyes | 2 | | accepted |
 | G06 | Hair to copy from | 4 | | accepted |
 | G07 | Beards to copy from | 2 | | accepted |
@@ -47,17 +47,11 @@ We measure the real bumps in skin from how light falls on them, so **nothing but
 2. `from_left`, `from_right`, `from_top`, `from_bottom`: each one an edit of `flat`: *"The same photograph, with every pore and line in exactly the same place. Only the light changes: one small hard lamp from the [left], low, about 20 degrees above the skin, room otherwise dark."*
 
 ## G04 More men
-<<<<<<< HEAD
-Inputs: `inputs/man01/` and so on; each folder's README has a line about him. New men keep arriving on `origin/m1/gemini-men`, so merge that branch before each man. Output: `photos/G04/man01/` and so on. Two pictures each:
-1. `front`, alone, with the rules above and the line about him.
-2. `sheet`: lay his `front`, `left45`, `right45` and `chinup` out two by two, as you did for G01, with his own `front` photo as the reference.
-=======
-Inputs: `inputs/man01/` to `inputs/man09/`, each with a README that says who he is. Do whole men, in order, so that a break leaves complete ones. Keep the plain cape. The dark dots are pores and freckles: keep each in its place. For each man, two pictures, saved in `photos/G04/man01/`:
-1. `front`, alone, with the rules above.
-2. `sheet`: `front`, `left45`, `right45` and `chinup`, two by two, as in G01, with his own `front` photo as the reference.
->>>>>>> origin/m1/gemini-men
+Inputs: `inputs/man01/` to `man09/`; each README has a line about him. Output: `photos/G04/man01/` and so on.
+1. **First the `sheet` of every man, man01 to man09:** `sheet.png` with the rules above and the line about him, plus: *"Four views of one man. Keep each view in its own quarter, exactly in place, with the same marks on his skin, the same brightness and the same color in all four. No shine."* Save as `sheet`.
+2. **Only when all nine sheets are pushed,** the `front` of each man: `front.png` with the rules above, and his finished `sheet` as the reference for his skin. Save as `front`.
 
-Give each man his own skin: age, tone, scars, freckles, sunburn. **The four views must have the same brightness and color as his `front` photo.** In G02 the side views came out 15 to 50% brighter than the front, and paler. No shine: G02's side views have a little.
+If you already made some fronts, keep and push them, and use them as the reference for that man's sheet. Give each man his own skin: age, tone, scars, freckles, sunburn.
 
 ## G05 Eyes
 Output: `photos/G05/`. No input.
