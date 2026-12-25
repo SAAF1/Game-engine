@@ -11,14 +11,15 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 
 ## Done when
 - [x] Spectrum, swell, checks, and a quick exact sum on the CPU: [eng-ocean](../../crates/eng-ocean/README.md#a-sea-made-by-a-wind)
-- [x] Drawn against simulated height within 5 cm up to 150 m: `water/tests/wind.rs`. Worst 41 mm in 22 views
+- [x] Drawn against simulated height within 5 cm up to 150 m: `water/tests/wind.rs`. Worst 42 mm in 22 views
 - [x] Milestone 1's physics gates on the new sea: `crates/eng-sim/tests/wind_sea.rs`. Seeds were picked so that crates do reach the people; 72 runs over 12 seeds never failed for another reason
 - [x] Every older gate and test still passes (`cargo xtask check --all`)
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
-- **Now:** PR #29, after its review. The fixes and `main`, with gate 5's spyglass (#65), are on `m2/l7-review-fixes`. Left before pushing them to #29: compile the Bevy side, run the water tests and `crates/eng-sim/tests/wind_sea.rs`, because the swell changed, then `check --all`.
-- **Second PR** (`m2/l7b-whitecaps`, finished, needs `m2/l7-review-fixes` merged in), from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths.
+- **Now:** PR #29, both halves of its review answered on `m2/l7-review-fixes`: water, mirror and physics tests pass there. It goes to #29 once #72 (foam and wakes) is in `main` and merged in here.
+- **Second PR** (`m2/l7b-whitecaps`, finished, needs `m2/l7-review-fixes` merged in), from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths. The reviewer's order beside plate 3: short steep waves of 1 to 5 m with real shape near the ship, more whitecaps with lace and streaks, foam at the hull.
+- **Later:** Low adds up all 112 waves in each pixel; it could skip those smaller than a pixel.
 - A cloud machine first needs: `mold mesa-vulkan-drivers libvulkan1 libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libudev-dev libasound2-dev libx11-dev pkg-config`
 - Pictures: `cargo xtask shot scenarios/sea.scenario.ron --stand-ins --light sunset`. For "before", point its `sea` at `m1.sea.ron`.
 - Reference photos, public domain, NOAA: [force 5](https://commons.wikimedia.org/wiki/File:Beaufort_scale_5.jpg), [force 6](https://commons.wikimedia.org/wiki/File:Beaufort_scale_6.jpg). `m2.sea.ron` is force 6.
