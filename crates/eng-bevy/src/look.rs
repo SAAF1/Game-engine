@@ -8,6 +8,7 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::{Exposure, Hdr, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
+    gltf::DefaultGltfImageSampler,
     light::{
         Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
         DirectionalLightShadowMap, GeneratedEnvironmentMapLight, Skybox, atmosphere::ScatteringMedium,
@@ -34,6 +35,14 @@ pub enum Quality {
 }
 
 impl Quality {
+    /// Samples taken along a slanted texture. Decks, beaches and walls are mostly seen at a slant, where one alone smears.
+    fn slanted_samples(self) -> u16 {
+        match self {
+            Self::Low => 4,
+            Self::Medium => 8,
+        }
+    }
+
     /// The most triangles, draws and texture bytes a picture may use, shadows included.
     pub fn budget(self) -> (u64, u64, u64) {
         match self {
@@ -72,6 +81,7 @@ impl Plugin for LookPlugin {
         // The sky lights everything, so there is no extra flat light.
         app.insert_resource(GlobalAmbientLight::NONE)
             .init_resource::<Without>()
+            .add_systems(PreStartup, sharpen.run_if(resource_exists::<Look>))
             .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(plain))
             .add_systems(Update, (keep_sea_level, watch_for_close_ups.run_if(plain)).in_set(SceneSet::Draw));
     }
@@ -80,6 +90,13 @@ impl Plugin for LookPlugin {
 /// [`Cinema`] brings its own sky, sun and camera.
 fn plain(look: Option<Res<Look>>, cinema: Option<Res<Cinema>>) -> bool {
     look.is_some() && cinema.is_none()
+}
+
+/// Before any model loads, because a texture keeps the sampler it was loaded with.
+fn sharpen(look: Res<Look>, sampler: Res<DefaultGltfImageSampler>) {
+    let mut slanted = sampler.get();
+    slanted.set_anisotropic_filter(look.quality.slanted_samples());
+    sampler.set(&slanted);
 }
 
 struct Sun {

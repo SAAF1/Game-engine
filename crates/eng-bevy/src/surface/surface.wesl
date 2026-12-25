@@ -64,13 +64,22 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    // Where this is on the model, in metres, so that the marks move with it.
+    let place = get_world_from_local(in.instance_index);
+    let offset = in.world_position.xyz - place[3].xyz;
+    let at = vec3(
+        dot(place[0].xyz, offset) / dot(place[0].xyz, place[0].xyz),
+        dot(place[1].xyz, offset) / dot(place[1].xyz, place[1].xyz),
+        dot(place[2].xyz, offset) / dot(place[2].xyz, place[2].xyz),
+    );
+
     var pbr: PbrInput;
     if terms.untile == 0u {
         pbr = pbr_input_from_standard_material(in, is_front);
     } else {
         // Two copies of the picture, each shifted somewhere else in every spot of ground, fade into each other.
         // A copy only jumps to its next place while it is invisible.
-        let spot = 9.0 * rough_noise(vec3(in.world_position.xz * 0.23, 5.0).xzy, 0.0);
+        let spot = 9.0 * rough_noise(vec3(at.xz * 0.23, 5.0).xzy, 0.0);
         let k = floor(spot);
         let odd = fract(k * 0.5) > 0.25;
         let first = select(k, k + 1.0, odd);
@@ -92,14 +101,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
 
-    // Where this is on the model, in metres, so that the marks move with it.
-    let place = get_world_from_local(in.instance_index);
-    let offset = in.world_position.xyz - place[3].xyz;
-    let at = vec3(
-        dot(place[0].xyz, offset) / dot(place[0].xyz, place[0].xyz),
-        dot(place[1].xyz, offset) / dot(place[1].xyz, place[1].xyz),
-        dot(place[2].xyz, offset) / dot(place[2].xyz, place[2].xyz),
-    );
     let up = dot(normalize(place[1].xyz), pbr.world_normal);
     let pixel = length(fwidth(at));
 
@@ -128,10 +129,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.
     if terms.untile != 0u {
-        let field = rough_noise(at * 0.05 + 60.0, pixel * 0.05);
+        let field = rough_noise(at * 0.014 + 60.0, pixel * 0.014);
+        let other = rough_noise(at * 0.021 + 90.0, pixel * 0.021);
         let spots = rough_noise(at * 0.31 + 30.0, pixel * 0.31);
-        let dry = smoothstep(0.38, 0.62, field * 0.6 + spots * 0.4);
-        color = mix(color, color * mix(vec3(0.62, 0.74, 0.62), vec3(1.4, 1.12, 0.72), dry), saturate(terms.variation * 1.6));
+        // Three tones in broad patches with frayed edges: deep, fresh, and dry.
+        let fray = (spots - 0.5) * 0.35;
+        var tint = mix(vec3(0.5, 0.62, 0.55), vec3(0.95, 1.05, 0.7), smoothstep(0.42, 0.52, field + fray));
+        tint = mix(tint, vec3(1.75, 1.3, 0.85), smoothstep(0.53, 0.62, other + fray));
+        color = mix(color, color * tint, saturate(terms.variation * 1.6));
         color *= 0.72 + 0.56 * spots;
     }
 

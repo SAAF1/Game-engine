@@ -11,7 +11,6 @@ use bevy::{
         visibility::{CascadesVisibleEntities, VisibilitySystems, VisibleEntities},
     },
     gltf::GltfLoaderSettings,
-    image::ImageSamplerDescriptor,
     light::{CascadeShadowConfig, SimulationLightSystems},
     prelude::*,
     world_serialization::WorldInstanceReady,
@@ -76,6 +75,7 @@ impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
     pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
         // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
+        // If the graphics device is lost, the textures come back empty: load the models again.
         Self::open(assets, file, lods, RenderAssetUsages::RENDER_WORLD)
     }
 
@@ -87,13 +87,7 @@ impl Model {
     fn open(assets: &AssetServer, file: &Path, lods: Vec<Lod>, pictures: RenderAssetUsages) -> (Self, Visibility) {
         // Bevy would look for a relative path in its own `assets` folder.
         let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
-        let settings = move |s: &mut GltfLoaderSettings| {
-            s.load_materials = pictures;
-            // Decks, beaches and walls are mostly seen at a slant, where a plain sampler smears them.
-            let mut slanted = ImageSamplerDescriptor::linear();
-            slanted.set_anisotropic_filter(8);
-            s.default_sampler = Some(slanted);
-        };
+        let settings = move |s: &mut GltfLoaderSettings| s.load_materials = pictures;
         // Only the file. Asking for its scene here as well would make Bevy read everything a second time and
         // replace the meshes and images while they are in use, with anything prepared in them.
         let file = assets.load_builder().with_settings(settings).load(AssetPath::from_path_buf(full));
