@@ -611,7 +611,9 @@ mod tests {
         std::fs::write(&report, "Benchmark 3").unwrap();
         assert!(finished(&report).is_ok());
         assert!(begin_alone(Path::new("no/such/folder/report.txt"), &lock).is_err());
-        [&report, &lock].map(|file| std::fs::remove_file(file).unwrap());
+        for file in [&report, &lock] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 
     #[test]
