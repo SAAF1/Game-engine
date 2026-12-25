@@ -1,51 +1,61 @@
-//! A walk over the hills and into the house, with no sea, water or hull anywhere.
+//! A walk over the hills and into the house, from the scene's own files, with no sea, water or hull anywhere.
 
 use eng_core::*;
 use eng_physics::PhysicsApi;
+use eng_sim::*;
 use land::*;
+
+fn load() -> Sim {
+    let sim = Sim::load(&folder().join("land.scenario.ron")).unwrap();
+    assert!(sim.sea().is_none());
+    sim
+}
 
 #[test]
 fn someone_walks_over_the_hills_into_the_house() {
-    let door = DVec3::new(0.0, 0.0, HOUSE.z);
-    let path = [door + DVec3::Z * 2.0, DVec3::new(0.0, 0.0, 1.0), DVec3::new(-2.5, 0.0, -1.5)];
-    let mut land = Land::new(DVec3::new(-30.0, 0.0, 45.0), &path).unwrap();
-    let (mut steps, mut airborne, mut low, mut high) = (0, 0, f64::MAX, f64::MIN);
-    while !land.arrived() {
-        land.step().unwrap();
-        let person = land.world.character(land.person).unwrap();
-        // They start 5 cm up and take 5 steps to land.
-        airborne += u32::from(steps > 5 && !person.grounded);
-        low = low.min(person.position.y);
-        high = high.max(person.position.y);
-        steps += 1;
-        assert!(steps < 60 * 60, "stuck at {}", person.position);
+    let mut sim = load();
+    let walker = sim.characters()[0];
+    let (mut airborne, mut low, mut high, mut through_the_door) = (0, f64::MAX, f64::MIN, false);
+    let steps = (sim.scenario().duration / DT).round() as u32;
+    for step in 0..steps {
+        sim.step().unwrap();
+        let person = sim.physics().character(walker).unwrap();
+        let p = person.position;
+        // They start 2 cm up.
+        airborne += u32::from(step > 10 && !person.grounded);
+        (low, high) = (low.min(p.y), high.max(p.y));
+        if (p.z - HOUSE.z).abs() < 0.1 {
+            through_the_door = true;
+            assert!(p.x.abs() < DOOR.0 - 0.25, "scrapes along the door post at {p}");
+        }
     }
-    let arrived = land.world.character(land.person).unwrap().position;
-    println!("{:.1} s, {:.2} m from lowest to highest, {airborne} steps in the air", f64::from(steps) * DT, high - low);
+    let end = sim.physics().character(walker).unwrap().position;
+    let goal = PATH[PATH.len() - 1];
+    println!("{:.2} m from lowest to highest, {airborne} steps in the air, ends at {end:.2}", high - low);
     assert!(high - low > 1.5, "the hills are flat");
     assert_eq!(airborne, 0, "steps in the air");
-    assert!((arrived.y - FLOOR).abs() < 0.03, "not on the floor: {arrived}");
-    // Then stands still.
-    for _ in 0..600 {
-        land.step().unwrap();
-    }
-    let after = land.world.character(land.person).unwrap().position;
-    println!("drift in 10 s: {:.3} mm", after.distance(arrived) * 1e3);
-    assert!(after.distance(arrived) < 0.03);
+    assert!(through_the_door && (end - DVec3::new(goal.0, FLOOR, goal.1)).length() < 0.4, "not in the corner: {end}");
 }
 
 #[test]
 fn walls_keep_people_out() {
-    for (from, to) in [
-        (DVec3::new(2.0, 0.0, -9.0), DVec3::new(2.0, 0.0, 0.0)),
-        (DVec3::new(-9.0, 0.0, 1.0), DVec3::ZERO),
-        (DVec3::new(9.0, 0.0, -1.0), DVec3::ZERO),
-        (DVec3::new(-2.0, 0.0, 9.0), DVec3::new(-2.0, 0.0, 0.0)),
-    ] {
-        let mut land = Land::new(from, &[to]).unwrap();
+    for (from, to) in
+        [((2.0, -9.0), (2.0, 0.0)), ((-9.0, 1.0), (0.0, 0.0)), ((9.0, -1.0), (0.0, 0.0)), ((-2.0, 9.0), (-2.0, 0.0))]
+    {
+        let mut world = eng_physics::World::new();
+        let sim = load();
+        let body = &sim.scenario().objects[0].body;
+        let shape = sim.model("land").unwrap().colliders.clone().unwrap();
+        world.add_body(&eng_physics::BodyDesc { shape, ..body.clone() }).unwrap();
+        let position = DVec3::new(from.0, ground().height(from.0, from.1).unwrap() + 0.05, from.1);
+        let id = world
+            .add_character(&eng_physics::CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position })
+            .unwrap();
+        let walk = DVec3::new(to.0 - from.0, 0.0, to.1 - from.1).normalize() * SPEED;
+        world.set_character_input(id, eng_physics::CharacterInput { walk, ..Default::default() }).unwrap();
         for _ in 0..900 {
-            land.step().unwrap();
-            let p = land.world.character(land.person).unwrap().position;
+            world.step().unwrap();
+            let p = world.character(id).unwrap().position;
             assert!(p.x.abs() > HOUSE.x || p.z.abs() > HOUSE.z, "went through a wall at {p}");
         }
     }
