@@ -354,18 +354,22 @@ fn the_size_and_time_of_a_save() {
 
 fn hills(side: u32) -> HeightGround {
     let height = |i: u32| (3.0 * (f64::from(i % side) * 0.13).sin() * (f64::from(i / side) * 0.11).cos()) as f32;
-    HeightGround { side, spacing: 1.0, heights: (0..side * side).map(height).collect() }
+    HeightGround { columns: side, rows: side, spacing: 1.0, heights: (0..side * side).map(height).collect() }
 }
 
 /// People and crates on a height map, one crate asleep and one rolling down.
 #[test]
 fn worlds_with_hills_are_saved_too() {
-    for side in [101u32, 1001] {
+    for (side, building) in [(101u32, false), (1001, false), (101, true)] {
         let ground = hills(side);
+        // With a building the map is one part of several.
+        let whole = |ground: &HeightGround, wall: f32| {
+            let ground = Shape::Ground(ground.clone());
+            let wall = (at(20.0, 0.0, 0.0), cuboid(0.2, wall, 4.0));
+            if building { Shape::Compound { parts: vec![(Pose::IDENTITY, ground), wall] } } else { ground }
+        };
         let mut world = World::new();
-        world
-            .add_body(&body(BodyKind::Static, Layer::World, Shape::Ground(ground.clone()), Pose::IDENTITY, 0.0))
-            .unwrap();
+        world.add_body(&body(BodyKind::Static, Layer::World, whole(&ground, 5.0), Pose::IDENTITY, 0.0)).unwrap();
         for i in 0..30 {
             let (x, z) = (f64::from(i % 6) * 3.0 - 8.0, f64::from(i / 6) * 3.0 - 8.0);
             let on = |up: f64| DVec3::new(x, ground.height(x, z).unwrap() + up, z);
@@ -382,14 +386,15 @@ fn worlds_with_hills_are_saved_too() {
         let start = std::time::Instant::now();
         let text = world.save().unwrap();
         let saved = start.elapsed();
-        let Loaded { world: other, exact } = World::load(&text, &|_| Some(Shape::Ground(ground.clone()))).unwrap();
+        let Loaded { world: other, exact } = World::load(&text, &|_| Some(whole(&ground, 5.0))).unwrap();
         let loaded = start.elapsed() - saved;
         println!("{side} x {side} points: {} kB, saved in {saved:.1?}, loaded in {loaded:.1?}", text.len() / 1000);
         let refused = |ground: &dyn Fn(BodyId) -> Option<Shape>| World::load(&text, ground).err();
         assert!(matches!(refused(&|_| None), Some(PhysicsError::GroundMissing(BodyId(1)))));
         let mut changed = ground.clone();
         changed.heights[5] += 0.001;
-        for other in [Shape::Ground(changed), Shape::Sphere { radius: 1.0 }] {
+        let higher = building.then(|| whole(&ground, 5.1));
+        for other in [whole(&changed, 5.0), Shape::Sphere { radius: 1.0 }].into_iter().chain(higher) {
             let error = refused(&|_| Some(other.clone()));
             assert!(matches!(error, Some(PhysicsError::GroundChanged(BodyId(1)))), "{error:?}");
         }

@@ -2,7 +2,7 @@
 
 use crate::units::*;
 use crate::*;
-use oxijolt::{ContactEvent, ContactManifold, PhysicsWorld, SubShapeIdPair};
+use oxijolt::{ContactEvent, ContactManifold, ContactSettings, PhysicsWorld, SubShapeIdPair};
 use std::collections::{HashMap, HashSet};
 
 /// Rounds of collision detection and solving in each `DT`. With one, a crate that falls over at 5 m/s
@@ -13,6 +13,10 @@ pub const COLLISION_STEPS: u32 = 4;
 const TOUCH_GAP: f64 = 0.002;
 /// Slowest hit that bounces, m/s. Jolt's default.
 const MIN_BOUNCE_SPEED: f64 = 1.0;
+/// Less than this is rounding, m/s.
+const NO_CHANGE: f64 = 1e-3;
+/// After this many the number no longer changes much.
+const BLOW_ROUNDS: u32 = 20;
 
 /// How the moving bodies were about to move before the step.
 pub type Before = HashMap<oxijolt::BodyId, Approach>;
@@ -37,6 +41,23 @@ pub struct Pair {
 impl From<SubShapeIdPair> for Pair {
     fn from(pair: SubShapeIdPair) -> Self {
         Self { bodies: [pair.body1, pair.body2], parts: [pair.sub_shape1.to_raw(), pair.sub_shape2.to_raw()] }
+    }
+}
+
+impl Approach {
+    /// A hit comes at any moment of the step, and until then the body went on as it was. Afterwards it moved
+    /// as it does now, so the place where it ended up tells when that was.
+    fn center_at_the_hit(&self, body: &oxijolt::BodyRef<'_>) -> DVec3 {
+        let after = vec_out(body.linear_velocity());
+        let change = self.motion.linear - after;
+        let time = if change.length() < NO_CHANGE {
+            // Nothing has hit it, but something is near. That was seen in the last round, or it would have.
+            DT * (1.0 - 1.0 / f64::from(COLLISION_STEPS))
+        } else {
+            let moved = point_out(body.center_of_mass_position()) - self.center;
+            (moved - after * DT).dot(change) / change.length_squared()
+        };
+        self.center + self.motion.linear * time.clamp(0.0, DT)
     }
 }
 
@@ -75,7 +96,7 @@ impl Contacts {
             let known = self.touching.contains(&pair);
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
-            let closing = closing_speed(&manifold, before);
+            let closing = closing_speed(world, &manifold, before);
             if gap > 0.0 && closing * DT / f64::from(COLLISION_STEPS) < gap && !(known && gap < TOUCH_GAP) {
                 if !seen.contains_key(&pair) {
                     self.touching.remove(&pair);
@@ -83,11 +104,7 @@ impl Contacts {
                 continue;
             }
             let started = self.touching.insert(pair);
-            let blow = if started && !settings.is_sensor() {
-                blow(world, &manifold, closing, settings.combined_restitution().into(), before)
-            } else {
-                0.0
-            };
+            let blow = if started && !settings.is_sensor() { blow(world, &manifold, &settings, before) } else { 0.0 };
             let Some(new) = contact(world, &manifold, blow, started) else { continue };
             match seen.get(&pair) {
                 None => {
@@ -137,41 +154,67 @@ fn middle(manifold: &ContactManifold) -> DVec3 {
 }
 
 /// How fast the two bodies approached each other at the contact, m/s.
-fn closing_speed(manifold: &ContactManifold, before: &Before) -> f64 {
+fn closing_speed(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> f64 {
     let point = middle(manifold);
     let speed = |id| {
-        before.get(&id).map_or(DVec3::ZERO, |b| {
-            // A swept body hits far from where it started, so only its own speed counts.
-            if b.swept { b.motion.linear } else { b.motion.at(point, b.center) }
-        })
+        let (Some(b), Ok(body)) = (before.get(&id), world.body(id)) else { return DVec3::ZERO };
+        // A swept body hits far from where it started, so only its own speed counts.
+        if b.swept { b.motion.linear } else { b.motion.at(point, b.center_at_the_hit(&body)) }
     };
     (speed(manifold.pair.body1) - speed(manifold.pair.body2)).dot(vec_out(manifold.normal))
 }
 
-/// The impulse of a new contact in newton-seconds, as if only these two bodies touched. Jolt has an
-/// estimate too, but only in the step where bodies come near each other, which can be before they
+/// The impulse of a new contact along its normal in newton-seconds, as if only these two bodies touched. Jolt
+/// has an estimate too, but only in the step where bodies come near each other, which can be before they
 /// touch, and it is up to 80 times too small for a cannonball.
-fn blow(world: &PhysicsWorld, manifold: &ContactManifold, closing: f64, restitution: f64, before: &Before) -> f64 {
+fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSettings, before: &Before) -> f64 {
     let normal = vec_out(manifold.normal);
-    let bodies = [(manifold.pair.body1, -normal), (manifold.pair.body2, normal)];
+    let bodies = [(manifold.pair.body1, -1.0), (manifold.pair.body2, 1.0)];
     let point = middle(manifold);
-    // How far one newton-second moves the two apart, m/s.
-    let mut give = 0.0;
-    for (id, pushed_along) in bodies {
+    // How the second body moves at the point as seen from the first, m/s.
+    let mut speed = DVec3::ZERO;
+    let mut movable = Vec::new();
+    for (id, side) in bodies {
         let (Some(approach), Ok(body)) = (before.get(&id), world.body(id)) else { continue };
+        let center = approach.center_at_the_hit(&body);
+        speed += side * approach.motion.at(point, center);
         let Some(mass) = approach.mass else { continue };
         if approach.swept {
             // Its place at the moment of the hit isn't known, but its change of momentum is.
             let change = vec_out(body.linear_velocity()) - approach.motion.linear;
-            return (mass * change.dot(pushed_along)).max(0.0);
+            return (mass * change.dot(side * normal)).max(0.0);
         }
-        let lever = (point - approach.center).cross(normal);
-        let rows = body.inverse_inertia().unwrap_or_default().map(|row| Vec3::from(row).as_dvec3());
-        let turn = DVec3::new(rows[0].dot(lever), rows[1].dot(lever), rows[2].dot(lever)) / KG_PER_UNIT;
-        give += 1.0 / mass + turn.dot(lever);
+        let lever = point - center;
+        let rows = body.inverse_inertia().unwrap_or_default().map(|row| Vec3::from(row).as_dvec3() / KG_PER_UNIT);
+        movable.push((mass, lever, rows));
     }
-    let bounce = if closing > MIN_BOUNCE_SPEED { restitution } else { 0.0 };
-    if give > 0.0 { closing.max(0.0) * (1.0 + bounce) / give } else { 0.0 }
+    if movable.is_empty() {
+        return 0.0;
+    }
+    // What a push at the point changes about that speed.
+    let give = |push: DVec3| {
+        let one = |(mass, lever, rows): &(f64, DVec3, [DVec3; 3])| {
+            let twist = lever.cross(push);
+            push / *mass + DVec3::from(rows.map(|row| row.dot(twist))).cross(*lever)
+        };
+        movable.iter().map(one).sum::<DVec3>()
+    };
+    let closing = -speed.dot(normal);
+    let bounce = if closing > MIN_BOUNCE_SPEED { f64::from(settings.combined_restitution()) } else { 0.0 };
+    let friction = f64::from(settings.combined_friction());
+    let (along, across) = normal.any_orthonormal_pair();
+    // Friction and the push of the hit change each other, so they are worked out in turns, as Jolt does.
+    let (mut push, mut drag) = (0.0, DVec3::ZERO);
+    for _ in 0..BLOW_ROUNDS {
+        for axis in [along, across] {
+            let now = speed + give(normal * push + drag);
+            drag -= axis * now.dot(axis) / axis.dot(give(axis));
+        }
+        drag = drag.clamp_length_max(friction * push);
+        let now = speed + give(normal * push + drag);
+        push = (push - (now.dot(normal) - bounce * closing) / normal.dot(give(normal))).max(0.0);
+    }
+    push
 }
 
 fn contact(world: &PhysicsWorld, manifold: &ContactManifold, impulse: f64, started: bool) -> Option<Contact> {

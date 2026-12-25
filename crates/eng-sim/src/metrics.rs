@@ -585,9 +585,10 @@ fn outline(shape: &Shape) -> Option<(DVec3, DVec3)> {
             around(&mut corners.flatten())
         }
         Shape::Ground(ground) => {
-            let half = ground.half();
+            let [x, z] = ground.half();
+            let half = DVec3::new(x, 0.0, z);
             let (low, high) = around(&mut ground.heights.iter().map(|h| DVec3::Y * f64::from(*h)))?;
-            Some((low - DVec3::new(half, 0.0, half), high + DVec3::new(half, 0.0, half)))
+            Some((low - half, high + half))
         }
         Shape::FromModel => None,
     }
