@@ -344,6 +344,8 @@ impl Character {
             && self.climb(world, seen, ladders, hold, climb.unwrap_or_default())?
         {
             self.slope = None;
+            self.wedge = None;
+            self.walls.clear();
             self.skids = false;
             return Ok(());
         }
@@ -551,8 +553,8 @@ impl Character {
     }
 
     /// Looks for the ground below after someone was squeezed off it. Jolt doesn't follow the floor
-    /// down after a push upwards. If the edge of a step beside them is
-    /// in the way, they fall past it instead.
+    /// down after a push upwards. If the edge of a step beside them is in the way, they fall past it
+    /// instead.
     pub fn step_down(
         &mut self,
         world: &mut PhysicsWorld,

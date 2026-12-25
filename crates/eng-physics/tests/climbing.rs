@@ -206,6 +206,25 @@ fn letting_go_and_catching_the_ladder_again() {
     scene.until(1.0, |s| s.grounded);
 }
 
+/// Letting go and jumping in the same step leaps off, as high as any jump.
+#[test]
+fn leaping_off_a_ladder() {
+    let plan = Plan { degrees: 90.0, rise: 4.0, roll: 0.0, ..Default::default() };
+    let mut scene = Scene::new(&plan, DVec3::Z * 0.4);
+    scene.climb(1.0);
+    scene.until(5.0, |s| s.position.y > 1.0);
+    let from = scene.feet();
+    scene.input(CharacterInput { walk: DVec3::Z * 1.4, jump: true, ..Default::default() });
+    let mut top = scene.step().y;
+    scene.input(CharacterInput { walk: DVec3::Z * 1.4, ..Default::default() });
+    while !scene.state().grounded {
+        top = top.max(scene.step().y);
+    }
+    let landed = scene.feet();
+    assert!((0.40..0.50).contains(&(top - from.y)), "leapt {} m up", top - from.y);
+    assert!(landed.y.abs() < 0.01 && landed.z > from.z + 0.8, "landed at {landed}");
+}
+
 /// The hatch only has room for 1.5 m.
 #[test]
 fn stooping_through_a_tight_hatch() {

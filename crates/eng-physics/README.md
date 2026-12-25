@@ -16,6 +16,11 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Loose things bump into a body with the person's own mass. Someone who stands still holds against light things, and is shoved along by heavy ones once they are 8 cm deep. Balls, rays and other people pass through them.
 - Jolt rounds the edges of boxes by 5 cm. Something that touches a corner looks up to 37 mm deep in a sharp-edged picture of the crate.
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
+- `CharacterInput::height` makes people stoop or crouch, the feet where they are. They only get up with 1 cm to spare above their head. Until then they stay as low as they are and keep trying.
+- A ladder is a line on a body (`add_ladder`), not something physics finds in the shape. `CharacterInput::climb` takes hold of one within 0.6 m, climbs and gets off at the ends; `None` lets go, and jumping in the same step leaps off. Someone who lost a ladder has to let go before they can grab one again. A tight hatch needs a stoop: people don't duck by themselves.
+- Ground steeper than 50 degrees makes people slide, with a friction of 0.6. Only `World` and `Hull` bodies do that, not loose things.
+- People who step onto ground with another speed skid for a moment: their speed changes by at most 10 m/s2.
+- **Known flaw:** someone in the air who is pressed against a wall that leans falls slowly. On a deck rolling 22 degrees the deck can sink 1 m below them meanwhile.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
 - **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
