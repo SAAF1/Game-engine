@@ -5,23 +5,27 @@
 
 use super::{
     Prepared,
-    spray::{BURSTS, Burst, FLIGHT},
+    hulls::{self, MAX_HULLS},
+    spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
     play::{TRAIL_POINTS, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
 };
 use bevy::{
-    asset::{AssetPath, embedded_asset, embedded_path},
+    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::primitives::Aabb,
     light::NotShadowCaster,
+    mesh::PrimitiveTopology,
     platform::collections::HashMap,
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
+use eng_assets::MaskMesh;
 use eng_core::{DVec3, Pose};
 use eng_ocean::WaterSurface;
+use std::ops::Range;
 
 /// Places along each side of a hull. The same number is in the shader.
 const STATIONS: usize = 32;
@@ -96,21 +100,80 @@ struct Film;
 #[derive(Resource, Default)]
 struct Films(HashMap<String, Handle<FilmMaterial>>);
 
-#[allow(clippy::type_complexity)]
+enum Near {
+    Nothing,
+    Part(Box<Mesh>),
+    /// Its triangles can't be read.
+    Unknown,
+}
+
+/// The triangles of a mesh that reach into a range of heights. `place` leads to the space of those heights.
+///
+/// Planks that face the inside of a ship stay dry. Her `mask` tells which.
+fn near_water(
+    meshes: &Assets<Mesh>,
+    shape: &Mesh3d,
+    place: &Transform,
+    heights: Range<f32>,
+    mask: Option<&MaskMesh>,
+) -> Near {
+    let Some(mesh) = meshes.get(&shape.0) else { return Near::Unknown };
+    let points = |kind| mesh.try_attribute(kind).ok().and_then(|a| a.as_float3());
+    let (Some(corners), Some(normals)) = (points(Mesh::ATTRIBUTE_POSITION), points(Mesh::ATTRIBUTE_NORMAL)) else {
+        return Near::Unknown;
+    };
+    if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
+        return Near::Unknown;
+    }
+    let order: Vec<usize> = match mesh.try_indices() {
+        Ok(indices) => indices.iter().collect(),
+        Err(_) => (0..corners.len()).collect(),
+    };
+    let wanted: Vec<usize> = (order.chunks_exact(3))
+        .filter(|t| {
+            let at: Vec<Vec3> = t.iter().map(|i| place.transform_point(corners[*i].into())).collect();
+            if !(at.iter().any(|p| p.y > heights.start) && at.iter().any(|p| p.y < heights.end)) {
+                return false;
+            }
+            // The mask lies a little inside the outer planks, so this looks a hand's breadth in front of the face.
+            let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero() * 0.12;
+            let middle = (at[0] + at[1] + at[2]) / 3.0 + front;
+            !mask.is_some_and(|mask| hulls::is_inside(mask, middle))
+        })
+        .flatten()
+        .copied()
+        .collect();
+    if wanted.is_empty() {
+        return Near::Nothing;
+    }
+    let pick = |all: &[[f32; 3]]| wanted.iter().map(|i| all[*i]).collect::<Vec<_>>();
+    let part = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pick(corners))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, pick(normals));
+    Near::Part(Box::new(part))
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn dress(
     mut commands: Commands,
     prepared: Res<Prepared>,
     new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>)>,
-    above: Query<(Option<&Thing>, Option<&ChildOf>)>,
+    above: Query<(Option<&Thing>, Option<&ChildOf>, Option<&Transform>)>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
 ) {
     for (mesh, shape) in &new {
         let mut entity = mesh;
+        // From the mesh's space to that of the whole thing.
+        let mut place = Transform::IDENTITY;
         let found = loop {
             match above.get(entity) {
-                Ok((Some(Thing::Object(name)), _)) => break Some(name),
-                Ok((None, Some(parent))) => entity = parent.parent(),
+                Ok((Some(Thing::Object(name)), ..)) => break Some(name),
+                Ok((None, Some(parent), at)) => {
+                    place = at.copied().unwrap_or_default() * place;
+                    entity = parent.parent();
+                }
                 _ => break None,
             }
         };
@@ -120,6 +183,17 @@ fn dress(
         let Some([low, high]) = floating.map(|(_, corners)| *corners).or(grounded.then_some([Vec3::ZERO, Vec3::ONE]))
         else {
             continue;
+        };
+        // Only what the water can reach is drawn a second time.
+        let (from, to) = match prepared.sides.get(name) {
+            Some(sides) => (sides[0].y as f32 - 4.0, sides[0].y as f32 + 3.5),
+            // The ground stands on its own height, see `Floor`.
+            None => (f32::MIN, f32::MAX),
+        };
+        let shape = match near_water(&meshes, shape, &place, from..to, prepared.masks.get(name)) {
+            Near::Nothing => continue,
+            Near::Part(part) => Mesh3d(meshes.add(*part)),
+            Near::Unknown => shape.clone(),
         };
         let film = films.0.entry(name.clone()).or_insert_with(|| {
             materials.add(FilmMaterial {
@@ -134,13 +208,17 @@ fn dress(
                 },
             })
         });
-        commands.spawn((Film, shape.clone(), MeshMaterial3d(film.clone()), NotShadowCaster, ChildOf(mesh)));
+        commands.spawn((Film, shape, MeshMaterial3d(film.clone()), NotShadowCaster, ChildOf(mesh)));
     }
 }
 
 /// The latest blows of all bows, newest and nearest ships first.
 #[derive(Resource, Clone, Default)]
-pub struct Bursts(pub [Burst; BURSTS]);
+pub struct Bursts {
+    pub bursts: [Burst; BURSTS],
+    /// The nearest ships.
+    pub bows: [Bow; MAX_HULLS],
+}
 
 fn soak(
     prepared: Res<Prepared>,
@@ -154,6 +232,7 @@ fn soak(
 ) {
     let Ok(eye) = camera.single() else { return };
     let mut thrown: Vec<(f32, Burst)> = Vec::new();
+    let mut bows: Vec<(f32, Bow)> = Vec::new();
     let highest = to_render(DVec3::ZERO, &origin).y + prepared.swell.height + 2.0;
     for (at, bounds, mut visibility) in &mut meshes {
         let center = at.transform_point(bounds.center.into());
@@ -193,9 +272,21 @@ fn soak(
         terms.speed = trail.iter().rev().find(|p| p.time < now.time - 0.4).map_or(0.0, |before| {
             ((now.pose.position - before.pose.position).length() / (now.time - before.time)) as f32
         });
+        let stem = now.pose.point_to_world(DVec3::new(0.0, current[0], sides[0].z));
+        let ahead = (now.pose.rotation * DVec3::NEG_Z).as_vec3().xz().normalize_or(Vec2::NEG_Y);
+        let bow = Bow {
+            place: to_render(stem, &origin),
+            speed: terms.speed,
+            half_width: Vec4::from_array([0.0, 3.0, 6.0, 9.0].map(|metres| half_width(sides, metres))),
+            ahead,
+            spare: Vec2::ZERO,
+        };
+        bows.push((far, bow));
     }
+    bows.sort_by(|a, b| a.0.total_cmp(&b.0));
     thrown.sort_by(|a, b| a.0.total_cmp(&b.0));
-    bursts.0 = std::array::from_fn(|i| thrown.get(i).map(|(_, burst)| *burst).unwrap_or_default());
+    bursts.bursts = std::array::from_fn(|i| thrown.get(i).map(|(_, burst)| *burst).unwrap_or_default());
+    bursts.bows = std::array::from_fn(|i| bows.get(i).map(|(_, bow)| *bow).unwrap_or_default());
 }
 
 /// Height of the water at each place, in the ship's own space.
@@ -219,6 +310,14 @@ pub fn sides(outline: &[[Vec2; 2]], waterline: f32, [low, high]: [Vec3; 2]) -> S
         let x = side * if across.is_finite() { across } else { box_side };
         Vec3::new(x, waterline, z).as_dvec3()
     })
+}
+
+/// Half the hull's width at the waterline, this far behind the stem.
+fn half_width(sides: &Sides, metres: f64) -> f32 {
+    let last = sides[STATIONS - 1].z - sides[0].z;
+    let at = (metres / last * (STATIONS - 1) as f64).clamp(0.0, (STATIONS - 2) as f64);
+    let (first, part) = (at as usize, at.fract());
+    (sides[first].x + (sides[first + 1].x - sides[first].x) * part) as f32
 }
 
 fn reached(ocean: &dyn WaterSurface, sides: &Sides, at: &TrailPoint) -> Heights {
@@ -259,12 +358,8 @@ impl Past {
                 return None;
             }
             // Bows flare outwards, so where spray clears the hull is wider than at the waterline.
-            let last = sides[STATIONS - 1].z - sides[0].z;
-            let half_width = Vec4::from_array(std::array::from_fn(|metres| {
-                let at = (metres as f64 / last * (STATIONS - 1) as f64).min((STATIONS - 2) as f64);
-                let (first, part) = (at as usize, at.fract());
-                (sides[first].x + (sides[first + 1].x - sides[first].x) * part) as f32 * 1.25 + 0.3
-            }));
+            let half_width =
+                Vec4::from_array([0.0, 1.0, 2.0, 3.0].map(|metres| half_width(sides, metres) * 1.25 + 0.3));
             let stem = DVec3::new(0.0, high[0], sides[0].z);
             Some(Burst {
                 place: to_render(point.pose.point_to_world(stem), origin),

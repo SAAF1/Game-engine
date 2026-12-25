@@ -25,8 +25,23 @@ Only where the ground is less than 4.5 m under the sea's middle level. From 4.5 
 - Wet stones: the same film as on hulls.
 - Missing: the ground under water isn't bent by ripples, and has no dancing light.
 
+## Spray and light
+- **Correction:** the commit "Spray and light through crests, unfinished" didn't compile, although its message and this file said it did. The pictures taken then came from the program before it. Fixed since.
+- **Spray** (`spray.rs`): 2,592 soft cards, placed by the shader from the simulated time. A bow throws some whenever it digs in, from her real sides, and breaking crests lose some around the camera. Faint on open water.
+- **Bow wave:** foam climbs the planks with the square of her speed, because the water's own height has to stay.
+- **Light through crests:** green, toward the sun.
+
+## Everything together (`m2/together-l8b`)
+- The ship looked parked there because `m2/together` had only L8a: flat foam can't be seen from 47 m away and 2 m up. With L8b she visibly moves.
+- **The soft near sea comes mostly from smoothing over frames.** Without it, neighbouring pixels differ 1.6 times as much from top to bottom. Finer texture sampling changed nothing. Likely cause, not tested: the motion data follow the water, but ripples run across it, so several positions of a ripple are averaged.
+
+## Bow wave, second round
+The first one read as white paint on the planks. Now:
+- **The white is in the water:** a sheet of foam beside the hull, and a raised curl on both sides of the stem, up to 0.85 of the height a fall needs to reach her speed (0.7 m at 4 m/s). The curl is a mesh of foam that stands on the water. The water itself, which gate 5 measures, doesn't change.
+- **On the planks** only a ragged seam, thin threads and wetness are left.
+- **The film no longer copies the whole ship:** only triangles from 4 m below to 3.5 m above the waterline that don't face her interior.
+- **Smoothing over frames:** water ends up with alpha 2, for L2's branch `m2/water-taa`.
+
 ## Next
-1. **Spray is written but doesn't show yet** (`spray.rs`, the end of `water.wesl`). It builds, with warnings, and its last pictures have no spray in them. Find out why: is the pipeline there, are the bursts empty, are the cards placed outside the picture?
-2. Light through crests (`shine_through`) is in and shows as a faint green at low sun. Compare with it switched off.
-3. The V: only light, unless gate 5 allows height.
-4. `check --all`, `shaders` and `external`. None has been run since the shore; only this crate's own tests passed then.
+1. `check --all`, `shaders` and `external`, then review. Compare with real photos.
+2. Hull forces: see `m2/hull-in-waves`.

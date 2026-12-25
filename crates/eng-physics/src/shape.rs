@@ -42,6 +42,8 @@ fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError
             // Slivers too thin to collide with are dropped; the rest of the mesh still works.
             oxijolt::Shape::new_mesh(&vertices, triangles).map(|(mesh, _)| mesh).map_err(invalid)
         }
+        Shape::Ground(_) if kind != BodyKind::Static => Err(invalid("a height ground is for static bodies only")),
+        Shape::Ground(ground) => ground.build(),
         Shape::FromModel => Err(invalid("FromModel must be replaced before physics sees it")),
     }
 }

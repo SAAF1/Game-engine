@@ -26,7 +26,7 @@ Each swap was tried on 2026-12-25 with the other branch merged locally. Pictures
 |---|---|---|
 | Sea | `sea: "m2_breeze_wind.sea.ron"` | Works with L7. Same ship, up to 7 degrees of heel |
 | Sky | one more line, `look: "../assets/looks/sea.look.ron"` | Works with L2 |
-| Wake, mirror | none; the mirror still needs `ENG_MIRROR=1` | Works with L8a |
+| Wake, mirror | none; the mirror still needs `--mirror` | Works with L8a |
 | Ship | Use `m2_detailed.scenario.ron`, after `npm run detailed-ship` in `tools/cooker` | Works with PR #25 and L2 together, and with her rig and sails from PR #30: [view A](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/sim/m2-rigged-a.jpg), [view B](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/sim/m2-rigged-b.jpg) |
 | Shore, boathouse | `shape: FromModel` and `model` in their lines | Assets is making both to this outline, ground and sea floor included (`m2/l11c-shore`) |
 | Man | `model: "../assets/cooked/public_man/public_man"` in his line | The field is there. Characters is drawing it on `m2/l12-people` |

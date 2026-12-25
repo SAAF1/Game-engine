@@ -2,7 +2,7 @@
 
 mod wind;
 
-use super::{Prepared, WaterChecks, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
+use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
 use crate::{
     bevy_plugins,
     models::{ModelPlugin, SceneStatus},
@@ -200,6 +200,7 @@ fn ships_in_view_come_first() {
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
         sides: default(),
+        masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
@@ -557,6 +558,34 @@ fn no_water_inside_a_moving_hull() {
     assert!(leaked_without_mask > 10_000, "the test can't fail: there was no water to hide");
 }
 
+/// From the deck, down through an open hatch into the hold of a rolling ship under way. The hull isn't drawn, as if
+/// all of her deck were open.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_water_shows_through_an_open_hatch() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mask = sim.model("hull").unwrap().interior_mask.clone().unwrap();
+    let mut studio = Studio::new(&sim, false, |_| {});
+    let mut hidden_in_all = 0;
+    for (time, roll) in [(1.0, 0.0), (3.7, 0.2), (12.2, -0.24), (31.0, 0.12)] {
+        let position = DVec3::new(0.0, 4.64, -4.0 * time);
+        let ship = Pose { position, rotation: DQuat::from_rotation_y(0.7) * DQuat::from_rotation_z(roll) };
+        let mut frame = sim.frame().clone();
+        frame.objects[0].value = ship;
+        studio.app.insert_resource(CurrentFrame(frame));
+        let (eye, floor) = (ship.point_to_world(DVec3::new(0.5, 2.0, 2.0)), ship.point_to_world(DVec3::Y * -8.0));
+        studio.aim(DVec3::ZERO, eye, (floor - eye).as_vec3(), 0.9, time);
+        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+        let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
+        println!("hatch at {time} s: {hidden} water pixels hidden, {wet} inside, {missing} missing");
+        assert_eq!((wet, missing), (0, 0));
+        hidden_in_all += hidden;
+    }
+    assert!(hidden_in_all > 100_000, "the test can't fail: there was no water to hide");
+}
+
 /// A pointed bow, raised ends, sides that lean in, and a well in the deck: nothing box-like.
 fn curvy_mask() -> MaskMesh {
     const ALONG: usize = 24;
@@ -658,7 +687,7 @@ fn cut_out_exactly(mask: MaskMesh) {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn the_mirror_is_no_second_camera() {
-    use super::{WaterMirror, mirror::LastMirrorCost};
+    use super::mirror::LastMirrorCost;
     use bevy::{
         camera::MainPassResolutionOverride, core_pipeline::prepass::MotionVectorPrepass, render::camera::TemporalJitter,
     };
@@ -697,7 +726,7 @@ fn the_mirror_is_no_second_camera() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn the_mirror_shows_textures() {
-    use super::{MirrorImage, WaterMirror};
+    use super::MirrorImage;
     use bevy::{
         asset::RenderAssetUsages,
         render::{
@@ -747,4 +776,48 @@ fn the_mirror_shows_textures() {
     println!("{green} green pixels, {other} others");
     assert!(green > 1000, "{green}");
     assert!(other * 20 < green, "the see-through half should be gone: {other}");
+}
+
+/// Water in front of a ship reflects her. Water behind her doesn't, although the mirror's picture has her there.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn only_water_in_front_of_a_ship_mirrors_her() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    let ship = Pose { position: DVec3::Y * 4.64, rotation: DQuat::IDENTITY };
+    studio.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
+    studio
+        .app
+        .world_mut()
+        .spawn((DirectionalLight::default(), Transform::default().looking_to(Vec3::new(-1.0, -0.5, -0.3), Vec3::Y)));
+    for (time, height) in [(3.0, 25.0), (41.0, 12.0)] {
+        // She lies along z, so this looks at her side.
+        let eye = DVec3::new(70.0, height, 8.0);
+        let rotation = Transform::default().looking_to(-eye.as_vec3(), Vec3::Y).rotation.as_dquat();
+        studio.app.insert_resource(Eye { position: eye, rotation, fov_deg: 60.0 });
+        studio.app.world_mut().resource_mut::<CurrentFrame>().0.time = time;
+        let places = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        let mut colors = [false, true].map(|on| {
+            studio.app.insert_resource(WaterMirror(on));
+            studio.app.insert_resource(WaterChecks::default());
+            (0..4).for_each(|_| studio.app.update());
+            studio.photograph()
+        });
+        let [without, with] = &mut colors;
+        let (mut behind, mut before, mut wrong) = (0, 0, 0);
+        for ((place, a), b) in places.iter().zip(without).zip(with) {
+            let Some(place) = place else { continue };
+            let changed = a.2.iter().zip(b.2).any(|(a, b)| (a - b).abs() > 1.0 / 255.0);
+            if place.x < -8.0 {
+                behind += 1;
+                wrong += changed as usize;
+            } else if place.x > 8.0 {
+                before += changed as usize;
+            }
+        }
+        println!("{time} s, {height} m up: {before} pixels mirror her, {wrong} of {behind} behind her do");
+        assert!(before > 1000 && behind > 1000, "{before} {behind}");
+        assert_eq!(wrong, 0);
+    }
 }

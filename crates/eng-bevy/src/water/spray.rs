@@ -20,8 +20,10 @@ use bevy::{
 
 /// The same numbers are in the shader.
 pub const BURSTS: usize = 16;
-const CARDS_PER_BURST: u32 = 72;
+const CARDS_PER_BURST: u32 = 160;
 const CREST_CARDS: u32 = 144 * 10;
+/// Quads of the curl at each side of a bow, along the hull and across.
+const CURL: UVec2 = UVec2::new(56, 10);
 /// No card flies for longer than this, in seconds.
 pub const FLIGHT: f64 = 2.0;
 
@@ -39,6 +41,21 @@ pub struct Burst {
     pub seed: f32,
     /// Half the hull's width a metre above the water, 0 to 3 m behind the stem.
     pub half_width: Vec4,
+}
+
+/// The wave that a moving bow throws to both sides. It is made of foam and stands on the water, whose own height
+/// stays the simulation's.
+#[derive(ShaderType, Clone, Copy, Default, Debug)]
+pub struct Bow {
+    /// The stem at the waterline, in Bevy's space.
+    pub place: Vec3,
+    /// Metres per second.
+    pub speed: f32,
+    /// Half the hull's width at the waterline, 0, 3, 6 and 9 m behind the stem.
+    pub half_width: Vec4,
+    /// As (x, z).
+    pub ahead: Vec2,
+    pub spare: Vec2,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -91,7 +108,28 @@ pub fn spray(
     let corners = (0..cards).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
-    let indices = (0..cards).flat_map(|card| [0, 1, 2, 0, 2, 3].map(|i| card * 4 + i)).collect();
+    let indices = (0..cards).flat_map(|card| [0, 1, 2, 0, 2, 3].map(|i| card * 4 + i));
+    // Then the curls: how far along, how far across, and minus the side's number.
+    let sides = super::hulls::MAX_HULLS as u32 * 2;
+    let curls = (0..sides).flat_map(|side| {
+        (0..=CURL.x).flat_map(move |along| {
+            (0..=CURL.y).map(move |across| {
+                let share = UVec2::new(along, across).as_vec2() / CURL.as_vec2();
+                Vec3::new(share.x, share.y * 2.0 - 1.0, -1.0 - side as f32)
+            })
+        })
+    });
+    let corners = corners.chain(curls);
+    let row = CURL.y + 1;
+    let curls = (0..sides).flat_map(move |side| {
+        (0..CURL.x).flat_map(move |along| {
+            (0..CURL.y).flat_map(move |across| {
+                let first = cards * 4 + (side * (CURL.x + 1) + along) * row + across;
+                [0, 1, row + 1, 0, row + 1, row].map(|i| first + i)
+            })
+        })
+    });
+    let indices = indices.chain(curls).collect();
     let cards = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.collect::<Vec<_>>())
         .with_inserted_indices(Indices::U32(indices));

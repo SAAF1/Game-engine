@@ -18,7 +18,7 @@ Can the sea show the ship mirrored while MetalFX is on?
 ## How it works
 Before the main pass, the ship is drawn upside down at half size, with the main view's own sun, sky and shadow maps. The water follows each reflected ray to about where the ship is and looks up that point in the mirror picture, so waves bend and break it up. The waves themselves don't change: a test finds every water pixel in exactly the same place with the mirror on and off.
 
-To see it: `ENG_MIRROR=1 cargo xtask shot ...`. It is off otherwise.
+To see it: `cargo xtask shot ... --mirror`. It is off otherwise.
 
 ## What it adds
 | | Test ship, 1920 x 1080 |

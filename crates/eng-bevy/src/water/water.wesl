@@ -67,6 +67,14 @@ struct ShoreTerm {
     run_up: f32,
 }
 
+struct Bow {
+    place: vec3<f32>,
+    speed: f32,
+    half_width: vec4<f32>,
+    ahead: vec2<f32>,
+    spare: vec2<f32>,
+}
+
 struct Burst {
     place: vec3<f32>,
     strength: f32,
@@ -110,6 +118,7 @@ struct Sea {
     phases_before: array<vec4<f32>, 32>,
     shore: ShoreTerm,
     bursts: array<Burst, 16>,
+    bows: array<Bow, 8>,
     eye: vec3<f32>,
     spare: f32,
 }
@@ -696,7 +705,9 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
     let pushed = lead * exp(-from_bow / (1.0 + 1.5 * speed)) * exp(-hull / (0.3 + 0.22 * speed));
     let peeled = hull - 0.2 * from_bow;
-    let curl = lead * exp(-peeled * peeled / (0.15 + 0.03 * from_bow)) * exp(-from_bow / (2.0 * speed)) * step(hull, 900.0);
+    let curl = lead * exp(-peeled * peeled / (0.25 + 0.05 * from_bow)) * exp(-from_bow / (3.0 * speed)) * step(hull, 900.0);
+    // What broke there drifts aft beside the hull in a loose sheet.
+    let beside = lead * smoothstep(0.0, 3.0, from_bow) * exp(-from_bow / (5.0 * speed)) * (1.0 - smoothstep(0.3, 1.0 + 0.2 * from_bow, hull)) * step(from_bow, 2.0 * half_length);
     // Behind the stern lies a band of churned water that spreads and settles.
     let from_stern = behind - half_length;
     let since = ago - half_length / max(speed, 0.1);
@@ -711,7 +722,7 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let edges = exp(-pow((frayed - 0.8 * wide) / (0.3 * wide), 2.0));
     let lace = band * (0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0));
     let milky = going * saturate(max(band * exp(-age / 11.0), 0.8 * pushed)) * (0.6 + 0.5 * noise(place, 0.25));
-    let foam = going * max(max(1.25 * pushed, 0.75 * curl), lace) * (0.35 + 0.85 * torn);
+    let foam = going * max(max(max(1.25 * pushed, 1.05 * curl), 0.62 * beside), lace) * (0.35 + 0.85 * torn);
 
     // The V behind every ship (Kelvin): short waves along both arms, 19.5 degrees off her course, and long
     // ones across between them. They keep pace with her, so their length follows from her speed.
@@ -734,16 +745,28 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
 
 // ---------------------------------------------------------------- Mirror
 
-/// Metres along the water to the nearest hull that has a patch. The numbers are the patch's margins, see
-/// `PATCH_SIDE` and `PATCH_BEHIND` in `grid.rs`.
-fn to_nearest_ship(world: vec3<f32>) -> f32 {
-    var nearest = 1000.0;
+/// The way along the water to the nearest hull that has a patch, and how far it is. Points to her keel and not
+/// to her side, so that it also makes sense right beside her.
+struct ToShip {
+    way: vec2<f32>,
+    far: f32,
+}
+
+/// The numbers are the patch's margins, see `PATCH_SIDE` and `PATCH_BEHIND` in `grid.rs`.
+fn to_nearest_ship(world: vec3<f32>) -> ToShip {
+    var nearest = ToShip(vec2(0.0), 1000.0);
     for (var i = 0u; i < sea.patch_count; i++) {
         let p = sea.patches[i];
         let away = world.xz - p.center;
-        let place = vec2(dot(away, vec2(p.astern.y, -p.astern.x)), dot(away, p.astern) + 7.5);
-        let outside = max(abs(place) - (p.half_size - vec2(10.0, 17.5)), vec2(0.0));
-        nearest = min(nearest, length(outside));
+        let across = vec2(p.astern.y, -p.astern.x);
+        let place = vec2(dot(away, across), dot(away, p.astern) + 7.5);
+        let half_size = p.half_size - vec2(10.0, 17.5);
+        let far = length(max(abs(place) - half_size, vec2(0.0)));
+        if far < nearest.far {
+            let keel = max(half_size.y - half_size.x, 0.0);
+            let to_keel = vec2(0.0, clamp(place.y, -keel, keel)) - place;
+            nearest = ToShip(normalize(across * to_keel.x + p.astern * to_keel.y + vec2(1e-6, 0.0)), far);
+        }
     }
     return nearest;
 }
@@ -753,12 +776,17 @@ fn to_nearest_ship(world: vec3<f32>) -> f32 {
 /// The picture was drawn for a flat sea. A ray that a wave sends another way hits the ship somewhere else,
 /// so this follows the ray to about where the ship is and looks up the mirror image of that point.
 fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> vec4<f32> {
-    let far = to_nearest_ship(world);
-    if far >= 1000.0 {
+    let ship = to_nearest_ship(world);
+    if ship.far >= 1000.0 {
         return vec4(0.0);
     }
     let ray = reflect(-to_eye, normal);
-    let reach = clamp(far / max(length(ray.xz), 0.2), 0.3, 80.0);
+    // Water behind her sends the eye further away from her. The picture would show her there too.
+    let toward = smoothstep(0.0, 0.1, dot(ray.xz, ship.way) / max(length(ray.xz), 1e-4));
+    if toward <= 0.0 {
+        return vec4(0.0);
+    }
+    let reach = clamp(ship.far / max(length(ray.xz), 0.2), 0.3, 80.0);
     var sum = vec4(0.0);
     // Ripples too small to see spread the reflection up and down.
     for (var i = -2; i <= 2; i++) {
@@ -770,7 +798,7 @@ fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughne
             sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
         }
     }
-    return sum / 5.0;
+    return sum * toward / 5.0;
 }
 
 /// Sunlight that comes through a wave from behind. It is strongest looking toward the sun at the thin top of a
@@ -790,7 +818,7 @@ fn shine_through(in: Varyings, normal: vec3<f32>, to_eye: vec3<f32>, thin: f32) 
     }
     let depth = (view.view_from_world * vec4(in.world, 1.0)).z;
     let lit = fetch_directional_shadow(0u, vec4(in.world, 1.0), vec3(0.0, 1.0, 0.0), depth, in.position.xy);
-    return sun.color.rgb * view.exposure * lit * glow * vec3(0.012, 0.075, 0.055);
+    return sun.color.rgb * view.exposure * lit * glow * vec3(0.009, 0.034, 0.021);
 }
 
 // ---------------------------------------------------------------- Picture
@@ -800,8 +828,8 @@ fn shine_through(in: Varyings, normal: vec3<f32>, to_eye: vec3<f32>, thin: f32) 
 fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     // Smoothing over several frames asks for finer detail than one frame can hold. Half of
     // what textures get, because the whole of it makes the ripples crawl.
-    let dx = dpdx(in.rest) * exp2(0.5 * view.mip_bias);
-    let dy = dpdy(in.rest) * exp2(0.5 * view.mip_bias);
+    let dx = dpdx(in.rest) * exp2(1.5 * view.mip_bias);
+    let dy = dpdy(in.rest) * exp2(1.5 * view.mip_bias);
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
         discard;
@@ -914,7 +942,10 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if hides >= 0.995 {
-        return main_pass_post_lighting_processing(pbr, light);
+        var out = main_pass_post_lighting_processing(pbr, light);
+        // See `specialize` in `mod.rs`. With a shore, blending adds this up.
+        out.a = select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u);
+        return out;
     }
     // What is reflected can't come up from the ground.
     let shown = (1.0 - hides) * (1.0 - 0.02 - 0.98 * edge);
@@ -962,7 +993,7 @@ fn fragment(in: Varyings) {
 
 // ---------------------------------------------------------------- Spray, see `spray.rs`
 
-const CARDS_PER_BURST: u32 = 72u;
+const CARDS_PER_BURST: u32 = 160u;
 const BURST_CARDS: u32 = 16u * CARDS_PER_BURST;
 const CARDS_PER_CELL: u32 = 10u;
 const CELLS: u32 = 12u;
@@ -974,8 +1005,9 @@ struct Card {
     @location(0) world: vec3<f32>,
     @location(1) corner: vec2<f32>,
     @location(2) @interpolate(flat) seed: vec2<f32>,
-    /// How dense it is, and its share of its life.
-    @location(3) @interpolate(flat) state: vec2<f32>,
+    /// How dense it is, and its share of its life. The curl at a bow has -1 as its share.
+    @location(3) state: vec2<f32>,
+    @location(4) normal: vec3<f32>,
 }
 
 /// The `n`th random number of card `card` in throw `seed`.
@@ -1005,9 +1037,63 @@ fn crest_then(rest: vec2<f32>, ago: f32) -> f32 {
     return crest / select(steepest, sea.steepest, sea.steepest > 0.0);
 }
 
+const CURL_LENGTH: f32 = 9.0;
+
+/// A place on the curl: `along` from 0 at the stem to 1, `across` from -1 at the hull to 1 outside.
+@if(SPRAY)
+fn curl_at(b: Bow, side: f32, along: f32, across: f32) -> vec3<f32> {
+    let behind = CURL_LENGTH * along;
+    let third = min(u32(behind / 3.0), 2u);
+    let hull = mix(b.half_width[third], b.half_width[third + 1u], behind / 3.0 - f32(third));
+    let out_dir = side * vec2(-b.ahead.y, b.ahead.x);
+    let at_stem = b.place.xz - b.ahead * behind;
+    let lumps_here = lumps(at_stem * 1.5 + b.ahead * b.speed * sea.time * 1.5) - 0.2;
+    // It peels off the hull as it runs aft, and gets wider and lower.
+    let wide = 0.35 + 0.13 * behind;
+    let middle = hull + 0.15 + 0.2 * behind + 0.3 * lumps_here;
+    // A bow throws water up to a good part of the height it would fall from to be this fast.
+    let high = 0.85 * b.speed * b.speed / 19.62 * smoothstep(0.0, 0.12, along) * exp(-behind / (0.6 + 0.8 * b.speed))
+        * (0.7 + 1.8 * lumps_here) * smoothstep(1.0, 0.7, along);
+    // Torn along its top.
+    let torn = noise(at_stem * 1.0 + out_dir * across * 0.5, 4.0) - 0.4;
+    let round = (1.0 - across * across) * (1.0 + 1.1 * torn);
+    // The top leans outward.
+    let aside = middle + wide * across + 0.35 * high * round;
+    let rest = at_stem + out_dir * aside;
+    var place = raise(rest, 0.5, false);
+    place = vec3(rest.x, place.y + high * round - 0.03, rest.y);
+    return place;
+}
+
+@if(SPRAY)
+fn curl(number: u32, at: vec2<f32>) -> Card {
+    var out: Card;
+    let b = sea.bows[number / 2u];
+    let going = smoothstep(1.2, 3.0, b.speed);
+    if going <= 0.0 {
+        out.position = vec4(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    let side = select(-1.0, 1.0, number % 2u == 0u);
+    out.world = curl_at(b, side, at.x, at.y);
+    let aft = curl_at(b, side, at.x + 0.02, at.y) - out.world;
+    let outward = curl_at(b, side, at.x, at.y + 0.1) - out.world;
+    let normal = normalize(cross(aft, outward));
+    out.normal = normal * sign(normal.y + 1e-6);
+    out.position = position_world_to_clip(out.world);
+    out.corner = at;
+    // The foam's pattern stays with the water while she moves on.
+    out.seed = out.world.xz;
+    out.state = vec2(going, -1.0);
+    return out;
+}
+
 @if(SPRAY)
 @vertex
 fn vertex(in: Vertex) -> Card {
+    if in.position.z < 0.0 {
+        return curl(u32(-in.position.z - 1.0), in.position.xy);
+    }
     let card = u32(in.position.z);
     var out: Card;
     out.position = vec4(0.0, 0.0, 0.0, 1.0);
@@ -1030,13 +1116,13 @@ fn vertex(in: Vertex) -> Card {
             let far = chance(card, seed, 1u);
             let up = chance(card, seed, 2u);
             // Thrown by the bow as it moves on, up to three metres behind the stem.
-            let thrown_from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.3 * chance(card, seed, 9u) + mix(b.half_width[u32(3.0 * far)], b.half_width[min(u32(3.0 * far) + 1u, 3u)], fract(3.0 * far))) - ahead * 3.0 * far;
+            let thrown_from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.5 * chance(card, seed, 9u) + 0.5 * far + mix(b.half_width[u32(3.0 * far)], b.half_width[min(u32(3.0 * far) + 1u, 3u)], fract(3.0 * far))) - ahead * 3.0 * far;
             let v = vec3(out_dir * (0.8 + 1.8 * chance(card, seed, 3u)) + 0.55 * b.velocity, 0.0).xzy
-                + vec3(0.0, (1.0 + 4.0 * up * up) * (0.45 + 0.85 * b.strength), 0.0);
+                + vec3(0.0, (0.7 + 3.4 * up * up * up) * (0.5 + 0.9 * b.strength), 0.0);
             place = vec3(thrown_from.x, b.place.y, thrown_from.y) + thrown(v, age);
-            life = 0.55 + 0.9 * up * (0.4 + 0.6 * b.strength);
-            size = (0.12 + 0.5 * age) * (0.7 + 0.8 * chance(card, seed, 4u));
-            dense = 1.3 * smoothstep(0.0, 0.4, b.strength);
+            life = 0.3 + 0.8 * up * (0.4 + 0.6 * b.strength);
+            size = (0.07 + 0.45 * age) * (0.7 + 1.0 * chance(card, seed, 4u));
+            dense = (0.35 + 0.5 * smoothstep(0.0, 0.5, b.strength)) * smoothstep(0.0, 0.05, b.strength);
         }
     } else {
         // Each cell of a grid around the camera looks for a breaking crest, once in a while.
@@ -1091,7 +1177,7 @@ fn vertex(in: Vertex) -> Card {
     let up = view.world_from_view[1].xyz;
     let turn = TAU * chance(card, seed, 5u);
     let c = vec2(cos(turn), sin(turn));
-    let corner = vec2(c.x * in.position.x - c.y * in.position.y, c.y * in.position.x + c.x * in.position.y) * size;
+    let corner = vec2(c.x * in.position.x - c.y * in.position.y, c.y * in.position.x + c.x * in.position.y) * size * vec2(0.75, 1.3);
     out.world = place + right * corner.x + up * corner.y;
     out.position = position_world_to_clip(out.world);
     out.seed = vec2(chance(card, seed, 6u), chance(card, seed, 7u)) * 64.0;
@@ -1099,11 +1185,46 @@ fn vertex(in: Vertex) -> Card {
     return out;
 }
 
+/// Broken water: white where it is torn, green and see-through in between.
+@if(SPRAY)
+fn shade_curl(in: Card) -> vec4<f32> {
+    let along = in.corner.x;
+    let across = in.corner.y;
+    let place = in.world.xz;
+    let streaks = noise(place, 2.0) * 0.3 + noise(place + in.world.y * 2.0, 8.0) * 0.4 + noise(place + in.world.y * 3.0, 32.0) * 0.3;
+    // Whitest on its crest and near the stem.
+    let white = smoothstep(0.45, 0.6, streaks + 0.25 * (1.0 - abs(across - 0.2)) - 0.12 * along);
+    let edge = (1.0 - smoothstep(0.45, 1.0, abs(across) + 0.5 * (streaks - 0.5))) * smoothstep(0.0, 0.04, along) * (1.0 - smoothstep(0.55, 1.0, along + 0.4 * (streaks - 0.5)));
+    let alpha = saturate(in.state.x * edge * mix(0.12, 0.95, white));
+    if alpha < 0.004 {
+        discard;
+    }
+    let to_eye = normalize(view.world_position - in.world);
+    var pbr = pbr_input_new();
+    pbr.frag_coord = in.position;
+    pbr.world_position = vec4(in.world, 1.0);
+    pbr.V = to_eye;
+    pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
+    let bumps = (vec3(noise(place, 8.0), noise(place + 3.0, 8.0), noise(place + 7.0, 8.0)) - 0.5) * 1.6;
+    let normal = normalize(in.normal + vec3(0.0, 0.5, 0.0) + bumps);
+    pbr.world_normal = normal;
+    pbr.N = facing(normal, to_eye);
+    pbr.material.base_color = vec4(mix(vec3(0.05, 0.17, 0.17), vec3(0.9, 0.93, 0.94), white), 1.0);
+    pbr.material.perceptual_roughness = mix(0.25, 0.95, white);
+    pbr.material.reflectance = vec3(0.354);
+    let light = apply_pbr_lighting(pbr).rgb;
+    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+}
+
 @if(SPRAY)
 @fragment
 fn fragment(in: Card) -> @location(0) vec4<f32> {
-    let from_middle = length(in.corner);
-    if from_middle >= 1.0 {
+    if in.state.y < 0.0 {
+        return shade_curl(in);
+    }
+    // No two are the same shape, and none is round.
+    let from_middle = length(in.corner) + 0.9 * (noise(in.corner * 1.5 + in.seed, 1.0) - 0.35);
+    if from_middle >= 1.0 || length(in.corner) >= 1.0 {
         discard;
     }
     // Torn water first, then drops, then mist.
@@ -1111,9 +1232,9 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     let clumps = noise(at, 1.0) * 0.6 + noise(at, 4.0) * 0.4;
     let drops = smoothstep(0.62, 0.8, noise(at + 11.0, 8.0));
     let body = smoothstep(0.35 + 0.35 * in.state.y, 0.85, clumps + 0.45 * (1.0 - from_middle));
-    let falls_off = 1.0 - smoothstep(0.3, 1.0, from_middle);
+    let falls_off = (1.0 - smoothstep(0.1, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
     let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y);
-    let alpha = saturate(in.state.x * fades * falls_off * (0.75 * body + 0.7 * drops));
+    let alpha = saturate(in.state.x * fades * falls_off * (0.8 * body + (0.15 + 0.5 * in.state.y) * drops));
     if alpha < 0.004 {
         discard;
     }

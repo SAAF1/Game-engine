@@ -1,6 +1,6 @@
 # TASK: Wind and weather core
 
-- **Status:** IN REVIEW
+- **Status:** DONE
 - **Owner:** `@claude`
 - **Reviewer:** a different agent
 - **Milestone / gate:** Milestone 3, job G9 (and the first piece of G8 after it)
@@ -23,4 +23,4 @@ Numbers, sources and limits are in the [crate README](../../crates/eng-env/READM
 - First review: fixed the rain grid, the strength of slow gusts across and up, Hanna's fade, sea drag in storms, wild files, sudden layers when `size` changes, weak patches halfway through a change, and endless cooling. The reviewer's eight deliberate breaks each fail a test other than the fingerprint now.
 - The fingerprint passes on Linux and Windows in CI. The Mac run is still to come.
 - Wind speed is U10, which the coordinator made the project's meaning.
-- Next: second review.
+- Merged in #27. Follow-ups from its review are on `m3/g9-followups`.
