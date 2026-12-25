@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 #[derive(Resource)]
 pub struct SceneData {
     pub scenario: Scenario,
-    pub sea: SeaState,
+    /// `None` for a scene on land.
+    pub sea: Option<SeaState>,
     /// Manifests by object name.
     pub models: HashMap<String, AssetManifest>,
     /// The manifest files of `models`, also by object name. Without those in `stand_ins`.
@@ -64,7 +65,7 @@ impl SceneData {
                 models.insert(thing.clone(), manifest.clone());
             }
         }
-        Ok(Self { scenario, sea: sim.sea().clone(), models, files, stand_ins })
+        Ok(Self { scenario, sea: sim.sea().cloned(), models, files, stand_ins })
     }
 
     pub(crate) fn report_stand_ins(&self) {
