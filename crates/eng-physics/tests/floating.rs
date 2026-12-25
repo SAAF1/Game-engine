@@ -167,13 +167,13 @@ fn five_minutes_in_a_wilder_sea() {
     voyages([(5.0, -20.0), (-6.0, 25.0), (0.0, -9.0), (3.5, 0.0)], 2.5);
 }
 
-/// Stands for 35 s where the stacks come down. Returns how far the person moved and how deep a crate
+/// Stands for `seconds` where the stacks come down. Returns how far the person moved and how deep a crate
 /// got into them, metres (negative if none came near).
-fn beside_the_stacks(x: f64, z: f64, start: f64, waves: f64) -> (f64, f64) {
+fn beside_the_stacks(x: f64, z: f64, start: f64, waves: f64, seconds: f64) -> (f64, f64) {
     let mut voyage = Voyage::new(DVec3::new(x, 0.0, z), waves, start);
     let spot = voyage.step();
     let (mut drift, mut deepest) = (0.0f64, f64::MIN);
-    for _ in 0..ticks(35.0) {
+    for _ in 0..ticks(seconds) {
         drift = drift.max((voyage.step() - spot).length());
         let up = voyage.world.body(voyage.hull).unwrap().pose.rotation * DVec3::Y;
         for id in &voyage.crates {
@@ -183,13 +183,22 @@ fn beside_the_stacks(x: f64, z: f64, start: f64, waves: f64) -> (f64, f64) {
     (drift, deepest)
 }
 
+/// The hardest knock found so far: `people_knocked_1` of the Sim lane's soak. A crate off the top of a
+/// stack gets 3 cm into the person.
+#[test]
+fn a_crate_off_the_top_of_a_stack_does_not_move_anyone() {
+    let (drift, deepest) = beside_the_stacks(5.5, 0.0, 52.0, 1.0, 10.0);
+    assert!(deepest > 0.01, "the crate didn't hit them: {deepest}");
+    assert!(drift <= 0.05, "moved {drift} m");
+}
+
 /// Crates fall on people and come to rest against them. Neither moves someone who stands still.
 #[test]
 #[ignore = "long: run with --ignored"]
 fn crates_that_lean_on_people_do_not_move_them() {
     let mut cases = Vec::new();
     for start in [0.0, 13.0, 26.0, 39.0, 52.0, 65.0] {
-        for x in [-4.0, -3.0, -2.75, 0.0, 2.75, 3.0, 4.0] {
+        for x in [-5.5, -4.0, -3.0, -2.75, 0.0, 2.75, 3.0, 4.0, 5.5] {
             cases.extend([0.0, 0.3].map(|z| (x, z, start)));
         }
     }
@@ -197,7 +206,7 @@ fn crates_that_lean_on_people_do_not_move_them() {
         let workers = cases.chunks(cases.len().div_ceil(4));
         let workers = workers.map(|part| {
             scope.spawn(move || {
-                part.iter().map(|&(x, z, t)| (x, z, t, beside_the_stacks(x, z, t, 1.0))).collect::<Vec<_>>()
+                part.iter().map(|&(x, z, t)| (x, z, t, beside_the_stacks(x, z, t, 1.0, 35.0))).collect::<Vec<_>>()
             })
         });
         let workers: Vec<_> = workers.collect();
