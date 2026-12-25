@@ -205,7 +205,7 @@ fn main() {
     let mut tgt_pose = Pose::standing(&controller.skeleton);
     tgt_pose.set_joint_euler(BoneId::RightUpperArm, DVec3::new(1.4, 0.0, 0.2));
 
-    let deck = SurfaceSupport::ship_deck(
+    let deck = SurfaceSupport::moving_deck(
         DVec3::ZERO,
         DVec3::new(0.18, 0.98, -0.05),
         DVec3::new(0.3, 0.0, -0.1),

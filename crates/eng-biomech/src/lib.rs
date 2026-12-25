@@ -593,7 +593,7 @@ mod tests {
         let pose = Pose::standing(&spec);
         let tf = compute_fk(&spec, &pose);
         let state_wave = BalanceState::from_transforms(&spec, &tf, true, true);
-        let support_wave = SurfaceSupport::ship_deck(
+        let support_wave = SurfaceSupport::moving_deck(
             DVec3::ZERO,
             DVec3::Y,
             DVec3::ZERO,
@@ -695,7 +695,7 @@ mod tests {
 
         // Negative-G wave drop (`a_deck.y = -12.0 m/s²` downward -> deck drops faster than gravity!).
         let calm = BalanceState::from_transforms(&spec, &tf, true, true);
-        let drop_deck = SurfaceSupport::ship_deck(
+        let drop_deck = SurfaceSupport::moving_deck(
             DVec3::ZERO,
             DVec3::Y,
             DVec3::ZERO,
@@ -777,7 +777,7 @@ mod tests {
             tgt.set_joint_euler(BoneId::RightUpperArm, DVec3::new(1.4, -0.1, 0.3));
             tgt.set_joint_euler(BoneId::Lumbar, DVec3::new(-0.15, 0.1, 0.05));
 
-            let deck = SurfaceSupport::ship_deck(
+            let deck = SurfaceSupport::moving_deck(
                 DVec3::ZERO,
                 DVec3::new(0.22, 0.96, -0.14),
                 DVec3::new(0.4, 0.1, -0.2),

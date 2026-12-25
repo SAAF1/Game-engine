@@ -16,7 +16,7 @@ Pure-Rust, Bevy-free, bit-exact deterministic humanoid biomechanics and hybrid a
 | Forward kinematics, whole-body CoM, momentum & KE | `Pose::standing`, `compute_fk`, `whole_body_com`, `whole_body_momentum` |
 | Hill force-velocity actuators, PD + gravity compensation & fatigue | `MuscleRig::adult_default`, `MuscleRig::solve_pose_drive`, `ExertionState` |
 | Held-object leverage, 1-hand vs. 2-hand lift & swing impact energy | `HeldObject`, `GripMode`, `analyze_static_load`, `simulate_lift`, `simulate_swing` |
-| Moving/tilting/wet deck ZMP, Capture Point & Coulomb slip balance | `SurfaceSupport`, `SurfaceFriction`, `FootSupport`, `BalanceController::evaluate` |
+| Moving/tilting/wet deck ZMP, Capture Point & Coulomb slip balance | `SurfaceSupport` (`moving_deck`, `sloped`, `flat_ground`), `SurfaceFriction`, `FootSupport`, `BalanceController::evaluate` |
 | One-call per-character active-ragdoll tick | `ActiveRagdollController::step` |
 
 ## Demo & Benchmark

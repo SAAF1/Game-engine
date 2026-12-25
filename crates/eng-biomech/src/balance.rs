@@ -92,8 +92,8 @@ impl SurfaceSupport {
         }
     }
 
-    /// Moving, tilting, and accelerating ship deck support state.
-    pub fn ship_deck(
+    /// Moving, tilting, and accelerating deck or platform support state.
+    pub fn moving_deck(
         plane_point: DVec3,
         normal: DVec3,
         surface_velocity: DVec3,
