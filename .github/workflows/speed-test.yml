@@ -1,0 +1,142 @@
+# Puts the speed test on this repo's releases page, for people to download. Started by hand only, and only from `main`.
+# It holds the public test ship and nothing else. `@saaf1` agreed to a public download on 25 December 2026.
+name: Publish the speed test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: speed-test
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: cargo xtask package --speed-test
+        env:
+          CARGO_INCREMENTAL: 0
+      # The file as people get it, unpacked somewhere else and started the way they start it.
+      - name: Run it
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          away="$RUNNER_TEMP/away"
+          if [ "$RUNNER_OS" = Windows ]; then away=$(cygpath -u "$away"); fi
+          mkdir "$away"
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command "Expand-Archive out/package/game-engine-windows.zip -DestinationPath '$(cygpath -w "$away")'"
+          else
+            tar -xzf out/package/game-engine-macos.tar.gz -C "$away"
+          fi
+          cd "$away"/game-engine-*
+          # Not through a pipe: the text window it opens at the end would keep that open for ever.
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd //c benchmark.bat < /dev/null > run.log 2>&1 || true
+          else
+            ./benchmark.command < /dev/null > run.log 2>&1 || true
+          fi
+          cat run.log
+          { echo "### $RUNNER_OS"; echo '```'; cat benchmark.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          head -1 benchmark.txt | grep '^Benchmark '
+          test "$(grep -c '^camera .* FPS' benchmark.txt)" = 4
+          # Nobody covers the window here, so noticing one would be a false alarm.
+          if grep -E "can't be seen|the window was hidden|the window changed its size" run.log benchmark.txt; then exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: speed-test-${{ matrix.os }}
+          path: |
+            out/package/game-engine-macos.tar.gz
+            out/package/game-engine-windows.zip
+          if-no-files-found: error
+
+  # Separate, so that nothing we build ever runs beside a token that can write.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Refuse anything that isn't on the list
+        shell: python3 -I {0}
+        run: |
+          import os, sys, tarfile, zipfile
+
+          SAME = [
+              "README.txt",
+              "assets/cooked/test_ship/test_ship.glb",
+              "assets/cooked/test_ship/test_ship.model.ron",
+              "scenarios/benchmark.scenario.ron",
+              "scenarios/m1.sea.ron",
+          ]
+          ALLOWED = {
+              "game-engine-macos.tar.gz": SAME + ["benchmark.command", "eng-view"],
+              "game-engine-windows.zip": SAME + ["benchmark.bat", "eng-view.exe"],
+          }
+          lines, wrong = [], []
+          if sorted(os.listdir("files")) != sorted(ALLOWED):
+              wrong.append(f"expected {sorted(ALLOWED)}, found {sorted(os.listdir('files'))}")
+          for name, allowed in ALLOWED.items():
+              path = os.path.join("files", name)
+              if not os.path.isfile(path):
+                  continue
+              if name.endswith(".zip"):
+                  found = [(i.filename, i.file_size, True) for i in zipfile.ZipFile(path).infolist() if not i.is_dir()]
+              else:
+                  found = [(m.name, m.size, m.isreg()) for m in tarfile.open(path) if not m.isdir()]
+              folder = name.split(".")[0] + "/"
+              lines += [f"### {name}, {os.path.getsize(path):,} bytes", "", "| File | Bytes |", "|---|---|"]
+              lines += [f"| `{file}` | {size:,} |" for file, size, _ in sorted(found)] + [""]
+              if sorted(file for file, _, _ in found) != sorted(folder + file for file in allowed):
+                  wrong.append(f"{name} doesn't hold exactly the files on the list")
+              wrong += [f"{name}: {file} isn't a plain file" for file, _, plain in found if not plain]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          sys.exit("\n".join(wrong) or 0)
+      - name: Put both files on one release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Measures how fast your computer draws our test scene. It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens: **paste all of it into the chat.** It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
+
+          ## Mac
+          1. Download **game-engine-macos.tar.gz** below and double-click it in your Downloads folder. A folder appears.
+          2. Close other programs and plug in the charger.
+          3. Open the folder and double-click **benchmark**.
+          4. The Mac says that Apple could not verify it, because it isn't signed. Press **Done**, not Move to Trash.
+          5. Open **System Settings > Privacy & Security**, scroll down and press **Open Anyway**. Then double-click **benchmark** again.
+          6. If the Mac now says the same about **eng-view**, do steps 4 and 5 once more.
+          7. A window with ships opens. Leave it alone until it closes by itself.
+
+          ## Windows
+          1. Download **game-engine-windows.zip** below, right-click it and choose **Extract All**.
+          2. Double-click **benchmark** in the new folder. If a blue window appears, press **More info**, then **Run anyway**.
+
+          ## What we couldn't check
+          - We haven't seen the warnings ourselves. Their words, and how often they appear, may differ a little.
+          - It ran on GitHub's test machines. Nobody has run it on a real Mac yet.
+
+          If it doesn't work, copy the text in its window into the chat. The two "Source code" files are added by GitHub; you don't need them.
+          NOTES
+          printf '\nBuilt from commit %s.\n' "$GITHUB_SHA" >> notes.md
+          # One release, always the newest.
+          if gh release view speed-test > /dev/null 2>&1; then gh release delete speed-test --cleanup-tag --yes; fi
+          gh release create speed-test files/game-engine-macos.tar.gz files/game-engine-windows.zip \
+            --prerelease --title "Speed test" --notes-file notes.md --target "$GITHUB_SHA"

@@ -6,12 +6,27 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const SCENE: &str = "scenarios/benchmark.scenario.ron";
 /// What goes along: every scene, and the models of `SCENE`.
 const FILES: [&str; 2] = ["scenarios/*.ron", "assets/cooked/test_ship/test_ship.*"];
+/// The same for the speed test, which is a public download: only what it needs. The workflow `speed-test.yml` has the
+/// same list, and refuses to publish anything else.
+const SPEED_TEST_FILES: [&str; 4] = [
+    "scenarios/benchmark.scenario.ron",
+    "scenarios/m1.sea.ron",
+    "assets/cooked/test_ship/test_ship.glb",
+    "assets/cooked/test_ship/test_ship.model.ron",
+];
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// Only the speed test, without the other scenes and without `play`
+    #[arg(long)]
+    speed_test: bool,
+}
 
 /// Text that is only in the program if the tools for agents are.
 const TOOLS: [&str; 5] = ["bevy_remote", "out/snapshots", "snapshot.ron", "world.get_components", "studio.order"];
 
 /// Builds what people download: the viewer without the feature `dev`, the scenes, and files to double-click.
-pub fn run() -> Outcome {
+pub fn run(args: Args) -> Outcome {
     let io = |e: std::io::Error| e.to_string();
     let root = absolute(ROOT).map_err(io)?;
     let commit = Command::new("git")
@@ -40,8 +55,9 @@ pub fn run() -> Outcome {
     }
     std::fs::create_dir_all(folder.join("scenarios")).map_err(io)?;
     std::fs::copy(&built, folder.join(&program)).map_err(io)?;
+    let files = if args.speed_test { &SPEED_TEST_FILES[..] } else { &FILES[..] };
     // Only what is in the repo: a private model may be lying around in the same folder.
-    let listed = Command::new("git").current_dir(&root).args(["ls-files", "-z"]).args(FILES).output();
+    let listed = Command::new("git").current_dir(&root).args(["ls-files", "-z"]).args(files).output();
     let listed = String::from_utf8_lossy(&listed.map_err(io)?.stdout).into_owned();
     for file in listed.split('\0').filter(|file| !file.is_empty()) {
         let copy = folder.join(file);
@@ -51,9 +67,12 @@ pub fn run() -> Outcome {
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
     }
-    std::fs::write(folder.join("README.txt"), format!("{README}\nBuilt from commit {commit}\n")).map_err(io)?;
+    let more = if args.speed_test { "" } else { PLAY };
+    std::fs::write(folder.join("README.txt"), format!("{README}{more}\nBuilt from commit {commit}\n")).map_err(io)?;
     let play = format!("{SCENE} --quality low");
-    script(&folder, "play", &program, &play, None)?;
+    if !args.speed_test {
+        script(&folder, "play", &program, &play, None)?;
+    }
     script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT))?;
 
     let mut tar = Command::new("tar");
@@ -65,7 +84,8 @@ pub fn run() -> Outcome {
         tar.args(["-a", "-cf"]);
         format!("{name}.zip")
     } else {
-        tar.arg("-czf");
+        // Or a Mac adds a hidden file beside each one.
+        tar.env("COPYFILE_DISABLE", "1").arg("-czf");
         format!("{name}.tar.gz")
     };
     start(tar.current_dir(root.join("out/package")).args([&archive, &name]))?;
@@ -122,6 +142,12 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
 
 const REPORT: &str = "benchmark.txt";
 
+const PLAY: &str = "\n\
+To just look around, double-click \"play\" instead.
+Tab goes to the next camera. Fly with W A S D, Q and E for down and up, Shift for faster. Scroll to change speed,
+hold the right mouse button to look around, Escape to quit.
+";
+
 #[cfg(not(windows))]
 const README: &str = "\
 SPEED TEST
@@ -153,10 +179,6 @@ If steps 3 to 5 don't work, there is another way. It only affects this one folde
    - Type   xattr -dr com.apple.quarantine   and then a space. Don't press Enter yet.
    - Drag this folder into the window, then press Enter.
    - Double-click \"benchmark\".
-
-To just look around, double-click \"play\" instead.
-Tab goes to the next camera. Fly with W A S D, Q and E for down and up, Shift for faster. Scroll to change speed,
-hold the right mouse button to look around, Escape to quit.
 ";
 
 #[cfg(windows)]
@@ -178,10 +200,6 @@ It holds the speed and the kind of chip, memory and screen. Nothing about you, a
    this program isn't signed.
 
 5. A window with ships opens. Don't cover it and don't touch anything until it closes by itself.
-
-To just look around, double-click \"play\" instead.
-Tab goes to the next camera. Fly with W A S D, Q and E for down and up, Shift for faster. Scroll to change speed,
-hold the right mouse button to look around, Escape to quit.
 ";
 
 #[cfg(test)]

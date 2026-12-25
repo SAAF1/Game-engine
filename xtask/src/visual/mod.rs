@@ -35,7 +35,7 @@ pub enum Task {
     /// Draw a view that F9 saved again, and check that it matches.
     Reopen(reopen::Args),
     /// A folder and zip for people to run, without the tools for agents.
-    Package,
+    Package(package::Args),
     /// Compile the engine's shaders with this system's own compiler.
     Shaders(shaders::Args),
     /// Build and run a small project that uses the last commit through git, as a game would.
@@ -62,7 +62,7 @@ pub fn run(task: Task) -> Outcome {
         Task::Studio(args) => studio::run(args),
         Task::Snap(args) => studio::snap(*args),
         Task::Reopen(args) => reopen::run(args),
-        Task::Package => package::run(),
+        Task::Package(args) => package::run(args),
         Task::Shaders(args) => shaders::run(args),
         Task::External => external::run(),
     }
