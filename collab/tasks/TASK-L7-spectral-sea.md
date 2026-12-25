@@ -1,10 +1,10 @@
 # L7: Spectral sea
 
-- **Status:** IN PROGRESS
+- **Status:** IN REVIEW
 - **Owner:** the L7 thread
 - **Gates:** Milestone 2's 7 and 8
 - **Owns:** `crates/eng-ocean/`, and in `crates/eng-bevy/src/water/`: `sea.rs`, `tests/wind.rs` and small edits elsewhere
-- **Branch:** `m2/l7-spectral-sea`, no PR yet
+- **Branch:** `m2/l7-spectral-sea`
 
 ## Goal
 A real wind-sea spectrum instead of three waves, the same for physics and pictures.
@@ -13,7 +13,7 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - [x] Spectrum, swell, checks, and a quick exact sum on the CPU: [eng-ocean](../../crates/eng-ocean/README.md#a-sea-made-by-a-wind)
 - [x] Drawn against simulated height within 5 cm up to 150 m: `water/tests/wind.rs`. Worst 41 mm in 22 views
 - [x] Milestone 1's physics gates on the new sea: `crates/eng-sim/tests/wind_sea.rs`. Seeds were picked so that crates do reach the people; 72 runs over 12 seeds never failed for another reason
-- [ ] Every older gate and test still passes (`cargo xtask check --all`)
+- [x] Every older gate and test still passes (`cargo xtask check --all`)
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
