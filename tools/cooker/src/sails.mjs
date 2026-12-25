@@ -58,10 +58,9 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
   const doubled = (v) => v < 0.12 / high || v > 1 - 0.12 / high || bands.some((b) => Math.abs(v - b) < (half - 0.006) / high);
   // Hands, ropes and weather have darkened the canvas near its edges.
   const handled = (u, v) => { const far = Math.min(u * wide, (1 - u) * wide, v * high, (1 - v) * high) / 0.9; return 0.13 * Math.max(0, 1 - far) ** 1.5; };
-  const step = level === 2 ? Math.ceil(cloths / 5) : 1;
-  for (const face of [1, -1]) for (let k = 0; k < cloths; k += step) {
+  for (const face of [1, -1]) for (let k = 0; k < cloths; k++) {
     restart(`${name} cloth ${k}`);
-    const id = random(), shift = [random(), random()], [from, to] = [k / cloths, Math.min(1, (k + step) / cloths)];
+    const id = random(), shift = [random(), random()], [from, to] = [k / cloths, (k + 1) / cloths];
     // The seam is two layers thick, so less light comes through it.
     const across = level === 0 ? [[from, 0.17], [from + seam, 0.17], [from + seam * 1.05, 0.5], [to, 0.5]] : level === 1 ? [[from, 0.12], [from + seam * 1.7, 0.5], [to, 0.5]] : [[from, 0.46], [to, 0.5]];
     const first = part.p.length / 3;
