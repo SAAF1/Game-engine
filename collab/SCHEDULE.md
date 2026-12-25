@@ -19,8 +19,6 @@ A new 5-hour window starts with the first work after a reset, so later times dri
 
 | Gemini | Claude | What for |
 |---|---|---|
-| Now | Now | Gemini: picture jobs G09, G10 and G12 before 1:47 PM, and all code lanes. Claude: speed test, last gate of Milestone 1, views A, B and C |
-| Fri 2:00 PM (19:00) | | New window: first get a wake-up that works, then all lanes, G15 and G11 |
 | | Fri 5:05 PM (22:05) | Finish Milestone 1. Merge what is reviewed |
 | Fri 7:15 PM (00:15) | | New window: all lanes, picture jobs marked open |
 | | Fri 10:05 PM (03:05) | Read Gemini's work, refill its lanes |
@@ -40,7 +38,7 @@ A new 5-hour window starts with the first work after a reset, so later times dri
 
 ## Claude's order of work
 All of it in parallel. When something has to wait, the first in this list goes first:
-1. The speed test. 2. Anything broken on `main`. 3. The last gate of Milestone 1. 4. Reviews and merges, so that finished work doesn't pile up. 5. Milestone 2: views A, B and C, faces, water. 6. Milestone 3.
+1. A new result of the speed test. 2. Anything broken on `main`. 3. The full run of Milestone 1. 4. Reviews and merges, so that finished work doesn't pile up. 5. Milestone 2: views A, B and C, faces, water. 6. Milestone 3.
 
 Everybody pushes often, so that a limit never costs more than a few minutes of work. Before Claude's week runs out, Gemini's lanes get enough work to last until Saturday at 4 PM.
 

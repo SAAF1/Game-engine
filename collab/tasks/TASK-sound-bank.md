@@ -10,6 +10,7 @@
 A better `*.sounds.ron` for ship and land. The one we have was tuned by numbers, and nobody has listened to it.
 
 ## Known facts
+- Dependencies: besides `eng-audio`, only `serde` and `ron` as in our workspace.
 - Read `crates/eng-audio/README.md` and `banks/plain.sounds.ron`. Sounds are recipes: tones that fade (`modes`) and noise in a band (`noise`). No downloaded files.
 - Tones of struck things follow from size and material: look up the ratios for bars, plates and bells instead of guessing, and name the source.
 

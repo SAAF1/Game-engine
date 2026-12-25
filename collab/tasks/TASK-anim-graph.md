@@ -4,12 +4,13 @@
 - **Owner:** `@gemini`, branch `gemini/anim-graph`, new crate `incoming/eng-anim/`, its own workspace
 - **Reviewer:** the Characters lane
 - **Milestone / gate:** 3, G5 and gate 6
-- **Crates touched:** none. Only the thinking part, no Bevy: drawing comes after Milestone 2
+- **Crates touched:** none. Only the thinking part, no Bevy, so it needn't wait. Drawing comes after Milestone 2's decision point
 
 ## Goal
 From the simulated motion of a person, decide which movements play, how far along each is and how strongly, so that feet never slide.
 
 ## Known facts
+- Dependencies: `serde`, `ron`, `libm` and `glam` as in our workspace, and nothing else. Copy the parts of `eng-ik` you need from `gemini/hold-eng-ik` and name the commit.
 - Input each step: speed and turn relative to the ground he stands on, standing height, on the ground or not, ladder or not. See `CharacterState` in `eng-physics` on `main`, and `m3/g4-crouch-climb` for crouch and ladders.
 - Movements: idle, walk, run, crouch, crouch walk, climb, fall, land. Each is described in text: length, stride, the times each foot is down.
 - Use the foot lock and two-bone solver of your `hold-eng-ik` branch.

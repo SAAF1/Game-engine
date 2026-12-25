@@ -4,14 +4,15 @@
 - **Owner:** `@gemini`, branch `gemini/menu-model`, new crate `incoming/eng-menu/`, its own workspace
 - **Reviewer:** the Sim lane
 - **Milestone / gate:** 3, G7 and gate 8
-- **Crates touched:** none. Only the thinking part, no Bevy: drawing comes after Milestone 2
+- **Crates touched:** none. Only the thinking part, no Bevy, so it needn't wait. Drawing comes after Milestone 2's decision point
 
 ## Goal
 Pages, buttons, sliders, choices and key mapping as data and rules, so that every page works with keyboard or gamepad alone.
 
 ## Known facts
+- Dependencies: `serde` and `ron` as in our workspace, and nothing else. `eng-input` isn't on `main` yet: use your own small list of the eight commands until it is.
 - Pages are text files (`ron`), checked when they load. No game words in the crate.
-- Input comes as the commands of your `eng-input` (#78): up, down, left, right, accept, back, next and previous page.
+- Input comes as commands: up, down, left, right, accept, back, next and previous page.
 - Settings are typed values with limits, saved as text, and unknown or damaged values fall back with a message.
 
 ## Done when
