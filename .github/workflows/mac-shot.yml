@@ -9,11 +9,13 @@ on:
   push:
     branches: ["mac-shot/**"]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
 env:
+  # The same values as ci.yml, or the cache doesn't match.
+  CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
 jobs:
@@ -22,10 +24,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      # Shares the cache of CI's Mac job, but never writes one.
+        with:
+          persist-credentials: false
+      # Reads the cache that CI's Mac job saves on `main`, and never writes one.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: mac-shot
+          shared-key: everything
           save-if: false
       - name: Draw
         shell: bash
@@ -36,6 +40,24 @@ jobs:
             cargo xtask shot "${args[@]}" --out "pictures/$n" < /dev/null
           done
           test -n "$(find pictures -name '*.png')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: error
+
+  # Separate, so that nothing we build ever runs beside a token that can push.
+  publish:
+    needs: shoot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pictures
+          path: pictures
       - name: Put the pictures on their own branch
         shell: bash
         env:
@@ -48,5 +70,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -qm "Mac pictures of $GITHUB_SHA"
-          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64)" \
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" \
             push -qf "https://github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/mac-pictures/${NAME#mac-shot/}"

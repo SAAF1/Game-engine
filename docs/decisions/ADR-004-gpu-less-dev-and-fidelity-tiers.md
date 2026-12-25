@@ -18,7 +18,7 @@ Agents work on Linux machines without a GPU, so most checks run on the CPU. CI a
 | Fixed benchmark scene | `@saaf1`'s M1, later RTX | Real frame times | |
 
 1. Never fail CI on Lavapipe frame rate. Check triangle, draw and memory budgets instead.
-2. **The macOS runner has usable Metal.** Tested 2026-12-25 on `macos-15`: Bevy sees an "Apple Paravirtual device" and drew three 1280 × 720 pictures of the fake scene in about 12 s, start-up included. It is a virtual GPU, so its speed says nothing about a real M1.
+2. **The macOS runner has usable Metal.** Tested 2026-12-25 on `macos-15`: Bevy sees an "Apple Paravirtual device" and drew three 1280 × 720 pictures of the fake scene in about 15 s, start-up included. It is a virtual GPU, so its speed says nothing about a real M1.
 3. Compare images with a tolerance on a pinned Mesa version, not byte for byte.
 4. Four quality tiers, starting with Bevy's **clustered Forward+** on the M1. Budgets are in [the blueprint](../MASTER_BLUEPRINT.md#quality-tiers) and are guesses until measured.
 5. No NVIDIA-only requirements. DLSS is optional.
