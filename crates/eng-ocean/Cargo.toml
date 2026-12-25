@@ -14,3 +14,8 @@ eng-core.workspace = true
 serde.workspace = true
 ron.workspace = true
 thiserror.workspace = true
+
+# `cargo bench -p eng-ocean`
+[[bench]]
+name = "sampling"
+harness = false
