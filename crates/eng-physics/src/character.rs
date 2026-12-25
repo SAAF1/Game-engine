@@ -291,7 +291,9 @@ impl Character {
             return mast;
         }
         let axis = DVec3::Y.cross(mast).normalize_or(DVec3::X);
-        DQuat::from_axis_angle(axis, MAX_LEAN) * DVec3::Y
+        // Not the system's own sine, which gives other bits on another processor.
+        let (sin, cos) = libm::sincos(MAX_LEAN / 2.0);
+        DQuat::from_xyzw(axis.x * sin, axis.y * sin, axis.z * sin, cos) * DVec3::Y
     }
 
     /// Turns the capsule to point `up`, and returns that.

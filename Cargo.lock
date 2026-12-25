@@ -2781,6 +2781,7 @@ version = "0.1.0"
 dependencies = [
  "eng-core",
  "eng-ocean",
+ "libm",
  "oxijolt",
  "ron",
  "serde",
