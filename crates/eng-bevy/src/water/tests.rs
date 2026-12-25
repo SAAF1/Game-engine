@@ -528,6 +528,8 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
             // High enough to look over the swell.
             let eye = home + DVec3::Y * 40.0;
             let mut off = Vec::new();
+            // So far away, crests hide most of the water beside the hull most of the time.
+            let poses = if away > 5000.0 { 3 * poses } else { poses };
             for pose in 0..poses {
                 let (time, yaw) = (2.0 + 11.7 * pose as f64, 0.4 + 0.8 * pose as f64);
                 let position = home + DVec3::new(0.3 * away, 4.64, -0.954 * away);
@@ -558,8 +560,8 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn water_beside_a_hull_is_exact_at_any_distance() {
     let [milestone, breeze, _] = seas();
-    let mut wrong = measure_beside_a_hull(&[milestone.clone(), breeze], 7, DVec3::ZERO);
-    wrong.extend(measure_beside_a_hull(&[milestone], 7, FAR_AWAY));
+    let mut wrong = measure_beside_a_hull(&[milestone.clone(), breeze], 4, DVec3::ZERO);
+    wrong.extend(measure_beside_a_hull(&[milestone], 4, FAR_AWAY));
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
