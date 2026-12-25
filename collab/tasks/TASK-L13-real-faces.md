@@ -11,8 +11,8 @@
 - The cheek in five lamps gave no relief: after alignment, opposite lamps darken the same spots. Don't repeat it.
 
 ## Open
-- **Not good enough yet.** The blind reviews and what they named worst are in the messages and the coordinator's notes; eyes, hair and cloth are still open.
+- **Not good enough yet.** The third blind review said "computer picture" for all three views (93 to 98% sure). Skin is the strongest part: 7 of 10 close up, 5 from farther off. Worst: cloth 1 to 2 (holes and facets in the collar), brows 2 to 3, eyes 3 (cloudy, plain whites), hair 2 to 3 (noisy outline, scalp showing), stubble 3.
 - The recipe with photos isn't in the repo yet, because its pictures lie on `gemini/photos`. They need a row in `assets/CREDITS.md`.
-- Strands ignore face shapes (`smile`, `jaw_open`), and there are about a million triangles of them. Speed on an M1 isn't measured.
+- Strands ignore face shapes (`smile`, `jaw_open`), and there are 1.6 million triangles of them. Speed on an M1 isn't measured.
 - `cargo xtask check --all` and `cargo xtask shaders` haven't been run on this branch.
 - Next: a second man from his G04 sheet, with minutes counted.
