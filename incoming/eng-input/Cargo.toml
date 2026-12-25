@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "eng-input"
+description = "Commands, input mappings, recording and deterministic replay"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+libm = "0.2.16"
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+eng-core = { path = "../../crates/eng-core" }
+eng-physics = { path = "../../crates/eng-physics" }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
