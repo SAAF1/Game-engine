@@ -141,3 +141,47 @@ fn stops(seeds: std::ops::Range<u64>) {
     println!("{} of {} stops leave a crate over 10 mm deep: {stuck:?} mm", stuck.len(), deep.len());
     assert!(stuck.is_empty());
 }
+
+/// Crates that come down from the top of a stack at up to 9 m/s, turned anyhow, don't budge anyone.
+#[test]
+fn hard_knocks_do_not_move_someone_who_stands() {
+    knocks(0..200);
+}
+
+#[test]
+#[ignore = "long: run with --ignored"]
+fn four_thousand_hard_knocks() {
+    knocks(1000..5000);
+}
+
+fn knocks(seeds: std::ops::Range<u64>) {
+    let results = for_seeds(seeds, |seed| {
+        let mut crowd = Crowd::new(seed);
+        for id in std::mem::take(&mut crowd.crates) {
+            crowd.world.remove_body(id).unwrap();
+        }
+        let (around, above) = (crowd.roll() * std::f64::consts::TAU, 0.3 + 2.2 * crowd.roll());
+        let from = DVec3::new(around.cos(), 0.0, around.sin()) * 1.2 + DVec3::Y * above;
+        let aim =
+            DVec3::Y * (0.2 + 1.5 * crowd.roll()) + DVec3::new(-around.sin(), 0.0, around.cos()) * 0.3 * crowd.roll();
+        let [x, y, z] = [(); 3].map(|()| crowd.roll() * 6.0);
+        let turn = DQuat::from_rotation_x(x) * DQuat::from_rotation_y(y) * DQuat::from_rotation_z(z);
+        let pose = Pose { position: from, rotation: turn };
+        let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, 20.0);
+        desc.motion.linear = (aim - from).normalize() * (3.0 + 6.0 * crowd.roll());
+        crowd.crates = vec![crowd.world.add_body(&desc).unwrap()];
+        let (mut moved, mut deepest) = (0.0f64, f64::MIN);
+        for _ in 0..ticks(2.0) {
+            crowd.world.step().unwrap();
+            moved = moved.max(crowd.world.character(crowd.person).unwrap().position.length());
+            deepest = deepest.max(crowd.deepest());
+        }
+        (deepest, moved, seed)
+    });
+    let deepest = results.iter().map(|r| r.0).fold(f64::MIN, f64::max);
+    let hits = results.iter().filter(|r| r.0 > 0.0).count();
+    let moved: Vec<_> = results.iter().filter(|r| r.1 > 0.05).collect();
+    println!("{hits} hits by crates: deepest {:.0} mm, {} people moved over 5 cm", deepest * 1e3, moved.len());
+    assert!(hits * 2 > results.len(), "most of them should hit");
+    assert!(moved.is_empty(), "(depth, moved, seed): {moved:.3?}");
+}

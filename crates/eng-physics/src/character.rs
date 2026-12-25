@@ -43,9 +43,9 @@ const GRIP: f64 = 10.0;
 const SLIP: f64 = 1.5;
 /// People lean with the ship up to this angle, radians. Beyond it she is going over.
 const MAX_LEAN: f64 = 0.6;
-/// Someone who stands still gives way to a loose thing once it is this deep in them, metres. Light
-/// things never get there: the solid body stops them first.
-const HOLD: f32 = 0.03;
+/// Someone who stands still gives way to a loose thing once it is this deep in them, metres. A 20 kg
+/// crate at 9 m/s gets to 3 cm before the solid body stops it, and must not move them.
+const HOLD: f32 = 0.08;
 /// The most that such a thing can shove them in one step, metres.
 const SHOVE: f64 = 0.15;
 /// The solid body ends this far above the feet, metres, so it doesn't press on what they stand on.

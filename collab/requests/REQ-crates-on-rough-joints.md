@@ -44,7 +44,18 @@ physics.useManifoldReduction = false;
 | Gate 8, 84 stands beside the stacks | 0.0 mm | 0.0 mm |
 | Time per step, hull and ten crates | About 0.1 ms | About 0.1 ms |
 
-Not tested: macOS and Windows, scenes with hundreds of bodies.
+**What it costs.** With few crates nothing you'd notice. With hundreds, about 45% more time for crates spread over the joints of a deck, and about 15% for stacks. Everything awake, on a deck of 80 strips, release build, on a cloud machine. Fastest median of four runs; single runs differ by 30% or more. A frame at 60 FPS has 16.7 ms for everything.
+
+| Crates | Spread out, now | With the line | Stacks of five, now | With the line |
+|---|---|---|---|---|
+| 100 | 0.9 ms | 1.3 ms | 0.8 ms | 0.9 ms |
+| 300 | 3.0 ms | 4.3 ms | 2.5 ms | 2.8 ms |
+| 600 | 6.5 ms | 9.5 ms | 5.1 ms | 5.9 ms |
+| 1,000 | 12.2 ms | 17.0 ms | 9.0 ms | 10.1 ms |
+
+**The Sim lane's soak** (`m1/s2-ship-scene` at `e00a67c`, 14 scenes of 10 minutes): all pass with and without the line, with the same worst p99 for moving crates, 7.8 mm.
+
+Not tested: macOS and Windows.
 
 ## Options
 1. **Carry the patch** (suggested now that real ships need it): a copy of the `oxijolt` crate (5.5 MB, Rust only, MIT or Apache-2.0) with that line, in a folder of this repo or a fork, and in the root `Cargo.toml`:

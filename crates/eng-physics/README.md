@@ -13,7 +13,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People who stand still are planted: they keep their spot in the space of the body under them, and go back to it after a nudge.
 - A person's capsule tilts with the ship they are on, up to 34 degrees. `CharacterState` has no rotation, so drawing people upright is up to the renderer.
 - Feet slip when the ground is suddenly 1.5 m/s faster than the person, such as a crate that is shot away under them.
-- Loose things bump into a body with the person's own mass. Someone who stands still holds against light things, and is shoved along by heavy ones once they are 3 cm deep. Balls, rays and other people pass through them.
+- Loose things bump into a body with the person's own mass. Someone who stands still holds against light things, and is shoved along by heavy ones once they are 8 cm deep. Balls, rays and other people pass through them.
 - Jolt rounds the edges of boxes by 5 cm. Something that touches a corner looks up to 37 mm deep in a sharp-edged picture of the crate.
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
