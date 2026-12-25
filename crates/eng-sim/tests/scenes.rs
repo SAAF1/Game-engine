@@ -130,7 +130,7 @@ fn sea_from(start: f64) -> SeaState {
 }
 
 fn camera(name: &str, follow: Follow, position: [f64; 3], look_at: [f64; 3], fov_deg: f64) -> Camera {
-    Camera { name: name.into(), follow, position: position.into(), look_at: look_at.into(), fov_deg }
+    Camera { name: name.into(), follow, position: position.into(), look_at: look_at.into(), fov_deg, path: Vec::new() }
 }
 
 fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
@@ -175,6 +175,123 @@ fn person(name: &str, x: f64, z: f64) -> Named<CharacterDesc> {
 fn walk(at: f64, x: f64, z: f64) -> Event {
     let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
     Event::Walk { at, character: "sailor".into(), input }
+}
+
+const FINAL: &str = "The Milestone 1 scene: two brigs, crates, a broadside and people, in a gentle sea.
+// STAND-INS: the people are named stand_in_ and drawn as red capsules until the Characters lane's sailor lands.
+// `film` is the camera for the short video. Its path needs a renderer that asks `Camera::view`.";
+const STRESS: &str = "The Milestone 1 scene in the full test sea, which is rough for a ship of 30 m.";
+
+/// The test sea is made for the 56 m hull and rolls the brig to 32 degrees. In this one it is 16.
+fn gentle() -> SeaState {
+    let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+    // Divided last, to keep the numbers in the file short.
+    sea.waves.iter_mut().for_each(|wave| wave.amplitude = wave.amplitude * 40.0 / 100.0);
+    sea
+}
+
+/// Two of the cooker's test ships, 50 m apart. Heights are above the waterline, where her origin is.
+fn final_scene(sea: &str) -> Scenario {
+    let model = "../assets/cooked/test_ship/test_ship";
+    let brig = |name: &str, x: f64| {
+        let ship = hull(name, model, at(x, 0.0, 0.0));
+        Object { body: BodyDesc { mass: 344_700.0, ..ship.body }, ..ship }
+    };
+    let mut objects = vec![brig("brig", 0.0), brig("target", 50.0)];
+    // Six on deck and four on top of those, clear of the hatch and the masts.
+    let low = [-6.0, 3.0, 6.0].map(|z| (2.02, z));
+    let high = [3.0, 6.0].map(|z| (2.84, z));
+    for (y, z) in low.into_iter().chain(high) {
+        for x in [-2.0, 2.0] {
+            let name = format!("crate_{:02}", objects.len() - 2);
+            objects.push(object(name, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(x, y, z), 20.0));
+        }
+    }
+    let mut scene = scene(sea, 60.0, objects);
+
+    let stand_in = |name: &str, x, y, z| {
+        let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
+        Named { name: format!("stand_in_{name}"), value }
+    };
+    scene.characters = vec![
+        stand_in("walker", 1.0, 1.7, -4.0),
+        stand_in("helm", 0.0, 1.75, 11.0),
+        // On the lower deck, for the view inside the dry hull.
+        stand_in("below", 0.0, -0.45, 4.0),
+    ];
+    let walk = |at: f64, z: f64| {
+        let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false };
+        Event::Walk { at, character: "stand_in_walker".into(), input }
+    };
+    scene.events = vec![walk(8.0, 1.4), walk(13.0, 0.0), walk(25.0, -1.4), walk(30.0, 0.0)];
+    // Her six starboard gun ports, one after another.
+    let sockets = AssetManifest::load(&folder().join(format!("{model}.model.ron"))).unwrap().sockets;
+    let ports = [-7.0, -4.0, -1.0, 0.2, 3.0, 6.0].into_iter().enumerate().map(|(i, z)| {
+        let name = format!("cannon_starboard_{:02}", i + 1);
+        (sockets.iter().find(|socket| socket.name == name).unwrap().pose.position, z)
+    });
+    scene.events.extend((0..6u8).zip(ports).map(|(i, (muzzle, z))| Event::FireAt {
+        at: (150.0 + 4.0 * f64::from(i)) / 10.0,
+        from: "brig".into(),
+        offset: muzzle,
+        target: "target".into(),
+        // Between the target's own ports, on her pale stripe.
+        point: DVec3::new(-3.9, 1.9, z),
+        speed: 400.0,
+        radius: 0.08,
+        mass: 14.5,
+    }));
+
+    let level = |name: &str| Follow::FollowPosition(name.into());
+    let aboard = |name: &str| Follow::FollowPose(name.into());
+    scene.cameras = vec![
+        camera("both", level("brig"), [8.0, 12.0, 52.0], [23.0, 3.0, 0.0], 48.0),
+        camera("waterline", level("brig"), [-16.0, 1.6, -20.0], [0.0, 2.0, -4.0], 50.0),
+        camera("deck", aboard("brig"), [-2.6, 4.2, 12.5], [0.3, 1.8, -6.0], 65.0),
+        camera("below", aboard("brig"), [0.0, 1.1, 11.0], [0.0, 0.3, -6.0], 70.0),
+        camera("crates", aboard("brig"), [0.2, 3.4, -1.0], [-1.5, 2.0, 5.0], 60.0),
+        camera("above", level("brig"), [25.0, 70.0, 0.1], [25.0, 0.0, 0.0], 50.0),
+        camera("broadside", level("brig"), [-9.0, 8.0, 13.0], [32.0, 1.0, -4.0], 48.0),
+        camera("hits", level("target"), [-11.0, 3.2, 4.0], [-3.9, 1.7, -0.5], 60.0),
+        camera("far_water", level("brig"), [-6.0, 16.0, 14.0], [-400.0, 0.0, -300.0], 60.0),
+        camera("spyglass", level("target"), [-300.0, 6.0, 260.0], [0.0, 3.0, 0.0], 6.0),
+    ];
+    // While the guns fire. The first ball needs an eighth of a second to cross.
+    let shots = [
+        ("both", 15.5),
+        ("waterline", 12.0),
+        ("deck", 11.0),
+        ("below", 12.0),
+        ("crates", 12.0),
+        ("above", 20.0),
+        ("broadside", 15.05),
+        ("hits", 18.0),
+        ("far_water", 20.0),
+        ("spyglass", 20.0),
+    ];
+    scene.shots = shots.map(|(camera, at)| Shot { at, camera: camera.into() }).into();
+    scene.cameras.push(film());
+    scene
+}
+
+/// 25 s: in from far off, along her side at the water, up over the deck, past the helm as she fires, and back out.
+fn film() -> Camera {
+    let key = |at, position: [f64; 3], look_at: [f64; 3], fov_deg| CameraKey {
+        at,
+        position: position.into(),
+        look_at: look_at.into(),
+        fov_deg,
+    };
+    let path = vec![
+        key(0.0, [-55.0, 16.0, -60.0], [10.0, 3.0, 0.0], 45.0),
+        key(5.0, [-16.0, 2.6, -22.0], [0.0, 3.0, -2.0], 50.0),
+        key(9.0, [-9.0, 7.0, 6.0], [0.0, 2.0, -2.0], 55.0),
+        key(13.0, [-7.0, 8.0, 16.0], [14.0, 1.5, -4.0], 55.0),
+        key(18.0, [-9.0, 8.0, 13.0], [32.0, 1.0, -4.0], 48.0),
+        key(25.0, [6.0, 13.0, 50.0], [23.0, 3.0, 0.0], 48.0),
+    ];
+    let still = camera("film", Follow::FollowPosition("brig".into()), [-55.0, 16.0, -60.0], [10.0, 3.0, 0.0], 45.0);
+    Camera { path, ..still }
 }
 
 fn files() -> Vec<(String, String)> {
@@ -238,22 +355,6 @@ fn files() -> Vec<(String, String)> {
         (name, sea, sea_from(start), scene)
     });
 
-    let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
-    objects.push(target("target-hull"));
-    let mut full = scene("m1.sea.ron", 30.0, objects);
-    full.characters.push(person("sailor", 0.0, 6.0));
-    full.events = vec![walk(8.0, 0.0, -1.4), walk(13.0, 1.4, 0.0), walk(16.0, 0.0, 0.0)];
-    full.events.extend((0..6u8).map(|i| fire_at(10.0 + 3.0 * f64::from(i), 0.0, f64::from(i) * 80.0 - 200.0)));
-    full.cameras.push(camera(
-        "both",
-        Follow::FollowPosition("hull".into()),
-        [30.0, 22.0, 75.0],
-        [30.0, 0.0, 0.0],
-        50.0,
-    ));
-    full.cameras.push(camera("below", Follow::FollowPose("hull".into()), [0.0, -2.5, 24.0], [0.0, -5.0, 0.0], 70.0));
-    full.shots = ["both", "outside", "deck", "below"].map(|camera| Shot { at: 10.05, camera: camera.into() }).into();
-
     let mut files = vec![
         (
             "test-hull.model.ron".into(),
@@ -263,7 +364,12 @@ fn files() -> Vec<(String, String)> {
             "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
-        ("m1.scenario.ron".into(), text("The whole Milestone 1 scene.", 2, &full)),
+        (
+            "m1_gentle.sea.ron".into(),
+            text("m1.sea.ron with waves 0.4 times as high, for the small brig.", 2, &gentle()),
+        ),
+        ("m1.scenario.ron".into(), text(FINAL, 2, &final_scene("m1_gentle.sea.ron"))),
+        ("m1_stress.scenario.ron".into(), text(STRESS, 2, &final_scene("m1.sea.ron"))),
         ("gates/calm.scenario.ron".into(), text("Gates 4 and 6: hull and crates in calm water.", 2, &calm)),
         ("gates/heel.scenario.ron".into(), text("A hull let go at 20 degrees returns to level.", 2, &heel)),
         ("gates/volley.scenario.ron".into(), text("Gate 7: 100 shots at the plank, both ships moving.", 2, &volley)),

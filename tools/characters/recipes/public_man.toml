@@ -6,7 +6,7 @@ jpeg = true                      # smaller files; private men keep lossless pict
 [head]
 seed = 11                        # which face: another number is another man
 variety = 0.75                   # 0 is the average face
-expression = { eyeBlink_L = 0.32, eyeBlink_R = 0.32 }   # ICT-FaceKit names
+expression = { eyeBlink_L = 0.30, eyeBlink_R = 0.30, eyeSquint_L = 0.45, eyeSquint_R = 0.45 }   # ICT-FaceKit names
 
 [skin]
 size = 1024
@@ -14,7 +14,7 @@ tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
 freckles = 0.1
 beard_shade = 0.15
-scalp_shade = 0.5
+scalp_shade = 0.8
 tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
 dirty_feet = 0.3
 
@@ -33,9 +33,9 @@ height = 0.5
 [hair]                           # lengths in centimetres
 colors = [[20, 15, 12], [74, 54, 40]]
 length = { top = 3.6, fringe = 3.2, side = 1.6, nape = 1.2, sideburn = 0.9 }
-clumps = 850
+clumps = 720
 cards_per_clump = 4
-card_width = [0.14, 0.4]
+card_width = [0.16, 0.42]
 tuft = 0.4                       # how wide a clump stands
 messy = 0.2
 volume = 0.6
@@ -46,14 +46,14 @@ top_density = 1.2
 streaks = 0.15
 root = 0.7                       # shade of roots and tips
 tip = 1.1
-loose = 300                      # single hairs that break the outline
+loose = 200                      # single hairs that break the outline
 undercoat = 1500                 # short hair close to the skin
 undercoat_length = 1.5
 
 [beard]
 colors = [[22, 16, 12], [84, 60, 44]]
 length = { cheek = 0.35, lip = 0.5, chin = 0.6, neck = 0.3 }
-cards = 2700
+cards = 2000
 messy = 0.35
 moustache = 0.4                  # how much denser the lip is, and how bare below it and on the neck
 under_lip_gap = 0.3
@@ -69,7 +69,7 @@ length = 1.2
 colors = [[14, 11, 9], [30, 24, 20]]
 
 [clothes.trousers]
-pitch = 1.4                      # size of the cloth's cells
+pitch = 1.9                      # size of the cloth's cells
 waist = 50
 hip = 60
 thigh = 38
@@ -80,7 +80,7 @@ fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]
-pitch = 1.3
+pitch = 1.65
 width = 74
 length = 66
 sleeve_width = 27
@@ -100,4 +100,3 @@ blink_l = { eyeBlink_L = 1 }
 blink_r = { eyeBlink_R = 1 }
 jaw_open = { jawOpen = 1 }
 smile = { mouthSmile_L = 1, mouthSmile_R = 1 }
-brow_down = { browDown_L = 1, browDown_R = 1 }

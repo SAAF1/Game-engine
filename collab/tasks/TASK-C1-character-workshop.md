@@ -42,31 +42,31 @@ Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coo
 
 **2026-12-25.** All six steps work, on the sailor (outside this repo) and on the public man. How: [`tools/characters`](../../tools/characters/README.md). PR #14.
 
-**Nothing measured or tuned on the sailor belongs in this repo, not even a number.** What describes a man is in his recipe. What a recipe leaves out has no effect, comes from landmarks of ICT-FaceKit's average head, or stops the build. The figures below are the public man's. His clothes are cut wider and longer than the sailor's, chosen by looking at him.
+**Nothing measured or tuned on the sailor belongs in this repo, not even a number.** What describes a man is in his recipe. What a recipe leaves out has no effect, comes from landmarks of ICT-FaceKit's average head, or stops the build. The figures below are the public man's.
 
 | Public man | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| Triangles | 171k | 63k | 16k |
-| Textures if stored as BC7 with mipmaps, MB | 16.6 | 4.1 | 0.3 |
-| File, MB | 9.5 | 3.6 | 0.7 |
+| Triangles | 126k | 43k | 12k |
+
+One file holds all levels (9.6 MB) with one set of textures: 18.0 MB if stored as BC7 with mipmaps.
 
 Cloth in the five test poses: share of edges stretched over 1.6 times, and the worst edge.
 
 | Pose | Shirt | Trousers |
 |---|---|---|
-| Arms down | 0.4%, 4.6x | 0.0%, 1.0x |
-| Arms up | **4.2%, 15.8x** | 0.0%, 1.4x |
-| Reach | **2.5%, 10.9x** | 0.0%, 1.6x |
-| Stride | 0.3%, 4.1x | **5.9%, 7.5x** |
-| Sit | 1.5%, 5.2x | 0.2%, 6.6x |
+| Arms down | 0.3%, 3.7x | 0.0%, 1.0x |
+| Arms up | **3.6%, 13.5x** | 0.0%, 1.5x |
+| Reach | **2.0%, 8.1x** | 0.0%, 1.1x |
+| Stride | 0.2%, 3.2x | **5.0%, 6.3x** |
+| Sit | 0.6%, 3.5x | 0.1%, 6.9x |
 
 - **The armpit is still open.** With the arms up there are dark open slits under them. A real fix is a gusset in the pattern, or draping again with the arm up and blending. Wide trousers have the same trouble at the crotch in a long stride.
 - **No Colab so far.** Marigold's weights can't be reached from the cloud machine. Even studio light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
-- **Privacy.** A recipe is private unless it says `private = false`. A private man's inputs, results and pictures are refused inside any git checkout, by the workshop and by `portrait`. `cargo xtask check` refuses a workshop model in the repo, cooked or not, that isn't marked public, and runs the guard's tests.
-- Speed on a real M1 is not measured. Hair sparkles in plain materials, because these files have no mipmaps yet.
+- **Privacy.** A recipe is private unless it says `private = false`. A private man's inputs, results and pictures are refused inside any git checkout, by the workshop and by `portrait`. `cargo xtask check` refuses men in the repo, raw or cooked, that aren't marked public, and runs the guard's tests.
+- Speed on a real M1 is not measured. Hair needs C2's materials: with plain ones it sparkles.
 
 **Follow-ups from review, not done yet**
-1. One file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes, for the cooker, agreed with the Assets lane.
+1. Done with C2: one file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes and a recipe for the cooker.
 2. Give simplification errors in millimetres. Cloth tears a little at levels 1 and 2, and level 2 loses hair on top of the head.
 3. Check a recipe before work starts, and refuse misspelt keys.
 4. Pin every Python dependency with a hash, and check the landmark model against a checksum.

@@ -35,6 +35,8 @@ fn main() -> std::process::ExitCode {
         height: 360,
         quality: Quality::Low,
         light: None,
+        studio: false,
+        takes: None,
         wetness: 0.0,
         camera: None,
         allow_stand_ins: false,
