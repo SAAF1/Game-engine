@@ -344,7 +344,8 @@ fn boathouse() -> Shape {
 }
 
 /// Both ships have the same collisions, balance and floating, so the same run. Only the picture differs.
-fn ship_and_shore(model: &str, shore_models: bool) -> String {
+/// `views` are the cameras that take pictures.
+fn ship_and_shore(model: &str, shore_models: bool, views: &[&str]) -> String {
     let fixed = |name: &str, shape: Shape, x: f64, y: f64, z: f64| {
         let pose = Pose { position: seen_from_ship(x, y, z), rotation: heading() };
         let thing = object(name.into(), Layer::World, shape, pose, 0.0);
@@ -379,15 +380,25 @@ fn ship_and_shore(model: &str, shore_models: bool) -> String {
         vec![ship, fixed("shore", shore, 0.0, 0.0, 0.0), fixed("boathouse", boathouse(), SHORE - 13.0, 1.6, 46.0)],
     );
     if shore_models {
-        // Pebbles, grass and gear, which only the model has.
-        scene.objects.push(fixed("beach", Shape::FromModel, 0.0, 0.0, 0.0));
+        // Pebbles, grass and gear, which only the model has. Too fine to see from the ship.
+        if views.contains(&"c_shore") {
+            scene.objects.push(fixed("beach", Shape::FromModel, 0.0, 0.0, 0.0));
+        }
         for thing in &mut scene.objects[1..] {
             thing.body.shape = Shape::FromModel;
             thing.model = Some(format!("../out/{0}/{0}", thing.name));
         }
     }
     let man = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: seen_from_ship(2.1, 1.7, -5.0) };
-    scene.characters = vec![Person { name: "man".into(), value: man, model: None }];
+    scene.characters =
+        vec![Person { name: "man".into(), value: man, model: Some("../assets/cooked/public_man/public_man".into()) }];
+
+    // Half a step at the start turns him from the bow towards view B and the sea.
+    let walk = |at: f64, way: DVec3| {
+        let input = CharacterInput { walk: way, jump: false };
+        Event::Walk { at, character: "man".into(), input }
+    };
+    scene.events = vec![walk(0.0, seen_from_ship(0.6, 0.0, 0.8)), walk(0.25, DVec3::ZERO)];
 
     let around = |p: [f64; 3]| seen_from_ship(p[0], p[1], p[2]).to_array();
     let level = || Follow::FollowPosition("ship".into());
@@ -397,7 +408,7 @@ fn ship_and_shore(model: &str, shore_models: bool) -> String {
         camera("b_deck", Follow::FollowPose("ship".into()), [-1.3, 3.2, 2.6], [1.0, 2.7, -5.0], 60.0),
         camera("c_shore", Follow::World, around([SHORE - 4.0, 2.5, 18.0]), around([SHORE - 5.5, 2.7, 46.0]), 50.0),
     ];
-    scene.shots = ["a_ship", "b_deck", "c_shore"].map(|camera| Shot { at: 10.0, camera: camera.into() }).into();
+    scene.shots = views.iter().map(|camera| Shot { at: 10.0, camera: camera.to_string() }).collect();
     scene.light = Light::Sunset;
     scene.look = Some("../assets/looks/sea.look.ron".into());
 
@@ -429,23 +440,23 @@ fn sails() -> Sails {
     Sails { wind: 5.1, coefficient: 1.17, each }
 }
 
+const PLAIN: &str = "../assets/cooked/test_ship/test_ship";
+const DETAILED: &str = "../out/detailed_ship/detailed_ship";
+
 const SHIP_AND_SHORE: &str =
     "Milestone 2, ship and shore. The three fixed views, in the light of `light` below or of --light:
 // cargo xtask shot scenarios/m2.scenario.ron --light sunset    (then noon, then overcast)
-// Every STAND-IN is swapped by changing the one line under its note.";
+// No stand-ins are left in the detailed ones.";
 
 /// Notes put above the line that starts like this.
-const SWAPS: [(&str, &str); 3] = [
+const SWAPS: [(&str, &str); 2] = [
     ("sea:", "The wake needs no line: it follows from the ship's speed."),
     (
         "(name: \"ship\"",
-        "m2.scenario.ron has the plain ship and a bare shore. m2_detailed.scenario.ron has the detailed models, which
-        have to be made first: `npm run detailed-ship` and `npm run shore` in tools/cooker. Nothing else differs.
+        "m2.scenario.ron has the plain ship and a bare shore. m2_detailed.scenario.ron (views A and B) and
+        m2_detailed_shore.scenario.ron (view C, with the beach) have the detailed models, which have to be made first:
+        `npm run detailed-ship` and `npm run shore` in tools/cooker. Nothing else differs.
         `push` stands in for her sails: it keeps her at 3.5 to 4 m/s.",
-    ),
-    (
-        "(name: \"man\"",
-        "STAND-IN, a red capsule, for the public man (C1, C2). Then: model: \"../assets/cooked/public_man/public_man\" in this line.",
     ),
 ];
 
@@ -564,8 +575,9 @@ fn files() -> Vec<(String, String)> {
             "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
-        ("m2.scenario.ron".into(), ship_and_shore("../assets/cooked/test_ship/test_ship", false)),
-        ("m2_detailed.scenario.ron".into(), ship_and_shore("../out/detailed_ship/detailed_ship", true)),
+        ("m2.scenario.ron".into(), ship_and_shore(PLAIN, false, &["a_ship", "b_deck", "c_shore"])),
+        ("m2_detailed.scenario.ron".into(), ship_and_shore(DETAILED, true, &["a_ship", "b_deck"])),
+        ("m2_detailed_shore.scenario.ron".into(), ship_and_shore(DETAILED, true, &["c_shore"])),
         ("m2_breeze_wind.sea.ron".into(), breeze_as_wind()),
         ("m2_breeze.sea.ron".into(), text("A fresh breeze near a shore, about 1 m high.", 2, &breeze())),
         (

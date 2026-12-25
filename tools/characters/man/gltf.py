@@ -49,7 +49,8 @@ class Glb:
         if len(i) == 0:
             i = np.array([0])
         d = dict(componentType=FLOAT, count=len(a), type="VEC3", min=np.minimum(a.min(0), 0).tolist(), max=np.maximum(a.max(0), 0).tolist())
-        d["sparse"] = dict(count=len(i), indices=dict(bufferView=self.view(i.astype("<u4").tobytes()), componentType=U32),
+        small = len(a) <= 65536
+        d["sparse"] = dict(count=len(i), indices=dict(bufferView=self.view(i.astype("<u2" if small else "<u4").tobytes()), componentType=U16 if small else U32),
                            values=dict(bufferView=self.view(a[i].astype("<f4").tobytes())))
         self.g["accessors"].append(d)
         return len(self.g["accessors"]) - 1
@@ -83,13 +84,14 @@ def bytes4(w):
 
 
 def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=None):
-    """parts: list of dict(name, material, pos, normal, uv, tri, joints, weights, color?, shapes?).
+    """parts: list of dict(name, node?, material, pos, normal, uv, tri, joints, weights, color?, shapes?).
     skeleton: [(name, parent, position)] in workshop centimetres, no rotation at rest."""
     w = Glb()
     g = w.g
     names = [s[0] for s in skeleton]
     pos = {n: workshop_to_game(p) for n, _, p in skeleton}
-    g["nodes"].append(dict(name=root, children=[]))
+    # he is built facing +X, as the games' clips are; the engine wants -Z ahead
+    g["nodes"].append(dict(name=root, rotation=[0, 0.70710678, 0, 0.70710678], children=[]))
     if extras:
         g["nodes"][0]["extras"] = extras
     at = {n: i + 1 for i, n in enumerate(names)}
@@ -131,7 +133,9 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
                  NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.uv(p["uv"]),
                  JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(bytes4(p["weights"]), "VEC4", U8, norm=True))
         if "color" in p:
-            a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1) * 65535 + 0.5, np.full(len(p["pos"]), 65535)], "VEC4", U16, norm=True)
+            # hair cards carry a number of their own, 0 to 1, in the top tenth of alpha
+            alpha = 1 - 0.1 * p["own"] if "own" in p else np.ones(len(p["pos"]))
+            a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1), alpha] * 65535 + 0.5, "VEC4", U16, norm=True)
         prim = dict(attributes=a, material=index[p["material"]],
                     indices=w.acc(p["tri"].reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
         mesh = dict(name=p["name"], primitives=[prim])
@@ -141,7 +145,7 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
             mesh["extras"] = dict(targetNames=list(p["shapes"]))
         g["meshes"].append(mesh)
         g["nodes"][0]["children"].append(len(g["nodes"]))
-        g["nodes"].append(dict(name=p["name"], mesh=len(g["meshes"]) - 1, skin=0))
+        g["nodes"].append(dict(name=p.get("node", p["name"]), mesh=len(g["meshes"]) - 1, skin=0))
     for c in clips or []:
         ch, sm = [], []
         times = {}

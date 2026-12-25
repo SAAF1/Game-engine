@@ -5,8 +5,8 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 |---|---|
 | `m1.sea.ron`, `calm.sea.ron` | The sea states the Milestone 1 gates use |
 | `m2.scenario.ron` | Milestone 2's ship and shore: three fixed views to judge the look on. Its notes say how to swap each stand-in |
-| `m2_detailed.scenario.ron` | The same with the detailed ship, which has to be made first |
-| `m2_breeze.sea.ron`, `m2_breeze_wind.sea.ron` | Its sea, as waves and as a wind. The second only loads once the spectral sea has landed |
+| `m2_detailed.scenario.ron`, `m2_detailed_shore.scenario.ron` | Views A and B, and view C, with the detailed models, which have to be made first |
+| `m2_breeze.sea.ron`, `m2_breeze_wind.sea.ron` | Its sea, as waves and as a wind. |
 | `m1_gentle.sea.ron` | `m1.sea.ron` with lower waves, for the brigs |
 | `raft.scenario.ron` | The small example from the interfaces |
 | `m1.scenario.ron` | The Milestone 1 scene people see: two brigs, ten crates, a broadside, and red capsules where people will be. Ten views and a film |

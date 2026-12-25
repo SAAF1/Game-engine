@@ -42,10 +42,19 @@ struct Parts {
 impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
     pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
+        // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
+        Self::open(assets, file, lods, RenderAssetUsages::RENDER_WORLD)
+    }
+
+    /// Like [`Model::load`], for people: `character` still has to work on their pictures.
+    pub fn load_person(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
+        Self::open(assets, file, lods, RenderAssetUsages::default())
+    }
+
+    fn open(assets: &AssetServer, file: &Path, lods: Vec<Lod>, pictures: RenderAssetUsages) -> (Self, Visibility) {
         // Bevy would look for a relative path in its own `assets` folder.
         let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
-        // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
-        let settings = |s: &mut GltfLoaderSettings| s.load_materials = RenderAssetUsages::RENDER_WORLD;
+        let settings = move |s: &mut GltfLoaderSettings| s.load_materials = pictures;
         // Only the file. Asking for its scene here as well would make Bevy read everything a second time and
         // replace the meshes and images while they are in use, with anything prepared in them.
         let file = assets.load_builder().with_settings(settings).load(AssetPath::from_path_buf(full));
