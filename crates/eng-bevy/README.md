@@ -8,6 +8,7 @@ cargo xtask shaders                                   # our shaders through this
 cargo xtask external                                  # a separate project that uses the last commit through git
 ```
 `shot` and `view` take `--quality low|medium` and `--light noon|morning|sunset|overcast`.
+For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It prints where the time went.
 
 | Module | Does |
 |---|---|
@@ -28,6 +29,11 @@ cargo xtask external                                  # a separate project that 
   shadows except the sky itself.
 - **Opaque water must take part in the depth prepass**, moved by the same waves. With `enable_prepass` off, reflections
   break and the hull shows through. Known flaw: ambient occlusion draws faint specks on water near the horizon.
+- **Nothing is replaced silently.** A missing model, texture or camera target fails. Only `--fake` draws collision
+  shapes instead of missing models, and `shots.json` lists them.
+- **Quality:** both presets use SMAA, not the TAA planned in the blueprint: water has no motion vectors yet, so TAA
+  would smear it. Medium has no screen-space reflections, which Bevy only offers with deferred rendering, and no
+  volumetric fog.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 - Feature `dev` adds Bevy Remote Protocol. Never in a build people play.

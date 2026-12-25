@@ -8,7 +8,7 @@ use std::path::PathBuf;
 #[derive(Args)]
 pub struct SceneOptions {
     pub scenario: PathBuf,
-    /// Use made-up motion instead of the real simulation.
+    /// Use made-up motion instead of the real simulation, and collision shapes where a model file is missing.
     #[arg(long)]
     pub fake: bool,
     #[arg(long, value_enum, default_value_t)]

@@ -3,6 +3,7 @@
 use crate::{
     EnginePlugins, bevy_plugins,
     look::{Look, Quality},
+    models::CameraCut,
     play::PlayPlugin,
     scene::*,
 };
@@ -19,14 +20,27 @@ pub const CONTROLS: &str = "Tab: next camera of the scenario. Or fly: W A S D, Q
 Shift for faster, scroll to change speed, hold the right mouse button to look around. Escape: quit.";
 
 /// Opens a window and plays `sim`, which was loaded from `path`.
-pub fn view<S: SimApi + Send + 'static>(sim: S, path: &Path, quality: Quality, light: Option<Light>) -> AppExit {
+pub fn view<S: SimApi + Send + 'static>(
+    sim: S,
+    path: &Path,
+    quality: Quality,
+    light: Option<Light>,
+    allow_stand_ins: bool,
+) -> AppExit {
+    let data = match SceneData::new(&sim, path, allow_stand_ins) {
+        Ok(data) => data,
+        Err(problem) => {
+            eprintln!("the scene can't be drawn: {problem}");
+            return AppExit::error();
+        }
+    };
     println!("{CONTROLS}");
     let look = Look { light: light.unwrap_or(sim.scenario().light), quality };
     let mut app = App::new();
     let window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
-        .insert_resource(SceneData::new(&sim, path));
+        .insert_resource(data);
     if let Some(camera) = sim.scenario().cameras.first() {
         app.insert_resource(ActiveCamera(camera.name.clone()));
     }
@@ -43,6 +57,7 @@ fn next_camera(
     data: Res<SceneData>,
     active: Option<Res<ActiveCamera>>,
     mut last: Local<usize>,
+    mut cut: ResMut<CameraCut>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -53,6 +68,7 @@ fn next_camera(
     if keys.just_pressed(KeyCode::Tab) && !cameras.is_empty() {
         // After flying, Tab returns to the camera that was left.
         *last = if active.is_some() { (*last + 1) % cameras.len() } else { *last };
+        cut.0 = true;
         commands.insert_resource(ActiveCamera(cameras[*last].name.clone()));
     }
 }

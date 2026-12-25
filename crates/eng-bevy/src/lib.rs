@@ -26,9 +26,10 @@ use bevy::{
     asset::{AssetPlugin, UnapprovedPathMode},
 };
 
-/// Bevy's `DefaultPlugins`, set up so that cooked models can be loaded from any folder.
+/// Bevy's `DefaultPlugins`, set up so that models, and the textures beside them, load from any folder.
+/// Bevy blocks that by default because of files from strangers. Ours come with the game.
 pub fn bevy_plugins() -> PluginGroupBuilder {
-    DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Deny, ..Default::default() })
+    DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Allow, ..Default::default() })
 }
 
 /// Everything needed to draw a scene. Add it next to [`bevy_plugins`].

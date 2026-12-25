@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf, absolute};
 #[derive(clap::Args)]
 pub struct Scene {
     pub scenario: PathBuf,
-    /// Use made-up motion instead of the real simulation.
+    /// Use made-up motion instead of the real simulation, and collision shapes where a model file is missing.
     #[arg(long)]
     pub fake: bool,
     /// low or medium
@@ -36,6 +36,12 @@ pub struct Args {
     /// Where the pictures go.
     #[arg(long, default_value = "out/shot")]
     out: PathBuf,
+    /// 640 x 360, for a first look.
+    #[arg(long, conflicts_with = "large")]
+    quick: bool,
+    /// Only the shots of this camera. If it has none, one at the time of the first shot.
+    #[arg(long)]
+    camera: Option<String>,
     /// 1920 x 1080 instead of 1280 x 720, for pictures people will look at.
     #[arg(long)]
     large: bool,
@@ -48,6 +54,12 @@ pub fn run(args: Args) -> Outcome {
     let mut extra = args.scene.options();
     if args.large {
         extra.extend(["--width", "1920", "--height", "1080"]);
+    }
+    if args.quick {
+        extra.extend(["--width", "640", "--height", "360"]);
+    }
+    if let Some(camera) = &args.camera {
+        extra.extend(["--camera", camera]);
     }
     let shift = args.shift.map(|metres| format!("--shift={metres}"));
     extra.extend(shift.as_deref());
