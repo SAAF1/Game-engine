@@ -7,6 +7,7 @@ Turns what happens in a simulation into sound around a listener. No Bevy, no pic
 | Sound without a sound card | `Player::record`, then `recording` and `write_wav` |
 | Sound from the speakers | `Player::speakers`, with the feature `speakers` |
 | Say what happened, once per simulation step | `Player::step` with `Event`s, the `Listener` and the `Weather` there |
+| Hits and footsteps of a physics world | `Foley`: say what each body is made of, then `listen` after every physics step |
 | Walls and roofs | `Physical` asks any `PhysicsApi` with rays. `Open` has none |
 
 ```sh
@@ -18,6 +19,11 @@ cargo bench -p eng-audio
 ## Good to know
 - **Event ids** must be the same in every run and never used twice. They choose the variation, so nothing has to be saved.
 - **Impacts** name two materials and an impulse. Pairs the bank doesn't list use `other_impacts`. They stop getting louder at 10 times the bank's reference impulse, 20 dB above it.
+- **`Foley`** finds what can be heard in any `PhysicsApi`. Which materials sound how is in the bank, under `impacts` and `steps`.
+  - One landing is one thud, however many corners touch: the strongest blow counts. Two things that hit again within a quarter of a second need twice the blow to be heard again. Things that lie still are silent.
+  - The heavier of two things muffles what happens behind it, even when it was hit itself. So one body can be ground, walls and roof. The lighter one never does.
+  - Footsteps follow the way over the ground someone stands on, so standing on a moving deck makes none. Faster people take longer steps, and more of them. Falling, sliding and climbing ladders are silent, and landing is one step.
+  - A material belongs to a whole body. Make floors of another material a body of their own.
 - **Mistakes:** `step` refuses a listener or event with a position or strength that isn't a finite number, or an unknown sound name, and then does nothing at all in that step: none of its events sound, and a recording gets 1/60 s shorter. Drop the bad event and call it again.
 - **Too many at once:** the sound that can still get loudest at the ear keeps its voice, so faded ones give way first. `Player::dropped` counts the events that got none.
 - **A listener inside a solid thing** hears everything muffled.
