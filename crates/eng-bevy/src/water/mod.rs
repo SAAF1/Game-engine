@@ -94,6 +94,8 @@ struct SeaTerms {
     whitecaps: f32,
     time: f32,
     steepest: f32,
+    /// See [`ripples::Ripples::bunching`].
+    bunching: f32,
 }
 
 impl Material for WaterMaterial {
@@ -355,5 +357,6 @@ fn sea_terms(
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
         steepest: swell.steepest,
+        bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),
     }
 }

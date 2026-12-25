@@ -29,6 +29,9 @@ pub struct Ripples {
     tiles: Vec<Tile>,
     /// Slope variance of what no tile shows.
     pub roughness: f32,
+    /// Standard deviation of the squeeze of the first two tiles, which decide with the long waves where
+    /// crests break.
+    pub bunching: f32,
     streaks: Vec<u8>,
 }
 
@@ -72,7 +75,8 @@ impl Ripples {
             let factor = (1.0 + more * short(w)).sqrt() as f32;
             w.slope = w.slope.map(|s| s * factor);
         }
-        Self { tiles, roughness: (measured * TOO_SHORT) as f32, streaks: streaks(wind) }
+        let bunching = tiles[..2].iter().flat_map(|tile| &tile.waves).map(slope).sum::<f64>().sqrt() as f32;
+        Self { tiles, roughness: (measured * TOO_SHORT) as f32, bunching, streaks: streaks(wind) }
     }
 
     /// Every tile at time `t`, with smaller copies for the distance.
