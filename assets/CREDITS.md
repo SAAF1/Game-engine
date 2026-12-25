@@ -14,3 +14,8 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `surfaces/scans/green_metal_rust_*.webp` | [Poly Haven](https://polyhaven.com/a/green_metal_rust) | Rob Tuytel | CC0 | Resized, saved as WebP |
 | `surfaces/scans/rough_linen_*.webp` | [Poly Haven](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers | CC0 | Resized, saved as WebP |
 | `surfaces/scans/hessian_230_*.webp` | [Poly Haven](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers | CC0 | Resized, saved as WebP |
+| `surfaces/scans/ganges_river_pebbles_*.webp` | [Poly Haven](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | CC0 | Resized, saved as WebP |
+| `surfaces/scans/mossy_rock_*.webp` | [Poly Haven](https://polyhaven.com/a/mossy_rock) | Rob Tuytel | CC0 | Resized, saved as WebP |
+| `surfaces/scans/sparse_grass_*.webp` | [Poly Haven](https://polyhaven.com/a/sparse_grass) | Amal Kumar | CC0 | Resized, saved as WebP |
+| `surfaces/scans/seaside_rock_*.webp` | [Poly Haven](https://polyhaven.com/a/seaside_rock) | Dimitrios Savva | CC0 | Resized, saved as WebP |
+| `surfaces/scans/dark_rock_02_*.webp` | [Poly Haven](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | CC0 | Resized, saved as WebP |

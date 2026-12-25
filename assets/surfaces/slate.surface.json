@@ -1,0 +1,39 @@
+{
+  "about": "Slate for roofs. The scan is dark layered rock",
+  "scan": "dark_rock_02",
+  "size": 2.0,
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      1.6,
+      1.75,
+      1.95
+    ],
+    "saturation": 0.45
+  },
+  "roughness": [
+    0.3,
+    0.85
+  ],
+  "metal": 0,
+  "look": {
+    "variation": 0.45,
+    "wear": 0.4,
+    "wearColor": [
+      0.24,
+      0.25,
+      0.26
+    ],
+    "grime": 0.4,
+    "soak": 0.6,
+    "patina": 0.35,
+    "patinaColor": [
+      0.24,
+      0.25,
+      0.14
+    ],
+    "translucent": 0,
+    "tide": 0,
+    "untile": false
+  }
+}

@@ -2,6 +2,7 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_world_from_local,
     pbr_fragment::pbr_input_from_standard_material,
+    pbr_types::PbrInput,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
 };
 
@@ -15,6 +16,8 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: vec3<f32>,
     patina: f32,
+    tide: f32,
+    untile: u32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
@@ -58,7 +61,32 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
-    var pbr = pbr_input_from_standard_material(in, is_front);
+    var pbr: PbrInput;
+    if terms.untile == 0u {
+        pbr = pbr_input_from_standard_material(in, is_front);
+    } else {
+        // Two copies of the picture, each shifted somewhere else in every patch of ground, fade into each other.
+        // A copy only jumps to its next place while it is invisible.
+        let patch = 9.0 * rough_noise(vec3(in.world_position.xz * 0.23, 5.0).xzy, 0.0);
+        let k = floor(patch);
+        let odd = fract(k * 0.5) > 0.25;
+        let first = select(k, k + 1.0, odd);
+        let second = select(k + 1.0, k, odd);
+        var a = in;
+        var b = in;
+        a.uv += fract(vec2(0.37, 0.71) * first * 1.618);
+        b.uv += fract(vec2(0.53, 0.29) * second * 2.414);
+        pbr = pbr_input_from_standard_material(a, is_front);
+        let other = pbr_input_from_standard_material(b, is_front);
+        let part = select(fract(patch), 1.0 - fract(patch), odd);
+        // Stones stay whole: the lighter of the two copies wins a little earlier.
+        let lead = dot(other.material.base_color.rgb - pbr.material.base_color.rgb, vec3(0.5));
+        let share = smoothstep(0.3, 0.7, part + clamp(lead, -0.2, 0.2) * 4.0 * part * (1.0 - part));
+        pbr.material.base_color = mix(pbr.material.base_color, other.material.base_color, share);
+        pbr.material.perceptual_roughness = mix(pbr.material.perceptual_roughness, other.material.perceptual_roughness, share);
+        pbr.N = normalize(mix(pbr.N, other.N, share));
+        pbr.diffuse_occlusion = mix(pbr.diffuse_occlusion, other.diffuse_occlusion, share);
+    }
     pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
 
     // Where this is on the model, in metres, so that the marks move with it.
@@ -125,13 +153,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
-    if terms.wetness > 0.0 {
-        let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
+    // Below the reach of the waves everything stays wet, with an uneven edge.
+    var wetness = terms.wetness;
+    if terms.tide > 0.0 {
+        let height = in.world_position.y + (broad - 0.5) * 0.5 + (patches - 0.5) * 0.15;
+        wetness = max(wetness, 0.75 * smoothstep(terms.tide, terms.tide - 0.3, height));
+    }
+    if wetness > 0.0 {
+        let film = saturate(wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
         // Flat floors have shallow hollows a metre or two wide. Edges of planks stand out of the water first.
         let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
         let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
         color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);
-        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - terms.wetness)), film * 0.95);
+        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - wetness)), film * 0.95);
         rough = mix(rough, 0.04, puddle);
         color *= 1.0 - 0.45 * puddle;
         // Water reflects half as much as the varnish-like default when looked down on.

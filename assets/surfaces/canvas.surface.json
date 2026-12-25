@@ -32,6 +32,8 @@
       0,
       0
     ],
-    "translucent": 0.42
+    "translucent": 0.42,
+    "tide": 0,
+    "untile": false
   }
 }

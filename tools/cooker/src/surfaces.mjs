@@ -18,7 +18,7 @@ const SURFACE = {
   textureSize: [{ ok: (v) => Number.isInteger(v) && v >= 4 && v <= 4096 && v % 4 === 0, want: 'a multiple of 4 from 4 to 4096' }, true],
   color: [{ tint: [three(0, 10), true], saturation: [number(0, 4), true] }, true],
   roughness: [{ ok: rising, want: 'two rising numbers from 0 to 1' }, true], metal: [share, true],
-  look: [{ variation: [share], wear: [share], wearColor: [three(0, 1)], grime: [share], soak: [share], patina: [share], patinaColor: [three(0, 1)], translucent: [share] }],
+  look: [{ variation: [share], wear: [share], wearColor: [three(0, 1)], grime: [share], soak: [share], patina: [share], patinaColor: [three(0, 1)], translucent: [share], tide: [number(0, 20)], untile: [{ ok: (v) => typeof v === 'boolean', want: 'true or false' }] }],
 };
 
 function check(value, rules, at, fail) {
