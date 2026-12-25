@@ -34,12 +34,7 @@ fn main() -> std::process::ExitCode {
         width: 640,
         height: 360,
         quality: Quality::Low,
-        light: None,
-        studio: false,
-        takes: None,
-        wetness: 0.0,
-        camera: None,
-        allow_stand_ins: false,
+        ..Default::default()
     };
     capture(sim, &scenario, settings).report()
 }

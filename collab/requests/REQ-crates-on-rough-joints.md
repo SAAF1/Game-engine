@@ -1,6 +1,6 @@
 # REQ: Switch off Jolt's contact merging, so crates rest on real decks
 
-- **Status:** OPEN. The cure for most of it is known. Needs the owner's decision: carry a patched `oxijolt`
+- **Status:** IN REVIEW, on `m1/vendor-oxijolt`. `@saaf1` approved the patched `oxijolt` ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md))
 - **From:** Physics lane, task `m1/P3-crates-on-joints`. Found by the Assets lane
 - **Engine revision:** branch `m1/P3-crates-on-joints`
 - **Crate:** `eng-physics`, `oxijolt` 2.0.1
@@ -83,8 +83,8 @@ Restless single crates on the same kind of rough decks. Counts are only comparab
 `cargo test -p eng-physics --test joints -- --ignored --nocapture`: 19 of 1,440 crates never rest.
 
 ## Done when
-- [ ] `crates_rest_on_the_joints_of_a_rough_deck` passes and its `#[ignore]` is gone
-- [ ] Gates 6 to 8 are as good as before
+- [x] `crates_rest_on_the_joints_of_a_rough_deck` passes and its `#[ignore]` is gone
+- [x] Gates 6 to 8 are as good as before
 
 ## Result
 *(PR link)*

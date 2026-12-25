@@ -250,9 +250,10 @@ use std::path::{Path, PathBuf};
 pub struct Scenario {
     pub seed: u64,
     pub duration: f64,
-    pub sea: PathBuf,
+    /// Left out for a scene on land.
+    pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
-    pub characters: Vec<Named<CharacterDesc>>,
+    pub characters: Vec<Person>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
@@ -333,7 +334,7 @@ pub trait SimApi: Sized {
     fn scenario(&self) -> &Scenario;
     /// The manifest of an object's model, if it has one.
     fn model(&self, object: &str) -> Option<&AssetManifest>;
-    fn sea(&self) -> &SeaState;
+    fn sea(&self) -> Option<&SeaState>;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
 }

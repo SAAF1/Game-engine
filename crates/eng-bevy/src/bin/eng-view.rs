@@ -3,12 +3,16 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::Benchmark,
+    bench::{Benchmark, Upscaler, begin, finished},
+    bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// Play a scenario in a window.
 #[derive(Parser)]
@@ -19,14 +23,28 @@ struct Args {
     /// Measure speed at 1920 x 1080, write a report to this file and quit.
     #[arg(long)]
     benchmark: Option<PathBuf>,
-    /// How long the benchmark measures each camera.
-    #[arg(long, default_value_t = 10.0)]
+    /// How long the benchmark times whole frames, for each camera. The graphics card takes 7 more, and the
+    /// changes to the picture about 8 each.
+    #[arg(long, default_value_t = 12.0)]
     seconds: f32,
+    /// Instead of opening a window, measure only what the simulation costs the processor. Takes about 20 seconds.
+    #[arg(long, requires = "benchmark")]
+    processor: bool,
+    /// What enlarges the picture in the benchmark. Only `off` works so far.
+    #[arg(long, value_enum, default_value_t, requires = "benchmark")]
+    upscaler: Upscaler,
 }
 
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds } = Args::parse();
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds, scene: String::new() });
+    let Args { scene, benchmark, seconds, processor, upscaler } = Args::parse();
+    if upscaler == Upscaler::Metalfx {
+        eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
+        return AppExit::error();
+    }
+    if let Some(report) = benchmark.as_deref().filter(|_| processor) {
+        return measure_processor(&scene.scenario, report);
+    }
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {
@@ -43,8 +61,39 @@ fn main() -> AppExit {
     open(ViewSettings { scene, start: None, benchmark })
 }
 
+fn measure_processor(scenario: &Path, report: &Path) -> AppExit {
+    println!("Now the processor. This takes about 20 seconds, without a window.");
+    let lines = begin(report).and_then(|_alone| {
+        let text = bench_physics::measure(scenario, Duration::from_secs(5)).join("\n") + "\n";
+        std::fs::write(report, &text).map(|()| text).map_err(|e| format!("{}: {e}", report.display()))
+    });
+    match lines {
+        Ok(text) => {
+            print!("{text}");
+            AppExit::Success
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            AppExit::error()
+        }
+    }
+}
+
 fn open(settings: ViewSettings) -> AppExit {
-    if settings.scene.fake { run::<FakeSim>(settings) } else { run::<Sim>(settings) }
+    let report = settings.benchmark.as_ref().map(|benchmark| benchmark.report.clone());
+    let failed = |problem: String| {
+        eprintln!("{problem}");
+        AppExit::error()
+    };
+    let _alone = match report.as_deref().map(begin).transpose() {
+        Ok(alone) => alone,
+        Err(problem) => return failed(problem),
+    };
+    let exit = if settings.scene.fake { run::<FakeSim>(settings) } else { run::<Sim>(settings) };
+    match report.filter(|_| exit.is_success()).map(|report| finished(&report)) {
+        Some(Err(problem)) => failed(problem),
+        _ => exit,
+    }
 }
 
 fn run<S: SimApi + Send + 'static>(settings: ViewSettings) -> AppExit {

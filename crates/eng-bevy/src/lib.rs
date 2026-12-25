@@ -3,13 +3,16 @@
 //! | Module | Lane |
 //! |---|---|
 //! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
+//! | `bench_physics` | Physics |
 //! | `water` | Ocean |
 //! | `character` | Characters |
 //! | `surface` | Assets |
 
 pub mod bench;
+pub mod bench_physics;
 pub mod capture;
 pub mod character;
+pub mod gputime;
 pub mod look;
 mod marks;
 pub mod models;
@@ -40,6 +43,12 @@ use bevy::{
 /// Bevy blocks that by default because of files from strangers. Ours come with the game.
 pub fn bevy_plugins() -> PluginGroupBuilder {
     DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Allow, ..Default::default() })
+}
+
+/// [`EnginePlugins`] for one scene. Without a sea, nothing about water is loaded.
+pub fn engine_plugins(data: &scene::SceneData) -> PluginGroupBuilder {
+    let all = EnginePlugins.build();
+    if data.sea.is_some() { all } else { all.disable::<water::WaterPlugin>() }
 }
 
 /// Everything needed to draw a scene. Add it next to [`bevy_plugins`].

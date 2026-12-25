@@ -7,16 +7,17 @@ pub type Buoyancy = fn(&dyn WaterSurface, &HullFloat, f64, &Pose, DVec3, &Motion
 /// Ocean and physics running a scenario together.
 pub type Sim = Runner<World>;
 
-/// Fired things are removed this far below calm water.
+/// Fired things are removed this far below calm water, or below where they were fired if there is no sea.
 const SINK_DEPTH: f64 = 50.0;
+const FALL_DEPTH: f64 = 1000.0;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
     path: PathBuf,
     scenario: Scenario,
-    sea: SeaState,
+    sea: Option<SeaState>,
     models: BTreeMap<String, AssetManifest>,
-    ocean: Box<dyn WaterSurface>,
+    ocean: Option<Box<dyn WaterSurface>>,
     buoyancy: Buoyancy,
     physics: P,
     /// Steps taken. Events are compared with this, never with the time, which is rounded.
@@ -66,9 +67,15 @@ impl<P: PhysicsApi> Runner<P> {
         buoyancy: Buoyancy,
     ) -> Result<Self, SimError> {
         let scenario = Scenario::load(path)?;
-        let sea_path = Scenario::beside(path, &scenario.sea);
-        let sea: SeaState = read_ron(&sea_path)?;
-        let ocean = ocean(sea.clone()).map_err(|e| SimError::Scenario { path: sea_path, message: e.to_string() })?;
+        let (sea, ocean) = match &scenario.sea {
+            Some(file) => {
+                let file = Scenario::beside(path, file);
+                let sea: SeaState = read_ron(&file)?;
+                let ocean = ocean(sea.clone());
+                (Some(sea), Some(ocean.map_err(|e| SimError::Scenario { path: file, message: e.to_string() })?))
+            }
+            None => (None, None),
+        };
         let models = load_models(path, &scenario)?;
 
         let (mut bodies, mut floats) = (Vec::new(), Vec::new());
@@ -78,11 +85,16 @@ impl<P: PhysicsApi> Runner<P> {
                 message: format!("object `{}`: {message}", object.name),
             };
             let (body, float) = with_model(object, models.get(&object.name)).map_err(fail)?;
+            if float.is_some() && sea.is_none() {
+                return Err(fail(
+                    "it has float data, but the scenario has no `sea`; add one, or use `kind: Static`".into(),
+                ));
+            }
             bodies.push(physics.add_body(&body).map_err(|e| fail(e.to_string()))?);
             floats.push(float);
         }
         let mut characters = Vec::new();
-        for Named { name, value } in &scenario.characters {
+        for Person { name, value, .. } in &scenario.characters {
             characters.push(physics.add_character(value).map_err(|e| SimError::Scenario {
                 path: path.to_owned(),
                 message: format!("character `{name}`: {e}"),
@@ -237,14 +249,23 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn float_objects(&mut self) -> Result<(), SimError> {
+        let Some(ocean) = &self.ocean else { return Ok(()) };
         let t = self.time();
         for (i, float) in self.floats.iter().enumerate() {
             let Some(float) = float else { continue };
             let id = self.bodies[i];
             let state = self.physics.body(id)?;
             let mass = self.scenario.objects[i].body.mass;
-            let ocean = self.ocean.as_ref();
-            (self.buoyancy)(ocean, float, mass, &state.pose, state.center_of_mass, &state.motion, t, &mut self.forces);
+            (self.buoyancy)(
+                ocean.as_ref(),
+                float,
+                mass,
+                &state.pose,
+                state.center_of_mass,
+                &state.motion,
+                t,
+                &mut self.forces,
+            );
             for force in &self.forces {
                 self.physics.add_force(id, *force)?;
             }
@@ -315,7 +336,8 @@ impl<P: PhysicsApi> Runner<P> {
             let Some(body) = flight.body else { continue };
             let pose = self.physics.body(body)?.pose;
             check(&format!("projectile {id}"), &pose)?;
-            if pose.position.y < -SINK_DEPTH {
+            let gone = if self.sea.is_some() { -SINK_DEPTH } else { flight.muzzle.y - FALL_DEPTH };
+            if pose.position.y < gone {
                 self.physics.remove_body(body)?;
                 flight.body = None;
             } else {
@@ -409,8 +431,8 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.models.get(object)
     }
 
-    fn sea(&self) -> &SeaState {
-        &self.sea
+    fn sea(&self) -> Option<&SeaState> {
+        self.sea.as_ref()
     }
 
     fn step(&mut self) -> Result<(), SimError> {
