@@ -1,6 +1,8 @@
 //! Plain-name input mapping (keyboard, mouse, gamepad) loaded from RON text files.
 
-use crate::{Action, Command, DEFAULT_DT, FORMAT_VERSION, InputError, Look, PlayerId, key_lines, parse_ron};
+use crate::{
+    Action, Command, DEFAULT_DT, FORMAT_VERSION, InputError, Look, MAX_MAPPING_BYTES, PlayerId, key_lines, parse_ron,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +17,7 @@ pub struct DeviceInput {
     pub buttons: BTreeSet<String>,
     pub axes: BTreeMap<String, f64>,
     pub look: Option<Look>,
+    /// How far the pointer moved since the last sample: right, then up. Windows count y downward, so turn it around.
     pub look_delta: [f64; 2],
 }
 
@@ -65,6 +68,18 @@ pub struct HeightBinding {
     pub toggle: bool,
 }
 
+/// With no key down people hold still on a ladder. `let_go` lets go, until the climbing keys have been up once.
+/// Whoever passes commands on decides what a jump does, because only they know who is on a ladder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClimbBinding {
+    pub binding: Binding,
+    /// Metres per second with a key down.
+    pub speed: f64,
+    #[serde(default)]
+    pub let_go: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerMapping {
@@ -81,7 +96,7 @@ pub struct PlayerMapping {
     #[serde(default)]
     pub height: Option<HeightBinding>,
     #[serde(default)]
-    pub climb: Option<Binding>,
+    pub climb: Option<ClimbBinding>,
     #[serde(default)]
     pub actions: BTreeMap<String, Binding>,
 }
@@ -101,6 +116,9 @@ pub struct Mapping {
 
 impl Mapping {
     pub fn from_ron(text: &str) -> Result<Self, InputError> {
+        if text.len() > MAX_MAPPING_BYTES {
+            return Err(InputError::at_line(1, format!("a mapping of over {MAX_MAPPING_BYTES} bytes")));
+        }
         let m: Self = parse_ron(text)?;
         m.validate(text)?;
         Ok(m)
@@ -124,7 +142,8 @@ impl Mapping {
             let names = [&l.yaw_axes, &l.pitch_axes, &pm.jump].into_iter().all(|xs| ne(xs));
             let ok = ps.insert(pm.player)
                 && ds.insert(pm.device)
-                && bs.into_iter().chain(&pm.climb).chain(pm.actions.values()).all(b_ok)
+                && bs.into_iter().chain(pm.climb.as_ref().map(|c| &c.binding)).chain(pm.actions.values()).all(b_ok)
+                && pm.climb.as_ref().is_none_or(|c| nn(c.speed) && c.speed > 0.0 && ne(&c.let_go))
                 && names
                 && !pm.actions.keys().any(String::is_empty)
                 && dz_ok(l.dead_zone)
@@ -143,24 +162,47 @@ impl Mapping {
 #[derive(Clone, Debug)]
 pub struct Mapper {
     mapping: Mapping,
-    states: Vec<InputState>,
+    state: MapperState,
 }
-#[derive(Clone, Debug, Default)]
+/// What a [`Mapper`] remembers between samples, to store in a saved game.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct MapperState(BTreeMap<PlayerId, InputState>);
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct InputState {
     look: Look,
     crouched: bool,
     prev_jump: bool,
     prev_crouch: bool,
+    let_go: bool,
     prev_actions: BTreeMap<String, bool>,
 }
 
 impl Mapper {
     pub fn new(mapping: Mapping) -> Self {
-        Self { states: vec![InputState::default(); mapping.bindings.len()], mapping }
+        Self { mapping, state: MapperState::default() }
+    }
+    pub fn state(&self) -> &MapperState {
+        &self.state
+    }
+    /// Goes on from a saved state.
+    pub fn restore(&mut self, state: MapperState) -> Result<(), InputError> {
+        if !state.0.values().all(|s| s.look.yaw.is_finite() && s.look.pitch.is_finite()) {
+            return Err(InputError::new("invalid look"));
+        }
+        self.state = state;
+        Ok(())
+    }
+    /// Changes the keys. Everyone keeps looking where they looked.
+    pub fn rebind(&mut self, mapping: Mapping) {
+        self.mapping = mapping;
     }
     pub fn sample(&mut self, step: u64, devices: &BTreeMap<Device, DeviceInput>) -> Vec<Command> {
-        let (empty, dt, mut out) = (DeviceInput::default(), self.mapping.dt, Vec::with_capacity(self.states.len()));
-        for (pm, st) in self.mapping.bindings.iter().zip(&mut self.states) {
+        let (empty, dt, mut out) =
+            (DeviceInput::default(), self.mapping.dt, Vec::with_capacity(self.mapping.bindings.len()));
+        for pm in &self.mapping.bindings {
+            let st = self.state.0.entry(pm.player).or_default();
             let raw = devices.get(&pm.device).unwrap_or(&empty);
             let any = |bs: &[String]| bs.iter().any(|b| raw.buttons.contains(b));
             let (wx, wy) = (eval_b(raw, &pm.walk_right), eval_b(raw, &pm.walk_ahead));
@@ -174,7 +216,11 @@ impl Mapper {
                 st.crouched = if h.toggle { st.crouched ^ p } else { d };
                 st.crouched.then_some(h.crouched)
             });
-            let climb = pm.climb.as_ref().map(|c| eval_b(raw, c)).filter(|&v| v != 0.0);
+            let climb = pm.climb.as_ref().and_then(|c| {
+                let v = eval_b(raw, &c.binding);
+                st.let_go = any(&c.let_go) || (st.let_go && v != 0.0);
+                (!st.let_go).then_some(v * c.speed)
+            });
             let mut actions = BTreeMap::new();
             for (n, b) in &pm.actions {
                 let v = eval_b(raw, b);

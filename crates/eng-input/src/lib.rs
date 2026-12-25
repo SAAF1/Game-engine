@@ -8,8 +8,10 @@ mod mapping;
 mod queue;
 mod recording;
 
-pub use mapping::{Binding, Device, DeviceInput, HeightBinding, LookBinding, Mapper, Mapping, PlayerMapping};
-pub use queue::{Anomaly, CommandQueue};
+pub use mapping::{
+    Binding, ClimbBinding, Device, DeviceInput, HeightBinding, LookBinding, Mapper, MapperState, Mapping, PlayerMapping,
+};
+pub use queue::{Anomaly, CommandQueue, MAX_NOTICES};
 pub use recording::{Player, Recording, RecordingHeader};
 
 use serde::{Deserialize, Serialize};
@@ -17,7 +19,8 @@ use std::{collections::BTreeMap, fmt};
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const DEFAULT_DT: f64 = 1.0 / 60.0;
-pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
+/// The longest text a [`Mapping`] may be. Recordings have no limit: whatever was written can be read.
+pub const MAX_MAPPING_BYTES: usize = 64 * 1024;
 const MAX_NESTING: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +74,7 @@ impl Action {
 }
 
 /// One player's input for a single fixed simulation step.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Command {
     pub step: u64,
     pub player: PlayerId,
@@ -79,7 +82,9 @@ pub struct Command {
     pub walk: [f64; 2],
     pub look: Look,
     pub jump: bool,
+    /// How tall to be, metres. `None` stands up.
     pub height: Option<f64>,
+    /// Speed along a ladder, m/s, negative for down. `Some(0.0)` holds still, `None` lets go.
     pub climb: Option<f64>,
     pub actions: BTreeMap<String, Action>,
 }
@@ -131,9 +136,6 @@ pub(crate) fn walk_ok([x, y]: [f64; 2]) -> bool {
     x * x + y * y <= 1.0 + 1e-9
 }
 pub(crate) fn parse_ron<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, InputError> {
-    if text.len() > MAX_FILE_BYTES {
-        return Err(InputError::at_line(1, format!("file exceeds {MAX_FILE_BYTES} bytes")));
-    }
     let max_line = text.lines().count().max(1);
     ron::Options::default()
         .with_recursion_limit(MAX_NESTING)

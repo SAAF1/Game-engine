@@ -39,6 +39,7 @@ struct FileRepr {
     players: Vec<String>,
     actions: Vec<String>,
     deltas: Vec<Delta>,
+    steps: u64,
     fingerprint: Option<String>,
 }
 
@@ -51,13 +52,16 @@ pub struct Recording {
     fingerprint: Option<String>,
     state: Vec<Command>,
     last_emitted: u64,
-    last_recorded: Option<(u64, u32)>,
+    /// One past the last step recorded.
+    steps: u64,
+    /// The last player recorded in the last step.
+    last_player: Option<u32>,
 }
 
 impl PartialEq for Recording {
     fn eq(&self, o: &Self) -> bool {
-        (&self.header, &self.actions, &self.deltas, &self.fingerprint)
-            == (&o.header, &o.actions, &o.deltas, &o.fingerprint)
+        (&self.header, &self.actions, &self.deltas, self.steps, &self.fingerprint)
+            == (&o.header, &o.actions, &o.deltas, o.steps, &o.fingerprint)
     }
 }
 
@@ -72,9 +76,8 @@ impl Recording {
             players: pl,
         };
         validate_header(&header, None)?;
-        let (state, actions, deltas, fingerprint, last_emitted, last_recorded) =
-            (idle(header.players.len(), 0), vec![], vec![], None, 0, None);
-        Ok(Self { state, header, actions, deltas, fingerprint, last_emitted, last_recorded })
+        let (state, actions, deltas) = (idle(header.players.len(), 0), vec![], vec![]);
+        Ok(Self { state, header, actions, deltas, fingerprint: None, last_emitted: 0, steps: 0, last_player: None })
     }
     pub fn header(&self) -> &RecordingHeader {
         &self.header
@@ -88,6 +91,10 @@ impl Recording {
     pub fn delta_count(&self) -> usize {
         self.deltas.len()
     }
+    /// How long it is: one past the last step recorded. A replay ends here.
+    pub fn steps(&self) -> u64 {
+        self.steps
+    }
     pub fn matches_scenario_hash(&self, expected: &str) -> bool {
         self.header.scenario_hash == expected
     }
@@ -99,7 +106,8 @@ impl Recording {
             return Err(InputError::new(format!("unknown player {}", c.player.0)));
         }
         c.validate()?;
-        if self.last_recorded.is_some_and(|l| (c.step, c.player.0) <= l) {
+        let same = c.step.checked_add(1) == Some(self.steps) && self.last_player.is_some_and(|l| c.player.0 > l);
+        if c.step == u64::MAX || (c.step < self.steps && !same) {
             return Err(InputError::new("expected strictly increasing (step, player)"));
         }
         let (prev, l) = (&self.state[p], (c.look.yaw.to_bits(), c.look.pitch.to_bits()));
@@ -125,7 +133,7 @@ impl Recording {
             }
         }
         self.state[p] = c.carried_to(c.step);
-        self.last_recorded = Some((c.step, c.player.0));
+        (self.steps, self.last_player) = (c.step + 1, Some(c.player.0));
         if !ops.is_empty() {
             self.deltas.push((c.step - self.last_emitted, c.player.0, ops));
             self.last_emitted = c.step;
@@ -144,12 +152,14 @@ impl Recording {
         for d in &self.deltas {
             let _ = writeln!(out, "{},", ron_s(d)?);
         }
-        let _ = writeln!(out, "    ],\n    fingerprint: {fp},\n)");
+        let _ = writeln!(out, "    ],\n    steps: {},\n    fingerprint: {fp},\n)", self.steps);
         Ok(out)
     }
 
+    /// Reads a file. Recording can go on with the step after its last one.
     pub fn from_ron(text: &str) -> Result<Self, InputError> {
-        let FileRepr { version, dt, scenario, scenario_hash, players, actions, deltas, fingerprint } = parse_ron(text)?;
+        let FileRepr { version, dt, scenario, scenario_hash, players, actions, deltas, steps, fingerprint } =
+            parse_ron(text)?;
         let header = RecordingHeader { version, dt, scenario, scenario_hash, players };
         validate_header(&header, Some(text))?;
         let mut sa = BTreeSet::new();
@@ -168,7 +178,10 @@ impl Recording {
             apply_ops(&mut state[*pl as usize], &actions, ops, false);
             last = Some((step, *pl));
         }
-        Ok(Self { state, header, actions, deltas, fingerprint, last_emitted: step, last_recorded: last })
+        if last.is_some_and(|(s, _)| s >= steps) {
+            return Err(InputError::at_line(key_lines(text, "steps").0, "steps ends before the last change"));
+        }
+        Ok(Self { state, header, actions, deltas, fingerprint, last_emitted: step, steps, last_player: None })
     }
 
     pub fn player(&self, start_step: u64) -> Player<'_> {
@@ -192,6 +205,10 @@ impl<'a> Player<'a> {
         self.state = idle(self.rec.header.players.len(), step);
         self.advance(|es| es < step, false);
         self.next_step = step;
+    }
+    /// Every recorded step has been played. Going on repeats what is held.
+    pub fn is_over(&self) -> bool {
+        self.next_step >= self.rec.steps
     }
     pub fn current_step(&self) -> u64 {
         self.next_step

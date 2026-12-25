@@ -1,7 +1,8 @@
 use eng_core::{DT, DVec3, Motion, Pose, Vec3};
 use eng_input::{Action, Command, DEFAULT_DT, Look, PlayerId, Recording};
 use eng_physics::{
-    BodyDesc, BodyKind, CharacterDesc, CharacterId, CharacterInput, CharacterState, Layer, PhysicsApi, Shape, World,
+    BodyDesc, BodyKind, CharacterDesc, CharacterId, CharacterInput, CharacterState, LadderDesc, Layer, PhysicsApi,
+    Shape, World,
 };
 use std::collections::BTreeMap;
 
@@ -23,6 +24,12 @@ fn make_world() -> (World, [CharacterId; 2]) {
         continuous: false,
     };
     world.add_body(&floor).expect("add floor");
+    // A platform 3 m high with a ladder on its south side, for ben.
+    let half = Vec3::new(1.0, 1.5, 1.0);
+    let pose = Pose { position: DVec3::new(2.0, 1.5, -2.0), rotation: eng_core::DQuat::IDENTITY };
+    let platform = world.add_body(&BodyDesc { shape: Shape::Box { half }, pose, ..floor }).expect("add platform");
+    let (bottom, top) = (DVec3::new(0.0, -1.5, 1.0), DVec3::new(0.0, 1.5, 1.0));
+    world.add_ladder(platform, &LadderDesc { bottom, top, facing: DVec3::Z, width: 0.5 }).expect("add ladder");
     let ann = world
         .add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(-2.0, 0.0, 0.0) })
         .expect("add ann");
@@ -34,7 +41,7 @@ fn make_world() -> (World, [CharacterId; 2]) {
 
 fn to_physics_input(cmd: &Command) -> CharacterInput {
     let w = cmd.walk_world(WALK_SPEED);
-    CharacterInput { walk: DVec3::new(w[0], 0.0, w[2]), jump: cmd.jump }
+    CharacterInput { walk: DVec3::new(w[0], 0.0, w[2]), jump: cmd.jump, height: cmd.height, climb: cmd.climb }
 }
 
 fn hash_states(mut h: u64, states: &[CharacterState; 2]) -> u64 {
@@ -91,18 +98,19 @@ fn two_people_on_ground_record_and_replay_bit_exact() {
             walk: if step < 480 { [0.25, 0.75] } else { [0.0, 0.0] },
             look: Look { yaw: t * 0.45, pitch: -0.1 },
             jump: step == 90 || step == 300,
-            height: None,
+            height: (330..420).contains(&step).then_some(1.1),
             climb: None,
             actions: actions_ann,
         };
         let ben_cmd = Command {
             step,
             player: PlayerId(1),
-            walk: if step < 420 { [-0.3, 0.6] } else { [0.0, 0.0] },
-            look: Look { yaw: -t * 0.35 + 1.0, pitch: 0.05 },
-            jump: step == 150 || step == 360,
+            walk: if step < 300 { [0.0, 0.6] } else { [0.0, 0.0] },
+            look: Look { yaw: t * 0.01, pitch: 0.05 },
+            jump: step == 540,
             height: None,
-            climb: None,
+            // Up, a rest halfway, and on.
+            climb: (step < 420).then_some(if (100..160).contains(&step) { 0.0 } else { 1.0 }),
             actions: BTreeMap::new(),
         };
         rec.record(&ann_cmd).unwrap();
@@ -117,7 +125,10 @@ fn two_people_on_ground_record_and_replay_bit_exact() {
 
     // Confirm both players actually moved meaningfully across the ground.
     assert!((trace[599][0].position - DVec3::new(-2.0, 0.0, 0.0)).length() > 3.0);
-    assert!((trace[599][1].position - DVec3::new(2.0, 0.0, 0.0)).length() > 3.0);
+    let (tall, ben) = (|s: usize| trace[s][0].height, |s: usize| trace[s][1]);
+    assert!(tall(400) < 1.2 && tall(599) > 1.7, "ann crouched and stood up: {} {}", tall(400), tall(599));
+    assert!(ben(110).ladder.is_some() && ben(110).position == ben(150).position, "ben held still on the ladder");
+    assert!((ben(500).position.y - 3.0).abs() < 0.05, "ben got to the top: {}", ben(500).position);
 
     rec.set_fingerprint(Some(format!("{fp:016x}")));
     let ron_text = rec.to_ron().unwrap();
@@ -131,7 +142,9 @@ fn two_people_on_ground_record_and_replay_bit_exact() {
     let (mut world_play, chars_play) = make_world();
     let mut player = parsed.player(0);
     let mut fp_play = 0xcbf2_9ce4_8422_2325u64;
+    assert_eq!(parsed.steps(), STEPS);
     for (step, want) in trace.iter().enumerate() {
+        assert!(!player.is_over());
         let cmds = player.next_step();
         world_play.set_character_input(chars_play[0], to_physics_input(&cmds[0])).unwrap();
         world_play.set_character_input(chars_play[1], to_physics_input(&cmds[1])).unwrap();
@@ -141,5 +154,6 @@ fn two_people_on_ground_record_and_replay_bit_exact() {
         assert_state_bits_eq(step as u64, 1, want[1], got[1]);
         fp_play = hash_states(fp_play, &got);
     }
+    assert!(player.is_over());
     assert_eq!(parsed.fingerprint(), Some(format!("{fp_play:016x}").as_str()));
 }

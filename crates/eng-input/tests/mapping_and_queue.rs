@@ -16,7 +16,7 @@ const SAMPLE_MAPPING: &str = r#"(
             look: (pointer_sensitivity: 0.01, invert_pitch: true),
             jump: ["Space"],
             height: Some((buttons: ["ControlLeft", "KeyC"], crouched: 1.2, toggle: true)),
-            climb: Some((positive: ["KeyW"], negative: ["KeyS"])),
+            climb: Some((binding: (positive: ["KeyW"], negative: ["KeyS"]), speed: 1.0)),
             actions: {
                 "fire": (buttons: ["MouseLeft", "KeyF"], pulse: false),
                 "use": (buttons: ["KeyE", "Enter"], pulse: true),

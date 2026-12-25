@@ -1,4 +1,4 @@
-use eng_input::{MAX_FILE_BYTES, Mapping, Recording};
+use eng_input::{MAX_MAPPING_BYTES, Mapping, Recording};
 
 struct Rng(u64);
 impl Rng {
@@ -27,7 +27,7 @@ const VALID_RECORDING: &str = r#"(
         (1,0,[J,A(0,1.0)]),
         (2,1,[H(Some(1.2)),C(Some(1.0)),P(1,1.0)]),
         (3,0,[R(0)]),
-    ],
+    ], steps: 10,
     fingerprint: Some("deadbeef"),
 )
 "#;
@@ -133,7 +133,7 @@ fn semantic_and_syntax_errors_report_exact_line_numbers() {
     assert!(Mapping::from_ron(&brackets).is_err_and(|e| e.line == Some(1)));
 
     // Oversized input rejected immediately.
-    let huge = " ".repeat(MAX_FILE_BYTES + 1);
+    let huge = " ".repeat(MAX_MAPPING_BYTES + 1);
     assert_err_line(Recording::from_ron(&huge), 1, "oversized recording");
     assert_err_line(Mapping::from_ron(&huge), 1, "oversized mapping");
 }
