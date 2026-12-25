@@ -610,7 +610,7 @@ export async function makeShore(library) {
   await build('boathouse', [0, 1, 2], house);
   return { models, counts, solids: { shore: landSolids(), beach: beachSolids(), boathouse: houseSolids() } };
 }
-export const shoreRecipe = (name, solids) => ({ source: `${name}.glb`, solids, ...(name === 'beach' && { ends: ['*'] }), ...(name !== 'shore' && { lodScreenHeights: name === 'beach' ? [0.9, 0.4, 0] : [0.5, 0.2, 0] }) });
+export const shoreRecipe = (name, solids) => ({ source: `${name}.glb`, solids, ...(name === 'beach' && { ends: ['*'] }), ...(name !== 'shore' && { lodScreenHeights: name === 'beach' ? [2.4, 0.7, 0] : [0.5, 0.2, 0] }) });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), { models, counts, solids } = await makeShore(join(here, 'assets/surfaces'));
