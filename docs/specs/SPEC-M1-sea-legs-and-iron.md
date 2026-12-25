@@ -40,7 +40,7 @@ The limit was 5 cm everywhere. On 2026-12-25 `@saaf1` was asked in chat: "Do you
 - **Error in pixels:** the difference in height at the same place, divided by what one pixel covers at that distance.
 - **Every water pixel counts**, the worst one too, and also on crests seen edge-on.
 - **A spyglass** is a lens of 5 or 2.5 degrees. The normal lens is 50 degrees.
-- **It doesn't pass yet.** Measurements and the missing cure: [`REQ-gate-5-water`](../../collab/requests/REQ-gate-5-water.md).
+- **It is judged on the test sea,** `m1.sea.ron`, at the world's origin and 100 km out, and passes there. A steep breeze still misses by 4% of a pixel, and some of the breeze and the swell isn't measured yet: [`REQ-gate-5-water`](../../collab/requests/REQ-gate-5-water.md).
 
 ### Gate 6: crates
 Penetration slop is about 1 mm.

@@ -120,7 +120,7 @@ mod tests {
     use std::f64::consts::{FRAC_PI_2, PI};
 
     fn walk(at: f64, x: f64, z: f64) -> Event {
-        let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
+        let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false, ..Default::default() };
         Event::Walk { at, character: "man".into(), input }
     }
 
