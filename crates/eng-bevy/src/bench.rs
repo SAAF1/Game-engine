@@ -10,6 +10,7 @@ use crate::{
     scene::{ActiveCamera, SceneData, SceneSet},
     shaders::WatchShaders,
     stats::{LastStats, Stats},
+    surface::Made,
 };
 use bevy::{
     camera::visibility::{NoFrustumCulling, RenderLayers},
@@ -297,7 +298,7 @@ fn measure(
     textures: Option<Res<CompressedImageFormatSupport>>,
     window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
-    sea: Query<Entity, Sea>,
+    (sea, surfaces): (Query<Entity, Sea>, Res<Made>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -321,7 +322,7 @@ fn measure(
             commands.entity(sea).insert(RenderLayers::layer(0));
         }
         let cameras: Vec<_> = data.scenario.cameras.iter().map(|camera| camera.name.as_str()).collect();
-        commands.insert_resource(extra::Extra::new(&cameras));
+        commands.insert_resource(extra::Extra::new(&cameras, surfaces.any()));
         return;
     };
     if !bench.started {

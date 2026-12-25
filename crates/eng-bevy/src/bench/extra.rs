@@ -2,7 +2,9 @@
 //! Whatever goes wrong with one of them only costs that line.
 
 use super::*;
-use crate::{look::Without, scene::SceneCamera, shaders::ShaderProblems, water::KeepEveryPixel};
+use crate::{
+    look::Without, scene::SceneCamera, shaders::ShaderProblems, surface::ConstantNoise, water::KeepEveryPixel,
+};
 
 /// The one with the most work, in `benchmark.scenario.ron`. Other scenarios use their first.
 const CAMERA: &str = "deck";
@@ -20,22 +22,32 @@ struct Change {
     size: (u32, u32),
     without: Without,
     sea_keeps_pixels: bool,
+    constant_noise: bool,
 }
 
 /// The most important first, because the time may run out.
-fn changes() -> Vec<Change> {
+/// `surfaces`: whether the scene has any with worn planks and dirt. Such a scene comes after the plain one, which has
+/// shown already what the effects cost.
+fn changes(surfaces: bool) -> Vec<Change> {
     let all = Without::default();
-    let change = |name, without| Change { name, size: SIZE, without, sea_keeps_pixels: false };
+    let change = |name, without| Change { name, size: SIZE, without, sea_keeps_pixels: false, constant_noise: false };
+    let first = change("1920 x 1080", all);
+    let large = Change { size: (2560, 1600), ..change("2560 x 1600", all) };
+    // If this differs from the first, the machine got slower or faster meanwhile.
+    let again = change("like the first again", all);
+    if surfaces {
+        let plain = Change { constant_noise: true, ..change("surfaces without their noise", all) };
+        return vec![first, large, plain, change("without shadows", Without { shadows: true, ..all }), again];
+    }
     vec![
-        change("1920 x 1080", all),
-        Change { size: (2560, 1600), ..change("2560 x 1600", all) },
+        first,
+        large,
         change("without corner shading (SSAO)", Without { occlusion: true, ..all }),
         change("without smooth edges (SMAA)", Without { smoothing: true, ..all }),
         change("without sky light", Without { sky_light: true, ..all }),
         change("without shadows", Without { shadows: true, ..all }),
         Change { sea_keeps_pixels: true, ..change("sea without discard", all) },
-        // If this differs from the first, the machine got slower or faster meanwhile.
-        change("like the first again", all),
+        again,
     ]
 }
 
@@ -72,11 +84,11 @@ pub(super) struct Extra {
 }
 
 impl Extra {
-    pub(super) fn new(cameras: &[&str]) -> Self {
+    pub(super) fn new(cameras: &[&str], surfaces: bool) -> Self {
         let camera = cameras.iter().find(|name| **name == CAMERA).or(cameras.first());
         Self {
             camera: camera.map(|name| name.to_string()),
-            changes: changes(),
+            changes: changes(surfaces),
             current: 0,
             step: Step::Next,
             elapsed: 0.0,
@@ -113,7 +125,7 @@ fn switch(
     mut extra: ResMut<Extra>,
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
-    mut water: ResMut<KeepEveryPixel>,
+    (mut water, mut noise): (ResMut<KeepEveryPixel>, ResMut<ConstantNoise>),
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
     mut commands: Commands,
@@ -125,6 +137,7 @@ fn switch(
     look.set_if_neq(Look { quality: Quality::Medium, ..*look });
     without.set_if_neq(change.without);
     water.set_if_neq(KeepEveryPixel(change.sea_keeps_pixels));
+    noise.set_if_neq(ConstantNoise(change.constant_noise));
     if (window.physical_width(), window.physical_height()) != change.size {
         window.resolution.set_physical_resolution(change.size.0, change.size.1);
     }
@@ -295,7 +308,7 @@ mod tests {
     use super::*;
 
     fn extra() -> Extra {
-        Extra { frames: vec![9.0, 10.0, 90.0], ..Extra::new(&["water", "deck"]) }
+        Extra { frames: vec![9.0, 10.0, 90.0], ..Extra::new(&["water", "deck"], false) }
     }
 
     #[test]
@@ -320,12 +333,15 @@ mod tests {
 
     #[test]
     fn every_change_changes_one_thing() {
-        let first = &changes()[0];
-        for change in &changes()[1..changes().len() - 1] {
-            let Without { shadows, occlusion, smoothing, glow, sky_light } = change.without;
-            let switches = [shadows, occlusion, smoothing, glow, sky_light, change.sea_keeps_pixels];
-            let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
-            assert_eq!(changed, 1, "{}", change.name);
+        for changes in [changes(false), changes(true)] {
+            let (first, rest) = (&changes[0], &changes[1..changes.len() - 1]);
+            for change in rest {
+                let Without { shadows, occlusion, smoothing, glow, sky_light } = change.without;
+                let switches =
+                    [shadows, occlusion, smoothing, glow, sky_light, change.sea_keeps_pixels, change.constant_noise];
+                let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
+                assert_eq!(changed, 1, "{}", change.name);
+            }
         }
     }
 }
