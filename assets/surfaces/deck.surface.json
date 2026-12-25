@@ -1,0 +1,59 @@
+{
+  "about": "Weathered, scrubbed deck planking",
+  "scan": "wood_planks_grey",
+  "size": 1.5,
+  "grain": "v",
+  "boards": [
+    [
+      0.006,
+      0.194
+    ],
+    [
+      0.206,
+      0.394
+    ],
+    [
+      0.406,
+      0.594
+    ],
+    [
+      0.606,
+      0.794
+    ],
+    [
+      0.806,
+      0.994
+    ]
+  ],
+  "textureSize": 2048,
+  "color": {
+    "tint": [
+      2.6,
+      2.35,
+      1.95
+    ],
+    "saturation": 1.0
+  },
+  "roughness": [
+    0.35,
+    1.0
+  ],
+  "metal": 0,
+  "look": {
+    "variation": 0.28,
+    "wear": 0.5,
+    "wearColor": [
+      0.42,
+      0.34,
+      0.24
+    ],
+    "grime": 0.6,
+    "soak": 0.95,
+    "patina": 0.25,
+    "patinaColor": [
+      0.13,
+      0.14,
+      0.09
+    ]
+  }
+}

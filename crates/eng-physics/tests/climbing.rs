@@ -206,6 +206,31 @@ fn letting_go_and_catching_the_ladder_again() {
     scene.until(1.0, |s| s.grounded);
 }
 
+/// Nobody who stands on the ground is taken along by a ladder that rushes past.
+#[test]
+fn a_ladder_that_goes_by_fast_is_let_go() {
+    for (speed, takes) in [(1.0, true), (3.0, true), (5.0, false), (20.0, false)] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let who = CharacterDesc { height: HEIGHT, radius: RADIUS, mass: 80.0, position: DVec3::ZERO };
+        let who = world.add_character(&who).unwrap();
+        world.step().unwrap();
+        let mut cart =
+            body(BodyKind::Kinematic, Layer::Hull, cuboid(0.3, 2.0, 0.05), at(-speed * DT, 2.0, -0.45), 100.0);
+        cart.motion.linear.x = speed;
+        let cart = world.add_body(&cart).unwrap();
+        let desc = LadderDesc { bottom: -DVec3::Y * 2.0, top: DVec3::Y * 2.0, facing: DVec3::Z, width: 0.6 };
+        world.add_ladder(cart, &desc).unwrap();
+        world.set_character_input(who, CharacterInput { climb: Some(0.5), ..Default::default() }).unwrap();
+        for _ in 0..10 {
+            world.step().unwrap();
+            let state = world.character(who).unwrap();
+            assert!(state.ladder.is_none() || takes, "took hold at {speed} m/s");
+        }
+        assert_eq!(world.character(who).unwrap().ladder.is_some(), takes, "{speed} m/s");
+    }
+}
+
 /// Letting go and jumping in the same step leaps off, as high as any jump.
 #[test]
 fn leaping_off_a_ladder() {
@@ -356,7 +381,9 @@ fn anything(case: u64) -> (bool, bool) {
             feet.y > -0.02 && feet.y < plan.rise + 1.2 + if case.is_multiple_of(3) { 1.6 } else { 0.0 },
             "case {case}, step {tick}: at {feet}"
         );
-        let speed = state.velocity.length();
+        // Stepping down is no speed to be thrown with.
+        let least = if state.grounded { 0.0 } else { state.velocity.y };
+        let speed = DVec3 { y: state.velocity.y.max(least), ..state.velocity }.length();
         assert!(speed < 13.0, "case {case}, step {tick}: {speed} m/s");
         if state.height > before {
             // More room than before for their feet, and none for the head.

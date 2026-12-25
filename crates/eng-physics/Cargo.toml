@@ -19,3 +19,8 @@ thiserror.workspace = true
 # Only to float the test hull: the crates themselves don't know about each other.
 [dev-dependencies]
 eng-ocean.workspace = true
+
+# `cargo bench -p eng-physics`
+[[bench]]
+name = "ground"
+harness = false

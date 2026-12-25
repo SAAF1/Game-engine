@@ -18,11 +18,16 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - `CharacterInput::height` makes people stoop or crouch, the feet where they are. They only get up with 1 cm to spare above their head. Until then they stay as low as they are and keep trying.
 - A ladder is a line on a body (`add_ladder`), not something physics finds in the shape. `CharacterInput::climb` takes hold of one within 0.6 m, climbs and gets off at the ends; `None` lets go, and jumping in the same step leaps off. Someone who lost a ladder has to let go before they can grab one again. A tight hatch needs a stoop: people don't duck by themselves.
+- Two ladders end to end don't connect: people stop 1 m below the top of the first, even if they overlap a little. Use one ladder, or a floor between them.
+- Cargo of 2 t and more can push climbers through a wall or floor: 7 of 3,000 in the review. None with 20 or 200 kg.
 - Ground steeper than 50 degrees makes people slide, with a friction of 0.6. Only `World` and `Hull` bodies do that, not loose things.
 - People who step onto ground with another speed skid for a moment: their speed changes by at most 10 m/s2.
 - **Known flaw:** someone in the air who is pressed against a wall that leans falls slowly. On a deck rolling 22 degrees the deck can sink 1 m below them meanwhile.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
 - **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
+- People can be told to walk at up to 100 m/s; more is cut to that.
+- People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
+- No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Saving
@@ -33,6 +38,27 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Save between two steps. Forces added for the next step are lost unless the save is exact.
 - 100 crates and 10 people take 107 kB, about 1 ms to save and 3 ms to load.
 - A mesh is saved with its body, so big ones make big files.
+
+## Ground from a height map
+`Shape::Ground(HeightGround)`: heights on a square grid, for static bodies. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
+
+- **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
+- **Starting under it:** a person up to 0.4 m under comes up. From about 1 m they fall for ever. In between they may come up, fall, or hang there and count as grounded; on hills that was seen down to 1.2 m. So place people by `HeightGround::height`, never by guess.
+- **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
+- **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
+- **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
+- **On sharp ground** feet can still move a few centimetres up or down in a single step. A camera should smooth its height.
+- **Fast things:** swept balls hold at 499 m/s, and 20 kg crates that aren't swept at 100 m/s, also on edges, corners and next to the border.
+- **Size:** at most 3.9 km wide, with points at least 1 cm apart. `cargo bench -p eng-physics --bench ground` on one cloud core:
+
+| Map | Points | Build | Memory in Jolt, about |
+|---|---|---|---|
+| 1 km at 1 m | 1 million | 40 ms | 11 MB |
+| 1 km at 0.5 m | 4 million | 160 ms | 29 MB |
+| 3.9 km at 1 m | 15 million | 0.6 s | 57 MB |
+| 1 km at 0.25 m | 16 million | 0.6 s | 69 MB |
+
+A step with 100 crates and 10 people on it takes 1.1 to 1.4 ms on all but the last, which takes 2.2. Building stalls the game for longer than a frame from about 1 km at 1 m, so build larger maps while loading, or cut them into pieces.
 
 ## Tests
 `cargo test -p eng-physics -- --nocapture` prints the measured numbers. Add `--ignored` for the 10-minute deck and the 5-minute voyages.

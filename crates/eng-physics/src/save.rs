@@ -75,6 +75,7 @@ struct SavedCharacter {
     walls: Vec<DVec3>,
     wedge: Option<Raw>,
     skids: bool,
+    slipping: bool,
     last_ground: Option<Raw>,
     ship: Option<Raw>,
 }
@@ -230,6 +231,7 @@ impl Saved {
                 walls: who.walls.clone(),
                 wedge: who.wedge.and_then(raw),
                 skids: who.skids,
+                slipping: who.slipping,
                 last_ground: who.last_ground.and_then(raw),
                 ship: who.ship.and_then(raw),
             })
@@ -306,6 +308,7 @@ impl Saved {
             new.gave_up = who.gave_up;
             new.walls = who.walls;
             new.skids = who.skids;
+            new.slipping = who.slipping;
             new.wedge = maybe(who.wedge)?;
             new.last_ground = maybe(who.last_ground)?;
             new.ship = maybe(who.ship)?;

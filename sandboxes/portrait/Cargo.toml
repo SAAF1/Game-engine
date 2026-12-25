@@ -10,5 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-bevy.workspace = true
+# The public test man keeps his pictures as JPEG to stay small.
+bevy = { workspace = true, features = ["jpeg"] }
+clap.workspace = true
 eng-bevy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
