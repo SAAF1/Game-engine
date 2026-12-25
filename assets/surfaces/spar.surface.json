@@ -12,11 +12,11 @@
   "textureSize": 2048,
   "color": {
     "tint": [
-      0.95,
-      0.8,
-      0.6
+      1.0,
+      0.88,
+      0.72
     ],
-    "saturation": 1.05
+    "saturation": 0.7
   },
   "roughness": [
     0.2,
@@ -24,7 +24,7 @@
   ],
   "metal": 0,
   "look": {
-    "variation": 0.22,
+    "variation": 0.3,
     "wear": 0.35,
     "wearColor": [
       0.5,

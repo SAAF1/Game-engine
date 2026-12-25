@@ -42,31 +42,28 @@ export class Parts {
     const strip = s.boards ? pick(s.boards) : [0, 1], room = (strip[1] - strip[0]) * s.size, across = Math.min(width, room * 0.96), start = strip[0] * s.size + between(0, Math.max(0, room - across));
     const down = between(0, s.size), flip = random() < 0.5 ? -1 : 1, id = random(), lift = between(-1, 1) * bow, r = Math.min(round, thick * 0.45, width * 0.45);
     const w = width / 2, t = thick / 2;
-    // Around the board: two points per rounded edge, each with the normal of the face it belongs to.
-    const ring = [[-w + r, t, 0, 1], [w - r, t, 0, 1], [w, t - r, 1, 0], [w, -t + r, 1, 0], [w - r, -t, 0, -1], [-w + r, -t, 0, -1], [-w, -t + r, -1, 0], [-w, t - r, -1, 0]];
-    const far = [0]; for (let i = 1; i <= 8; i++) far.push(far[i - 1] + Math.hypot(ring[i % 8][0] - ring[i - 1][0], ring[i % 8][1] - ring[i - 1][1]));
-    const uvAt = (u, v) => { const a = (start + ((u % across) + across) % across) / s.size, b = (down + v * flip) / s.size; return s.grain === 'u' ? [b, a] : [a, b]; };
-    // The upper face keeps the scan's own scale. The sides carry on from it.
+    // Around the board: [across, up, normal across, normal up, look]. Wear is on the rounded edges and fades onto
+    // the upper face, dirt is down the sides.
+    const E = 0.5 + wear / 2, D = 0.34, e = Math.min(0.022, (w - r) * 0.7);
+    const ring = [[-w + r, t, 0, 1, E], [-w + r + e, t, 0, 1, 0.5], [w - r - e, t, 0, 1, 0.5], [w - r, t, 0, 1, E], [w, t - r, 1, 0, E], [w, -t + r, 1, 0, D], [w - r, -t, 0, -1, D], [-w + r, -t, 0, -1, D], [-w, -t + r, -1, 0, D], [-w, t - r, -1, 0, E]], count = ring.length;
+    const uvAt = (u, v) => { const a = (start + Math.min(across, Math.max(0, (u * across) / width))) / s.size, b = (down + v * flip) / s.size; return s.grain === 'u' ? [b, a] : [a, b]; };
     const rows = [];
     for (let i = 0; i <= steps; i++) {
-      const k = i / steps, middle = add(add(from, along, length * k), up, lift * Math.sin(Math.PI * k)), size = shape ? shape(k) : 1, row = [];
-      ring.forEach(([a, b, na, nb], j) => {
+      const k = i / steps, middle = add(add(from, along, length * k), up, lift * Math.sin(Math.PI * k)), size = shape ? shape(k) : 1;
+      rows.push(ring.map(([a, b, na, nb, l], j) => {
         const p = add(add(middle, side, a * size), up, b * size), n = unit(add(side.map((c) => c * na), up, nb));
-        const u = j < 2 ? a + w : j < 4 ? width - (t - b) : j < 6 ? w - a : t - b;
-        // A face's own points stay plain; the pair that makes the rounded edge is worn.
-        row.push([p, n, uvAt(Math.min(across, Math.max(0, (u * across) / width)), length * k)]);
-      });
-      rows.push(row);
+        // The upper face keeps the scan's own scale. The sides carry on from it.
+        const u = j < 4 ? a + w : j < 6 ? width - (t - b) : j < 8 ? w - a : t - b;
+        return { p, id: this.vertex(part, p, n, uvAt(u, length * k), [id, l]) };
+      }));
     }
-    const put = ([p, n, uv], l) => this.vertex(part, p, n, uv, [id, l]);
-    for (let i = 0; i < steps; i++) for (let j = 0; j < 8; j++) {
-      const q = (j + 1) % 8, edge = j % 2 === 1, l = edge ? 0.5 + wear / 2 : j === 0 ? 0.5 : 0.36;
-      const [a, b, c, d] = [put(rows[i][j], l), put(rows[i][q], l), put(rows[i + 1][q], l), put(rows[i + 1][j], l)];
+    for (let i = 0; i < steps; i++) for (let j = 0; j < count; j++) {
+      const q = (j + 1) % count, [a, b, c, d] = [rows[i][j], rows[i][q], rows[i + 1][q], rows[i + 1][j]].map((v) => v.id);
       part.index.push(a, b, c, a, c, d);
     }
-    for (const [row, n] of [[rows[0], along.map((v) => -v)], [rows[steps], along]]) {
-      const ids = row.map(([p], j) => this.vertex(part, p, n, uvAt((ring[j][0] + w) * 0.5, (ring[j][1] + t) * 0.5), [id, 0.42]));
-      for (let j = 1; j < 7; j++) part.index.push(...(n === along ? [ids[0], ids[j], ids[j + 1]] : [ids[0], ids[j + 1], ids[j]]));
+    for (const [row, n, end] of [[rows[0], along.map((v) => -v), 0], [rows[steps], along, 1]]) {
+      const ids = row.map(({ p }, j) => this.vertex(part, p, n, uvAt(ring[j][0] + w, (ring[j][1] + t) * 0.5), [id, 0.44]));
+      for (let j = 1; j + 1 < count; j++) part.index.push(...(end ? [ids[0], ids[j], ids[j + 1]] : [ids[0], ids[j + 1], ids[j]]));
     }
   }
 
@@ -94,7 +91,7 @@ export class Parts {
       far += step;
     }
   }
-  bolt(at, out, r = 0.014) { this.lathe('surface:iron', at, out, [[-0.002, r * 1.25], [0.002, r * 1.2], [0.006, r], [0.0095, r * 0.6], [0.011, 0.0001]], { sides: 10, wear: 0.7 }); }
+  bolt(at, out, r = 0.014, material = 'surface:iron') { this.lathe(material, at, out, [[-0.002, r * 1.25], [0.002, r * 1.2], [0.006, r], [0.0095, r * 0.6], [0.011, 0.0001]], { sides: 10, wear: 0.7 }); }
 
   /** A round bar bent along points. */
   tube(material, points, radius, { sides = 8, closed = false, look = 0.5, id = random(), twist = 0, stretch = 1 } = {}) {
@@ -215,7 +212,7 @@ function buildSide(m) {
         for (let i = 0; i + 1 < cuts.length; i++) {
           const shift = between(-0.0012, 0.0012), at = (z) => add([x + lean(middle), middle, z], out, shift);
           m.board(material, at(cuts[i] + 0.0015), at(cuts[i + 1] - 0.0015), sign > 0 ? up.map((c) => -c) : up, out, next - 0.003, thick, { round, wear, bow: 0.0006 });
-          for (const z of FRAMES) if (z > cuts[i] + 0.04 && z < cuts[i + 1] - 0.04) for (const k of [-0.27, 0.27]) m.bolt(add(add(at(z + k * 0.12), up, k * next), out, thick / 2), out, bolts);
+          for (const z of FRAMES) if (z > cuts[i] + 0.04 && z < cuts[i + 1] - 0.04) for (const k of [-0.27, 0.27]) m.bolt(add(add(at(z + k * 0.12), up, k * next), out, thick / 2), out, bolts, material);
         }
       }
       y += next;
@@ -357,7 +354,16 @@ function buildFittings(m) {
   for (const z of [-2.2, 2.05]) { m.ring([-1.5, 0.018, z], [0.1, 1, 0.1], 0.055, 0.011); m.lathe('surface:iron', [-1.5 + 0.055, 0, z], Y, [[0, 0.03], [0.004, 0.029], [0.005, 0.016], [0.02, 0.014], [0.026, 0.0001]], { sides: 14 }); }
 }
 
-const TINTS = { 'painted/ochre': [0.68, 0.4, 0.11], 'painted/red': [0.42, 0.075, 0.05], 'rope/tarred': [0.16, 0.12, 0.09] };
+const TINTS = { 'painted/ochre': [0.6, 0.39, 0.15], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
+
+/** Turns every triangle to face the way its normals point, whichever way round a board was given. */
+function faceOutward({ p, n, index }) {
+  const at = (list, i) => [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = index.slice(i, i + 3), face = cross(sub(at(p, b), at(p, a)), sub(at(p, c), at(p, a)));
+    if (dot(face, at(n, a)) + dot(face, at(n, b)) + dot(face, at(n, c)) < 0) [index[i + 1], index[i + 2]] = [c, b];
+  }
+}
 
 export async function makeCorner(library) {
   const m = new Parts(library);
@@ -365,6 +371,7 @@ export async function makeCorner(library) {
   const document = new Document(), buffer = document.createBuffer(), scene = document.createScene('corner');
   const store = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   for (const [name, part] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    faceOutward(part);
     const tint = TINTS[name.replace('surface:', '')] ?? [1, 1, 1], material = document.createMaterial(name).setBaseColorFactor([...tint, 1]);
     const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
       .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))

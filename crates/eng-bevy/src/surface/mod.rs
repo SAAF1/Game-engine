@@ -109,10 +109,7 @@ fn dress(
             };
             surfaces.add(ExtendedMaterial { base: base.clone(), extension: Surface { terms } })
         });
-        commands
-            .entity(entity)
-            .remove::<MeshMaterial3d<StandardMaterial>>()
-            .insert(MeshMaterial3d(handle.clone()));
+        commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }
 }
 

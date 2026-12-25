@@ -64,7 +64,7 @@
       2.2,
       2.35
     ],
-    "saturation": 0.9
+    "saturation": 0.35
   },
   "roughness": [
     0.25,
@@ -72,8 +72,8 @@
   ],
   "metal": 0,
   "look": {
-    "variation": 0.14,
-    "wear": 0.6,
+    "variation": 0.22,
+    "wear": 0.55,
     "wearColor": [
       0.3,
       0.2,

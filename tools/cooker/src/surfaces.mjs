@@ -118,7 +118,7 @@ export function linkSurfaces(glb, { uses, used, looks, link }, format) {
     material.normalTexture = { index: texture[`${name}_normal`], scale: material.extras?.normalScale ?? 1 };
     material.occlusionTexture = { index: texture[`${name}_orm`] };
     // The renderer reads this: how the surface wears, gets dirty and gets wet.
-    material.extras = { ...material.extras, surface: { name, ...looks[name] } };
+    material.extras = { ...material.extras, surface: looks[name] };
   }
   const text = Buffer.from(JSON.stringify(json)), padded = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
   const rest = glb.subarray(20 + length), head = Buffer.alloc(20);

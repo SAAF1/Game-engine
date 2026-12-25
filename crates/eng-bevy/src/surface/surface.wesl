@@ -61,11 +61,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Where this is on the model, in metres, so that the marks move with it.
     let place = get_world_from_local(in.instance_index);
-    let from = in.world_position.xyz - place[3].xyz;
+    let offset = in.world_position.xyz - place[3].xyz;
     let at = vec3(
-        dot(place[0].xyz, from) / dot(place[0].xyz, place[0].xyz),
-        dot(place[1].xyz, from) / dot(place[1].xyz, place[1].xyz),
-        dot(place[2].xyz, from) / dot(place[2].xyz, place[2].xyz),
+        dot(place[0].xyz, offset) / dot(place[0].xyz, place[0].xyz),
+        dot(place[1].xyz, offset) / dot(place[1].xyz, place[1].xyz),
+        dot(place[2].xyz, offset) / dot(place[2].xyz, place[2].xyz),
     );
     let up = dot(normalize(place[1].xyz), pbr.world_normal);
     let pixel = length(fwidth(at));
@@ -94,7 +94,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Wear eats in from the edges, in patches, and the scan's own light and dark breaks up its outline.
     let light = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
-    let worn = edge * 0.95 + (patches - 0.5) * 1.1 + (grain - 0.5) * 0.7 + (terms.wear - 0.5) * 0.9 - 0.32;
+    let worn = edge * 0.6 + (patches - 0.5) * 2.0 + (grain - 0.5) * 0.9 + (terms.wear - 0.5) * 0.8 - 0.44;
     let wear = smoothstep(0.02, 0.22, worn) * saturate(terms.wear * 2.0);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
     rough = mix(rough, mix(0.75, 0.38, pbr.material.metallic), wear);
