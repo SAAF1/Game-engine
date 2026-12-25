@@ -92,7 +92,7 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 | Then | Its "Later" list, about 45, plus 8 to 10 for L18, and **[4. Living wind and sea](./OUTLINE-M4-M6.md#4-living-wind-and-sea)**, 30 to 40 | **[5. Breaking things and crew](./OUTLINE-M4-M6.md#5-breaking-things-and-crew)**, 35 to 50 |
 | After | **[6. A world](./OUTLINE-M4-M6.md#6-a-world)**, 40 to 60 | with the above |
 
-That is about 270 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 330 to 470**. A job is about one agent-hour plus review.
+That is about 270 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 350 to 500**. A job is about one agent-hour plus review.
 
 ## What only `@saaf1` can do
 - Run the ready-made benchmark at three checkpoints on that Mac, and once on the 4090. One double-click, one file to paste back.
