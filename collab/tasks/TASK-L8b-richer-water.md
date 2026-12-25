@@ -45,3 +45,7 @@ The first one read as white paint on the planks. Now:
 ## Next
 1. `check --all`, `shaders` and `external`, then review. Compare with real photos.
 2. Hull forces: see `m2/hull-in-waves`.
+
+## Overcast sea beside plate 9 (on `m2/together-l8b`)
+- Done: the water finds the first wave face each line of sight meets, for the two larger ripple tiles, and the water's own color is less blue. Color is near the plate. Contrast is not: spread 10 against the plate's 24 (7 before).
+- Open question, asked of the coordinator: ripples 1.8 to 2.2 times steeper than measured look closer to the plate (spread 16) but fail `as_steep_as_measured_at_sea_and_quick`. Not committed. A 12 m/s wind instead of 8 keeps the check and also helps, with more foam.

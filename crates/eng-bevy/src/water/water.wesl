@@ -367,10 +367,49 @@ struct Surface {
     /// variance that is too small to see from here.
     bunched: f32,
     unseen: f32,
+    /// How steeply the eye looks onto the visible faces of the waves, as a sine. Seen from low down, much more
+    /// steeply than onto flat water.
+    onto: f32,
+}
+
+/// Wavenumbers that stand for all waves of the first two tiles. Their height is about their squeeze divided by it.
+const TILE_K: array<f32, 2> = array(1.3, 6.0);
+/// Steps of the search for the visible face.
+const LOOKS: u32 = 10u;
+
+struct Face {
+    place: vec2<f32>,
+    slope: vec2<f32>,
+}
+
+/// Where the line of sight that would reach flat water at `rest` first meets the waves of a tile. `back` leads to
+/// the eye, `climb` is how fast the line rises that way, `share` how much of a pixel's length lies on one face.
+fn first_face(i: u32, rest: vec2<f32>, back: vec2<f32>, climb: f32, gusts: f32, near: f32, share: f32, dx: vec2<f32>, dy: vec2<f32>) -> Face {
+    let dx0 = dx + back * dot(dx, back) * (share - 1.0);
+    let dy0 = dy + back * dot(dy, back) * (share - 1.0);
+    let tall = near * gusts / TILE_K[i];
+    let highest = 3.0 * sea.bunching * tall;
+    // Further than two waves ahead it would only find another crest like this one.
+    let reach = min(highest / climb, 10.0 / TILE_K[i]);
+    let stride = 2.0 * reach / f32(LOOKS);
+    var ahead = reach;
+    var gap = max(reach * climb, 1e-4);
+    for (var n = 0u; n < LOOKS; n++) {
+        let at = ahead - stride;
+        let now = at * climb - tall * tile(i, rest + back * at, dx0, dy0).w;
+        if now <= 0.0 {
+            ahead -= stride * gap / max(gap - now, 1e-5);
+            break;
+        }
+        ahead = at;
+        gap = now;
+    }
+    let place = rest + back * ahead;
+    return Face(place, gusts * tile(i, place, dx0, dy0).xy);
 }
 
 /// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye.
-fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface {
+fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, to_eye: vec3<f32>) -> Surface {
     // Gusts make some patches rougher than others.
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
@@ -379,7 +418,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
     let windy = sea.steepest > 0.0;
     let far = select(smoothstep(60.0, 350.0, away), 0.0, windy);
     let real_share = 1.0 - 0.75 * far;
-    var out = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    var out = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, abs(to_eye.y));
     var squeeze = vec3(0.0);
     var steepest = 0.0;
     var crest = 0.0;
@@ -426,10 +465,36 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
         }
     }
     if windy {
+        // The mesh has no waves shorter than 10 m. Seen from low down they still hide each other: only the faces
+        // toward the eye show, and those are seen far less flatly than the sea as a whole. So this looks for the
+        // place where the line of sight first meets a wave of 2 to 10 m. It only picks which water is shown here.
+        let level = max(length(to_eye.xz), 1e-4);
+        let back = to_eye.xz / level;
+        let climb = max(abs(to_eye.y), 0.01) / level;
+        let near = 1.0 - smoothstep(80.0, 200.0, away);
+        var place = rest;
+        // How much of the length that one pixel covers along the line of sight is left on one face.
+        var left = 1.0;
+        if near > 0.0 && climb < 0.6 {
+            let first = first_face(0u, rest, back, climb, gusts, near, 0.35, dx, dy);
+            place = first.place;
+            let face = normalize(vec3(-out.slope.x - first.slope.x, 1.0, -out.slope.y - first.slope.y));
+            let flat_view = abs(to_eye.y);
+            let onto = max(dot(face, to_eye), 0.05 + 0.5 * flat_view);
+            // The same again for waves of half a metre to 2 m, on the face just found.
+            let second = first_face(1u, place, back, onto, gusts, near, clamp(flat_view / onto, 0.12, 1.0), dx, dy);
+            place = second.place;
+            let slope = first.slope + second.slope;
+            let small_face = normalize(vec3(-out.slope.x - slope.x, 1.0, -out.slope.y - slope.y));
+            out.onto = mix(flat_view, max(dot(small_face, to_eye), 0.05 + 0.5 * flat_view), near);
+            left = clamp(flat_view / out.onto, 0.1, 1.0);
+        }
+        let dx1 = dx + back * dot(dx, back) * (left - 1.0);
+        let dy1 = dy + back * dot(dy, back) * (left - 1.0);
         var ripples = vec2(0.0);
         var bunched = 0.0;
         for (var i = 0u; i < 3u; i++) {
-            let ripple = tile(i, rest, dx, dy);
+            let ripple = tile(i, place, dx1, dy1);
             ripples += gusts * ripple.xy;
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
@@ -536,8 +601,8 @@ fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
 /// So on average, water it can't resolve seems to lean toward it, and mirrors higher, darker sky. Each slope
 /// counts by the area it shows (Bruneton, Neyret and Holzschuch 2010). `variance` is that along one direction.
-fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
-    let flat_angle = length(to_eye.xz) / max(abs(to_eye.y), 0.001);
+fn unseen_tilt(variance: f32, to_eye: vec3<f32>, onto: f32) -> vec2<f32> {
+    let flat_angle = length(to_eye.xz) / max(onto, 0.001);
     let deviation = sqrt(variance);
     let lean = deviation * flat_angle;
     // Exact for small and for large `lean`, where only the sides facing the eye are left.
@@ -860,13 +925,13 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     }
 
     let pixel = sqrt(length(dx) * length(dy));
-    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
-    let passed = wakes(in.world.xz, ships.distance, pixel);
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
+    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), to_eye);
+    let passed = wakes(in.world.xz, ships.distance, pixel);
     let windy = sea.steepest > 0.0;
     var slope = water.slope + passed.slope;
     if windy {
-        slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
+        slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye, water.onto);
     }
     let ground = floor_at(in.rest);
     let depth = in.world.y - ground.height;
@@ -919,7 +984,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
     let thin = smoothstep(-0.2, 1.0, crest) * (1.0 - 0.7 * abs(to_eye.y));
-    let clear = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
+    let clear = mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
     let shoal = mix(clear, vec3(0.03, 0.15, 0.13), ground.share * exp(-0.25 * max(depth, 0.0)));
     let body = mix(shoal, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
@@ -945,7 +1010,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
         pbr.world_normal = -normal;
         pbr.N = -normal;
     }
-    let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
+    // The faces that show are found one by one, so only what is finer than those makes them rough.
+    let mirror = sqrt(sqrt(0.5 * sea.roughness + 0.7 * water.hidden));
     pbr.material.base_color = vec4(mix(body * hides, mix(vec3(0.5, 0.58, 0.6), vec3(0.8, 0.83, 0.84), bubbles), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
