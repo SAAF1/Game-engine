@@ -17,4 +17,5 @@ One program to double-click on a Mac or PC. After about 90 seconds there is one 
 - [ ] `@saaf1`'s M1 report is pasted into this file. Until then real speed is **not measured**
 
 ## Result
-Not finished.
+Where it stands: works on Linux, with sensible times for each part. A trial of the packaged program on CI's Mac and Windows runs from the throwaway branch `mac-shot/l1-benchmark` (delete it afterwards).
+Next: read its reports, fix what they show, `cargo xtask check --all`, open the PR. Merges after #13, which it contains.
