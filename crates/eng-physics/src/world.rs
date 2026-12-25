@@ -191,11 +191,13 @@ impl PhysicsApi for World {
     }
 
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
-        let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
+        let known = self.get(id)?;
+        let body = self.jolt.body(known.jolt).map_err(invalid)?;
         Ok(BodyState {
             pose: pose(&body),
             motion: motion(&body),
             center_of_mass: point_out(body.center_of_mass_position()),
+            mass: (known.kind == BodyKind::Dynamic).then_some(known.mass),
             asleep: body.is_sleeping(),
         })
     }
