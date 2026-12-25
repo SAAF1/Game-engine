@@ -755,7 +755,7 @@ fn no_landing_is_counted_twice() {
         for tilt_deg in [0.0f64, 1.0, 3.0, 6.0] {
             for start in 0..10 {
                 let mut scene = Scene::new(bank());
-                for i in 0..(6.0 / width as f64).round() as i32 {
+                for i in 0..(6.0f64 / width).round() as i32 {
                     let x = (f64::from(i) + 0.5) * width - 3.0;
                     scene.add(&fixed(block(width as f32 / 2.0, 0.5, 3.0), at(x, -0.5, 0.0)), "stone");
                 }
