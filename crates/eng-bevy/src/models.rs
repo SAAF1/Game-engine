@@ -24,7 +24,6 @@ pub enum SceneStatus {
 #[derive(Component)]
 #[require(Transform, Visibility)]
 pub struct Model {
-    /// Asked for along with the scene, so textures and materials count as loading too.
     file: Handle<Gltf>,
     lods: Vec<Lod>,
     parts: Option<Parts>,
@@ -41,14 +40,13 @@ struct Parts {
 
 impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
-    pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, WorldAssetRoot, Visibility) {
+    pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
         // Bevy would look for a relative path in its own `assets` folder.
         let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
-        let path = AssetPath::from_path_buf(full);
-        let scene = GltfAssetLabel::Scene(0).from_asset(path.clone());
+        // Only the file. Asking for its scene here as well would make Bevy read everything a second time and
+        // replace the meshes and images while they are in use, with anything prepared in them.
         (
-            Self { file: assets.load(path), lods, parts: None },
-            WorldAssetRoot(assets.load(scene)),
+            Self { file: assets.load(AssetPath::from_path_buf(full)), lods, parts: None },
             // Until a detail level is chosen. All of them at once would be wrong.
             Visibility::Hidden,
         )
@@ -76,8 +74,30 @@ impl Plugin for ModelPlugin {
         app.init_resource::<SceneStatus>()
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
-            .add_systems(PreUpdate, check_status)
+            .add_systems(PreUpdate, (add_scenes, check_status))
             .add_systems(Update, choose_levels.after(SceneSet::Draw));
+    }
+}
+
+/// Puts the scene in place once the file it is part of has arrived.
+fn add_scenes(
+    mut commands: Commands,
+    waiting: Query<(Entity, &Model), Without<WorldAssetRoot>>,
+    files: Res<Assets<Gltf>>,
+    assets: Res<AssetServer>,
+    mut status: ResMut<SceneStatus>,
+) {
+    for (entity, model) in &waiting {
+        let Some(file) = files.get(&model.file) else { continue };
+        match file.scenes.first() {
+            Some(scene) => {
+                commands.entity(entity).insert(WorldAssetRoot(scene.clone()));
+            }
+            None => {
+                let path = assets.get_path(&model.file).map(|p| p.to_string()).unwrap_or_default();
+                *status = SceneStatus::Failed(format!("{path} contains no scene"));
+            }
+        }
     }
 }
 
