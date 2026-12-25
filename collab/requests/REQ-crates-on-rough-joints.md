@@ -1,6 +1,6 @@
 # REQ: Switch off Jolt's contact merging, so crates rest on real decks
 
-- **Status:** OPEN. The cure is known. Needs a decision: carry a patched `oxijolt`
+- **Status:** OPEN. The cure for most of it is known. Needs the owner's decision: carry a patched `oxijolt`
 - **From:** Physics lane, task `m1/P3-crates-on-joints`. Found by the Assets lane
 - **Engine revision:** branch `m1/P3-crates-on-joints`
 - **Crate:** `eng-physics`, `oxijolt` 2.0.1
@@ -10,7 +10,15 @@ About 1 to 2% of single crates never come to rest where a deck's flat parts meet
 
 **Cause.** Jolt merges the contacts of neighbouring parts into one when their directions are within 5 degrees, averages the direction and keeps four points. Those four change whenever the contact is worked out again, and the crate falls over to the new ones. Jolt has a switch for the merging (`PhysicsSettings::mUseManifoldReduction`, and one for each body). `oxijolt` doesn't pass on either.
 
-It affects real ships: the Assets lane found 33 of 95 crates restless on the public test ship once her deck was shaped correctly.
+**On a real deck.** The corrected public test ship (branch `m1/a2-ships-2` at `4c1c1b8`), floating in calm water, on `m1/P4-people-and-crates`. Restless means over 5 mm/s:
+
+| | Now | With the line below |
+|---|---|---|
+| Crates in the places of the Assets lane's test, after 5 s | 30 of 94, up to 207 mm/s | 4 of 94, up to 21 mm/s |
+| Same, other places | 23 of 101, up to 204 mm/s | 1 of 101, 6 mm/s |
+| First places, after 40 s | 25 of 94, up to 205 mm/s | 2 of 94, up to 22 mm/s |
+
+So the line cures nine in ten, and the rest move ten times slower. What keeps those few going isn't known yet.
 
 **The cure is one line.** The library that `oxijolt` links already reads the switch from its settings. In `PhysicsWorld::new` in `oxijolt/src/world.rs`, next to `physics.penetrationSlop = ...`:
 
@@ -28,7 +36,7 @@ physics.useManifoldReduction = false;
 | Gate 8, 84 stands beside the stacks | 0.0 mm | 0.0 mm |
 | Time per step, hull and ten crates | About 0.1 ms | About 0.1 ms |
 
-Not tested: macOS and Windows, the corrected test ship, scenes with hundreds of bodies.
+Not tested: macOS and Windows, scenes with hundreds of bodies.
 
 ## Options
 1. **Carry the patch** (suggested now that real ships need it): a copy of the `oxijolt` crate (5.5 MB, Rust only, MIT or Apache-2.0) with that line, in a folder of this repo or a fork, and in the root `Cargo.toml`:
