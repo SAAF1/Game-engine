@@ -59,7 +59,7 @@ function planking(m, side) {
     const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 || (copper && level) ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
-      const gap = level === 2 ? 0 : copper ? -0.012 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
+      const gap = level === 2 ? 0 : copper ? -0.012 : level ? 0.014 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
       const place = (u) => {
         const { p, up, out, width } = strake(u, j, side);
         // Each copper plate lies over the one below it, so its lower edge stands out.
@@ -367,7 +367,7 @@ export async function makePlank(library) {
   return (await newIO()).writeBinary(document);
 }
 
-export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', lodScreenHeights: [0.9, 0.5, 0] });
+export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', lodScreenHeights: [1.8, 0.5, 0] });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), library = join(here, 'assets/surfaces');

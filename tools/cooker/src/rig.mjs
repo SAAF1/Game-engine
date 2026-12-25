@@ -20,7 +20,7 @@ const BOWSPRIT = { heel: [0, 2.35, -12.6], cap: [0, 5.0, -19.2], boom: [0, 6.6, 
 
 /** Standing lines hold the masts, running lines move sails, small ones are ratlines. Metres of radius at each level: thinner
  *  than about a third of a pixel, a line breaks into dots, so it gets stouter with distance or is left out. */
-const RADIUS = { heavy: [0.026, 0.032, 0.045], standing: [0.019, 0.026, 0.04], running: [0.011, 0.02, 0], small: [0.008, 0, 0] };
+const RADIUS = { heavy: [0.026, 0.032, 0.045], standing: [0.019, 0.026, 0.04], running: [0.011, 0.02, 0], small: [0.008, 0.014, 0] };
 
 function line(m, kind, from, to, { sag = 0, tarred = kind !== 'running' } = {}) {
   const r = RADIUS[kind][m.level];
@@ -82,15 +82,16 @@ function mast(m, name) {
     }
     const channel = [0, 1].map((k) => { const at = m.ship.rail(z - 0.05 + k * (spread + 0.4), side); return { at: add(add(at.p, at.out, 0.2), Y, -0.3), out: at.out }; });
     m.board(BLACK, channel[0].at, channel[1].at, channel[0].out, Y, 0.38, 0.07, { round: 0.012, wear: 0.8 });
-    if (m.level === 0) for (let y2 = 3.3; y2 < heads[0] - DOUBLING - 0.5; y2 += 0.38) {
+    if (m.level < 2) for (let y2 = 3.3; y2 < heads[0] - DOUBLING - 0.5; y2 += 0.38) {
       restart(`rat ${name} ${side} ${y2.toFixed(1)}`);
       const row = Array.from({ length: count }, (_, k) => { const [a, b] = [footAt(k), headAt(k)]; return lerp(a, b, (y2 - a[1]) / (b[1] - a[1])); });
-      for (let k = 0; k + 1 < count; k++) line(m, 'small', row[k], row[k + 1], { sag: 0.015 });
+      if (m.level) line(m, 'small', row[0], row.at(-1));
+      else for (let k = 0; k + 1 < count; k++) line(m, 'small', row[k], row[k + 1], { sag: 0.015 });
     }
     // Topmast shrouds from the edge of the top, and backstays down to the side.
     const rim = (k) => [side * half * 0.93, heads[0] - DOUBLING + 0.05, z - 0.3 + k * 0.42], upper = [side * r * 0.5, cross2, z - step];
     for (let k = 0; k < 3; k++) line(m, 'standing', rim(k), upper);
-    if (m.level === 0) for (let q = 0.08; q < 0.86; q += 0.085) line(m, 'small', lerp(rim(0), upper, q), lerp(rim(2), upper, q));
+    if (m.level < 2) for (let q = 0.08; q < 0.86; q += 0.085) line(m, 'small', lerp(rim(0), upper, q), lerp(rim(2), upper, q));
     for (const [k, high] of [[0, heads[1] - 0.6], [1, heads[2] - 0.7]]) { const at = m.ship.rail(z + spread + 0.55 + k * 0.45, side); line(m, 'standing', add(at.p, at.out, 0.12), [side * 0.08, high, z - step * (1 + 0.75 * k)]); }
   }
 }

@@ -67,7 +67,7 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
     const first = part.p.length / 3;
     for (const v of lines) for (const [u, look] of across) {
       const n = normal(u, v).map((c) => c * face);
-      m.vertex(part, shape(u, v), n, [(u * wide) / s.size + shift[0], (v * high) / s.size + shift[1]], [id, (level < 2 && doubled(v) ? Math.min(look, 0.24) : look) - handled(u, v)]);
+      m.vertex(part, shape(u, v), n, [(u * wide) / s.size + shift[0], (v * high) / s.size + shift[1]], [id, (level < 2 && doubled(v) ? Math.min(look, level ? 0.04 : 0.24) : look) - handled(u, v)]);
     }
     const w = across.length;
     for (let j = 0; j + 1 < lines.length; j++) for (let i = 0; i + 1 < w; i++) { const a = first + j * w + i; part.index.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
