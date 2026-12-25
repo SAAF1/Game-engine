@@ -165,7 +165,7 @@ fn shadow_maps(quality: Quality, distance: f64) -> CascadeShadowConfig {
 /// Near a person one more shadow map covers the nearest metres, because the others are too coarse for a face. They
 /// stay as they are, so no shadow further away changes. Only the distance counts, not what was drawn before: the
 /// same view must always look the same.
-fn close_up(distance: f64) -> Option<f32> {
+pub(crate) fn close_up(distance: f64) -> Option<f32> {
     // It grows from almost nothing, so nobody sees it arrive.
     (distance < 3.0).then(|| 0.3 + 1.7 * ((3.0 - distance) / 1.5).min(1.0) as f32)
 }
@@ -189,11 +189,6 @@ fn watch_for_close_ups(
 pub(crate) fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     let height = (eye.y - feet.y).clamp(0.0, 1.8);
     eye.distance(feet + DVec3::Y * height)
-}
-
-/// Starts at 1.5 m and ends at 2 m, so that it doesn't switch back and forth.
-pub(crate) fn is_close(distance: f64, was: bool) -> bool {
-    distance < if was { 2.0 } else { 1.5 }
 }
 
 /// How far below sea level the sky's planet starts, so that no wave trough is under ground.

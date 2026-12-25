@@ -1,7 +1,7 @@
 # TASK-L2-L13: Sky and camera
-- **Status:** Ready, waits for PRs #13 and #23
+- **Status:** In review
 - **Owner:** `@claude`
-- **Branch:** `m2/l2-l13-sky-camera`, started from `m1/r3-model-loading` (PR #23) with `main`, #24 and `m1/r2-agent-tools` (PR #13) merged in.
+- **Branch:** `m2/l2-l13-sky-camera`, started from `m1/r3-model-loading` (PR #23) with `main` merged in.
 - **Crates:** `eng-bevy` (`cinema/`, small hooks elsewhere), `tools/sky-cooker`
 
 ## Goal
@@ -24,7 +24,7 @@ Jobs L2 and L13 of `docs/specs/SPEC-M2-one-breathtaking-scene.md` (on `m1/plan-a
 - **MetalFX order** is written down in the crate's README, not tried.
 
 ## Next
-1. When #13 and #23 are in: merge `main`, run the checks again, open the PR.
+1. Merge into `main`. `m2/l2b-golden-sky` (golden evening, haze, Morning) and `m2/water-taa` (sharper near water) build on this.
 2. Ask `@saaf1`: the scanned low sun is white-yellow, the old computed one was orange. `film.warmth` or another scan changes that.
 3. The studio can't change the light of a scene with a look: the sky stays the one it started with.
 4. When the sea of L7 lands, its shader needs last picture's positions too, as `phases_before` gives them now.
