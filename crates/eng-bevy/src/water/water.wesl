@@ -326,13 +326,14 @@ struct PrepassOutput {
 @if(PREPASS_PIPELINE && PREPASS_FRAGMENT)
 @fragment
 fn fragment(in: Varyings) -> PrepassOutput {
-    let slope = surface(in.rest, dpdx(in.rest), dpdy(in.rest)).slope;
+    // Only used for ambient occlusion, so the shape of the mesh will do.
+    let normal = normalize(cross(dpdy(in.world), dpdx(in.world)));
     if check_ships(in.world).inside {
         discard;
     }
     var out: PrepassOutput;
     @if(NORMAL_PREPASS)
-    out.normal = vec4(normalize(vec3(-slope.x, 1.0, -slope.y)) * 0.5 + 0.5, 1.0);
+    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 1.0);
     @if(MOTION_VECTOR_PREPASS) {
         // Treats the water as standing still, so only the camera's own motion counts.
         let now = view.unjittered_clip_from_world * vec4(in.world, 1.0);
