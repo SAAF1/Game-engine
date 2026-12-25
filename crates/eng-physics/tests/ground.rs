@@ -95,8 +95,8 @@ fn standing_still_means_still() {
 #[test]
 fn walking_neither_catches_nor_hops() {
     for (name, ground) in [("flat", slope(0.0)), ("hills", hilly())] {
-        // All round, so that no lucky direction can hide a bad step over an edge.
-        for heading in (0..360).step_by(10).map(f64::from) {
+        // All round, so that no lucky direction can hide a bad step over an edge, and along the cells' diagonals.
+        for heading in (0..360).step_by(10).map(f64::from).chain([45.0, 135.0, 17.0]) {
             for speed in [1.5, 5.0] {
                 let mut world = world_with(&ground);
                 let id = person(&mut world, &ground, 0.13, 0.21);
@@ -223,7 +223,7 @@ fn fast_balls_never_go_through() {
 }
 
 #[test]
-fn falling_crates_never_go_through() {
+fn falling_crates_and_people_never_go_through() {
     // How fast a crate can land without the sweep that balls get.
     let ground = hilly();
     let mut limit = 0.0;
@@ -256,6 +256,24 @@ fn falling_crates_never_go_through() {
     }
     println!("crates that aren't swept hold up to {limit} m/s");
     assert!(limit >= 20.0);
+
+    for (x, z) in WEAK {
+        let mut world = world_with(&ground);
+        let position = DVec3::new(x, ground.height(x, z).unwrap() + 60.0, z);
+        let id = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
+        let mut dipped = 0;
+        for _ in 0..300 {
+            world.step().unwrap();
+            // Next to the border the slope can take them over it.
+            let p = world.character(id).unwrap().position;
+            let above = ground.height(p.x, p.z).map_or(0.0, |y| p.y - y);
+            // At this speed, 34 m/s, they dip in for one step. A triangle mesh does the same.
+            dipped += u32::from(above < -0.02);
+            assert!(above > -0.06 && dipped <= 1, "fell 60 m at {x}, {z}: {above:.3} m above the ground");
+        }
+        let inside = x.abs().max(z.abs()) < 49.0;
+        assert!(!inside || world.character(id).unwrap().grounded, "{x}, {z}");
+    }
 }
 
 /// Drops people from 5 to 200 m, 0.41 m apart so that they land at every moment within a step, and returns how deep
@@ -292,6 +310,8 @@ fn deepest_landing(
         }
     }
     assert_eq!(landed.len(), people.len(), "not everybody landed");
+    let standing = people.iter().filter(|(id, _)| world.character(*id).unwrap().grounded).count();
+    assert_eq!(standing, people.len(), "not everybody stands at the end");
     deepest
 }
 
@@ -355,6 +375,73 @@ fn nobody_hangs_on_an_edge() {
             let height = f64::from(height);
             assert!(end.grounded && end.position.y < height + 0.01, "hangs beside a {height} m block: {end:?}");
         }
+    }
+}
+
+#[test]
+fn walking_off_an_edge_never_snaps_back_up() {
+    for (name, moving) in [("still", false), ("moving", true)] {
+        let (mut worst, mut hanging) = (0.0f64, 0);
+        for tilt in [0.0f64, 10.0, 20.0, 30.0, 40.0] {
+            // A slab in the air, high enough for a fall of a metre to the floor.
+            let mut world = World::new();
+            world.add_body(&floor()).unwrap();
+            let pose = |t: f64| {
+                let sway = if moving { 8.0 * (t * 1.5).sin() } else { 0.0 };
+                let heave = if moving { 0.3 * (t * 2.0).sin() } else { 0.0 };
+                Pose {
+                    position: DVec3::Y * (1.2 + heave),
+                    rotation: DQuat::from_rotation_z((tilt + sway).to_radians()),
+                }
+            };
+            let kind = if moving { BodyKind::Kinematic } else { BodyKind::Static };
+            let layer = if moving { Layer::Hull } else { Layer::World };
+            let slab = world.add_body(&body(kind, layer, cuboid(1.2, 0.1, 1.2), pose(0.0), 1000.0)).unwrap();
+            let people: Vec<_> = (0..108)
+                .map(|i| {
+                    let position = pose(0.0).point_to_world(DVec3::Y * 0.1) + DVec3::Y * 0.1;
+                    let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position };
+                    let (sin, cos) = (f64::from(i % 36) * 10f64).to_radians().sin_cos();
+                    let walk = DVec3::new(sin, 0.0, cos) * [0.6, 1.5, 3.0][i as usize / 36];
+                    (world.add_character(&desc).unwrap(), walk)
+                })
+                .collect();
+            let mut last: Vec<_> = people.iter().map(|(id, _)| world.character(*id).unwrap()).collect();
+            for step in 0..360 {
+                if step == 20 {
+                    for (id, walk) in &people {
+                        world.set_character_input(*id, CharacterInput { walk: *walk, jump: false }).unwrap();
+                    }
+                }
+                if moving {
+                    world.move_kinematic(slab, pose(f64::from(step + 1) * DT)).unwrap();
+                }
+                world.step().unwrap();
+                for ((id, walk), last) in people.iter().zip(&mut last) {
+                    let now = world.character(*id).unwrap();
+                    let mut own = last.velocity.y.max(now.velocity.y).max(0.0) * DT;
+                    if moving {
+                        // The slab lifts by up to 0.6 m/s and its rim by 0.25 more as it rolls. Until the step before,
+                        // they may have walked up it.
+                        let climb = if last.grounded { walk.length() * (tilt + 8.0).to_radians().tan() } else { 0.0 };
+                        own = own.max((0.85 + climb) * DT);
+                    }
+                    let rise = now.position.y - last.position.y - own;
+                    if !now.grounded {
+                        worst = worst.max(rise);
+                    }
+                    *last = now;
+                }
+            }
+            hanging += last.iter().filter(|person| !person.grounded).count();
+        }
+        println!(
+            "{name} slab: at most {:.1} mm up in the air, {hanging} of 540 without footing at the end",
+            worst * 1e3
+        );
+        // The rim of a steep slab that rises can scoop up someone who has just landed on it, and tip them off again.
+        let most = if moving { 0.04 } else { 0.02 };
+        assert!(worst < most, "{name}: snapped up by {worst} m");
     }
 }
 
