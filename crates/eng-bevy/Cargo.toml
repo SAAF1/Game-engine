@@ -21,7 +21,8 @@ dev = ["bevy/bevy_remote", "dep:async-channel"]
 [dependencies]
 # What Bevy's remote protocol passes messages with.
 async-channel = { version = "2", optional = true }
-bevy.workspace = true
+# The raw public man keeps his pictures as JPEG to stay small.
+bevy = { workspace = true, features = ["jpeg"] }
 clap.workspace = true
 eng-core.workspace = true
 eng-ocean.workspace = true
