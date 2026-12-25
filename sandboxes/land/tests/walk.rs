@@ -13,7 +13,8 @@ fn someone_walks_over_the_hills_into_the_house() {
     while !land.arrived() {
         land.step().unwrap();
         let person = land.world.character(land.person).unwrap();
-        airborne += u32::from(!person.grounded);
+        // They start 5 cm up and take 5 steps to land.
+        airborne += u32::from(steps > 5 && !person.grounded);
         low = low.min(person.position.y);
         high = high.max(person.position.y);
         steps += 1;
@@ -22,7 +23,7 @@ fn someone_walks_over_the_hills_into_the_house() {
     let arrived = land.world.character(land.person).unwrap().position;
     println!("{:.1} s, {:.2} m from lowest to highest, {airborne} steps in the air", f64::from(steps) * DT, high - low);
     assert!(high - low > 1.5, "the hills are flat");
-    assert!(airborne <= 2, "{airborne} steps in the air");
+    assert_eq!(airborne, 0, "steps in the air");
     assert!((arrived.y - FLOOR).abs() < 0.03, "not on the floor: {arrived}");
     // Then stands still.
     for _ in 0..600 {
