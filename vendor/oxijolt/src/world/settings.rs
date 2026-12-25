@@ -113,6 +113,7 @@ pub struct WorldSettings {
     pub(super) velocity_steps: u32,
     pub(super) position_steps: u32,
     pub(super) penetration_slop: f32,
+    pub(super) manifold_reduction: bool,
     pub(super) speculative_contact_distance: f32,
 }
 
@@ -140,6 +141,7 @@ impl Default for WorldSettings {
             velocity_steps: 10,
             position_steps: 2,
             penetration_slop: 0.02,
+            manifold_reduction: true,
             speculative_contact_distance: 0.02,
         }
     }
@@ -381,6 +383,14 @@ impl WorldSettings {
     #[must_use]
     pub fn penetration_slop(mut self, value: f32) -> Self {
         self.penetration_slop = value;
+        self
+    }
+
+    /// Not in the published crate: whether Jolt merges contacts of the same two bodies that point
+    /// nearly the same way (default true). Merging is faster, but a body that lies across uneven
+    /// parts of another may rock for ever.
+    pub fn manifold_reduction(mut self, value: bool) -> Self {
+        self.manifold_reduction = value;
         self
     }
 

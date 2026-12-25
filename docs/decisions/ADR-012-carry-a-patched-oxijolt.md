@@ -41,8 +41,22 @@ With the patch every number that can be read out has the same bits at the end, a
 
 ## Consequences
 - **Good:** exact saves, and exact bug reports from any moment.
-- **Costs:** 5.5 MB in the repo, and work at every update of `oxijolt`. Unmerged contacts cost physics time for every joint a crate lies across: nothing on a deck in one piece, about 30% on parts 1 m wide, 65% at 0.5 m and 100% at 0.25 m (single crates, all awake; 300 of them take 3.9, 5.5, 7.1 and 10.4 ms per step in a release build on a cloud machine). Stacks cost about 20% more. `@saaf1` approved this with the lower estimate of 45%. Colliders with fewer, wider parts avoid it.
+- **Costs:** 5.5 MB in the repo, and work at every update of `oxijolt`. Unmerged contacts cost physics time, see below.
+- **Way out:** `World::with_merged_contacts` leaves the cure off for a game with hundreds of loose things. Saves don't depend on it.
 - **Risk:** exact only on the same kind of processor and the same version of Jolt. Elsewhere it falls back to nearly the same. Tested on Linux only.
+
+## What the cure for rocking costs
+Milliseconds per step with everything awake, release build, on a cloud machine. `@saaf1` approved this with an estimate of 45% at most, which was too low.
+
+| Deck | Crates | Merged, as before | Not merged, now |
+|---|---|---|---|
+| The test ship, a 30 m brig, deck parts 0.5 to 2.5 m wide | 10 | 0.22 | 0.36 |
+| Same | 100 | 2.0 | 3.2 |
+| In one piece | 300, spread out | 4.0 | 3.9 |
+| Parts 1 m wide | 300, spread out | 4.3 | 5.5 |
+| Parts 0.5 m wide | 300, spread out | 4.3 | 7.1 |
+| Parts 0.25 m wide | 300, spread out | 5.1 | 10.4 |
+| Parts 0.25 m wide | 300, stacks of five | 3.7 | 4.4 |
 
 ## Revisit if
 `oxijolt` releases both, or a new version of Jolt changes what it saves.

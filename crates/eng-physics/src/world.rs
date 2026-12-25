@@ -44,9 +44,23 @@ impl World {
     /// # Panics
     /// If Jolt can't allocate its fixed buffers.
     pub fn new() -> Self {
+        Self::build(false)
+    }
+
+    /// For games with hundreds of loose things. They take less time where they lie across several
+    /// parts of a body, but some never stop rocking there. See ADR-012.
+    ///
+    /// # Panics
+    /// Like [`World::new`].
+    pub fn with_merged_contacts() -> Self {
+        Self::build(true)
+    }
+
+    fn build(merge_contacts: bool) -> Self {
         let settings = oxijolt::WorldSettings::default()
             .gravity(vec_in(-DVec3::Y * GRAVITY))
             .penetration_slop(PENETRATION_SLOP)
+            .manifold_reduction(merge_contacts)
             .velocity_steps(VELOCITY_STEPS)
             // Results are the same with Jolt's thread pool, but for a ship and ten crates it takes
             // twice as long, and under load it prints warnings to standard output.
