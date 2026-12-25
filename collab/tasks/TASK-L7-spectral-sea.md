@@ -11,7 +11,7 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 
 ## Done when
 - [x] Spectrum, swell, checks, and a quick exact sum on the CPU: [eng-ocean](../../crates/eng-ocean/README.md#a-sea-made-by-a-wind)
-- [x] Drawn against simulated height within 5 cm up to 150 m: `water/tests/wind.rs`. Worst 42 mm in 22 views
+- [x] Drawn against simulated height within 5 cm up to 150 m: `water/tests/wind.rs`. Worst 42 mm in 22 views of 360 lines, 48 mm at 1080 lines. Further away it misses gate 5, see [REQ-gate-5-water](../requests/REQ-gate-5-water.md)
 - [x] Milestone 1's physics gates on the new sea: `crates/eng-sim/tests/wind_sea.rs`. Seeds were picked so that crates do reach the people; 72 runs over 12 seeds never failed for another reason
 - [x] Every older gate and test still passes (`cargo xtask check --all`)
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
@@ -26,7 +26,7 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - "Wind speed" means the same here and in `eng-env`: `wind_speed_10m`, 10 minute mean, 10 m up. Directions are where it blows to.
 
 ## Through a spyglass: a proposal, not built
-PR #65 lets each pixel of a narrow lens follow its ray to the exact waves. That adds up every wave about 10 to 40 times per pixel, which is fine for three waves and not for 112. Until this is built, a wind's sea keeps the mesh, and misses gate 5 through a spyglass by up to about 5 pixels.
+PR #65 lets each pixel of a narrow lens follow its ray to the exact waves. That adds up every wave about 10 to 40 times per pixel, which is fine for three waves and not for 112. Until this is built, a wind's sea keeps the mesh and misses gate 5 beyond 150 m, by up to 1.9 pixels through a normal lens and 34 through a spyglass.
 
 **Instead, work out the waves once per picture on a grid that covers only the view,** and let the rays read the grid. Tried on a CPU, with 112 waves like those of `m2.sea.ron`, height and slopes at each point and a bicubic Hermite blend between them:
 

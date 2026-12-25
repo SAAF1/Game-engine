@@ -138,3 +138,12 @@ fn a_light_wind_ruffles_the_water() {
     println!("neighbouring pixels differ by {light:.4} in a light wind, {strong:.4} in a strong one");
     assert!(light > 0.2 * strong, "{light} and {strong}");
 }
+
+/// Gate 5's own measurement, at 1080 lines. Run it with `-- --ignored --nocapture` for the table.
+#[test]
+#[ignore = "a wind's sea misses gate 5 beyond 150 m, see collab/requests/REQ-gate-5-water.md"]
+fn open_water_in_a_wind_is_right_to_a_pixel_through_every_lens() {
+    let rows = measure_open_water(&[("wind", wind_sea(1))], &[50.0, 5.0, 2.5], DVec3::ZERO);
+    let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
+    assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
+}
