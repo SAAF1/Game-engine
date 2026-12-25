@@ -5,6 +5,7 @@
 //! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `water` | Ocean |
 //! | `character` | Characters |
+//! | `surface` | Assets |
 
 pub mod bench;
 pub mod capture;
@@ -25,6 +26,7 @@ pub mod snapshot;
 pub mod stats;
 #[cfg(feature = "dev")]
 pub mod studio;
+pub mod surface;
 pub mod view;
 pub mod water;
 
@@ -50,6 +52,7 @@ impl PluginGroup for EnginePlugins {
             .add(look::LookPlugin)
             .add(models::ModelPlugin)
             .add(marks::MarkPlugin)
+            .add(surface::SurfacePlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)

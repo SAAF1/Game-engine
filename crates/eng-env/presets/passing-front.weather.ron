@@ -1,0 +1,12 @@
+// A fair day turns to a gale with heavy rain, then the wind swings round and it clears.
+(
+  surface: Sea,
+  changes: (amount: 0.2, hours: 2.0, patch_km: 8.0),
+  timeline: [
+    (hour: 0.0, wind_speed_10m: 6.0, wind_heading_deg: 20.0, cloud_cover: 0.2, rain_mm_h: 0.0, clear_visibility_m: 35000.0, temperature_c: 17.0, humidity: 0.65),
+    (hour: 4.0, wind_speed_10m: 11.0, wind_heading_deg: 20.0, cloud_cover: 0.9, rain_mm_h: 1.0, clear_visibility_m: 15000.0, temperature_c: 15.0, humidity: 0.85),
+    (hour: 6.0, wind_speed_10m: 19.0, wind_heading_deg: 40.0, cloud_cover: 1.0, rain_mm_h: 15.0, clear_visibility_m: 8000.0, temperature_c: 13.0, humidity: 0.95),
+    (hour: 8.0, wind_speed_10m: 14.0, wind_heading_deg: 120.0, cloud_cover: 0.6, rain_mm_h: 1.0, clear_visibility_m: 25000.0, temperature_c: 9.0, humidity: 0.75),
+    (hour: 12.0, wind_speed_10m: 7.0, wind_heading_deg: 130.0, cloud_cover: 0.3, rain_mm_h: 0.0, clear_visibility_m: 45000.0, temperature_c: 9.0, humidity: 0.6),
+  ],
+)

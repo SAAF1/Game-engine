@@ -1,7 +1,9 @@
 //! Collision shapes as meshes, for things without a model.
 
-use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, platform::collections::HashSet, prelude::*};
-use eng_physics::Shape;
+use bevy::{
+    asset::RenderAssetUsages, mesh::Indices, mesh::PrimitiveTopology, platform::collections::HashSet, prelude::*,
+};
+use eng_physics::{HeightGround, Shape};
 
 /// Every part of a shape with its place in the body, and the parts that couldn't be drawn.
 pub fn meshes(shape: &Shape) -> (Vec<(Mesh, Transform)>, Vec<String>) {
@@ -27,6 +29,7 @@ fn collect(shape: &Shape, at: Transform, out: &mut Vec<(Mesh, Transform)>, probl
             }
             return;
         }
+        Shape::Ground(ground) => ground_mesh(ground),
         Shape::FromModel => return problems.push("the model has no collision shape".into()),
     };
     out.push((mesh, at));
@@ -38,6 +41,20 @@ fn triangle_mesh(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Mesh {
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
         .with_computed_flat_normals()
+}
+
+/// The same triangles that things collide with, shaded smoothly.
+fn ground_mesh(ground: &HeightGround) -> Mesh {
+    let (side, half) = (ground.side, ground.half() as f32);
+    let at = |i: u32| i as f32 * ground.spacing - half;
+    let corners = |i: u32| [i, i + side, i + side + 1, i, i + side + 1, i + 1];
+    let points: Vec<Vec3> =
+        (0..).zip(&ground.heights).map(|(i, &y)| Vec3::new(at(i % side), y, at(i / side))).collect();
+    let cells = (0..side * (side - 1)).filter(|i| i % side < side - 1);
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_indices(Indices::U32(cells.flat_map(corners).collect()))
+        .with_computed_smooth_normals()
 }
 
 /// Triangles around `points`, facing outwards. `None` if they all lie in one plane.
@@ -88,6 +105,21 @@ mod tests {
     fn volume(points: &[Vec3], faces: &[[u32; 3]]) -> f32 {
         let p = |i: u32| points[i as usize];
         faces.iter().map(|&[a, b, c]| p(a).dot(p(b).cross(p(c))) / 6.0).sum()
+    }
+
+    #[test]
+    fn drawn_ground_is_the_ground_things_collide_with() {
+        let ground = HeightGround::from_fn(9, 2.0, |x, z| (x * 0.7).sin() + 0.1 * z * z);
+        let mesh = ground_mesh(&ground);
+        let triangles: Vec<_> = mesh.triangles().unwrap().collect();
+        assert_eq!(triangles.len(), 2 * 8 * 8);
+        for triangle in triangles {
+            let [a, b, c] = triangle.vertices;
+            assert!((b - a).cross(c - a).y > 0.0, "faces down");
+            // Points inside a triangle only match if the cells are cut the same way.
+            let p = a * 0.5 + b * 0.3 + c * 0.2;
+            assert!((ground.height(p.x.into(), p.z.into()).unwrap() - f64::from(p.y)).abs() < 1e-5);
+        }
     }
 
     #[test]
