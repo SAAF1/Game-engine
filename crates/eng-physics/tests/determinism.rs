@@ -10,7 +10,9 @@ fn run() -> Vec<String> {
     let mut crates = add_crates(&mut world);
     let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(0.0, 0.0, 3.0) };
     let person = world.add_character(&desc).unwrap();
-    world.set_character_input(person, CharacterInput { walk: DVec3::new(0.0, 0.0, -1.4), jump: false }).unwrap();
+    world
+        .set_character_input(person, CharacterInput { walk: DVec3::new(0.0, 0.0, -1.4), ..Default::default() })
+        .unwrap();
     let mut log = Vec::new();
     for tick in 1..=600 {
         world.move_kinematic(deck, rolling(f64::from(tick) * DT)).unwrap();
