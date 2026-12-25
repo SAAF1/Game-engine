@@ -43,6 +43,16 @@ pub enum Task {
 }
 
 pub fn run(task: Task) -> Outcome {
+    // Two checkouts that share a build folder get each other's `xtask`, which would work on the wrong files.
+    // Without Cargo there is no such variable, and no such mix-up.
+    let (built, asked) = (env!("CARGO_MANIFEST_DIR"), std::env::var("CARGO_MANIFEST_DIR"));
+    if let Ok(asked) = asked
+        && asked != built
+    {
+        return Err(format!(
+            "this `xtask` was built from {built}, not from {asked}. Save xtask/src/main.rs again, so that it gets a new date, and repeat the command"
+        ));
+    }
     match task {
         Task::Shot(args) => shot::run(args),
         Task::View(args) => view::run(args),

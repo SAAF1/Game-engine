@@ -53,6 +53,10 @@ jobs:
       - name: Use the engine from a separate project, through git
         if: runner.os == 'Linux'
         run: cargo xtask external
+      # Every other check here builds it with the tools for agents.
+      - name: Check the program people download
+        if: runner.os == 'Linux'
+        run: cargo check --locked --release -p eng-bevy --bin eng-view
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
