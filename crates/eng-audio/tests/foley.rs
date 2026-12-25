@@ -172,7 +172,10 @@ fn a_landing_is_one_thud() {
                 let mut scene = Scene::on(click.clone(), "grass");
                 let tilt = DQuat::from_rotation_z(tilt_deg.to_radians()) * DQuat::from_rotation_x(tilt_deg / 100.0);
                 scene.add(&loose(shape, Pose { rotation: tilt, ..at(0.0, height, 0.0) }, 60.0), "wood");
-                let thuds = beginnings(&scene.hear(2.5, NEAR));
+                let sound = scene.hear(2.5, NEAR);
+                let landed = levels(&sound).iter().position(|level| *level > AUDIBLE).expect("it lands in silence");
+                // After that it may well bounce: a table from 5 m does, half a second later.
+                let thuds = beginnings(&sound[landed * STEP..(landed + 24) * STEP]);
                 assert_eq!(thuds, 1, "a {name} from {height} m, tilted by {tilt_deg} degrees");
             }
         }
