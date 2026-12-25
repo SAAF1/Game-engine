@@ -13,6 +13,10 @@ pub const COLLISION_STEPS: u32 = 4;
 const TOUCH_GAP: f64 = 0.002;
 /// Slowest hit that bounces, m/s. Jolt's default.
 const MIN_BOUNCE_SPEED: f64 = 1.0;
+/// A contact that stops things by more than this is a hit, m/s. Weight alone does it by 0.16 m/s in a step.
+const HIT: f64 = 0.5;
+/// Contacts this close to each other are in the same place, metres.
+const SAME_PLACE: f64 = 0.05;
 /// What gravity and whatever holds something up do to its speed in a step, m/s, with a little to spare. Forces aren't
 /// known here, so a smaller change is no sign of a hit.
 const NO_HIT: f64 = 1.05 * GRAVITY * DT;
@@ -63,7 +67,8 @@ pub struct Contacts {
 
 impl Contacts {
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before) {
-        // Where each pair is in `found`. A pair comes up once for every collision step.
+        // Where each pair is in `found`, and how near it was if it is only a guess that it touched by then. A pair
+        // comes up once for every collision step.
         let mut seen = HashMap::new();
         let mut found: Vec<Contact> = Vec::new();
         let touched_before = self.touching.clone();
@@ -86,23 +91,45 @@ impl Contacts {
             let known = self.touching.contains(&pair);
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
-            let closing = closing_speed(world, &manifold, before);
-            if gap > 0.0 && closing * DT / f64::from(COLLISION_STEPS) < gap && !(known && gap < TOUCH_GAP) {
+            let (closing, stopped) = meeting(world, &manifold, before);
+            // How fast they came together is only known for the start of the step. If another corner hit first, this
+            // one may have come faster, but then the step stopped it.
+            let hit = stopped > HIT;
+            let reaches = gap <= 0.0 || closing * DT / f64::from(COLLISION_STEPS) >= gap;
+            if !reaches && !hit && !(known && gap < TOUCH_GAP) {
                 if !seen.contains_key(&pair) {
                     self.touching.remove(&pair);
                 }
                 continue;
             }
-            let started = self.touching.insert(pair);
-            let blow = if started && !settings.is_sensor() { blow(world, &manifold, &settings, before) } else { 0.0 };
+            self.touching.insert(pair);
+            // Something that rests on one corner may come down hard on another.
+            let started = !known || (hit && closing > HIT && !self.goes_on(&manifold, before));
+            let guess = (!reaches).then_some(gap);
+            let earlier: Option<(usize, Option<f64>)> = seen.get(&pair).copied();
+            let better = earlier.is_none_or(|(i, last)| {
+                started && (!found[i].started || last.is_some_and(|last| guess.is_none_or(|gap| gap < last)))
+            });
+            let blow = if started && better && !settings.is_sensor() {
+                blow(world, &manifold, &settings, before)
+            } else {
+                0.0
+            };
             let Some(new) = contact(world, &manifold, blow, started) else { continue };
-            match seen.get(&pair) {
+            match earlier {
                 None => {
-                    seen.insert(pair, found.len());
+                    seen.insert(pair, (found.len(), guess));
                     found.push(new);
                 }
                 // Where it first hit, but the deepest it got, so nothing within a step goes unseen.
-                Some(&i) => found[i].depth = found[i].depth.max(new.depth),
+                Some((i, _)) => {
+                    let depth = found[i].depth.max(new.depth);
+                    if better {
+                        found[i] = new;
+                        seen.insert(pair, (i, guess));
+                    }
+                    found[i].depth = depth;
+                }
             }
         }
         for (pair, change) in changes {
@@ -131,6 +158,17 @@ impl Contacts {
         self.list = found;
         self.list.sort_by_key(|c| (c.a, c.b));
     }
+
+    /// Whether this is the rest of a hit from the last step: Jolt may first only slow things down until they just get
+    /// there. Then the same place on one of the two is still hitting.
+    fn goes_on(&self, manifold: &ContactManifold, before: &Before) -> bool {
+        let point = middle(manifold);
+        let bodies = [manifold.pair.body1, manifold.pair.body2];
+        self.list.iter().filter(|last| last.started).any(|last| {
+            let near = |b: &Approach| point.distance(last.point + b.motion.at(last.point, b.center) * DT) < SAME_PLACE;
+            bodies.iter().any(|id| before.get(id).is_some_and(near))
+        })
+    }
 }
 
 /// Whether nothing in the pair is awake. False if either body is gone.
@@ -143,15 +181,22 @@ fn middle(manifold: &ContactManifold) -> DVec3 {
     sum / (2 * manifold.points.len().max(1)) as f64
 }
 
-/// How fast the two bodies approached each other at the contact, m/s.
-fn closing_speed(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> f64 {
+/// How fast the two bodies approached each other at the contact, and how much of that the step took away, m/s.
+fn meeting(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> (f64, f64) {
     let point = middle(manifold);
-    let speed = |id| {
-        let (Some(b), Ok(body)) = (before.get(&id), world.body(id)) else { return DVec3::ZERO };
+    let speeds = |id| {
+        let (Some(b), Ok(body)) = (before.get(&id), world.body(id)) else { return [DVec3::ZERO; 2] };
+        let after = motion(&body);
         // A swept body hits far from where it started, so only its own speed counts.
-        if b.swept { b.motion.linear } else { b.motion.at(point, b.center_at_the_hit(&body)) }
+        if b.swept {
+            return [b.motion.linear, after.linear];
+        }
+        let center = b.center_at_the_hit(&body);
+        [b.motion.at(point, center), after.at(point, center)]
     };
-    (speed(manifold.pair.body1) - speed(manifold.pair.body2)).dot(vec_out(manifold.normal))
+    let (one, other) = (speeds(manifold.pair.body1), speeds(manifold.pair.body2));
+    let [closing, still] = [0, 1].map(|i| (one[i] - other[i]).dot(vec_out(manifold.normal)));
+    (closing, closing - still)
 }
 
 /// The impulse of a new contact along its normal in newton-seconds, as if only these two bodies touched. Jolt
@@ -161,6 +206,8 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
     let normal = vec_out(manifold.normal);
     let bodies = [(manifold.pair.body1, -1.0), (manifold.pair.body2, 1.0)];
     let point = middle(manifold);
+    // The most it can have been, N s: what one of them got in the whole step.
+    let (mut most, mut heaviest): (f64, f64) = (0.0, 0.0);
     // How the second body moves at the point as seen from the first, m/s.
     let mut speed = DVec3::ZERO;
     let mut movable = Vec::new();
@@ -174,6 +221,9 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
             let change = vec_out(body.linear_velocity()) - approach.motion.linear;
             return (mass * change.dot(side * normal)).max(0.0);
         }
+        let change = (vec_out(body.linear_velocity()) - approach.motion.linear).dot(side * normal);
+        most = most.max(mass * (change.max(0.0) + NO_HIT));
+        heaviest = heaviest.max(mass);
         let lever = point - center;
         let rows = body.inverse_inertia().unwrap_or_default().map(|row| Vec3::from(row).as_dvec3() / KG_PER_UNIT);
         movable.push((mass, lever, rows));
@@ -204,7 +254,10 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
         let now = speed + give(normal * push + drag);
         push = (push - (now.dot(normal) - bounce * closing) / normal.dot(give(normal))).max(0.0);
     }
-    push
+    // Jolt may leave the rest of it for the next step. A small rest is only a doubt about where the bodies were.
+    let (_, stopped) = meeting(world, manifold, before);
+    let rest = Some(closing - stopped).filter(|rest| *rest > HIT).unwrap_or(0.0);
+    push.min(most + heaviest * rest * (1.0 + bounce))
 }
 
 fn contact(world: &PhysicsWorld, manifold: &ContactManifold, impulse: f64, started: bool) -> Option<Contact> {
