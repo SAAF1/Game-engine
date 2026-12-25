@@ -4,7 +4,8 @@
 # on 2026-12-25: asked "Can the threads merge work once Linux and Windows pass, with the Mac check
 # run afterwards and any Mac problem fixed first?", they answered "yes re not blocking for Mac".
 # - A Mac job that FAILED goes ahead of all other work: fix it or revert the merge.
-# - A Mac job that was CANCELLED with no steps never got a machine: run it again.
+# - A Mac job that was CANCELLED with no steps never got a machine: run it again, unless a newer run
+#   on `main` replaced it. Then the newer one counts.
 # - A milestone is done only after one full green run, Macs included, on its final commit.
 name: CI
 on:
