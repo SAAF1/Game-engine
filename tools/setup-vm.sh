@@ -26,3 +26,5 @@ echo "--- ready"
 vulkaninfo --summary 2>/dev/null | grep deviceName   # expect: llvmpipe
 "$cooker_env/bin/python" -c 'import coacd; print("coacd ok")'
 echo "node $(node --version), npm $(npm --version)"
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 15) ? 0 : 1)' ||
+  echo "WARNING: the cooker needs Node 22.15 or newer. Install it from https://nodejs.org or with: nvm install 22" >&2
