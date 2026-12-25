@@ -10,7 +10,7 @@
 The owner pastes one text from the speed test. A command turns it into a short answer: what is slow, what that costs, and what changed since the last run.
 
 ## How
-- The format is what `crates/eng-bevy/src/bench.rs` writes on `m2/l1-benchmark`. Read it there and change nothing. A small Rust program with its own workspace, `serde` and `serde_json` at most.
+- The format is what `crates/eng-bevy/src/bench.rs` writes on `m2/l1-benchmark`. Read it there and change nothing. It gets more lines around 18:30 UTC today, so check the newest version before finishing. A small Rust program with its own workspace, `serde` and `serde_json` at most.
 - `speed-report run.txt` prints a table: whole frame at each size, middle and slowest 1%, share of a 16.7 ms frame, and what each part costs, taken from the runs with that part switched off.
 - `speed-report old.txt new.txt` prints what got faster or slower. A difference smaller than the spread between repeats is called "no difference".
 
