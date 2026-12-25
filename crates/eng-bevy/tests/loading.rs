@@ -102,9 +102,11 @@ fn a_missing_texture_is_a_failure() {
 
 #[test]
 fn a_relative_path_starts_at_the_current_folder() {
+    // Tests start in the crate's own folder, two below the root.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
     let full = write_model("relative", true);
-    let relative = full.strip_prefix(std::env::current_dir().unwrap().join("../..").canonicalize().unwrap());
-    let relative = Path::new("../..").join(relative.unwrap());
+    let relative = Path::new("../..").join(full.strip_prefix(root).unwrap());
+    assert!(relative.is_relative() && relative.is_file(), "{}", relative.display());
     assert_eq!(load(relative).1, SceneStatus::Ready);
 }
 
