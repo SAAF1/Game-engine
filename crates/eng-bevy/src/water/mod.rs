@@ -75,6 +75,8 @@ struct WaterMaterial {
     ripples_1: Handle<Image>,
     #[texture(7)]
     ripples_2: Handle<Image>,
+    #[texture(8)]
+    streaks: Handle<Image>,
 }
 
 /// Whether the water reflects ships. Off by default, on if the environment variable `ENG_MIRROR` is set.
@@ -124,7 +126,7 @@ struct SeaTerms {
     patches: [Patch; MAX_HULLS],
     rings: Rings,
     /// Where each tile of ripples lies, see [`ripples::Ripples::places`].
-    tiles: [Vec4; 3],
+    tiles: [Vec4; 4],
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
     /// Bevy's height of the sea's middle level.
@@ -141,6 +143,8 @@ struct SeaTerms {
     whitecaps: f32,
     time: f32,
     steepest: f32,
+    /// See [`ripples::Ripples::bunching`].
+    bunching: f32,
     /// One for each patch, in the same order.
     wakes: [WakeTerm; MAX_HULLS],
 }
@@ -273,13 +277,14 @@ fn spawn(
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
     let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
-    let [ripples_0, ripples_1, ripples_2] =
+    let [ripples_0, ripples_1, ripples_2, streaks] =
         std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let material = materials.add(WaterMaterial {
         mirror,
         ripples_0,
         ripples_1,
         ripples_2,
+        streaks,
         sea: sea_terms(
             &prepared,
             &CurrentFrame::default(),
@@ -427,6 +432,7 @@ fn sea_terms(
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
         steepest: swell.steepest,
+        bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),
         wakes,
     }
 }

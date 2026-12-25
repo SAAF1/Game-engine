@@ -67,7 +67,7 @@ struct Sea {
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
-    tiles: array<vec4<f32>, 3>,
+    tiles: array<vec4<f32>, 4>,
     noise_origin: vec2<f32>,
     level: f32,
     real_end: u32,
@@ -81,6 +81,7 @@ struct Sea {
     whitecaps: f32,
     time: f32,
     steepest: f32,
+    bunching: f32,
     wakes: array<WakeTerm, 8>,
 }
 
@@ -92,6 +93,7 @@ struct Sea {
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripple_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var ripples_1: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(7) var ripples_2: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var streaks: texture_2d<f32>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -303,6 +305,10 @@ struct Surface {
     hidden: f32,
     /// From -1 in the deepest trough to 1 where the crests of all real waves meet.
     crest: f32,
+    /// How much waves of 2 to 10 m bunch the water up here, in standard deviations. Then the share of their
+    /// variance that is too small to see from here.
+    bunched: f32,
+    unseen: f32,
 }
 
 /// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye.
@@ -315,7 +321,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
     let windy = sea.steepest > 0.0;
     let far = select(smoothstep(60.0, 350.0, away), 0.0, windy);
     let real_share = 1.0 - 0.75 * far;
-    var out = Surface(vec2(0.0), 0.0, 0.0);
+    var out = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     var squeeze = vec3(0.0);
     var steepest = 0.0;
     var crest = 0.0;
@@ -362,11 +368,22 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
         }
     }
     if windy {
+        var ripples = vec2(0.0);
+        var bunched = 0.0;
         for (var i = 0u; i < 3u; i++) {
             let ripple = tile(i, rest, dx, dy);
-            out.slope += gusts * ripple.xy;
-            out.hidden += gusts * gusts * max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
+            ripples += gusts * ripple.xy;
+            bunched += gusts * ripple.w;
+            let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
+            out.hidden += gusts * gusts * lost;
+            if i == 0u {
+                out.bunched += ripple.w / sea.bunching;
+                out.unseen += lost / (sea.bunching * sea.bunching);
+            }
         }
+        // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
+        // all run one way.
+        out.slope += ripples / max(1.0 - bunched, 0.35);
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -380,6 +397,7 @@ fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     switch i {
         case 0u: { return textureSampleGrad(ripples_0, ripple_sampler, at, turn * dx, turn * dy); }
         case 1u: { return textureSampleGrad(ripples_1, ripple_sampler, at, turn * dx, turn * dy); }
+        case 3u: { return textureSampleGrad(streaks, ripple_sampler, at, turn * dx, turn * dy); }
         default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
     }
 }
@@ -636,9 +654,14 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
     var breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
     if windy {
-        // A hundred waves already break in no pattern, so small patches only tear up the edges.
-        let torn_edge = noise(in.rest, 0.125) * 0.45 + noise(in.rest, 0.5) * 0.35 + noise(in.rest, 2.0) * 0.2;
-        breaking = smoothstep(0.62, 0.95, water.crest + 1.1 * (torn_edge - 0.5)) * sea.whitecaps;
+        // Three parts, each with a standard deviation of 1, mixed so that the sum has one too. `sea.rs` picks
+        // the threshold.
+        let streak = tile(3u, in.rest, dx, dy);
+        let mixed = 0.65 * 3.5 * water.crest + 0.6 * water.bunched + 0.466 * streak.x;
+        // Far away, where the parts are too small to see, show how much of them is above the threshold.
+        let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
+        let soft = 0.3 + sqrt(lost);
+        breaking = smoothstep(-soft, soft, mixed - sea.whitecaps);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.

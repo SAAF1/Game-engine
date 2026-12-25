@@ -1,7 +1,7 @@
 //! Turns a [`SeaState`] into the numbers the shader needs, and adds the small ripples that only
 //! exist in pictures.
 
-use super::ripples::Ripples;
+use super::ripples::{Ripples, exceeded_by, whitecap_coverage};
 use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
@@ -14,6 +14,8 @@ pub const MAX_WAVES: usize = 128;
 const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
+/// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
+const FOAM_LEFT: f64 = 0.75;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -44,7 +46,8 @@ pub struct Swell {
     pub height: f32,
     /// Slope variance of everything too small to draw one by one.
     pub roughness: f32,
-    /// How readily crests break, from 0 to 1.
+    /// How readily crests break, from 0 to 1. For a wind's sea: how many standard deviations above the
+    /// average the mix of crest and streak has to be, so that foam covers what was measured at sea.
     pub whitecaps: f32,
     /// For a wind's sea: how steep the waves together are at a sharp crest. 0 for a sea written by hand,
     /// where the shader works out what all crests together would be.
@@ -112,7 +115,7 @@ impl Swell {
             bend: bend as f32,
             height: height as f32,
             roughness: ripples.roughness,
-            whitecaps: ((wind.wind_speed_10m - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
             steepest: (3.5 * steep) as f32,
             ripples: Some(ripples),
         }
