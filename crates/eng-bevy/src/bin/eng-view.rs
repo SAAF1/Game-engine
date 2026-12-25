@@ -3,7 +3,7 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Upscaler},
+    bench::{Benchmark, Upscaler, begin, finished},
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
 };
@@ -51,7 +51,20 @@ fn main() -> AppExit {
 }
 
 fn open(settings: ViewSettings) -> AppExit {
-    if settings.scene.fake { run::<FakeSim>(settings) } else { run::<Sim>(settings) }
+    let report = settings.benchmark.as_ref().map(|benchmark| benchmark.report.clone());
+    let failed = |problem: String| {
+        eprintln!("{problem}");
+        AppExit::error()
+    };
+    let _alone = match report.as_deref().map(begin).transpose() {
+        Ok(alone) => alone,
+        Err(problem) => return failed(problem),
+    };
+    let exit = if settings.scene.fake { run::<FakeSim>(settings) } else { run::<Sim>(settings) };
+    match report.filter(|_| exit.is_success()).map(|report| finished(&report)) {
+        Some(Err(problem)) => failed(problem),
+        _ => exit,
+    }
 }
 
 fn run<S: SimApi + Send + 'static>(settings: ViewSettings) -> AppExit {

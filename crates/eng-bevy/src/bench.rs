@@ -27,6 +27,7 @@ use clap::ValueEnum;
 use std::{
     collections::BTreeMap,
     fmt::Write,
+    fs::{File, TryLockError},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -157,11 +158,17 @@ impl Watch {
 const UNFINISHED: &str = "NOT FINISHED. Please run the benchmark again.";
 
 /// Leaves a note in the place of the report, so that an older one can't be taken for a new one. Fails if nothing
-/// can be saved there, before anyone has waited.
-pub fn begin(report: &Path) -> Result<(), String> {
+/// can be saved there, before anyone has waited, or if another benchmark is running: they would slow each other down.
+/// Call it before anything else can fail, and keep what it returns until the end.
+pub fn begin(report: &Path) -> Result<Option<File>, String> {
+    let alone = File::create(std::env::temp_dir().join("game-engine-benchmark.lock")).ok();
+    if alone.as_ref().is_some_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock))) {
+        return Err("The benchmark is already running in another window.".into());
+    }
     std::fs::write(report, format!("{UNFINISHED}\n")).map_err(|e| {
         format!("The report can't be saved in {}: {e}. Move the folder somewhere else and try again.", report.display())
-    })
+    })?;
+    Ok(alone)
 }
 
 /// Fails if the benchmark ended without a report.
