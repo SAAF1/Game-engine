@@ -38,8 +38,36 @@ pub struct CaptureSettings {
     pub quality: Quality,
     /// Instead of the scenario's own light.
     pub light: Option<Light>,
+    /// Instead of the scenario's own shots.
+    pub takes: Option<Vec<Take>>,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
+}
+
+/// One picture to make.
+#[derive(Clone, Debug)]
+pub struct Take {
+    pub at: f64,
+    pub from: From,
+    pub file: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum From {
+    /// A camera of the scenario, by name.
+    Camera(String),
+    Eye(Eye),
+}
+
+/// Every picture of a film, `file_00000.png` onwards.
+pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
+    (0..(seconds * fps as f64).round() as u32)
+        .map(|i| Take {
+            at: i as f64 / fps as f64,
+            from: From::Camera(camera.into()),
+            file: format!("film_{i:05}.png"),
+        })
+        .collect()
 }
 
 /// Written beside the pictures as `shots.json`.
@@ -60,10 +88,14 @@ struct Picture {
     time: f64,
     #[serde(flatten)]
     stats: Stats,
+    over_budget: Vec<String>,
 }
 
 /// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
 const WARM_UP: u32 = 8;
+
+/// The same between pictures of one film, where only the simulation has moved on.
+const WARM_UP_FILM: u32 = 1;
 
 const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
@@ -78,7 +110,8 @@ struct Director<S: SimApi + Send + Sync + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
     player: Mutex<Player<S>>,
     started: Instant,
-    todo: VecDeque<Shot>,
+    todo: VecDeque<Take>,
+    last: Option<From>,
     settings: CaptureSettings,
     target: Handle<Image>,
     step: Step,
@@ -91,11 +124,18 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         eprintln!("{}: {error}", settings.out.display());
         return AppExit::error();
     }
-    let mut shots = sim.scenario().shots.clone();
-    shots.sort_by(|a, b| a.at.total_cmp(&b.at));
-    for shot in &shots {
-        if !sim.scenario().cameras.iter().any(|c| c.name == shot.camera) {
-            eprintln!("a shot uses camera `{}`, which the scenario doesn't define", shot.camera);
+    let from_shot = |shot: &Shot| Take {
+        at: shot.at,
+        from: From::Camera(shot.camera.clone()),
+        file: format!("{}_{:.2}s.png", shot.camera, shot.at),
+    };
+    let mut takes = settings.takes.clone().unwrap_or_else(|| sim.scenario().shots.iter().map(from_shot).collect());
+    takes.sort_by(|a, b| a.at.total_cmp(&b.at));
+    for take in &takes {
+        if let From::Camera(name) = &take.from
+            && !sim.scenario().cameras.iter().any(|c| c.name == *name)
+        {
+            eprintln!("a shot uses camera `{name}`, which the scenario doesn't define");
             return AppExit::error();
         }
     }
@@ -121,7 +161,8 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Director {
             player: Mutex::new(Player::new(sim)),
             started: Instant::now(),
-            todo: shots.into(),
+            todo: takes.into(),
+            last: None,
             settings,
             target: Handle::default(),
             step: Step::Next,
@@ -157,6 +198,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut frame: ResMut<CurrentFrame>,
     mut exit: MessageWriter<AppExit>,
     mut hits: ResMut<Hits>,
+    mut eye: ResMut<Eye>,
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -175,7 +217,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     }
     match director.step {
         Step::Next => {
-            let Some(shot) = director.todo.front() else {
+            let Some(take) = director.todo.front() else {
                 let problems = shaders.list();
                 if !problems.is_empty() {
                     eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
@@ -188,24 +230,38 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 return;
             };
             let player = director.player.get_mut().expect("nothing panics while holding this");
-            if let Err(error) = player.run_to(shot.at, &mut hits) {
-                eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
-                exit.write(AppExit::error());
-                return;
+            frame.0 = match player.play_to(take.at, &mut hits) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    eprintln!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
+                    exit.write(AppExit::error());
+                    return;
+                }
+            };
+            match &take.from {
+                From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),
+                From::Eye(fixed) => {
+                    commands.remove_resource::<ActiveCamera>();
+                    *eye = *fixed;
+                }
             }
-            frame.0 = player.between(1.0);
-            commands.insert_resource(ActiveCamera(shot.camera.clone()));
-            director.step = Step::WarmUp(WARM_UP);
+            let filming = take.file.starts_with("film_") && director.last.as_ref() == Some(&take.from);
+            director.last = Some(take.from.clone());
+            director.step = Step::WarmUp(if filming { WARM_UP_FILM } else { WARM_UP });
         }
         Step::WarmUp(0) => {
-            let shot = director.todo.pop_front().expect("checked in Next");
-            let name = format!("{}_{:.2}s.png", shot.camera, shot.at);
-            let file = director.settings.out.join(&name);
+            let take = director.todo.pop_front().expect("checked in Next");
+            let file = director.settings.out.join(&take.file);
+            let stats = stats.get();
             director.report.shots.push(Picture {
-                file: name,
-                camera: shot.camera,
+                file: take.file,
+                camera: match take.from {
+                    From::Camera(name) => name,
+                    From::Eye(_) => "free".into(),
+                },
                 time: frame.0.time,
-                stats: stats.get(),
+                over_budget: stats.over_budget(director.settings.quality),
+                stats,
             });
             director.step = Step::Waiting;
             commands.spawn(Screenshot::image(director.target.clone())).observe(

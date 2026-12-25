@@ -8,6 +8,7 @@ use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
 use eng_sim::{Follow, Frame, Scenario, SimApi};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// What doesn't change while a scenario plays. Insert it before the app starts.
@@ -53,7 +54,7 @@ pub struct Hit {
 }
 
 /// Every hit so far, oldest first. Effects can remember how many they have already shown.
-#[derive(Resource, Default)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct Hits(pub Vec<Hit>);
 
 /// World position of Bevy's (0, 0, 0). Bevy works in `f32`, so this stays within a kilometre of the
@@ -64,7 +65,8 @@ pub struct Origin(pub DVec3);
 const ORIGIN_STEP: f64 = 1000.0;
 
 /// Where the camera is and which way it looks, in the world.
-#[derive(Resource, Clone, Copy, Debug)]
+#[derive(Resource, Reflect, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[reflect(Resource)]
 pub struct Eye {
     pub position: DVec3,
     pub rotation: DQuat,
@@ -78,7 +80,8 @@ impl Default for Eye {
 }
 
 /// What [`Eye`] follows. Without this resource, whoever moves `Eye` has full control.
-#[derive(Resource, Clone, Debug, PartialEq)]
+#[derive(Resource, Reflect, Clone, Debug, PartialEq)]
+#[reflect(Resource)]
 pub struct ActiveCamera(pub String);
 
 /// Marks the Bevy camera that shows what [`Eye`] sees.

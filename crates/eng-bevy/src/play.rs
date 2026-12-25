@@ -29,12 +29,14 @@ impl<S: SimApi> Player<S> {
         Ok(())
     }
 
-    /// Steps until the newest frame is the one closest to `time`.
-    pub fn run_to(&mut self, time: f64, hits: &mut Hits) -> Result<(), SimError> {
-        while self.sim.frame().time < time - DT / 2.0 {
+    /// Plays until `time` and returns that moment, blended if it falls between two steps.
+    pub fn play_to(&mut self, time: f64, hits: &mut Hits) -> Result<Frame, SimError> {
+        const ROUNDING: f64 = 1e-6;
+        while self.sim.frame().time < time - ROUNDING {
             self.step(hits)?;
         }
-        Ok(())
+        let left = self.sim.frame().time - time;
+        Ok(self.between(if left < ROUNDING { 1.0 } else { 1.0 - left / DT }))
     }
 
     /// The moment `part` (0 to 1) of the way from the previous frame to the newest.
@@ -97,11 +99,14 @@ fn new_hits(frame: &Frame) -> impl Iterator<Item = Hit> + '_ {
 }
 
 /// Runs the simulation in real time, for a window.
-pub struct PlayPlugin<S: SimApi>(Mutex<Option<S>>);
+pub struct PlayPlugin<S: SimApi>(Mutex<Option<Player<S>>>, Hits);
 
 impl<S: SimApi> PlayPlugin<S> {
-    pub fn new(sim: S) -> Self {
-        Self(Mutex::new(Some(sim)))
+    /// Starts at `time`, after playing everything before it at once.
+    pub fn new(sim: S, time: f64) -> Result<Self, SimError> {
+        let (mut player, mut hits) = (Player::new(sim), Hits::default());
+        player.play_to(time, &mut hits)?;
+        Ok(Self(Mutex::new(Some(player)), hits))
     }
 }
 
@@ -115,9 +120,10 @@ struct Playing<S: Send + 'static> {
 
 impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
     fn build(&self, app: &mut App) {
-        let sim = self.0.lock().unwrap().take().expect("this plugin is only added once");
-        app.insert_resource(CurrentFrame(sim.frame().clone()))
-            .insert_resource(Playing { player: Mutex::new(Player::new(sim)), waiting: 0.0 })
+        let player = self.0.lock().unwrap().take().expect("this plugin is only added once");
+        app.insert_resource(CurrentFrame(player.between(1.0)))
+            .insert_resource(self.1.clone())
+            .insert_resource(Playing { player: Mutex::new(player), waiting: 0.0 })
             .add_systems(Update, advance::<S>.before(SceneSet::Camera));
     }
 }
@@ -169,6 +175,18 @@ mod tests {
         let now = interpolate(&frame(1.0, 0.0, 0.0, &[(7, 0.0)]), &frame(2.0, 4.0, 1.0, &[(7, 6.0)]), 0.5);
         assert_eq!((now.time, now.objects[0].value.position.x, now.projectiles[0].position.z), (1.5, 2.0, 3.0));
         assert!(now.objects[0].value.rotation.angle_between(DQuat::from_rotation_y(0.5)) < 1e-6);
+    }
+
+    #[test]
+    fn a_moment_between_steps_comes_back_exactly() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron");
+        let load = || Player::new(eng_sim::fake::FakeSim::load(&path).unwrap());
+        for time in [0.0, 1.0, 1.0 + DT * 0.3] {
+            let now = load().play_to(time, &mut Hits::default()).unwrap();
+            assert!((now.time - time).abs() < 1e-9, "{} instead of {time}", now.time);
+            let again = load().play_to(now.time, &mut Hits::default()).unwrap();
+            assert!(now.objects[0].value.position.distance(again.objects[0].value.position) < 1e-9);
+        }
     }
 
     #[test]

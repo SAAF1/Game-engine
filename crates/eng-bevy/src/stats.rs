@@ -1,6 +1,6 @@
 //! What a picture costs: triangles, draws and texture memory, for the quality budgets.
 
-use crate::scene::SceneCamera;
+use crate::{look::Quality, scene::SceneCamera};
 use bevy::{
     pbr::RenderMeshInstances,
     platform::collections::HashSet,
@@ -33,6 +33,22 @@ pub struct Stats {
     pub shadows: Cost,
     /// Textures from files and code, with mipmaps. Screen-sized buffers aren't included.
     pub texture_bytes: u64,
+}
+
+impl Stats {
+    /// Each budget of `quality` that is exceeded, in words.
+    pub fn over_budget(&self, quality: Quality) -> Vec<String> {
+        let (triangles, draws, textures) = quality.budget();
+        [
+            ("triangles", self.view.triangles + self.shadows.triangles, triangles),
+            ("draws", self.view.draws + self.shadows.draws, draws),
+            ("texture bytes", self.texture_bytes, textures),
+        ]
+        .into_iter()
+        .filter(|(_, used, limit)| used > limit)
+        .map(|(what, used, limit)| format!("{used} {what}, budget {limit}"))
+        .collect()
+    }
 }
 
 /// Costs of the last picture drawn by the [`SceneCamera`].

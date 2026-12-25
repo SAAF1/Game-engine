@@ -20,13 +20,24 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension},
 };
 use eng_sim::Light;
+use serde::{Deserialize, Serialize};
 
 /// The Milestone 1 presets. Budgets are in the blueprint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Quality {
     Low,
     #[default]
     Medium,
+}
+
+impl Quality {
+    /// The most triangles, draws and texture bytes a picture may use, shadows included.
+    pub fn budget(self) -> (u64, u64, u64) {
+        match self {
+            Quality::Low => (400_000, 150, 384 << 20),
+            Quality::Medium => (650_000, 200, 512 << 20),
+        }
+    }
 }
 
 /// What the light and picture quality should be. Read when a [`SceneCamera`] appears.

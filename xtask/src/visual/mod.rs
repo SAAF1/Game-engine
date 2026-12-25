@@ -3,8 +3,13 @@
 
 mod compare;
 mod external;
+mod package;
+mod picture;
+mod reopen;
 mod shaders;
+mod sheet;
 mod shot;
+mod video;
 mod view;
 
 use crate::Outcome;
@@ -15,8 +20,16 @@ pub enum Task {
     Shot(shot::Args),
     /// Play a scenario in a window, with a free camera.
     View(view::Args),
-    /// Before, after and difference pictures against `main`.
+    /// Before, after and difference pictures against `main`. Fails if something changed.
     Compare(compare::Args),
+    /// One labelled picture of many.
+    Sheet(sheet::Args),
+    /// A short MP4 of a scenario.
+    Video(video::Args),
+    /// Draw a view that F9 saved again, and check that it matches.
+    Reopen(reopen::Args),
+    /// A folder and zip for people to run, without the tools for agents.
+    Package,
     /// Compile the engine's shaders with this system's own compiler.
     Shaders(shaders::Args),
     /// Build and run a small project that uses the last commit through git, as a game would.
@@ -28,6 +41,10 @@ pub fn run(task: Task) -> Outcome {
         Task::Shot(args) => shot::run(args),
         Task::View(args) => view::run(args),
         Task::Compare(args) => compare::run(args),
+        Task::Sheet(args) => sheet::run(args),
+        Task::Video(args) => video::run(args),
+        Task::Reopen(args) => reopen::run(args),
+        Task::Package => package::run(),
         Task::Shaders(args) => shaders::run(args),
         Task::External => external::run(),
     }
