@@ -189,6 +189,7 @@ fn ships_in_view_come_first() {
     };
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
+        spacings: super::Spacings::new(&Swell::new(&default())),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
