@@ -256,4 +256,19 @@ mod tests {
         assert!(hit.normal.distance(DVec3::X) < 1e-9);
         assert_eq!(hit.radius, 0.08);
     }
+
+    /// A wake is drawn from the trail, so the trail may not depend on which pictures were asked for.
+    #[test]
+    fn a_trail_is_the_same_however_the_run_is_cut_up() {
+        let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
+        let run = |stops: &[f64]| {
+            let mut player = Player::new(eng_sim::fake::FakeSim::load(std::path::Path::new(scenario)).unwrap());
+            stops.iter().for_each(|stop| player.run_to(*stop, &mut Hits::default()).unwrap());
+            player.trails().0.clone()
+        };
+        let whole = run(&[50.0]);
+        assert!(whole == run(&[0.3, 7.7, 7.71, 31.0, 50.0]));
+        assert_eq!(whole["hull"].len(), TRAIL_POINTS);
+        assert_eq!(whole["hull"].back().unwrap().time.round(), 49.5_f64.round());
+    }
 }

@@ -490,7 +490,9 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let wide = beam * (0.55 + 0.22 * sqrt(max(from_stern, 0.0) / beam));
     // Eddies fray the edges more and more.
     let frayed = abs(side) + (noise(place, 0.125) + 0.6 * noise(place, 0.5) - 0.8) * min(0.4 + 0.05 * from_stern, 2.5);
-    let band = (1.0 - smoothstep(0.4 * wide, 1.2 * wide, frayed)) * smoothstep(-0.15 * half_length, 1.0, from_stern);
+    let band = (1.0 - smoothstep(0.4 * wide, 1.2 * wide, frayed)) * smoothstep(-0.15 * half_length, 1.0, from_stern)
+        // The recorded path ends after 36 s, so everything has to be gone by then.
+        * (1.0 - smoothstep(26.0, 34.0, ago));
     let age = max(since, 0.0);
     // Most of it is water full of fine bubbles. Lace floats on top, longest along the two edges.
     let edges = exp(-pow((frayed - 0.8 * wide) / (0.3 * wide), 2.0));
@@ -503,7 +505,7 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let k = 9.81 / (speed * speed);
     let arm = 0.354 * from_bow;
     let off_arm = (abs(side) - arm) / (0.07 * from_bow + 0.4 * beam);
-    let fades = going * exp(-from_bow / 140.0);
+    let fades = going * exp(-from_bow / 140.0) * (1.0 - smoothstep(26.0, 34.0, ago));
     let on_arm = fades * exp(-off_arm * off_arm) * exp(-0.7 * pow(1.5 * k * pixel, 2.0));
     let out_dir = vec2(-ahead.y, ahead.x) * sign(side);
     let arm_dir = 0.816 * ahead + 0.577 * out_dir;
