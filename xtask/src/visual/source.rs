@@ -13,8 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A number for everything that can change what `eng-shot` draws, uncommitted changes included.
 pub fn fingerprint(code: &Path) -> Result<String, String> {
-    let mut files = vec![code.join("Cargo.toml"), code.join("Cargo.lock")];
-    collect(&code.join("crates"), &mut files)?;
+    let mut files = sources(code)?;
     files.sort();
     let mut hasher = DefaultHasher::new();
     for file in files {
@@ -23,6 +22,12 @@ pub fn fingerprint(code: &Path) -> Result<String, String> {
         (name, bytes).hash(&mut hasher);
     }
     Ok(format!("{:016x}", hasher.finish()))
+}
+
+fn sources(code: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = vec![code.join("Cargo.toml"), code.join("Cargo.lock")];
+    collect(&code.join("crates"), &mut files)?;
+    Ok(files)
 }
 
 fn collect(folder: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -41,57 +46,107 @@ fn written(file: &Path) -> Option<u128> {
     Some(time.duration_since(UNIX_EPOCH).ok()?.as_nanos())
 }
 
-fn still_there(note: &Path) -> bool {
-    let built: Option<Built> = std::fs::read(note).ok().and_then(|text| serde_json::from_slice(&text).ok());
-    built.is_some_and(|built| !built.is_empty() && built.iter().all(|(file, time)| written(file) == Some(*time)))
+fn read(note: &Path) -> Built {
+    std::fs::read(note).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
 }
 
-/// Runs `build`, a `cargo build` of `code` into the folder `target`, so that what comes out is surely made from
-/// the files that `fingerprint` was made from.
-pub fn build(build: &mut Command, code: &Path, target: &Path, fingerprint: &str) -> Result<(), String> {
-    let notes = target.join("drawn-from");
-    let note = notes.join(fingerprint);
-    if !still_there(&note) {
-        make_new(&code.join("crates"))?;
-    }
-    let output = build
-        .arg("--message-format=json-render-diagnostics")
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|e| format!("can't start cargo: {e}"))?;
-    if !output.status.success() {
-        return Err(format!("building {} failed", code.display()));
-    }
+fn still_there(built: &Built) -> bool {
+    !built.is_empty() && built.iter().all(|(file, time)| written(file) == Some(*time))
+}
+
+/// Every source file, and when it was last touched. Putting an old file back can restore its date, but not the
+/// second one that Unix keeps.
+fn dates(code: &Path) -> Result<Vec<(PathBuf, u128, i64)>, String> {
+    let mut files = sources(code)?;
+    files.sort();
+    let date = |file: PathBuf| {
+        #[cfg(unix)]
+        let second = std::os::unix::fs::MetadataExt::ctime_nsec(&file.metadata().ok()?);
+        #[cfg(not(unix))]
+        let second = 0;
+        let time = written(&file)?;
+        Some((file, time, second))
+    };
+    Ok(files.into_iter().filter_map(date).collect())
+}
+
+pub struct Program {
+    pub file: PathBuf,
+    /// Of the source files it was made from.
+    pub fingerprint: String,
+}
+
+/// Builds the program in `code` with the `cargo build` that `command` makes for a fingerprint, into the folder
+/// `target`. What comes out is surely made from the files in `code`, even if someone else builds into the same
+/// folder or a file changes meanwhile.
+pub fn build(code: &Path, target: &Path, mut command: impl FnMut(&str) -> Command) -> Result<Program, String> {
+    let (crates, notes) = (code.join("crates"), target.join("drawn-from"));
     let failed = |e: std::io::Error| format!("{}: {e}", notes.display());
-    std::fs::create_dir_all(&notes).map_err(failed)?;
-    for old in std::fs::read_dir(&notes).map_err(failed)?.flatten() {
-        if !still_there(&old.path()) {
-            let _ = std::fs::remove_file(old.path());
+    for _ in 0..5 {
+        let fingerprint = fingerprint(code)?;
+        let note = read(&notes.join(&fingerprint));
+        if !still_there(&note) {
+            make_new(&crates)?;
         }
+        let before = dates(code)?;
+        if self::fingerprint(code)? != fingerprint {
+            continue;
+        }
+        let output = command(&fingerprint)
+            .arg("--message-format=json-render-diagnostics")
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|e| format!("can't start cargo: {e}"))?;
+        if dates(code)? != before {
+            println!("note: the code changed while it was being built, so it is built again");
+            continue;
+        }
+        if !output.status.success() {
+            return Err(format!("building {} failed", code.display()));
+        }
+        let (built, kept, program) = ours(&String::from_utf8_lossy(&output.stdout), &crates);
+        let Some(file) = program.filter(|_| !built.is_empty()) else {
+            return Err("Cargo didn't say what it built, so nobody can tell which code would be drawn".into());
+        };
+        // While we waited for Cargo's lock, another checkout may have put its own build there.
+        if kept.iter().any(|file| note.get(file) != built.get(file)) {
+            println!("note: someone else built into the same folder, so our code is built again");
+            let _ = std::fs::remove_file(notes.join(&fingerprint));
+            continue;
+        }
+        std::fs::create_dir_all(&notes).map_err(failed)?;
+        for old in std::fs::read_dir(&notes).map_err(failed)?.flatten() {
+            if !still_there(&read(&old.path())) {
+                let _ = std::fs::remove_file(old.path());
+            }
+        }
+        let text = serde_json::to_vec(&built).map_err(|e| e.to_string())?;
+        std::fs::write(notes.join(&fingerprint), text).map_err(failed)?;
+        return Ok(Program { file, fingerprint });
     }
-    let built = ours(&String::from_utf8_lossy(&output.stdout), &code.join("crates"));
-    if built.is_empty() {
-        return Err("Cargo didn't say what it built, so nobody can tell which code would be drawn".into());
-    }
-    std::fs::write(&note, serde_json::to_vec(&built).map_err(|e| e.to_string())?).map_err(failed)
+    Err("the code, or the build folder, keeps changing. Try again when nobody else is building".into())
 }
 
-/// The files Cargo made from our own crates, from its messages.
-fn ours(messages: &str, crates: &Path) -> Built {
+/// From Cargo's messages: the files made from our own crates, those of them it kept from an earlier build, and
+/// the program.
+fn ours(messages: &str, crates: &Path) -> (Built, Vec<PathBuf>, Option<PathBuf>) {
     let crates = std::fs::canonicalize(crates).unwrap_or_else(|_| crates.to_owned());
-    messages
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|message| {
-            let from = message["manifest_path"].as_str().and_then(|path| std::fs::canonicalize(path).ok());
-            from.is_some_and(|from| from.starts_with(&crates))
-        })
-        .flat_map(|message| message["filenames"].as_array().cloned().unwrap_or_default())
-        .filter_map(|file| {
-            let file = PathBuf::from(file.as_str()?);
-            Some((file.clone(), written(&file)?))
-        })
-        .collect()
+    let (mut built, mut kept, mut program) = (Built::new(), Vec::new(), None);
+    for message in messages.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
+        let from = message["manifest_path"].as_str().and_then(|path| std::fs::canonicalize(path).ok());
+        if !from.is_some_and(|from| from.starts_with(&crates)) {
+            continue;
+        }
+        for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from) {
+            if message["fresh"] != false {
+                kept.push(file.clone());
+            }
+            // A missing file has the date 0, which no note has.
+            built.insert(file.clone(), written(&file).unwrap_or_default());
+        }
+        program = message["executable"].as_str().map(PathBuf::from).or(program);
+    }
+    (built, kept, program)
 }
 
 /// Gives every crate's main file today's date, whatever it was, so that Cargo builds all of them again.
@@ -152,12 +207,89 @@ mod tests {
         code
     }
 
-    fn draw(code: &Path, target: &Path) -> String {
+    fn cargo_build(code: &Path, target: &Path) -> Command {
         let mut cargo = crate::cargo(&["build", "--quiet", "--offline"]);
         cargo.current_dir(code).env("CARGO_TARGET_DIR", target).env_remove("CARGO_BUILD_TARGET");
-        build(&mut cargo, code, target, &fingerprint(code).unwrap()).unwrap();
-        let program = target.join("debug").join(format!("top{}", std::env::consts::EXE_SUFFIX));
-        String::from_utf8(Command::new(program).output().unwrap().stdout).unwrap()
+        cargo
+    }
+
+    fn print(program: Program) -> String {
+        String::from_utf8(Command::new(program.file).output().unwrap().stdout).unwrap()
+    }
+
+    fn draw(code: &Path, target: &Path) -> String {
+        print(build(code, target, |_| cargo_build(code, target)).unwrap())
+    }
+
+    const TWO: &str = "pub const BOB: &str = \"two\";";
+
+    #[test]
+    fn a_build_by_someone_else_while_we_wait_is_noticed() {
+        let (one, two) = (workspace("wait-one"), workspace("wait-two"));
+        std::fs::write(two.join("crates/low/src/bob.rs"), TWO).unwrap();
+        let target = one.join("target");
+        // The first time there is no note yet. The second time there is one that fits until we wait.
+        for _ in 0..2 {
+            let mut tries = 0;
+            let program = build(&one, &target, |_| {
+                tries += 1;
+                if tries == 1 {
+                    make_new(&two.join("crates")).unwrap();
+                    crate::run(&mut cargo_build(&two, &target)).unwrap();
+                }
+                cargo_build(&one, &target)
+            });
+            assert_eq!((print(program.unwrap()).as_str(), tries), ("one", 2));
+        }
+        for code in [one, two] {
+            std::fs::remove_dir_all(code).unwrap();
+        }
+    }
+
+    #[test]
+    fn an_edit_during_the_build_is_noticed() {
+        let code = workspace("edited");
+        let (target, bob) = (code.join("target"), code.join("crates/low/src/bob.rs"));
+        let clean = std::fs::read(&bob).unwrap();
+        let mut tries = 0;
+        let program = build(&code, &target, |_| {
+            tries += 1;
+            if tries == 1 {
+                std::fs::write(&bob, TWO).unwrap();
+            } else if tries == 2 {
+                std::fs::write(&bob, &clean).unwrap();
+                let file = std::fs::File::options().append(true).open(&bob).unwrap();
+                file.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
+            }
+            cargo_build(&code, &target)
+        });
+        assert_eq!((print(program.unwrap()).as_str(), tries), ("one", 3));
+        std::fs::remove_dir_all(&code).unwrap();
+    }
+
+    /// The same, but put back with its old date before the build has ended.
+    #[cfg(unix)]
+    #[test]
+    fn an_edit_undone_during_the_build_is_noticed() {
+        let code = workspace("undone");
+        let (target, bob, kept) = (code.join("target"), code.join("crates/low/src/bob.rs"), code.join("kept.rs"));
+        // Cargo writes its lock file the first time, which would be noticed too.
+        assert_eq!(draw(&code, &target), "one");
+        crate::run(Command::new("cp").arg("-p").args([&bob, &kept])).unwrap();
+        let mut tries = 0;
+        let program = build(&code, &target, |_| {
+            tries += 1;
+            if tries > 1 {
+                return cargo_build(&code, &target);
+            }
+            std::fs::write(&bob, TWO).unwrap();
+            let mut slow = Command::new("sh");
+            slow.arg("-c").arg("cargo build --quiet --offline \"$1\"; cp -p kept.rs crates/low/src/bob.rs").arg("sh");
+            slow.current_dir(&code).env("CARGO_TARGET_DIR", &target);
+            slow
+        });
+        assert_eq!((print(program.unwrap()).as_str(), tries), ("one", 2));
+        std::fs::remove_dir_all(&code).unwrap();
     }
 
     #[test]

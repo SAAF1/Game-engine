@@ -1,5 +1,5 @@
 import bevy_pbr::render::{
-    mesh_functions::get_world_from_local,
+    mesh_functions::get_tag,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings::view,
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
@@ -36,20 +36,40 @@ struct Hull {
     first_foam: u32,
 }
 
+struct Patch {
+    center: vec2<f32>,
+    astern: vec2<f32>,
+    half_size: vec2<f32>,
+    spare: vec2<f32>,
+}
+
+const RINGS: u32 = 320u;
+const SECTORS: f32 = 176.0;
+const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
+
+struct Rings {
+    radii: array<vec4<f32>, 80>,
+    center: vec2<f32>,
+    middle: f32,
+    half_width: f32,
+}
+
 struct Sea {
     waves: array<Wave, 80>,
     hulls: array<Hull, 8>,
+    patches: array<Patch, 8>,
+    rings: Rings,
     noise_origin: vec2<f32>,
+    level: f32,
     real_end: u32,
     distant_end: u32,
     ripple_end: u32,
     hull_count: u32,
+    patch_count: u32,
     show_depth: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
-    finest: f32,
-    coarsening: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -60,29 +80,125 @@ struct Varyings {
     @location(0) world: vec3<f32>,
     /// Where this bit of water would be without waves.
     @location(1) rest: vec2<f32>,
+    /// 0 for the sea, otherwise a patch.
+    @location(2) @interpolate(flat) part: u32,
 }
 
 @vertex
 fn vertex(in: Vertex) -> Varyings {
-    let center = get_world_from_local(in.instance_index)[3].xyz;
-    let rest = center.xz + in.position.xz;
-    // Waves too short for the mesh here would turn into noise, so they fade into the shading.
-    let spacing = max(sea.finest, sea.coarsening * length(in.position.xz));
+    let part = get_tag(in.instance_index);
+    var out: Varyings;
+    out.part = part;
+    if part == 0u {
+        let corner = sea_corner(u32(in.position.z), in.position.x);
+        out.rest = corner.xy;
+        out.world = raise(corner.xy, corner.z);
+    } else {
+        let p = sea.patches[part - 1u];
+        let across = vec2(p.astern.y, -p.astern.x);
+        let place = (in.position.xz * 2.0 - 1.0) * p.half_size;
+        let cell = 2.0 * p.half_size / PATCH_CELLS;
+        out.rest = p.center + across * place.x + p.astern * place.y;
+        out.world = raise(out.rest, max(cell.x, cell.y));
+        // At its edge the patch follows the sea's coarse triangles, so that the two meet.
+        let fine = smoothstep(0.0, 5.0, inside_patches(out.rest));
+        if fine < 1.0 {
+            out.world = mix(sea_surface(out.rest), out.world, fine);
+        }
+    }
+    out.position = position_world_to_clip(out.world);
+    return out;
+}
 
-    var world = vec3(rest.x, center.y, rest.y);
+/// Where the real waves carry the water that rests at `rest`. Waves too short for corners `spacing`
+/// apart would turn into noise, so they fade into the shading.
+fn raise(rest: vec2<f32>, spacing: f32) -> vec3<f32> {
+    var world = vec3(rest.x, sea.level, rest.y);
     for (var i = 0u; i < sea.real_end; i++) {
         let w = sea.waves[i];
-        let drawn = 1.0 - smoothstep(1.05, 2.1, w.k * spacing);
+        let drawn = 1.0 - smoothstep(1.4, 2.4, w.k * spacing);
         let angle = w.k * dot(w.direction, rest) + w.phase;
         let sideways = drawn * w.sideways * cos(angle) * w.direction;
         world += vec3(sideways.x, drawn * w.amplitude * sin(angle), sideways.y);
     }
+    return world;
+}
 
-    var out: Varyings;
-    out.position = position_world_to_clip(world);
-    out.world = world;
-    out.rest = rest;
-    return out;
+fn radius(ring: u32) -> f32 {
+    return sea.rings.radii[ring / 4u][ring % 4u];
+}
+
+const TAU: f32 = 6.283185307;
+/// Half of the sectors inside the view, and half of those outside it.
+const HALF_IN: f32 = 77.0;
+const HALF_OUT: f32 = 11.0;
+
+/// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
+fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
+    // Sectors count from the middle of the view, to both sides.
+    let s = sector - SECTORS / 2.0;
+    let wide = sea.rings.half_width;
+    let outside = max(abs(s) - HALF_IN, 0.0) / HALF_OUT;
+    let angle = min(abs(s), HALF_IN) / HALF_IN * wide + outside * (TAU / 2.0 - wide);
+    let turn = select(wide / HALF_IN, (TAU / 2.0 - wide) / HALF_OUT, outside > 0.0);
+    let r = radius(ring);
+    let gap = max(radius(min(ring + 1u, RINGS - 1u)) - r, r - radius(max(ring, 1u) - 1u));
+    let bearing = sea.rings.middle + sign(s) * angle;
+    return vec3(sea.rings.center + r * vec2(cos(bearing), sin(bearing)), max(gap, r * turn));
+}
+
+/// The sea mesh's surface at any undisturbed place: finds the triangle there and blends its corners.
+fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
+    let away = rest - sea.rings.center;
+    let r = length(away);
+    var ring = 0u;
+    // Starts at the largest power of two below `RINGS`.
+    for (var jump = 256u; jump > 0u; jump /= 2u) {
+        if ring + jump < RINGS - 1u && radius(ring + jump) <= r {
+            ring += jump;
+        }
+    }
+    let bearing = atan2(away.y, away.x) - sea.rings.middle;
+    let turned = bearing - TAU * round(bearing / TAU);
+    let wide = sea.rings.half_width;
+    let inside = min(abs(turned), wide) / wide * HALF_IN;
+    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * HALF_OUT;
+    let sector = clamp(floor(sign(turned) * (inside + outside) + SECTORS / 2.0), 0.0, SECTORS - 1.0);
+
+    let a = sea_corner(ring, sector);
+    let b = sea_corner(ring, sector + 1.0);
+    let c = sea_corner(ring + 1u, sector);
+    let d = sea_corner(ring + 1u, sector + 1.0);
+    // Cells are split from `a` to `d`, as in `sea_mesh`.
+    let diagonal = d.xy - a.xy;
+    let first = cross2(diagonal, rest - a.xy) * cross2(diagonal, b.xy - a.xy) > 0.0;
+    let third = select(c, b, first);
+    let whole = cross2(diagonal, third.xy - a.xy);
+    let to_third = cross2(diagonal, rest - a.xy) / whole;
+    let to_d = cross2(rest - a.xy, third.xy - a.xy) / whole;
+    return raise(a.xy, a.z) * (1.0 - to_third - to_d) + raise(d.xy, d.z) * to_d + raise(third.xy, third.z) * to_third;
+}
+
+fn cross2(a: vec2<f32>, b: vec2<f32>) -> f32 {
+    return a.x * b.y - a.y * b.x;
+}
+
+/// Metres to the nearest way out of the patches, or less than 0 outside all of them.
+fn inside_patches(rest: vec2<f32>) -> f32 {
+    var deepest = -1000.0;
+    for (var i = 0u; i < sea.patch_count; i++) {
+        let p = sea.patches[i];
+        let away = rest - p.center;
+        let place = vec2(dot(away, vec2(p.astern.y, -p.astern.x)), dot(away, p.astern));
+        let left = p.half_size - abs(place);
+        deepest = max(deepest, min(left.x, left.y));
+    }
+    return deepest;
+}
+
+/// The sea leaves out what a patch draws, except for a narrow seam where both draw the same surface.
+fn covered_by_patch(in: Varyings) -> bool {
+    return in.part == 0u && inside_patches(in.rest) > 0.1;
 }
 
 // ---------------------------------------------------------------- Ships
@@ -299,7 +415,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     let dx = dpdx(in.rest);
     let dy = dpdy(in.rest);
     let ships = check_ships(in.world);
-    if ships.inside {
+    if ships.inside || covered_by_patch(in) {
         discard;
     }
     if sea.show_depth != 0u {
@@ -362,7 +478,7 @@ struct PrepassOutput {
 fn fragment(in: Varyings) -> PrepassOutput {
     // Only used for ambient occlusion, so the shape of the mesh will do.
     let normal = normalize(cross(dpdy(in.world), dpdx(in.world)));
-    if check_ships(in.world).inside {
+    if covered_by_patch(in) || check_ships(in.world).inside {
         discard;
     }
     var out: PrepassOutput;
@@ -380,7 +496,7 @@ fn fragment(in: Varyings) -> PrepassOutput {
 @if(PREPASS_PIPELINE && !PREPASS_FRAGMENT)
 @fragment
 fn fragment(in: Varyings) {
-    if check_ships(in.world).inside {
+    if covered_by_patch(in) || check_ships(in.world).inside {
         discard;
     }
 }

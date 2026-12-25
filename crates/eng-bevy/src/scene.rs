@@ -80,6 +80,8 @@ pub struct Hit {
     pub object: String,
     pub point: DVec3,
     pub normal: DVec3,
+    /// The way the projectile flew, with length 1.
+    pub path: DVec3,
     /// Of the projectile.
     pub radius: f64,
 }
@@ -142,7 +144,7 @@ impl Plugin for ScenePlugin {
                 Update,
                 (
                     (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
-                    (place_things, place_balls, mark_hits).in_set(SceneSet::Draw),
+                    (place_things, place_balls).in_set(SceneSet::Draw),
                 ),
             );
     }
@@ -170,7 +172,6 @@ impl Thing {
 #[derive(Resource, Default)]
 struct Balls {
     look: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
-    mark: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
     drawn: HashMap<u64, Entity>,
 }
 
@@ -189,7 +190,7 @@ fn spawn_scene(
         materials.add(StandardMaterial { base_color: Color::srgb(r, g, b), perceptual_roughness: 0.85, ..default() })
     };
     let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
-    let (iron, hole) = (paint(0.08, 0.08, 0.09), paint(0.03, 0.025, 0.02));
+    let iron = paint(0.08, 0.08, 0.09);
 
     for object in &data.scenario.objects {
         let thing =
@@ -230,13 +231,13 @@ fn spawn_scene(
     }
 
     balls.look = Some((meshes.add(Sphere::new(1.0)), iron));
-    balls.mark = Some((meshes.add(Circle::new(1.0)), hole));
 }
 
 fn follow(data: Res<SceneData>, frame: Res<CurrentFrame>, active: Option<Res<ActiveCamera>>, mut eye: ResMut<Eye>) {
     let Some(view) = active.and_then(|a| data.scenario.cameras.iter().find(|c| c.name == a.0)) else { return };
     let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
-    let base = match &view.follow {
+    let (follow, view) = (&view.follow, view.view(frame.0.time));
+    let base = match follow {
         Follow::World => Pose::IDENTITY,
         Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
         Follow::FollowPose(name) => object(name),
@@ -305,32 +306,38 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
     }
 }
 
-#[derive(Component)]
-struct HitMark;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_sim::{CameraKey, SimApi, fake::FakeSim};
+    use std::path::Path;
 
-/// A dark hole wherever something was hit, fixed to what was hit.
-fn mark_hits(
-    mut commands: Commands,
-    hits: Res<Hits>,
-    balls: Res<Balls>,
-    things: Query<(Entity, &Thing)>,
-    old: Query<Entity, With<HitMark>>,
-    mut marked: Local<usize>,
-) {
-    if hits.0.len() < *marked {
-        // The simulation started again.
-        old.iter().for_each(|mark| commands.entity(mark).despawn());
-        *marked = 0;
+    #[test]
+    fn a_camera_moves_along_its_path() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron");
+        let mut data = SceneData::new(&FakeSim::load(&file).unwrap(), &file, true).unwrap();
+        let camera = &mut data.scenario.cameras[0];
+        let name = camera.name.clone();
+        camera.follow = Follow::World;
+        camera.path = [(0.0, 0.0, 40.0), (2.0, 10.0, 60.0)]
+            .map(|(at, x, fov_deg)| CameraKey {
+                at,
+                position: DVec3::X * x,
+                look_at: DVec3::new(x, 0.0, -9.0),
+                fov_deg,
+            })
+            .into();
+        let mut world = World::new();
+        world.insert_resource(data);
+        world.insert_resource(ActiveCamera(name));
+        world.init_resource::<Eye>();
+        let mut at = |time| {
+            world.insert_resource(CurrentFrame(Frame { time, ..Default::default() }));
+            world.run_system_once(follow).unwrap();
+            let eye = world.resource::<Eye>();
+            (eye.position.x, eye.fov_deg)
+        };
+        assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
     }
-    let Some((mesh, material)) = &balls.mark else { return };
-    for hit in &hits.0[*marked..] {
-        let target = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(name) if *name == hit.object));
-        let Some((target, _)) = target else { continue };
-        let normal = hit.normal.as_vec3().normalize_or(Vec3::Y);
-        let at = Transform::from_translation(hit.point.as_vec3() + normal * 0.005)
-            .with_rotation(Quat::from_rotation_arc(Vec3::Z, normal))
-            .with_scale(Vec3::splat(hit.radius as f32 * 1.3));
-        commands.spawn((HitMark, Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at, ChildOf(target)));
-    }
-    *marked = hits.0.len();
 }

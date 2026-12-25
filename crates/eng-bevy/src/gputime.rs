@@ -70,6 +70,11 @@ impl GpuTimes {
         shared.unusable = 0;
     }
 
+    /// Pictures measured so far.
+    pub fn count(&self) -> usize {
+        self.0.lock().unwrap().times.len()
+    }
+
     /// What was measured since [`GpuTimes::measure`], and how many pictures had impossible times.
     pub fn take(&self) -> (Times, usize) {
         let mut shared = self.0.lock().unwrap();

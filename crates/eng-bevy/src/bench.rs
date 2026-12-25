@@ -21,11 +21,18 @@ use bevy::{
 use clap::ValueEnum;
 use std::{collections::BTreeMap, fmt::Write, path::PathBuf};
 
-/// Before a camera is measured, so that shaders and textures are ready.
+/// A camera is measured after this long without a [`HITCH`], so that shaders and textures are ready.
 const SETTLE: f32 = 2.0;
+/// Seconds. A Mac preparing its shaders was seen to take nine for one frame.
+const HITCH: f32 = 0.25;
+/// Slow machines never get there, so don't wait longer than this.
+const LONGEST_SETTLE: f32 = 20.0;
 /// How long the graphics card's work is timed, with the sea and again without it.
 const PARTS_SECONDS: f32 = 3.0;
 const PARTS_SETTLE: f32 = 0.5;
+/// Slow machines get more time to finish this many pictures.
+const FEWEST_PICTURES: usize = 5;
+const LONGEST_PARTS: f32 = 15.0;
 
 /// What makes a full-size picture from a smaller one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
@@ -79,7 +86,11 @@ struct Bench {
     camera: usize,
     stage: Stage,
     started: bool,
+    /// Since this stretch began.
     elapsed: f32,
+    /// Since the last hitch, until the measurement begins. Then since that.
+    calm: f32,
+    measuring: bool,
     /// When this stretch began, to leave out passes only an earlier camera had.
     since: Instant,
     results: Vec<Measured>,
@@ -96,6 +107,8 @@ impl Plugin for Benchmark {
             stage: Stage::Frames,
             started: false,
             elapsed: 0.0,
+            calm: 0.0,
+            measuring: false,
             since: Instant::now(),
             results: Vec::new(),
         })
@@ -165,7 +178,7 @@ fn measure(
     };
     if !bench.started {
         bench.started = true;
-        bench.elapsed = 0.0;
+        (bench.elapsed, bench.calm, bench.measuring) = (0.0, 0.0, false);
         bench.since = Instant::now();
         if bench.stage == Stage::Frames {
             println!("camera {} of {}: {}", bench.camera + 1, data.scenario.cameras.len(), camera.name);
@@ -177,19 +190,33 @@ fn measure(
         sea.iter_mut().for_each(|mut sea| *sea = shown);
         return;
     }
-    let (settle, seconds) = match bench.stage {
-        Stage::Frames => (SETTLE, bench.seconds),
-        _ => (PARTS_SETTLE, PARTS_SECONDS),
-    };
-    let settled = bench.elapsed >= settle;
-    bench.elapsed += time.delta_secs().max(f32::EPSILON);
+    let frame = time.delta_secs().max(f32::EPSILON);
+    bench.elapsed += frame;
+    bench.calm += frame;
     let result = bench.results.last_mut().unwrap();
-    if bench.stage == Stage::Frames && settled {
-        result.frames.push(time.delta_secs() * 1000.0);
-    } else if bench.stage != Stage::Frames && !settled && bench.elapsed >= settle {
-        gpu.measure(true);
+    if !bench.measuring {
+        let ready = match bench.stage {
+            Stage::Frames => {
+                if frame > HITCH {
+                    bench.calm = 0.0;
+                }
+                bench.calm >= SETTLE || bench.elapsed >= LONGEST_SETTLE
+            }
+            _ => bench.elapsed >= PARTS_SETTLE,
+        };
+        if ready {
+            (bench.measuring, bench.calm) = (true, 0.0);
+            gpu.measure(bench.stage != Stage::Frames);
+        }
+        return;
     }
-    if bench.elapsed < settle + seconds {
+    let done = if bench.stage == Stage::Frames {
+        result.frames.push(frame * 1000.0);
+        bench.calm >= bench.seconds
+    } else {
+        bench.calm >= PARTS_SECONDS && (gpu.count() >= FEWEST_PICTURES || bench.calm >= LONGEST_PARTS)
+    };
+    if !done {
         return;
     }
     bench.stage = match bench.stage {
