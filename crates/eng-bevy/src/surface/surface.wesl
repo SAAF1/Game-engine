@@ -132,6 +132,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color *= 1.0 + terms.variation * (2.0 * (piece - 0.5) + 0.9 * (broad - 0.5));
     color *= 1.0 + terms.variation * tone * vec3(0.35, 0.0, -0.4);
 
+    // Wood ages in its own way plank by plank: some go silver, some stay dark with old oil.
+    if terms.grain.x + terms.grain.y > 0.0 {
+        let age = fract(piece * 13.7) + (broad - 0.5) * 0.5;
+        let grey = vec3(dot(color, vec3(0.3, 0.6, 0.1)));
+        color = mix(color, grey * vec3(1.12, 1.04, 0.92), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
+        color *= mix(1.0, 0.62, smoothstep(0.32, 0.08, age) * saturate(terms.variation * 1.4));
+    }
+
     // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.
     if terms.untile != 0u {
         let field = rough_noise(at * 0.014 + 60.0, pixel * 0.014);
