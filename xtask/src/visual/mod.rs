@@ -3,6 +3,7 @@
 
 mod compare;
 mod external;
+mod licenses;
 mod package;
 mod picture;
 mod reopen;

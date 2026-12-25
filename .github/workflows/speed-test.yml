@@ -72,37 +72,79 @@ jobs:
           merge-multiple: true
       - name: Refuse anything that isn't on the list
         shell: python3 -I {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          import os, sys, tarfile, zipfile
+          import hashlib, json, os, posixpath, stat, subprocess, sys, tarfile, zipfile
 
-          SAME = [
-              "README.txt",
+          # These must be the very same files as in the repo.
+          OURS = [
               "assets/cooked/test_ship/test_ship.glb",
               "assets/cooked/test_ship/test_ship.model.ron",
               "scenarios/benchmark.scenario.ron",
               "scenarios/m1.sea.ron",
           ]
+          SAME = OURS + ["README.txt", "LICENSES.txt"]
           ALLOWED = {
               "game-engine-macos.tar.gz": SAME + ["benchmark.command", "eng-view"],
               "game-engine-windows.zip": SAME + ["benchmark.bat", "eng-view.exe"],
           }
+          commit, repo = os.environ["GITHUB_SHA"], os.environ["GITHUB_REPOSITORY"]
+          tree = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/git/trees/{commit}?recursive=1"]))
+          wanted = {entry["path"]: entry["sha"] for entry in tree["tree"] if entry["path"] in OURS}
           lines, wrong = [], []
+          if tree["truncated"] or sorted(wanted) != sorted(OURS):
+              wrong.append("the repo doesn't hold every file on the list")
           if sorted(os.listdir("files")) != sorted(ALLOWED):
               wrong.append(f"expected {sorted(ALLOWED)}, found {sorted(os.listdir('files'))}")
+
+          def unzipped(path):
+              archive = zipfile.ZipFile(path)
+              entries = archive.infolist()
+              if archive.comment or min(entry.header_offset for entry in entries) != 0:
+                  wrong.append(f"{path} holds more than its files")
+              for entry in entries:
+                  kind = stat.S_IFMT(entry.external_attr >> 16)
+                  plain = kind in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)
+                  yield entry.filename, entry.is_dir(), plain, b"" if entry.is_dir() else archive.read(entry)
+
+          def untarred(path):
+              archive = tarfile.open(path)
+              for entry in archive:
+                  plain = entry.isdir() or entry.isreg()
+                  yield entry.name, entry.isdir(), plain, archive.extractfile(entry).read() if entry.isreg() else b""
+
           for name, allowed in ALLOWED.items():
               path = os.path.join("files", name)
               if not os.path.isfile(path):
                   continue
-              if name.endswith(".zip"):
-                  found = [(i.filename, i.file_size, True) for i in zipfile.ZipFile(path).infolist() if not i.is_dir()]
-              else:
-                  found = [(m.name, m.size, m.isreg()) for m in tarfile.open(path) if not m.isdir()]
-              folder = name.split(".")[0] + "/"
+              top = name.split(".")[0]
+              files, folders = {}, set()
+              for entry, folder, plain, data in (unzipped if name.endswith(".zip") else untarred)(path):
+                  if not plain:
+                      wrong.append(f"{name}: {entry} isn't a plain file or folder")
+                  if folder:
+                      folders.add(entry.rstrip("/"))
+                  elif entry in files:
+                      wrong.append(f"{name}: {entry} is in it twice")
+                  else:
+                      files[entry] = data
               lines += [f"### {name}, {os.path.getsize(path):,} bytes", "", "| File | Bytes |", "|---|---|"]
-              lines += [f"| `{file}` | {size:,} |" for file, size, _ in sorted(found)] + [""]
-              if sorted(file for file, _, _ in found) != sorted(folder + file for file in allowed):
+              lines += [f"| `{file}` | {len(data):,} |" for file, data in sorted(files.items())] + [""]
+              expected = {f"{top}/{file}" for file in allowed}
+              if set(files) != expected:
                   wrong.append(f"{name} doesn't hold exactly the files on the list")
-              wrong += [f"{name}: {file} isn't a plain file" for file, _, plain in found if not plain]
+              parents = {top}
+              for file in expected:
+                  while "/" in file:
+                      file = posixpath.dirname(file)
+                      parents.add(file)
+              if folders - parents:
+                  wrong.append(f"{name}: extra folders {sorted(folders - parents)}")
+              for file in OURS:
+                  data = files.get(f"{top}/{file}", b"")
+                  if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != wanted.get(file):
+                      wrong.append(f"{name}: {file} differs from the one in the repo")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n".join(lines) + "\n")
           print("\n".join(lines))
@@ -114,29 +156,35 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'NOTES'
-          Measures how fast your computer draws our test scene. It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens: **paste all of it into the chat.** It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
+          **Mac: game-engine-macos.tar.gz. Windows: game-engine-windows.zip. Ignore the two "Source code" files.**
+
+          This measures how fast your computer draws our test scene. It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens: **paste all of it into the chat.** It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
 
           ## Mac
-          1. Download **game-engine-macos.tar.gz** below and double-click it in your Downloads folder. A folder appears.
+          1. Download **game-engine-macos.tar.gz** below and double-click it in your Downloads folder. A folder appears. If a folder is already there, just open it.
           2. Close other programs and plug in the charger.
           3. Open the folder and double-click **benchmark**.
           4. The Mac says that Apple could not verify it, because it isn't signed. Press **Done**, not Move to Trash.
-          5. Open **System Settings > Privacy & Security**, scroll down and press **Open Anyway**. Then double-click **benchmark** again.
-          6. If the Mac now says the same about **eng-view**, do steps 4 and 5 once more.
-          7. A window with ships opens. Leave it alone until it closes by itself.
+          5. Open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** and confirm with your password or Touch ID. If nothing opens then, double-click **benchmark** again.
+          6. If the Mac now says the same about **eng-view**, do steps 4 and 5 for that one too. Then press **Enter** in the text window. If the text window says it didn't work while the Mac is still asking, ignore that and go on.
+          7. If it asks whether Terminal may use your Downloads folder, press **Allow**.
+          8. A window with ships opens. Leave it alone until it closes by itself.
 
           ## Windows
           1. Download **game-engine-windows.zip** below, right-click it and choose **Extract All**.
           2. Double-click **benchmark** in the new folder. If a blue window appears, press **More info**, then **Run anyway**.
+          3. A window with ships opens. Leave it alone until it closes by itself.
 
           ## What we couldn't check
           - We haven't seen the warnings ourselves. Their words, and how often they appear, may differ a little.
           - It ran on GitHub's test machines. Nobody has run it on a real Mac yet.
 
-          If it doesn't work, copy the text in its window into the chat. The two "Source code" files are added by GitHub; you don't need them.
+          If it doesn't work, copy the text in its window into the chat.
           NOTES
           printf '\nBuilt from commit %s.\n' "$GITHUB_SHA" >> notes.md
-          # One release, always the newest.
+          # Everything is ready as a draft, which only we can see, before the old release goes.
+          draft="speed-test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$draft" files/game-engine-macos.tar.gz files/game-engine-windows.zip \
+            --draft --prerelease --title "Speed test" --notes-file notes.md --target "$GITHUB_SHA"
           if gh release view speed-test > /dev/null 2>&1; then gh release delete speed-test --cleanup-tag --yes; fi
-          gh release create speed-test files/game-engine-macos.tar.gz files/game-engine-windows.zip \
-            --prerelease --title "Speed test" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release edit "$draft" --tag speed-test --target "$GITHUB_SHA" --draft=false

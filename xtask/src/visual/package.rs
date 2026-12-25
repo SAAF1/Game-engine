@@ -1,3 +1,4 @@
+use super::licenses;
 use crate::{Outcome, cargo, run as start};
 use std::path::{Path, absolute};
 use std::process::Command;
@@ -69,6 +70,7 @@ pub fn run(args: Args) -> Outcome {
     }
     let more = if args.speed_test { "" } else { PLAY };
     std::fs::write(folder.join("README.txt"), format!("{README}{more}\nBuilt from commit {commit}\n")).map_err(io)?;
+    std::fs::write(folder.join("LICENSES.txt"), licenses::text(&root)?).map_err(io)?;
     let play = format!("{SCENE} --quality low");
     if !args.speed_test {
         script(&folder, "play", &program, &play, None)?;
@@ -101,11 +103,16 @@ fn tools_in(program: &[u8]) -> Vec<&'static str> {
 /// If anything goes wrong, even a crash, it says what to do.
 fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>) -> Outcome {
     let sorry = "It didn't work. Please copy all the text in this window into the chat.";
+    // The Mac may stop `eng-view` only now, after it has let this script through. Then its exit code is 126 or 137.
+    let retry = "for try in 1 2 3; do\n  RUN; code=$?\n  case $code in 126|137) ;; *) break ;; esac\n  echo\n  \
+                 echo \"If the Mac just refused eng-view: press Done there. Open System Settings, Privacy & Security, and\"\n  \
+                 echo \"press Open Anyway. Then come back here and press Enter.\"\n  read -r answer\ndone\n\
+                 if [ $code = 0 ]; then";
     let unix = |open: &str| {
         let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("{open} {file}"));
-        format!(
-            "#!/bin/sh\ncd \"$(dirname \"$0\")\"\nif ./{program} {options}; then {then}; else echo; echo \"{sorry}\"; fi\n"
-        )
+        let run = format!("./{program} {options}");
+        let test = if cfg!(target_os = "macos") { retry.replace("RUN", &run) } else { format!("if {run}; then") };
+        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test} {then}; else echo; echo \"{sorry}\"; fi\n")
     };
     let (ending, text) = match std::env::consts::OS {
         "windows" => {
@@ -165,10 +172,11 @@ It holds the speed and the kind of chip, memory and screen. Nothing about you, a
    Press \"Done\". Do NOT press \"Move to Trash\".
 
 4. Open System Settings, then \"Privacy & Security\", and scroll down to the line about \"benchmark.command\".
-   Press \"Open Anyway\" and confirm.
+   Press \"Open Anyway\" and confirm with your password or Touch ID.
 
-5. The Mac may refuse a second time, now because of \"eng-view\". Do steps 3 and 4 again for that one, then
-   double-click \"benchmark\" once more.
+5. The Mac may refuse a second time, now because of \"eng-view\". Do steps 3 and 4 again for that one. Then press
+   Enter in the text window, or double-click \"benchmark\" once more. If the text window says that it didn't work
+   while the Mac is still asking, ignore that and go on.
 
 6. If it asks whether Terminal may use your Downloads folder, press \"Allow\".
 
