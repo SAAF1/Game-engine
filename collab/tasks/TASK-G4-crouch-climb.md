@@ -1,6 +1,6 @@
 # G4: Moving like a person
 
-- **Status:** IN PROGRESS. The coordinator reports that the plan is accepted, so this merges after review
+- **Status:** IN REVIEW
 - **Owner:** Physics lane
 - **Reviewer:** a different agent
 - **Gate:** 5 of the plan for any game
@@ -8,7 +8,9 @@
 - **Depends on:** P4
 
 ## Where it stands
-The review found that people fell down ordinary stairs instead of walking. Fixed, with a test in `tests/stairs.rs`. `main` is merged. Next: the slow tests, then the PR.
+In review, with a PR into `main`. The first review found that people fell down ordinary stairs instead of walking; that is fixed, with a test in `tests/stairs.rs`.
+
+One test fails here just as it does on `main`: `falling_crates_and_people_never_go_through`, because #32 and #34 clash. The cure comes from `m1/fix-landing`. Next: merge `main` once that is in, and run `cargo xtask check --all` again.
 
 ## Goal
 People crouch, stand up only where there is room, climb ladders and steep stairs, slide on ground that is too steep, and step off moving floors without a jerk. All of it on a rolling deck.
