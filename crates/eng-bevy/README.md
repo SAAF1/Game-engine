@@ -41,6 +41,9 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 - **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
   therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
   change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
+- **Shadow maps draw simpler models than the camera.** The map for close-ups uses the finest detail level, those up to
+  100 m the second (25 m on Low), and further ones the third, but never a finer one than the camera sees. A model needs
+  detail levels for this. `shadow_level` in `models.rs` decides.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 
@@ -68,3 +71,11 @@ ask world.get_resources '{"resource":"eng_bevy::scene::Eye"}'     # where the ca
 ask world.mutate_resources '{"resource":"eng_bevy::scene::ActiveCamera","path":".0","value":"deck"}'
 ask world.query '{"data":{"components":["bevy_transform::components::transform::Transform"]}}'
 ```
+
+## Measuring speed
+`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about three minutes and writes one text file to paste in chat. Nothing in it says whose machine it was.
+
+- Whole frames are timed first, with nothing extra going on except Bevy's own light timers.
+- Then the graphics card's work is timed [part by part](./src/gputime.rs), with the sea and without it. This works on Macs, where Bevy's own timers don't. It keeps the card from overlapping work, so the sum can be more than a whole frame.
+- Not in the card's time: the last copy to the screen. Cards from Apple don't count shaded pixels, so that number comes from a PC.
+- `--upscaler metalfx` is a placeholder. It fails, instead of measuring without it.

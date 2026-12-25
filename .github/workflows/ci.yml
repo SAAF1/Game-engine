@@ -34,7 +34,7 @@ jobs:
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
-      - run: cargo test --locked -p eng-physics -- --ignored --skip rough_deck
+      - run: cargo test --locked -p eng-physics -- --ignored
       - run: cargo xtask sim --soak
       - run: npm ci --prefix tools/cooker
       - run: npm test --prefix tools/cooker

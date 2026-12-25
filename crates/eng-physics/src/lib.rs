@@ -2,9 +2,11 @@
 //! Everything in and out is in metres, kilograms, newtons and seconds.
 
 mod character;
+mod climbing;
 mod contacts;
 pub mod fake;
 mod ground;
+mod ladder;
 mod layers;
 mod shape;
 mod units;
@@ -20,6 +22,8 @@ use serde::{Deserialize, Serialize};
 pub struct BodyId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CharacterId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LadderId(pub u64);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Shape {
@@ -129,9 +133,32 @@ pub struct CharacterDesc {
 
 /// `walk` is the wanted velocity relative to whatever the character stands on.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CharacterInput {
     pub walk: DVec3,
     pub jump: bool,
+    /// How tall to be, metres: less than [`CharacterDesc::height`] to stoop or crouch. `None` stands
+    /// up. Nobody gets taller until there is room for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    /// Wanted speed along a ladder, m/s, negative for down. Someone with a ladder in reach takes hold
+    /// of it, and stops walking until they get off at an end. `None` lets go.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub climb: Option<f64>,
+}
+
+/// A line on a body that people can climb: a ladder, or stairs too steep to walk. The body's shape
+/// should have its rungs or treads behind the line. Climb from about 50 to 90 degrees.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct LadderDesc {
+    /// Body space, on the front of the lowest and highest rung, in the middle. The top is level with
+    /// the floor it leads to. Without a floor there, people stop a metre below the top.
+    pub bottom: DVec3,
+    pub top: DVec3,
+    /// Body space, from the ladder to the climber.
+    pub facing: DVec3,
+    /// Clear width, metres. In less than their own, people climb in the middle.
+    pub width: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,8 +166,13 @@ pub struct CharacterState {
     /// World position of the feet.
     pub position: DVec3,
     pub velocity: DVec3,
+    /// What they stand on, or climb.
     pub ground: Option<BodyId>,
+    /// False on a ladder.
     pub grounded: bool,
+    pub ladder: Option<LadderId>,
+    /// How tall they are now, metres.
+    pub height: f64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -165,6 +197,9 @@ pub trait PhysicsApi {
     /// Newton-seconds at a world point.
     fn add_impulse(&mut self, id: BodyId, impulse: ForceAt) -> Result<(), PhysicsError>;
     fn cast_ray(&self, from: DVec3, to: DVec3, ignore: &[BodyId]) -> Option<RayHit>;
+    /// Goes away with its body.
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError>;
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError>;
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError>;
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError>;
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError>;
