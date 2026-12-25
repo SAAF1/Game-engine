@@ -23,8 +23,23 @@ fn back_from_a_20_degree_heel() {
 }
 
 #[test]
-fn test_sea() {
-    pass("waves");
+fn test_sea_1() {
+    pass("waves_1");
+}
+
+#[test]
+fn test_sea_2() {
+    pass("waves_2");
+}
+
+#[test]
+fn test_sea_3() {
+    pass("waves_3");
+}
+
+#[test]
+fn test_sea_4() {
+    pass("waves_4");
 }
 
 #[test]

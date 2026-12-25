@@ -11,10 +11,13 @@ pub struct Gate {
     pub check: fn(&Report) -> Vec<String>,
 }
 
-pub const GATES: [Gate; 4] = [
+pub const GATES: [Gate; 7] = [
     Gate { name: "calm", check: calm },
     Gate { name: "heel", check: heel },
-    Gate { name: "waves", check: waves },
+    Gate { name: "waves_1", check: waves },
+    Gate { name: "waves_2", check: waves },
+    Gate { name: "waves_3", check: waves },
+    Gate { name: "waves_4", check: waves },
     Gate { name: "volley", check: volley },
 ];
 

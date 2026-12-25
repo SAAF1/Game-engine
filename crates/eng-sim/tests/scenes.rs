@@ -109,11 +109,11 @@ fn hull(name: &str, model: &str, pose: Pose) -> Object {
     Object { model: Some(model.into()), ..hull }
 }
 
-/// Two columns of five on the foredeck.
-fn crates(deck: f64) -> impl Iterator<Item = Object> {
+/// Two columns of five, `z` metres towards the stern.
+fn crates(deck: f64, z: f64) -> impl Iterator<Item = Object> {
     (0..10u8).map(move |i| {
         let x = if i < 5 { -1.0 } else { 1.0 };
-        let pose = at(x, deck + 0.4 + 0.8 * f64::from(i % 5), -8.0);
+        let pose = at(x, deck + 0.4 + 0.8 * f64::from(i % 5), z);
         object(format!("crate_{i:02}"), Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, 20.0)
     })
 }
@@ -160,20 +160,23 @@ fn walk(at: f64, x: f64, z: f64) -> Event {
     Event::Walk { at, character: "sailor".into(), input }
 }
 
-fn files() -> Vec<(&'static str, String)> {
+fn files() -> Vec<(String, String)> {
     let ship = |model: &str, pose| hull("hull", model, pose);
     let level = at(0.0, DECK, 0.0);
-    let with_crates = |hull: Object, deck: f64| std::iter::once(hull).chain(crates(deck)).collect::<Vec<_>>();
+    let with_crates =
+        |hull: Object, deck: f64, z: f64| std::iter::once(hull).chain(crates(deck, z)).collect::<Vec<_>>();
 
     // Dropped from 30 cm too high, so that settling is tested too.
-    let calm = scene("../calm.sea.ron", 60.0, with_crates(ship("../test-hull", at(0.0, DECK + 0.3, 0.0)), DECK + 0.3));
+    let calm =
+        scene("../calm.sea.ron", 60.0, with_crates(ship("../test-hull", at(0.0, DECK + 0.3, 0.0)), DECK + 0.3, -8.0));
 
     // 20 degrees about the length of the ship. Written out, because sine differs in the last digit between systems.
     let tilt = DQuat::from_xyzw(0.0, 0.0, 0.17364817766693033, 0.984807753012208);
     let tilted = Pose { rotation: tilt, ..level };
     let heel = scene("../calm.sea.ron", 240.0, vec![ship("../test-hull", tilted)]);
 
-    let waves = scene("../m1.sea.ron", 60.0, with_crates(ship("../test-hull", level), DECK));
+    // Where the stacks stand decides how they topple, and one lucky topple proves nothing. So there are four.
+    let waves = |z| scene("../m1.sea.ron", 60.0, with_crates(ship("../test-hull", level), DECK, z));
 
     let target = |model: &str| hull("target", model, at(TARGET_X, DECK, 0.0));
     let mut volley = scene("../m1.sea.ron", 110.0, vec![ship("../test-hull", level), target("../target-hull")]);
@@ -186,7 +189,7 @@ fn files() -> Vec<(&'static str, String)> {
         })
         .collect();
 
-    let mut objects = with_crates(ship("test-hull", level), DECK);
+    let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
     objects.push(target("target-hull"));
     let mut full = scene("m1.sea.ron", 30.0, objects);
     let sailor = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(0.0, DECK, 6.0) };
@@ -203,21 +206,24 @@ fn files() -> Vec<(&'static str, String)> {
     full.cameras.push(camera("below", Follow::FollowPose("hull".into()), [0.0, -2.5, 24.0], [0.0, -5.0, 0.0], 70.0));
     full.shots = ["both", "outside", "deck", "below"].map(|camera| Shot { at: 10.05, camera: camera.into() }).into();
 
-    vec![
+    let mut files = vec![
         (
-            "test-hull.model.ron",
+            "test-hull.model.ron".into(),
             text("The test hull. Its .glb doesn't exist: draw the colliders.", 3, &hull_model("test-hull", None)),
         ),
         (
-            "target-hull.model.ron",
+            "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
-        ("m1.scenario.ron", text("The whole Milestone 1 scene.", 2, &full)),
-        ("gates/calm.scenario.ron", text("Gates 4 and 6: hull and crates in calm water.", 2, &calm)),
-        ("gates/heel.scenario.ron", text("A hull let go at 20 degrees returns to level.", 2, &heel)),
-        ("gates/waves.scenario.ron", text("Gates 4 and 6: hull and crates in the test sea.", 2, &waves)),
-        ("gates/volley.scenario.ron", text("Gate 7: 100 shots at the plank, both ships moving.", 2, &volley)),
-    ]
+        ("m1.scenario.ron".into(), text("The whole Milestone 1 scene.", 2, &full)),
+        ("gates/calm.scenario.ron".into(), text("Gates 4 and 6: hull and crates in calm water.", 2, &calm)),
+        ("gates/heel.scenario.ron".into(), text("A hull let go at 20 degrees returns to level.", 2, &heel)),
+        ("gates/volley.scenario.ron".into(), text("Gate 7: 100 shots at the plank, both ships moving.", 2, &volley)),
+    ];
+    let waves = [("1", -18.0), ("2", -6.0), ("3", 6.0), ("4", 18.0)].map(|(n, z)| (n, waves(z)));
+    let about = "Gates 4 and 6: hull and crates in the test sea. The four differ in where the crates stand.";
+    files.extend(waves.map(|(n, scene)| (["gates/waves_", n, ".scenario.ron"].concat(), text(about, 2, &scene))));
+    files
 }
 
 /// `depth` is how far lists are split into lines.
@@ -238,7 +244,7 @@ fn folder() -> std::path::PathBuf {
 fn scene_files_match_the_fixed_definitions() {
     for (name, wanted) in files() {
         // Git may check text files out with Windows line ends.
-        let found = std::fs::read_to_string(folder().join(name)).unwrap_or_default().replace("\r\n", "\n");
+        let found = std::fs::read_to_string(folder().join(&name)).unwrap_or_default().replace("\r\n", "\n");
         assert!(found == wanted, "{name} differs. Run: cargo test -p eng-sim --test scenes -- --ignored");
     }
 }
