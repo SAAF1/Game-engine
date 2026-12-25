@@ -21,7 +21,6 @@ Jobs L2 and L13 of `docs/specs/SPEC-M2-one-breathtaking-scene.md` (on `m1/plan-a
 - **Photos side by side:** this machine can't open photo sites. The evidence links some, chosen by caption.
 - **Smoothing isn't shown on a real, skinned person or on ship reflections.** Neither is in this branch.
 - **Better filtering and close-range darkening** are set up, but the plain test ship has no detail to prove them on. Judge them with L10's corner.
-- **No sky for Morning.** Asking for it with a look is an error.
 - **MetalFX order** is written down in the crate's README, not tried.
 
 ## Next
@@ -29,3 +28,11 @@ Jobs L2 and L13 of `docs/specs/SPEC-M2-one-breathtaking-scene.md` (on `m1/plan-a
 2. Ask `@saaf1`: the scanned low sun is white-yellow, the old computed one was orange. `film.warmth` or another scan changes that.
 3. The studio can't change the light of a scene with a look: the sky stays the one it started with.
 4. When the sea of L7 lands, its shader needs last picture's positions too, as `phases_before` gives them now.
+
+## Second round: `m2/l2b-golden-sky`
+From the branch above, which is being reviewed and stays as it is.
+- Done: `golden.look.ron`, a warm evening with broken clouds. Its sun was behind a cloud, so the sun's color comes from another scan at the
+  same height. A Morning sky. Haze in the color of the sky, in place of Bevy's fog. A third of the grain. Tuned on `m2/together` with the
+  detailed ship: no sail is burnt out.
+- Seen there, not mine: ropes thinner than a pixel break into dashes. Shaded sails let no sunlight through.
+- `@saaf1` chooses between the two evenings.

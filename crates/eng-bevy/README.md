@@ -27,9 +27,12 @@ A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with 
 nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 
 - **Every number is in the look file:** a sky and an exposure for each light, film, haze, and what each quality step
-  pays for. A mistake or a missing sky is an error. Morning has no sky yet.
+  pays for. A mistake or a missing sky is an error. `golden.look.ron` differs from
+  `sea.look.ron` only in its evening: warmer, with broken clouds.
 - **Skies** come from [`tools/sky-cooker`](../../tools/sky-cooker/README.md). Background, light and reflections are one
   sky, so the sea mirrors what is above it. Its sun must be as high as the one in `look.rs`.
+- **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
+  over the picture, not Bevy's fog, which knows only one color.
 - **Order of effects:** scene, haze, smoothing over frames, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
