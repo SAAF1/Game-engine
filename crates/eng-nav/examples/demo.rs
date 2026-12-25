@@ -8,7 +8,7 @@
 use eng_core::{DT, DVec3};
 use eng_nav::{
     AgentCapabilities, AgentSpec, CrowdSim, CrowdStepConfig, FrameId, FramePose, NavWorld, SurfaceCondition,
-    build_harbor_street, build_l_corridor_mesh, build_multi_deck_ship, connect_gangplank, find_path,
+    build_harbor_street, build_l_corridor_mesh, build_multi_deck_vessel, connect_gangplank, find_path,
     quat_from_yaw_pitch_roll, vec3_len,
 };
 use std::time::Instant;
@@ -28,7 +28,7 @@ struct BenchResult {
 
 fn run_ship_harbor_scenario(agent_count: usize, sim_seconds: f64) -> BenchResult {
     let ship_id = FrameId(1);
-    let (ship_mesh, ship_anchors) = build_multi_deck_ship(ship_id).expect("build 3-deck ship");
+    let (ship_mesh, ship_anchors) = build_multi_deck_vessel(ship_id).expect("build 3-deck vessel");
     let (harbor_mesh, harbor_anchors) = build_harbor_street(FrameId::WORLD).expect("build harbor street");
     let bridge =
         connect_gangplank(1, ship_id, &ship_mesh, &ship_anchors, FrameId::WORLD, &harbor_mesh, &harbor_anchors, 5.0)

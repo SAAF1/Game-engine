@@ -31,9 +31,9 @@ pub fn quad_xz(
     )
 }
 
-/// Well-known local-frame landmark coordinates on the procedural 3-deck sailing ship.
+/// Well-known local-frame landmark coordinates on the procedural 3-deck vessel.
 #[derive(Clone, Copy, Debug)]
-pub struct ShipAnchors {
+pub struct MultiDeckAnchors {
     pub lower_deck_fore: DVec3,
     pub lower_deck_aft: DVec3,
     pub lower_deck_port: DVec3,
@@ -53,12 +53,12 @@ pub struct ShipAnchors {
     pub starboard_stairs_id: u64,
 }
 
-/// Builds a validated 3-deck sailing ship navmesh (Lower Gun Deck, Main Weather Deck, Quarterdeck)
-/// with mast/hatch cutouts, two vertical ladders, and port/starboard quarterdeck stairs.
+/// Builds a validated 3-deck vessel navmesh (Lower Deck, Main Weather Deck, Quarterdeck)
+/// with mast/hatch cutouts, two vertical ladders, and port/starboard upper-deck stairs.
 ///
 /// Local frame conventions: `-Z` bow, `+Z` stern, `-X` port, `+X` starboard, `+Y` up.
-pub fn build_multi_deck_ship(frame_id: FrameId) -> Result<(NavMesh, ShipAnchors), NavError> {
-    let mut mesh = NavMesh::new(frame_id, "multi_deck_ship");
+pub fn build_multi_deck_vessel(frame_id: FrameId) -> Result<(NavMesh, MultiDeckAnchors), NavError> {
+    let mut mesh = NavMesh::new(frame_id, "multi_deck_vessel");
 
     // --- Deck 0: Lower Gun Deck (y = 0.0 m, headroom 1.95 m) ---
     // 3x3 grid around central mast/capstan block [-1, 1] x [-2, 2] (8 convex quads, zero T-junctions).
@@ -207,7 +207,7 @@ pub fn build_multi_deck_ship(frame_id: FrameId) -> Result<(NavMesh, ShipAnchors)
 
     mesh.validate()?;
 
-    let anchors = ShipAnchors {
+    let anchors = MultiDeckAnchors {
         lower_deck_fore: DVec3::new(0.0, y0, -11.0),
         lower_deck_aft: DVec3::new(0.0, y0, 11.0),
         lower_deck_port: DVec3::new(-2.5, y0, 0.0),
@@ -313,22 +313,22 @@ pub fn build_harbor_street(frame_id: FrameId) -> Result<(NavMesh, HarborAnchors)
     Ok((mesh, anchors))
 }
 
-/// Creates a validated [`DynamicBridge`] gangplank connecting the ship's port boarding portal to
+/// Creates a validated [`DynamicBridge`] gangplank connecting the vessel's port boarding portal to
 /// the harbor quay berth.
 #[allow(clippy::too_many_arguments)]
 pub fn connect_gangplank(
     bridge_id: u64,
-    ship_frame: FrameId,
-    ship_mesh: &NavMesh,
-    ship_anchors: &ShipAnchors,
+    vessel_frame: FrameId,
+    vessel_mesh: &NavMesh,
+    vessel_anchors: &MultiDeckAnchors,
     harbor_frame: FrameId,
     harbor_mesh: &NavMesh,
     harbor_anchors: &HarborAnchors,
     max_span_m: f64,
 ) -> Result<DynamicBridge, NavError> {
-    let (poly_a, pos_a) = ship_mesh
-        .locate_point_local(ship_anchors.main_deck_boarding_port, 0.5)
-        .ok_or_else(|| NavError::invalid_config("ship_anchors", "boarding portal not on ship mesh"))?;
+    let (poly_a, pos_a) = vessel_mesh
+        .locate_point_local(vessel_anchors.main_deck_boarding_port, 0.5)
+        .ok_or_else(|| NavError::invalid_config("vessel_anchors", "boarding portal not on vessel mesh"))?;
     let (poly_b, pos_b) = harbor_mesh
         .locate_point_local(harbor_anchors.quay_berth, 0.5)
         .ok_or_else(|| NavError::invalid_config("harbor_anchors", "quay berth not on harbor mesh"))?;
@@ -336,7 +336,7 @@ pub fn connect_gangplank(
     let bridge = DynamicBridge {
         id: bridge_id,
         kind: LinkKind::Gangplank,
-        frame_a: ship_frame,
+        frame_a: vessel_frame,
         poly_a,
         local_pos_a: pos_a,
         frame_b: harbor_frame,

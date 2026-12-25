@@ -18,8 +18,8 @@ pub mod mesh;
 pub mod path;
 
 pub use builder::{
-    HarborAnchors, ShipAnchors, build_hallway_mesh, build_harbor_street, build_l_corridor_mesh, build_multi_deck_ship,
-    build_s_corridor_mesh, connect_gangplank, quad_xz,
+    HarborAnchors, MultiDeckAnchors, build_hallway_mesh, build_harbor_street, build_l_corridor_mesh,
+    build_multi_deck_vessel, build_s_corridor_mesh, connect_gangplank, quad_xz,
 };
 pub use crowd::{
     AgentLocomotion, AgentSpec, AgentState, CrowdDiagnostics, CrowdSim, CrowdStepConfig, NavTarget, SurfaceLocomotion,
@@ -91,7 +91,7 @@ mod tests {
     #[test]
     fn multi_deck_ship_navigates_lower_ladder_main_stairs_quarterdeck() {
         let ship_id = FrameId(1);
-        let (ship_mesh, anchors) = build_multi_deck_ship(ship_id).expect("valid 3-deck ship");
+        let (ship_mesh, anchors) = build_multi_deck_vessel(ship_id).expect("valid 3-deck ship");
         let mut world = NavWorld::new();
         world.add_frame(ship_mesh, FramePose::IDENTITY).unwrap();
 
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn multi_deck_vertical_disambiguation_selects_correct_deck() {
         let ship_id = FrameId(1);
-        let (ship_mesh, _) = build_multi_deck_ship(ship_id).unwrap();
+        let (ship_mesh, _) = build_multi_deck_vessel(ship_id).unwrap();
 
         // At (x = -3.0, z = 9.0), all three decks overlap vertically at y = 0.0, 2.6, 4.6 m!
         let (p0, s0) = ship_mesh.locate_point_local(DVec3::new(-3.0, 0.2, 9.0), 1.0).unwrap();
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn agent_capability_filters_block_ladders_and_crouch_archways() {
         let ship_id = FrameId(1);
-        let (ship_mesh, ship_anchors) = build_multi_deck_ship(ship_id).unwrap();
+        let (ship_mesh, ship_anchors) = build_multi_deck_vessel(ship_id).unwrap();
         let (harbor_mesh, harbor_anchors) = build_harbor_street(FrameId::WORLD).unwrap();
         let mut world = NavWorld::new();
         world.add_frame(harbor_mesh, FramePose::IDENTITY).unwrap();
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn moving_and_rolling_ship_preserves_exact_local_paths_and_containment() {
         let ship_id = FrameId(7);
-        let (ship_mesh, anchors) = build_multi_deck_ship(ship_id).unwrap();
+        let (ship_mesh, anchors) = build_multi_deck_vessel(ship_id).unwrap();
 
         // World A: stationary ship at origin.
         let mut world_static = NavWorld::new();
@@ -263,7 +263,7 @@ mod tests {
     #[test]
     fn dynamic_ship_to_dock_gangplank_activates_only_when_moored() {
         let ship_id = FrameId(1);
-        let (ship_mesh, ship_anchors) = build_multi_deck_ship(ship_id).unwrap();
+        let (ship_mesh, ship_anchors) = build_multi_deck_vessel(ship_id).unwrap();
         let (harbor_mesh, harbor_anchors) = build_harbor_street(FrameId::WORLD).unwrap();
         let bridge = connect_gangplank(
             500,
@@ -418,7 +418,7 @@ mod tests {
     #[test]
     fn narrow_ladder_bidirectional_queue_completes_without_deadlock() {
         let ship_id = FrameId(1);
-        let (mut ship_mesh, anchors) = build_multi_deck_ship(ship_id).unwrap();
+        let (mut ship_mesh, anchors) = build_multi_deck_vessel(ship_id).unwrap();
         // Keep only the fore ladder so all 16 opposing agents must share ONE 0.8 m ladder!
         ship_mesh.off_mesh_links.retain(|l| l.id == anchors.fore_ladder_id);
 
@@ -459,7 +459,7 @@ mod tests {
     #[test]
     fn hundred_agent_rolling_ship_and_harbor_crowd_soak() {
         let ship_id = FrameId(1);
-        let (ship_mesh, ship_anchors) = build_multi_deck_ship(ship_id).unwrap();
+        let (ship_mesh, ship_anchors) = build_multi_deck_vessel(ship_id).unwrap();
         let (harbor_mesh, harbor_anchors) = build_harbor_street(FrameId::WORLD).unwrap();
         let bridge = connect_gangplank(
             1,
@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn ron_round_trip_and_strict_validation_reject_invalid_meshes() {
-        let (ship, _) = build_multi_deck_ship(FrameId(1)).unwrap();
+        let (ship, _) = build_multi_deck_vessel(FrameId(1)).unwrap();
         let ron_text = ship.to_ron().expect("serialize navmesh");
         let parsed = NavMesh::from_ron(&ron_text).expect("round-trip parse");
         assert_eq!(ship, parsed);
@@ -717,7 +717,7 @@ mod tests {
 
         let run_sim = || -> Vec<AgentBitSnapshot> {
             let ship_id = FrameId(1);
-            let (ship_mesh, ship_anchors) = build_multi_deck_ship(ship_id).unwrap();
+            let (ship_mesh, ship_anchors) = build_multi_deck_vessel(ship_id).unwrap();
             let (harbor_mesh, harbor_anchors) = build_harbor_street(FrameId::WORLD).unwrap();
             let bridge = connect_gangplank(
                 1,
@@ -889,7 +889,7 @@ mod tests {
     #[test]
     fn undocking_ship_mid_approach_keeps_agent_safely_on_deck() {
         let ship_id = FrameId(1);
-        let (ship_mesh, ship_anchors) = build_multi_deck_ship(ship_id).unwrap();
+        let (ship_mesh, ship_anchors) = build_multi_deck_vessel(ship_id).unwrap();
         let (harbor_mesh, harbor_anchors) = build_harbor_street(FrameId::WORLD).unwrap();
         let bridge = connect_gangplank(
             9,

@@ -17,7 +17,7 @@ Standalone, Bevy-free, bit-exact deterministic navigation mesh, funnel pathfindi
 | Multi-frame A\* + SSFA funnel pathfinding | `find_path`, `AgentCapabilities`, `NavPath`, `Waypoint`, `WaypointKind`, `PathMetrics` |
 | Deterministic ORCA crowd simulation | `CrowdSim`, `AgentSpec`, `AgentState`, `AgentLocomotion`, `CrowdStepConfig`, `CrowdDiagnostics` |
 | Slope / wetness / deck-sway speed coupling | `compute_surface_locomotion`, `SurfaceLocomotion` |
-| Procedural 3-deck ship & harbor builders | `build_multi_deck_ship`, `build_harbor_street`, `connect_gangplank`, `build_l_corridor_mesh`, `build_hallway_mesh` |
+| Procedural 3-deck vessel & harbor builders | `build_multi_deck_vessel`, `MultiDeckAnchors`, `build_harbor_street`, `HarborAnchors`, `connect_gangplank`, `build_l_corridor_mesh`, `build_hallway_mesh` |
 
 ## Demo & Release Benchmark
 
