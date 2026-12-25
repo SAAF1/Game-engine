@@ -134,6 +134,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (!(recipe.forward === undefined || recipe.forward in TURNS)) {
     throw new CookError(`forward must be one of ${Object.keys(TURNS).join(', ')}`);
   }
+  if (recipe.solids && recipe.ship) throw new CookError('`solids` beside `ship` is for things that stand still; put them inside `ship`');
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
   const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
@@ -173,7 +174,6 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (recipe.shapesFrom && !recipe.ship) throw new CookError('shapesFrom is only used with `ship`');
   const plain = recipe.shapesFrom && (await readModel(resolve(recipe.folder, recipe.shapesFrom))).document;
   const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
-  if (recipe.solids && recipe.ship) throw new CookError('`solids` beside `ship` is for things that stand still; put them inside `ship`');
   const still = recipe.solids && (typeof recipe.solids === 'string' ? withSolids({ ship: recipe, folder: recipe.folder }).solids : recipe.solids).map((s, i) => readySolid(s, i, turner(recipe.forward ?? '-Z')));
   const lods = findLods(document, recipe.lodScreenHeights);
   const { files, report: textures } = await cookTextures(document, recipe, mipLimits);

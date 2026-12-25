@@ -2,8 +2,9 @@
 
 use crate::scene::{SceneCamera, SceneSet};
 use bevy::{
-    asset::{AssetPath, RecursiveDependencyLoadState, UntypedAssetLoadFailedEvent},
+    asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
     camera::primitives::Aabb,
+    gltf::GltfLoaderSettings,
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
@@ -46,9 +47,11 @@ impl Model {
         let full = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
         let path = AssetPath::from_path_buf(full);
         let scene = GltfAssetLabel::Scene(0).from_asset(path.clone());
+        // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
+        let settings = |s: &mut GltfLoaderSettings| s.load_materials = RenderAssetUsages::RENDER_WORLD;
         (
-            Self { file: assets.load(path), lods, parts: None },
-            WorldAssetRoot(assets.load(scene)),
+            Self { file: assets.load_builder().with_settings(settings).load(path), lods, parts: None },
+            WorldAssetRoot(assets.load_builder().with_settings(settings).load(scene)),
             // Until a detail level is chosen. All of them at once would be wrong.
             Visibility::Hidden,
         )

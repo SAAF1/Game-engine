@@ -16,8 +16,8 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: vec3<f32>,
     patina: f32,
-    tide: f32,
     untile: u32,
+    grain: vec2<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
@@ -126,10 +126,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
     let light = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
     let sound = rough_noise(at * vec3(1.7, 2.6, 1.7) + 40.0, pixel * 2.2) + (fract(piece * 3.7) - 0.5) * 0.25;
-    let chips = mix(patches, grain, 0.35 + 0.3 * tone);
+    // On wood, chips are long and follow the grain. They come from the picture's own coordinates, so they stay with
+    // each plank and are the same at every detail level.
+    var chips = mix(patches, grain, 0.35 + 0.3 * tone);
+    let repeat = terms.grain.x + terms.grain.y;
+    if repeat > 0.0 {
+        let along = dot(in.uv, terms.grain);
+        let across = dot(in.uv, terms.grain.yx);
+        chips = rough_noise(vec3(across * 22.0, along * 2.6, piece * 60.0), pixel * 8.0);
+    }
     let reach = edge * 0.75 + smoothstep(0.62, 0.8, sound) * 0.22;
     let worn = reach + (sound - 0.5) * 1.1 + (chips - 0.5) * 1.1 + (terms.wear - 0.5) * 0.6 - 0.56;
-    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0);
+    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0) * (1.0 - corner);
     // Paint that is about to go has thinned already.
     color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * terms.wear);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
@@ -153,19 +161,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
-    // Below the reach of the waves everything stays wet, with an uneven edge.
-    var wetness = terms.wetness;
-    if terms.tide > 0.0 {
-        let height = in.world_position.y + (broad - 0.5) * 0.5 + (patches - 0.5) * 0.15;
-        wetness = max(wetness, 0.75 * smoothstep(terms.tide, terms.tide - 0.3, height));
-    }
-    if wetness > 0.0 {
-        let film = saturate(wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
+    if terms.wetness > 0.0 {
+        let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
         // Flat floors have shallow hollows a metre or two wide. Edges of planks stand out of the water first.
         let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
-        let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
+        var puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
+        // Water runs away between pebbles and into earth.
+        puddle *= f32(terms.untile == 0u);
         color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);
-        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - wetness)), film * 0.95);
+        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - terms.wetness)), film * 0.95);
         rough = mix(rough, 0.04, puddle);
         color *= 1.0 - 0.45 * puddle;
         // Water reflects half as much as the varnish-like default when looked down on.

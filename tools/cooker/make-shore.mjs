@@ -60,12 +60,15 @@ function spread(a, from, to, b, fine, growth = 1.22) {
 /** Where grass begins, metres from the water's edge. */
 const grassFrom = (z) => 15.5 + noise(z * 0.11, 50) * 2.2 + noise(z * 0.5, 51) * 0.9;
 
+/** Light and dark, green and dry stretches of hill. The surface shader reads it as it does the number of a plank. */
+const shade = (kind, x, z) => (kind === 'turf' ? 0.48 + 0.06 * clamp(1.6 * layered(x * 0.035, z * 0.035, 95) + 0.5 * noise(x * 0.3, z * 0.3, 96), -1, 1) : 0.5);
+
 function land(m) {
-  const xs = spread(-370, -98, -64, -26, 0.6), zs = spread(-260, 12, 62, 260, 0.6);
+  const xs = spread(-370, -96, -65, -26, 0.75), zs = spread(-260, 13, 60, 260, 0.75);
   const parts = { pebbles: m.part('surface:pebbles'), turf: m.part('surface:turf') }, sizes = { pebbles: 2.16, turf: 2.0 }, made = { pebbles: new Map(), turf: new Map() };
   const corner = (kind, i, j) => {
     const key = i * 10000 + j;
-    if (!made[kind].has(key)) made[kind].set(key, m.vertex(parts[kind], [xs[i], ground(xs[i], zs[j]), zs[j]], normalAt(xs[i], zs[j]), [xs[i] / sizes[kind], zs[j] / sizes[kind]], [0.5, 0.5]));
+    if (!made[kind].has(key)) made[kind].set(key, m.vertex(parts[kind], [xs[i], ground(xs[i], zs[j]), zs[j]], normalAt(xs[i], zs[j]), [xs[i] / sizes[kind], zs[j] / sizes[kind]], [shade(kind, xs[i], zs[j]), 0.5]));
     return made[kind].get(key);
   };
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
@@ -113,17 +116,17 @@ function stone(m, material, at, r, { turn = 0, tip = 0, rough = 0, detail = 0 } 
 const ROCKS = (() => {
   restart('rocks');
   const list = [[-71.5, 33.5, 0.75], [-69.8, 35.2, 1.05], [-68.6, 32.6, 0.6], [-66.5, 36.5, 0.9], [-90.2, 35.5, 0.9], [-91.6, 38.4, 1.4], [-93.5, 33.2, 1.1], [-88.8, 57.0, 1.2], [-91.5, 60.0, 1.9], [-72.2, 63.0, 1.2], [-69.0, 66.0, 1.7], [-66.0, 61.0, 1.0], [-74.5, 70.0, 1.5], [-68.0, 74.0, 2.2], [-63.5, 78.0, 1.8], [-86.2, 27.4, 0.55]];
-  for (let k = 0; k < 34; k++) { const z = between(-120, 230), x = random() < 0.35 ? between(-72, -60) : between(-150, -96); if (Math.hypot(x - EYE[0], z - EYE[1]) > 14 && !(z > 25 && z < 62 && x < -70 && x > -92)) list.push([x, z, between(0.8, 1.6) * (x < -96 ? 2.2 : 1)]); }
+  for (let k = 0; k < 34; k++) { const z = between(-120, 230), x = random() < 0.35 ? between(-72, -62) : between(-150, -96); if (Math.hypot(x - EYE[0], z - EYE[1]) > 14 && !(z > 25 && z < 62 && x < -70 && x > -92)) list.push([x, z, between(0.8, 1.6) * (x < -96 ? 2.2 : 1)]); }
   return list;
 })();
 function rocks(m) {
-  ROCKS.forEach(([x, z, r], k) => { restart(`rock ${k}`); stone(m, 'surface:rock', [x, ground(x, z) + r * 0.22, z], [r * between(0.9, 1.25), r * between(0.6, 0.85), r * between(0.85, 1.15)], { turn: random() * TAU, tip: between(-0.25, 0.25), rough: 1, detail: Math.hypot(x - EYE[0], z - EYE[1]) < 60 ? 3 : 2 }); });
+  ROCKS.forEach(([x, z, r], k) => { restart(`rock ${k}`); stone(m, 'surface:rock', [x, ground(x, z) + r * 0.22, z], [r * between(0.9, 1.25), r * between(0.6, 0.85), r * between(0.85, 1.15)], { turn: random() * TAU, tip: between(-0.25, 0.25), rough: 1, detail: Math.hypot(x - EYE[0], z - EYE[1]) < 32 ? 3 : r > 1.5 ? 2 : 1 }); });
 }
 
 function pebbles(m) {
   const { level } = m, colors = ['grey', 'grey', 'tan', 'dark', 'grey', 'tan'];
   // Many small ones at the camera's feet, fewer and larger ones further on; the scan carries on below them.
-  const zones = [[19.5, 24, -81, -69.5, 46, 0.7], [24, 29, -83, -69, 24, 0.95], [29, 37, -84, -69, 9, 1.25], [37, 56, -80, -69, 3.2, 1.6], [12, 19.5, -80, -69, 5, 1.2]];
+  const zones = [[19.5, 23.5, -79.5, -70, 34, 0.78], [23.5, 29, -82, -69, 13, 1.05], [29, 37, -84, -69, 5, 1.35], [37, 56, -80, -69, 2, 1.7], [13, 19.5, -80, -69, 1.6, 1.4]];
   zones.forEach(([z0, z1, x0, x1, dense, big], n) => {
     const count = Math.round((z1 - z0) * (x1 - x0) * dense);
     for (let k = 0; k < count; k++) {
@@ -135,19 +138,19 @@ function pebbles(m) {
       if (level === 2 && r < 0.09) continue;
       if (Math.abs(x - HOUSE[0]) < 5.6 && Math.abs(z - HOUSE[2]) < 3.6) continue;
       const round = [r * between(0.95, 1.5), r * between(0.5, 0.75), r * between(0.8, 1.15)];
-      stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && (r > 0.05 || (n === 0 && z < 22 && r > 0.034)) ? 1 : 0 });
+      stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && n < 2 && r > 0.052 ? 1 : 0 });
     }
   });
 }
 
 /** Blades bend over and are drawn from both sides. */
 function grass(m) {
-  const { level } = m, tufts = [900, 420, 0][level];
+  const { level } = m, tufts = [1000, 420, 0][level];
   for (let k = 0; k < tufts; k++) {
     restart(`tuft ${k}`);
     const near = k % 3 !== 0, z = near ? between(19, 60) : between(-10, 95), inland = grassFrom(z) - 0.9 + Math.abs(random() + random() - 0.6) * (near ? 7 : 15), x = SHORE - inland, dry = random() < 0.35;
     if (Math.abs(x - HOUSE[0]) < 5.7 && Math.abs(z - HOUSE[2]) < 3.7) continue;
-    const part = m.part(dry ? 'surface:turf/dry' : 'surface:turf/blade'), blades = level ? 7 : 13, tall = between(0.16, 0.42) * (dry ? 1.25 : 1), id = random();
+    const part = m.part(dry ? 'surface:turf/dry' : 'surface:turf/blade'), blades = level ? 6 : 9, tall = between(0.16, 0.42) * (dry ? 1.25 : 1), id = random();
     for (let b = 0; b < blades; b++) {
       const a = random() * TAU, foot = [x + Math.cos(a) * random() * 0.13, 0, z + Math.sin(a) * random() * 0.13], h = tall * between(0.6, 1.1), lean = between(0.2, 0.75) * h, w = level ? 0.013 : 0.0075, side = [-Math.sin(a) * w, 0, Math.cos(a) * w], out = [Math.cos(a), 0, Math.sin(a)];
       foot[1] = ground(foot[0], foot[2]) - 0.02;
@@ -163,12 +166,12 @@ function grass(m) {
 /** What the last high tide left: weed in a broken line, and wood. */
 function tideline(m) {
   const { level } = m;
-  if (level < 2) for (let k = 0; k < (level ? 120 : 330); k++) {
+  if (level < 2) for (let k = 0; k < (level ? 90 : 210); k++) {
     restart(`weed ${k}`);
     const z = between(17, 66), inland = 5.0 + noise(z * 0.2, 70) * 0.7 + (random() + random() - 1) * 0.55, x = SHORE - inland, part = m.part('surface:turf/weed'), id = random();
     if (noise(z * 0.45, 71) < -0.35) continue;
     for (let b = 0; b < 4; b++) {
-      let [px, pz, a] = [x + between(-0.1, 0.1), z + between(-0.1, 0.1), random() * TAU]; const w = between(0.008, 0.024), first = part.p.length / 3, n = 5;
+      let [px, pz, a] = [x + between(-0.1, 0.1), z + between(-0.1, 0.1), random() * TAU]; const w = between(0.012, 0.03), first = part.p.length / 3, n = 5;
       for (let i = 0; i <= n; i++) {
         const y = ground(px, pz) + 0.022 + 0.018 * Math.sin(i * 1.9 + b), side = [-Math.sin(a) * w * (1 - (i / n) ** 3), 0, Math.cos(a) * w * (1 - (i / n) ** 3)];
         for (const f of [1, -1]) m.vertex(part, add([px, y, pz], side, f), unit([side[0] * 14 * f, 1, side[2] * 14 * f]), [i * 0.1, f * 0.02 + id], [id, 0.5]);
@@ -200,7 +203,7 @@ function gear(m) {
   const sag = (a, b, drop) => Array.from({ length: 9 }, (_, i) => { const t = i / 8, p = add(a, minus(b, a), t); p[1] = Math.max(p[1] - drop * 4 * t * (1 - t), ground(p[0], p[2]) + 0.02); return p; });
   m.rope(sag(on(-73.2, 39.2, 0.62), on(-73.6, 42.3, 0.62), 0.55), 0.017);
   m.rope([on(-73.2, 39.2, 0.6), on(-73.6, 38.4, 0.03), on(-74.6, 37.7, 0.03), on(-75.6, 37.2, 0.3)], 0.014);
-  restart('coil on the beach'); m.at(on(-74.4, 36.0, 0.0), X, 1, () => coil(m, [0, 0.02, 0], 0.3, level ? 3 : 7, 0.017));
+  restart('coil on the beach'); m.at(on(-74.4, 36.0, 0.0), X, 1, () => coil(m, [0, 0.02, 0], 0.3, level ? 3 : 6, 0.02));
 
   for (const [k, x, z, tipped] of [[0, -80.4, 41.0, 0], [1, -81.2, 41.35, 0], [2, -79.5, 40.2, 1]]) {
     restart(`barrel ${k}`);
@@ -256,31 +259,36 @@ const roofLine = (z) => mix(RIDGE, EAVES, Math.abs(z) / HALF[1]);
 /** A wall of uneven stones in rough courses. `at(u, y)` is a point of its face, `out` the way it looks, `inside(u, y)` whether there is wall. */
 function rubble(m, name, long, high, at, out, inside) {
   const { level } = m, part = m.part('surface:stone/wall'), s = m.surface('surface:stone/wall'), along = unit(minus(at(1, 0), at(0, 0)));
-  const warp = (u, y) => [u + 0.05 * noise(u * 2.3, y * 2.3, name.length), y + 0.045 * noise(u * 1.9 + 9, y * 1.9, name.length + 7)];
+  const warp = (u, y) => [u + 0.085 * noise(u * 1.9, y * 2.3, name.length), y + 0.1 * noise(u * 1.15 + 9, y * 1.5, name.length + 7) + 0.03 * noise(u * 4.1, y * 3.7, name.length + 8)];
   let y = -0.9, row = 0;
-  while (y < high) {
+  while (y < high - 0.12) {
     restart(`${name} course ${row}`);
-    const h = between(0.17, 0.36) * (y < 0.3 ? 1.25 : 1);
+    // The last course ends just below the roof.
+    let h = between(0.17, 0.36) * (y < 0.3 ? 1.25 : 1);
+    if (y + h > high - 0.25) h = Math.max(0.05, high - 0.1 - y);
     let u = 0, k = 0;
     while (u < long - 0.01) {
       restart(`${name} ${row} ${k}`);
       // Big blocks bind the corners, long and short in turn.
       const first = u === 0, corner = first || u > long - 0.75, w = corner ? (row % 2 ? 0.62 : 0.36) : between(0.2, 0.62), end = long - u - w < 0.2 ? long : u + w, [cu, cy] = [(u + end) / 2, y + h / 2];
-      if (inside(cu, cy, (end - u) / 2, h / 2)) {
+      // Here and there two flat stones lie where one would fit.
+      const layers = !corner && h > 0.24 && random() < 0.4 ? [[y, y + h * between(0.38, 0.62)]] : [[y, y + h]];
+      if (layers[0][1] < y + h) layers.push([layers[0][1], y + h]);
+      if (inside(cu, cy, (end - u) / 2, h / 2)) for (const [low, high2] of layers) {
         const id = random(), shift = [random(), random()], deep = level === 2 ? 0 : (corner ? 0.05 : between(0.015, 0.055)), gap = level === 2 ? 0 : 0.012, n = level === 0 ? 4 : 2;
         const face = (a, b) => { // a, b from 0 to 1 over the stone
-          const [wu, wy] = warp(mix(u + gap, end - gap, a), mix(y + gap, y + h - gap, b)), edge = Math.min(a, 1 - a, b, 1 - b), lift = level === 2 ? 0 : deep * (edge < 0.01 ? 0.25 : 1) + 0.02 * noise(wu * 7, wy * 7, 80 + row);
+          const [wu, wy] = warp(mix(u + gap, end - gap, a), mix(low + gap, high2 - gap, b)), edge = Math.min(a, 1 - a, b, 1 - b), lift = level === 2 ? 0 : deep * (edge < 0.01 ? 0.25 : 1) + 0.02 * noise(wu * 7, wy * 7, 80 + row);
           return add(at(wu, wy), out, lift);
         };
         const marks = level === 0 ? [0, 0.14, 0.86, 1] : [0, 1], grid = [];
         for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
           const [a, b] = [marks[i], marks[j]], p = face(a, b), tilt = level === 0 ? add(add(out, along, (a - 0.5) * (i % 3 ? 0.25 : 1.3)), Y, (b - 0.5) * (j % 3 ? 0.25 : 1.3)) : out;
-          grid.push(m.vertex(part, p, unit(tilt), [(a * (end - u)) / s.size + shift[0], (b * h) / s.size + shift[1]], [id, level === 0 ? (i % 3 && j % 3 ? 0.55 : 0.4) : 0.5]));
+          grid.push(m.vertex(part, p, unit(tilt), [(a * (end - u)) / s.size + shift[0], (b * (high2 - low)) / s.size + shift[1]], [id, level === 0 ? (i % 3 && j % 3 ? 0.55 : 0.4) : 0.5]));
         }
         for (let i = 0; i + 1 < n; i++) for (let j = 0; j + 1 < n; j++) { const q = i * n + j; part.index.push(grid[q], grid[q + 1], grid[q + n + 1], grid[q], grid[q + n + 1], grid[q + n]); }
         // The sides go back into the mortar.
         if (level === 0) {
-          const rim = [...marks.map((a) => [a, 0]), ...marks.slice(1).map((b) => [1, b]), ...marks.slice(0, -1).reverse().map((a) => [a, 1]), ...marks.slice(1, -1).reverse().map((b) => [0, b])];
+          const rim = [[0, 0], [1, 0], [1, 1], [0, 1]];
           const rings = rim.map(([a, b]) => { const p = face(a, b), n2 = unit(add(add([0, 0, 0], along, a - 0.5), Y, b - 0.5)); return [p, add(p, out, -0.07)].map((v, q) => m.vertex(part, v, n2, [(a * (end - u)) / s.size + shift[0], (b * h + q * 0.07) / s.size + shift[1]], [id, q ? 0.2 : 0.36])); });
           rings.forEach((r, i) => { const t = rings[(i + 1) % rings.length]; part.index.push(r[0], t[0], t[1], r[0], t[1], r[1]); });
         }
@@ -375,7 +383,7 @@ function roof(m) {
         const slipDown = random() < 0.05 ? between(0.01, 0.05) : between(-0.006, 0.006), t0 = Math.max(0, (r * step - 0.05) / slope), t1 = Math.min(1.01, ((r + 1) * step + 0.02 + slipDown) / slope), xm = (x0 + x1) / 2, turn = between(-0.012, 0.012);
         if (rows === 1) { flatWall(m, 'surface:slate', [at(x0, 0, 0.03), at(x1, 0, 0.03), at(x1, 1, 0.03), at(x0, 1, 0.03)], up); continue; }
         const a = add(at(xm, t0, 0.006), X, turn), b = add(at(xm, t1, 0.02 + random() * 0.008), X, -turn);
-        slate(m, a, b, x1 - x0, down, up);
+        slate(m, a, b, x1 - x0, down, up, r === rows - 1);
       }
     }
     // Barge boards and rafter ends.
@@ -390,13 +398,14 @@ function roof(m) {
 }
 
 /** A thin slab from `a` down to `b`: its face, its lower edge and its sides. */
-function slate(m, a, b, wide, down, up) {
+function slate(m, a, b, wide, down, up, seenBelow) {
   const part = m.part('surface:slate'), s = m.surface('surface:slate'), id = random(), shift = [random(), random()], long = size(minus(b, a)), w = wide / 2, thick = 0.014, chip = random() < 0.25 ? between(0.02, 0.06) : 0;
   const v = (p, n, u, q, l) => m.vertex(part, p, n, [u / s.size + shift[0], q / s.size + shift[1]], [id, l]);
   const low = [add(b, X, -w), add(add(b, X, w), down, -chip)], face = [v(add(a, X, -w), up, 0, 0, 0.45), v(add(a, X, w), up, wide, 0, 0.45), v(low[1], up, wide, long, 0.72), v(low[0], up, 0, long, 0.72)];
   part.index.push(face[0], face[1], face[2], face[0], face[2], face[3]);
   const edge = [low[0], low[1], add(low[1], up, -thick), add(low[0], up, -thick)].map((p, i) => v(p, down, i % 3 ? wide : 0, i > 1 ? thick : 0, 0.8));
   part.index.push(edge[0], edge[1], edge[2], edge[0], edge[2], edge[3]);
+  if (seenBelow) { const q = [add(a, X, -w), add(a, X, w), low[1], low[0]].map((p, i) => v(add(p, up, -thick), up.map((c) => -c), i % 3 ? wide : 0, i > 1 ? long : 0, 0.4)); part.index.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
   if (m.level === 0) for (const [f, p0, p1] of [[-1, add(a, X, -w), low[0]], [1, add(a, X, w), low[1]]]) { const q = [p0, p1, add(p1, up, -thick), add(p0, up, -thick)].map((p, i) => v(p, [f, 0, 0], i % 3 ? long : 0, i > 1 ? thick : 0, 0.6)); part.index.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
 }
 
@@ -414,8 +423,8 @@ function slip(m) {
     const s = Math.sign(z), hub = add(middle, [0, 0, z + s * 0.14]); m.tube('surface:iron', [add(middle, [0, 0, z]), hub, add(hub, [0.24 * s, 0.26, 0]), add(hub, [0.24 * s, 0.26, s * 0.26])], 0.02, { sides: level ? 4 : 8, look: 0.75 });
   }
   m.lathe('surface:spar', add(middle, [0, 0, -0.5]), Z, [[0, 0.0001], [0, 0.22], [0.04, 0.22], [0.05, 0.12], [0.95, 0.12], [0.96, 0.22], [1.0, 0.22], [1.0, 0.0001]], { sides: 22, wear: 0.9 });
-  const turns = []; for (let i = 0; i <= 11 * 14; i++) { const a = (i / 14) * TAU; turns.push(add(middle, [Math.cos(a) * 0.14, Math.sin(a) * 0.14, -0.42 + i * 0.0036])); }
-  if (level === 0) m.rope(turns, 0.018); else m.lathe('surface:rope', add(middle, [0, 0, -0.44]), Z, [[0, 0.12], [0, 0.155], [0.6, 0.155], [0.6, 0.12]], { sides: 14 });
+  const turns = []; for (let i = 0; i <= 8 * 14; i++) { const a = (i / 14) * TAU; turns.push(add(middle, [Math.cos(a) * 0.14, Math.sin(a) * 0.14, -0.42 + i * 0.0056])); }
+  if (level === 0) m.rope(turns, 0.026); else m.lathe('surface:rope', add(middle, [0, 0, -0.44]), Z, [[0, 0.12], [0, 0.155], [0.6, 0.155], [0.6, 0.12]], { sides: 14 });
   m.rope([turns.at(-1), add(middle, [0.9, -0.5, 0.5]), [8.0, -0.42, -1.2], [9.4, -0.78, -0.5], [11.0, -1.15, -0.1]], 0.018);
 }
 

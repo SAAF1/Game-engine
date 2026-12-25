@@ -5,11 +5,11 @@
   "textureSize": 1024,
   "color": {
     "tint": [
-      3.0,
-      2.9,
-      2.7
+      2.8,
+      2.85,
+      2.9
     ],
-    "saturation": 0.7
+    "saturation": 0.45
   },
   "roughness": [
     0.4,
@@ -33,7 +33,6 @@
       0.11
     ],
     "translucent": 0,
-    "tide": 0.75,
     "untile": false
   }
 }
