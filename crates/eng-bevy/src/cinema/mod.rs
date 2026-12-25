@@ -3,6 +3,8 @@
 
 mod file;
 mod finish;
+#[cfg(test)]
+mod tests;
 
 pub use file::*;
 pub use finish::Finish;
@@ -122,7 +124,7 @@ fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>)
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.size });
     let (direction, lux, color) = match cinema.sky.sun {
         Some(sun) => (sun_direction(look.light), sun.lux, sun.color),
-        None => (Vec3::new(-0.2, -1.0, 0.1), cinema.choice.overhead_lux, Vec3::ONE),
+        None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
     };
     if lux == 0.0 {
         return;
@@ -139,7 +141,7 @@ fn light_the_world(mut commands: Commands, cinema: Res<Cinema>, look: Res<Look>)
             ..default()
         },
         spread(shadows, false),
-        Transform::default().looking_to(direction, Vec3::Y),
+        Transform::default().looking_to(direction, Vec3::Z),
     ));
 }
 
@@ -259,27 +261,20 @@ fn haze_like(sky: &SkyFile, haze: &Haze, exposure: Exposure) -> DistanceFog {
     }
 }
 
+/// What a grey card reflects. Contrast leaves it as it is.
+const MIDDLE_GREY: f32 = 0.18;
+
 fn grade(film: &Film) -> ColorGrading {
-    let part = ColorGradingSection { contrast: film.contrast, ..default() };
+    // Bevy's own contrast cuts dark colors off to black. A power curve bends them like film does.
+    let part = ColorGradingSection {
+        gamma: 1.0 / film.contrast,
+        gain: MIDDLE_GREY.powf(1.0 / film.contrast - 1.0),
+        ..default()
+    };
     ColorGrading {
         global: ColorGradingGlobal { temperature: film.warmth, post_saturation: film.saturation, ..default() },
         shadows: part,
         midtones: part,
         highlights: part,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_sky_turns_to_the_sun() {
-        for light in [Light::Noon, Light::Morning, Light::Sunset] {
-            let to_sun = -sun_direction(light).normalize();
-            let height = to_sun.y;
-            let in_sky = Vec3::new(0.0, height, -(1.0 - height * height).sqrt());
-            assert!((turn_to_sun(-to_sun) * in_sky).distance(to_sun) < 1e-5, "{light:?}");
-        }
     }
 }

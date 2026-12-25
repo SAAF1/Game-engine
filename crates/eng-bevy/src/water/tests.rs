@@ -161,6 +161,19 @@ fn fake_sim() -> FakeSim {
 }
 
 #[test]
+fn motion_starts_from_the_same_waves() {
+    let sim = fake_sim();
+    let swell = Swell::new(sim.sea());
+    assert!(swell.real > 0);
+    let origin = DVec3::new(3000.0, 0.0, -7000.0);
+    let (now, before) = (swell.terms(origin, 12.5), swell.real_phases(origin, 12.5));
+    for i in 0..swell.real {
+        assert_eq!(now[i].phase, before[i / 4][i % 4]);
+    }
+    assert_ne!(before, swell.real_phases(origin, 12.4));
+}
+
+#[test]
 fn ships_in_view_come_first() {
     let hull = hulls::pack(&curvy_mask(), None, &mut Vec::new()).unwrap();
     // Nine close by but behind the camera, then one far ahead. Only eight fit.

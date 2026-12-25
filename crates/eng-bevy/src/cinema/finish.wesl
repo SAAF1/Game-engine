@@ -20,7 +20,7 @@ fn brightness(color: vec3<f32>) -> f32 {
 }
 
 fn random(at: vec2<u32>, seed: u32) -> f32 {
-    var h = at.x * 0x8da6b343u ^ at.y * 0xd8163841u ^ seed * 0xcb1ab31fu;
+    var h = (at.x * 0x8da6b343u) ^ (at.y * 0xd8163841u) ^ (seed * 0xcb1ab31fu);
     h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
     h = (h ^ (h >> 12u)) * 0x297a2d39u;
     h ^= h >> 15u;

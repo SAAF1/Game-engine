@@ -8,6 +8,8 @@ This directory stages shared testbed models, textures, motion clips, and visual 
 |---|---|
 | `raw/` | Unprocessed source assets dropped by humans or AIs: Blender exports, `TRELLIS.2` sculpted `.glb`s, CC0 PBR textures (Poly Haven / AmbientCG), `Kimodo` `.npz` motion clips |
 | `cooked/` | Engine-ready outputs produced by `tools/cooker`: `.glb`s Bevy 0.20.1 can load (no meshopt or quantization extensions), LOD0/1/2 chains, textures, `CoACD` compound convex hulls, Voronoi fracture graphs |
+| `skies/` | Scanned skies from [`tools/sky-cooker`](../tools/sky-cooker/README.md) |
+| `looks/` | How a scene is filmed: sky, exposure, film, and what each quality step pays for |
 | `references/` | Look-dev reference images, material calibration charts, and golden Mesa Lavapipe PNG screenshots for visual regression checks |
 
 ## Source Formats the Cooker Accepts (see [`ADR-001`](../docs/decisions/ADR-001-bevy-and-portable-sim-crates.md))

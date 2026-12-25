@@ -6,8 +6,8 @@
     // cd/m2 for a 1 in the files.
     nits: 2864.8,
     // Color and brightness just above the horizon, in cd/m2: away from the sun, and toward it.
-    horizon: (1334.5569, 1299.1179, 1261.8601),
-    horizon_at_sun: (2125.4788, 1774.7297, 1443.3334),
+    horizon: (1330.4990, 1309.4238, 1286.7279),
+    horizon_at_sun: (1819.7812, 1608.4519, 1410.8894),
     background: "overcast.background.ktx2",
     reflections: "overcast.reflections.ktx2",
     diffuse: "overcast.diffuse.ktx2",

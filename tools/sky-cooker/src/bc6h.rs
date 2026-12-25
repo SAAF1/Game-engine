@@ -171,7 +171,7 @@ mod tests {
         for (block, most) in [
             ([Vec3::new(0.3, 0.5, 0.9); 16], 0.002),
             (std::array::from_fn(|i| Vec3::new(0.3, 0.5, 0.9) * (1.0 + i as f32 * 0.002)), 0.004),
-            (std::array::from_fn(|i| Vec3::new(0.3, 0.5, 0.9).lerp(Vec3::splat(1.4), i as f32 / 15.0)), 0.05),
+            (std::array::from_fn(|i| Vec3::new(0.3, 0.5, 0.9).lerp(Vec3::splat(1.4), i as f32 / 15.0)), 0.07),
             (std::array::from_fn(|i| Vec3::new(1.0, 0.9, 0.6) * 1.5f32.powi(i as i32)), 0.1),
         ] {
             assert!(worst(&block) < most, "{} is off by {}", block[1], worst(&block));

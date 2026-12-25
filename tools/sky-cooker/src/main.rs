@@ -86,17 +86,19 @@ fn lum(c: Vec3) -> f32 {
     c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
 }
 
-/// Where in the scan to look for `elevation`, so that the scan's sun ends up at the wanted height. The horizon
-/// and the point overhead stay where they are.
+/// Where in the scan to look for `elevation`, so that the scan's sun ends up at the wanted height. The horizon,
+/// what is just above it, and the point overhead stay as they are.
 fn stretched(elevation: f32, scan_sun: f32, wanted: f32) -> f32 {
-    if elevation <= 0.0 {
-        return elevation;
-    }
-    // A power curve through all three points has no kink at the sun.
-    let top = PI / 2.0;
-    let power = (scan_sun / top).ln() / (wanted / top).ln();
-    top * (elevation / top).powf(power)
+    let share = if elevation <= wanted {
+        (elevation / wanted).max(0.0)
+    } else {
+        ((PI / 2.0 - elevation) / (PI / 2.0 - wanted)).max(0.0)
+    };
+    elevation + (scan_sun - wanted) * share * share * (3.0 - 2.0 * share)
 }
+
+/// Sine of the height at which the haze lets a third of the sky through.
+const HAZE: f32 = 0.05;
 
 /// More than this visibly squashes clouds.
 const MOST_STRETCH: f32 = 16.0;
@@ -118,10 +120,27 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
         ));
     }
     // From here on the sun is straight ahead, at -z.
-    let sky = |d: Vec3| {
+    let clear = |d: Vec3| {
         let (bearing, elevation) = bearing_and_height(d);
         let elevation = wanted.map_or(elevation, |wanted| stretched(elevation, scan_sun, wanted));
         scan.sample(turn + bearing, elevation)
+    };
+    // Sky-only scans have their lowest degrees painted in, often with streaks. Over the sea haze lies there.
+    let ring: Vec<Vec3> = (0..64)
+        .map(|i| {
+            let bearing = |j: i32| (i as f32 + j as f32 / 4.0) / 64.0 * 2.0 * PI;
+            let near = (-12..=12).map(|j| {
+                let (sin, cos) = bearing(j).sin_cos();
+                clear(Vec3::new(sin, HAZE * 2.0, -cos).normalize())
+            });
+            near.sum::<Vec3>() / 25.0
+        })
+        .collect();
+    let sky = |d: Vec3| {
+        let at = bearing_and_height(d).0.rem_euclid(2.0 * PI) / (2.0 * PI) * 64.0;
+        let i = at as usize;
+        let haze = ring[i % 64].lerp(ring[(i + 1) % 64], at.fract());
+        clear(d).lerp(haze, (-(d.y.max(0.0) / HAZE).powi(2)).exp())
     };
     let sharp = Cube::from_fn(recipe.size, |d| if d.y > -0.02 { sky(d) } else { Vec3::ZERO });
     let sun_way = wanted.map(|e| Vec3::new(0.0, e.sin(), -e.cos()));
@@ -179,7 +198,7 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     let diffuse = levels[2].diffuse(32);
 
     // Haze has the color of the sky just above the horizon.
-    let ring = |toward: bool| {
+    let horizon = |toward: bool| {
         let near = levels[1].pixels().filter(|(d, ..)| (0.01..0.08).contains(&d.y));
         let side = near.filter(|(d, ..)| (d.z < -0.9) == toward && (toward || d.z > -0.5));
         let (sum, area) = side.fold((Vec3::ZERO, 0.0), |(sum, all), (_, area, c)| (sum + c * area, all + area));
@@ -204,8 +223,8 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
         recipe.sky_lux,
         scan_sun.to_degrees(),
         average * nits,
-        numbers(ring(false)),
-        numbers(ring(true)),
+        numbers(horizon(false)),
+        numbers(horizon(true)),
         name = recipe.name,
     );
     let save = |kind: &str, bytes: &[u8]| {

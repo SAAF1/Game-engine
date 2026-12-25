@@ -426,8 +426,10 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
 @if(!PREPASS_PIPELINE)
 @fragment
 fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let dx = dpdx(in.rest);
-    let dy = dpdy(in.rest);
+    // Smoothing over several frames asks for finer detail than one frame can hold. Half of
+    // what textures get, because the whole of it makes the ripples crawl.
+    let dx = dpdx(in.rest) * exp2(0.5 * view.mip_bias);
+    let dy = dpdy(in.rest) * exp2(0.5 * view.mip_bias);
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
         discard;
