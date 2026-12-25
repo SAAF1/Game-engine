@@ -26,13 +26,13 @@ fn height(waves: &[Wave]) -> f64 {
 fn wind_waves_are_a_little_higher_than_jonswaps_own_height_law() {
     for (speed, fetch) in [(8.0, 60e3), (12.0, 150e3), (15.0, 200e3), (20.0, 300e3)] {
         let wind = WindSea { wind_speed_10m: speed, fetch, sharpness: 0.5, ..wind() };
-        let mut waves = wind.waves();
-        waves.extend(wind.ripples(60, 0.05));
+        let short: f64 = (0..4000).map(|i| wind.energy(2.4825 + (f64::from(i) + 0.5) * 0.01) * 0.01).sum();
+        let height = (height(&wind.waves()).powi(2) + 16.0 * short).sqrt();
         let law = 0.0016 * (GRAVITY * fetch / (speed * speed)).sqrt() * speed * speed / GRAVITY;
         let squeeze = |w: &Wave| (w.wavenumber() * w.amplitude).powi(2) / 2.0;
         let sigmas = 1.0 / wind.waves().iter().map(squeeze).sum::<f64>().sqrt();
-        println!("{speed} m/s over {fetch} m: {:.2} m, law {law:.2} m, folds at {sigmas:.1} sigma", height(&waves));
-        assert!((1.15..1.4).contains(&(height(&waves) / law)));
+        println!("{speed} m/s over {fetch} m: {:.2} m, law {law:.2} m, folds at {sigmas:.1} sigma", height);
+        assert!((1.15..1.4).contains(&(height / law)));
     }
 }
 
@@ -57,19 +57,42 @@ fn waves_hold_the_energy_of_the_spectrum() {
 fn waves_spread_around_the_wind_and_short_ones_more() {
     let wind = wind();
     // Mean direction and spread, weighted by energy.
-    let lean = |waves: Vec<Wave>| {
+    let lean = |waves: &mut dyn Iterator<Item = ([f64; 2], f64)>| {
+        let heading = wind.heading_deg.to_radians();
+        let (wx, wz) = (heading.sin(), -heading.cos());
         let (mut along, mut across, mut all) = (0.0, 0.0, 0.0);
-        for w in waves {
-            let (sin, cos) = (w.heading_deg - wind.heading_deg).to_radians().sin_cos();
-            let energy = w.amplitude * w.amplitude;
-            (along, across, all) = (along + energy * cos, across + energy * sin, all + energy);
+        for ([x, z], energy) in waves {
+            (along, across) = (along + energy * (x * wx + z * wz), across + energy * (wx * z - wz * x));
+            all += energy;
         }
         (across.atan2(along).to_degrees(), along.hypot(across) / all)
     };
-    let (long, short) = (lean(wind.waves()), lean(wind.ripples(60, 0.05)));
+    let long = lean(&mut wind.waves().iter().map(|w| (w.direction(), w.amplitude.powi(2))));
+    let k = TAU / 2.0;
+    let short = lean(&mut (0..360).map(|i| {
+        let (sin, cos) = f64::from(i).to_radians().sin_cos();
+        ([cos, sin], wind.density([cos * k, sin * k]))
+    }));
     println!("long waves lean {:.1} degrees with {:.2}, short {:.1} with {:.2}", long.0, long.1, short.0, short.1);
-    assert!(long.0.abs() < 6.0 && short.0.abs() < 15.0);
+    assert!(long.0.abs() < 6.0 && short.0.abs() < 0.1);
     assert!(long.1 > 0.75 && short.1 < long.1);
+}
+
+/// Short waves come from the density over wave vectors. It must hold the same energy as the spectrum.
+#[test]
+fn density_and_spectrum_agree() {
+    let wind = wind();
+    let (from, to, step) = (1.0f64, 3.0f64, 0.01);
+    let cells = (-300..300).flat_map(|i| (-300..300).map(move |j| (f64::from(i) + 0.5, f64::from(j) + 0.5)));
+    let area: f64 = cells
+        .map(|(i, j)| [i * step, j * step])
+        .filter(|[x, z]| (from..to).contains(&x.hypot(*z)))
+        .map(|k| wind.density(k) * step * step)
+        .sum();
+    let (from, to) = ((GRAVITY * from).sqrt(), (GRAVITY * to).sqrt());
+    let step = (to - from) / 1e4;
+    let line: f64 = (0..10_000).map(|i| wind.energy(from + (f64::from(i) + 0.5) * step) * step).sum();
+    assert!((area / line - 1.0).abs() < 0.01, "{area} and {line}");
 }
 
 #[test]

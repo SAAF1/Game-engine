@@ -82,7 +82,7 @@ impl WindSea {
     /// The waves that physics and pictures share, longest first within each part: wind sea, then swells.
     pub fn waves(&self) -> Vec<Wave> {
         let shortest = (GRAVITY * TAU / SHORTEST_FELT).sqrt();
-        let mut waves = self.wind_waves(0.7 * self.peak()..shortest, WIND_WAVES, 0, self.sharpness);
+        let mut waves = self.wind_waves(0.7 * self.peak()..shortest, WIND_WAVES, self.sharpness);
         for (i, train) in self.swell.iter().enumerate() {
             let peak = TAU / train.period;
             let mut random = Random::new(self.seed, 2 + i as u64);
@@ -100,17 +100,25 @@ impl WindSea {
         waves
     }
 
-    /// Waves too short to move a ship, down to `shortest` metres, longest first. Only for pictures.
-    pub fn ripples(&self, count: usize, shortest: f64) -> Vec<Wave> {
-        let from = (GRAVITY * TAU / SHORTEST_FELT).sqrt().max(0.7 * self.peak());
-        self.wind_waves(from..(GRAVITY * TAU / shortest).sqrt(), count, 1, 0.0)
+    /// Energy of the wind's waves by wave vector (x, z) in radians per metre, m⁴. Pictures use it for the
+    /// waves too short to move a ship. Those are left out of [`WindSea::waves`], so each wave exists once.
+    pub fn density(&self, [kx, kz]: [f64; 2]) -> f64 {
+        let k = libm::hypot(kx, kz);
+        let omega = (GRAVITY * k).sqrt();
+        let heading = self.heading_deg.to_radians();
+        let (wx, wz) = (libm::sin(heading), -libm::cos(heading));
+        let beta = spread(omega / self.peak());
+        let sech = 1.0 / libm::cosh(beta * libm::atan2(wx * kz - wz * kx, wx * kx + wz * kz));
+        let directions = beta / 2.0 * sech * sech / libm::tanh(beta * PI);
+        // From energy per rad/s to energy per area of wave vectors.
+        self.energy(omega) * directions * 0.5 * (GRAVITY / k).sqrt() / k
     }
 
-    fn wind_waves(&self, omegas: std::ops::Range<f64>, count: usize, stream: u64, steepness: f64) -> Vec<Wave> {
+    fn wind_waves(&self, omegas: std::ops::Range<f64>, count: usize, steepness: f64) -> Vec<Wave> {
         if omegas.start >= omegas.end {
             return Vec::new();
         }
-        let mut random = Random::new(self.seed, stream);
+        let mut random = Random::new(self.seed, 0);
         let peak = self.peak();
         (cells(|w| self.energy(w), omegas, count).iter().enumerate())
             .map(|(n, cell)| {
@@ -210,7 +218,7 @@ impl Cell {
 struct Random(u64);
 
 impl Random {
-    /// Each stream of a seed is independent, so more ripples never change the waves ships float on.
+    /// Each stream of a seed is independent, so a change to the swell never changes the wind's waves.
     fn new(seed: u64, stream: u64) -> Self {
         let mut mixed = Self(seed ^ stream.wrapping_mul(0xd1b5_4a32_d192_ed03));
         mixed.bits();

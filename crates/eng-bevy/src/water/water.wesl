@@ -55,10 +55,11 @@ struct Rings {
 }
 
 struct Sea {
-    waves: array<Wave, 192>,
+    waves: array<Wave, 128>,
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
+    tiles: array<vec4<f32>, 3>,
     noise_origin: vec2<f32>,
     level: f32,
     real_end: u32,
@@ -75,6 +76,10 @@ struct Sea {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> interiors: array<vec4<f32>>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var ripples_0: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var ripple_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var ripples_1: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripples_2: texture_2d<f32>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -289,7 +294,8 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
     // horizon they line up in rows, so there the light comes from many made-up waves instead.
     // A wind makes enough waves by itself.
-    let far = select(smoothstep(60.0, 350.0, away), 0.0, sea.real_end == sea.distant_end);
+    let windy = sea.steepest > 0.0;
+    let far = select(smoothstep(60.0, 350.0, away), 0.0, windy);
     let real_share = 1.0 - 0.75 * far;
     var out = Surface(vec2(0.0), 0.0, 0.0);
     var squeeze = vec3(0.0);
@@ -337,8 +343,27 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
             crest += steep * group * sin(angle);
         }
     }
-    out.crest = clamp(crest / max(select(steepest, sea.steepest, sea.steepest > 0.0), 1e-6), -1.0, 1.0);
+    if windy {
+        for (var i = 0u; i < 3u; i++) {
+            let ripple = tile(i, rest, dx, dy);
+            out.slope += gusts * ripple.xy;
+            out.hidden += gusts * gusts * max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
+        }
+    }
+    out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
+}
+
+/// Average slope of the ripples in one pixel, and of its square. `ripples.rs` lays the tiles out.
+fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let t = sea.tiles[i];
+    let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+    let at = turn * rest + t.xy;
+    switch i {
+        case 0u: { return textureSampleGrad(ripples_0, ripple_sampler, at, turn * dx, turn * dy); }
+        case 1u: { return textureSampleGrad(ripples_1, ripple_sampler, at, turn * dx, turn * dy); }
+        default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
+    }
 }
 
 /// How much of a wave is left after averaging it over one pixel. Picking a single point instead would

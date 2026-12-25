@@ -2,6 +2,7 @@
 
 mod grid;
 mod hulls;
+mod ripples;
 mod sea;
 #[cfg(test)]
 mod tests;
@@ -58,6 +59,14 @@ struct WaterMaterial {
     /// Every ship's interior, see [`hulls`].
     #[storage(1, read_only)]
     interiors: Handle<ShaderBuffer>,
+    /// Slopes of the ripples of a wind's sea, see [`ripples`].
+    #[texture(2)]
+    #[sampler(3)]
+    ripples_0: Handle<Image>,
+    #[texture(4)]
+    ripples_1: Handle<Image>,
+    #[texture(5)]
+    ripples_2: Handle<Image>,
 }
 
 #[derive(ShaderType, Clone)]
@@ -66,6 +75,8 @@ struct SeaTerms {
     hulls: [HullTerm; MAX_HULLS],
     patches: [Patch; MAX_HULLS],
     rings: Rings,
+    /// Where each tile of ripples lies, see [`ripples::Ripples::places`].
+    tiles: [Vec4; 3],
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
     /// Bevy's height of the sea's middle level.
@@ -158,6 +169,7 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<WaterMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
@@ -193,7 +205,13 @@ fn spawn(
     }
     let prepared = Prepared { swell: Swell::new(&data.sea), hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 1080, 0.0);
+    let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
+    let [ripples_0, ripples_1, ripples_2] =
+        std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let material = materials.add(WaterMaterial {
+        ripples_0,
+        ripples_1,
+        ripples_2,
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
@@ -225,7 +243,7 @@ fn update(
     checks: Res<WaterChecks>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
-    mut materials: ResMut<Assets<WaterMaterial>>,
+    (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
 ) {
     let Some((place, lens, camera)) = camera.iter().next() else { return };
     let height = camera.physical_target_size().map_or(1080, |size| size.y);
@@ -239,6 +257,14 @@ fn update(
             && let Some(mut material) = materials.get_mut(&material.0)
         {
             material.sea = terms.clone();
+            if let Some(ripples) = &prepared.swell.ripples {
+                let handles = [&material.ripples_0, &material.ripples_1, &material.ripples_2];
+                for (handle, data) in handles.into_iter().zip(ripples.pictures(frame.0.time)) {
+                    if let Some(mut image) = images.get_mut(handle) {
+                        image.data = Some(data);
+                    }
+                }
+            }
         }
     }
 }
@@ -301,6 +327,7 @@ fn sea_terms(
         hulls: slots,
         patches: patch_slots,
         rings: Rings::new(view, swell),
+        tiles: swell.ripples.as_ref().map(|r| r.places(origin.0)).unwrap_or_default(),
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
         level: view.sea_level,
         real_end: swell.real as u32,

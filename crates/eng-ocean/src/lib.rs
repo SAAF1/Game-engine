@@ -50,7 +50,7 @@ pub struct SeaState {
 }
 
 /// A sea raised by a steady wind over deep water, with swell from elsewhere. The same values always give
-/// the same waves. [`WindSea::waves`] move ships, [`WindSea::ripples`] are only for pictures.
+/// the same waves. [`WindSea::waves`] move ships, [`WindSea::density`] has the shorter ones that only pictures show.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WindSea {
     /// Mean wind over 10 minutes, 10 m above the water, without gusts, m/s. JONSWAP takes it as it is.
