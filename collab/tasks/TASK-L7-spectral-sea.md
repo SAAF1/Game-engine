@@ -19,6 +19,8 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 ## To go on from here
 - **Now:** PR #29, both halves of its review answered on `m2/l7-review-fixes`: water, mirror and physics tests pass there. It goes to #29 once #72 (foam and wakes) is in `main` and merged in here.
 - **Second PR** (`m2/l7b-whitecaps`, finished, needs `m2/l7-review-fixes` merged in), from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths. The reviewer's order beside plate 3: short steep waves of 1 to 5 m with real shape near the ship, more whitecaps with lace and streaks, foam at the hull.
+- **Then the grid in view** ([below](#through-a-spyglass-a-proposal-not-built)), before short waves with real shape. Waves under 10 m have a standard deviation of 8 cm. Once drawn as real shape, physics has to feel them, or gate 5 fails, and the mesh's corners are 1.1 to 1.5 m apart, too coarse to show them.
+- **Then short waves of 2 to 10 m with real shape:** one repeating tile of heights, worked out once on the CPU and read by physics and pictures. Rerun the physics gates.
 - **Later:** Low adds up all 112 waves in each pixel; it could skip those smaller than a pixel.
 - A cloud machine first needs: `mold mesa-vulkan-drivers libvulkan1 libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libudev-dev libasound2-dev libx11-dev pkg-config`
 - Pictures: `cargo xtask shot scenarios/sea.scenario.ron --stand-ins --light sunset`. For "before", point its `sea` at `m1.sea.ron`.
