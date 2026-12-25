@@ -7,6 +7,7 @@ use crate::{
     play::PlayPlugin,
     scene::*,
     surface::Wetness,
+    water::WaterMirror,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -27,6 +28,7 @@ pub fn view<S: SimApi + Send + 'static>(
     quality: Quality,
     light: Option<Light>,
     wetness: f32,
+    mirror: bool,
     allow_stand_ins: bool,
 ) -> AppExit {
     let data = match SceneData::new(&sim, path, allow_stand_ins) {
@@ -44,6 +46,7 @@ pub fn view<S: SimApi + Send + 'static>(
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
         .insert_resource(Wetness(wetness))
+        .insert_resource(WaterMirror(mirror))
         .insert_resource(data);
     if let Some(camera) = sim.scenario().cameras.first() {
         app.insert_resource(ActiveCamera(camera.name.clone()));

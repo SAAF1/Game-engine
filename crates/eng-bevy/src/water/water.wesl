@@ -413,16 +413,28 @@ fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
 
 // ---------------------------------------------------------------- Mirror
 
-/// Metres along the water to the nearest hull that has a patch. The numbers are the patch's margins, see
-/// `PATCH_SIDE` and `PATCH_BEHIND` in `grid.rs`.
-fn to_nearest_ship(world: vec3<f32>) -> f32 {
-    var nearest = 1000.0;
+/// The way along the water to the nearest hull that has a patch, and how far it is. Points to her keel and not
+/// to her side, so that it also makes sense right beside her.
+struct ToShip {
+    way: vec2<f32>,
+    far: f32,
+}
+
+/// The numbers are the patch's margins, see `PATCH_SIDE` and `PATCH_BEHIND` in `grid.rs`.
+fn to_nearest_ship(world: vec3<f32>) -> ToShip {
+    var nearest = ToShip(vec2(0.0), 1000.0);
     for (var i = 0u; i < sea.patch_count; i++) {
         let p = sea.patches[i];
         let away = world.xz - p.center;
-        let place = vec2(dot(away, vec2(p.astern.y, -p.astern.x)), dot(away, p.astern) + 7.5);
-        let outside = max(abs(place) - (p.half_size - vec2(10.0, 17.5)), vec2(0.0));
-        nearest = min(nearest, length(outside));
+        let across = vec2(p.astern.y, -p.astern.x);
+        let place = vec2(dot(away, across), dot(away, p.astern) + 7.5);
+        let half_size = p.half_size - vec2(10.0, 17.5);
+        let far = length(max(abs(place) - half_size, vec2(0.0)));
+        if far < nearest.far {
+            let keel = max(half_size.y - half_size.x, 0.0);
+            let to_keel = vec2(0.0, clamp(place.y, -keel, keel)) - place;
+            nearest = ToShip(normalize(across * to_keel.x + p.astern * to_keel.y + vec2(1e-6, 0.0)), far);
+        }
     }
     return nearest;
 }
@@ -432,12 +444,17 @@ fn to_nearest_ship(world: vec3<f32>) -> f32 {
 /// The picture was drawn for a flat sea. A ray that a wave sends another way hits the ship somewhere else,
 /// so this follows the ray to about where the ship is and looks up the mirror image of that point.
 fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> vec4<f32> {
-    let far = to_nearest_ship(world);
-    if far >= 1000.0 {
+    let ship = to_nearest_ship(world);
+    if ship.far >= 1000.0 {
         return vec4(0.0);
     }
     let ray = reflect(-to_eye, normal);
-    let reach = clamp(far / max(length(ray.xz), 0.2), 0.3, 80.0);
+    // Water behind her sends the eye further away from her. The picture would show her there too.
+    let toward = smoothstep(0.0, 0.1, dot(ray.xz, ship.way) / max(length(ray.xz), 1e-4));
+    if toward <= 0.0 {
+        return vec4(0.0);
+    }
+    let reach = clamp(ship.far / max(length(ray.xz), 0.2), 0.3, 80.0);
     var sum = vec4(0.0);
     // Ripples too small to see spread the reflection up and down.
     for (var i = -2; i <= 2; i++) {
@@ -449,7 +466,7 @@ fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughne
             sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
         }
     }
-    return sum / 5.0;
+    return sum * toward / 5.0;
 }
 
 // ---------------------------------------------------------------- Picture
