@@ -3,6 +3,7 @@
 // Written by crates/eng-sim/tests/scenes.rs. Change it there.
 (
     gltf_path: "test-hull.glb",
+    gltf_path_astc: None,
     lods: [],
     colliders: Compound(
         parts: [

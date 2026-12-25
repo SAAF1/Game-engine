@@ -434,6 +434,7 @@ A cooked model manifest:
 | Character | 1.8 m tall, 0.3 m radius, 80 kg, walks at 1.4 m/s |
 | Cannonball | 0.08 m radius, 14.5 kg, `continuous: true`. 400 m/s relative to the muzzle, plus the ship's velocity at that point |
 | Settled | 5 s after the start of a test |
+| Moving crate (gate 6) | Faster than 0.1 m/s relative to the deck. "While moving" counts only the contacts of these crates |
 | "Expected point" of a hit | Within 10 cm of where the ball's path (muzzle velocity, ship velocity and gravity) meets the moving plank |
 | Cooked model tolerance | Vertices within 1 mm of the source, including in animated poses |
 | Image size | 1280 × 720 for checks, 1920 × 1080 for pictures sent to `@saaf1` |
