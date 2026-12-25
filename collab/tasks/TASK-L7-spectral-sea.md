@@ -12,12 +12,12 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 ## Done when
 - [x] Spectrum, swell, checks, and a quick exact sum on the CPU: [eng-ocean](../../crates/eng-ocean/README.md#a-sea-made-by-a-wind)
 - [x] Drawn against simulated height within 5 cm up to 150 m: `water/tests/wind.rs`. Worst 41 mm. Straight down from 100 m misses it: 133 mm, 0.4 pixels
-- [ ] Milestone 1's physics gates on the new sea: `crates/eng-sim/tests/wind_sea.rs`
+- [x] Milestone 1's physics gates on the new sea: `crates/eng-sim/tests/wind_sea.rs`. Seeds were picked so that crates do reach the people; 72 runs over 12 seeds never failed for another reason
 - [ ] Every older gate and test still passes (`cargo xtask check --all`)
 - [ ] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
-- **Now:** the first pictures looked no better than the old sea, only combed: 64 ripples between 10 m and 4 cm are far too few. Replacing them by three small tiles of slopes (`water/ripples.rs`), transformed on the CPU each frame. Ripples only tilt the light, so nothing measured so far changes.
+- **Now:** the sea looks right at noon, sunset and overcast. Ripples come from three tiles of slopes, transformed on the CPU each frame. Next: `cargo xtask check --all`, a check that the old sea's pictures are unchanged, then the evidence pictures, README numbers and the PR.
 - A cloud machine first needs: `mold mesa-vulkan-drivers libvulkan1 libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libudev-dev libasound2-dev libx11-dev pkg-config`
 - Then the unticked boxes above, in order. `GATE_NUMBERS` in the eng-ocean README is waiting for the second.
 - Pictures: `cargo xtask shot scenarios/sea.scenario.ron --stand-ins --light sunset`. For "before", point its `sea` at `m1.sea.ron`.

@@ -424,6 +424,17 @@ fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
     return lines * 0.55 + fine * 0.3 + bubbles * 0.15;
 }
 
+/// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
+/// So on average, water it can't resolve seems to lean toward it, and mirrors higher, darker sky. Each slope
+/// counts by the area it shows (Bruneton, Neyret and Holzschuch 2010). `variance` is that along one direction.
+fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
+    let flat_angle = length(to_eye.xz) / max(abs(to_eye.y), 0.001);
+    let deviation = sqrt(variance);
+    let lean = deviation * flat_angle;
+    // Exact for small and for large `lean`, where only the sides facing the eye are left.
+    return normalize(to_eye.xz + vec2(1e-6, 0.0)) * deviation * lean / (1.0 + 0.8 * lean);
+}
+
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
 /// are rounded off, because a hard one draws dark blobs with sharp edges.
 fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
@@ -454,12 +465,22 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
 
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
-    var normal = normalize(vec3(-water.slope.x, 1.0, -water.slope.y));
+    let windy = sea.steepest > 0.0;
+    var slope = water.slope;
+    if windy {
+        slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
+    }
+    var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
     // break in a pattern that visibly repeats. Water also churns along a hull.
     let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
-    let breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
+    var breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
+    if windy {
+        // A hundred waves already break in no pattern, so small patches only tear up the edges.
+        let torn_edge = noise(in.rest, 0.125) * 0.45 + noise(in.rest, 0.5) * 0.35 + noise(in.rest, 2.0) * 0.2;
+        breaking = smoothstep(0.62, 0.95, water.crest + 1.1 * (torn_edge - 0.5)) * sea.whitecaps;
+    }
     let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.35 + 0.6 * noise(in.rest, 0.5) + 0.6 * noise(in.rest, 0.125));
     let bubbles = foam(in.rest, saturate(max(breaking, churned)), sqrt(length(dx) * length(dy)));
 

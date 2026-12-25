@@ -45,7 +45,7 @@ fn pass(name: &str, seed: u64) {
 /// The seeds of the scenes with falling crates below are ones where a crate does reach the person. This shows
 /// that nothing worse hides behind the other seeds: there, the only failure is that nobody was touched.
 #[test]
-#[ignore = "3 minutes on 4 cores"]
+#[ignore = "6 minutes on 4 cores"]
 fn other_seas_only_fail_to_drop_a_crate_on_someone() {
     let names: Vec<_> = gates::GATES.iter().map(|g| g.name).filter(|n| n.starts_with("people_")).collect();
     let worse: Vec<String> = std::thread::scope(|scope| {
@@ -84,9 +84,9 @@ gates! {
     volley: "volley", 1;
     people: "people", 1;
     leaned_on_1: "people_leaned_on_1", 5;
-    leaned_on_2: "people_leaned_on_2", 6;
+    leaned_on_2: "people_leaned_on_2", 5;
     leaned_on_3: "people_leaned_on_3", 7;
-    leaned_on_4: "people_leaned_on_4", 1;
-    knocked_1: "people_knocked_1", 7;
-    knocked_2: "people_knocked_2", 1;
+    leaned_on_4: "people_leaned_on_4", 8;
+    knocked_1: "people_knocked_1", 11;
+    knocked_2: "people_knocked_2", 7;
 }
