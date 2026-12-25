@@ -317,13 +317,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_four_are_measured_and_nothing_falls() {
+    fn all_six_are_measured_and_nothing_falls() {
         let scenario = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/benchmark.scenario.ron"));
         let lines = measure(scenario, Duration::from_millis(100));
         println!("{}", lines.join("\n"));
         assert!(!lines.iter().any(|line| line.contains("NOT MEASURED")));
-        for all in [" 10 crates still", " 100 crates still", " 20 still upright", " 50 still upright"] {
-            assert_eq!(lines.iter().filter(|line| line.contains(all)).count(), 1, "{all}");
+        // Crates twice, because of their contacts.
+        for (all, times) in
+            [(" 10 crates still", 2), (" 100 crates still", 2), (" 20 still upright", 1), (" 50 still upright", 1)]
+        {
+            assert_eq!(lines.iter().filter(|line| line.contains(all)).count(), times, "{all}");
         }
         assert!(measure(Path::new("no/such.ron"), Duration::ZERO)[2].contains("NOT MEASURED"));
     }

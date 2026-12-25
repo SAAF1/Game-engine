@@ -9,10 +9,14 @@ const SCENE: &str = "scenarios/benchmark.scenario.ron";
 const FILES: [&str; 2] = ["scenarios/*.ron", "assets/cooked/test_ship/test_ship.*"];
 /// The same for the speed test, which is a public download: only what it needs. The workflow `speed-test.yml` has the
 /// same list, and refuses to publish anything else.
-const SPEED_TEST_FILES: [&str; 5] = [
+const SPEED_TEST_FILES: [&str; 9] = [
     "scenarios/benchmark.scenario.ron",
     "scenarios/benchmark-detailed.scenario.ron",
+    "scenarios/benchmark-people.scenario.ron",
     "scenarios/m1.sea.ron",
+    "assets/cooked/public_man/LICENSE-ICT-FaceKit.txt",
+    "assets/cooked/public_man/public_man.glb",
+    "assets/cooked/public_man/public_man.model.ron",
     "assets/cooked/test_ship/test_ship.glb",
     "assets/cooked/test_ship/test_ship.model.ron",
 ];
@@ -98,7 +102,7 @@ pub fn run(args: Args) -> Outcome {
                 .map_err(|e| format!("{file}: {e}. Make it first: `npm run detailed-ship` in tools/cooker"))?;
         }
         licenses =
-            format!("{}\n{licenses}", scans(&std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?));
+            format!("{}\n{licenses}", sources(&std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?));
     }
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
@@ -131,16 +135,17 @@ pub fn run(args: Args) -> Outcome {
     Ok(())
 }
 
-/// Who scanned the ship's surfaces, from the list of credits.
-fn scans(credits: &str) -> String {
-    let rows = credits.lines().filter(|line| line.contains("surfaces/scans/"));
+/// Who scanned the ship's surfaces and made the man's parts, from the list of credits.
+fn sources(credits: &str) -> String {
+    let rows = credits.lines().filter(|line| line.contains("surfaces/scans/") || line.contains("cooked/public_man/"));
     let rows = rows.map(|row| row.trim_matches(['|', ' ']).replace('`', "") + "\n");
-    format!("The detailed ship's surfaces are made from these scans:\n{}", rows.collect::<String>())
+    format!("The detailed ship's surfaces and the man are made from these sources:\n{}", rows.collect::<String>())
 }
 
 /// What the speed test measures after the first scene. Each adds to the report, and none can spoil it.
-const MORE: [&str; 2] = [
+const MORE: [&str; 3] = [
     "scenarios/benchmark-detailed.scenario.ron --quality medium --seconds 8",
+    "scenarios/benchmark-people.scenario.ron --quality medium --seconds 8",
     "scenarios/benchmark.scenario.ron --processor",
 ];
 
@@ -218,7 +223,7 @@ hold the right mouse button to look around, Escape to quit.
 const README: &str = "\
 SPEED TEST
 
-It takes about 4 minutes, up to 10 on a slow machine. At the end a small text opens.
+It takes about 5 minutes, up to 15 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
@@ -239,8 +244,8 @@ It holds the speed and the kind of chip, memory and screen. Nothing about you, a
 
 6. If it asks whether Terminal may use your Downloads folder, press \"Allow\".
 
-7. A window with ships opens, closes, and opens once more. Don't cover it and don't touch anything until the text
-   opens. Before that, the Mac works for 20 seconds without a window.
+7. Three windows with ships open, one after the other. Don't cover them and don't touch anything until the text
+   opens. Before that, the Mac works for 30 seconds without a window.
 
 If steps 3 to 5 don't work, there is another way. It only affects this one folder:
    - Press Command and Space, type Terminal and press Enter.
@@ -253,7 +258,7 @@ If steps 3 to 5 don't work, there is another way. It only affects this one folde
 const README: &str = "\
 SPEED TEST
 
-It takes about 4 minutes, up to 10 on a slow machine. At the end a small text opens.
+It takes about 5 minutes, up to 15 on a slow machine. At the end a small text opens.
 Paste all of it into the chat.
 
 It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
@@ -275,10 +280,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_scans_are_credited() {
-        let credits = scans(include_str!("../../../assets/CREDITS.md"));
-        assert_eq!(credits.matches("CC0").count(), SURFACES.len(), "{credits}");
-        assert!(!credits.contains("public_man"));
+    fn the_sources_are_credited() {
+        let credits = sources(include_str!("../../../assets/CREDITS.md"));
+        assert_eq!(credits.matches("surfaces/scans/").count(), SURFACES.len(), "{credits}");
+        assert!(credits.contains("ICT-FaceKit") && credits.contains("MPFB2"), "{credits}");
     }
 
     #[test]

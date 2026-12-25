@@ -1,5 +1,5 @@
 # Puts the speed test on this repo's releases page, for people to download. Started by hand only, and only from `main`.
-# It holds our two public test ships, made by this repo's scripts, with CC0 surfaces, and nothing else. `@saaf1` agreed to a public download on 25 December 2026.
+# It holds our two public test ships, made by this repo's scripts, with CC0 surfaces, and our public man, and nothing else. `@saaf1` agreed to a public download on 25 December 2026.
 name: Publish the speed test
 on:
   workflow_dispatch:
@@ -69,10 +69,10 @@ jobs:
           cd "$RUNNER_TEMP"
           { echo '```'; cat pasted.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           head -1 pasted.txt | grep '^Benchmark '
-          # Four cameras, then the detailed ship, then the processor.
-          test "$(grep -c '^camera .* FPS' pasted.txt)" = 5
+          # Four cameras, then the detailed ship, then her with people, then the processor.
+          test "$(grep -c '^camera .* FPS' pasted.txt)" = 6
           grep '^physics, on' pasted.txt
-          test "$(grep -c 'like the first again: ' pasted.txt)" = 2
+          test "$(grep -c 'like the first again: ' pasted.txt)" = 3
           # Nobody covers the window here, so noticing one would be a false alarm.
           if grep -E "can't be seen|the window was hidden|the window changed its size|NOT MEASURED|NOT VALID|NOT FINISHED|SKIPPED" run.log pasted.txt; then
             exit 1
@@ -113,9 +113,13 @@ jobs:
 
           # These must be the very same files as in the repo.
           OURS = [
+              "assets/cooked/public_man/LICENSE-ICT-FaceKit.txt",
+              "assets/cooked/public_man/public_man.glb",
+              "assets/cooked/public_man/public_man.model.ron",
               "assets/cooked/test_ship/test_ship.glb",
               "assets/cooked/test_ship/test_ship.model.ron",
               "scenarios/benchmark-detailed.scenario.ron",
+              "scenarios/benchmark-people.scenario.ron",
               "scenarios/benchmark.scenario.ron",
               "scenarios/m1.sea.ron",
           ]

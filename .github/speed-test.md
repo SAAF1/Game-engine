@@ -1,4 +1,4 @@
-This measures how fast your Mac draws our test scene. It takes about 4 minutes, up to 10 on a slow machine. The download is about 90 MB. The result holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
+This measures how fast your Mac draws our test scene. It takes about 5 minutes, up to 15 on a slow machine. The download is about 100 MB. The result holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
 
 Close other programs and plug in the charger first.
 
@@ -11,7 +11,7 @@ Press Command and Space, type **Terminal** and press Enter. Copy this whole line
 
 It fetches our program from this page and starts it. A program fetched this way skips the Mac's check for unknown developers, so only do this if you trust us. The other way is below.
 
-A window with ships opens, closes, and opens once more. Leave it alone. After that the Mac works for 20 seconds without a window. When Terminal says **Copied**, paste into the chat.
+Three windows with ships open, one after the other. Leave them alone. After that the Mac works for 30 seconds without a window. When Terminal says **Copied**, paste into the chat.
 
 ## The way with clicks
 1. Download **game-engine-macos.tar.gz** below and double-click it in your Downloads folder. A folder appears. If a folder is already there, just open it. Ignore the two "Source code" files.
@@ -20,7 +20,7 @@ A window with ships opens, closes, and opens once more. Leave it alone. After th
 4. Open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** and confirm with your password or Touch ID. If nothing opens then, double-click **benchmark** again.
 5. If the Mac now says the same about **eng-view**, do steps 3 and 4 for that one too. Then press **Enter** in the text window. If the text window says it didn't work while the Mac is still asking, ignore that and go on.
 6. If it asks whether Terminal may use your Downloads folder, press **Allow**.
-7. A window with ships opens, closes, and opens once more. Leave it alone. After that the Mac works for 20 seconds without a window. Then a small text opens: **paste all of it into the chat.**
+7. Three windows with ships open, one after the other. Leave them alone. After that the Mac works for 30 seconds without a window. Then a small text opens: **paste all of it into the chat.**
 
 ## What we couldn't check
 - We haven't seen the Mac's warnings ourselves. Their words, and how often they appear, may differ a little.
