@@ -1,6 +1,6 @@
 # ADR-010: Keep multiplayer possible without building it
 
-- **Status:** Proposed
+- **Status:** Accepted by `@saaf1` on 2026-12-25. Asked "Do you approve the new plan, with the gorgeous ship and shore scene next?", they answered "Yes execute everything"
 - **Date:** 2026-12-25
 - **Deciders:** `@saaf1`
 

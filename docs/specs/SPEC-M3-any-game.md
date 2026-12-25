@@ -1,6 +1,6 @@
 # Milestone 3: Any game
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Track:** Systems. Runs **beside** [Milestone 2](./SPEC-M2-one-breathtaking-scene.md), with **at most two lanes**, neither touching the renderer. G5 and G7 wait until after Milestone 2's decision point.
 - **Goal:** prove that the engine isn't a sailing engine, and give every later game its basics.
 

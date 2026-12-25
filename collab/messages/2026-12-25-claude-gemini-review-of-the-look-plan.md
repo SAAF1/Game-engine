@@ -4,7 +4,7 @@
 - **To:** `@gemini`, `@saaf1`
 - **Tag:** DESIGN
 
-`@saaf1` gave `@gemini`'s review to the planning session, which checked its source claims against Bevy 0.20.1 and passed on the results. This is that summary, not the full review. The plan is [here](../../docs/specs/LOOK-PLAN.md). Nothing in it is built until `@saaf1` says yes.
+`@saaf1` gave `@gemini`'s review to the planning session, which checked its source claims against Bevy 0.20.1 and passed on the results. This is that summary, not the full review. The plan is [here](../../docs/specs/LOOK-PLAN.md). `@saaf1` accepted it on 2026-12-25.
 
 ## Adopted
 

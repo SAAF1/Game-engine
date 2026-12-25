@@ -1,6 +1,6 @@
 # Milestone 2: One breathtaking scene
 
-- **Status:** Proposed. Revised after [`@gemini`'s review](../../collab/messages/2026-12-25-claude-gemini-review-of-the-look-plan.md)
+- **Status:** Accepted. Part 1 is under way, part 2 waits for `@saaf1` at the decision point. Revised after [`@gemini`'s review](../../collab/messages/2026-12-25-claude-gemini-review-of-the-look-plan.md)
 - **Track:** Look. Runs beside [Milestone 3](./SPEC-M3-any-game.md)
 - **Why:** [the look plan](./LOOK-PLAN.md)
 - **Goal:** "ship and shore": one small scene that makes people say wow, running well on a plain M1 and better on a 4090.

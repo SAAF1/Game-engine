@@ -1,6 +1,6 @@
 # The look: where we are, where we want to be, and how we get there
 
-- **Status:** Proposed. Written 2026-12-25 for `@saaf1`, revised after [`@gemini`'s review](../../collab/messages/2026-12-25-claude-gemini-review-of-the-look-plan.md)
+- **Status:** Accepted by `@saaf1` on 2026-12-25. Written 2026-12-25 for `@saaf1`, revised after [`@gemini`'s review](../../collab/messages/2026-12-25-claude-gemini-review-of-the-look-plan.md)
 - **Decisions in it:** [ADR-009](../decisions/ADR-009-the-look-comes-first.md). **First work:** [Milestone 2](./SPEC-M2-one-breathtaking-scene.md)
 
 ## The goal, in `@saaf1`'s words
