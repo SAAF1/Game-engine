@@ -53,7 +53,7 @@ export function settle(corners, wind, { held, slack = [1.05, 1.03], roach = 0, s
 export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 }) {
   const { level } = m, part = m.part('surface:canvas'), s = m.surface('surface:canvas'), cloths = Math.max(2, Math.round(wide / CLOTH)), seam = 0.03 / wide;
   const normal = (u, v) => { const e = 0.004, n = cross(minus(shape(u + e, v), shape(u - e, v)), minus(shape(u, v + e), shape(u, v - e))); return size(n) > 1e-12 ? unit(n) : unit(cross(minus(shape(0.9, 0.5), shape(0.1, 0.5)), minus(shape(0.5, 0.9), shape(0.5, 0.1)))); };
-  const rows = [16, 9, 5][level], bands = level === 0 ? reefs : [], lines = [...new Set([...Array.from({ length: rows + 1 }, (_, j) => j / rows), ...bands.flatMap((v) => [v - 0.05 / high, v + 0.05 / high])])].sort((a, b) => a - b).filter((v) => v >= 0 && v <= 1);
+  const rows = [11, 8, 5][level], bands = level === 0 ? reefs : [], lines = [...new Set([...Array.from({ length: rows + 1 }, (_, j) => j / rows), ...bands.flatMap((v) => [v - 0.05 / high, v + 0.05 / high])])].sort((a, b) => a - b).filter((v) => v >= 0 && v <= 1);
   const doubled = (v) => v < 0.12 / high || v > 1 - 0.12 / high || bands.some((b) => Math.abs(v - b) < 0.06 / high);
   const step = level === 2 ? Math.ceil(cloths / 5) : 1;
   for (const face of [1, -1]) for (let k = 0; k < cloths; k += step) {
@@ -71,7 +71,7 @@ export function drawSail(m, name, shape, { wide, high, reefs = [], edge = 0.016 
   }
   if (level === 2) return;
   restart(`${name} ropes`);
-  const around = [], n = level ? 8 : 20;
+  const around = [], n = level ? 8 : 14;
   for (let i = 0; i < n; i++) around.push(shape(i / n, 0));
   for (let i = 0; i < n; i++) around.push(shape(1, i / n));
   for (let i = 0; i < n; i++) around.push(shape(1 - i / n, 1));

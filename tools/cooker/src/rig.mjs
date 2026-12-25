@@ -25,8 +25,8 @@ const RADIUS = { heavy: [0.026, 0.032, 0.045], standing: [0.019, 0.026, 0.04], r
 function line(m, kind, from, to, { sag = 0, tarred = kind !== 'running' } = {}) {
   const r = RADIUS[kind][m.level];
   if (!r) return;
-  const n = sag ? [6, 4, 2][m.level] : 1, points = Array.from({ length: n + 1 }, (_, i) => add(lerp(from, to, i / n), Y, -sag * 4 * (i / n) * (1 - i / n)));
-  m.tube(tarred ? TARRED : HEMP, points, r, { sides: m.level ? 3 : kind === 'heavy' ? 6 : 4, look: 0.47 });
+  const n = sag ? (kind === 'small' ? 2 : [6, 4, 2][m.level]) : 1, points = Array.from({ length: n + 1 }, (_, i) => add(lerp(from, to, i / n), Y, -sag * 4 * (i / n) * (1 - i / n)));
+  m.tube(tarred ? TARRED : HEMP, points, r, { sides: m.level || kind === 'small' ? 3 : kind === 'heavy' ? 5 : 4, look: 0.47 });
 }
 function block(m, at, r = 0.07, along = Y) {
   if (m.level < 2) m.lathe(SPAR, add(at, along, -r * 1.2), along, [[0, 0.0001], [r * 0.4, r * 0.62], [r * 1.2, r * 0.82], [r * 2, r * 0.62], [r * 2.4, 0.0001]], { sides: m.level ? 12 : 9, wear: 0.6 });
@@ -122,7 +122,7 @@ function squareSail(m, name, head, foot, wind, { reefs, roach, drop = 0, hang = 
   const shape = m.settled(name, () => settle(corners, wind, { held: (u, v) => v === 0, roach, slack: [1.075, 1.035] }));
   const [wide, high] = [size(minus(corners[2], corners[3])), size(minus(corners[3], corners[0]))];
   drawSail(m, name, shape, { wide, high, reefs });
-  if (m.level === 0) for (let k = 0; k <= wide / 0.61; k++) { const p = shape((k * 0.61) / wide, 0); m.ring(add(p, Y, head.thick), head.arm, head.thick + 0.012, 0.007, HEMP); }
+  if (m.level === 0) for (let k = 0; k <= wide / 0.61; k++) { const p = shape((k * 0.61) / wide, 0); m.ring(add(p, Y, head.thick), head.arm, head.thick + 0.012, 0.007, HEMP, 8); }
   return { shape, corners, wide, high };
 }
 
@@ -169,9 +169,9 @@ export function buildRig(m) {
     if (m.level === 0) for (const u of [0.3, 0.7]) line(m, 'small', shape(u, 1), shape(u, 0.02), {}); // buntlines
   }
 
-  // The boom mainsail behind the main mast, eased to leeward.
+  // The boom mainsail behind the main mast, eased to leeward as far as the backstays let it.
   restart('boom');
-  const ease = Math.max(12, (WIND_FROM - 50) * 0.5) * DEGREES, swing = (l, y, turn) => [-Math.sin(ease * turn) * l, y, main.z + 0.3 + Math.cos(ease * turn) * l];
+  const ease = Math.max(10, Math.min(27, (WIND_FROM - 50) * 0.5)) * DEGREES, swing = (l, y, turn) => [-Math.sin(ease * turn) * l, y, main.z + 0.3 + Math.cos(ease * turn) * l];
   const boom = [swing(0, 3.35, 1), swing(11.2, 3.75, 1)], gaff = [swing(0, 8.3, 1.12), swing(6.0, 11.4, 1.12)];
   spar(m, SPAR, ...boom, 0.13, { sides: 16 }); spar(m, SPAR, ...gaff, 0.085, { sides: 14 });
   const corners = [add(gaff[0], Y, -0.12), add(lerp(...gaff, 0.95), Y, -0.1), add(lerp(...boom, 0.95), Y, 0.22), add(boom[0], Y, 0.3)];

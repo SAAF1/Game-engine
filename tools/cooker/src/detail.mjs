@@ -55,7 +55,7 @@ export class Parts {
    * A board through `frames` of { p: its middle, side, up, width }. Its long edges are rounded by `round`, it shows its
    * own strip of a scanned board, and it is most worn along its edges and at its ends. `handled` wears the upper face.
    */
-  sweep(material, frames, thick, { round = 0.006, wear = 0.8, handled = 0, sheet = false } = {}) {
+  sweep(material, frames, thick, { round = 0.006, wear = 0.8, handled = 0, sheet = false, laid = false } = {}) {
     // A metal sheet has no edges to round.
     const part = this.part(material), s = this.surface(material), level = sheet ? Math.max(1, this.level) : this.level, k = this.place?.scale ?? 1;
     const strip = s.boards ? pick(s.boards) : [0, 1], room = ((strip[1] - strip[0]) * s.size) / k, widest = Math.max(...frames.map((f) => f.width));
@@ -85,6 +85,8 @@ export class Parts {
     });
     const count = rows[0].length, sides = level === 2 ? 1 : count;
     for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < sides; j++) {
+      // Nobody sees the underside of a plank that lies on something.
+      if (laid && ((level === 0 && j >= 5 && j <= 7) || (level === 1 && j === 2))) continue;
       const q = (j + 1) % count, [a, b, c, d] = [rows[i][j], rows[i][q], rows[i + 1][q], rows[i + 1][j]].map((v) => v.id);
       part.index.push(a, b, c, a, c, d);
     }
@@ -97,7 +99,7 @@ export class Parts {
   /** Turns a profile of [distance along, radius] about an axis. `sharp` profiles keep their corners. */
   lathe(material, base, axis, profile, { sides = 32, wear = 0.5, look } = {}) {
     const { level } = this;
-    if (level) { sides = Math.max(level === 1 ? 8 : 5, Math.round(sides / (level === 1 ? 3 : 7))); profile = simpler(profile, level === 1 ? 0.012 : 0.05); }
+    if (level) { sides = Math.max(level === 1 ? 6 : 4, Math.round(sides / (level === 1 ? 3.6 : 7))); profile = simpler(profile, (level === 1 ? 0.012 : 0.05) / (this.place?.scale ?? 1)); }
     const part = this.part(material), s = this.surface(material), a = unit(axis), u = unit(cross(a, Math.abs(a[1]) < 0.9 ? Y : X)), v = cross(a, u), id = random(), shift = [random(), random()];
     const widest = Math.max(...profile.map((q) => q[1])), repeats = Math.max(1, Math.round((TAU * widest) / s.size));
     let far = 0;
@@ -121,7 +123,7 @@ export class Parts {
       far += step;
     }
   }
-  bolt(at, out, r = 0.014, material = 'surface:iron') { if (this.level === 0) this.lathe(material, at, out, [[0, r * 1.2], [0.006, r], [0.011, 0.0001]], { sides: 7, wear: 0.7 }); }
+  bolt(at, out, r = 0.014, material = 'surface:iron') { if (this.level === 0) this.lathe(material, at, out, [[0, r * 1.2], [0.008, r * 0.8], [0.011, 0.0001]], { sides: 5, wear: 0.7 }); }
 
   /** A round bar bent along points. */
   tube(material, points, radius, { sides = 8, closed = false, look = 0.5, id = random(), twist = 0, stretch = 1 } = {}) {
@@ -150,7 +152,7 @@ export class Parts {
     const real = r * (this.place?.scale ?? 1);
     if (real < 0.0065) r *= 1.4;
     if (level || plain || real < 0.0065) return void this.tube(material, resample(points, r * [5, 14, 30][level]), r, { sides: [5, 4, 3][level], id, look: 0.47 });
-    const line = resample(points, r * 1.3), pitch = r * 7.5;
+    const line = resample(points, r * 1.8), pitch = r * 7.5;
     let up = null, far = 0;
     const frames = line.map((p, i) => {
       const along = unit(sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]));
@@ -164,11 +166,11 @@ export class Parts {
     }), r * 0.5, { sides, id: (id + s * 0.07) % 1, look: 0.47, stretch: 2 });
   }
 
-  ring(at, normal, r, bar, material = 'surface:iron') {
+  ring(at, normal, r, bar, material = 'surface:iron', fine = 16) {
     if (this.level === 2) return;
-    const steps = this.level ? 8 : 16;
+    const steps = this.level ? 8 : fine;
     const u = unit(cross(normal, Math.abs(normal[1]) < 0.9 ? Y : X)), v = cross(unit(normal), u);
-    this.tube(material, Array.from({ length: steps + 1 }, (_, i) => add(add(at, u, Math.cos((TAU * i) / steps) * r), v, Math.sin((TAU * i) / steps) * r)), bar, { closed: true, sides: this.level ? 4 : 6, look: 0.6 });
+    this.tube(material, Array.from({ length: steps + 1 }, (_, i) => add(add(at, u, Math.cos((TAU * i) / steps) * r), v, Math.sin((TAU * i) / steps) * r)), bar, { closed: true, sides: this.level || fine < 16 ? 4 : 6, look: 0.6 });
   }
 
   /** A flat outline (points [a, b]) with thickness, for cheeks and brackets. Outline must be convex pieces. */

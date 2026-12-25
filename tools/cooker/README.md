@@ -62,7 +62,7 @@ See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
 
-`make-detailed-ship.mjs` dresses the test ship with planks, copper plates, guns and ropes. One gun, at the fourth port from the bow to starboard, is finished for close pictures. Her collisions, floating and dry inside come from the plain ship, through the recipe's `shapesFrom`, and a test checks that they are the same. She isn't committed (19 MB), so make her first:
+`make-detailed-ship.mjs` dresses the test ship with planks, copper plates, guns, a rig and sails. One gun, at the fourth port from the bow to starboard, is finished for close pictures. Her collisions, floating and dry inside come from the plain ship, through the recipe's `shapesFrom`, and a test checks that they are the same. She isn't committed (19 MB), so make her first. The sails settle once in a steady wind while she is made: `WIND_FROM` in `src/rig.mjs` turns wind, yards and sails together. Nothing above the plain ship's masts can be collided with.
 
 ```sh
 npm run detailed-ship   # in tools/cooker; two minutes the first time
@@ -71,9 +71,9 @@ cargo xtask shot tools/cooker/detailed-ship.scenario.ron --light morning --wet 0
 
 | Level | Triangles | Used up to, in a 45° picture |
 |---|---|---|
-| 0 | 265,000 | 51 m |
-| 1 | 108,000 | 92 m |
-| 2 | 37,000 | any distance |
+| 0 | 280,000 | 65 m |
+| 1 | 103,000 | 116 m |
+| 2 | 36,000 | any distance |
 
 - `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
 
