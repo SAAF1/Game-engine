@@ -66,8 +66,8 @@ export class Parts {
     const ring = level === 0 ? (w) => {
       const e = Math.max(0, Math.min(0.022 / k, (w - r) * 0.7));
       return [[-w + r, t, 0, 1, E, 0.02], [-w + r + e, t, 0, 1, F, 0.12], [w - r - e, t, 0, 1, F, 0.88], [w - r, t, 0, 1, E, 0.98], [w, t - r, 1, 0, E, 1], [w, -t + r, 1, 0, D, 0.8], [w - r, -t, 0, -1, D, 0.98], [-w + r, -t, 0, -1, D, 0.02], [-w, -t + r, -1, 0, D, 0.2], [-w, t - r, -1, 0, E, 0]];
-    } : level === 1 ? (w) => [[-w, t, -0.3, 1, F + 0.1, 0], [w, t, 0.3, 1, F + 0.1, 1], [w, -t, 1, -0.5, D, 0.9], [-w, -t, -1, -0.5, D, 0.1]]
-      : (w) => [[-w, t, 0, 1, 0.5, 0], [w, t, 0, 1, 0.5, 1]];
+    } : level === 1 ? (w) => [[-w, t, -0.04, 1, F, 0], [w, t, 0.04, 1, F, 1], [w, -t, 1, -0.5, D, 0.9], [-w, -t, -1, -0.5, D, 0.1]]
+      : (w) => [[-w, t, 0, 1, F, 0], [w, t, 0, 1, F, 1]];
     const uvAt = (f, v) => { const a = ((start + across * f) / s.size) , b = (down / k + v * flip) / s.size; return s.grain === 'u' ? [b, a] : [a, b]; };
     // Two more frames just inside the ends carry the worn ends.
     if (level === 0 && wear > 0) {
@@ -327,7 +327,7 @@ export function buildFittings(m, mast) {
 }
 
 /** Colors of the variants of a surface. */
-const TINTS = { 'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.55, 0.06, 0.05], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
+const TINTS = { 'deck/below': [0.22, 0.2, 0.18], 'painted/below': [0.22, 0.2, 0.17], 'spar/below': [0.25, 0.23, 0.2], 'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.55, 0.06, 0.05], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
 
 /** Turns every triangle to face the way its normals point, whichever way round a board was given. */
 function faceOutward({ p, n, index }) {
