@@ -33,8 +33,8 @@ Done on `m1/P2-character`. Run `cargo test -p eng-physics -- --nocapture --inclu
 | Rocking deck, 22° roll and 6° pitch, standing | 23.3 mm | 0 of 1,800 ticks |
 | Rocking deck, walking 160 s at 15° and at 22° | | 0 of 19,200 ticks |
 | Floating hull, test sea (tilt up to 8.2°), 7 × 5 min, standing with room | 3.0 mm | 0 of 128,135 ticks |
-| Same, right beside the side or a crate | 38.9 mm, or 1.88 m when a stack of crates fell on the person | as above |
-| Floating hull, waves 2.5 times as high (tilt up to 28°), 3 × 5 min | With room 23.6 mm, beside something 279 mm | 3 of 54,915 ticks |
+| Same, right beside the side or a crate | 38.9 mm, or 1.85 m when a stack of crates fell on the person | as above |
+| Floating hull, waves 2.5 times as high (tilt up to 28°), 3 × 5 min | With room 23.6 mm, beside something 279 mm | 0 of 54,915 ticks |
 
 **Why only 8° of tilt:** O1's own test treats the hull as a solid box and got about 20°. Jolt works the inertia out from the hollow hull: 1.51e8 kg m² in roll instead of 8.1e7. It rolls more slowly, further from the waves' own rhythm.
 
