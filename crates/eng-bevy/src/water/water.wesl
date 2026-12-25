@@ -1,5 +1,6 @@
 import bevy_pbr::render::{
     mesh_functions::get_world_from_local,
+    mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings::view,
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
@@ -165,18 +166,24 @@ struct Surface {
 /// `dx` and `dy` are how far one pixel reaches over the water.
 fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Surface {
     // Gusts make some patches rougher than others.
-    let gusts = 0.55 + 0.9 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
+    let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
+    // Bends the ripples a little, each in its own way. Perfectly straight ones look woven.
+    let wide = vec2(noise(rest, 1.0 / 32.0), noise(rest + 71.0, 1.0 / 32.0)) * 8.0 - 4.0;
+    let narrow = vec2(noise(rest + 19.0, 0.25), noise(rest + 53.0, 0.25)) * 0.8 - 0.4;
     var out = Surface(vec2(0.0), 0.0, 0.0);
     var squeeze = vec3(0.0);
     var steepest = 0.0;
     var crest = 0.0;
     for (var i = 0u; i < sea.all_waves; i++) {
         let w = sea.waves[i];
-        let angle = w.k * dot(w.direction, rest) + w.phase;
+        let real = i < sea.real_waves;
+        var bend = select(wide, narrow, w.k > 2.0);
+        bend = select(bend, vec2(-bend.y, bend.x), (i & 1u) == 1u);
+        bend *= select(f32(i & 2u) - 1.0, 0.0, real);
+        let angle = w.k * dot(w.direction, rest + bend) + w.phase;
         let step = w.k * vec2(dot(w.direction, dx), dot(w.direction, dy));
         // Average over the pixel instead of picking one point, or distant water would flicker.
-        let seen = exp(-0.25 * dot(step, step));
-        let real = i < sea.real_waves;
+        let seen = exp(-0.35 * dot(step, step));
         let steep = w.k * w.amplitude * select(gusts, 1.0, real);
         out.slope += w.direction * steep * cos(angle) * seen;
         out.hidden += 0.5 * steep * steep * (1.0 - seen * seen);
@@ -241,11 +248,13 @@ fn foam(rest: vec2<f32>, amount: f32, pixel: f32) -> f32 {
     return mix(near, amount * amount * 0.4, smoothstep(0.15, 1.0, pixel));
 }
 
-/// Tilts a normal so the eye sees its front and it reflects sky instead of more water.
+/// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
+/// are rounded off, because a hard one draws dark blobs with sharp edges.
 fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
-    let n = normalize(normal + to_eye * max(0.02 - dot(normal, to_eye), 0.0));
+    let toward = dot(normal, to_eye);
+    let n = normalize(normal + to_eye * (0.5 * (toward + sqrt(toward * toward + 0.02)) - toward));
     var mirrored = reflect(-to_eye, n);
-    mirrored.y = max(abs(mirrored.y), 0.01);
+    mirrored.y = sqrt(mirrored.y * mirrored.y + 0.002);
     return normalize(to_eye + normalize(mirrored));
 }
 
@@ -273,20 +282,21 @@ fn fragment(in: Varyings, @builtin(front_facing) from_above: bool) -> @location(
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
     // break in a pattern that visibly repeats. Water also churns along a hull.
-    let patches = noise(in.rest, 1.0 / 64.0) * 0.45 + noise(in.rest, 1.0 / 16.0) * 0.35 + noise(in.rest, 1.0 / 4.0) * 0.2;
-    let breaking = smoothstep(1.18, 1.6, water.crest + patches) * sea.whitecaps;
-    let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.75 + 0.5 * noise(in.rest, 0.25));
+    let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
+    let breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
+    let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.35 + 0.6 * noise(in.rest, 0.5) + 0.6 * noise(in.rest, 0.125));
     let bubbles = foam(in.rest, saturate(max(breaking, churned)), max(length(dx), length(dy)));
 
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
     let thin = smoothstep(-0.2, 1.0, water.crest) * (1.0 - 0.7 * abs(to_eye.y));
-    let body = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.075, 0.075), thin * 0.7);
+    let body = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
 
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
     pbr.world_position = vec4(in.world, 1.0);
     pbr.V = to_eye;
+    pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     if from_above {
         pbr.world_normal = normal;
         pbr.N = facing(normal, to_eye);

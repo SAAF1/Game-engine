@@ -8,7 +8,7 @@ use std::f64::consts::{PI, TAU};
 
 /// The shader's array size.
 pub const MAX_WAVES: usize = 64;
-const RIPPLES: usize = 40;
+const RIPPLES: usize = 48;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -85,7 +85,7 @@ fn ripples(sea: &[Wave], slope_variance: f64) -> Vec<Wave> {
     }
     let wind_deg = f64::atan2(x, -z).to_degrees();
     let longest = sea.iter().map(|w| w.wavelength / 2.5).fold(14.0, f64::min);
-    let shortest = 0.25_f64;
+    let shortest = 0.3_f64;
     // Always the same made-up sequence, so pictures can be compared.
     let mut seed = 0x9e37_79b9_u32;
     let mut random = || {
@@ -104,7 +104,7 @@ fn ripples(sea: &[Wave], slope_variance: f64) -> Vec<Wave> {
             Wave {
                 amplitude: slope * wavelength / TAU,
                 wavelength,
-                heading_deg: wind_deg + spread * (75.0 + 45.0 * step),
+                heading_deg: wind_deg + spread * (100.0 + 80.0 * step),
                 steepness: 0.0,
                 phase: random() * 2.0 * PI,
             }
