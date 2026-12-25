@@ -9,6 +9,12 @@ import bevy_pbr::render::{
     shadows,
 };
 
+@if(ATMOSPHERE)
+import bevy_pbr::{
+    atmosphere::functions::{calculate_visible_sun_ratio, clamp_to_surface},
+    render::pbr_lighting::sample_transmittance_lut,
+};
+
 struct Lamp {
     // Towards the light.
     L: vec3<f32>,
@@ -48,7 +54,18 @@ fn sun(p: PbrInput, i: u32, at: vec3<f32>, normal: vec3<f32>) -> Lamp {
         && ((*light).flags & mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
         shadow = shadows::fetch_directional_shadow(i, vec4(at, 1.0), normal, view_depth(p), p.frag_coord.xy);
     }
-    return Lamp((*light).direction_to_light.xyz, (*light).color.rgb, shadow);
+    var color = (*light).color.rgb;
+    // With a sky, the light's own colour is the sun above the air. The air dims and reddens it, most of all
+    // when it is low. Bevy does the same to its own share of the light.
+    @if(ATMOSPHERE) {
+        let air = bindings::atmosphere;
+        let place = clamp_to_surface(air, (air.world_to_atmosphere * vec4(p.world_position.xyz, 1.0)).xyz);
+        let r = length(place);
+        let height = dot((*light).direction_to_light.xyz, normalize(place));
+        color *= sample_transmittance_lut(r, height)
+            * calculate_visible_sun_ratio(air, r, height, (*light).sun_disk_angular_size);
+    }
+    return Lamp((*light).direction_to_light.xyz, color, shadow);
 }
 
 // Points and spots.
