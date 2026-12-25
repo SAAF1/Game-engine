@@ -22,14 +22,16 @@ What is worth keeping: the simulation, the tools that make pictures quickly, the
 
 ## What is realistic
 
-| | M1 MacBook Pro | RTX 4090 |
+`@saaf1`'s Mac is the **plain M1**, the weakest Apple chip we could be aiming at (confirmed 2026-12-25).
+
+| | Plain M1 MacBook Pro | RTX 4090 |
 |---|---|---|
-| Graphics power | 2.6 (M1), about 5.2 (Pro), 10.4 (Max) TFLOPS | 82.6 TFLOPS: 8 to 32 times more |
+| Graphics power | 2.6 TFLOPS, about 68 GB/s of memory speed shared with everything else | 82.6 TFLOPS: about 32 times more |
 | Real games | Resident Evil 4: 36 to 46 fps at 1080p with upscaling on an M1 Air. Assassin's Creed Shadows asks for an **M1 Max for 720p at 30 fps** | Nearly everything at 4K with upscaling |
 | Unreal 5 | Nanite needs an **M2 or later**. Software Lumen is listed for the M1 | Everything |
 | Our target | The best of the PlayStation 4 generation, such as Ghost of Tsushima, with today's materials and upscaling, on **narrow scenes we tune hard** | The same scenes with ray-traced light, longer views, denser geometry and strand hair |
 
-- **"Holy cow" on an M1 is possible, but not by copying Unreal 5.** Its headline features don't run there. It comes from art direction, light, materials and focus.
+- **"Holy cow" on an M1 is possible, but not by copying Unreal 5.** Its headline features don't run there. It comes from art direction, light, materials and focus. On a plain M1 it also means 30 fps for the best picture, as many console games choose.
 - **We will not match Unreal 5 at everything.** Our research found no small team that has reached that realism across a broad game. Teardown, Tiny Glade and The Witness each won with a narrow scope, excellent light and one consistent style.
 - **The sea is our best chance.** The techniques are published, the simulation is cheap, and sky and water dominate the picture.
 - **People are the riskiest promise.** Good shaders aren't enough. Scan-quality input and animation matter more.
@@ -44,19 +46,21 @@ What is worth keeping: the simulation, the tools that make pictures quickly, the
 7. **Judge like an audience.** A fresh reviewer who hasn't seen the work compares it blind with photos. Then `@saaf1` decides. Agents don't declare their own pictures beautiful.
 
 ## Starting budgets
-Planning numbers for 60 fps, **not measured**. Replace them after the first run on a real M1.
+Planning numbers, **not measured**. Replace them after the first run on the real M1. On that Mac the player chooses between two modes, as on consoles: **Beautiful** at 30 fps is the one we design for, and **Smooth** at 60 fps gives up some effects.
 
-| Milliseconds | M1 Pro, 60 fps | Base M1, 30 fps | RTX 4090, 4K 60 fps |
+| Milliseconds | M1, Beautiful, 30 fps | M1, Smooth, 60 fps | RTX 4090, 4K 60 fps |
 |---|---|---|---|
-| Geometry | 3 | 6 | 3 |
-| Shadows | 2 | 4 | 1.5 |
-| Light, bounce, occlusion | 2.5 | 5 | 5, ray traced |
-| Sea | 2.5 | 5 | 1.5 |
-| Sky, clouds, haze | 1.5 | 2.5 | 1 |
-| People, spray | 1 | 3 | 2 |
-| Upscaling, post, UI | 2 | 3 | 2 |
-| **Total** | **14.5** | **28.5** | **16** |
-| Drawn at, shown at | 900p, 1440p | 720p, 1440p | 1440p, 4K |
+| Geometry | 6 | 3.5 | 3 |
+| Shadows | 4 | 2 | 1.5 |
+| Light, bounce, occlusion | 5 | 2 | 5, ray traced |
+| Sea | 5 | 2.5 | 1.5 |
+| Sky, clouds, haze | 2.5 | 1.5 | 1 |
+| People, spray | 3 | 1 | 2 |
+| Upscaling, post, UI | 3 | 2 | 2 |
+| **Total** | **28.5** | **14.5** | **16** |
+| Drawn at, shown at | 1280 × 800, 2560 × 1600 | about 1024 × 640, 2560 × 1600 | 1440p, 4K |
+
+Memory is the other limit. That Mac has 8 or 16 GB, shared between the system, the game and the graphics. Until we know which, plan for 8 GB: at most about 384 MB of textures.
 
 ## The honest way out
 Bevy lacks clouds, bounced light for the M1, an upscaler for the Mac, skin, hair, texture streaming and terrain. We write those, or adopt a crate. Its ray tracing doesn't yet see our water or moving people.
@@ -89,7 +93,7 @@ Altogether about **260 to 310 jobs**. A job is about one agent-hour plus review,
 | | Terrain and streaming | Memory numbers from M2, and what the next game is |
 
 ## What only `@saaf1` can do
-- Say **which M1**: plain, Pro or Max. It changes the budget up to four times.
+- Say whether the Mac has **8 or 16 GB** of memory. The chip is settled: a plain M1.
 - Run the ready-made benchmark **once** on that Mac, and once on the 4090. One double-click, one file to paste back. Everything else continues meanwhile, but no speed claim counts without it.
 - Pick 5 to 10 pictures or games that look right. "This light", "this water".
 

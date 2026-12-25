@@ -8,14 +8,14 @@
 The next milestone is one breathtaking scene. The same scene and materials run on an M1 and a 4090, with different lighting methods. If that scene doesn't impress `@saaf1`, we compare with Unreal before building more on Bevy.
 
 ## Context
-`@saaf1` wants photoreal pictures that scale from an M1 MacBook Pro to an RTX 4090, and worries about a "2010" look. The old roadmap put features first and had no gate for beauty. Evidence is in [the look plan](../specs/LOOK-PLAN.md).
+`@saaf1` wants photoreal pictures that scale from a plain M1 MacBook Pro to an RTX 4090, and worries about a "2010" look. The old roadmap put features first and had no gate for beauty. Evidence is in [the look plan](../specs/LOOK-PLAN.md).
 
 ## Decision
 1. **Beauty is a gate.** `@saaf1`'s yes is required, after a blind comparison with photos by a reviewer who didn't make the picture.
 2. **Two tracks.** Look and systems run side by side, so the renderer doesn't block everything else.
 3. **One world, two lighting methods.** Precomputed sky visibility with live relighting on every machine. Ray tracing is optional, on RTX. No scene, material or gameplay may need ray tracing.
 4. **Temporal upscaling is part of the design:** MetalFX on Macs, DLSS on NVIDIA. Every moving surface provides motion data.
-5. **Each effect is a ladder** with a measured cost, controlled by a governor.
+5. **Each effect is a ladder** with a measured cost, controlled by a governor. The plain M1 is designed for first, with a 30 fps "Beautiful" and a 60 fps "Smooth" mode.
 6. **Windows uses Vulkan.** In Bevy 0.20.1, DLSS needs it, and GPU culling doesn't work on DirectX 12.
 7. **Decision point 1** compares with Unreal 5 if the first combined picture disappoints.
 

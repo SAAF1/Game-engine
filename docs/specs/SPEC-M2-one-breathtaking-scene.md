@@ -58,7 +58,7 @@ Total about **130 jobs**, realistically 110 to 180.
 |---|---|---|
 | 1 | **Wow** | `@saaf1` says yes to all three views, in motion. Only their yes counts |
 | 2 | Blind look | Before `@saaf1` is asked: a fresh reviewer sees each picture beside three photos of the same subject and light, scores light, materials, water or skin, scale and detail from 1 to 5, and names the worst fault. No score under 4 |
-| 3 | M1 speed | On `@saaf1`'s Mac, shown at 1440p: at least 60 fps on an M1 Pro or Max, 30 on a plain M1, for 99% of frames. **Not measured** until it is run there |
+| 3 | M1 speed | On `@saaf1`'s Mac, a plain M1, shown at its full 2560 × 1600: at least 30 fps in Beautiful and 60 in Smooth, for 99% of frames, still true after ten minutes of heat. Gate 1 is judged in Beautiful. **Not measured** until it is run there |
 | 4 | 4090 speed | At least 60 fps at 4K with the extra effects. Same rule |
 | 5 | Scaling | Quality changes while running. When the load doubles, the governor recovers the frame rate within one second, without visible jumps |
 | 6 | Steady picture | No trails, flicker, popping or crawling edges in a slow 20 s move. Measured between frames, then judged |
@@ -77,6 +77,7 @@ Total about **130 jobs**, realistically 110 to 180.
 
 | Risk | Answer |
 |---|---|
+| A plain M1 can't carry every effect at once | Each job states its cost there before it is accepted. The scene is composed for what fits: one ship, one shore, few people |
 | We tune blind, without a real GPU | L1 first. One run on each machine. A rented GPU costs money, so only with `@saaf1`'s yes |
 | Young crates for upscaling | Wrap them, pin them, and be able to go without |
 | Baked light and moving things don't mix | Probes that travel with the ship. Test it first in L5, with a 3-job trial |
