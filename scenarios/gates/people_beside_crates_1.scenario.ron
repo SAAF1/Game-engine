@@ -20,6 +20,7 @@
     ],
     characters: [
         (name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (4.0, 4.64, 0.3))),
+        (name: "leaned_on", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 4.64, 0.0))),
     ],
     events: [],
     cameras: [

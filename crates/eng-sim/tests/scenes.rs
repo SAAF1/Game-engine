@@ -219,15 +219,22 @@ fn files() -> Vec<(String, String)> {
         })
         .collect();
 
-    // Falling crates come to rest against these people. Each scene starts at another moment of the sea.
-    let beside_crates =
-        [(39.0, 4.0, 0.3), (65.0, 2.75, 0.3), (52.0, 3.0, 0.0), (0.0, 3.0, 0.0)].map(|(start, x, z)| {
-            let sea = format!("m1_from_{start}s.sea.ron");
-            let objects = std::iter::once(ship("../test-hull", level)).chain(crates(DECK, 2.0, 0.0)).collect();
-            let mut scene = scene(&sea, 300.0, objects);
-            scene.characters = vec![person("sailor", x, z)];
-            (sea, sea_from(start), scene)
-        });
+    // Falling crates come to rest against these people. Each scene starts at another moment of the sea, which
+    // decides where the stacks fall. The sailor stands where a review of P2 found trouble, the other where a
+    // crate stays against them for minutes.
+    let beside_crates = [
+        (39.0, (4.0, 0.3), (0.0, 0.0)),
+        (65.0, (2.75, 0.3), (4.5, -0.3)),
+        (52.0, (3.0, 0.0), (5.5, 0.0)),
+        (0.0, (3.0, 0.0), (4.5, -0.3)),
+    ];
+    let beside_crates = beside_crates.map(|(start, sailor, other)| {
+        let sea = format!("m1_from_{start}s.sea.ron");
+        let objects = std::iter::once(ship("../test-hull", level)).chain(crates(DECK, 2.0, 0.0)).collect();
+        let mut scene = scene(&sea, 300.0, objects);
+        scene.characters = vec![person("sailor", sailor.0, sailor.1), person("leaned_on", other.0, other.1)];
+        (sea, sea_from(start), scene)
+    });
 
     let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
     objects.push(target("target-hull"));
