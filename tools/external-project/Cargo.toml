@@ -1,0 +1,21 @@
+# The smallest project that uses the engine from outside. `cargo xtask external` builds and runs it.
+[workspace]
+
+[package]
+name = "external-project"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# A game leaves out `dev` when it builds for players. Here it saves building Bevy a second time.
+eng-bevy = { git = "https://github.com/SAAF1/Game-engine", branch = "main", features = ["dev"] }
+eng-sim = { git = "https://github.com/SAAF1/Game-engine", branch = "main" }
+
+# The engine's own settings. Bevy is too slow without them.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
