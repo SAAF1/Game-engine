@@ -1,7 +1,7 @@
 # TASK: Commands, recording and replay
 
 - **Status:** OPEN
-- **Owner:** `@gemini`, branch `gemini/g2-commands`, new folder `crates/eng-input/`, its own workspace for now
+- **Owner:** `@gemini`, branch `gemini/g2-commands`, new folder `incoming/eng-input/`, its own workspace for now
 - **Reviewer:** the Sim lane
 - **Milestone / gate:** 3, job G2, gates 2 and 4
 - **Crates touched:** none that exist on `main`
