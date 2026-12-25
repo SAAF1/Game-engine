@@ -20,12 +20,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
+      - run: cargo xtask sim --soak
+      - run: npm ci --prefix tools/cooker
+      - run: npm test --prefix tools/cooker
 
   everything:
     name: Everything (${{ matrix.os }})
+    # Mac machines are scarce, so don't ask for one until the fast check has passed.
+    needs: simulation
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -42,6 +50,9 @@ jobs:
       - name: Render the fake scene and collect our shaders
         if: runner.os == 'Linux'
         run: cargo xtask shaders
+      - name: Use the engine from a separate project, through git
+        if: runner.os == 'Linux'
+        run: cargo xtask external
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:

@@ -14,6 +14,7 @@ Characters that look right in any light, for any game.
 - **Eyes:** a clear front surface with the iris behind it, a wet edge and soft shadow from the lids.
 - **Hair:** a shine that runs along the strands, light passing through, soft edges, and sorting that doesn't flicker.
 - **Cloth:** weave detail, soft fuzz at the edges, and light through thin fabric.
+- Quick pictures without a GPU, using the tools from R1 and R2: many looks from one loaded man, small or cropped.
 - Cheaper versions for the Low tier and for men far away.
 - `sandboxes/portrait/`: loads one man, plays any clip, sets a face expression, and renders fixed cameras headless in four lights: low morning sun, noon, overcast, lantern. It needs no scenario or simulation, so no interface changes.
 

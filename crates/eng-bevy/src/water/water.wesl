@@ -1,19 +1,502 @@
 import bevy_pbr::render::{
-    forward_io::{VertexOutput, FragmentOutput},
-    pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    mesh_functions::get_tag,
+    mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
+    mesh_view_bindings::view,
+    pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
+    pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
+    view_transformations::position_world_to_clip,
 };
+@if(PREPASS_PIPELINE)
+import bevy_pbr::prepass::io::Vertex;
+@if(!PREPASS_PIPELINE)
+import bevy_pbr::render::forward_io::Vertex;
+@if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> deep: vec4<f32>;
+// These structs are filled in by `sea.rs`, `hulls.rs` and `mod.rs`.
+struct Wave {
+    direction: vec2<f32>,
+    k: f32,
+    phase: f32,
+    amplitude: f32,
+    sideways: f32,
+    groups: vec2<f32>,
+}
 
-@fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
-    var pbr_input = pbr_input_from_standard_material(in, is_front);
-    // Darker from above, paler at a grazing angle.
-    let grazing = pow(1.0 - saturate(dot(pbr_input.N, pbr_input.V)), 5.0);
-    pbr_input.material.base_color = vec4(mix(deep.rgb, vec3(0.35, 0.5, 0.6), grazing), 1.0);
+struct Hull {
+    ship_from_render: mat4x4<f32>,
+    low: vec3<f32>,
+    cells_per_metre: f32,
+    high: vec3<f32>,
+    first_cell: u32,
+    cells: vec2<u32>,
+    foam_size: vec2<u32>,
+    foam_low: vec2<f32>,
+    foam_per_metre: f32,
+    first_foam: u32,
+}
 
-    var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(pbr_input, apply_pbr_lighting(pbr_input));
+struct Patch {
+    center: vec2<f32>,
+    astern: vec2<f32>,
+    half_size: vec2<f32>,
+    spare: vec2<f32>,
+}
+
+const RINGS: u32 = 320u;
+const SECTORS: f32 = 176.0;
+const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
+
+struct Rings {
+    radii: array<vec4<f32>, 80>,
+    center: vec2<f32>,
+    middle: f32,
+    half_width: f32,
+}
+
+struct Sea {
+    waves: array<Wave, 80>,
+    hulls: array<Hull, 8>,
+    patches: array<Patch, 8>,
+    rings: Rings,
+    noise_origin: vec2<f32>,
+    level: f32,
+    real_end: u32,
+    distant_end: u32,
+    ripple_end: u32,
+    hull_count: u32,
+    patch_count: u32,
+    show_depth: u32,
+    roughness: f32,
+    whitecaps: f32,
+    time: f32,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> interiors: array<vec4<f32>>;
+
+struct Varyings {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    /// Where this bit of water would be without waves.
+    @location(1) rest: vec2<f32>,
+    /// 0 for the sea, otherwise a patch.
+    @location(2) @interpolate(flat) part: u32,
+}
+
+@vertex
+fn vertex(in: Vertex) -> Varyings {
+    let part = get_tag(in.instance_index);
+    var out: Varyings;
+    out.part = part;
+    if part == 0u {
+        let corner = sea_corner(u32(in.position.z), in.position.x);
+        out.rest = corner.xy;
+        out.world = raise(corner.xy, corner.z);
+    } else {
+        let p = sea.patches[part - 1u];
+        let across = vec2(p.astern.y, -p.astern.x);
+        let place = (in.position.xz * 2.0 - 1.0) * p.half_size;
+        let cell = 2.0 * p.half_size / PATCH_CELLS;
+        out.rest = p.center + across * place.x + p.astern * place.y;
+        out.world = raise(out.rest, max(cell.x, cell.y));
+        // At its edge the patch follows the sea's coarse triangles, so that the two meet.
+        let fine = smoothstep(0.0, 5.0, inside_patches(out.rest));
+        if fine < 1.0 {
+            out.world = mix(sea_surface(out.rest), out.world, fine);
+        }
+    }
+    out.position = position_world_to_clip(out.world);
     return out;
+}
+
+/// Where the real waves carry the water that rests at `rest`. Waves too short for corners `spacing`
+/// apart would turn into noise, so they fade into the shading.
+fn raise(rest: vec2<f32>, spacing: f32) -> vec3<f32> {
+    var world = vec3(rest.x, sea.level, rest.y);
+    for (var i = 0u; i < sea.real_end; i++) {
+        let w = sea.waves[i];
+        let drawn = 1.0 - smoothstep(1.4, 2.4, w.k * spacing);
+        let angle = w.k * dot(w.direction, rest) + w.phase;
+        let sideways = drawn * w.sideways * cos(angle) * w.direction;
+        world += vec3(sideways.x, drawn * w.amplitude * sin(angle), sideways.y);
+    }
+    return world;
+}
+
+fn radius(ring: u32) -> f32 {
+    return sea.rings.radii[ring / 4u][ring % 4u];
+}
+
+const TAU: f32 = 6.283185307;
+/// Half of the sectors inside the view, and half of those outside it.
+const HALF_IN: f32 = 77.0;
+const HALF_OUT: f32 = 11.0;
+
+/// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
+fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
+    // Sectors count from the middle of the view, to both sides.
+    let s = sector - SECTORS / 2.0;
+    let wide = sea.rings.half_width;
+    let outside = max(abs(s) - HALF_IN, 0.0) / HALF_OUT;
+    let angle = min(abs(s), HALF_IN) / HALF_IN * wide + outside * (TAU / 2.0 - wide);
+    let turn = select(wide / HALF_IN, (TAU / 2.0 - wide) / HALF_OUT, outside > 0.0);
+    let r = radius(ring);
+    let gap = max(radius(min(ring + 1u, RINGS - 1u)) - r, r - radius(max(ring, 1u) - 1u));
+    let bearing = sea.rings.middle + sign(s) * angle;
+    return vec3(sea.rings.center + r * vec2(cos(bearing), sin(bearing)), max(gap, r * turn));
+}
+
+/// The sea mesh's surface at any undisturbed place: finds the triangle there and blends its corners.
+fn sea_surface(rest: vec2<f32>) -> vec3<f32> {
+    let away = rest - sea.rings.center;
+    let r = length(away);
+    var ring = 0u;
+    // Starts at the largest power of two below `RINGS`.
+    for (var jump = 256u; jump > 0u; jump /= 2u) {
+        if ring + jump < RINGS - 1u && radius(ring + jump) <= r {
+            ring += jump;
+        }
+    }
+    let bearing = atan2(away.y, away.x) - sea.rings.middle;
+    let turned = bearing - TAU * round(bearing / TAU);
+    let wide = sea.rings.half_width;
+    let inside = min(abs(turned), wide) / wide * HALF_IN;
+    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * HALF_OUT;
+    let sector = clamp(floor(sign(turned) * (inside + outside) + SECTORS / 2.0), 0.0, SECTORS - 1.0);
+
+    let a = sea_corner(ring, sector);
+    let b = sea_corner(ring, sector + 1.0);
+    let c = sea_corner(ring + 1u, sector);
+    let d = sea_corner(ring + 1u, sector + 1.0);
+    // Cells are split from `a` to `d`, as in `sea_mesh`.
+    let diagonal = d.xy - a.xy;
+    let first = cross2(diagonal, rest - a.xy) * cross2(diagonal, b.xy - a.xy) > 0.0;
+    let third = select(c, b, first);
+    let whole = cross2(diagonal, third.xy - a.xy);
+    let to_third = cross2(diagonal, rest - a.xy) / whole;
+    let to_d = cross2(rest - a.xy, third.xy - a.xy) / whole;
+    return raise(a.xy, a.z) * (1.0 - to_third - to_d) + raise(d.xy, d.z) * to_d + raise(third.xy, third.z) * to_third;
+}
+
+fn cross2(a: vec2<f32>, b: vec2<f32>) -> f32 {
+    return a.x * b.y - a.y * b.x;
+}
+
+/// Metres to the nearest way out of the patches, or less than 0 outside all of them.
+fn inside_patches(rest: vec2<f32>) -> f32 {
+    var deepest = -1000.0;
+    for (var i = 0u; i < sea.patch_count; i++) {
+        let p = sea.patches[i];
+        let away = rest - p.center;
+        let place = vec2(dot(away, vec2(p.astern.y, -p.astern.x)), dot(away, p.astern));
+        let left = p.half_size - abs(place);
+        deepest = max(deepest, min(left.x, left.y));
+    }
+    return deepest;
+}
+
+/// The sea leaves out what a patch draws, except for a narrow seam where both draw the same surface.
+fn covered_by_patch(in: Varyings) -> bool {
+    return in.part == 0u && inside_patches(in.rest) > 0.1;
+}
+
+// ---------------------------------------------------------------- Ships
+
+struct Ships {
+    inside: bool,
+    /// Metres to the nearest hull, 1000 when none is near.
+    distance: f32,
+}
+
+fn check_ships(world: vec3<f32>) -> Ships {
+    var result = Ships(false, 1000.0);
+    for (var i = 0u; i < sea.hull_count; i++) {
+        let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
+        if all(p >= sea.hulls[i].low) && all(p <= sea.hulls[i].high) && is_inside(i, p) {
+            result.inside = true;
+        }
+        result.distance = min(result.distance, hull_distance(i, p.xz));
+    }
+    return result;
+}
+
+/// Looking up from inside a closed volume, more of its triangles lead out than in.
+fn is_inside(i: u32, p: vec3<f32>) -> bool {
+    let cells = sea.hulls[i].cells;
+    let cell = min(vec2<u32>(max(floor((p.xz - sea.hulls[i].low.xz) * sea.hulls[i].cells_per_metre), vec2(0.0))), cells - 1u);
+    let list = interiors[sea.hulls[i].first_cell + cell.y * cells.x + cell.x];
+    let end = u32(list.x) + 3u * u32(list.y);
+    var out = 0.0;
+    for (var at = u32(list.x); at < end; at += 3u) {
+        let ab = interiors[at];
+        let c = interiors[at + 1u];
+        let below = (crosses(p.xz, ab.xy, ab.zw) != crosses(p.xz, ab.zw, c.xy)) != crosses(p.xz, c.xy, ab.xy);
+        let height_and_way = interiors[at + 2u].xy;
+        if below && height_and_way.x + dot(c.zw, p.xz - ab.xy) > p.y {
+            out += height_and_way.y;
+        }
+    }
+    return out != 0.0;
+}
+
+/// Whether a line from `p` towards +x crosses the edge. Two triangles that share an edge get exactly
+/// the same answer, so no point is ever under both or neither of them.
+fn crosses(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> bool {
+    if (a.y > p.y) == (b.y > p.y) {
+        return false;
+    }
+    let low = select(b, a, a.y < b.y);
+    let high = select(a, b, a.y < b.y);
+    return p.x < low.x + (p.y - low.y) / (high.y - low.y) * (high.x - low.x);
+}
+
+fn hull_distance(i: u32, p: vec2<f32>) -> f32 {
+    let size = sea.hulls[i].foam_size;
+    let at = (p - sea.hulls[i].foam_low) * sea.hulls[i].foam_per_metre;
+    if any(at < vec2(0.0)) || any(at >= vec2<f32>(size) - 1.0) {
+        return 1000.0;
+    }
+    let node = vec2<u32>(at);
+    let f = fract(at);
+    let first = node.y * size.x + node.x;
+    return mix(
+        mix(foam_node(i, first), foam_node(i, first + 1u), f.x),
+        mix(foam_node(i, first + size.x), foam_node(i, first + size.x + 1u), f.x),
+        f.y,
+    );
+}
+
+fn foam_node(i: u32, n: u32) -> f32 {
+    return interiors[sea.hulls[i].first_foam + n / 4u][n % 4u];
+}
+
+// ---------------------------------------------------------------- Surface
+
+struct Surface {
+    slope: vec2<f32>,
+    /// Slope variance of the waves too small to see from here.
+    hidden: f32,
+    /// From -1 in the deepest trough to 1 where the crests of all real waves meet.
+    crest: f32,
+}
+
+/// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye.
+fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface {
+    // Gusts make some patches rougher than others.
+    let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
+    // The simulation has only a few waves. Close by they must be seen as they are, but toward the
+    // horizon they line up in rows, so there the light comes from many made-up waves instead.
+    let far = smoothstep(60.0, 350.0, away);
+    let real_share = 1.0 - 0.75 * far;
+    var out = Surface(vec2(0.0), 0.0, 0.0);
+    var squeeze = vec3(0.0);
+    var steepest = 0.0;
+    var crest = 0.0;
+
+    for (var i = 0u; i < sea.real_end; i++) {
+        let w = sea.waves[i];
+        let d = w.direction;
+        let angle = w.k * dot(d, rest) + w.phase;
+        let seen = seen_share(w, dx, dy);
+        let steep = w.k * w.amplitude;
+        out.slope += d * steep * real_share * cos(angle) * seen;
+        out.hidden += 0.5 * steep * steep * (1.0 - seen * seen);
+        squeeze += w.k * w.sideways * sin(angle) * seen * vec3(d.x * d.x, d.x * d.y, d.y * d.y);
+        crest += steep * real_share * sin(angle);
+        steepest += steep;
+    }
+    // The real waves also bunch the water up sideways, which steepens their slopes.
+    let a = 1.0 - squeeze.x;
+    let b = -squeeze.y;
+    let c = 1.0 - squeeze.z;
+    out.slope = vec2(c * out.slope.x - b * out.slope.y, a * out.slope.y - b * out.slope.x) / (a * c - b * b);
+
+    for (var i = sea.real_end; i < sea.ripple_end; i++) {
+        let w = sea.waves[i];
+        let distant = i < sea.distant_end;
+        if distant && far == 0.0 {
+            continue;
+        }
+        let steep = w.k * w.amplitude * select(gusts, far, distant);
+        let seen = seen_share(w, dx, dy);
+        out.hidden += 0.5 * steep * steep * (1.0 - seen * seen);
+        if seen < 0.02 {
+            continue;
+        }
+        let d = w.direction;
+        let side = vec2(-d.y, d.x);
+        // `GROUPS` in `sea.rs`. The factor keeps the average steepness the same.
+        let slow = w.k * vec2(dot(0.11 * d + 0.17 * side, rest), dot(0.13 * d - 0.19 * side, rest)) + w.groups;
+        let group = 2.48 * (0.55 + 0.45 * sin(slow.x)) * (0.55 + 0.45 * sin(slow.y));
+        let angle = w.k * dot(d, rest) + w.phase;
+        out.slope += d * steep * group * cos(angle) * seen;
+        if distant {
+            crest += steep * group * sin(angle);
+        }
+    }
+    out.crest = clamp(crest / max(steepest, 1e-6), -1.0, 1.0);
+    return out;
+}
+
+/// How much of a wave is left after averaging it over one pixel. Picking a single point instead would
+/// make distant water flicker.
+fn seen_share(w: Wave, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let step = w.k * vec2(dot(w.direction, dx), dot(w.direction, dy));
+    return exp(-0.7 * dot(step, step));
+}
+
+/// Smooth noise from 0 to 1, `scale` cells per metre. The scale must be a power of two, so that the
+/// pattern fits exactly into the 1024 m after which the origin wraps around.
+fn noise(rest: vec2<f32>, scale: f32) -> f32 {
+    let at = (rest + sea.noise_origin) * scale;
+    let cell = floor(at);
+    let f = at - cell;
+    let s = f * f * (3.0 - 2.0 * f);
+    let n = i32(1024.0 * scale);
+    let c = vec2<i32>(cell);
+    return mix(
+        mix(random(c, n), random(c + vec2(1, 0), n), s.x),
+        mix(random(c + vec2(0, 1), n), random(c + vec2(1, 1), n), s.x),
+        s.y,
+    );
+}
+
+fn random(cell: vec2<i32>, period: i32) -> f32 {
+    // `period` is a power of two, so this also wraps negative cells.
+    let c = vec2<u32>(cell & vec2(period - 1));
+    var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u) ^ (u32(period) * 0xcb1ab31fu);
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    h ^= h >> 15u;
+    return f32(h >> 8u) / 16777216.0;
+}
+
+/// How much of the water is covered in bubbles, from 0 to 1. Thin foam is torn into lines.
+fn foam(rest: vec2<f32>, amount: f32, pixel: f32) -> f32 {
+    if amount <= 0.003 {
+        return 0.0;
+    }
+    let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 1.6 + vec2(0.13, 0.07) * sea.time;
+    let at = rest + drift;
+    // Far away, larger and larger tears take over from the ones too small to see. Noise needs a power
+    // of two, so this blends between the two nearest.
+    let level = clamp(log2(8.0 * pixel), 0.0, 5.0);
+    let scale = exp2(-floor(level));
+    let pattern = mix(torn(at, scale, pixel), torn(at, scale * 0.5, pixel), fract(level));
+    let edge = 1.0 - 0.8 * amount;
+    let near = smoothstep(edge - 0.15, edge + 0.25, pattern) * (0.45 + 0.55 * amount);
+    // Beyond that, show how much of the water the tears cover.
+    return mix(near, amount * amount * 0.4, smoothstep(3.0, 8.0, pixel));
+}
+
+fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
+    let lines = 1.0 - abs(noise(at, scale) - 0.5) * 2.0;
+    let fine = 1.0 - abs(noise(at + 11.0, scale * 4.0) - 0.5) * 2.0;
+    let bubbles = mix(noise(at + 23.0, scale * 16.0), 0.5, smoothstep(0.03, 0.1, pixel * scale));
+    return lines * 0.55 + fine * 0.3 + bubbles * 0.15;
+}
+
+/// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
+/// are rounded off, because a hard one draws dark blobs with sharp edges.
+fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
+    let toward = dot(normal, to_eye);
+    let n = normalize(normal + to_eye * (0.5 * (toward + sqrt(toward * toward + 0.02)) - toward));
+    var mirrored = reflect(-to_eye, n);
+    mirrored.y = sqrt(mirrored.y * mirrored.y + 0.002);
+    return normalize(to_eye + normalize(mirrored));
+}
+
+// ---------------------------------------------------------------- Picture
+
+@if(!PREPASS_PIPELINE)
+@fragment
+fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let dx = dpdx(in.rest);
+    let dy = dpdy(in.rest);
+    let ships = check_ships(in.world);
+    if ships.inside || covered_by_patch(in) {
+        discard;
+    }
+    if sea.show_depth != 0u {
+        // `water_depth` in `mod.rs` puts these together again.
+        let depth = -(view.view_from_world * vec4(in.world, 1.0)).z / 32.0;
+        let part = fract(depth) * 32.0;
+        return vec4(floor(depth), floor(part), fract(part), 100.0);
+    }
+
+    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
+    let to_eye = calculate_view(vec4(in.world, 1.0), false);
+    var normal = normalize(vec3(-water.slope.x, 1.0, -water.slope.y));
+
+    // Crests break where the big waves pile up, but only here and there: three waves alone would
+    // break in a pattern that visibly repeats. Water also churns along a hull.
+    let patches = noise(in.rest, 1.0 / 128.0) * 0.4 + noise(in.rest, 1.0 / 32.0) * 0.4 + noise(in.rest, 1.0 / 8.0) * 0.2;
+    let breaking = smoothstep(1.02, 1.4, 0.45 * water.crest + 1.35 * patches) * sea.whitecaps;
+    let churned = exp(-max(ships.distance - 0.2, 0.0) * 1.1) * (0.35 + 0.6 * noise(in.rest, 0.5) + 0.6 * noise(in.rest, 0.125));
+    let bubbles = foam(in.rest, saturate(max(breaking, churned)), sqrt(length(dx) * length(dy)));
+
+    // Light that entered the water and came back out: dark blue from the deep, and green where it
+    // only passed through the thin top of a wave.
+    let thin = smoothstep(-0.2, 1.0, water.crest) * (1.0 - 0.7 * abs(to_eye.y));
+    let body = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
+
+    var pbr = pbr_input_new();
+    pbr.frag_coord = in.position;
+    pbr.world_position = vec4(in.world, 1.0);
+    pbr.V = to_eye;
+    pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
+    // A crest seen edge-on can show a sliver of its back, which isn't a view from under water.
+    if front || to_eye.y > 0.0 {
+        pbr.world_normal = normal;
+        pbr.N = facing(normal, to_eye);
+    } else {
+        pbr.world_normal = -normal;
+        pbr.N = -normal;
+    }
+    let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
+    pbr.material.base_color = vec4(mix(body, vec3(0.75, 0.79, 0.8), bubbles), 1.0);
+    pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
+    // Water reflects 2% of light that hits it straight on.
+    pbr.material.reflectance = vec3(0.354);
+    pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
+    return main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+}
+
+// ---------------------------------------------------------------- Prepass
+
+@if(PREPASS_PIPELINE && PREPASS_FRAGMENT)
+struct PrepassOutput {
+    @if(NORMAL_PREPASS)
+    @location(0) normal: vec4<f32>,
+    @if(MOTION_VECTOR_PREPASS)
+    @location(1) motion: vec2<f32>,
+}
+
+@if(PREPASS_PIPELINE && PREPASS_FRAGMENT)
+@fragment
+fn fragment(in: Varyings) -> PrepassOutput {
+    // Only used for ambient occlusion, so the shape of the mesh will do.
+    let normal = normalize(cross(dpdy(in.world), dpdx(in.world)));
+    if covered_by_patch(in) || check_ships(in.world).inside {
+        discard;
+    }
+    var out: PrepassOutput;
+    @if(NORMAL_PREPASS)
+    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 1.0);
+    @if(MOTION_VECTOR_PREPASS) {
+        // Treats the water as standing still, so only the camera's own motion counts.
+        let now = view.unjittered_clip_from_world * vec4(in.world, 1.0);
+        let before = previous_view_uniforms.unjittered_clip_from_world * vec4(in.world, 1.0);
+        out.motion = (now.xy / now.w - before.xy / before.w) * vec2(0.5, -0.5);
+    }
+    return out;
+}
+
+@if(PREPASS_PIPELINE && !PREPASS_FRAGMENT)
+@fragment
+fn fragment(in: Varyings) {
+    if covered_by_patch(in) || check_ships(in.world).inside {
+        discard;
+    }
 }
