@@ -70,7 +70,7 @@ impl Plugin for MirrorPlugin {
     fn finish(&self, app: &mut App) {
         // The shader check only sees shaders that are used.
         if app.is_plugin_added::<DumpShaders>() {
-            app.insert_resource(WaterMirror(true));
+            app.insert_resource(WaterMirror(true)).add_systems(Startup, sink_a_box);
         }
     }
 }
@@ -86,6 +86,21 @@ pub fn copy_resolution(
     for (camera, size) in &cameras {
         commands.entity(camera).insert(bevy::camera::MainPassResolutionOverride(**size));
     }
+}
+
+/// Something to mirror for the shader check, in scenes that have nothing else. It lies far below the sea, where
+/// neither the camera nor the mirror shows it.
+fn sink_a_box(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.spawn((
+        Mirrored,
+        Mesh3d(meshes.add(Cuboid::from_length(1.0))),
+        MeshMaterial3d(materials.add(StandardMaterial::default())),
+        Transform::from_xyz(0.0, -200.0, 0.0),
+    ));
 }
 
 /// On every mesh the water should reflect.
