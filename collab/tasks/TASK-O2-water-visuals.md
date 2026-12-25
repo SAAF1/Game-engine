@@ -21,7 +21,7 @@ An ocean that looks good, matches the simulated one, and never appears inside a 
 - Shaders embedded in the crate.
 
 ## Done when
-- [x] Gate 5: rendered and simulated heights agree within 5 cm, measured from rendered positions, at the origin, 100 km away, and across a floating-origin shift
+- [ ] Gate 5 (passes within 150 m of the camera, fails beyond; the owner decides on the limit): rendered and simulated heights agree within 5 cm, measured from rendered positions, at the origin, 100 km away, and across a floating-origin shift
 - [x] Gate 9: 0 water pixels inside the hull from three cameras (outside, on deck, below deck) while the ship moves
 - [x] From outside, no missing ocean pixels around the hull
 - [ ] Pictures at noon, sunset and overcast pass review: no visible tiling, seams or popping
@@ -42,7 +42,8 @@ Branch `m1/O2-water-visuals`, stacked on O1 and R1. How it works is in the [wate
 | Holes left where water is hidden, with the game's depth prepass | 0 |
 | 2 s film at 12 frames per second | No popping: change per frame stays between 2.3 and 3.8 of 255 |
 
-- Beyond 150 m the drawn surface is less exact, see the README. Whether gate 5 may be limited to 150 m is with the coordinator.
+- **Gate 5 passes within 150 m of the camera and fails beyond.** The gate has no distance limit, so this stays open until the owner decides. The follow-up is on `m1/O3-water-far`.
+- The Windows shader check fails on this branch because of the check itself, not the water. The fix is on `m1/shader-check-registers`, waiting for the coordinator.
 - The mask test is a signed point-in-volume count in the shader instead of back faces or entry and exit depth. It needs no extra passes and has no special case for a camera inside.
 - Pixels within 2 cm of the mask's surface aren't judged, because rounding decides those.
 - The last box is for the reviewer: do the pictures pass?
