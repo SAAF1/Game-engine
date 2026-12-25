@@ -12,7 +12,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use eng_light::{Baked, FACES, Grid, Lamp, Moment, Sails, all, bake, bvh::Bvh, matte, model::Model, point, sky::Sky};
+use eng_light::{Baked, FACES, Grid, Lamp, Moment, Sails, bake, bvh::Bvh, matte, model::Model, point, sky::Sky};
 use eng_sim::Scenario;
 use std::time::Instant;
 
@@ -144,5 +144,4 @@ fn light(
     {
         fill(data, lamp.baked.grid.size, &lit);
     }
-    let _ = all::<()>;
 }
