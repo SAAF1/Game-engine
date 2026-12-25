@@ -6,7 +6,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use eng_core::{DT, Pose};
-use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
+use eng_sim::{Frame, Named, Projectile, SimApi, SimError, Stride};
 use std::sync::Mutex;
 
 /// A running simulation and the frame before the newest one.
@@ -68,6 +68,11 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
             })
             .collect()
     };
+    let strides = b.strides.iter().enumerate().map(|(i, new)| {
+        let old = a.strides.get(i).unwrap_or(new);
+        Stride { distance: old.distance + (new.distance - old.distance) * part, ..*new }
+    });
+    let strides = strides.collect();
     let projectiles = b
         .projectiles
         .iter()
@@ -80,6 +85,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         time: a.time + (b.time - a.time) * part,
         objects: poses(&a.objects, &b.objects),
         characters: poses(&a.characters, &b.characters),
+        strides,
         projectiles,
         // Events, not motion: `Hits` collects them once per step.
         impacts: Vec::new(),

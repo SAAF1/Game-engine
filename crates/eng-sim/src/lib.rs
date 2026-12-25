@@ -155,6 +155,15 @@ pub struct Projectile {
     pub radius: f64,
 }
 
+/// Enough to choose and place a step without looking at earlier frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stride {
+    /// They want to walk, and get somewhere.
+    pub walking: bool,
+    /// Metres walked since the start, over what they stand on.
+    pub distance: f64,
+}
+
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impact {
@@ -172,6 +181,8 @@ pub struct Frame {
     pub objects: Vec<Named<Pose>>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
     pub characters: Vec<Named<Pose>>,
+    /// How they walk, in the same order.
+    pub strides: Vec<Stride>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
 }

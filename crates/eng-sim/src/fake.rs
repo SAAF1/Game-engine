@@ -33,10 +33,11 @@ impl FakeSim {
         self.scenario.objects.iter().find(|o| o.body.layer == Layer::Hull)
     }
 
-    /// What people stand on, and how it is turned.
-    fn floor(&self) -> Option<(BodyId, DQuat)> {
-        let name = &self.first_hull()?.name;
-        self.frame.objects.iter().find(|o| o.name == *name).map(|o| (BodyId(0), o.value.rotation))
+    /// What people stand on. Without a hull, the ground.
+    fn floor(&self) -> Option<(BodyId, Pose)> {
+        let Some(hull) = self.first_hull() else { return Some((BodyId(0), Pose::IDENTITY)) };
+        let name = &hull.name;
+        self.frame.objects.iter().find(|o| o.name == *name).map(|o| (BodyId(0), o.value))
     }
 
     /// Where something that started at `start` is now, if it is fixed to the first hull.
@@ -77,7 +78,8 @@ impl FakeSim {
             })
             .collect();
         let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
-        self.frame = Frame { time: t, objects, characters, projectiles, impacts: Vec::new() };
+        let strides = self.facings.iter().map(|facing| facing.stride).collect();
+        self.frame = Frame { time: t, objects, characters, strides, projectiles, impacts: Vec::new() };
     }
 }
 
@@ -98,7 +100,8 @@ impl SimApi for FakeSim {
             frame: Frame::default(),
         };
         sim.build_frame();
-        sim.facings = vec![Facing::new(sim.floor()); sim.scenario.characters.len()];
+        sim.facings =
+            vec![Facing::new(sim.floor().map(|(id, pose)| (id, pose.rotation))); sim.scenario.characters.len()];
         sim.build_frame();
         Ok(sim)
     }
@@ -129,7 +132,7 @@ impl SimApi for FakeSim {
             });
             let walk = input.map_or(DVec3::ZERO, |i| i.walk);
             self.walked[i] += walk * DT;
-            self.facings[i].step(walk, hull);
+            self.facings[i].step(walk, self.frame.characters[i].value.position, hull);
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for event in &self.scenario.events {

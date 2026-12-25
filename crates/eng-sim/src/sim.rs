@@ -344,6 +344,7 @@ impl<P: PhysicsApi> Runner<P> {
             slot.value.rotation = facing.rotation();
             check(&slot.name, &slot.value)?;
         }
+        self.frame.strides = self.facings.iter().map(|facing| facing.stride).collect();
         self.frame.projectiles.clear();
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
@@ -461,11 +462,12 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.physics.step()?;
         self.tick += 1;
         for (i, id) in self.characters.iter().enumerate() {
-            let ground = match self.physics.character(*id)?.ground {
-                Some(body) => Some((body, self.physics.body(body)?.pose.rotation)),
+            let person = self.physics.character(*id)?;
+            let ground = match person.ground {
+                Some(body) => Some((body, self.physics.body(body)?.pose)),
                 None => None,
             };
-            self.facings[i].step(self.inputs[i].walk, ground);
+            self.facings[i].step(self.inputs[i].walk, person.position, ground);
         }
         self.update_frame()?;
         self.find_impacts(&balls);

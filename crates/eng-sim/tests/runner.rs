@@ -472,3 +472,24 @@ fn optional_fields_read_with_and_without_some() {
         assert!(Sim::load(&path).unwrap().sea().is_some(), "{sea}");
     }
 }
+
+#[test]
+fn a_walk_is_one_walk_and_as_long_as_told() {
+    // On a field, and on a ship in waves.
+    for (file, told) in [("land.scenario.ron", 7.0), ("m1.scenario.ron", 14.0)] {
+        let mut sim = Sim::load(&scenario(file)).unwrap();
+        let walks = sim.scenario().events.iter().filter(|e| matches!(e, Event::Walk { .. })).count();
+        let (mut changes, mut before) = (0, false);
+        for _ in 0..(sim.scenario().duration / DT) as usize {
+            sim.step().unwrap();
+            let walking = sim.frame().strides[0].walking;
+            changes += usize::from(walking != before);
+            before = walking;
+        }
+        let walked = sim.frame().strides[0].distance;
+        assert!(
+            changes == walks && (walked - told).abs() < 0.1,
+            "{file}: {walked:.2} m, {changes} changes in {walks} walks"
+        );
+    }
+}

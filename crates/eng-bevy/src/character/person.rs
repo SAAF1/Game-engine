@@ -1,9 +1,9 @@
 //! Draws the people of a scenario: on their feet, walking or standing at ease. The simulation says where they look.
 
 use super::Moves;
-use crate::scene::{CurrentFrame, SceneData, SceneSet};
+use crate::scene::{CurrentFrame, SceneSet};
 use bevy::prelude::*;
-use eng_sim::Event;
+use eng_sim::Stride;
 
 /// Put this beside the [`Model`](crate::models::Model) of a person, with the entity that follows the
 /// simulation as parent. The model faces -Z, has its origin at the feet and the clips `stand` and `walk`.
@@ -11,64 +11,69 @@ use eng_sim::Event;
 #[require(Transform)]
 pub struct Person(pub String);
 
-/// Slower than this is standing, m/s.
-const STANDING: f64 = 0.15;
 /// The `walk` clip is made for this speed, m/s.
 const WALK_SPEED: f64 = 1.15;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, (name_moves, lead).chain().in_set(SceneSet::Draw).run_if(resource_exists::<SceneData>));
+    app.add_systems(Update, lead.before(super::moves::choose).in_set(SceneSet::Draw));
 }
 
-#[allow(clippy::type_complexity)]
-fn name_moves(mut commands: Commands, new: Query<(Entity, &Person), (Added<Person>, Without<Moves>)>) {
-    for (entity, person) in &new {
-        // Neighbours shouldn't breathe as one.
-        let start = person.0.bytes().fold(0u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into())) % 80;
-        commands.entity(entity).insert(Moves { start: f64::from(start) * 0.1, ..Moves::new("stand") });
-    }
-}
-
-fn lead(data: Res<SceneData>, frame: Res<CurrentFrame>, mut people: Query<(&Person, &mut Moves)>) {
-    for (person, mut moves) in &mut people {
-        let speed = speed(&data.scenario.events, &person.0, frame.0.time);
-        let walking = speed > STANDING;
-        let clip = if walking { "walk" } else { "stand" };
-        if moves.clip != clip {
-            moves.clip = clip.into();
-        }
-        let pace = if walking { speed / WALK_SPEED } else { 1.0 };
-        if moves.speed != pace {
-            // Carry on from the same point of the clip.
-            moves.start += frame.0.time * (moves.speed - pace);
-            moves.speed = pace;
+/// Everything comes from this frame alone, so a moment looks the same whatever was drawn before it.
+fn lead(mut commands: Commands, frame: Res<CurrentFrame>, mut people: Query<(Entity, &Person, Option<&mut Moves>)>) {
+    for (entity, person, old) in &mut people {
+        let who = frame.0.characters.iter().position(|c| c.name == person.0);
+        let stride = who.and_then(|i| frame.0.strides.get(i)).copied().unwrap_or_default();
+        let new = moves(&person.0, stride);
+        match old {
+            Some(mut old) => drop(old.set_if_neq(new)),
+            None => drop(commands.entity(entity).insert(new)),
         }
     }
 }
 
-/// How fast someone walks at `time`, from what they were told to do. Where they look is in the frame.
-fn speed(events: &[Event], who: &str, time: f64) -> f64 {
-    let told = events.iter().rev().find_map(|event| match event {
-        Event::Walk { at, character, input } if character == who && *at <= time => Some(input.walk),
-        _ => None,
-    });
-    told.map_or(0.0, |walk| walk.with_y(0.0).length())
+fn moves(name: &str, stride: Stride) -> Moves {
+    // Neighbours shouldn't breathe as one, nor walk in step.
+    let start = name.bytes().fold(0u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into())) % 80;
+    let start = f64::from(start) * 0.1;
+    if stride.walking {
+        // The distance moves the clip on, not the clock, so feet don't slide.
+        Moves { start: start + stride.distance / WALK_SPEED, speed: 0.0, ..Moves::new("walk") }
+    } else {
+        Moves { start, ..Moves::new("stand") }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_core::DVec3;
-    use eng_physics::CharacterInput;
+    use eng_sim::{Frame, Named};
+
+    /// What the man does after the pictures of these steps were drawn, one after another.
+    fn after(steps: &[u32]) -> Moves {
+        let mut app = App::new();
+        app.add_systems(Update, lead);
+        let man = app.world_mut().spawn(Person("man".into())).id();
+        for step in steps {
+            // He walks from step 100 to 200, faster and faster.
+            let along = f64::from((*step).clamp(100, 200) - 100);
+            app.insert_resource(CurrentFrame(Frame {
+                time: f64::from(*step) / 60.0,
+                characters: vec![Named { name: "man".into(), value: default() }],
+                strides: vec![Stride { walking: (100..200).contains(step), distance: along * along * 1e-4 }],
+                ..default()
+            }));
+            app.update();
+        }
+        app.world().get::<Moves>(man).unwrap().clone()
+    }
 
     #[test]
-    fn walks_as_fast_as_last_told() {
-        let walk = |at: f64, x: f64| {
-            let input = CharacterInput { walk: DVec3::new(x, 0.0, 0.0), jump: false, ..Default::default() };
-            Event::Walk { at, character: "man".into(), input }
-        };
-        let events = [walk(1.0, 1.4), walk(5.0, 0.0)];
-        assert_eq!([0.5, 3.0, 6.0].map(|time| speed(&events, "man", time)), [0.0, 1.4, 0.0]);
-        assert_eq!(speed(&events, "someone", 3.0), 0.0);
+    fn a_moment_looks_the_same_whatever_was_drawn_before() {
+        for step in [50, 150, 250] {
+            let alone = after(&[step]);
+            assert_eq!(alone, after(&[10, 120, 130, 220, step]));
+            assert_eq!(alone, after(&(0..=step).collect::<Vec<_>>()));
+            assert_eq!(alone.clip, if step == 150 { "walk" } else { "stand" });
+        }
     }
 }
