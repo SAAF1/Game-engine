@@ -9,6 +9,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
+| `wake.rs` | Where each ship has been, for her bow wave, wake and foam |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
@@ -23,9 +24,10 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
 - **A sea made by a wind** ([how](../../../eng-ocean/README.md#a-sea-made-by-a-wind)) needs no made-up waves. Its long waves are the simulation's, and `ripples.rs` adds the rest of the same spectrum.
 - **A wind's sea is worked out once per picture, not per pixel** (`view_grid.rs`). A compute step adds up the 112 long waves at up to 1.4 million points on spokes around the eye, inside the view only. Each pixel looks along one spoke, so it finds the first water it meets by halving a list, and reads the exact shape between the points. That passes gate 5 through every lens: at most 4 mm nearby and 0.93 pixels further out. A normal lens needs about 0.5 million points, so half as many wave sums as one for every pixel. A spyglass needs 1.2 million. Not measured on a real GPU.
+- **Wakes** follow from a ship's recorded path, never from earlier pictures. They change light and foam only, not the surface.
 - **Through a spyglass** (any lens below 45°) the mesh only finds the pixels. Each pixel then follows its own ray to the exact waves, so far water is right to 0.2 pixels, holds still, and ships need no patches. The step length comes from how sharply the surface can bend along that ray (`sharpest_bend`). Far away there is a least step, which can hide at most 0.6 pixels of a crest. A ray that runs out of its 4000 steps draws nothing. This is a separate version of the shader (`TRACED`), so a normal lens doesn't pay for it. The first ten pictures use it, so that it is ready before anyone zooms in. Tests and `cargo xtask shot` wait those out, or they would show exact water through every lens.
 - **What a spyglass costs:** on average 10 to 40 steps for each pixel, depending on the sea, worked out on a CPU. Each adds up the real waves twice. A few rays just below the horizon take thousands. Fine for a handful of waves, **far too dear for a sea of a hundred**.
 - **Triangles seen edge-on** can be thinner than a pixel, and GPUs then put that pixel metres outside the triangle. `back_into_cell` corrects it.
-- Not here yet: textures and people in reflections, wakes, and a view from under water.
 - **Whitecaps on a wind's sea** cover the share measured at sea for that wind (Monahan and O'Muircheartaigh 1980): 1.8% at 12 m/s. They break where long crests, short crests and a pattern of streaks along the wind add up. `ripples.rs` and `breaking` in the shader decide where and how much; `foam` decides how it looks.
 - **Short waves have sharp crests,** because water bunches up there. The bunching is exact only for waves that all run one way.
+- Not here yet: people in reflections, spray, a bow wave with real height, and a view from under water.

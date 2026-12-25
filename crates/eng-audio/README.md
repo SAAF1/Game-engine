@@ -18,7 +18,7 @@ cargo bench -p eng-audio
 ## Good to know
 - **Event ids** must be the same in every run and never used twice. They choose the variation, so nothing has to be saved.
 - **Impacts** name two materials and an impulse. Pairs the bank doesn't list use `other_impacts`. They stop getting louder at 10 times the bank's reference impulse, 20 dB above it.
-- **Mistakes:** `step` refuses a listener or event with a position or strength that isn't a finite number, or an unknown sound name, and then does nothing at all in that step.
+- **Mistakes:** `step` refuses a listener or event with a position or strength that isn't a finite number, or an unknown sound name, and then does nothing at all in that step: none of its events sound, and a recording gets 1/60 s shorter. Drop the bad event and call it again.
 - **Too many at once:** the sound that can still get loudest at the ear keeps its voice, so faded ones give way first. `Player::dropped` counts the events that got none.
 - **A listener inside a solid thing** hears everything muffled.
 - **Several listeners** each have their own `Player`.
@@ -42,7 +42,7 @@ cargo bench -p eng-audio
 ## Limits
 Worst first for a game:
 1. **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
-2. **Speakers have never been tried.** `cargo xtask check --all` builds that code, but no machine here has a sound card. When a card goes away, `step` should return an error, but only if the system says so in a way `cpal` recognises.
+2. **Speakers have never been tried.** `cargo xtask check --all` builds that code, but no machine here has a sound card. When a card goes away, `step` should return an error within about a second.
 3. **A sound stays where it began.** Things that keep sounding while they move, such as engines, a fire on a cart or a voice, aren't supported.
 4. **No long music.** WAV only, held in memory.
 5. **No echo.** A cave sounds like a field.

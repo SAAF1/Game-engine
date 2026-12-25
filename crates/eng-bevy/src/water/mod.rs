@@ -8,7 +8,9 @@ mod sea;
 #[cfg(test)]
 mod tests;
 mod view_grid;
+mod wake;
 
+use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
@@ -32,6 +34,7 @@ use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use sea::{MAX_WAVES, Swell, WaveTerm};
 use view_grid::{GridTerms, Spacings, ViewGrid};
+use wake::WakeTerm;
 
 pub struct WaterPlugin;
 
@@ -104,6 +107,11 @@ fn mirror_image(size: UVec2) -> Image {
     let half = (size / 2).max(UVec2::ONE);
     let mut image = Image::new_target_texture(half.x, half.y, mirror::MIRROR_FORMAT, None);
     image.sampler = bevy::image::ImageSampler::linear();
+    // The tests read it back.
+    #[cfg(test)]
+    {
+        image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+    }
     image
 }
 
@@ -162,6 +170,7 @@ struct SeaTerms {
     ripple_end: u32,
     hull_count: u32,
     patch_count: u32,
+    wake_count: u32,
     show_depth: u32,
     show_mirror: u32,
     roughness: f32,
@@ -170,6 +179,8 @@ struct SeaTerms {
     steepest: f32,
     /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
     windy: u32,
+    /// Of the nearest ships whose wakes are in view. Not in the order of the patches.
+    wakes: [WakeTerm; MAX_HULLS],
     /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
     top: f32,
     pixel: f32,
@@ -258,6 +269,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
             .init_resource::<WaterMirror>()
+            .init_resource::<Trails>()
             .add_plugins((mirror::MirrorPlugin, view_grid::ViewGridPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
@@ -273,6 +285,7 @@ fn spawn(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    let Some(sea) = &data.sea else { return };
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
     let mut floating = Vec::new();
@@ -305,7 +318,7 @@ fn spawn(
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
-    let swell = Swell::new(&data.sea);
+    let swell = Swell::new(sea);
     let prepared = Prepared { radii: grid::radii(&swell), spacings: Spacings::new(&swell), swell, hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
@@ -324,7 +337,15 @@ fn spawn(
         ripples_1,
         ripples_2,
         streaks,
-        sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
+        sea: sea_terms(
+            &prepared,
+            &CurrentFrame::default(),
+            &Origin::default(),
+            &Trails::default(),
+            WaterChecks::default(),
+            &view,
+            None,
+        ),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
@@ -364,7 +385,7 @@ type CameraOnly = (With<SceneCamera>, Without<Water>);
 fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
-    origin: Res<Origin>,
+    (origin, trails): (Res<Origin>, Res<Trails>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
@@ -378,7 +399,7 @@ fn update(
     let Some((place, lens, camera)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
     // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
     // arrives after a few pictures and needs another version of it.
     if drawn.pictures < SPYGLASS_FIRST && prepared.swell.traceable {
@@ -430,6 +451,7 @@ fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
+    trails: &Trails,
     checks: WaterChecks,
     view: &View,
     frustum: Option<&Frustum>,
@@ -462,20 +484,34 @@ fn sea_terms(
         *slot = *ship;
     }
     let mut patches: Vec<(f32, Patch)> = Vec::new();
+    let mut trailing: Vec<(f32, WakeTerm)> = Vec::new();
     for (name, corners) in floating {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let place = to_render(object.value.position, origin);
         let patch = Patch::around(*corners, place, object.value.rotation.as_quat());
         let center = Vec3::new(patch.center.x, view.sea_level, patch.center.y);
+        let far = center.distance(view.eye);
         if !out_of_view(center, patch.half_size.length() + swell.height) {
-            patches.push((center.distance(view.eye), patch));
+            patches.push((far, patch));
+        }
+        // A wake is long, and stays in view when its ship has left it.
+        let none = Default::default();
+        let wake = WakeTerm::new(*corners, object.value, frame.0.time, trails.0.get(name).unwrap_or(&none), origin);
+        if !out_of_view(center, wake.radius() + swell.height) {
+            trailing.push((far, wake));
         }
     }
     patches.sort_by(|a, b| a.0.total_cmp(&b.0));
     patches.truncate(MAX_HULLS);
+    trailing.sort_by(|a, b| a.0.total_cmp(&b.0));
+    trailing.truncate(MAX_HULLS);
     let mut patch_slots = [Patch::default(); MAX_HULLS];
+    let mut wakes = [WakeTerm::default(); MAX_HULLS];
     for (slot, (_, patch)) in patch_slots.iter_mut().zip(&patches) {
         *slot = *patch;
+    }
+    for (slot, (_, wake)) in wakes.iter_mut().zip(&trailing) {
+        *slot = *wake;
     }
     let t = frame.0.time;
     SeaTerms {
@@ -491,6 +527,7 @@ fn sea_terms(
         ripple_end: swell.count() as u32,
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
+        wake_count: trailing.len() as u32,
         show_depth: checks.show_depth as u32,
         show_mirror: 0,
         roughness: swell.roughness,
@@ -498,6 +535,7 @@ fn sea_terms(
         time: (t % 3600.0) as f32,
         steepest: swell.steepest,
         windy: swell.ripples.is_some() as u32,
+        wakes,
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
         bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),

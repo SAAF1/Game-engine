@@ -1,7 +1,7 @@
 //! Renders a scenario's shots to PNG without a window.
 
 use crate::{
-    EnginePlugins, bevy_plugins,
+    bevy_plugins, engine_plugins,
     look::{Look, Quality},
     models::{CameraCut, SceneStatus},
     play::Player,
@@ -244,7 +244,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
-        EnginePlugins,
+        engine_plugins(&data),
         WatchShaders,
     ));
     if let Some(folder) = &settings.dump_shaders {
@@ -392,6 +392,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                     return;
                 }
             };
+            commands.insert_resource(player.trails().clone());
             match &take.from {
                 From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),
                 From::Eye(fixed) => {
