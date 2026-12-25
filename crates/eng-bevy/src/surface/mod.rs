@@ -7,6 +7,7 @@ use crate::models::SceneStatus;
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
+    light::TransmittedShadowReceiver,
     pbr::{ExtendedMaterial, MaterialExtension},
     platform::collections::HashMap,
     prelude::*,
@@ -37,7 +38,7 @@ impl Plugin for SurfacePlugin {
     }
 }
 
-type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
+pub(crate) type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
 
 /// The `look` part of a `.surface.json` file, as the cooker copies it into the model.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -50,6 +51,10 @@ struct SurfaceLook {
     soak: f32,
     patina: f32,
     patina_color: [f32; 3],
+    /// How much of the light passes through, for cloth.
+    translucent: f32,
+    /// Metres that one repeat of the picture runs along the grain, in each texture direction. Zero without grain.
+    grain: [f32; 2],
 }
 
 #[derive(Deserialize)]
@@ -62,7 +67,7 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
-struct Surface {
+pub(crate) struct Surface {
     #[uniform(100)]
     terms: SurfaceTerms,
 }
@@ -77,6 +82,7 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: Vec3,
     patina: f32,
+    grain: Vec2,
 }
 
 impl MaterialExtension for Surface {
@@ -120,9 +126,15 @@ fn dress(
                 wetness: wetness.share(),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
+                grain: look.grain.into(),
             };
-            surfaces.add(ExtendedMaterial { base: base.clone(), extension: Surface { terms } })
+            let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
+            surfaces.add(ExtendedMaterial { base, extension: Surface { terms } })
         });
+        if look.translucent > 0.0 {
+            // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
+            commands.entity(entity).insert(TransmittedShadowReceiver);
+        }
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }
 }
@@ -146,7 +158,7 @@ mod tests {
 
     #[test]
     fn reads_what_the_cooker_writes() {
-        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0]"#;
+        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1.5]"#;
         let read_look = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
         assert_eq!((read_look.wear, read_look.wear_color[0]), (0.5, 0.4));
         assert!(read(&format!(r#"{{"surface":{{{}}}}}"#, look.replace("0.5", "\"a lot\""))).is_err());
