@@ -68,7 +68,8 @@ impl ClothMaterial {
             areal_density_kg_m2: 0.40,
             stretch_stiffness_n_m: 25_000.0,
             shear_stiffness_n_m: 6_000.0,
-            bend_compliance: 5.0e-2,
+            // Flexural rigidity B ~ 0.012 N*m so wool drapes naturally over spheres, shoulders, and spars.
+            bend_compliance: 40.0,
             drag_coeff: 1.20,
             lift_coeff: 0.65,
             damping: 0.55,
@@ -85,7 +86,8 @@ impl ClothMaterial {
             areal_density_kg_m2: 0.08,
             stretch_stiffness_n_m: 18_000.0,
             shear_stiffness_n_m: 4_000.0,
-            bend_compliance: 2.0e-1,
+            // Low flexural rigidity for fluid rippling silk flags and pennants.
+            bend_compliance: 250.0,
             drag_coeff: 1.15,
             lift_coeff: 0.75,
             damping: 0.25,
