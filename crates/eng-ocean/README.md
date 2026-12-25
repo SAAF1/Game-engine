@@ -14,5 +14,6 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 - `velocity` is that of the water itself, not of the wave shape.
 - Lift always points straight up. The water around a whole column moves as it does at the surface; real water moves less further down.
 - Drag fades in over the first tenth of a column, so touching the water doesn't jerk the hull.
+- Columns are lines without width, so a hull lying at exactly 90° gets or loses each column's lift in one jump.
 - `drag_vertical` is also what damps rolling. Too little makes a hull roll hard in waves near its own rhythm.
 - `cargo bench -p eng-ocean` times the work for a 60-column hull.

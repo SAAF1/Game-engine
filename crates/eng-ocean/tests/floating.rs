@@ -130,7 +130,63 @@ fn ten_minutes_of_waves_stay_bounded() {
     }
     println!("most tilt {most_tilt:.1} degrees, most heave {highest:.2} m, drift {:.1} m", boat.pose.position.length());
     // This hull rolls about once in 7 s, close to these waves, so it really does roll to about 20 degrees.
-    assert!(most_tilt < 30.0 && highest < 5.0, "tilt {most_tilt}, heave {highest}");
+    // The lower limits make sure the hull feels the waves at all.
+    assert!((5.0..30.0).contains(&most_tilt) && (0.5..5.0).contains(&highest), "tilt {most_tilt}, heave {highest}");
+}
+
+/// Works out each force again, from the definitions in the interface, for a tilted, spinning hull that
+/// is far from the origin, off its centre of mass and in moving water.
+#[test]
+fn each_force_matches_a_separate_calculation() {
+    let ocean = m1();
+    let t = 23.7;
+    let mass = 90_000.0;
+    let (vertical, horizontal) = (0.8, 0.15);
+    let rotation = DQuat::from_rotation_y(0.9) * DQuat::from_rotation_x(0.15) * DQuat::from_rotation_z(-0.3);
+    let place = DVec3::new(812.0, 0.0, -430.0);
+    let motion = Motion { linear: DVec3::new(2.0, -0.7, 1.1), angular: DVec3::new(0.2, -0.35, 0.4) };
+    let column = |x: f64, z: f64, area| FloatColumn { bottom: DVec3::new(x, -2.0, z), height: 4.0, area };
+    let columns = vec![column(-2.5, 6.0, 7.0), column(3.0, -5.0, 11.0)];
+    let hull = HullFloat { columns, drag_vertical: vertical, drag_horizontal: horizontal };
+
+    let mut shares = Vec::new();
+    let mut out = Vec::new();
+    for step in 0..160 {
+        let pose = Pose { position: place + DVec3::Y * (4.0 - step as f64 * 0.05), rotation };
+        let center = pose.position + DVec3::new(0.6, -0.9, 1.3);
+        buoyancy(&ocean, &hull, mass, &pose, center, &motion, t, &mut out);
+        let mut forces = out.iter();
+        for c in &hull.columns {
+            let up = rotation * DVec3::Y;
+            let low = pose.position + rotation * c.bottom;
+            let high = low + up * c.height;
+            let (water_low, water_high) = (ocean.sample(low.x, low.z, t), ocean.sample(high.x, high.z, t));
+            // The water's height falls or rises evenly between the two ends.
+            let (under_low, under_high) = (water_low.height - low.y, water_high.height - high.y);
+            if under_low <= 0.0 {
+                continue;
+            }
+            let wet = if under_high > 0.0 { c.height } else { c.height * under_low / (under_low - under_high) };
+            let share = wet / c.height;
+            shares.push(share);
+
+            let point = low + up * (wet / 2.0);
+            let water = water_low.velocity + (water_high.velocity - water_low.velocity) * (share / 2.0);
+            let relative = motion.linear + motion.angular.cross(point - center) - water;
+            let per_second = mass / 2.0 * if share < 0.1 { share * 10.0 } else { 1.0 };
+            let expected = DVec3::new(
+                -horizontal * per_second * relative.x,
+                1025.0 * 9.81 * c.area * wet - vertical * per_second * relative.y,
+                -horizontal * per_second * relative.z,
+            );
+            let got = forces.next().expect("a wet column has a force");
+            assert!((got.point - point).length() < 1e-9, "{share:.3} wet: {got:?}, expected point {point}");
+            assert!((got.force - expected).length() < 1e-3, "{share:.3} wet: {got:?}, expected force {expected}");
+        }
+        assert!(forces.next().is_none(), "a dry column has no force");
+    }
+    // The heights above must have covered every case.
+    assert!(shares.iter().any(|s| *s < 0.1) && shares.iter().any(|s| (0.3..0.9).contains(s)) && shares.contains(&1.0));
 }
 
 #[test]
@@ -188,6 +244,12 @@ fn extreme_seas_and_starts_never_give_nans() {
             };
             for _ in 0..60 {
                 boat.run(&ocean, 1.0);
+                let at = boat.pose.position;
+                let water = ocean.sample(at.x, at.z, boat.time);
+                assert!(
+                    water.height.is_finite() && water.normal.is_finite() && water.velocity.is_finite(),
+                    "{water:?}"
+                );
                 assert!(boat.is_finite(), "from height {height}, heel {heel}, after {} s", boat.time);
             }
         }
