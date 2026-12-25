@@ -125,10 +125,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.
     if terms.untile != 0u {
-        let field = rough_noise(at * 0.05 + 60.0, pixel * 0.05);
+        let field = rough_noise(at * 0.014 + 60.0, pixel * 0.014);
+        let other = rough_noise(at * 0.021 + 90.0, pixel * 0.021);
         let spots = rough_noise(at * 0.31 + 30.0, pixel * 0.31);
-        let dry = smoothstep(0.38, 0.62, field * 0.6 + spots * 0.4);
-        color = mix(color, color * mix(vec3(0.62, 0.74, 0.62), vec3(1.4, 1.12, 0.72), dry), saturate(terms.variation * 1.6));
+        // Three tones in broad patches with frayed edges: deep, fresh, and dry.
+        let fray = (spots - 0.5) * 0.35;
+        var tint = mix(vec3(0.5, 0.62, 0.55), vec3(0.95, 1.05, 0.7), smoothstep(0.42, 0.52, field + fray));
+        tint = mix(tint, vec3(1.75, 1.3, 0.85), smoothstep(0.53, 0.62, other + fray));
+        color = mix(color, color * tint, saturate(terms.variation * 1.6));
         color *= 0.72 + 0.56 * spots;
     }
 
