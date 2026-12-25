@@ -29,6 +29,8 @@ eng-ocean.workspace = true
 eng-physics.workspace = true
 eng-assets.workspace = true
 eng-sim.workspace = true
+# Only for `bench_physics`, which drives bodies that `eng-physics` has no interface for yet.
+oxijolt.workspace = true
 ron.workspace = true
 # Exact geometry tests, so that hulls of round and tilted shapes come out closed.
 robust = "1.2"
