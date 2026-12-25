@@ -25,14 +25,20 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo xtask package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.os }}
+          path: out/package/*.tar.gz
       # The archive as downloaded, in another folder, started by the file people double-click.
       - name: Run it
         shell: bash
         timeout-minutes: 15
         run: |
-          mkdir "$RUNNER_TEMP/away"
-          tar -xzf out/package/*.tar.gz -C "$RUNNER_TEMP/away"
-          cd "$RUNNER_TEMP"/away/game-engine-*
+          away="$RUNNER_TEMP/away"
+          if [ "$RUNNER_OS" = Windows ]; then away=$(cygpath -u "$away"); fi
+          mkdir "$away"
+          tar -xzf out/package/*.tar.gz -C "$away"
+          cd "$away"/game-engine-*
           ls -la
           date
           if [ "$RUNNER_OS" = Windows ]; then

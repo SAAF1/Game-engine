@@ -10,6 +10,7 @@ use crate::{
 use bevy::{
     camera::visibility::NoFrustumCulling,
     diagnostic::{DiagnosticsStore, SystemInfo},
+    image::{CompressedImageFormatSupport, CompressedImageFormats},
     light::NotShadowCaster,
     platform::time::Instant,
     prelude::*,
@@ -117,6 +118,7 @@ fn measure(
     diagnostics: Res<DiagnosticsStore>,
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
+    textures: Option<Res<CompressedImageFormatSupport>>,
     window: Single<&Window, With<PrimaryWindow>>,
     monitors: Query<(&Monitor, Has<PrimaryMonitor>)>,
     mut sea: Query<&mut Visibility, Sea>,
@@ -139,6 +141,9 @@ fn measure(
         let rate = screens.first().and_then(|(screen, _)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
         let screens = screens.iter().map(|(screen, _)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
         let mut text = header(bench, &data, &look, &adapter, &window, &screens);
+        if let Some(textures) = textures {
+            text += &format!("small textures: {}\n", texture_formats(textures.0));
+        }
         if !gpu.supported() {
             text += "graphics card time: this card or driver has no timer\n";
         }
@@ -224,6 +229,13 @@ fn passes(diagnostics: &DiagnosticsStore, since: Instant) -> BTreeMap<String, Op
         }
     }
     passes
+}
+
+/// Which compressed textures the card reads. PCs need BC and phones ASTC. Macs may read both.
+fn texture_formats(formats: CompressedImageFormats) -> String {
+    let known = [("BC", CompressedImageFormats::BC), ("ASTC", CompressedImageFormats::ASTC_LDR)];
+    let read: Vec<_> = known.iter().filter(|(_, format)| formats.contains(*format)).map(|(name, _)| *name).collect();
+    if read.is_empty() { "none".into() } else { read.join(" and ") }
 }
 
 fn describe_screen(screen: &Monitor) -> String {
@@ -366,7 +378,11 @@ mod tests {
         let (parts, without_sea) = (vec![[1.0; PARTS.len()]; 3], vec![[0.5; PARTS.len()]; 3]);
         let passes = [("a".into(), Some(1.5e6)), ("b".into(), None)].into();
         let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low, None);
+<<<<<<< HEAD
         assert!(text.contains("graphics card: 6.00 ms") && text.contains("3.00 of all that is the sea"), "{text}");
+=======
+        assert!(text.contains("graphics card: 5.00 ms") && text.contains("2.50 of all that is the sea"), "{text}");
+>>>>>>> m2/l1-benchmark
         assert!(text.contains("passes 2, pixels shaded outside shadows: 1.50 million"), "{text}");
     }
 

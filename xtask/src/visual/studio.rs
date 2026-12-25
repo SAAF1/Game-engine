@@ -32,10 +32,10 @@ pub struct SnapArgs {
     #[arg(long)]
     camera: Option<String>,
     /// Any other view: from x,y,z towards x,y,z and optionally the height of the view in degrees
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, conflicts_with = "camera")]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, conflicts_with = "camera", value_parser = number)]
     view: Vec<f64>,
     /// Seconds into the scenario
-    #[arg(long)]
+    #[arg(long, value_parser = number)]
     at: Option<f64>,
     /// noon, morning, sunset or overcast
     #[arg(long)]
@@ -59,15 +59,20 @@ pub struct SnapArgs {
     #[arg(long)]
     paint: Option<String>,
     /// Red, green and blue from 0 to 1, such as 0.8,0.2,0.1
-    #[arg(long, value_delimiter = ',', requires = "paint")]
-    color: Vec<f32>,
-    #[arg(long, requires = "paint")]
-    roughness: Option<f32>,
-    #[arg(long, requires = "paint")]
-    metallic: Option<f32>,
+    #[arg(long, value_delimiter = ',', requires = "paint", value_parser = number)]
+    color: Vec<f64>,
+    #[arg(long, requires = "paint", value_parser = number)]
+    roughness: Option<f64>,
+    #[arg(long, requires = "paint", value_parser = number)]
+    metallic: Option<f64>,
     /// Close the studio instead
     #[arg(long)]
     close: bool,
+}
+
+/// JSON has no way to write NaN or infinity: they would arrive as if nothing was asked for.
+fn number(text: &str) -> Result<f64, String> {
+    text.parse().ok().filter(|number: &f64| number.is_finite()).ok_or("expected an ordinary number".into())
 }
 
 /// The same as in `eng_bevy::remote`.
@@ -178,6 +183,12 @@ fn read_answer(answer: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_json_cannot_write_are_refused() {
+        assert_eq!(number("-1.5"), Ok(-1.5));
+        assert!(["NaN", "inf", "1e999", "x"].iter().all(|text| number(text).is_err()));
+    }
 
     #[test]
     fn answers_and_errors_are_understood() {

@@ -73,9 +73,11 @@ pub fn run(args: Args) -> Outcome {
     shoot(&args.scene.scenario, &args.out, &extra)
 }
 
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+
 /// Runs `eng-shot`, built from the code here.
 pub fn shoot(scenario: &Path, out: &Path, extra: &[&str]) -> Outcome {
-    shoot_from(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")), scenario, out, extra)
+    shoot_from(Path::new(ROOT), scenario, out, extra)
 }
 
 /// The same with the code in another folder. Bevy isn't built again, because the build folder is shared.
@@ -84,11 +86,16 @@ pub fn shoot_from(code: &Path, scenario: &Path, out: &Path, extra: &[&str]) -> O
     let build = full(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../target")))?;
     let build = std::env::var_os("CARGO_TARGET_DIR").map_or(build, PathBuf::from);
     let source = source::fingerprint(code)?;
-    let mut command =
-        cargo(&["run", "--locked", "--quiet", "-p", "eng-bevy", "--features", "dev", "--bin", "eng-shot"]);
+    let build = full(&build)?;
+    let program = ["--locked", "--quiet", "-p", "eng-bevy", "--features", "dev", "--bin", "eng-shot"];
+    let command = |what: &str| {
+        let mut command = cargo(&[what]);
+        command.args(program).current_dir(code).env("CARGO_TARGET_DIR", &build).env("ENG_SOURCE", &source);
+        command
+    };
+    source::build(&mut command("build"), code, &build, &source)?;
     // The paths are absolute, because the program starts in the folder of its code.
-    command.arg("--").arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra);
-    command.current_dir(code).env("CARGO_TARGET_DIR", full(&build)?).env("ENG_SOURCE", &source);
-    crate::run(&mut command)?;
-    if extra.contains(&"--studio") { Ok(()) } else { source::check(out, &source) }
+    let mut run = command("run");
+    crate::run(run.arg("--").arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra))?;
+    if extra.contains(&"--studio") { Ok(()) } else { source::check(out, &source, code != Path::new(ROOT)) }
 }
