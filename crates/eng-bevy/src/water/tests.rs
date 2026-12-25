@@ -337,6 +337,7 @@ fn seas() -> [(&'static str, SeaState); 3] {
                 phase,
             })
             .collect(),
+        ..default()
     };
     let breeze = sea(&[
         [0.2, 34.0, 120.0, 0.8, 0.0],
