@@ -56,9 +56,19 @@ pub fn run() -> Outcome {
     script(&folder, "play", &program, &play, None)?;
     script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT))?;
 
-    // `tar` keeps the files runnable, which a zip made by the CI service does not.
-    let archive = format!("{name}.tar.gz");
-    start(Command::new("tar").current_dir(root.join("out/package")).args(["-czf", &archive, &name]))?;
+    let mut tar = Command::new("tar");
+    // Windows opens a zip by itself. Elsewhere `tar` keeps the files runnable.
+    let archive = if cfg!(windows) {
+        // Its own `tar` can write one. The one that comes with Git can't.
+        let system = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        tar = Command::new(Path::new(&system).join("System32/tar.exe"));
+        tar.args(["-a", "-cf"]);
+        format!("{name}.zip")
+    } else {
+        tar.arg("-czf");
+        format!("{name}.tar.gz")
+    };
+    start(tar.current_dir(root.join("out/package")).args([&archive, &name]))?;
     println!("wrote {}", root.join("out/package").join(archive).display());
     Ok(())
 }
@@ -68,16 +78,37 @@ fn tools_in(program: &[u8]) -> Vec<&'static str> {
 }
 
 /// A file to double-click. On a Mac those end in `.command`. Afterwards it opens the file `show`, if there is one.
+/// If anything goes wrong, even a crash, it says what to do.
 fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<&str>) -> Outcome {
-    let then = |open: &str| show.map(|file| format!("{open} {file}")).unwrap_or_default();
-    let unix = format!("#!/bin/sh\ncd \"$(dirname \"$0\")\" && ./{program} {options}");
+    let sorry = "It didn't work. Please copy all the text in this window into the chat.";
+    let unix = |open: &str| {
+        let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("{open} {file}"));
+        format!(
+            "#!/bin/sh\ncd \"$(dirname \"$0\")\"\nif ./{program} {options}; then {then}; else echo; echo \"{sorry}\"; fi\n"
+        )
+    };
     let (ending, text) = match std::env::consts::OS {
         "windows" => {
-            let opened = then("&& start \"\" notepad");
-            ("bat", format!("@cd /d \"%~dp0\"\r\n@{program} {options} {opened}\r\n@pause\r\n"))
+            let then = show.map_or("rem".into(), |file| format!("start \"\" notepad {file}"));
+            let lines = [
+                "@echo off".into(),
+                "cd /d \"%~dp0\"".into(),
+                format!("{program} {options}"),
+                "if errorlevel 1 goto sorry".into(),
+                // A crash gives a negative number.
+                "if not errorlevel 0 goto sorry".into(),
+                then,
+                "goto end".into(),
+                ":sorry".into(),
+                "echo.".into(),
+                format!("echo {sorry}"),
+                ":end".into(),
+                "pause".into(),
+            ];
+            ("bat", lines.join("\r\n") + "\r\n")
         }
-        "macos" => ("command", format!("{unix} {}\n", then("&& open -e"))),
-        _ => ("sh", format!("{unix}\n")),
+        "macos" => ("command", unix("open -e")),
+        _ => ("sh", unix("")),
     };
     let file = folder.join(format!("{name}.{ending}"));
     std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -91,19 +122,66 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
 
 const REPORT: &str = "benchmark.txt";
 
+#[cfg(not(windows))]
 const README: &str = "\
-Double-click `benchmark` to measure speed, or `play` to look around.
+SPEED TEST
 
-The benchmark takes about 90 seconds. Close other programs, plug in the charger, and don't touch anything until
-the window closes. It writes benchmark.txt here and opens it. Paste all of it back in chat. It holds the
-speed, the kind of chip, memory and screen, and nothing about you. Nothing is sent anywhere.
+It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens.
+Paste all of it into the chat.
 
-Mac: this program isn't signed, so macOS refuses to open it the first time. Open Terminal, type
-    xattr -dr com.apple.quarantine
-then a space, drag this folder into the window and press Enter. After that, double-clicking works.
+It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
 
-Keys in `play`: Tab for the next camera. Fly with W A S D, Q and E for down and up, Shift for faster.
-Scroll to change speed, hold the right mouse button to look around, Escape to quit.
+1. Close other programs and plug in the charger.
+
+2. Double-click \"benchmark\".
+
+3. The first time, the Mac refuses, because this program isn't signed. It says that Apple could not verify it.
+   Press \"Done\". Do NOT press \"Move to Trash\".
+
+4. Open System Settings, then \"Privacy & Security\", and scroll down to the line about \"benchmark.command\".
+   Press \"Open Anyway\" and confirm.
+
+5. The Mac may refuse a second time, now because of \"eng-view\". Do steps 3 and 4 again for that one, then
+   double-click \"benchmark\" once more.
+
+6. If it asks whether Terminal may use your Downloads folder, press \"Allow\".
+
+7. A window with ships opens. Don't cover it and don't touch anything until it closes by itself.
+
+If steps 3 to 5 don't work, there is another way. It only affects this one folder:
+   - Press Command and Space, type Terminal and press Enter.
+   - Type   xattr -dr com.apple.quarantine   and then a space. Don't press Enter yet.
+   - Drag this folder into the window, then press Enter.
+   - Double-click \"benchmark\".
+
+To just look around, double-click \"play\" instead.
+Tab goes to the next camera. Fly with W A S D, Q and E for down and up, Shift for faster. Scroll to change speed,
+hold the right mouse button to look around, Escape to quit.
+";
+
+#[cfg(windows)]
+const README: &str = "\
+SPEED TEST
+
+It takes about 90 seconds, up to 5 minutes on a slow machine. At the end a small text opens.
+Paste all of it into the chat.
+
+It holds the speed and the kind of chip, memory and screen. Nothing about you, and nothing is sent anywhere.
+
+1. If you are looking at this inside the .zip: right-click the .zip, choose \"Extract All\", and open the new folder.
+
+2. Close other programs and plug in the charger.
+
+3. Double-click \"benchmark\".
+
+4. If a blue window says \"Windows protected your PC\", press \"More info\", then \"Run anyway\". It says that because
+   this program isn't signed.
+
+5. A window with ships opens. Don't cover it and don't touch anything until it closes by itself.
+
+To just look around, double-click \"play\" instead.
+Tab goes to the next camera. Fly with W A S D, Q and E for down and up, Shift for faster. Scroll to change speed,
+hold the right mouse button to look around, Escape to quit.
 ";
 
 #[cfg(test)]

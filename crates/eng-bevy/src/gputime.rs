@@ -326,8 +326,9 @@ fn split(ticks: &[u64], period: f32) -> Option<[f32; PARTS.len()]> {
         }
         *part = (pair[1] - pair[0]) as f32 * period / 1e6;
     }
-    // A picture that took ten seconds is a broken timer too.
-    (parts.iter().sum::<f32>() < 10_000.0).then_some(parts)
+    // A picture that took ten seconds, or no time at all, is a broken timer too.
+    let sum = parts.iter().sum::<f32>();
+    (sum > 0.0 && sum < 10_000.0).then_some(parts)
 }
 
 #[cfg(test)]
@@ -347,5 +348,6 @@ mod tests {
         ticks[5] = 0;
         assert_eq!(split(&ticks, 1.0), None);
         assert_eq!(split(&[0; MARKS * 2], 1.0), None);
+        assert_eq!(split(&[7; MARKS * 2], 1.0), None, "a clock that stands still");
     }
 }

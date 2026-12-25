@@ -1,8 +1,15 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    EnginePlugins, bench::Benchmark, bevy_plugins, look::Look, models::CameraCut, options::SceneOptions,
-    play::PlayPlugin, scene::*, surface::Wetness,
+    EnginePlugins,
+    bench::{self, Benchmark},
+    bevy_plugins,
+    look::Look,
+    models::CameraCut,
+    options::SceneOptions,
+    play::PlayPlugin,
+    scene::*,
+    surface::Wetness,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -55,6 +62,15 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         (None, None) => {}
     }
     app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time)).map_err(|e| e.to_string())?);
+    let report = benchmark.as_ref().map(|benchmark| benchmark.report.clone());
+    // Two at once would slow each other down.
+    let alone = std::fs::File::create(std::env::temp_dir().join("game-engine-benchmark.lock"));
+    if let Some(report) = &report {
+        if alone.as_ref().is_ok_and(|file| matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))) {
+            return Err("The benchmark is already running in another window.".into());
+        }
+        bench::begin(report)?;
+    }
     match benchmark {
         Some(mut benchmark) => {
             let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };
@@ -80,7 +96,11 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         // The window is still useful.
         Err(problem) => eprintln!("no remote access: {problem}"),
     }
-    Ok(app.run())
+    let exit = app.run();
+    if let Some(report) = report.filter(|_| exit.is_success()) {
+        bench::finished(&report)?;
+    }
+    Ok(exit)
 }
 
 fn next_camera(

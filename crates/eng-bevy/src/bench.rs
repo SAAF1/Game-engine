@@ -14,17 +14,32 @@ use bevy::{
     light::NotShadowCaster,
     platform::time::Instant,
     prelude::*,
-    render::{diagnostic::RenderDiagnosticsPlugin, renderer::RenderAdapterInfo},
+    render::{
+        RenderApp,
+        diagnostic::RenderDiagnosticsPlugin,
+        renderer::{RenderAdapterInfo, RenderGraph, RenderGraphSystems},
+        view::ExtractedWindow,
+    },
     time::Real,
-    window::{Monitor, PrimaryMonitor, PrimaryWindow},
+    window::{Monitor, OnMonitor, PrimaryWindow, WindowOccluded},
 };
 use clap::ValueEnum;
-use std::{collections::BTreeMap, fmt::Write, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fmt::Write,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 /// A camera is measured after this long without a [`HITCH`], so that shaders and textures are ready.
 const SETTLE: f32 = 2.0;
 /// Seconds. A Mac preparing its shaders was seen to take nine for one frame.
-const HITCH: f32 = 0.25;
+const HITCH: f32 = 0.1;
+/// Give up if nobody brings the window back.
+const LONGEST_HIDDEN: f32 = 300.0;
 /// Slow machines never get there, so don't wait longer than this.
 const LONGEST_SETTLE: f32 = 20.0;
 /// How long the graphics card's work is timed, with the sea and again without it.
@@ -72,8 +87,14 @@ struct Measured {
     parts: Times,
     without_sea: Times,
     unusable: usize,
+    /// Whether the card says it has a timer.
+    timer: bool,
+    /// Seconds in which another window was in front.
+    unfocused: f32,
+    /// Things that make the times less certain.
+    notes: Vec<String>,
     stats: Stats,
-    /// Name of each pass, and how many pixels it shaded if the card counts them.
+    /// What Bevy times, by name, with the pixels it shaded if the card counts them. Not everything has a name.
     passes: BTreeMap<String, Option<f64>>,
 }
 
@@ -94,6 +115,61 @@ struct Bench {
     /// When this stretch began, to leave out passes only an earlier camera had.
     since: Instant,
     results: Vec<Measured>,
+    watch: Watch,
+    /// The size every picture should have.
+    size: Option<(u32, u32)>,
+    /// Notes for a camera that starts over.
+    again: Vec<String>,
+}
+
+/// Pictures that really went to the window. A hidden window gets none, and then frames are quick for no good reason.
+#[derive(Resource, Clone, Default)]
+struct Shown(Arc<AtomicU64>);
+
+fn count_shown(shown: Res<Shown>, windows: Query<&ExtractedWindow>) {
+    if windows.iter().any(|window| window.swap_chain_texture_view.is_some()) {
+        shown.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Notices when nobody can see the window.
+#[derive(Default)]
+struct Watch {
+    last: u64,
+    /// Frames since the last picture went to the window. Drawing runs a little behind, so one or two are normal.
+    missing: u32,
+    occluded: bool,
+    /// Seconds, for the camera being measured.
+    hidden: f32,
+}
+
+impl Watch {
+    /// Whether the window is hidden now.
+    fn look(&mut self, shown: u64, occluded: Option<bool>) -> bool {
+        self.missing = if shown == self.last { self.missing + 1 } else { 0 };
+        self.last = shown;
+        self.occluded = occluded.unwrap_or(self.occluded);
+        self.occluded || self.missing > 3
+    }
+}
+
+/// First line of a report until the benchmark is done.
+const UNFINISHED: &str = "NOT FINISHED. Please run the benchmark again.";
+
+/// Leaves a note in the place of the report, so that an older one can't be taken for a new one. Fails if nothing
+/// can be saved there, before anyone has waited.
+pub fn begin(report: &Path) -> Result<(), String> {
+    std::fs::write(report, format!("{UNFINISHED}\n")).map_err(|e| {
+        format!("The report can't be saved in {}: {e}. Move the folder somewhere else and try again.", report.display())
+    })
+}
+
+/// Fails if the benchmark ended without a report.
+pub fn finished(report: &Path) -> Result<(), String> {
+    match std::fs::read_to_string(report) {
+        Ok(text) if !text.starts_with(UNFINISHED) => Ok(()),
+        _ => Err("The benchmark was stopped before it was done.".into()),
+    }
 }
 
 impl Plugin for Benchmark {
@@ -111,9 +187,20 @@ impl Plugin for Benchmark {
             measuring: false,
             since: Instant::now(),
             results: Vec::new(),
+            watch: Watch::default(),
+            size: None,
+            again: Vec::new(),
         })
         .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin))
         .add_systems(Update, measure.before(SceneSet::Camera));
+        let shown = Shown::default();
+        app.insert_resource(shown.clone());
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.insert_resource(shown).add_systems(
+                RenderGraph,
+                count_shown.after(RenderGraphSystems::Begin).before(RenderGraphSystems::Submit),
+            );
+        }
     }
 }
 
@@ -132,8 +219,8 @@ fn measure(
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
     textures: Option<Res<CompressedImageFormatSupport>>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    monitors: Query<(&Monitor, Has<PrimaryMonitor>)>,
+    window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
+    (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
     sea: Query<Entity, Sea>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -148,14 +235,20 @@ fn measure(
         }
     }
     let bench = &mut *bench;
+    let (window, on) = *window;
+    let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded.read().last().map(|now| now.occluded));
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
+        // The one the window is on comes first.
         let mut screens: Vec<_> = monitors.iter().collect();
-        screens.sort_by_key(|(_, main)| !main);
-        let rate = screens.first().and_then(|(screen, _)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
-        let screens = screens.iter().map(|(screen, _)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
-        let mut text = header(bench, &data, &look, &adapter, &window, &screens);
+        screens.sort_by_key(|(screen, _)| on.is_none_or(|on| on.0 != *screen));
+        let rate = screens.first().and_then(|(_, screen)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
+        let screens = screens.iter().map(|(_, screen)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
+        let mut text = header(bench, &data, &look, &adapter, window, &screens);
         if let Some(textures) = textures {
             text += &format!("small textures: {}\n", texture_formats(textures.0));
+        }
+        if rate.is_none() {
+            text += "The screen's rate is unknown, so nobody can tell whether it holds the machine back.\n";
         }
         if !gpu.supported() {
             text += "graphics card time: this card or driver has no timer\n";
@@ -183,7 +276,9 @@ fn measure(
         if bench.stage == Stage::Frames {
             println!("camera {} of {}: {}", bench.camera + 1, data.scenario.cameras.len(), camera.name);
             commands.insert_resource(ActiveCamera(camera.name.clone()));
-            bench.results.push(Measured { camera: camera.name.clone(), ..default() });
+            let timer = gpu.supported();
+            let notes = std::mem::take(&mut bench.again);
+            bench.results.push(Measured { camera: camera.name.clone(), timer, notes, ..default() });
         }
         // Its `Visibility` belongs to the water, which sets it every frame. No camera looks at layer 31.
         let layer = if bench.stage == Stage::WithoutSea { 31 } else { 0 };
@@ -193,6 +288,30 @@ fn measure(
         return;
     }
     let frame = time.delta_secs().max(f32::EPSILON);
+    if hidden {
+        if bench.watch.hidden == 0.0 {
+            println!("The window can't be seen. Bring it to the front: this camera will be measured again.");
+        }
+        bench.watch.hidden += frame;
+        if bench.watch.hidden > LONGEST_HIDDEN {
+            eprintln!("The window stayed hidden, so nothing could be measured.");
+            exit.write(AppExit::error());
+        }
+        return;
+    }
+    let size = (window.physical_width(), window.physical_height());
+    let resized = bench.size.replace(size).is_some_and(|before| before != size);
+    if bench.watch.hidden > 0.0 || resized {
+        // From the start, because everything measured since may be wrong.
+        let why = if resized { "the window changed its size" } else { "the window was hidden" };
+        let mut notes = std::mem::take(&mut bench.results.pop().unwrap().notes);
+        notes.push(format!("measured again, because {why}"));
+        bench.watch.hidden = 0.0;
+        (bench.stage, bench.started) = (Stage::Frames, false);
+        gpu.measure(false);
+        bench.again = notes;
+        return;
+    }
     bench.elapsed += frame;
     bench.calm += frame;
     let result = bench.results.last_mut().unwrap();
@@ -207,6 +326,9 @@ fn measure(
             _ => bench.elapsed >= PARTS_SETTLE,
         };
         if ready {
+            if bench.stage == Stage::Frames && bench.calm < SETTLE {
+                result.notes.push(format!("frames never got steady in {LONGEST_SETTLE:.0} s before this"));
+            }
             (bench.measuring, bench.calm) = (true, 0.0);
             gpu.measure(bench.stage != Stage::Frames);
         }
@@ -214,6 +336,9 @@ fn measure(
     }
     let done = if bench.stage == Stage::Frames {
         result.frames.push(frame * 1000.0);
+        if !window.focused {
+            result.unfocused += frame;
+        }
         bench.calm >= bench.seconds
     } else {
         bench.calm >= PARTS_SECONDS && (gpu.count() >= FEWEST_PICTURES || bench.calm >= LONGEST_PARTS)
@@ -288,7 +413,7 @@ fn header(
     let machine = SystemInfo::default();
     let missing = if data.stand_ins.is_empty() { "none".into() } else { data.stand_ins.join(", ") };
     let mut text = format!(
-        "Benchmark 2\nscene: {}\nmodels missing, drawn as collision shapes: {missing}\ncommit: {}\n",
+        "Benchmark 3\nscene: {}\nmodels missing, drawn as collision shapes: {missing}\ncommit: {}\n",
         bench.scene,
         option_env!("ENG_COMMIT").unwrap_or("unknown"),
     );
@@ -302,19 +427,47 @@ fn header(
     );
     text += &format!("graphics: {} ({}, {:?})\n", adapter.name, adapter.backend, adapter.device_type);
     text += &format!(
-        "screen: {screens}\npicture: {} x {}, {:?}, {:?}\nupscaler: {:?}\n",
+        "power: {}\nscreen: {screens}\npicture: {} x {}, {:?}, {:?}, waiting for the screen: asked not to\nupscaler: {:?}\n",
+        power(),
         window.physical_width(),
         window.physical_height(),
         look.quality,
         look.light,
         bench.upscaler,
     );
+    text += "Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.\n";
     if format!("{:?}", adapter.device_type) == "Cpu" {
         text += "NOT A SPEED MEASUREMENT: this machine draws without a graphics card.\n";
     } else if adapter.name.to_lowercase().contains("virtual") {
         text += "NOT A SPEED MEASUREMENT: this is a virtual machine's graphics card.\n";
     }
     text
+}
+
+/// Laptops are slower on their battery. Only asked where it is easy.
+fn power() -> String {
+    let ask = |options: &[&str]| {
+        let output = std::process::Command::new("pmset").args(options).output().ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    if !cfg!(target_os = "macos") {
+        return "unknown".into();
+    }
+    // Only yes and no: the full answer names the battery.
+    let source = match ask(&["-g", "batt"]) {
+        Some(text) if text.contains("AC Power") => "charger",
+        Some(text) if text.contains("Battery Power") => "BATTERY, plug in the charger for a fair result",
+        _ => "unknown",
+    };
+    let saving = ask(&["-g"]).is_some_and(|text| {
+        text.lines().any(|line| line.trim().strip_prefix("lowpowermode").is_some_and(|value| value.trim() == "1"))
+    });
+    format!("{source}{}", if saving { ", LOW POWER MODE is on" } else { "" })
+}
+
+/// Whether a frame takes as long as the screen shows 1, 2 or 3 of its pictures.
+fn held_back(frame: f32, rate: f32) -> bool {
+    [1.0, 2.0, 3.0].iter().any(|pictures| (frame * rate / 1000.0 / pictures - 1.0).abs() < 0.03)
 }
 
 /// The value that `part` of `sorted` stays below.
@@ -347,8 +500,8 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
     let (half, most, nearly, worst) =
         (share(frames, 0.5), share(frames, 0.95), share(frames, 0.99), share(frames, 1.0));
     writeln!(text, "  whole frame: median {half:.1} ms, 95% {most:.1}, 99% {nearly:.1}, worst {worst:.1}").unwrap();
-    if let Some(rate) = rate.filter(|rate| (half * rate / 1000.0 - 1.0).abs() < 0.03) {
-        writeln!(text, "  HELD BACK: exactly the screen's {rate:.0} Hz. The machine may be faster").unwrap();
+    if let Some(rate) = rate.filter(|&rate| held_back(half, rate)) {
+        writeln!(text, "  MAYBE HELD BACK: this fits the screen's {rate:.0} Hz. The machine may be faster").unwrap();
     }
     if let Some((parts, whole)) = middles(&result.parts) {
         writeln!(text, "  graphics card: {whole:.2} ms, median of {} pictures", result.parts.len()).unwrap();
@@ -360,6 +513,15 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
         } else {
             writeln!(text, "    the sea alone: NOT MEASURED, it couldn't be hidden").unwrap();
         }
+    }
+    if result.timer && result.parts.is_empty() {
+        writeln!(text, "  graphics card time: NOT MEASURED, the timer gave no usable times").unwrap();
+    }
+    for note in &result.notes {
+        writeln!(text, "  note: {note}").unwrap();
+    }
+    if result.unfocused > 0.0 {
+        writeln!(text, "  note: another window was in front for {:.0} s", result.unfocused.ceil()).unwrap();
     }
     if result.unusable > 0 {
         writeln!(text, "  {} pictures had impossible times and weren't counted", result.unusable).unwrap();
@@ -377,7 +539,9 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
         _ if shaded.is_empty() => "this card doesn't count them".into(),
         sum => format!("{:.2} million", sum / 1e6),
     };
-    writeln!(text, "  passes {}, pixels shaded outside shadows: {pixels}", result.passes.len()).unwrap();
+    writeln!(text, "  kinds of passes Bevy names: {}", result.passes.len()).unwrap();
+    writeln!(text, "  pixels shaded in those: {pixels}. Shadows, tones, smooth edges and the last copy aren't in it")
+        .unwrap();
     let over = result.stats.over_budget(quality);
     let verdict = if over.is_empty() { "within budget".into() } else { format!("OVER BUDGET: {}", over.join("; ")) };
     writeln!(text, "  {verdict}").unwrap();
@@ -408,12 +572,46 @@ mod tests {
     }
 
     #[test]
+    fn every_second_or_third_picture_is_noticed_too() {
+        assert!([16.7, 33.4, 50.0].iter().all(|&frame| held_back(frame, 60.0)));
+        assert!([10.0, 20.0, 40.0, 70.0].iter().all(|&frame| !held_back(frame, 60.0)));
+    }
+
+    #[test]
+    fn a_hidden_window_is_noticed() {
+        let mut watch = Watch::default();
+        assert!((1..9).all(|shown| !watch.look(shown, None)), "every frame shows a picture");
+        assert!(!watch.look(8, None) && !watch.look(8, None), "drawing may run behind");
+        assert!((0..9).any(|_| watch.look(8, None)), "no pictures any more");
+        assert!(!watch.look(9, None));
+        assert!(watch.look(10, Some(true)) && watch.look(11, None) && !watch.look(12, Some(false)));
+    }
+
+    #[test]
+    fn an_older_report_cannot_be_taken_for_a_new_one() {
+        let report = std::env::temp_dir().join(format!("benchmark-{}.txt", std::process::id()));
+        std::fs::write(&report, "an older one").unwrap();
+        begin(&report).unwrap();
+        assert!(finished(&report).is_err());
+        std::fs::write(&report, "Benchmark 3").unwrap();
+        assert!(finished(&report).is_ok());
+        std::fs::remove_file(&report).unwrap();
+        assert!(begin(Path::new("no/such/folder/report.txt")).is_err());
+    }
+
+    #[test]
+    fn a_timer_without_times_says_so() {
+        let text = describe(&mut Measured { timer: true, ..result() }, Quality::Low, None);
+        assert!(text.contains("NOT MEASURED, the timer gave no usable times") && !text.contains("0.00"), "{text}");
+    }
+
+    #[test]
     fn a_report_shows_the_cards_work_and_the_seas_share() {
         let (parts, without_sea) = (vec![[1.0; PARTS.len()]; 3], vec![[0.5; PARTS.len()]; 3]);
         let passes = [("a".into(), Some(1.5e6)), ("b".into(), None)].into();
         let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low, None);
         assert!(text.contains("graphics card: 5.00 ms") && text.contains("2.50 of all that is the sea"), "{text}");
-        assert!(text.contains("passes 2, pixels shaded outside shadows: 1.50 million"), "{text}");
+        assert!(text.contains("names: 2") && text.contains("pixels shaded in those: 1.50 million"), "{text}");
     }
 
     #[test]
