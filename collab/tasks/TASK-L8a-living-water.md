@@ -1,6 +1,6 @@
 # L8a: Living water
 
-- **Status:** IN REVIEW on branch `m2/l8a-living-water`. The PR opens when L3 (#26) is merged
+- **Status:** IN REVIEW on branch `m2/l8a-living-water`. The PR is open and contains L3 (#26)
 - **Owner:** Ocean lane
 - **Owns:** `crates/eng-bevy/src/water/`
 - **Depends on:** L3 (#26)
@@ -34,6 +34,9 @@ Gates 5 and 9 pass unchanged: only the shading differs.
 - Spray. It needs particles, not the water surface.
 
 ## Known gaps
+- Only the nearest 8 ships whose wakes are in view get one.
+- The V is hard to see at 6 to 7 m/s.
+- For all of these, simple cures are enough: Milestone 4's one layer of disturbed water is to replace wakes.
 - A wake is at most 34 s long, because the recorded trail ends at 36 s.
 - A path is made of straight pieces 1.5 s long. In a tight turn the V may show corners. Not tried.
 - Not tried with the real simulation, which has no driving force yet.

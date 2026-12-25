@@ -3,6 +3,7 @@
 mod wind;
 
 use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
+use crate::play::{TRAIL_STEP, TrailPoint, Trails};
 use crate::{
     bevy_plugins,
     models::{ModelPlugin, SceneStatus},
@@ -228,6 +229,37 @@ fn ships_in_view_come_first() {
     // Where the camera is, seen from each ship.
     let places: Vec<f32> = (terms.hulls.iter()).map(|h| h.ship_from_render.w_axis.z).collect();
     assert_eq!(places, [900.0, -100.0, -101.0, -102.0, -103.0, -104.0, -105.0, -106.0]);
+}
+
+/// A wake is seen long after its ship has left the picture.
+#[test]
+fn a_wake_stays_when_its_ship_is_out_of_view() {
+    let corners = [Vec3::new(-3.0, -2.0, -12.0), Vec3::new(3.0, 3.0, 12.0)];
+    let prepared = Prepared {
+        radii: super::grid::radii(&Swell::new(&default())),
+        swell: Swell::new(&default()),
+        hulls: Vec::new(),
+        floating: vec![("ship".into(), corners)],
+        sides: default(),
+        masks: default(),
+        ocean: Box::new(eng_ocean::FlatWater::default()),
+        floor: None,
+        ground: Vec::new(),
+    };
+    // She sails towards +z at 5 m/s, past the camera and on behind it. It looks towards -z.
+    let place = |time: f64| DVec3::new(0.0, 0.0, 5.0 * time - 130.0);
+    let trail = (0..70)
+        .map(|i| i as f64 * TRAIL_STEP)
+        .map(|time| TrailPoint { time, pose: Pose { position: place(time), ..Pose::IDENTITY } });
+    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect());
+    let mut frame = Frame { time: 34.5, ..default() };
+    frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
+    let lens = Projection::default();
+    let view = View::new(&Transform::IDENTITY, &lens, 0.0);
+    let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
+    let (origin, checks) = (Origin::default(), WaterChecks::default());
+    let terms = sea_terms(&prepared, &CurrentFrame(frame), &origin, &trails, 34.5, checks, &view, Some(&frustum));
+    assert_eq!((terms.patch_count, terms.wake_count), (0, 1));
 }
 
 /// Gate 5.
@@ -1022,4 +1054,65 @@ fn only_water_in_front_of_a_ship_mirrors_her() {
         assert!(before > 1000 && behind > 1000, "{before} {behind}");
         assert_eq!(wrong, 0);
     }
+}
+
+/// The far one of two ships is reflected whole, also in the water between them that lies closer to the near one.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_ship_behind_another_is_mirrored_whole() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |data| {
+        // A flat sea, where the mirror image is where it should be.
+        data.sea = default();
+        let mut second = data.scenario.objects[0].clone();
+        second.name = "second".into();
+        data.models.insert("second".into(), data.models["hull"].clone());
+        data.scenario.objects.push(second);
+    });
+    // The near one is short of the far one's middle, so that both sides of the far one stay in view.
+    let pose = |x, z, yaw| Pose { position: DVec3::new(x, 4.64, z), rotation: DQuat::from_rotation_y(yaw) };
+    let mut frame = sim.frame().clone();
+    frame.objects.truncate(1);
+    frame.objects[0].value = pose(0.0, 0.0, 1.57);
+    let far_one = |x| Named { name: "second".into(), value: pose(x, -45.0, 1.57) };
+    studio
+        .app
+        .world_mut()
+        .spawn((DirectionalLight::default(), Transform::default().looking_to(Vec3::new(-0.3, -0.5, -1.0), Vec3::Y)));
+    let eye = DVec3::new(0.0, 25.0, 90.0);
+    let rotation = Transform::default().looking_to(DVec3::new(0.0, -30.0, -115.0).as_vec3(), Vec3::Y).rotation;
+    studio.app.insert_resource(Eye { position: eye, rotation: rotation.as_dquat(), fov_deg: 50.0 });
+    studio.app.insert_resource(WaterMirror(true));
+    let mut picture = |x: f64, near: bool| {
+        let mut now = frame.clone();
+        now.objects.push(far_one(x));
+        if !near {
+            now.objects[0].value.position.x = 4000.0;
+        }
+        studio.app.insert_resource(CurrentFrame(now));
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        studio.app.insert_resource(WaterChecks::default());
+        (0..4).for_each(|_| studio.app.update());
+        (water, studio.photograph())
+    };
+    let x = 20.0;
+    let (with_places, with) = picture(x, true);
+    let (alone_places, alone) = picture(x, false);
+    let (_, none) = picture(4000.0, false);
+    // Water between the ships that reflects the far one when she is alone has to do so beside the near one.
+    let (mut mirrored, mut lost) = (0, 0);
+    for i in 0..with.len() {
+        let (Some(place), Some(_)) = (with_places[i], alone_places[i]) else { continue };
+        let off = |a: &[f32; 4], b: &[f32; 4]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        let between = (-36.0..-9.0).contains(&place.z);
+        // The near ship's shadow and foam lie close to her.
+        if between && off(&alone[i].2, &none[i].2) > 4.0 / 255.0 {
+            mirrored += 1;
+            lost += (off(&with[i].2, &none[i].2) <= 1.0 / 255.0) as usize;
+        }
+    }
+    println!("{mirrored} pixels between the ships mirror the far one, {lost} lose her beside the near one");
+    assert!(mirrored > 300, "{mirrored}");
+    assert_eq!(lost, 0);
 }
