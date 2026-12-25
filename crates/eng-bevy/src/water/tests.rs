@@ -421,9 +421,9 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
     rows
 }
 
-/// Gate 5 on open water through a normal lens. Before the rings near the camera were spread out, the breeze failed:
-/// 1.01 pixels here, and 1.04 pixels and 51 mm within 150 m when 100 km out. This test only takes the milestone's sea
-/// that far; `open_water_is_right_to_a_pixel_through_every_lens` takes them all.
+/// Gate 5 on open water through a normal lens, as far as it passes. 100 km out the breeze still fails: 1.04 pixels,
+/// and it has no room to spare within 150 m (50 mm), see REQ-gate-5-water.md. So only the milestone's sea is taken
+/// that far here. At the origin the breeze passes, and may not get worse.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn open_water_is_right_to_a_pixel_through_a_normal_lens() {
@@ -447,7 +447,7 @@ fn open_water_is_right_to_a_pixel_through_a_spyglass() {
 
 /// All of gate 5 on open water. Run it with `-- --ignored --nocapture` for the whole table.
 #[test]
-#[ignore = "takes about 20 minutes, see collab/requests/REQ-gate-5-water.md"]
+#[ignore = "gate 5 fails here, and it takes 20 minutes, see collab/requests/REQ-gate-5-water.md"]
 fn open_water_is_right_to_a_pixel_through_every_lens() {
     let wrong: Vec<_> = ([DVec3::ZERO, FAR_AWAY].iter())
         .flat_map(|home| measure_open_water(&seas(), &[50.0, 5.0, 2.5], *home))
