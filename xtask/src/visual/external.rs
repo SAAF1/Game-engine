@@ -22,6 +22,10 @@ pub fn run() -> Outcome {
     for file in ["Cargo.toml", "src/main.rs"] {
         std::fs::copy(root.join("tools/external-project").join(file), project.join(file)).map_err(io)?;
     }
+    // A model with the surface material, or its shader would go unused.
+    for file in ["plank.glb", "plank.astc.glb", "plank.model.ron"] {
+        std::fs::copy(root.join("assets/cooked/test_surface").join(file), project.join(file)).map_err(io)?;
+    }
     // The same versions as here, or Bevy would be built twice.
     std::fs::copy(root.join("Cargo.lock"), project.join("Cargo.lock")).map_err(io)?;
 

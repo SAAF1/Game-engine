@@ -368,6 +368,11 @@ pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<S
     for object in &scenario.objects {
         if let Some(model) = &object.model {
             let file = Scenario::beside(path, format!("{model}.model.ron"));
+            if !file.exists() {
+                let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
+                               top of the scenario, or tools/cooker/README.md, say how";
+                return Err(SimError::Scenario { path: file, message: message.into() });
+            }
             // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
             read_ron::<AssetManifest>(&file)?;
             let manifest =
