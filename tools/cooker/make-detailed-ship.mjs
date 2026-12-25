@@ -12,7 +12,7 @@ import { buildRig } from './src/rig.mjs';
 import { newIO } from './src/read.mjs';
 import { lookOf, readSurface } from './src/surfaces.mjs';
 
-const { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
+const { STATIONS, ROWS, WALL, MAIN, LOWER, HATCH, LADDER, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
 const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:spar/side' };
 const PLANK = 0.035, STEP = [2, 2, 2], BUTT = 7.2;
 /** The openings are narrower than the holes in the plain hull, to suit the guns. Stations from the port's first. */
@@ -274,9 +274,24 @@ function deckhouse(m) {
   const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = HATCH.x + 0.05, [z0, z1] = [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05];
   for (const side of [1, -1]) m.board('surface:spar', [side * w, y, z0], [side * w, y, z1], X, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
   m.board('surface:spar', [-w, y, z1], [w, y, z1], Z, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
-  // No sky reaches the space below, so it is painted dark there and under the grating.
-  m.board('surface:tarred', [-1.75, y - 0.045, -2.4], [-1.75, y - 0.045, -1.4], X, Y, 1.0, 0.01, { round: 0.001, wear: 0 });
-  if (m.level < 2) for (let k = 0; k <= 9; k++) { const o = [-1.75, y - 0.01, -1.9], t = (k / 9 - 0.5) * 1.1; m.board('surface:spar', add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, -0.55][i]), add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, 0.55][i]), X, Y, 0.045, 0.05, { round: 0.004 }); m.board('surface:spar', add(o, [0, 0.02, t]).map((v, i) => v + [-0.55, 0, 0][i]), add(o, [0, 0.02, t]).map((v, i) => v + [0.55, 0, 0][i]), Z, Y, 0.045, 0.02, { round: 0.004 }); }
+  // The deck's own thickness shows all round the opening.
+  const [below, thick] = [y - 0.36, 0.045];
+  for (const side of [1, -1]) m.board('surface:spar', [side * (HATCH.x - thick / 2), y - 0.21, z0 + 0.05], [side * (HATCH.x - thick / 2), y - 0.21, z1 - 0.05], Y, [-side, 0, 0], 0.3, thick, { round: 0.006, wear: 0.6 });
+  for (const [z, way] of [[HATCH.z[0] + thick / 2, 1], [HATCH.z[1] - thick / 2, -1]]) m.board('surface:spar', [-HATCH.x + thick, y - 0.21, z], [HATCH.x - thick, y - 0.21, z], Y, [0, 0, way], 0.3, thick, { round: 0.006, wear: 0.6 });
+  // The plain ship has the steps. Two sides carry them, from the lower deck to the head of the hatch.
+  const foot2 = [0, deckHeight(LOWER, ((LADDER.foot + 15) / 30) * STATIONS, 0), LADDER.foot + 0.12], head = [0, below + 0.2, 0], rise = (MAIN - LOWER) / (LADDER.foot - LADDER.head), way = unit([0, rise, -1]), long = (head[1] - foot2[1]) / way[1], end = add(foot2, way, long);
+  for (const side of [1, -1]) m.board('surface:spar', add(foot2, X, side * 0.475), add(end, X, side * 0.475), [0, -way[2], way[1]], [side, 0, 0], 0.24, 0.05, { round: 0.008, wear: 0.9, handled: 0.3 });
+  // The grating has been lifted off. One edge rests on the coaming, the other on the deck.
+  const across = 1.3, near2 = [-(w + 0.03), y + 0.07, -1.75], low = -2.0, far = [low, deckHeight(MAIN, ((-1.75 + 15) / 30) * STATIONS, -low), -1.75], lean = unit(add(far, near2, -1)), flat = cross(Z, lean).map((c, _, n) => c * Math.sign(n[1])), on = (a, b, up = 0) => add(add(add(near2, lean, a), Z, b), flat, up + 0.035);
+  const half = across / 2, bar = 0.09;
+  for (const b of [-half, half]) m.board('surface:spar', on(0, b), on(across, b), Z, flat, bar, 0.07, { round: 0.008, wear: 1 });
+  for (const a of [bar / 2, across - bar / 2]) m.board('surface:spar', on(a, -half), on(a, half), lean, flat, bar, 0.07, { round: 0.008, wear: 1 });
+  if (m.level === 2) return;
+  for (let k = 1; k < 12; k++) {
+    const t = (k / 12) * across;
+    m.board('surface:spar', on(t, -half), on(t, half), lean, flat, 0.045, 0.045, { round: 0.004, wear: 0.9 });
+    m.board('surface:spar', on(0.05, t - half, 0.012), on(across - 0.05, t - half, 0.012), Z, flat, 0.045, 0.03, { round: 0.004, wear: 0.9 });
+  }
 }
 
 /** The plain ship's own surfaces, for what the planks don't cover. Hull and deck go below the planks, dark as the pitch in the seams. */

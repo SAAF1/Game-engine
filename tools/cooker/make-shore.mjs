@@ -85,26 +85,50 @@ function bare(kind, x, z) {
   return clamp(smooth(clamp((3.2 - inland + noise(z * 0.25, 98) * 1.2) / 2.5)) * 0.85 + clamp(layered(x * 0.35, z * 0.16, 99) * 1.9 - 0.28) + 0.75 * clamp((inland - 13) / 5));
 }
 
+/** The ground as it is drawn: two nets of points. `at(row, z)` is a point, and `skip` says that nobody sees a cell. */
+const ZS = spread(-260, 13, 60, 260, 0.95, 5), DEEP = 285, turfEdge = (z) => SHORE - grassFrom(z);
+const NETS = {
+  // A cell goes only when its near side is well under the grass at both ends, or a slit would open between the two.
+  pebbles: { rows: spread(-96, -90, -65, -26, 0.95, 4.8), at: (x, z) => [x, ground(x, z), z], skip: (i, j) => { const x = NETS.pebbles.rows[i + 1]; return [ZS[j], ZS[j + 1]].every((z) => turfEdge(z) - x > 1.6); } },
+  // The turf's rows follow its own edge, so that it is a smooth line, and dip under the pebbles there.
+  turf: { rows: spread(0, 0, 8, DEEP, 0.95, 7), at: (s, z) => { const x = turfEdge(z) - (turfEdge(z) + 370) * (s / DEEP); return [x, ground(x, z) + 0.05 * clamp(s / 1.5) - 0.04, z]; }, skip: () => false },
+};
+
 function land(m) {
-  const zs = spread(-260, 13, 60, 260, 0.95, 5), sizes = { pebbles: 2.16, turf: 2.0 };
-  // A net of points over the shore, except where `skip` says that nobody sees the cell.
-  const net = (kind, rows, at, skip = () => false) => {
+  const sizes = { pebbles: 2.16, turf: 2.0 };
+  for (const [kind, { rows, at, skip }] of Object.entries(NETS)) {
     const part = m.part(`surface:${kind}`), made = new Map();
     const corner = (i, j) => {
       const key = i * 10000 + j;
-      if (!made.has(key)) { const [x, y, z] = at(rows[i], zs[j]); made.set(key, m.vertex(part, [x, y, z], normalAt(x, z), [x / sizes[kind], z / sizes[kind]], [shade(kind, x, z), 0.5 - 0.5 * bare(kind, x, z)])); }
+      if (!made.has(key)) { const [x, y, z] = at(rows[i], ZS[j]); made.set(key, m.vertex(part, [x, y, z], normalAt(x, z), [x / sizes[kind], z / sizes[kind]], [shade(kind, x, z), 0.5 - 0.5 * bare(kind, x, z)])); }
       return made.get(key);
     };
-    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
-      if (skip((rows[i] + rows[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2)) continue;
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < ZS.length; j++) {
+      if (skip(i, j)) continue;
       const [p, q, r, s] = [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)];
       part.index.push(p, q, r, p, r, s);
     }
-  };
-  net('pebbles', spread(-96, -90, -65, -26, 0.95, 4.8), (x, z) => [x, ground(x, z), z], (x, z) => SHORE - x > grassFrom(z) + 1.6);
-  // The turf's rows follow its own edge, so that it is a smooth line, and dip under the pebbles there.
-  const deep = 285, edge = (z) => SHORE - grassFrom(z);
-  net('turf', spread(0, 0, 8, deep, 0.95, 7), (s, z) => { const x = edge(z) - (edge(z) + 370) * (s / deep); return [x, ground(x, z) + 0.05 * clamp(s / 1.5) - 0.04, z]; });
+  }
+}
+
+/** The height of the drawn ground. Far from the house its triangles are metres wide and miss the bumps of `ground`, so what stands there goes by this. */
+export function drawn(x, z) {
+  const j = clamp(ZS.findIndex((q) => q > z) - 1, 0, ZS.length - 2), v = (z - ZS[j]) / (ZS[j + 1] - ZS[j]);
+  let top = -Infinity;
+  for (const { rows, at, skip } of Object.values(NETS)) {
+    // Along this z each row crosses at one place, and the places run in one direction.
+    const across = (i) => mix(at(rows[i], ZS[j])[0], at(rows[i], ZS[j + 1])[0], v), sign = Math.sign(across(1) - across(0));
+    let i = 0, end = rows.length - 1;
+    if ((x - across(0)) * sign < 0 || (x - across(end)) * sign > 0) continue;
+    while (end - i > 1) { const middle = (i + end) >> 1; if ((x - across(middle)) * sign >= 0) i = middle; else end = middle; }
+    if (skip(i, j)) continue;
+    const [p, q, r, s] = [at(rows[i], ZS[j]), at(rows[i], ZS[j + 1]), at(rows[i + 1], ZS[j + 1]), at(rows[i + 1], ZS[j])];
+    for (const [a, b, c] of [[p, q, r], [p, r, s]]) {
+      const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]), u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / area, w = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / area;
+      if (u > -1e-9 && w > -1e-9 && u + w < 1 + 1e-9) top = Math.max(top, a[1] + u * (b[1] - a[1]) + w * (c[1] - a[1]));
+    }
+  }
+  return top;
 }
 
 // ---- Stones.
@@ -178,8 +202,8 @@ const ROCKS = (() => {
 function rockAt(k) {
   const [x, z, r, turn, stands] = ROCKS[k];
   restart(`rock ${k}`);
-  if (stands) return { at: [x, ground(x, z) + r * between(0.2, 0.35), z], half: [r * between(1.0, 1.3), r * between(0.75, 0.95), r * between(0.8, 1.0)], options: { turn: -turn, tip: between(-0.15, 0.15), rough: 1 } };
-  return { at: [x, ground(x, z) - r * between(0.02, 0.2), z], half: [r * between(1.0, 1.5), r * between(0.5, 0.8), r * between(0.7, 1.0)], options: { turn: -turn, tip: 0.18 + between(-0.08, 0.08), rough: 1 } };
+  if (stands) return { at: [x, drawn(x, z) + r * between(0.2, 0.35), z], half: [r * between(1.0, 1.3), r * between(0.75, 0.95), r * between(0.8, 1.0)], options: { turn: -turn, tip: between(-0.15, 0.15), rough: 1 } };
+  return { at: [x, drawn(x, z) - r * between(0.02, 0.2), z], half: [r * between(1.0, 1.5), r * between(0.5, 0.8), r * between(0.7, 1.0)], options: { turn: -turn, tip: 0.18 + between(-0.08, 0.08), rough: 1 } };
 }
 /** The corners of a rock as it is drawn at `detail`, in the model's axes. The collision shape is the hull of these. */
 export function rockCorners(k, detail) {
@@ -192,11 +216,17 @@ export const solidRocks = () => ROCKS.map(([x, z, r], k) => ({ k, r, close: byTh
 
 /** Whether something belongs to the beach model, which has levels, or to the shore, which draws it simply. */
 const byTheHouse = (x, z) => x > -112 && z > -12 && z < 88;
+/** How finely a rock is drawn at the finest level. Its collision shape is made from the same corners. */
+export function rockDetail(k) {
+  const [x, z, r] = ROCKS[k];
+  if (!byTheHouse(x, z)) return r > 1.2 ? 1 : 0;
+  return Math.hypot(x - EYE[0], z - EYE[1]) < 22 ? 3 : r > 0.6 ? 2 : 1;
+}
 function rocks(m, close) {
-  ROCKS.forEach(([x, z, r], k) => {
+  ROCKS.forEach(([x, z], k) => {
     if (byTheHouse(x, z) !== close) return;
-    const near = Math.hypot(x - EYE[0], z - EYE[1]), { at, half, options } = rockAt(k);
-    stone(m, 'surface:rock', at, half, { ...options, detail: Math.max(0, close ? (near < 22 ? 3 : r > 0.6 ? 2 : 1) - m.level : r > 1.2 ? 1 : 0) });
+    const { at, half, options } = rockAt(k);
+    stone(m, 'surface:rock', at, half, { ...options, detail: Math.max(0, rockDetail(k) - m.level) });
   });
 }
 
@@ -209,7 +239,7 @@ function scrub(m, close) {
     if (patch < 0.24 + 0.3 * random() || SHORE - x < grassFrom(z) + 2.5 || Math.hypot(x - HOUSE[0], z - HOUSE[2]) < 9) continue;
     made++;
     if (byTheHouse(x, z) !== close) continue;
-    const r = between(0.5, 1.45), part = m.part(random() < 0.3 ? 'surface:turf/heather' : 'surface:turf/gorse'), { p, t } = ball(close ? Math.max(0, 2 - m.level) : 0), id = random(), first = part.p.length / 3, base = ground(x, z), wide = between(1.0, 1.7), high = between(0.55, 0.85);
+    const r = between(0.5, 1.45), part = m.part(random() < 0.3 ? 'surface:turf/heather' : 'surface:turf/gorse'), { p, t } = ball(close ? Math.max(0, 2 - m.level) : 0), id = random(), first = part.p.length / 3, base = drawn(x, z), wide = between(1.0, 1.7), high = between(0.55, 0.85);
     // Every point of the ball sticks out a different way, which gives a ragged outline and broken light.
     const place = p.map((v, i) => { const k2 = 1 + 0.42 * (hash(i, k, 7) - 0.5) + 0.25 * noise(v[0] * 2 + k, v[2] * 2, 112); return [x + v[0] * r * wide * k2, base + (v[1] * high + 0.12) * r * k2, z + v[2] * r * wide * k2]; });
     place.forEach((v, i) => { const n = unit(add(add(p[i], Y, 0.5), [hash(i, k, 8) - 0.5, hash(i, k, 9) - 0.5, hash(i, k, 10) - 0.5], 1.1)); m.vertex(part, v, n, [v[0] * 0.9 + v[1] * 0.5, v[2] * 0.9 + v[1] * 0.5], [0.42 + 0.12 * id, 0.5]); });
@@ -537,12 +567,14 @@ function outermost(points, count = 200) {
   }
   return [...found].map((k) => points[k]);
 }
-const rockSolids = (close) => solidRocks().filter((rock) => rock.close === close).map(({ k }) => ({ hull: outermost(rockCorners(k, close ? 3 : 1)) }));
+const rockSolids = (close) => solidRocks().filter((rock) => rock.close === close).map(({ k }) => ({ hull: outermost(rockCorners(k, rockDetail(k))) }));
 function landSolids() {
-  const xs = [-26, -34, -42, -48, -54, -60, -65, ...Array.from({ length: 9 }, (_, i) => -68 - i * 2), ...Array.from({ length: 12 }, (_, i) => -85.5 - i * 1.5), -108, -118, -134, -160, -200, -270, -370], steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n), zs = [...steps(-260, -60, 8), ...steps(-60, 100, 64), ...steps(100, 260, 8), 260], list = [];
+  const xs = [-26, -34, -42, -48, -54, -60, -65, ...Array.from({ length: 9 }, (_, i) => -68 - i * 2), ...Array.from({ length: 12 }, (_, i) => -85.5 - i * 1.5), ...Array.from({ length: 14 }, (_, i) => -106 - i * 4), -172, -200, -270, -370], steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n), zs = [...steps(-260, -60, 8), ...steps(-60, 100, 64), ...steps(100, 260, 8), 260], list = [];
+  // The drawn ground, a hair inside its outer edge.
+  const inside = (x, z) => drawn(clamp(x, -369.99, -26.01), clamp(z, -259.99, 259.99));
   // Blocks side by side, without holes, from the hills to 8 m under the sea.
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
-    const corners = [[xs[i], zs[j]], [xs[i], zs[j + 1]], [xs[i + 1], zs[j]], [xs[i + 1], zs[j + 1]]].map(([x, z]) => [x, ground(x, z), z]), low = Math.min(...corners.map((c) => c[1])) - 1;
+    const corners = [[xs[i], zs[j]], [xs[i], zs[j + 1]], [xs[i + 1], zs[j]], [xs[i + 1], zs[j + 1]]].map(([x, z]) => [x, inside(x, z), z]), low = Math.min(...corners.map((c) => c[1])) - 1;
     list.push({ hull: [...corners, ...corners.map(([x, , z]) => [x, low, z])] });
   }
   return [...list, ...rockSolids(false)];
