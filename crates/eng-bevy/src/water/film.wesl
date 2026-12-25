@@ -69,11 +69,13 @@ fn wet_ground(in: VertexOutput, p: vec3<f32>, normal: vec3<f32>, pixel: f32) -> 
     pbr.V = calculate_view(in.world_position, false);
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     pbr.world_normal = normal;
-    pbr.N = normal;
+    // Every pebble shines another way. Without that the whole beach turns into one pale mirror.
+    let bumps = vec3(noise(p * 14.0), noise(p * 14.0 + 5.0), noise(p * 14.0 + 9.0)) - 0.5;
+    pbr.N = normalize(normal + 1.1 * bumps * (1.0 - smoothstep(0.02, 0.1, pixel)));
     pbr.material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
     pbr.material.perceptual_roughness = mix(0.6, 0.3, wet);
     pbr.material.reflectance = vec3(0.354);
-    let light = apply_pbr_lighting(pbr).rgb * wet * 0.7;
+    let light = apply_pbr_lighting(pbr).rgb * wet * mix(0.45, 0.12, smoothstep(0.02, 0.1, pixel));
     return main_pass_post_lighting_processing(pbr, vec4(light, 0.5 * damp));
 }
 
