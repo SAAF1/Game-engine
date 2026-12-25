@@ -102,7 +102,7 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None }
+    Object { name, body, float: None, model: None, push: None }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {
@@ -130,7 +130,7 @@ fn sea_from(start: f64) -> SeaState {
 }
 
 fn camera(name: &str, follow: Follow, position: [f64; 3], look_at: [f64; 3], fov_deg: f64) -> Camera {
-    Camera { name: name.into(), follow, position: position.into(), look_at: look_at.into(), fov_deg }
+    Camera { name: name.into(), follow, position: position.into(), look_at: look_at.into(), fov_deg, path: Vec::new() }
 }
 
 fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
@@ -175,6 +175,299 @@ fn person(name: &str, x: f64, z: f64) -> Named<CharacterDesc> {
 fn walk(at: f64, x: f64, z: f64) -> Event {
     let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
     Event::Walk { at, character: "sailor".into(), input }
+}
+
+const FINAL: &str = "The Milestone 1 scene: two brigs, crates, a broadside and people, in a gentle sea.
+// STAND-INS: the people are named stand_in_ and drawn as red capsules until the Characters lane's sailor lands.
+// `film` is the camera for the short video. Its path needs a renderer that asks `Camera::view`.";
+const STRESS: &str = "The Milestone 1 scene in the full test sea, which is rough for a ship of 30 m.";
+
+/// The test sea is made for the 56 m hull and rolls the brig to 32 degrees. In this one it is 16.
+fn gentle() -> SeaState {
+    let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+    // Divided last, to keep the numbers in the file short.
+    sea.waves.iter_mut().for_each(|wave| wave.amplitude = wave.amplitude * 40.0 / 100.0);
+    sea
+}
+
+/// Two of the cooker's test ships, 50 m apart. Heights are above the waterline, where her origin is.
+fn final_scene(sea: &str) -> Scenario {
+    let model = "../assets/cooked/test_ship/test_ship";
+    let brig = |name: &str, x: f64| {
+        let ship = hull(name, model, at(x, 0.0, 0.0));
+        Object { body: BodyDesc { mass: 344_700.0, ..ship.body }, ..ship }
+    };
+    let mut objects = vec![brig("brig", 0.0), brig("target", 50.0)];
+    // Six on deck and four on top of those, clear of the hatch and the masts.
+    let low = [-6.0, 3.0, 6.0].map(|z| (2.02, z));
+    let high = [3.0, 6.0].map(|z| (2.84, z));
+    for (y, z) in low.into_iter().chain(high) {
+        for x in [-2.0, 2.0] {
+            let name = format!("crate_{:02}", objects.len() - 2);
+            objects.push(object(name, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(x, y, z), 20.0));
+        }
+    }
+    let mut scene = scene(sea, 60.0, objects);
+
+    let stand_in = |name: &str, x, y, z| {
+        let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
+        Named { name: format!("stand_in_{name}"), value }
+    };
+    scene.characters = vec![
+        stand_in("walker", 1.0, 1.7, -4.0),
+        stand_in("helm", 0.0, 1.75, 11.0),
+        // On the lower deck, for the view inside the dry hull.
+        stand_in("below", 0.0, -0.45, 4.0),
+    ];
+    let walk = |at: f64, z: f64| {
+        let input = CharacterInput { walk: DVec3::new(0.0, 0.0, z), jump: false };
+        Event::Walk { at, character: "stand_in_walker".into(), input }
+    };
+    scene.events = vec![walk(8.0, 1.4), walk(13.0, 0.0), walk(25.0, -1.4), walk(30.0, 0.0)];
+    // Her six starboard gun ports, one after another.
+    let sockets = AssetManifest::load(&folder().join(format!("{model}.model.ron"))).unwrap().sockets;
+    let ports = [-7.0, -4.0, -1.0, 0.2, 3.0, 6.0].into_iter().enumerate().map(|(i, z)| {
+        let name = format!("cannon_starboard_{:02}", i + 1);
+        (sockets.iter().find(|socket| socket.name == name).unwrap().pose.position, z)
+    });
+    scene.events.extend((0..6u8).zip(ports).map(|(i, (muzzle, z))| Event::FireAt {
+        at: (150.0 + 4.0 * f64::from(i)) / 10.0,
+        from: "brig".into(),
+        offset: muzzle,
+        target: "target".into(),
+        // Between the target's own ports, on her pale stripe.
+        point: DVec3::new(-3.9, 1.9, z),
+        speed: 400.0,
+        radius: 0.08,
+        mass: 14.5,
+    }));
+
+    let level = |name: &str| Follow::FollowPosition(name.into());
+    let aboard = |name: &str| Follow::FollowPose(name.into());
+    scene.cameras = vec![
+        camera("both", level("brig"), [8.0, 12.0, 52.0], [23.0, 3.0, 0.0], 48.0),
+        camera("waterline", level("brig"), [-16.0, 1.6, -20.0], [0.0, 2.0, -4.0], 50.0),
+        camera("deck", aboard("brig"), [-2.6, 4.2, 12.5], [0.3, 1.8, -6.0], 65.0),
+        camera("below", aboard("brig"), [0.0, 1.1, 11.0], [0.0, 0.3, -6.0], 70.0),
+        camera("crates", aboard("brig"), [0.2, 3.4, -1.0], [-1.5, 2.0, 5.0], 60.0),
+        camera("above", level("brig"), [25.0, 70.0, 0.1], [25.0, 0.0, 0.0], 50.0),
+        camera("broadside", level("brig"), [-9.0, 8.0, 13.0], [32.0, 1.0, -4.0], 48.0),
+        camera("hits", level("target"), [-11.0, 3.2, 4.0], [-3.9, 1.7, -0.5], 60.0),
+        camera("far_water", level("brig"), [-6.0, 16.0, 14.0], [-400.0, 0.0, -300.0], 60.0),
+        camera("spyglass", level("target"), [-300.0, 6.0, 260.0], [0.0, 3.0, 0.0], 6.0),
+    ];
+    // While the guns fire. The first ball needs an eighth of a second to cross.
+    let shots = [
+        ("both", 15.5),
+        ("waterline", 12.0),
+        ("deck", 11.0),
+        ("below", 12.0),
+        ("crates", 12.0),
+        ("above", 20.0),
+        ("broadside", 15.05),
+        ("hits", 18.0),
+        ("far_water", 20.0),
+        ("spyglass", 20.0),
+    ];
+    scene.shots = shots.map(|(camera, at)| Shot { at, camera: camera.into() }).into();
+    scene.cameras.push(film());
+    scene
+}
+
+/// 25 s: in from far off, along her side at the water, up over the deck, past the helm as she fires, and back out.
+fn film() -> Camera {
+    let key = |at, position: [f64; 3], look_at: [f64; 3], fov_deg| CameraKey {
+        at,
+        position: position.into(),
+        look_at: look_at.into(),
+        fov_deg,
+    };
+    let path = vec![
+        key(0.0, [-55.0, 16.0, -60.0], [10.0, 3.0, 0.0], 45.0),
+        key(5.0, [-16.0, 2.6, -22.0], [0.0, 3.0, -2.0], 50.0),
+        key(9.0, [-9.0, 7.0, 6.0], [0.0, 2.0, -2.0], 55.0),
+        key(13.0, [-7.0, 8.0, 16.0], [14.0, 1.5, -4.0], 55.0),
+        key(18.0, [-9.0, 8.0, 13.0], [32.0, 1.0, -4.0], 48.0),
+        key(25.0, [6.0, 13.0, 50.0], [23.0, 3.0, 0.0], 48.0),
+    ];
+    let still = camera("film", Follow::FollowPosition("brig".into()), [-55.0, 16.0, -60.0], [10.0, 3.0, 0.0], 45.0);
+    Camera { path, ..still }
+}
+
+// ---- Milestone 2: ship and shore. Places are given as the ship sees them: x to starboard, z astern, y up from
+// the sea. She heads west-southwest, so that the low sun in the west strikes her starboard side at an angle.
+
+/// A third of a turn. Sine and cosine written out, because the last digit differs between systems.
+fn heading() -> DQuat {
+    DQuat::from_xyzw(0.0, 0.8660254037844386, 0.0, 0.5)
+}
+
+fn seen_from_ship(x: f64, y: f64, z: f64) -> DVec3 {
+    let (sin, cos) = (0.8660254037844386, -0.5);
+    DVec3::new(cos * x + sin * z, y, cos * z - sin * x)
+}
+
+/// Water's edge, metres to port of the ship's course.
+const SHORE: f64 = -70.0;
+
+/// Six-sided blocks between a front and a back edge, each a line of points `z, y` at a given x, down to y = -12.
+fn ground(edges: &[(f64, [f64; 5])]) -> Shape {
+    let along = [-260.0, -130.0, -20.0, 90.0, 260.0];
+    let mut parts = Vec::new();
+    for pair in edges.windows(2) {
+        for i in 0..4 {
+            let corner = |(x, heights): &(f64, [f64; 5]), i: usize| DVec3::new(*x, heights[i], along[i]);
+            let top = [corner(&pair[0], i), corner(&pair[0], i + 1), corner(&pair[1], i), corner(&pair[1], i + 1)];
+            let points = top.iter().chain(&top.map(|p| DVec3::new(p.x, -12.0, p.z))).map(|p| p.as_vec3()).collect();
+            parts.push((Pose::IDENTITY, Shape::Hull { points }));
+        }
+    }
+    Shape::Compound { parts }
+}
+
+/// Four walls' worth of block, a pitched roof with eaves, and a slip into the water.
+fn boathouse() -> Shape {
+    let roof = [(3.5, 3.0), (-3.5, 3.0), (0.0, 6.2)];
+    let points = roof.iter().flat_map(|&(z, y)| [-5.6, 5.6].map(|x| Vec3::new(x, y, z))).collect();
+    let slip = [(5.0, 0.1), (17.0, -2.4)];
+    let slip = slip
+        .iter()
+        .flat_map(|&(x, y)| [(-1.6, y), (1.6, y), (-1.6, y - 0.4), (1.6, y - 0.4)].map(|(z, y)| Vec3::new(x, y, z)));
+    Shape::Compound {
+        parts: vec![
+            (at(0.0, 1.0, 0.0), cuboid(5.0, 2.0, 3.0)),
+            (Pose::IDENTITY, Shape::Hull { points }),
+            (Pose::IDENTITY, Shape::Hull { points: slip.collect() }),
+        ],
+    }
+}
+
+/// Both ships have the same collisions, balance and floating, so the same run. Only the picture differs.
+fn ship_and_shore(model: &str) -> String {
+    let fixed = |name: &str, shape: Shape, x: f64, y: f64, z: f64| {
+        let pose = Pose { position: seen_from_ship(x, y, z), rotation: heading() };
+        let thing = object(name.into(), Layer::World, shape, pose, 0.0);
+        Object { body: BodyDesc { kind: BodyKind::Static, ..thing.body }, ..thing }
+    };
+    // Heights at five places along the shore: below the water, its edge, the top of the beach, a bank, a hill.
+    let shore = ground(&[
+        (SHORE + 44.0, [-8.0; 5]),
+        (SHORE + 16.0, [-3.0; 5]),
+        (SHORE, [-0.1, 0.2, 0.0, 0.1, -0.2]),
+        (SHORE - 16.0, [2.4, 2.0, 2.2, 2.6, 2.2]),
+        (SHORE - 26.0, [5.0, 4.0, 3.2, 4.6, 6.0]),
+        (SHORE - 130.0, [22.0, 17.0, 11.0, 15.0, 26.0]),
+        (SHORE - 300.0, [30.0, 38.0, 24.0, 20.0, 34.0]),
+    ]);
+
+    let speed = 3.5;
+    let mass = 344_723.0;
+    let ship = hull("ship", model, Pose { position: DVec3::ZERO, rotation: heading() });
+    let motion = Motion { linear: seen_from_ship(0.0, 0.0, -speed), angular: DVec3::ZERO };
+    // Balances the water's drag of 0.15 per second.
+    let push = Push { force: DVec3::new(0.0, 0.0, -0.15 * mass * speed), at: DVec3::new(0.0, 0.411813, -0.286077) };
+    let ship = Object { body: BodyDesc { mass, motion, ..ship.body }, push: Some(push), ..ship };
+
+    let mut scene = scene(
+        "m2_breeze.sea.ron",
+        30.0,
+        vec![ship, fixed("shore", shore, 0.0, 0.0, 0.0), fixed("boathouse", boathouse(), SHORE - 13.0, 1.6, 46.0)],
+    );
+    let man = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: seen_from_ship(2.1, 1.7, -5.0) };
+    scene.characters = vec![Named { name: "man".into(), value: man }];
+
+    let around = |p: [f64; 3]| seen_from_ship(p[0], p[1], p[2]).to_array();
+    let level = || Follow::FollowPosition("ship".into());
+    scene.cameras = vec![
+        // Low over the water off her starboard bow. Rigged, she is 22 m high and reaches 23 m ahead of her middle.
+        camera("a_ship", level(), around([31.0, 2.2, -37.0]), around([0.0, 9.6, -4.0]), 36.0),
+        camera("b_deck", Follow::FollowPose("ship".into()), [-1.3, 3.2, 2.6], [1.0, 2.7, -5.0], 60.0),
+        camera("c_shore", Follow::World, around([SHORE - 4.0, 2.5, 18.0]), around([SHORE - 5.5, 2.7, 46.0]), 50.0),
+    ];
+    scene.shots = ["a_ship", "b_deck", "c_shore"].map(|camera| Shot { at: 10.0, camera: camera.into() }).into();
+    scene.light = Light::Sunset;
+
+    let mut out = String::new();
+    for line in text(SHIP_AND_SHORE, 2, &scene).lines() {
+        if let Some((_, swap)) = SWAPS.iter().find(|(start, _)| line.trim_start().starts_with(start)) {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            swap.lines().for_each(|swap| out += &format!("{indent}// {}\n", swap.trim()));
+        }
+        out += &format!("{line}\n");
+    }
+    out
+}
+
+const SHIP_AND_SHORE: &str =
+    "Milestone 2, ship and shore. The three fixed views, in the light of `light` below or of --light:
+// cargo xtask shot scenarios/m2.scenario.ron --light sunset    (then noon, then overcast)
+// Every STAND-IN is swapped by changing the one line under its note.";
+
+/// Notes put above the line that starts like this.
+const SWAPS: [(&str, &str); 6] = [
+    (
+        "sea:",
+        "STAND-IN for the spectral sea (L7). Then: sea: \"m2_breeze_wind.sea.ron\",
+        The wake (L8a) needs no line: it follows from the ship's speed.",
+    ),
+    (
+        "(name: \"ship\"",
+        "m2.scenario.ron has the plain ship, m2_detailed.scenario.ron the detailed one of PR #25, which has to be
+        made first: `npm run detailed-ship` in tools/cooker. Nothing else differs.
+        `push` stands in for her sails: it keeps her at 3.5 to 4 m/s.",
+    ),
+    (
+        "(name: \"shore\"",
+        "STAND-IN for the shore (L11b). Then: shape: FromModel and a `model` in this line.
+        That model needs colliders under water too: shallow water takes its depth from them (L8b).",
+    ),
+    ("(name: \"boathouse\"", "STAND-IN for the stone boathouse (L11b). As for the shore."),
+    ("(name: \"man\"", "STAND-IN, a red capsule, for the public man (C1, C2). People can't have a model yet."),
+    ("light:", "The scanned skies (L2) come with one more line here: look: \"../assets/looks/sea.look.ron\","),
+];
+
+/// Mean wind over 10 minutes, 10 m above the water, m/s, and where it blows to, degrees clockwise from north.
+/// Both seas follow from these two. She heads 240, so it comes over her starboard quarter, slanting onto the shore.
+const WIND_SPEED_10M: f64 = 8.0;
+const WIND_HEADING: f64 = 210.0;
+
+/// What that wind raises over 40 km, as a few waves: 0.9 m from trough to crest for the highest third.
+fn breeze() -> SeaState {
+    let wave = |amplitude: f64, wavelength, off_the_wind: f64, phase| Wave {
+        // Waves grow with the square of the wind.
+        amplitude: amplitude * (WIND_SPEED_10M / 8.0).powi(2),
+        wavelength,
+        heading_deg: WIND_HEADING + off_the_wind,
+        steepness: 0.8,
+        phase,
+    };
+    SeaState {
+        waves: vec![
+            wave(0.20, 34.0, -5.0, 0.0),
+            wave(0.17, 25.0, 20.0, 1.9),
+            wave(0.13, 18.0, -27.0, 4.2),
+            wave(0.10, 13.0, 6.0, 0.7),
+            wave(0.07, 9.0, 35.0, 2.8),
+            wave(0.05, 6.5, -15.0, 5.1),
+        ],
+    }
+}
+
+/// The same wind for the spectral sea of L7, as text, because its type isn't in `main` yet.
+fn breeze_as_wind() -> String {
+    format!(
+        "// The same wind as m2_breeze.sea.ron, for the spectral sea. Only loads once L7 has landed.
+// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+(wind: Some((
+    wind_speed_10m: {WIND_SPEED_10M:?},
+    heading_deg: {WIND_HEADING:?},
+    fetch: 40000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 0.4, period: 8.0, heading_deg: 185.0)],
+)))
+"
+    )
 }
 
 fn files() -> Vec<(String, String)> {
@@ -238,22 +531,6 @@ fn files() -> Vec<(String, String)> {
         (name, sea, sea_from(start), scene)
     });
 
-    let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
-    objects.push(target("target-hull"));
-    let mut full = scene("m1.sea.ron", 30.0, objects);
-    full.characters.push(person("sailor", 0.0, 6.0));
-    full.events = vec![walk(8.0, 0.0, -1.4), walk(13.0, 1.4, 0.0), walk(16.0, 0.0, 0.0)];
-    full.events.extend((0..6u8).map(|i| fire_at(10.0 + 3.0 * f64::from(i), 0.0, f64::from(i) * 80.0 - 200.0)));
-    full.cameras.push(camera(
-        "both",
-        Follow::FollowPosition("hull".into()),
-        [30.0, 22.0, 75.0],
-        [30.0, 0.0, 0.0],
-        50.0,
-    ));
-    full.cameras.push(camera("below", Follow::FollowPose("hull".into()), [0.0, -2.5, 24.0], [0.0, -5.0, 0.0], 70.0));
-    full.shots = ["both", "outside", "deck", "below"].map(|camera| Shot { at: 10.05, camera: camera.into() }).into();
-
     let mut files = vec![
         (
             "test-hull.model.ron".into(),
@@ -263,7 +540,16 @@ fn files() -> Vec<(String, String)> {
             "target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
         ),
-        ("m1.scenario.ron".into(), text("The whole Milestone 1 scene.", 2, &full)),
+        ("m2.scenario.ron".into(), ship_and_shore("../assets/cooked/test_ship/test_ship")),
+        ("m2_detailed.scenario.ron".into(), ship_and_shore("../out/detailed_ship/detailed_ship")),
+        ("m2_breeze_wind.sea.ron".into(), breeze_as_wind()),
+        ("m2_breeze.sea.ron".into(), text("A fresh breeze near a shore, about 1 m high.", 2, &breeze())),
+        (
+            "m1_gentle.sea.ron".into(),
+            text("m1.sea.ron with waves 0.4 times as high, for the small brig.", 2, &gentle()),
+        ),
+        ("m1.scenario.ron".into(), text(FINAL, 2, &final_scene("m1_gentle.sea.ron"))),
+        ("m1_stress.scenario.ron".into(), text(STRESS, 2, &final_scene("m1.sea.ron"))),
         ("gates/calm.scenario.ron".into(), text("Gates 4 and 6: hull and crates in calm water.", 2, &calm)),
         ("gates/heel.scenario.ron".into(), text("A hull let go at 20 degrees returns to level.", 2, &heel)),
         ("gates/volley.scenario.ron".into(), text("Gate 7: 100 shots at the plank, both ships moving.", 2, &volley)),
