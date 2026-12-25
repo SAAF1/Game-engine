@@ -424,7 +424,7 @@ fn wild(case: u64) {
     let v = DVec3::new;
     let mut world = World::new();
     let floor = boxes(
-        if case % 2 == 0 { BodyKind::Kinematic } else { BodyKind::Static },
+        if case.is_multiple_of(2) { BodyKind::Kinematic } else { BodyKind::Static },
         Layer::Hull,
         &[
             (v(-6.0, -1.0, -6.0), v(0.0, 0.0, 6.0)),

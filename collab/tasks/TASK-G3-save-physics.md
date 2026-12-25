@@ -15,6 +15,8 @@ A physics world goes into one versioned file, comes back in another process, and
 
 Static meshes and height maps stay out of the save. `World::load` asks for them and compares a checksum.
 
+The first review found saves that couldn't be loaded and one case that wasn't exact. All of it is fixed and tested, except the body that a failed `add_character` leaves behind, which is being fixed on `main`.
+
 Left to do: wait for #39 and #40, merge `main`, run all checks again, then open the PR.
 
 ## What `eng-sim` must store itself
