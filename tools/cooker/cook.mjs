@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { cook, readRecipe } from './src/cook.mjs';
-import { CookError } from './src/read.mjs';
+
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 15)) {
+  console.error(`error: the cooker needs Node 22.15 or newer, and this is ${process.versions.node}. Get it from https://nodejs.org or with \`nvm install 22\`.`);
+  process.exit(1);
+}
+// Loaded only now, because older versions can't even read these files.
+const { cook, readRecipe } = await import('./src/cook.mjs');
+const { CookError } = await import('./src/read.mjs');
 
 const HELP = `node tools/cooker/cook.mjs <model.glb | model.glb.gz | recipe.cook.json>... [--out folder]
 Writes <name>.glb, <name>.model.ron and <name>.report.json, plus <name>.astc.glb if the model has textures.
@@ -26,7 +33,7 @@ for (const input of positionals) {
     if (r.textures.length) console.log(`  ${r.textures.length} textures: ${mb(r.textureMemory.bytes)} of graphics memory, ${mb(r.textureMemory.bytesUncompressed)} if uncompressed`);
     if (r.ship) {
       const { shapes, massTonnes, tonnesAtDrawnWaterline, waterline, rightingArmMetres } = r.ship;
-      console.log(`  ship: ${shapes.total} collision shapes (${shapes.walls} walls, ${shapes.decks} decks, ${shapes.ladders} ladder steps, ${shapes.posts} posts)`);
+      console.log(`  ship: ${shapes.total} collision shapes (${shapes.walls} walls, ${shapes.decks} decks, ${shapes.ladders} ladder steps, ${shapes.posts} posts, ${shapes.ready} ready-made)`);
       console.log(`  ${massTonnes} t floats at y = ${waterline}; the drawn waterline needs ${tonnesAtDrawnWaterline} t; righting arm at 20 degrees ${rightingArmMetres[20]} m`);
     }
     r.warnings.forEach((w) => console.log(`  note: ${w}`));

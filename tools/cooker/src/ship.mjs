@@ -10,7 +10,7 @@ const DEFAULTS = {
   waterline: 0, metacentricHeight: 1.5, columns: [6, 24], dragVertical: 0.8, dragHorizontal: 0.15, maskMargin: 0.1,
 };
 const LISTS = ['hull', 'decks', 'hatches', 'ladders', 'posts', 'blocks', 'sockets'];
-const KEYS = [...LISTS, ...Object.keys(DEFAULTS), 'floatTop', 'mass'];
+const KEYS = [...LISTS, ...Object.keys(DEFAULTS), 'floatTop', 'mass', 'centerOfMass', 'solids'];
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
@@ -361,6 +361,18 @@ export function facingRotation(facing) {
   return [cy * sp, sy * cp, -sy * sp, cy * cp];
 }
 
+/** A shape made elsewhere: `{ box: { at, half, turn } }` or `{ hull: [corners] }`, in the recipe's axes. */
+function readySolid({ box, hull }, index, turn) {
+  if (!box && !(hull?.length >= 4)) throw new CookError(`ship: solid ${index} is neither a box nor a hull of at least 4 corners`);
+  if (hull) return { kind: 'ready', points: hull.map(turn) };
+  const [x, y, z, w] = box.turn ?? [0, 0, 0, 1];
+  const corner = (p) => {
+    const t = cross([x, y, z], p).map((v) => 2 * v), u = cross([x, y, z], t);
+    return turn(p.map((v, k) => v + w * t[k] + u[k] + box.at[k]));
+  };
+  return { kind: 'ready', points: boxAt([0, 0, 0], box.half).map(corner) };
+}
+
 /** Matches a node name, or `node:material`. `*` stands for anything. */
 function matcher(patterns) {
   const tests = patterns.map((p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`));
@@ -388,9 +400,10 @@ export function buildShip(recipe, parts, turn) {
     const [a, b] = [turn(from), turn(to)];
     return { deck, x: span(a, b, 0), z: span(a, b, 2) };
   });
-  const shapes = [
+  const deckParts = s.decks.length ? named(s.decks, 'decks') : [];
+  const shapes = s.solids ? s.solids.map((solid, i) => readySolid(solid, i, turn)) : [
     ...walls(form, s),
-    ...(s.decks.length ? named(s.decks, 'decks') : []).flatMap((p) => deckSlabs(p.name, p.triangles, form, hatches, s)),
+    ...deckParts.flatMap((p) => deckSlabs(p.name, p.triangles, form, hatches, s)),
     ...s.ladders.flatMap((l) => ladderSteps({ width: l.width, foot: turn(l.foot), head: turn(l.head) })),
     ...s.posts.map((p) => post({ radius: p.radius, foot: turn(p.foot), head: turn(p.head) })),
     ...s.blocks.map((b) => ({ kind: 'block', points: boxAt(turn(b.center), turn(b.half).map(Math.abs)) })),
@@ -403,13 +416,14 @@ export function buildShip(recipe, parts, turn) {
   const level = levelFor(coarse, volume, top);
   if (level === null) throw new CookError(`ship: ${Math.round(mass / 1000)} t would sink her; the hull up to ${top} m carries less`);
   const wet = displaced(coarse, level, top);
-  const center = [0, wet.center[1] + wet.metacentricRadius - s.metacentricHeight, wet.center[2]];
+  const metacentre = wet.center[1] + wet.metacentricRadius;
+  const center = s.centerOfMass ? turn(s.centerOfMass) : [0, metacentre - s.metacentricHeight, wet.center[2]];
   const arms = Object.fromEntries([10, 20, 30, 40].map((d) => [d, rightingArm(coarse, volume, top, center, d)]));
   if (!(drawn.volume > 0)) throw new CookError('ship: nothing of the hull is under the waterline; list the nodes of her bottom under `hull` too');
   if (!(arms[20] > 0)) throw new CookError('ship: she would not come back from a 20 degree heel; raise metacentricHeight or floatTop');
 
   // Nobody sees below the lowest deck, and a flat bottom there keeps the volume simple.
-  const floor = Math.min(...shapes.filter((p) => p.kind === 'deck').map((p) => Math.min(...p.points.map(([, y]) => y))));
+  const floor = Math.min(...deckParts.flatMap((p) => p.triangles.flatMap((t) => t.map(([, y]) => y)))) - s.deck;
   const dry = mask(form, Number.isFinite(floor) ? floor : -Infinity, s), count = (kind) => shapes.filter((p) => p.kind === kind).length;
   return {
     shapes, center,
@@ -418,9 +432,9 @@ export function buildShip(recipe, parts, turn) {
     sockets: s.sockets.map(({ name, at, facing }) => ({ name, at: turn(at), rotation: facingRotation(facing ? turn(facing) : [0, 0, -1]) })),
     form,
     report: {
-      shapes: { total: shapes.length, walls: count('wall'), decks: count('deck'), ladders: count('ladder'), posts: count('post'), blocks: count('block') },
+      shapes: { total: shapes.length, walls: count('wall'), decks: count('deck'), ladders: count('ladder'), posts: count('post'), blocks: count('block'), ready: count('ready') },
       massTonnes: mass / 1000, tonnesAtDrawnWaterline: (drawn.volume * DENSITY) / 1000, waterline: level, drawnWaterline: s.waterline,
-      centerOfMass: center, metacentricHeight: s.metacentricHeight, rightingArmMetres: arms, floatColumns: coarse.length,
+      centerOfMass: center, metacentricHeight: metacentre - center[1], rightingArmMetres: arms, floatColumns: coarse.length,
       dryVolumeCubicMetres: dry.volume, maskTriangles: dry.triangles.length,
     },
   };

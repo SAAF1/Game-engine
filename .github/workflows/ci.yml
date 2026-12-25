@@ -20,9 +20,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
+      - run: npm ci --prefix tools/cooker
+      - run: npm test --prefix tools/cooker
 
   everything:
     name: Everything (${{ matrix.os }})

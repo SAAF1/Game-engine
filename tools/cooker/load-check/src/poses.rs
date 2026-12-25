@@ -3,7 +3,7 @@
 use bevy::{
     animation::AnimationPlugin,
     asset::{AssetPlugin, LoadState, RecursiveDependencyLoadState},
-    gltf::{Gltf, GltfPlugin},
+    gltf::{Gltf, GltfAssetLabel, GltfPlugin},
     image::{CompressedImageFormatSupport, CompressedImageFormats, ImagePlugin},
     mesh::{
         MeshPlugin, VertexAttributeValues,
@@ -11,6 +11,7 @@ use bevy::{
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     },
     prelude::*,
+    render::render_resource::{AstcBlock, AstcChannel, TextureFormat},
     world_serialization::WorldSerializationPlugin,
 };
 use eng_assets::AssetManifest;
@@ -22,10 +23,17 @@ use std::{collections::HashMap, path::Path, time::Duration};
 struct Expected {
     skins: usize,
     animations: Vec<String>,
-    textures: usize,
+    /// In the file's own order.
+    textures: Vec<Texture>,
     /// In millimetres.
     allowed: f32,
     moments: Vec<Moment>,
+}
+
+#[derive(Deserialize)]
+struct Texture {
+    /// Color, as opposed to normals or roughness.
+    srgb: bool,
 }
 
 #[derive(Deserialize)]
@@ -107,11 +115,26 @@ fn one_file(
         gltf.named_animations.iter().map(|(name, clip)| (name.to_string(), clip.clone())).collect();
     same(&name, "skins", skins, expected.skins)?;
     same(&name, "animations", clips.len(), expected.animations.len())?;
+    let server = world.resource::<AssetServer>();
     let images = world.resource::<Assets<Image>>();
     // Bevy keeps a few images of its own.
-    let cooked: Vec<_> = images.iter().filter(|(_, image)| image.is_compressed()).collect();
-    same(&name, "textures", cooked.len(), expected.textures)?;
-    for (_, image) in cooked {
+    let cooked = images.iter().filter(|(_, image)| image.is_compressed()).count();
+    same(&name, "textures", cooked, expected.textures.len())?;
+    let astc = manifest.gltf_path_astc.as_deref() == Some(gltf_path);
+    for (index, texture) in expected.textures.iter().enumerate() {
+        let label = GltfAssetLabel::Texture(index).from_asset(gltf_path.to_owned());
+        let image = server.get_handle::<Image>(label).and_then(|handle| images.get(&handle));
+        let image = image.ok_or(format!("{name}: texture {index} isn't loaded"))?;
+        let wanted = match (astc, texture.srgb) {
+            (false, true) => TextureFormat::Bc7RgbaUnormSrgb,
+            (false, false) => TextureFormat::Bc7RgbaUnorm,
+            (true, true) => TextureFormat::Astc { block: AstcBlock::B4x4, channel: AstcChannel::UnormSrgb },
+            (true, false) => TextureFormat::Astc { block: AstcBlock::B4x4, channel: AstcChannel::Unorm },
+        };
+        let format = image.texture_descriptor.format;
+        if format != wanted {
+            return Err(format!("{name}: texture {index} is {format:?}, but should be {wanted:?}"));
+        }
         let largest = image.width().max(image.height());
         same(&name, "mipmap levels", image.texture_descriptor.mip_level_count, largest.ilog2() + 1)?;
     }
@@ -273,10 +296,15 @@ mod tests {
 
     const COOKED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/cooked/test_character/");
 
-    fn files() -> (std::path::PathBuf, String) {
+    fn files() -> (std::path::PathBuf, Expected) {
         let folder = Path::new(COOKED);
         let expected = std::fs::read_to_string(folder.join("test_character.poses.json")).unwrap();
-        (folder.join("test_character.model.ron"), expected)
+        (folder.join("test_character.model.ron"), serde_json::from_str(&expected).unwrap())
+    }
+
+    fn problem(path: &Path, expected: &Expected) -> String {
+        let manifest = AssetManifest::load(path).unwrap();
+        one_file(path, &manifest.gltf_path, &manifest, expected).unwrap_err()
     }
 
     /// Gate 3, for the character: nothing lost, and every pose as in the source.
@@ -288,11 +316,53 @@ mod tests {
 
     #[test]
     fn a_vertex_two_millimetres_off_is_caught() {
-        let (path, text) = files();
-        let mut expected: Expected = serde_json::from_str(&text).unwrap();
+        let (path, mut expected) = files();
         expected.moments.last_mut().unwrap().parts.values_mut().next().unwrap().points[3].1.y += 0.002;
-        let manifest = AssetManifest::load(&path).unwrap();
-        let error = one_file(&path, &manifest.gltf_path, &manifest, &expected).unwrap_err();
+        let error = problem(&path, &expected);
         assert!(error.contains("mm off"), "{error}");
+    }
+
+    #[test]
+    fn a_texture_read_the_wrong_way_is_caught() {
+        let (path, mut expected) = files();
+        expected.textures[1].srgb = true;
+        let error = problem(&path, &expected);
+        assert!(error.contains("texture 1 is Bc7RgbaUnorm, but"), "{error}");
+    }
+
+    /// Flattens each face shape in turn, in the cooked file itself.
+    #[test]
+    fn a_lost_face_shape_is_caught() {
+        let (path, expected) = files();
+        let glb = std::fs::read(Path::new(COOKED).join("test_character.glb")).unwrap();
+        let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + length]).unwrap();
+        let number = |value: &serde_json::Value| value.as_u64().unwrap_or(0) as usize;
+        let folder = std::env::temp_dir().join(format!("load-check-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::copy(&path, folder.join("test_character.model.ron")).unwrap();
+        let heads: Vec<_> = json["meshes"].as_array().unwrap().iter().filter(|m| !m["weights"].is_null()).collect();
+        assert_eq!(heads.len(), 3);
+        let mut missed = Vec::new();
+        for shape in 0..30 {
+            // A different level each time: every level is covered ten times.
+            let head = heads[shape % 3];
+            let accessor = &json["accessors"][number(&head["primitives"][0]["targets"][shape]["POSITION"])];
+            let view = &json["bufferViews"][number(&accessor["bufferView"])];
+            let (size, stride) = (12, number(&view["byteStride"]).max(12));
+            let start = 28 + length + number(&view["byteOffset"]) + number(&accessor["byteOffset"]);
+            let mut broken = glb.clone();
+            for vertex in 0..number(&accessor["count"]) {
+                broken[start + vertex * stride..][..size].fill(0);
+            }
+            std::fs::write(folder.join("test_character.glb"), broken).unwrap();
+            let manifest = AssetManifest::load(&path).unwrap();
+            match one_file(&folder.join("test_character.model.ron"), &manifest.gltf_path, &manifest, &expected) {
+                Err(error) if error.contains(&format!("face shape {shape})")) => {}
+                other => missed.push((shape, other)),
+            }
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(missed.is_empty(), "{missed:?}");
     }
 }

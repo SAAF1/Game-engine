@@ -57,6 +57,18 @@ test('hatches in the recipe open a closed deck', async (t) => {
   assert.ok(floorAt(cut, [2, -0.5, 6]), 'the deck beside the hatch stays');
 });
 
+test('ready-made shapes and a known centre of mass are used as given', async (t) => {
+  const half = Math.SQRT1_2, solids = [
+    { box: { at: [0, 1, 6], half: [3, 0.1, 1], turn: [0, half, 0, half] } }, // a quarter turn, so 1 wide and 3 long
+    { hull: [[2, -0.7, 5], [3, -0.7, 5], [3, -0.7, 7], [2, -0.7, 7], [2.5, -0.5, 6]] },
+  ];
+  const cooked = await cookShip(t, { solids, centerOfMass: [0, 0, -0.3] }), { ship } = cooked.report;
+  assert.equal(ship.shapes.total, 2);
+  assert.deepEqual(ship.centerOfMass, [0, 0, -0.3]);
+  assert.ok(floorAt(cooked, [0.5, 1.1, 8.5]) && !floorAt(cooked, [2, 1.1, 6]) && floorAt(cooked, [2.5, -0.5, 6]));
+  await assert.rejects(cookShip(t, { solids: [{ hull: [[0, 0, 0]] }] }), /solid 0 is neither/);
+});
+
 test('mistakes in a ship recipe are explained', async (t) => {
   await assert.rejects(cookShip(t, { hull: ['hul'] }), /no node matches hull \["hul"\]. The model has: hull, hull/);
   await assert.rejects(cookShip(t, { hull: ['hull:ochre'] }), /nothing of the hull is under the waterline/);

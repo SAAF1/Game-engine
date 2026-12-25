@@ -1,5 +1,5 @@
 # Cooker
-Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost.
+Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost. Needs Node 22.15 or newer.
 
 ```sh
 npm ci --prefix tools/cooker                                    # once
@@ -7,7 +7,7 @@ node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
 npm test --prefix tools/cooker
 ```
 
-It writes `<name>.glb`, `<name>.model.ron` ([`AssetManifest`](../../crates/eng-assets/README.md)) and `<name>.report.json`. A model with textures also gets `<name>.astc.glb`: the first file has BC7 textures (PC), the second ASTC (Mac). The source is never changed, and nothing is written if a vertex moved more than 1 mm or anything went missing.
+It writes `<name>.glb`, `<name>.model.ron` ([`AssetManifest`](../../crates/eng-assets/README.md)) and `<name>.report.json`. A model with textures also gets `<name>.astc.glb`: the first file has BC7 textures (PC), the second ASTC (Mac). The source is never changed, and files the cooker did not write are never replaced. Nothing is written if a vertex moved more than 1 mm, or if anything else in the model changed or went missing.
 
 ## Recipe
 A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own folder:
@@ -48,6 +48,7 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 - `decks`: walking surfaces. Holes in the model stay open; `hatches` cuts more.
 - `floatTop`: height up to which she is watertight. `mass`, in kg: leave it out to float at `waterline` (0). Use the same mass in the scenario.
 - `metacentricHeight`: higher is stiffer. Cooking fails if she wouldn't come back from a 20 degree heel.
+- `solids`: ready-made shapes instead of the ones the cooker works out: a list, or a JSON file with one, of `{ "box": { "at", "half", "turn" } }` and `{ "hull": [corners] }`. `centerOfMass`: a known point instead of the calculated one. Still list `hull` and `decks`, for floating and the dry volume.
 - Tuning: `wall` 0.3 and `deck` 0.12 thickness, `wallTolerance` 0.1, `deckTolerance` 0.01, `columns` [6, 24], `maskMargin` 0.1, all in metres except `columns`.
 - Gun ports, windows and doors in the side are closed for collisions. Rooms inside a deck, furniture and guns aren't included.
 

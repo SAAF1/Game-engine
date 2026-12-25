@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { cook, readRecipe } from '../src/cook.mjs';
+import { differences, snapshot } from '../src/contents.mjs';
 import { findLods, nameDrawnNodes } from '../src/lods.mjs';
 import { mipmaps } from '../src/mips.mjs';
 import { Poser, comparePoses } from '../src/poses.mjs';
@@ -26,14 +28,16 @@ test('hidden pixels do not bleed into the edge of a cut-out', () => {
   assert.deepEqual([...mipmaps(half, { kind: 'color' })[1].data.slice(0, 4)], [200, 100, 50, 128]);
 });
 
-test('thin hair stays as dense in small mipmaps', () => {
-  const strands = flat(64, 64, (x) => [90, 60, 40, x % 8 < 2 ? 255 : 0]);
+test('thin hair keeps its density in small mipmaps, and never becomes a sheet', () => {
   const share = ({ data }) => data.filter((a, i) => i % 4 === 3 && a >= 128).length / (data.length / 4);
-  const without = mipmaps(strands, { kind: 'color' }), kept = mipmaps(strands, { kind: 'color', cutoff: 0.5 });
-  assert.equal(share(kept[0]), 0.25);
-  assert.equal(share(without[2]), 0.5);
-  assert.equal(share(without[3]), 0);
-  assert.ok(share(kept[3]) > 0);
+  // Soft strands of uneven width, about a quarter of the picture.
+  const strands = flat(256, 256, (x, y) => [90, 60, 40, Math.max(0, Math.min(255, 60 + 90 * (Math.sin(x * 0.83 + y * 0.02) + Math.sin(x * 0.37) + Math.sin(x * 0.11))))]);
+  const levels = mipmaps(strands, { kind: 'color', cutoff: 0.5 }), goal = share(levels[0]);
+  assert.ok(goal > 0.2 && goal < 0.4, `${goal}`);
+  for (const level of levels.slice(1, 7)) assert.ok(share(level) > 0.8 * goal && share(level) < 1.2 * goal, `${level.width}: ${share(level)}`);
+  // Even strands average to the same gray everywhere: all or nothing, and nothing is nearer.
+  const even = mipmaps(flat(64, 64, (x) => [90, 60, 40, x % 8 < 2 ? 255 : 0]), { kind: 'color', cutoff: 0.5 });
+  for (const level of even.slice(1)) assert.ok(share(level) <= 0.5, `${level.width}: ${share(level)}`);
 });
 
 test('normals keep unit length', () => {
@@ -71,6 +75,51 @@ test('a moved vertex is noticed', () => {
   b.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('POSITION').setElement(1, [1, 0.002, 0]);
   const { millimetres } = comparePoses(new Poser(a), new Poser(b));
   assert.ok(Math.abs(millimetres - 2) < 1e-4);
+});
+
+test('changes to anything a model holds are noticed', () => {
+  const changes = {
+    NORMAL: (p) => p.setAttribute('NORMAL', p.getAttribute('NORMAL').clone().setArray(new Float32Array(9))),
+    TEXCOORD_0: (p) => p.getAttribute('TEXCOORD_0').setElement(1, [0.5, 0]),
+    COLOR_0: (p) => p.setAttribute('COLOR_0', null),
+    triangles: (p) => p.getIndices().setArray(new Uint16Array([0, 2, 1])),
+    'material 0': (p) => p.getMaterial().setAlphaMode('MASK'),
+    'uses of texture 0': (p) => p.getMaterial().setEmissiveTexture(p.getMaterial().getBaseColorTexture()).setBaseColorTexture(null),
+  };
+  const make = () => {
+    const document = triangles(['x']), [mesh] = document.getRoot().listMeshes(), [p] = mesh.listPrimitives();
+    const add = (type, array) => document.createAccessor().setType(type).setArray(array);
+    p.setAttribute('NORMAL', add('VEC3', new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]))).setAttribute('COLOR_0', add('VEC3', new Float32Array(9).fill(0.5)))
+      .setIndices(add('SCALAR', new Uint16Array([0, 1, 2])));
+    p.getMaterial().setBaseColorTexture(document.createTexture('t'));
+    return { document, p };
+  };
+  assert.deepEqual(differences(snapshot(make().document), snapshot(make().document)), []);
+  for (const [what, change] of Object.entries(changes)) {
+    const { document, p } = make();
+    change(p);
+    const lines = differences(snapshot(make().document), snapshot(document));
+    assert.ok(lines.some((line) => line.includes(what)), `${what}: ${lines}`);
+  }
+});
+
+test('color profiles do not change normals', async (t) => {
+  const at = folder(t), io = await newIO();
+  writeFileSync(join(at, 'flag.glb'), await io.writeBinary(triangles(['flag'])));
+  const profiled = await sharp({ create: { width: 16, height: 16, channels: 3, background: { r: 60, g: 200, b: 230 } } }).withIccProfile('p3').png().toBuffer();
+  const { data, info } = await sharp(profiled, { ignoreIcc: true }).raw().toBuffer({ resolveWithObject: true });
+  writeFileSync(join(at, 'with.png'), profiled);
+  await sharp(data, { raw: info }).png().toFile(join(at, 'without.png'));
+  assert.ok((await sharp(profiled).metadata()).hasProfile);
+  const [a, b] = await Promise.all(['with.png', 'without.png'].map(async (normal) => (await cook({
+    source: join(at, 'flag.glb'), folder: at, zstd: false, textures: { paint: { normal } },
+  }, join(at, `out-${normal}`))).report.textures[0].psnrDb));
+  assert.equal(a, b);
+  const image = async (name) => {
+    const d = await io.readBinary(new Uint8Array(readFileSync(join(at, `out-${name}`, 'flag.glb'))));
+    return Buffer.from(d.getRoot().listTextures()[0].getImage());
+  };
+  assert.ok((await image('with.png')).equals(await image('without.png')));
 });
 
 test('forward becomes -Z', async (t) => {
@@ -120,8 +169,20 @@ test('files that Bevy cannot load are refused with advice', async (t) => {
   await assert.rejects(readModel(path), /not a .glb file/);
 });
 
-test('the source is never overwritten', async (t) => {
-  const at = folder(t), source = join(at, 'x.glb');
-  writeFileSync(source, await (await newIO()).writeBinary(triangles(['x'])));
-  await assert.rejects(cook({ source, folder: at }, at), /overwrite the source/);
+test('files that the cooker did not write are never replaced', async (t) => {
+  const at = folder(t), source = join(at, 'x.glb'), bytes = await (await newIO()).writeBinary(triangles(['x']));
+  writeFileSync(source, bytes);
+  await assert.rejects(cook({ source, folder: at }, at), /is the source/);
+  symlinkSync(at, join(at, 'link'));
+  await assert.rejects(cook({ source, folder: at }, join(at, 'link')), /is the source/);
+
+  writeFileSync(join(at, 'x.glb.gz'), gzipSync(bytes));
+  await assert.rejects(cook({ source: join(at, 'x.glb.gz'), folder: at }, at), /x.glb exists and the cooker didn't write it/);
+  assert.ok(Buffer.from(bytes).equals(readFileSync(source)));
+
+  const out = join(at, 'out');
+  await cook({ source, folder: at }, out);
+  await cook({ source, folder: at }, out); // our own files may be replaced
+  writeFileSync(join(out, 'x.model.ron'), '(gltf_path: "x.glb") // by hand');
+  await assert.rejects(cook({ source, folder: at }, out), /x.model.ron exists/);
 });

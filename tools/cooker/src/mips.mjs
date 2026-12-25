@@ -73,7 +73,9 @@ export function mipmaps({ width, height, data }, { kind, cutoff, size = [width, 
         alphaScale = (low + high) / 2;
         if (drawn(from, cutoff, alphaScale) < goal) low = alphaScale; else high = alphaScale;
       }
-      alphaScale = high;
+      // At a few pixels it is often all or nothing. Take what is nearer, or thin hair turns into a sheet.
+      const off = (scale) => Math.abs(drawn(from, cutoff, scale) - goal);
+      alphaScale = off(low) < off(high) ? low : high;
     }
     for (let i = 0; i < from.length; i += 4) {
       if (normal) {

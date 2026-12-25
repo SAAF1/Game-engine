@@ -20,14 +20,14 @@
   "cooked": {
     "test_ship.glb": {
       "bytes": 868700,
-      "sha256": "1fa2cabcc02557708f786fc97d8a1fcd73ce0d518084d750000e093a964b1844"
+      "sha256": "0f59497e626c822562994a77b40691a87d525faf6f981b2347dedf59e6097fae"
     },
     "test_ship.model.ron": {
-      "bytes": 228142,
-      "sha256": "731e45da61fa5c9be1b24b75b982137f0c0de7a557ea4446990ee7fd2a92fd8b"
+      "bytes": 228326,
+      "sha256": "845c03cdf12203cf12987dfd1f3136e7ac15ce7a386ff1c434ab581386c1333d"
     }
   },
-  "kept": "every node, mesh, vertex, material, texture, skin, joint, animation and face shape",
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
   "largestMove": {
     "millimetres": 0,
     "where": "nowhere",
@@ -47,7 +47,8 @@
       "decks": 34,
       "ladders": 10,
       "posts": 2,
-      "blocks": 1
+      "blocks": 1,
+      "ready": 0
     },
     "massTonnes": 364.126,
     "tonnesAtDrawnWaterline": 364.126,
@@ -66,7 +67,7 @@
       "40": 0.187
     },
     "floatColumns": 137,
-    "dryVolumeCubicMetres": 547.002,
+    "dryVolumeCubicMetres": 562.169,
     "maskTriangles": 3890
   },
   "warnings": []
