@@ -19,6 +19,8 @@ View A of the decision scene has 1.10 million triangles at sunset and 1.24 milli
 
 The ship's middle level has 103,274 triangles with the shared parts, and the coarsest 36,258. The real shore adds more to all of this.
 
+With the shore, the man and the bow wave (`m2/together` on 2026-12-25, golden light) it is 1.61 million: 779,038 seen, 829,764 in shadows, and 75,366 in the mirror. The beach isn't loaded for this view any more.
+
 ## Reproduction
 `cargo xtask shot scenarios/m2_detailed.scenario.ron --camera a_ship --light noon` on `m2/together`, after `npm run detailed-ship` in `tools/cooker`. The numbers are in `shots.json`.
 
