@@ -4,6 +4,7 @@
 //! Fails if there was nothing to check, so a broken dump can't look like a pass.
 
 use naga::{ShaderStage, back, valid};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -57,7 +58,7 @@ fn check(path: &Path, translate_only: bool) -> Result<&'static str, String> {
 
     let options = back::hlsl::Options {
         shader_model: back::hlsl::ShaderModel::V6_0,
-        fake_missing_bindings: true,
+        binding_map: registers(&module),
         ..Default::default()
     };
     let mut hlsl = String::new();
@@ -92,6 +93,35 @@ fn check(path: &Path, translate_only: bool) -> Result<&'static str, String> {
     }
 }
 
+/// Gives every resource its own registers, an array one per element, as the engine's DirectX backend does.
+/// With naga's stand-in numbers an array would overlap the resource after it.
+fn registers(module: &naga::Module) -> back::hlsl::BindingMap {
+    /// For arrays whose size only the running program knows.
+    const UNKNOWN_SIZE: u32 = 1024;
+    let mut next = BTreeMap::<u32, u32>::new();
+    let resources: BTreeMap<_, _> =
+        module.global_variables.iter().filter_map(|(_, global)| Some((global.binding?, global.ty))).collect();
+    resources
+        .into_iter()
+        .map(|(binding, ty)| {
+            let count = match module.types[ty].inner {
+                naga::TypeInner::BindingArray { size: naga::ArraySize::Constant(count), .. } => Some(count.get()),
+                naga::TypeInner::BindingArray { .. } => Some(UNKNOWN_SIZE),
+                _ => None,
+            };
+            let register = next.entry(binding.group).or_default();
+            let target = back::hlsl::BindTarget {
+                space: binding.group as u8,
+                register: *register,
+                binding_array_size: count,
+                ..Default::default()
+            };
+            *register += count.unwrap_or(1);
+            (binding, target)
+        })
+        .collect()
+}
+
 /// `dxc` from the PATH, or the newest one in the Windows SDK.
 fn dxc() -> Result<PathBuf, String> {
     if Command::new("dxc").arg("--version").output().is_ok() {
@@ -114,4 +144,22 @@ fn run(command: &mut Command) -> Result<(), String> {
         return Ok(());
     }
     Err(format!("{command:?}\n{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_array_of_textures_does_not_overlap_what_follows() {
+        let module = naga::front::wgsl::parse_str(
+            "enable wgpu_binding_array;
+            @group(1) @binding(0) var many: binding_array<texture_2d<f32>, 8>;
+            @group(1) @binding(1) var one: texture_2d<f32>;
+            @group(2) @binding(5) var other: texture_2d<f32>;",
+        )
+        .unwrap();
+        let found: Vec<_> = registers(&module).values().map(|t| (t.space, t.register, t.binding_array_size)).collect();
+        assert_eq!(found, [(1, 0, Some(8)), (1, 8, None), (2, 0, None)]);
+    }
 }
