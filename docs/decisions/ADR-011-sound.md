@@ -1,6 +1,6 @@
 # ADR-011: Our own small sound mixer, with cpal for the sound card
 
-- **Status:** Proposed
+- **Status:** Accepted by `@saaf1` on 2026-12-25, as passed on by the coordinator. Asked "Do you approve all three: the physics library fix, our own sound mixer, and the one-pixel rule for distant water?", they answered "approved all three"
 - **Date:** 2026-12-25
 - **Deciders:** `@saaf1`
 
