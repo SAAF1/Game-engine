@@ -4,8 +4,8 @@
 
 ## Rules
 1. **Only work that a task file assigns**, in the folder it names. Ideas go into a message, not into a new crate. We finish milestones in order, and unread code for later ones slows that down.
-2. **New folders only.** Nothing that exists today, nor `Cargo.toml` or `Cargo.lock` in the root. The only exception is new files in `collab/messages/` and `collab/requests/`. A Rust folder is its own workspace: `[workspace]` in its own `Cargo.toml`, its own lock file, Rust 1.97.1. Such a folder goes in `incoming/` or `tools/`, never in `crates/` or `sandboxes/`: the root would then refuse to build.
-3. **One branch per task:** `gemini/<task>`, from today's `main`. One pull request per task, only for the lanes that say so. Gemini never merges.
+2. **New folders only.** Nothing that exists today, nor `Cargo.toml` or `Cargo.lock` in the root. The only exception is new files in `collab/messages/` and `collab/requests/`. A Rust folder is its own workspace: `[workspace]` in its own `Cargo.toml`, its own lock file, Rust 1.97.1. Such a folder goes in `incoming/` or `tools/`, never in `crates/` or `sandboxes/`: the root would then refuse to build. Lane 8 is the exception: it works in its crate's folder on that crate's branch.
+3. **One branch per task:** `gemini/<task>`, from today's `main`. One pull request per task, or per batch where the task says so, and only for lanes whose last column says "Pull request". Messages are read on the lane's branch. Push after each one. Gemini never merges.
 4. **Look at open branches before reporting a fault in `main`.** Several findings of the last audit were already fixed on branches waiting to merge. `m2/together` holds the newest picture work.
 5. **Test against something you didn't write:** a published value, a photo, a gate in our specs, or a case meant to break it. A test that repeats the code's own idea proves nothing.
 6. Say what was **not** measured. Times from a cloud machine say nothing about an M1.

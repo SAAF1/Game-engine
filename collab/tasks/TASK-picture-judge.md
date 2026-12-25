@@ -1,7 +1,7 @@
 # TASK: Picture judge
 
 - **Status:** OPEN
-- **Owner:** `@gemini`, branch `gemini/reviews`
+- **Owner:** `@gemini`, branch `gemini/picture-judge`
 - **Reviewer:** the coordinator
 - **Milestone / gate:** 2, gate 2 (blind look)
 - **Crates touched:** none that exist on `main`
