@@ -7,7 +7,7 @@ import { CookError } from './read.mjs';
 import { Pool, packImage } from './textures.mjs';
 
 const KEYS = ['about', 'scan', 'size', 'grain', 'boards', 'textureSize', 'color', 'roughness', 'metal', 'look'];
-const LOOK = ['variation', 'wear', 'wearColor', 'grime', 'soak'];
+const LOOK = ['variation', 'wear', 'wearColor', 'grime', 'soak', 'patina', 'patinaColor'];
 /** Image, how it is stored, and where a model uses it. */
 const MAPS = { color: 'color', normal: 'normal', orm: 'data' };
 
@@ -47,7 +47,7 @@ export async function cookSurfaces(folder, out, { only, zstd = true } = {}) {
   try {
     for (const name of only ?? listSurfaces(folder)) {
       const surface = readSurface(folder, name), size = surface.textureSize ?? 1024;
-      const hash = createHash('sha256').update(JSON.stringify([surface, zstd, 1]));
+      const hash = createHash('sha256').update(JSON.stringify([{ ...surface, about: null, look: null }, zstd, 1]));
       for (const map of ['diff', 'nor', 'arm']) hash.update(existsSync(join(folder, 'scans', `${surface.scan}_${map}.webp`)) ? readFileSync(join(folder, 'scans', `${surface.scan}_${map}.webp`)) : '');
       const made = hash.digest('hex');
       if (before[name]?.made === made && Object.keys(MAPS).every((map) => ['bc7', 'astc'].every((f) => existsSync(join(out, `${name}_${map}.${f}.ktx2`))))) {

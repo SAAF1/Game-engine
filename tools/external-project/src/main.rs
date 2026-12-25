@@ -19,6 +19,9 @@ fn main() -> std::process::ExitCode {
     std::fs::create_dir_all(&out).unwrap();
     std::fs::write(out.join("own.sea.ron"), "(waves: [])").unwrap();
     std::fs::write(&scenario, SCENE).unwrap();
+    for file in ["plank.glb", "plank.astc.glb", "plank.model.ron"] {
+        std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file), out.join(file)).unwrap();
+    }
     let sim = FakeSim::load(&scenario).unwrap();
     let settings = CaptureSettings {
         // Fails unless every shader of the engine was found, compiled and used by this picture.
@@ -28,6 +31,7 @@ fn main() -> std::process::ExitCode {
         height: 360,
         quality: Quality::Low,
         light: None,
+        wetness: 0.0,
         camera: None,
         allow_stand_ins: false,
     };

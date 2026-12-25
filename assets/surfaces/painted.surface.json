@@ -80,6 +80,12 @@
       0.12
     ],
     "grime": 0.6,
-    "soak": 0.35
+    "soak": 0.35,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ]
   }
 }

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import sharp from 'sharp';
-import { makeCorner } from '../make-corner.mjs';
+import { detailedRecipe, makeDetailedShip } from '../make-detailed-ship.mjs';
+import { makeShip } from '../make-ship.mjs';
+import { cook } from '../src/cook.mjs';
 import { newIO } from '../src/read.mjs';
 import { cookSurfaces, linkSurfaces, listSurfaces, readSurface, surfaceUses } from '../src/surfaces.mjs';
 
@@ -45,9 +47,17 @@ test('an unchanged surface is not cooked again, a changed one is', async () => {
   assert.notEqual(readFileSync(stamp).length, 'untouched'.length);
 });
 
-test('the corner is sound, and its materials link to the shared files', async () => {
-  const bytes = await makeCorner(library), io = await newIO(), document = await io.readBinary(bytes);
-  assert.ok(Buffer.from(bytes).equals(await makeCorner(library)), 'not the same every time');
+test('the detailed ship is sound, floats like the plain one, and links to the shared files', async () => {
+  const plain = await makeShip(), { bytes, triangles } = await makeDetailedShip(library, plain.bytes), io = await newIO(), document = await io.readBinary(bytes);
+  assert.ok(Buffer.from(bytes).equals((await makeDetailedShip(library, plain.bytes)).bytes), 'not the same every time');
+  // What each level may cost, from the budget of the whole picture.
+  triangles.forEach((count, level) => assert.ok(count < [280_000, 110_000, 40_000][level], `level ${level}: ${count} triangles`));
+  const at = mkdtempSync(join(tmpdir(), 'ship-'));
+  writeFileSync(join(at, 'test_ship.glb'), plain.bytes);
+  writeFileSync(join(at, 'detailed_ship.glb'), bytes);
+  const { outputs } = await cook({ ...detailedRecipe(plain.recipe), source: join(at, 'detailed_ship.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
+  const physics = (text) => text.slice(text.indexOf('colliders:'));
+  assert.equal(physics(new TextDecoder().decode(outputs.get('detailed_ship.model.ron'))), physics(readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8')));
   for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
     for (const name of ['POSITION', 'NORMAL', 'TEXCOORD_0', 'TEXCOORD_1']) assert.ok(primitive.getAttribute(name).getArray().every(Number.isFinite), `${mesh.getName()} ${name}`);
     const p = primitive.getAttribute('POSITION').getArray(), n = primitive.getAttribute('NORMAL').getArray(), index = primitive.getIndices().getArray();

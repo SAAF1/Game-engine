@@ -41,6 +41,8 @@ struct SurfaceLook {
     wear_color: [f32; 3],
     grime: f32,
     soak: f32,
+    patina: f32,
+    patina_color: [f32; 3],
 }
 
 #[derive(Deserialize)]
@@ -66,6 +68,8 @@ struct SurfaceTerms {
     grime: f32,
     soak: f32,
     wetness: f32,
+    patina_color: Vec3,
+    patina: f32,
 }
 
 impl MaterialExtension for Surface {
@@ -106,6 +110,8 @@ fn dress(
                 grime: look.grime,
                 soak: look.soak,
                 wetness: wetness.0,
+                patina_color: look.patina_color.into(),
+                patina: look.patina,
             };
             surfaces.add(ExtendedMaterial { base: base.clone(), extension: Surface { terms } })
         });
@@ -127,7 +133,7 @@ mod tests {
 
     #[test]
     fn reads_what_the_cooker_writes() {
-        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7"#;
+        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0]"#;
         let read_look = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
         assert_eq!((read_look.wear, read_look.wear_color[0]), (0.5, 0.4));
         assert!(read(r#"{"other":1}"#).unwrap().is_none());

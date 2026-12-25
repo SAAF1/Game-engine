@@ -2,12 +2,12 @@
   "name": "plank",
   "source": {
     "file": "plank.glb",
-    "bytes": 8320,
-    "unzippedBytes": 8320,
+    "bytes": 9676,
+    "unzippedBytes": 9676,
     "nodes": 1,
     "meshes": 1,
-    "vertices": 50,
-    "triangles": 56,
+    "vertices": 70,
+    "triangles": 96,
     "attributes": 4,
     "materials": 1,
     "textures": 3,
@@ -19,12 +19,12 @@
   },
   "cooked": {
     "plank.glb": {
-      "bytes": 8296,
-      "sha256": "ecc4a7ce29b28b45883c56e41fd4d6a8759716afe9feb20c72bc3cd60c95e6c6"
+      "bytes": 9580,
+      "sha256": "9d6ce8a637b15e32833ad784181e29f5b55b20f664428f01b71d6bf97e0f5f75"
     },
     "plank.astc.glb": {
-      "bytes": 8280,
-      "sha256": "57e5dfaff719f292393008df8a20a1ed8635626ab5aab36357b736dc3ce0ebd9"
+      "bytes": 9612,
+      "sha256": "9bc1776feb36dd1c0cd29701feb9f2f47178923cd36611a5c45e0d512af52e54"
     },
     "plank.model.ron": {
       "bytes": 278,
@@ -58,7 +58,7 @@
       "levels": 6,
       "gpuBytes": 1392,
       "gpuBytesUncompressed": 5460,
-      "psnrDb": 54.6
+      "psnrDb": 54.5
     },
     {
       "name": "color",

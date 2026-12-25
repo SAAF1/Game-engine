@@ -13,6 +13,8 @@ struct SurfaceTerms {
     grime: f32,
     soak: f32,
     wetness: f32,
+    patina_color: vec3<f32>,
+    patina: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
@@ -92,32 +94,56 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color *= 1.0 + terms.variation * (2.0 * (piece - 0.5) + 0.9 * (broad - 0.5));
     color *= 1.0 + terms.variation * tone * vec3(0.35, 0.0, -0.4);
 
-    // Wear eats in from the edges, in patches, and the scan's own light and dark breaks up its outline.
+    // Wear follows edges, plank ends and places that hands and ropes reach. Some stretches are far gone and others
+    // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
     let light = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
-    let worn = edge * 0.6 + (patches - 0.5) * 2.0 + (grain - 0.5) * 0.9 + (terms.wear - 0.5) * 0.8 - 0.44;
-    let wear = smoothstep(0.02, 0.22, worn) * saturate(terms.wear * 2.0);
+    let sound = rough_noise(at * vec3(1.7, 2.6, 1.7) + 40.0, pixel * 2.2) + (fract(piece * 3.7) - 0.5) * 0.25;
+    let chips = mix(patches, grain, 0.35 + 0.3 * tone);
+    let reach = edge * 0.75 + smoothstep(0.62, 0.8, sound) * 0.22;
+    let worn = reach + (sound - 0.5) * 1.1 + (chips - 0.5) * 1.1 + (terms.wear - 0.5) * 0.6 - 0.56;
+    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0);
+    // Paint that is about to go has thinned already.
+    color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * terms.wear);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
     rough = mix(rough, mix(0.75, 0.38, pbr.material.metallic), wear);
 
-    // Dirt lies in corners, runs down upright faces, and gathers low down.
-    let streaks = rough_noise(vec3(at.x * 9.0, at.y * 0.7, at.z * 9.0), pixel * 9.0) * (1.0 - abs(up));
-    let dirt = saturate(terms.grime * (corner * 1.3 + smoothstep(0.52, 0.8, patches) * 0.5 + smoothstep(0.5, 0.85, streaks) * 0.7));
+    // Dirt lies in corners, and water carries it down upright faces in runs of different lengths.
+    let steep = 1.0 - abs(up);
+    let run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
+    let runs = smoothstep(0.55, 0.8, run + (broad - 0.5) * 0.5) * steep;
+    let dirt = saturate(terms.grime * (corner * 1.3 + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);
 
+    // Patina: green on copper, rust on iron, green growth on wood. It starts in corners and in the runs, on some pieces first.
+    if terms.patina > 0.0 {
+        let grown = terms.patina * 1.1 + corner * 0.4 + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
+        let patina = smoothstep(0.0, 0.35, grown) * 0.85;
+        color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
+        rough = mix(rough, 0.85, patina);
+        pbr.material.metallic *= 1.0 - patina;
+    }
+
     // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
     if terms.wetness > 0.0 {
-        let film = saturate(terms.wetness * 1.6 - 0.35 + (broad - 0.5) * 1.6 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
-        let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.12, broad * 0.75 + patches * 0.25 - 0.97 + terms.wetness * 0.66) * (1.0 - edge * 0.6);
-        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.25)) * 0.36, film * terms.soak);
-        rough = mix(rough, mix(0.16, 0.4, terms.soak * (1.0 - terms.wetness)), film * 0.95);
-        rough = mix(rough, 0.07, puddle);
-        color *= 1.0 - 0.3 * puddle;
-        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.4 * film + 0.6 * puddle));
+        let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
+        // The deck has shallow hollows a metre or two wide. Edges of planks stand out of the water first.
+        let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
+        let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
+        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);
+        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - terms.wetness)), film * 0.95);
+        rough = mix(rough, 0.04, puddle);
+        color *= 1.0 - 0.45 * puddle;
+        // Water reflects half as much as the varnish-like default when looked down on.
+        pbr.material.reflectance = mix(pbr.material.reflectance, vec3(0.35), film * (1.0 - pbr.material.metallic));
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.5 * film));
+        pbr.N = normalize(mix(pbr.N, normalize(place[1].xyz), puddle));
+        // Light that would hide in the scan's own dents bounces off the water above them.
+        pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
     }
 
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
-    pbr.material.perceptual_roughness = clamp(rough, 0.05, 1.0);
+    pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);

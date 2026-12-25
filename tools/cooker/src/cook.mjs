@@ -20,7 +20,7 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship', 'surfaces'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship', 'shapesFrom', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -169,7 +169,10 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
       scene.addChild(top);
     }
   }
-  const ship = recipe.ship && buildShip(withSolids(recipe), partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
+  // A plainer model of the same ship can stand in, so that decoration never changes how she floats or is walked in.
+  if (recipe.shapesFrom && !recipe.ship) throw new CookError('shapesFrom is only used with `ship`');
+  const plain = recipe.shapesFrom && (await readModel(resolve(recipe.folder, recipe.shapesFrom))).document;
+  const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
   const lods = findLods(document, recipe.lodScreenHeights);
   const { files, report: textures } = await cookTextures(document, recipe, mipLimits);
 

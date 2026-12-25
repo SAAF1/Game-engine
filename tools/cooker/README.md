@@ -62,13 +62,20 @@ See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
 
-`make-corner.mjs` generates five metres of a ship's side to judge them on: planks, rail, copper, ropes and a gun. See it:
+`make-detailed-ship.mjs` dresses the test ship with planks, copper plates, guns and ropes. One gun, at the fourth port from the bow to starboard, is finished for close pictures. Her collisions, floating and dry inside come from the plain ship, through the recipe's `shapesFrom`, and a test checks that they are the same. She isn't committed (19 MB), so make her first:
 
 ```sh
-node tools/cooker/cook-surfaces.mjs
-node tools/cooker/make-corner.mjs && node tools/cooker/cook.mjs out/made/corner.cook.json --out out/corner
-cargo xtask shot tools/cooker/corner.scenario.ron --light morning --wet 0.8
+npm run detailed-ship   # in tools/cooker; two minutes the first time
+cargo xtask shot tools/cooker/detailed-ship.scenario.ron --light morning --wet 0.8
 ```
+
+| Level | Triangles | Used up to, in a 45° picture |
+|---|---|---|
+| 0 | 265,000 | 51 m |
+| 1 | 108,000 | 92 m |
+| 2 | 37,000 | any distance |
+
+- `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
 
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
