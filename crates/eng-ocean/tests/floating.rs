@@ -134,6 +134,83 @@ fn ten_minutes_of_waves_stay_bounded() {
     assert!((5.0..30.0).contains(&most_tilt) && (0.5..5.0).contains(&highest), "tilt {most_tilt}, heave {highest}");
 }
 
+/// The water's mean velocity and the slope of the waves' pressure between two depths, added up in thin layers.
+fn below(ocean: &GerstnerOcean, at: DVec3, t: f64, from: f64, to: f64) -> (DVec3, DVec3) {
+    // Where the water above `at` rests, by trying again and again.
+    let mut rest = at;
+    let waves = ocean.sea().felt_waves();
+    let angle = |w: &Wave, p: DVec3| {
+        let [dx, dz] = w.direction();
+        w.wavenumber() * (dx * p.x + dz * p.z) - w.angular_frequency() * t + w.phase
+    };
+    for _ in 0..200 {
+        let aside = waves.iter().map(|w| {
+            DVec3::new(w.direction()[0], 0.0, w.direction()[1]) * w.steepness * w.amplitude * angle(w, rest).cos()
+        });
+        rest = at - aside.sum::<DVec3>();
+    }
+    const LAYERS: usize = 400;
+    let (mut velocity, mut pressure, mut squeeze) = (DVec3::ZERO, DVec3::ZERO, [0.0; 3]);
+    for layer in 0..LAYERS {
+        let depth = from + (to - from) * (layer as f64 + 0.5) / LAYERS as f64;
+        for w in &waves {
+            let ([dx, dz], k) = (w.direction(), w.wavenumber());
+            let size = w.amplitude * (-k * depth).exp() / LAYERS as f64;
+            let (sin, cos) = angle(w, rest).sin_cos();
+            pressure += DVec3::new(k * dx * cos, k * sin, k * dz * cos) * size;
+            let sideways = w.steepness * w.angular_frequency() * sin;
+            velocity += DVec3::new(sideways * dx, -w.angular_frequency() * cos, sideways * dz) * size;
+            for (sum, value) in squeeze.iter_mut().zip([dx * dx, dx * dz, dz * dz]) {
+                *sum += w.steepness * k * size * sin * value;
+            }
+        }
+    }
+    // Sideways displacements bunch the waves up, which steepens them.
+    let (a, b, c) = (1.0 - squeeze[0], -squeeze[1], 1.0 - squeeze[2]);
+    let whole = a * c - b * b;
+    let slope = [(c * pressure.x - b * pressure.z) / whole, (a * pressure.z - b * pressure.x) / whole];
+    (velocity, DVec3::new(slope[0], pressure.y, slope[1]))
+}
+
+/// On a long swell a hull that lies flat on the water stays flat, like a raft: the push goes through her balance
+/// point although her weight sits high above the middle of what is under water. Pushing only up would roll her.
+#[test]
+fn a_long_swell_does_not_roll_a_hull_that_lies_flat_on_it() {
+    let sea = SeaState {
+        waves: vec![Wave { amplitude: 20.0, wavelength: 4000.0, heading_deg: 90.0, steepness: 0.0, phase: 0.0 }],
+        ..Default::default()
+    };
+    let ocean = GerstnerOcean::new(sea).unwrap();
+    let boat = Boat::test_hull();
+    let water = ocean.sample(0.0, 0.0, 0.0);
+    let rotation = DQuat::from_rotation_arc(DVec3::Y, water.normal);
+    let pose = Pose { position: DVec3::Y * water.height + water.normal * 4.64, rotation };
+    let center = pose.point_to_world(boat.center_of_mass);
+    let motion = Motion { linear: water.velocity, ..Default::default() };
+    let mut forces = Vec::new();
+    buoyancy(&ocean, &boat.hull, boat.mass, &pose, center, &motion, 0.0, &mut forces);
+    let torque: DVec3 = forces.iter().map(|f| (f.point - center).cross(f.force)).sum();
+    // What pushing only up would do.
+    let upright: DVec3 = forces.iter().map(|f| (f.point - center).cross(DVec3::Y * f.force.y)).sum();
+    println!("roll torque {:.0} Nm, pushing only up {:.0} Nm", torque.z, upright.z);
+    assert!(torque.z.abs() < 0.05 * upright.z.abs(), "{torque} against {upright}");
+}
+
+/// Waves only move the water near the surface.
+#[test]
+fn deep_water_is_still() {
+    let wind = GerstnerOcean::new(SeaState::from_ron(include_str!("../../../scenarios/m2.sea.ron")).unwrap()).unwrap();
+    for ocean in [m1(), wind] {
+        let near = ocean.below(40.0, -7.0, 3.0, 0.0, 1e-9);
+        let surface = ocean.sample(40.0, -7.0, 3.0);
+        let slope = DVec3::new(-surface.normal.x, 0.0, -surface.normal.z) / surface.normal.y;
+        assert!((near.velocity - surface.velocity).length() < 1e-4, "{near:?} {surface:?}");
+        assert!(((near.wave_pressure - slope) * DVec3::new(1.0, 0.0, 1.0)).length() < 1e-4, "{near:?} {surface:?}");
+        let deep = ocean.below(40.0, -7.0, 3.0, 400.0, 410.0);
+        assert!(deep.velocity.length() < 0.01 && deep.wave_pressure.length() < 1e-3, "{deep:?}");
+    }
+}
+
 /// Works out each force again, from the definitions in the interface, for a tilted, spinning hull that
 /// is far from the origin, off its centre of mass and in moving water.
 #[test]
@@ -171,17 +248,15 @@ fn each_force_matches_a_separate_calculation() {
             shares.push(share);
 
             let point = low + up * (wet / 2.0);
-            let water = water_low.velocity + (water_high.velocity - water_low.velocity) * (share / 2.0);
+            let (water, pressure) = below(&ocean, point, t, under_high.max(0.0), under_low);
             let relative = motion.linear + motion.angular.cross(point - center) - water;
             let per_second = mass / 2.0 * if share < 0.1 { share * 10.0 } else { 1.0 };
-            let expected = DVec3::new(
-                -horizontal * per_second * relative.x,
-                1025.0 * 9.81 * c.area * wet - vertical * per_second * relative.y,
-                -horizontal * per_second * relative.z,
-            );
+            let drag = DVec3::new(horizontal, vertical, horizontal) * per_second * relative;
+            let expected = 1025.0 * 9.81 * c.area * wet * (DVec3::Y - pressure) - drag;
             let got = forces.next().expect("a wet column has a force");
             assert!((got.point - point).length() < 1e-9, "{share:.3} wet: {got:?}, expected point {point}");
-            assert!((got.force - expected).length() < 1e-3, "{share:.3} wet: {got:?}, expected force {expected}");
+            // The sum below is only as fine as its layers. The forces are around 100 kN.
+            assert!((got.force - expected).length() < 0.5, "{share:.3} wet: {got:?}, expected force {expected}");
         }
         assert!(forces.next().is_none(), "a dry column has no force");
     }
