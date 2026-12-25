@@ -500,6 +500,8 @@ fn wild(case: u64) {
 #[test]
 fn every_step_of_a_wild_scene_loads_exactly() {
     many(12, wild);
+    // These notice when the list of contacts to throw away after slow bending is missing.
+    [42, 47].into_iter().for_each(wild);
 }
 
 #[test]
