@@ -1,59 +1,85 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    EnginePlugins, bevy_plugins,
-    look::{Look, Quality},
-    models::CameraCut,
-    play::PlayPlugin,
-    scene::*,
-    surface::Wetness,
+    EnginePlugins, bench::Benchmark, bevy_plugins, look::Look, models::CameraCut, options::SceneOptions,
+    play::PlayPlugin, scene::*, surface::Wetness, water::WaterMirror,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
+    window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow, WindowResolution},
+    winit::WinitSettings,
 };
 use eng_core::{DQuat, DVec3};
-use eng_sim::{Light, SimApi};
-use std::path::Path;
+use eng_sim::SimApi;
 
 pub const CONTROLS: &str = "Tab: next camera of the scenario. Or fly: W A S D, Q E for down and up,
 Shift for faster, scroll to change speed, hold the right mouse button to look around. Escape: quit.";
 
-/// Opens a window and plays `sim`, which was loaded from `path`.
-pub fn view<S: SimApi + Send + 'static>(
-    sim: S,
-    path: &Path,
-    quality: Quality,
-    light: Option<Light>,
-    wetness: f32,
-    allow_stand_ins: bool,
-) -> AppExit {
-    let data = match SceneData::new(&sim, path, allow_stand_ins) {
-        Ok(data) => data,
-        Err(problem) => {
-            eprintln!("the scene can't be drawn: {problem}");
-            return AppExit::error();
-        }
-    };
-    println!("{CONTROLS}");
+pub struct ViewSettings {
+    pub scene: SceneOptions,
+    /// Start at this time and place, instead of at the first camera.
+    pub start: Option<(f64, Eye)>,
+    pub benchmark: Option<Benchmark>,
+}
+
+/// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
+pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
+    let ViewSettings { scene, start, benchmark } = settings;
+    let path = &scene.scenario;
+    let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     data.report_stand_ins();
-    let look = Look { light: light.unwrap_or(sim.scenario().light), quality };
+    let look = Look { light: scene.light.unwrap_or(sim.scenario().light), quality: scene.quality };
+    let mut window = Window { title: format!("eng-view: {}", path.display()), ..default() };
+    if benchmark.is_some() {
+        // Real pixels, also on a high-density screen, and as many frames as the machine can draw.
+        window.resolution = WindowResolution::new(1920, 1080).with_scale_factor_override(1.0);
+        window.present_mode = PresentMode::AutoNoVsync;
+        window.resizable = false;
+    }
     let mut app = App::new();
-    let window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
         .insert_resource(look)
-        .insert_resource(Wetness(wetness))
-        .insert_resource(data);
-    if let Some(camera) = sim.scenario().cameras.first() {
-        app.insert_resource(ActiveCamera(camera.name.clone()));
-    }
-    app.add_plugins(PlayPlugin::new(sim))
+        .insert_resource(Wetness(scene.wet))
+        .insert_resource(WaterMirror(scene.mirror))
+        .insert_resource(data)
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn((SceneCamera, Camera3d::default()));
-        })
-        .add_systems(Update, (next_camera, fly).chain().before(SceneSet::Camera))
-        .run()
+        });
+    match (start, sim.scenario().cameras.first()) {
+        (Some((_, eye)), _) => {
+            app.insert_resource(eye);
+        }
+        (None, Some(camera)) => {
+            app.insert_resource(ActiveCamera(camera.name.clone()));
+        }
+        (None, None) => {}
+    }
+    app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time)).map_err(|e| e.to_string())?);
+    match benchmark {
+        Some(mut benchmark) => {
+            let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };
+            benchmark.scene = format!("{}, {motion}", path.display());
+            app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
+        }
+        None => {
+            println!("{CONTROLS}");
+            app.add_systems(Update, (next_camera, fly).chain().before(SceneSet::Camera));
+        }
+    }
+    #[cfg(feature = "dev")]
+    app.register_type::<Eye>()
+        .register_type::<ActiveCamera>()
+        .add_plugins((crate::snapshot::SnapshotKey { scene: scene.clone() }, bevy::remote::RemotePlugin::default()));
+    #[cfg(feature = "dev")]
+    match crate::remote::RemoteServer::open(crate::remote::VIEW_PORT) {
+        Ok(server) => {
+            app.add_plugins(server);
+        }
+        // The window is still useful.
+        Err(problem) => eprintln!("no remote access: {problem}"),
+    }
+    Ok(app.run())
 }
 
 fn next_camera(

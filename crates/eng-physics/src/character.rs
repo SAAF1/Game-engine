@@ -10,6 +10,7 @@
 //! to the renderer.
 
 use crate::climbing::{Hold, Ladder};
+use crate::save::Places;
 use crate::units::*;
 use crate::*;
 use oxijolt::{
@@ -167,18 +168,37 @@ impl Footing {
 }
 
 impl Character {
-    pub fn new(world: &mut PhysicsWorld, desc: &CharacterDesc) -> Result<Self, PhysicsError> {
+    pub fn new(world: &mut PhysicsWorld, places: &mut Places, desc: &CharacterDesc) -> Result<Self, PhysicsError> {
         Self::check(desc, desc.height)?;
         let solid = Self::create_solid(world, desc, desc.height)?;
-        let mut character = Self::create(world, solid, desc, desc.height, DVec3::Y)?;
-        character.refresh(world)?;
-        if let Some(found) = character.find_footing(world)? {
-            character.board(world, found.body);
-            character.stand_up(world)?;
-            character.refresh(world)?;
-            character.footing = character.find_footing(world)?;
+        // Also if they are refused below: Jolt counts how often it used a place.
+        places.taken(solid);
+        let mut character = match Self::create(world, solid, desc, desc.height, DVec3::Y) {
+            Ok(character) => character,
+            Err(error) => {
+                places.left(solid);
+                world.remove_body(solid).map_err(invalid)?;
+                return Err(error);
+            }
+        };
+        if let Err(error) = character.land(world) {
+            places.left(solid);
+            character.remove(world)?;
+            return Err(error);
         }
         Ok(character)
+    }
+
+    /// Finds what someone new stands on.
+    fn land(&mut self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        self.refresh(world)?;
+        if let Some(found) = self.find_footing(world)? {
+            self.board(world, found.body);
+            self.stand_up(world)?;
+            self.refresh(world)?;
+            self.footing = self.find_footing(world)?;
+        }
+        Ok(())
     }
 
     /// Whether anyone can have this shape, now `height` tall.
@@ -241,7 +261,10 @@ impl Character {
             carried: None,
             ship: None,
         };
-        character.point_head(world, up)?;
+        if let Err(error) = character.point_head(world, up) {
+            world.remove_character(jolt).map_err(invalid)?;
+            return Err(error);
+        }
         Ok(character)
     }
 

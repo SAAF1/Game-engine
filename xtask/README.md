@@ -8,6 +8,12 @@
 | `view <scenario> [--fake]` | The same in a window, with a free camera |
 | `external` | Builds and runs `tools/external-project`, which gets the last commit through git |
 | `shaders` | Compiles our shaders with `xcrun metal` or `dxc`. On Linux it only translates them |
-| `sim`, `compare` | Stubs, tasks S1 and R2 |
+| `studio <scenario> [--fake]`, `snap` | Keeps a scene loaded, and takes a picture of it in about 2 s |
+| `compare <scenario> [--fake] [--before <commit>]` | Before, after and changed pixels in `out/compare/result`. Fails if a picture changed |
+| `sheet <pictures or folders>` | One labelled picture of many |
+| `video <scenario> --camera <name>` | An MP4 that plays on phones |
+| `reopen <file>.snapshot.ron` | Draws a view that F9 saved again and checks that it matches |
+| `package` | What people download, in `out/package`. Fails if it contains tools for agents |
+| `sim [scenario] [--soak]` | Plays the physics gates in `scenarios/gates`. `--soak` plays 10 minutes each |
 
 xtask never depends on Bevy. Commands that draw start a program from `eng-bevy`.

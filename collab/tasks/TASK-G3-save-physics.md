@@ -20,12 +20,12 @@ Static meshes and height maps stay out of the save. `World::load` asks for them 
 2. Done. `exact` was true after slow bending, but the world went on differently. Changed `vendor/oxijolt` and its patch.
 3. Done. Loading took 3.2 s after many volleys, now 80 ms.
 4. Done. `set_pose` just before saving is exact now.
-5. **Open.** A failed `add_character` leaves something behind. #73 mends it on `main`, where the order is the other way round. When merging it into `Character::new`: keep this branch's order, remove the solid body if `create` fails, and both if anything after that fails. The test `a_refused_person_leaves_nothing_behind` in `world.rs` tells whether it worked.
+5. Done, with #73 merged in. A refused person is counted in the places that a save stores, too.
 6. Done. Silly numbers and compounds nested over 8 deep are refused.
 7. Done. A save names its operating system too.
 
 ### Next
-1. `m1/fix-falling` and #41 are in through #40. After #39, #40 and #73: merge `main`, do 5, run all checks.
+1. After #39, #40 and #73: merge `main`, run all checks.
 2. Second review, then the PR.
 3. For the next speed test: 10 and 100 crates with merged contacts on and off, in `m2/bench-physics`.
 

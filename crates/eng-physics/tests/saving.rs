@@ -239,6 +239,22 @@ fn a_save_from_elsewhere_goes_on_nearly_the_same() {
     assert!(place.max(people) < 0.1, "{place} m and {people} m apart after a second");
 }
 
+/// Someone who is refused leaves no trace that would spoil a save.
+#[test]
+fn saves_after_refused_people() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let fine = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+    for i in 0..5 {
+        assert!(world.add_character(&CharacterDesc { height: 0.600_000_000_01, ..fine }).is_err());
+        assert!(world.add_character(&CharacterDesc { mass: 0.0, ..fine }).is_err());
+        world.add_character(&CharacterDesc { position: DVec3::X * f64::from(i), ..fine }).unwrap();
+        world.add_body(&crate_at(DVec3::new(f64::from(i), 0.4, 3.0))).unwrap();
+        world.step().unwrap();
+        assert!(World::load(&world.save().unwrap(), &|_| None).unwrap().exact);
+    }
+}
+
 /// Jolt counts how often it used each place for a body, up to 256.
 #[test]
 fn places_that_were_used_many_times() {
