@@ -6,21 +6,21 @@ jpeg = true                      # smaller files; private men keep lossless pict
 [head]
 seed = 11                        # which face: another number is another man
 variety = 0.75                   # 0 is the average face
-expression = { eyeBlink_L = 0.2, eyeBlink_R = 0.2 }   # ICT-FaceKit names
+expression = { eyeBlink_L = 0.32, eyeBlink_R = 0.32 }   # ICT-FaceKit names
 
 [skin]
 size = 1024
 tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
 freckles = 0.1
-beard_shade = 0.22
-scalp_shade = 0.85
+beard_shade = 0.1
+scalp_shade = 0.45
 
 [eyes]
 iris = [84, 58, 36]
 inner = [112, 78, 44]
 ring = [34, 24, 18]
-white = [196, 184, 174]
+white = [164, 150, 140]
 
 [body]                           # MakeHuman's sliders, 0 to 1
 muscle = 0.62
@@ -29,20 +29,21 @@ age = 0.55
 height = 0.5
 
 [hair]                           # lengths in centimetres
-colors = [[22, 17, 14], [58, 44, 34]]
+colors = [[20, 15, 12], [74, 54, 40]]
 length = { top = 3.2, fringe = 2.6, side = 2.0, nape = 1.8, sideburn = 1.4 }
-clumps = 800
-cards_per_clump = 5
+clumps = 850
+cards_per_clump = 4
 card_width = [0.16, 0.36]
 messy = 0.16
 volume = 0.6
-recede = 0.9
-loose = 400
+loose = 300
+undercoat = 2100
+top_density = 1.2
 
 [beard]
-colors = [[24, 18, 14], [62, 46, 36]]
+colors = [[22, 16, 12], [84, 60, 44]]
 length = { cheek = 0.45, lip = 0.6, chin = 0.7, neck = 0.4 }
-cards = 2200
+cards = 2700
 
 [brows]
 colors = [[22, 17, 14], [48, 36, 28]]
@@ -55,9 +56,9 @@ colors = [[14, 11, 9], [30, 24, 20]]
 pitch = 1.4
 thigh = 34
 hem = 26
-hip = 56
+hip = 51
 waist = 46
-fabric = { color = [70, 74, 86], size = 1024, dirt = 0.5, rough = 0.92, sheen = 0.3 }
+fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, rough = 0.92, sheen = 0.3 }
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]

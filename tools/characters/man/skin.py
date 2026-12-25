@@ -183,6 +183,7 @@ def blend(layers, order, bands=7):
 
 LM68 = [1225, 1888, 1052, 367, 1719, 1722, 2199, 1447, 966, 3661, 4390, 3927, 3924, 2608, 3272, 4088, 3443, 268, 493,
         1914, 2044, 1401, 3615, 4240, 4114, 2734, 2509]
+NOSE_BASE, TRAGUS = 2189, 7069  # vertices of the ICT head
 LIPS = [5708, 5695, 2081, 0, 4275, 6200, 6213, 6346, 6461, 5518, 5957, 5841]
 
 
@@ -201,8 +202,9 @@ def _step(x, lo, hi):
     return t * t * (3 - 2 * t)
 
 
-# Middle of the brow on the neutral head, outer end to inner end: sideways and up. ICT's landmarks lie above it.
-BROW = [[5.2, 4.8], [4.3, 5.0], [3.3, 5.12], [2.2, 5.08], [1.1, 4.88]]
+# Middle of the brow on the neutral head, outer end to inner end: sideways and up. Half a centimetre under
+# ICT-FaceKit's own brow landmarks, which mark the upper edge. A recipe may give its man's own line.
+BROW = [[5.6, 4.9], [4.7, 5.4], [3.6, 5.6], [2.4, 5.5], [1.3, 5.2]]
 
 
 def brow_dist(p, line=None):
@@ -210,7 +212,21 @@ def brow_dist(p, line=None):
     return np.where(p[..., 2] > 4, _seg_dist(q, np.array(line or BROW), (1, 1)), 99)
 
 
-def zones(sheet, brow_line=None):
+def beard_top(x, line=None):
+    """Upper edge of the beard on the neutral head: height at each distance from the middle. By default it runs from
+    the base of the nose, over the mouth's corner, slack across the cheek, to the front of the ear. A recipe
+    may give its man's own line as [sideways, up] pairs."""
+    if line is None:
+        m = ict.load()["neutral"]
+        nose, corner, ear = m[NOSE_BASE][1], np.abs(m[LIPS[0]]), np.abs(m[TRAGUS])
+        mouth = m[LIPS[0]][1]
+        line = [[0, nose], [corner[0] - 1, nose - 0.3], [corner[0], mouth + 1],
+                [(corner[0] + ear[0]) / 2, (mouth + 1 + ear[1]) / 2 - 1], [ear[0], ear[1]], [ear[0] + 1, ear[1] + 1]]
+    line = np.array(line, float)
+    return np.interp(x, line[:, 0], line[:, 1])
+
+
+def zones(sheet, brow_line=None, beard_line=None):
     """Where hair can grow, in the neutral head's own space, so the same for every man:
     brow, beard and scalp, 0..1 per texel; plus lips and eye surroundings to leave alone."""
     v0 = ict.load()["neutral"]
@@ -220,8 +236,7 @@ def zones(sheet, brow_line=None):
     lips = _seg_dist(p, v0[LIPS + LIPS[:1]])
     inside = (x < 2.4) & (y < -2.6) & (y > -4.2) & (z > 9.4) & (np.hypot(x / 2.5, (y + 3.45) / 0.9) < 1)
     lips = np.where(inside, 0, lips)
-    # top edge of the beard: nose wing, down past the mouth corner, up the cheek to the ear
-    top = np.interp(x, [0, 1.6, 2.6, 4.0, 5.5, 6.6, 7.2], [-1.3, -1.5, -2.6, -2.9, -1.2, 1.6, 2.6])
+    top = beard_top(x, beard_line) + 0.4  # single hairs grow above the edge
     ear = _step(np.hypot((y - 1.0) / 3.2, (z - 0.2) / 2.2), 0.95, 1.15)
     beard = _step(top - y, -0.35, 0.3) * _step(y, -12.5, -10.5) * _step(z, -1.5, 0.5) * _step(lips, 0.1, 0.25) * ear
     side = _step(z, 5.4, 3.0) * _step(y, -1.0, 1.5)
@@ -231,8 +246,14 @@ def zones(sheet, brow_line=None):
     return {"brow": _step(brow, 0.95, 0.65) * m, "beard": beard * m, "scalp": scalp * m, "lips": _step(lips, 0.2, 0.05) * m}
 
 
-def hair_mask(sheet, color, trust, z, mm):
+# What counts as hair in a photo, each from "no" to "surely", against the man's own cheek: how busy the
+# picture is where hair may grow at all (stubble) and elsewhere (busy), how much less red, how much darker.
+HAIR_SIGNS = {"stubble": [1.2, 1.6], "busy": [2.0, 3.0], "red": [0.2, 0.3], "dark": [0.4, 0.6]}
+
+
+def hair_mask(sheet, color, trust, z, mm, signs=None):
     """Texels where the photo shows hair instead of skin. mm: texels per millimetre."""
+    sign = HAIR_SIGNS | (signs or {})
     log = np.log(np.maximum(color @ np.float32([0.3, 0.5, 0.2]), 1e-3)).astype(np.float32)
     hi = log - cv2.GaussianBlur(log, (0, 0), 1.2 * mm)
     busy = np.sqrt(cv2.GaussianBlur(hi * hi, (0, 0), 1.5 * mm))
@@ -244,10 +265,10 @@ def hair_mask(sheet, color, trust, z, mm):
     lum0 = np.median(log[cheek])
     red = cv2.GaussianBlur(redness.astype(np.float32), (0, 0), 0.7 * mm)
     lum = cv2.GaussianBlur(log, (0, 0), 0.7 * mm)
-    hairy = np.maximum(_step(busy / base, 1.9, 2.7), np.maximum(_step(red0 - red, 0.2, 0.32), _step(lum0 - lum, 0.4, 0.65)))
+    hairy = np.maximum(_step(busy / base, *sign["busy"]), np.maximum(_step(red0 - red, *sign["red"]), _step(lum0 - lum, *sign["dark"])))
     x, y = np.abs(pos[..., 0]), pos[..., 1]
     upper = np.maximum(_step(y, 5.0, 6.0), _step(x, 5.2, 5.8) * _step(y, 1.6, 2.4))
-    m = np.maximum.reduce([z["beard"] * _step(busy / base, 1.15, 1.6), z["brow"], z["scalp"], upper * hairy])
+    m = np.maximum.reduce([z["beard"] * _step(busy / base, *sign["stubble"]), z["brow"], z["scalp"], upper * hairy])
     m = np.maximum(m, (trust < 0.02) * 1.0)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(3 * mm) | 1,) * 2)
     m = cv2.dilate((m > 0.35).astype(np.uint8), k)

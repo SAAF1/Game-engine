@@ -1,6 +1,7 @@
 //! One man, posed, in one light, from fixed cameras, to PNG. No window, no simulation.
 //! Everything is an argument, so before and after pictures differ only in what changed.
 
+mod guard;
 mod light;
 
 use bevy::{
@@ -110,8 +111,12 @@ fn main() -> AppExit {
         eprintln!("there is no camera called `{bad}`");
         return AppExit::error();
     }
-    if let Err(error) = args.man.metadata().and_then(|_| std::fs::create_dir_all(&args.out)) {
-        eprintln!("{} or {}: {error}", args.man.display(), args.out.display());
+    if let Err(refused) = guard::check(&args.man, &args.out) {
+        eprintln!("{refused}");
+        return AppExit::error();
+    }
+    if let Err(error) = std::fs::create_dir_all(&args.out) {
+        eprintln!("{}: {error}", args.out.display());
         return AppExit::error();
     }
     let detail = match args.detail {

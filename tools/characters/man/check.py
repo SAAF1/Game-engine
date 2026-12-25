@@ -1,6 +1,7 @@
 """Numbers behind the promises: python -m man.check <built dir> [--clips file --names walk,run].
 
-Clips: how far cloth and skin stretch, and how much skin comes through the cloth, in every moment looked at.
+Always: five plain test poses. With --clips, a game's own movements too.
+Both: how far cloth and skin stretch, and how much skin comes through the cloth, in every moment looked at.
 Colour: how much light and shadow is left in the skin's colour."""
 import argparse
 import json
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ict
+from . import ict, poses
 from .drape import Collider
 from .preview import load, pose, skinned
 
@@ -18,9 +19,8 @@ def edges(tri):
     return np.unique(e, axis=0)
 
 
-def clip_report(d, clip, frames=12):
-    """Worst moment of a clip per part: share of edges stretched over 1.6 times, longest, and skin through cloth."""
-    end = max(t[-1] for _, _, t, _ in clip["channels"])
+def report(d, moments):
+    """moments: [(time, joints)]. Worst moment per part: share of edges stretched over 1.6 times, longest, and skin through cloth."""
     parts = {p["name"]: p for p in d["parts"]}
     out = {}
     skin = parts["body"]
@@ -35,8 +35,7 @@ def clip_report(d, clip, frames=12):
         col = Collider(cp, ct)
         near, pt, nn = col.query(skin["pos"], 4.0)
         under = (near == 0) & (((skin["pos"] - pt) * nn).sum(1) < -0.05)
-    for t in np.linspace(0, end, frames, endpoint=False):
-        M = pose(d["sk"], clip, t)
+    for t, M in moments:
         for k, e in E.items():
             p = skinned(parts[k], d["sk"], M)[0]
             r = np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) / L0[k]
@@ -57,6 +56,11 @@ def clip_report(d, clip, frames=12):
     return out
 
 
+def clip_report(d, clip, frames=12):
+    end = max(t[-1] for _, _, t, _ in clip["channels"])
+    return report(d, [(t, pose(d["sk"], clip, t)) for t in np.linspace(0, end, frames, endpoint=False)])
+
+
 def light_left(d):
     """Fit soft light to the skin's colour: how much lightness still follows which way the skin faces.
     0 = none. Beard and scalp are left out."""
@@ -69,7 +73,7 @@ def light_left(d):
     x, y = np.clip((p["uv"] * n).astype(int), 0, n - 1).T
     log = np.log(np.maximum(c[y, x] @ [0.3, 0.5, 0.2], 1e-3))
     v0 = ict.load()["neutral"][p["src"]]
-    bare = hair.bare_skin(v0, d["hair"], d["brows"])
+    bare = hair.bare_skin(v0, d["hair"], d["brows"], d["beard"])
     X = skin._sh(p["normal"])[bare]
     y_ = log[bare]
     k = np.ones(len(y_))
@@ -88,14 +92,14 @@ def main():
     a.add_argument("--names", default="walk,run,climb,sponge,sit")
     x = a.parse_args()
     d = load(x.built)
-    out = dict(light=light_left(d))
+    out = dict(light=light_left(d), poses={n: report(d, [(0.0, poses.pose(d["sk"], n))]) for n in poses.POSES})
     if x.clips:
         from .gltf import read_clips
         out["clips"] = {c["name"]: clip_report(d, c) for c in read_clips(x.clips, x.names.split(","))}
     (Path(x.built) / "check.json").write_text(json.dumps(out, indent=1))
     print("light left in the skin colour:", out["light"])
-    for k, c in out.get("clips", {}).items():
-        print(f"{k:8s}", "  ".join(f"{p} {v['over_1_6']:.2%}/{v['longest']:.1f}x" if "longest" in v else f"skin through cloth {v['share']:.1%} ({v['deepest_cm']:.1f} cm)" for p, v in c.items()))
+    for k, c in {**out["poses"], **out.get("clips", {})}.items():
+        print(f"{k:9s}", "  ".join(f"{p} {v['over_1_6']:.2%}/{v['longest']:.1f}x" if "longest" in v else f"skin through cloth {v['share']:.1%} ({v['deepest_cm']:.1f} cm)" for p, v in c.items()))
 
 
 if __name__ == "__main__":

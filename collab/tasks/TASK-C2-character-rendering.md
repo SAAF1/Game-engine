@@ -40,13 +40,13 @@ Characters that look right in any light, for any game.
 | Hair | Two shines along the strand, light from behind, soft edges without sorting. Far away, thin hair turns partly transparent instead of vanishing |
 | Cloth | Threads up close, fuzz at the edges, some light through thin cloth |
 
-**Cost of one man**
+**Cost of one man** (the public man)
 
-| Level | Triangles, sailor / public man | Textures as BC7 | Face shapes in memory |
+| Level | Triangles | Textures as BC7 | Face shapes in memory |
 |---|---|---|---|
-| 0 | 304k / 165k | 55.8 / 16.6 MB | 29.6 / 5.9 MB |
-| 1 | 114k / 60k | 13.9 / 4.1 MB | 11.5 / 2.2 MB |
-| 2 | 29k / 15k | 0.9 / 0.3 MB | none |
+| 0 | 166k | 16.6 MB | 5.9 MB |
+| 1 | 61k | 4.1 MB | 2.2 MB |
+| 2 | 15k | 0.3 MB | none |
 
 He is drawn in 15 parts. High skin and hair ask for shadows again themselves: skin twice more per light, hair once. One frame of the public man's face at level 0 on a cloud machine without a GPU: 637 ms high, 502 ms low, 493 ms with Bevy's plain material. That only says high costs about a quarter more there. Speed on a real M1 is **not measured**.
 

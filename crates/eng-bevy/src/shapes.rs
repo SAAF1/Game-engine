@@ -1,0 +1,149 @@
+//! Collision shapes as meshes, for things without a model.
+
+use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, platform::collections::HashSet, prelude::*};
+use eng_physics::Shape;
+
+/// Every part of a shape with its place in the body, and the parts that couldn't be drawn.
+pub fn meshes(shape: &Shape) -> (Vec<(Mesh, Transform)>, Vec<String>) {
+    let (mut out, mut problems) = (Vec::new(), Vec::new());
+    collect(shape, Transform::IDENTITY, &mut out, &mut problems);
+    (out, problems)
+}
+
+fn collect(shape: &Shape, at: Transform, out: &mut Vec<(Mesh, Transform)>, problems: &mut Vec<String>) {
+    let mesh = match shape {
+        Shape::Box { half } => Cuboid::from_size(*half * 2.0).into(),
+        Shape::Sphere { radius } => Sphere::new(*radius).into(),
+        Shape::Capsule { half_height, radius } => Capsule3d::new(*radius, half_height * 2.0).into(),
+        Shape::Mesh { vertices, triangles } => triangle_mesh(vertices, triangles),
+        Shape::Hull { points } => match convex_hull(points) {
+            Some(triangles) => triangle_mesh(points, &triangles),
+            None => return problems.push(format!("a hull of {} points has no volume", points.len())),
+        },
+        Shape::Compound { parts } => {
+            for (pose, part) in parts {
+                let local = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
+                collect(part, at * local, out, problems);
+            }
+            return;
+        }
+        Shape::FromModel => return problems.push("the model has no collision shape".into()),
+    };
+    out.push((mesh, at));
+}
+
+/// Flat-shaded, so edges are easy to see.
+fn triangle_mesh(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Mesh {
+    let corners: Vec<Vec3> = triangles.iter().flatten().map(|&i| vertices[i as usize]).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
+        .with_computed_flat_normals()
+}
+
+/// Triangles around `points`, facing outwards. `None` if they all lie in one plane.
+///
+/// Which side of a triangle a point is on is decided exactly. With rounding, the nearly flat sides of a
+/// barrel can disagree with each other and leave holes.
+fn convex_hull(points: &[Vec3]) -> Option<Vec<[u32; 3]>> {
+    let p = |i: u32| points[i as usize].as_dvec3();
+    let exact = |i: u32| {
+        let p = p(i);
+        robust::Coord3D { x: p.x, y: p.y, z: p.z }
+    };
+    // Whether `i` is strictly outside the triangle.
+    let sees = |&[a, b, c]: &[u32; 3], i: u32| robust::orient3d(exact(a), exact(b), exact(c), exact(i)) < 0.0;
+    let all = 0..points.len() as u32;
+    let furthest = |distance: &dyn Fn(u32) -> f64| all.clone().max_by(|&a, &b| distance(a).total_cmp(&distance(b)));
+
+    // Start with the biggest tetrahedron that is easy to find.
+    let a = furthest(&|i| -p(i).x)?;
+    let b = furthest(&|i| p(i).distance(p(a)))?;
+    let size = p(a).distance(p(b));
+    let along = (p(b) - p(a)).normalize_or_zero();
+    let c = furthest(&|i| along.cross(p(i) - p(a)).length())?;
+    let normal = along.cross(p(c) - p(a)).normalize_or_zero();
+    let d = furthest(&|i| normal.dot(p(i) - p(a)).abs())?;
+    let height = normal.dot(p(d) - p(a)).abs();
+    if !size.is_finite() || height <= size * 1e-6 {
+        return None;
+    }
+    let (b, c) = if sees(&[a, b, c], d) { (c, b) } else { (b, c) };
+    let mut faces = vec![[a, b, c], [a, d, b], [b, d, c], [c, d, a]];
+
+    // Add the rest one by one: remove the faces a point can see, then join their outline to it.
+    for i in all.clone() {
+        let (seen, kept): (Vec<[u32; 3]>, Vec<_>) = faces.iter().partition(|face| sees(face, i));
+        let edges: HashSet<_> = seen.iter().flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)]).collect();
+        let mut outline: Vec<_> = edges.iter().filter(|&&(a, b)| !edges.contains(&(b, a))).collect();
+        outline.sort_unstable();
+        faces = kept.into_iter().chain(outline.into_iter().map(|&(a, b)| [a, b, i])).collect();
+    }
+    Some(faces)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn volume(points: &[Vec3], faces: &[[u32; 3]]) -> f32 {
+        let p = |i: u32| points[i as usize];
+        faces.iter().map(|&[a, b, c]| p(a).dot(p(b).cross(p(c))) / 6.0).sum()
+    }
+
+    #[test]
+    fn hull_of_a_box_ignores_points_inside_it() {
+        let mut points: Vec<Vec3> =
+            (0..8).map(|i| Vec3::new((i & 1) as f32 * 2.0, (i >> 1 & 1) as f32 * 3.0, (i >> 2) as f32 * 4.0)).collect();
+        points.extend([Vec3::new(1.0, 1.0, 1.0), Vec3::new(0.0, 1.5, 2.0), Vec3::ZERO]);
+        let faces = convex_hull(&points).unwrap();
+        assert_eq!(faces.len(), 12);
+        assert!((volume(&points, &faces) - 24.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn hull_of_a_ball_is_closed_and_faces_out() {
+        // Evenly spread points on a unit sphere.
+        let points: Vec<Vec3> = (0..200)
+            .map(|i| {
+                let y = 1.0 - 2.0 * (i as f32 + 0.5) / 200.0;
+                let (sin, cos) = (i as f32 * 2.399_963).sin_cos();
+                Vec3::new(cos * (1.0 - y * y).sqrt(), y, sin * (1.0 - y * y).sqrt())
+            })
+            .collect();
+        let faces = convex_hull(&points).unwrap();
+        // Euler: a closed surface through every point has 2n - 4 triangles.
+        assert_eq!(faces.len(), 396);
+        let full = 4.0 / 3.0 * std::f32::consts::PI;
+        assert!((0.95 * full..full).contains(&volume(&points, &faces)));
+    }
+
+    #[test]
+    fn hulls_of_tilted_round_shapes_are_closed() {
+        for sides in [3u32, 8, 24, 32, 48, 96] {
+            for turn in 0..40 {
+                let tilt = Quat::from_euler(EulerRot::XYZ, turn as f32 * 0.37, turn as f32 * 0.91, turn as f32 * 0.13);
+                let points: Vec<Vec3> = (0..sides * 2)
+                    .map(|i| {
+                        let (sin, cos) = ((i / 2) as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
+                        tilt * Vec3::new(cos * 0.4, i as f32 % 2.0 - 0.5, sin * 0.4) + Vec3::new(3.0, 1.0, -20.0)
+                    })
+                    .collect();
+                let faces = convex_hull(&points).unwrap();
+                let name = format!("{sides} sides, turn {turn}");
+                assert!(faces.len() <= 2 * points.len() - 4, "{name}: {} triangles", faces.len());
+                let edges: Vec<_> = faces.iter().flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)]).collect();
+                let once: HashSet<_> = edges.iter().copied().collect();
+                assert_eq!(once.len(), edges.len(), "{name}: an edge is used twice");
+                assert!(once.iter().all(|&(a, b)| once.contains(&(b, a))), "{name}: not closed");
+                let area = 0.5 * sides as f32 * 0.16 * (std::f32::consts::TAU / sides as f32).sin();
+                assert!((volume(&points, &faces) - area).abs() < 1e-3 * area, "{name}: wrong volume");
+            }
+        }
+    }
+
+    #[test]
+    fn flat_points_have_no_hull() {
+        assert!(convex_hull(&[Vec3::ZERO, Vec3::X, Vec3::Z, Vec3::ONE.with_y(0.0)]).is_none());
+        assert!(convex_hull(&[]).is_none());
+    }
+}
