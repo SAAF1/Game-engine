@@ -2,8 +2,8 @@
   "name": "plank",
   "source": {
     "file": "plank.glb",
-    "bytes": 9676,
-    "unzippedBytes": 9676,
+    "bytes": 9708,
+    "unzippedBytes": 9708,
     "nodes": 1,
     "meshes": 1,
     "vertices": 70,
@@ -19,12 +19,12 @@
   },
   "cooked": {
     "plank.glb": {
-      "bytes": 9580,
-      "sha256": "9d6ce8a637b15e32833ad784181e29f5b55b20f664428f01b71d6bf97e0f5f75"
+      "bytes": 9612,
+      "sha256": "262ce11ea85d071448ef8af765090754ded50c684acdca95f2051cc59ac07072"
     },
     "plank.astc.glb": {
-      "bytes": 9612,
-      "sha256": "9bc1776feb36dd1c0cd29701feb9f2f47178923cd36611a5c45e0d512af52e54"
+      "bytes": 9644,
+      "sha256": "994561fa0c63c9db228e855450fc2d31ae7a035bedad6569a0fda46816237d7e"
     },
     "plank.model.ron": {
       "bytes": 278,

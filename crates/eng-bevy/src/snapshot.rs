@@ -35,6 +35,8 @@ pub struct Snapshot {
     pub look: Option<PathBuf>,
     #[serde(default)]
     pub wet: f32,
+    #[serde(default)]
+    pub mirror: bool,
     pub width: u32,
     pub height: u32,
     /// With `-dirty` if there were changes that weren't committed.
@@ -66,6 +68,7 @@ impl Snapshot {
             light: Some(self.light),
             look: self.look.clone(),
             wet: self.wet,
+            mirror: self.mirror,
         }
     }
 }
@@ -122,6 +125,7 @@ fn save(
         quality: look.quality,
         look: source.0.look.clone(),
         wet: source.0.wet,
+        mirror: source.0.mirror,
         width: window.physical_width(),
         height: window.physical_height(),
         commit: String::new(),
