@@ -27,6 +27,32 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 - `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
+## Ships
+Add a `ship` section and the manifest gets collision shapes, float columns, balance, a dry-interior volume and sockets. Points are in the source model's own axes. [`make-ship.mjs`](./make-ship.mjs) writes a complete example.
+
+```json
+"include": ["interior.glb"],
+"ship": {
+  "hull": ["hull", "hull_parts:copper"],
+  "decks": ["deck_*"],
+  "hatches": [{ "deck": "deck_main", "from": [-1, 0, -3], "to": [1, 0, 0] }],
+  "ladders": [{ "foot": [0, -0.5, 0], "head": [0, 1.6, -2], "width": 0.9 }],
+  "posts": [{ "foot": [0, -2, 4], "head": [0, 19, 4], "radius": 0.3 }],
+  "blocks": [{ "center": [0, 2, 9], "half": [0.8, 0.5, 1] }],
+  "sockets": [{ "name": "helm", "at": [0, 1.6, 11], "facing": [0, 0, -1] }],
+  "floatTop": 1.5, "mass": 364000, "metacentricHeight": 0.9
+}
+```
+
+- `hull`: the outer planking down to the keel, as `node` or `node:material`. Both sides are taken to be alike.
+- `decks`: walking surfaces. Holes in the model stay open; `hatches` cuts more.
+- `floatTop`: height up to which she is watertight. `mass`, in kg: leave it out to float at `waterline` (0). Use the same mass in the scenario.
+- `metacentricHeight`: higher is stiffer. Cooking fails if she wouldn't come back from a 20 degree heel.
+- Tuning: `wall` 0.3 and `deck` 0.12 thickness, `wallTolerance` 0.1, `deckTolerance` 0.01, `columns` [6, 24], `maskMargin` 0.1, all in metres except `columns`.
+- Gun ports, windows and doors in the side are closed for collisions. Rooms inside a deck, furniture and guns aren't included.
+
+See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.
+
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
 - Texture sides are rounded to multiples of 4, which Bevy needs.
@@ -41,5 +67,8 @@ cargo run -p cooker-load-check -- poses x.model.ron x.poses.json   # x.poses.jso
 cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --lod 1 --clip walk --time 0.3
 ```
 
-## Test character
-`make-character.mjs` generates it: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization. The cooked result is in `assets/cooked/test_character/`. After changing the generator or the cooker, run `npm run character:commit` here; a test fails if you forget.
+## Test models
+- `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
+- `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
+
+The cooked results are in `assets/cooked/`. After changing a generator or the cooker, run `npm run commit-assets` here; a test fails if you forget.

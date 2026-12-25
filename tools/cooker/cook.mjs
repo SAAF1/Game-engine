@@ -24,6 +24,11 @@ for (const input of positionals) {
     console.log(`  ${r.source.vertices} vertices, ${r.source.triangles} triangles, ${r.source.joints} joints, ${r.source.animations} animations, ${r.source.faceShapes} face shapes, ${r.detailLevels.length || 1} detail level(s)`);
     console.log(`  largest move ${r.largestMove.millimetres} mm over ${r.largestMove.posesCompared} poses (${r.largestMove.where})`);
     if (r.textures.length) console.log(`  ${r.textures.length} textures: ${mb(r.textureMemory.bytes)} of graphics memory, ${mb(r.textureMemory.bytesUncompressed)} if uncompressed`);
+    if (r.ship) {
+      const { shapes, massTonnes, tonnesAtDrawnWaterline, waterline, rightingArmMetres } = r.ship;
+      console.log(`  ship: ${shapes.total} collision shapes (${shapes.walls} walls, ${shapes.decks} decks, ${shapes.ladders} ladder steps, ${shapes.posts} posts)`);
+      console.log(`  ${massTonnes} t floats at y = ${waterline}; the drawn waterline needs ${tonnesAtDrawnWaterline} t; righting arm at 20 degrees ${rightingArmMetres[20]} m`);
+    }
     r.warnings.forEach((w) => console.log(`  note: ${w}`));
   } catch (error) {
     console.error(error instanceof CookError ? `error: ${error.message}` : error);

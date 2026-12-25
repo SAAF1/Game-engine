@@ -15,6 +15,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use eng_assets::AssetManifest;
+use eng_physics::Shape;
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
 #[derive(clap::Args, Resource, Clone)]
@@ -38,10 +39,21 @@ pub struct Args {
     clip: Option<String>,
     #[arg(long, default_value_t = 0.0)]
     time: f32,
+    /// Collision shapes: drawn over the model, or alone. Each has its own color.
+    #[arg(long, value_enum, default_value_t)]
+    colliders: Colliders,
     #[arg(long, default_value_t = 1280)]
     width: u32,
     #[arg(long, default_value_t = 720)]
     height: u32,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Default, PartialEq)]
+enum Colliders {
+    #[default]
+    None,
+    Over,
+    Only,
 }
 
 fn point(text: &str) -> Result<Vec3, String> {
@@ -118,6 +130,8 @@ fn setup(
     formats: Res<CompressedImageFormatSupport>,
     server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let mut image = Image::new_target_texture(args.width, args.height, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
@@ -133,6 +147,23 @@ fn setup(
         Transform::default().looking_to(Vec3::new(-0.5, -0.8, 0.6), Vec3::Y),
     ));
     let manifest = waiting.0.clone();
+    if args.colliders != Colliders::None {
+        let Some(shape) = &manifest.colliders else { panic!("this model has no colliders") };
+        let alpha = if args.colliders == Colliders::Over { 0.45 } else { 1.0 };
+        let paints: Vec<_> = (0..24)
+            .map(|i| {
+                materials.add(StandardMaterial {
+                    base_color: Color::hsla((i * 137) as f32 % 360.0, 0.75, 0.55, alpha),
+                    alpha_mode: if alpha < 1.0 { AlphaMode::Blend } else { AlphaMode::Opaque },
+                    perceptual_roughness: 0.9,
+                    ..default()
+                })
+            })
+            .collect();
+        for (i, (place, mesh)) in outlines(shape, Transform::IDENTITY).into_iter().enumerate() {
+            commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(paints[i % paints.len()].clone()), place));
+        }
+    }
     let path = manifest.gltf_for(formats.0.contains(CompressedImageFormats::BC)).to_owned();
     println!("loading {}", path.display());
     commands.insert_resource(Model { gltf: server.load(path), manifest });
@@ -163,7 +194,9 @@ fn advance(
             }
             if server.is_loaded_with_dependencies(&model.gltf) {
                 let gltf = gltfs.get(&model.gltf).expect("loaded");
-                commands.spawn(WorldAssetRoot(gltf.default_scene.clone().unwrap_or(gltf.scenes[0].clone())));
+                if args.colliders != Colliders::Only {
+                    commands.spawn(WorldAssetRoot(gltf.default_scene.clone().unwrap_or(gltf.scenes[0].clone())));
+                }
                 *step = Step::WarmUp(12);
             }
         }
@@ -201,4 +234,44 @@ fn advance(
             }
         }
     }
+}
+
+/// Every solid part of a shape as a mesh.
+fn outlines(shape: &Shape, at: Transform) -> Vec<(Transform, Mesh)> {
+    match shape {
+        Shape::Box { half } => vec![(at, Cuboid::from_size(*half * 2.0).into())],
+        Shape::Sphere { radius } => vec![(at, Sphere::new(*radius).into())],
+        Shape::Capsule { half_height, radius } => vec![(at, Capsule3d::new(*radius, half_height * 2.0).into())],
+        Shape::Hull { points } => vec![(at, solid(points))],
+        Shape::Compound { parts } => {
+            let place = |pose: &eng_core::Pose| {
+                at * Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat())
+            };
+            parts.iter().flat_map(|(pose, part)| outlines(part, place(pose))).collect()
+        }
+        Shape::Mesh { .. } | Shape::FromModel => Vec::new(),
+    }
+}
+
+/// The skin around a few points: every triangle that has all other points behind it.
+fn solid(points: &[Vec3]) -> Mesh {
+    let mut corners = Vec::new();
+    let mut normals = Vec::new();
+    for (i, a) in points.iter().enumerate() {
+        for (j, b) in points.iter().enumerate() {
+            for (k, c) in points.iter().enumerate() {
+                if j <= i || k <= i || j == k {
+                    continue;
+                }
+                let normal = (*b - *a).cross(*c - *a).normalize_or_zero();
+                if normal != Vec3::ZERO && points.iter().all(|p| normal.dot(*p - *a) < 1e-4) {
+                    corners.extend([*a, *b, *c]);
+                    normals.extend([normal; 3]);
+                }
+            }
+        }
+    }
+    Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
 }

@@ -2,11 +2,12 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { dequantize } from '@gltf-transform/functions';
+import { dequantize, mergeDocuments } from '@gltf-transform/functions';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText } from './manifest.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
+import { buildShip } from './ship.mjs';
 import { attachTextures, cookTextures, useTextures } from './textures.mjs';
 
 /** Fixed definition in docs/specs/M1-INTERFACES.md. */
@@ -15,7 +16,7 @@ const H = Math.SQRT1_2;
 /** Turns the model's forward to the engine's -Z. Up stays +Y. */
 const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H, 0, H] };
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -48,6 +49,8 @@ function count(document) {
   };
 }
 
+const rounded = (value) => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
+
 function checkLimits(document) {
   for (const skin of document.getRoot().listSkins()) {
     const joints = skin.listJoints().length;
@@ -61,6 +64,32 @@ function checkLimits(document) {
   }
 }
 
+/** Puts another file's nodes into the same scene. */
+function addModel(document, other) {
+  const root = document.getRoot(), [scene] = root.listScenes(), [buffer] = root.listBuffers();
+  mergeDocuments(document, other);
+  for (const extra of root.listScenes().filter((s) => s !== scene)) {
+    extra.listChildren().forEach((child) => scene.addChild(child));
+    extra.dispose();
+  }
+  root.listAccessors().forEach((a) => a.setBuffer(buffer));
+  root.listBuffers().filter((b) => b !== buffer).forEach((b) => b.dispose());
+}
+
+/** Drawn nodes at rest, as triangles in engine axes. */
+function partsAtRest(document, poser) {
+  const posed = poser.pose();
+  return poser.parts.map((part, i) => {
+    const primitive = poser.nodes[part.node].getMesh().listPrimitives()[part.primitive];
+    const index = primitive.getIndices()?.getArray() ?? Uint32Array.from({ length: posed[i].length / 3 }, (_, v) => v);
+    const corner = (v) => Array.from(posed[i].subarray(v * 3, v * 3 + 3));
+    return { name: part.name, material: primitive.getMaterial()?.getName() ?? '', triangles: Array.from({ length: index.length / 3 }, (_, t) => [corner(index[t * 3]), corner(index[t * 3 + 1]), corner(index[t * 3 + 2])]) };
+  });
+}
+
+/** Turns a recipe's point or direction, given in the source's axes. */
+const turner = (forward) => ([x, y, z]) => ({ '-Z': [x, y, z], '+Z': [-x, y, -z], '+X': [z, y, -x], '-X': [-z, y, x] })[forward];
+
 /** Cooks one model into `out` and returns its report. Nothing is written if something was lost. */
 export async function cook(recipe, out, { poses: writePoses } = {}) {
   const started = performance.now();
@@ -70,6 +99,11 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
   const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
+  for (const file of recipe.include ?? []) {
+    const other = await readModel(resolve(recipe.folder, file));
+    warnings.push(...other.warnings);
+    addModel(document, other.document);
+  }
   checkLimits(document);
   await attachTextures(document, recipe.textures, recipe.folder);
   warnings.push(...nameDrawnNodes(document).map((change) => `renamed for Bevy: ${change}`));
@@ -86,6 +120,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
       scene.addChild(top);
     }
   }
+  const ship = recipe.ship && buildShip(recipe.ship, partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
   const lods = findLods(document, recipe.lodScreenHeights);
   const { files, report: textures } = await cookTextures(document, recipe);
 
@@ -95,7 +130,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     if (format) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
-  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods })));
+  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship })));
 
   // From here on, only what was written counts.
   const written = await io.readBinary(outputs.get(gltf));
@@ -120,6 +155,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     detailLevels: lods.map((l) => ({ nodes: l.nodes.length, minScreenHeight: l.min_screen_height })),
     textureMemory: { bytes: sum('gpuBytes'), bytesUncompressed: sum('gpuBytesUncompressed') },
     textures,
+    ...(ship && { ship: rounded(ship.report) }),
     warnings,
   };
   if (writePoses) {
