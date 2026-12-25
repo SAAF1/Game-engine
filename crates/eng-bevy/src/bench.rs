@@ -39,6 +39,8 @@ use std::{
 const SETTLE: f32 = 2.0;
 /// Seconds. A Mac preparing its shaders was seen to take nine for one frame.
 const HITCH: f32 = 0.1;
+/// Seconds the window may be hidden before anyone is told.
+const TELL_HIDDEN: f32 = 3.0;
 /// Give up if nobody brings the window back.
 const LONGEST_HIDDEN: f32 = 300.0;
 /// Slow machines never get there, so don't wait longer than this.
@@ -152,6 +154,12 @@ impl Watch {
         self.occluded = occluded.unwrap_or(self.occluded);
         self.occluded || self.missing > 3
     }
+}
+
+/// What to say about a camera that starts over. Nothing if nothing had been measured yet: then nothing was spoiled.
+fn why_again(measured: bool, resized: bool) -> Option<String> {
+    let why = if resized { "the window changed its size" } else { "the window was hidden" };
+    measured.then(|| format!("measured again, because {why}"))
 }
 
 /// First line of a report until the benchmark is done.
@@ -300,10 +308,12 @@ fn measure(
     }
     let frame = time.delta_secs().max(f32::EPSILON);
     if hidden {
-        if bench.watch.hidden == 0.0 {
+        let before = bench.watch.hidden;
+        bench.watch.hidden += frame;
+        // A Mac takes a moment to show a new window.
+        if before < TELL_HIDDEN && bench.watch.hidden >= TELL_HIDDEN {
             println!("The window can't be seen. Bring it to the front: this camera will be measured again.");
         }
-        bench.watch.hidden += frame;
         if bench.watch.hidden > LONGEST_HIDDEN {
             eprintln!("The window stayed hidden, so nothing could be measured.");
             exit.write(AppExit::error());
@@ -314,9 +324,8 @@ fn measure(
     let resized = bench.size.replace(size).is_some_and(|before| before != size);
     if bench.watch.hidden > 0.0 || resized {
         // From the start, because everything measured since may be wrong.
-        let why = if resized { "the window changed its size" } else { "the window was hidden" };
         let mut notes = std::mem::take(&mut bench.results.pop().unwrap().notes);
-        notes.push(format!("measured again, because {why}"));
+        notes.extend(why_again(bench.measuring || bench.stage != Stage::Frames, resized));
         bench.watch.hidden = 0.0;
         (bench.stage, bench.started) = (Stage::Frames, false);
         gpu.measure(false);
@@ -586,6 +595,12 @@ mod tests {
     fn every_second_or_third_picture_is_noticed_too() {
         assert!([16.7, 33.4, 50.0].iter().all(|&frame| held_back(frame, 60.0)));
         assert!([10.0, 20.0, 40.0, 70.0].iter().all(|&frame| !held_back(frame, 60.0)));
+    }
+
+    #[test]
+    fn only_a_spoiled_measurement_is_mentioned() {
+        assert_eq!(why_again(false, false), None, "a Mac showing its new window is no news");
+        assert!(why_again(true, false).unwrap().contains("hidden") && why_again(true, true).unwrap().contains("size"));
     }
 
     #[test]
