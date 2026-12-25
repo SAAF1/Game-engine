@@ -2,6 +2,7 @@
 
 mod grid;
 mod hulls;
+pub mod mirror;
 mod sea;
 #[cfg(test)]
 mod tests;
@@ -41,6 +42,10 @@ pub struct WaterChecks {
     pub ignore_hulls: bool,
 }
 
+/// While true, no pixel of the water is left out, so it shows inside ships. Only to measure what leaving them out costs.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeepEveryPixel(pub bool);
+
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
 /// the camera, measured along the view direction. `None` if it isn't water.
 pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
@@ -52,12 +57,65 @@ pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
 const WATER_MARKER: f32 = 100.0;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
+#[bind_group_data(WaterKey)]
 struct WaterMaterial {
+    /// See [`KeepEveryPixel`].
+    keep_every_pixel: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
     #[storage(1, read_only)]
     interiors: Handle<ShaderBuffer>,
+    /// Ships drawn upside down, see [`mirror`].
+    #[texture(2)]
+    #[sampler(3)]
+    mirror: Handle<Image>,
+}
+
+/// Whether the water reflects ships. Off by default; `--mirror` of `cargo xtask shot` and `view` turns it on.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct WaterMirror(pub bool);
+
+/// The mirror's picture, half as wide and high as the camera's, or tiny while there is no mirror.
+#[derive(Resource)]
+struct MirrorImage(Handle<Image>);
+
+fn mirror_image(size: UVec2) -> Image {
+    let half = (size / 2).max(UVec2::ONE);
+    let mut image = Image::new_target_texture(half.x, half.y, mirror::MIRROR_FORMAT, None);
+    image.sampler = bevy::image::ImageSampler::linear();
+    image
+}
+
+fn fit_mirror(
+    camera: Query<&Camera, With<SceneCamera>>,
+    mirror: Option<Res<MirrorImage>>,
+    on: Res<WaterMirror>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let (Some(mirror), Some(size)) = (mirror, camera.iter().next().and_then(|c| c.physical_target_size())) else {
+        return;
+    };
+    let wanted = mirror_image(if on.0 { size } else { UVec2::splat(2) });
+    if images.get(&mirror.0).is_some_and(|image| image.size() != wanted.size()) {
+        let _ = images.insert(&mirror.0, wanted);
+    }
+}
+
+/// Chooses between versions of the shader.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct WaterKey {
+    /// Without `discard`.
+    keep_every_pixel: bool,
+    /// Each pixel follows its own ray to the water, as through a spyglass. A normal lens doesn't pay for it.
+    traced: bool,
+}
+
+impl From<&WaterMaterial> for WaterKey {
+    fn from(material: &WaterMaterial) -> Self {
+        Self { keep_every_pixel: material.keep_every_pixel, traced: material.sea.pixel > 0.0 }
+    }
 }
 
 #[derive(ShaderType, Clone)]
@@ -77,9 +135,13 @@ struct SeaTerms {
     hull_count: u32,
     patch_count: u32,
     show_depth: u32,
+    show_mirror: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
+    top: f32,
+    pixel: f32,
 }
 
 impl Material for WaterMaterial {
@@ -97,16 +159,27 @@ impl Material for WaterMaterial {
     }
     fn alpha_mode(&self) -> AlphaMode {
         // Tells Bevy that the shader leaves pixels out. The number isn't used.
-        AlphaMode::Mask(0.5)
+        if self.keep_every_pixel { AlphaMode::Opaque } else { AlphaMode::Mask(0.5) }
     }
     fn specialize(
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.keep_every_pixel
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("KEEP_EVERY_PIXEL".into());
+        }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
+        if key.bind_group_data.traced {
+            descriptor.vertex.shader_defs.push("TRACED".into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("TRACED".into());
+            }
+        }
         Ok(())
     }
 }
@@ -148,6 +221,10 @@ impl Plugin for WaterPlugin {
         embedded_asset!(app, "water.wesl");
         app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
             .init_resource::<WaterChecks>()
+            .init_resource::<KeepEveryPixel>()
+            .init_resource::<WaterMirror>()
+            .add_plugins(mirror::MirrorPlugin)
+            .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
@@ -159,7 +236,9 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<WaterMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
+    let Some(sea) = &data.sea else { return };
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
     let mut floating = Vec::new();
@@ -192,10 +271,14 @@ fn spawn(
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
-    let swell = Swell::new(&data.sea);
+    let swell = Swell::new(sea);
     let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
+    let mirror = images.add(mirror_image(UVec2::splat(2)));
+    commands.insert_resource(MirrorImage(mirror.clone()));
     let material = materials.add(WaterMaterial {
+        keep_every_pixel: false,
+        mirror,
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
@@ -217,24 +300,46 @@ fn spawn(
 /// The foam pattern repeats after this many metres. The same number is in the shader.
 const NOISE_PERIOD: f64 = 1024.0;
 
+/// How many pictures use the spyglass's shader at the start, whatever the lens.
+pub(crate) const SPYGLASS_FIRST: u32 = 10;
+
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
+#[allow(clippy::too_many_arguments)]
 fn update(
-    prepared: Res<Prepared>,
+    (prepared, mut drawn): (Res<Prepared>, Local<u32>),
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
-    checks: Res<WaterChecks>,
+    (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
+    keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
+    mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     mut materials: ResMut<Assets<WaterMaterial>>,
 ) {
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
+    // arrives after a few pictures and needs another version of it.
+    if *drawn < SPYGLASS_FIRST {
+        *drawn += 1;
+        terms.pixel = view.pixel;
+    }
+    // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
+    terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
+    // Traced water is exact everywhere, so it needs no patches. The mirror still asks them where ships are.
+    let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
+    // A new material, because one that is already drawn keeps its shader.
+    let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
+    if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
+        other.keep_every_pixel = keep_every_pixel.0;
+        let other = materials.add(other);
+        water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
+    }
     for (water, mut visibility, material) in &mut water {
-        visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if water.0 <= drawn_patches { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
         if water.0 == 0
             && let Some(mut material) = materials.get_mut(&material.0)
@@ -310,8 +415,11 @@ fn sea_terms(
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
         show_depth: checks.show_depth as u32,
+        show_mirror: 0,
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        top: swell.height,
+        pixel: if view.traced() { view.pixel } else { 0.0 },
     }
 }

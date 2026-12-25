@@ -10,7 +10,7 @@ fn person(world: &mut World, position: DVec3) -> CharacterId {
 }
 
 fn walk(world: &mut World, id: CharacterId, walk: DVec3) {
-    world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+    world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
 }
 
 /// Someone who walks to and fro on the floor while something else goes wrong.
@@ -103,10 +103,45 @@ fn people_on_things_at_the_speed_limit() {
     walk(&mut world, rider, DVec3::Z * 5.0);
     for i in 0..120 {
         world.set_motion(sled, Motion { linear: DVec3::Z * 499.0, angular: DVec3::Y * f64::from(i % 40) }).unwrap();
-        world.set_character_input(rider, CharacterInput { walk: DVec3::Z * 5.0, jump: i % 30 == 29 }).unwrap();
+        world
+            .set_character_input(
+                rider,
+                CharacterInput { walk: DVec3::Z * 5.0, jump: i % 30 == 29, ..Default::default() },
+            )
+            .unwrap();
         world.step().unwrap();
     }
     bystander.walk_on(&mut world, 2);
+}
+
+/// A ladder and the one who climbs it may go anywhere at any speed.
+#[test]
+fn climbers_on_things_at_the_speed_limit() {
+    let mut world = World::new();
+    let bystander = Bystander::new(&mut world);
+    let mast = body(BodyKind::Kinematic, Layer::Hull, cuboid(0.1, 5.0, 0.1), at(0.0, 60.0, 0.0), 1000.0);
+    let mast = world.add_body(&mast).unwrap();
+    let ladder = |y: f64| DVec3::new(0.0, y, 0.1);
+    let desc = LadderDesc { bottom: ladder(-5.0), top: ladder(5.0), facing: DVec3::Z, width: 0.4 };
+    world.add_ladder(mast, &desc).unwrap();
+    let climber = person(&mut world, DVec3::new(0.0, 58.0, 0.4));
+    let climb = |world: &mut World, speed| {
+        let input = CharacterInput { climb: Some(speed), height: Some(speed), ..Default::default() };
+        world.set_character_input(climber, input).unwrap();
+        world.step().unwrap();
+    };
+    climb(&mut world, 0.0);
+    assert!(world.character(climber).unwrap().ladder.is_some());
+    for speed in [1e300, -1e300, f64::INFINITY, f64::NAN, 1.0] {
+        (0..10).for_each(|_| climb(&mut world, speed));
+    }
+    for i in 0..120 {
+        let motion = Motion { linear: DVec3::Z * f64::from(i) * 4.0, angular: DVec3::X * f64::from(i % 40) };
+        world.set_motion(mast, motion).unwrap();
+        climb(&mut world, 1.0);
+    }
+    world.remove_body(mast).unwrap();
+    bystander.walk_on(&mut world, 60);
 }
 
 #[test]
@@ -119,7 +154,7 @@ fn impossible_wishes_are_refused_or_harmless() {
         bystander.walk_on(&mut world, 10);
     }
     for bad in [DVec3::NAN, DVec3::INFINITY] {
-        assert!(world.set_character_input(eager, CharacterInput { walk: bad, jump: false }).is_err());
+        assert!(world.set_character_input(eager, CharacterInput { walk: bad, ..Default::default() }).is_err());
     }
     bystander.walk_on(&mut world, 2);
 }

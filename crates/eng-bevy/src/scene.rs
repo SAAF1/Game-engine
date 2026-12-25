@@ -1,6 +1,7 @@
 //! Turns a scenario and its [`Frame`]s into Bevy entities: models, or collision shapes without one.
 
 use crate::{
+    character::Person,
     models::{Model, SceneStatus},
     shapes,
 };
@@ -19,7 +20,8 @@ use std::path::{Path, PathBuf};
 #[derive(Resource)]
 pub struct SceneData {
     pub scenario: Scenario,
-    pub sea: SeaState,
+    /// `None` for a scene on land.
+    pub sea: Option<SeaState>,
     /// Manifests by object name.
     pub models: HashMap<String, AssetManifest>,
     /// The manifest files of `models`, also by object name. Without those in `stand_ins`.
@@ -41,25 +43,29 @@ impl SceneData {
                 return Err(format!("camera `{}` follows `{name}`, which doesn't exist", camera.name));
             }
         }
-        for object in &scenario.objects {
-            if let (Some(name), Some(manifest)) = (&object.model, sim.model(&object.name)) {
+        let objects = scenario.objects.iter().map(|object| (&object.name, &object.model));
+        let people = scenario.characters.iter().map(|person| (&person.name, &person.model));
+        for (thing, model) in objects.chain(people) {
+            if let (Some(name), Some(manifest)) = (model, sim.model(thing)) {
                 let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
                 let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
                 if file.is_file() {
-                    files.insert(object.name.clone(), manifest_file);
+                    files.insert(thing.clone(), manifest_file);
                 } else if allow_stand_ins {
-                    stand_ins.push(object.name.clone());
+                    stand_ins.push(thing.clone());
                 } else {
-                    return Err(format!(
-                        "the model of `{}` is missing: {}. `--stand-ins` draws its collision shape",
-                        object.name,
-                        file.display()
-                    ));
+                    // People who downloaded this can't do anything with an option.
+                    let help = if cfg!(feature = "dev") {
+                        "`--stand-ins` draws its collision shape"
+                    } else {
+                        "Please unpack the download again, with everything in it"
+                    };
+                    return Err(format!("the model of `{thing}` is missing: {}. {help}", file.display()));
                 }
-                models.insert(object.name.clone(), manifest.clone());
+                models.insert(thing.clone(), manifest.clone());
             }
         }
-        Ok(Self { scenario, sea: sim.sea().clone(), models, files, stand_ins })
+        Ok(Self { scenario, sea: sim.sea().cloned(), models, files, stand_ins })
     }
 
     pub(crate) fn report_stand_ins(&self) {
@@ -192,13 +198,13 @@ fn spawn_scene(
     let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
     let iron = paint(0.08, 0.08, 0.09);
 
+    // PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
+    let bc = textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
     for object in &data.scenario.objects {
         let thing =
             commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
         if let Some(file) = data.files.get(&object.name) {
             let manifest = &data.models[&object.name];
-            // PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
-            let bc = textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
             let model = Scenario::beside(file, manifest.gltf_for(bc));
             commands.spawn((Model::load(&assets, &model, manifest.lods.clone()), ChildOf(thing)));
             continue;
@@ -220,6 +226,19 @@ fn spawn_scene(
     }
 
     for character in &data.scenario.characters {
+        if let Some(file) = data.files.get(&character.name) {
+            let thing = commands
+                .spawn((Thing::Character(character.name.clone()), Transform::default(), Visibility::default()))
+                .id();
+            let manifest = &data.models[&character.name];
+            let model = Scenario::beside(file, manifest.gltf_for(bc));
+            commands.spawn((
+                Model::load_person(&assets, &model, manifest.lods.clone()),
+                Person(character.name.clone()),
+                ChildOf(thing),
+            ));
+            continue;
+        }
         let body = character.value;
         let middle = (body.height - 2.0 * body.radius) as f32;
         let mesh = meshes.add(Capsule3d::new(body.radius as f32, middle));

@@ -179,6 +179,12 @@ impl PhysicsApi for TestWorld {
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
     }
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        self.inner.add_ladder(body, desc)
+    }
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.inner.remove_ladder(id)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
     }
@@ -413,6 +419,23 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 }
 
 #[test]
+fn a_person_can_have_a_model() {
+    let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
+    let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
+    let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
+    assert!(missing.contains("man.model.ron"), "{missing}");
+    let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
+        interior_mask: None, sockets: [])";
+    std::fs::write(path.with_file_name("man.model.ron"), text).unwrap();
+    let sim = calm(&path, TestWorld::default());
+    assert_eq!(sim.model("sailor").unwrap().gltf_path, Path::new("man.glb"));
+    // The model is only for pictures: the raft is still the only thing added.
+    assert_eq!(sim.physics().added.len(), sim.scenario().objects.len());
+}
+
+#[test]
 fn people_are_measured_against_the_deck_they_stand_on() {
     // Make the crate a second hull. Its origin is nearer to the sailor, but the raft is what is below.
     let path = edited(&[("layer: Prop", "layer: Hull"), ("characters: []", SAILOR)]);
@@ -421,4 +444,31 @@ fn people_are_measured_against_the_deck_they_stand_on() {
         play(&mut sim, 0.1).unwrap().0.characters[0].deck.clone().unwrap()
     };
     assert_eq!((deck(Some(0)).as_str(), deck(None).as_str()), ("raft", "crate"));
+}
+
+#[test]
+fn a_scene_on_land_needs_no_sea() {
+    let mut sim = Sim::load(&scenario("land.scenario.ron")).unwrap();
+    assert!(sim.sea().is_none());
+    (0..600).for_each(|_| sim.step().unwrap());
+    let place = |list: &[Named<Pose>], i: usize| list[i].value.position;
+    let frame = sim.frame();
+    // Both crates lie still on the field, one on the other, and the walk was 7 m long.
+    assert!((place(&frame.objects, 1).y - 0.4).abs() < 0.02 && (place(&frame.objects, 2).y - 1.2).abs() < 0.03);
+    assert!((place(&frame.characters, 0) - DVec3::new(0.0, 0.0, -5.0)).length() < 0.2, "{:?}", frame.characters);
+}
+
+#[test]
+fn nothing_floats_without_a_sea() {
+    let error = |edits: &[(&str, &str)]| Sim::load(&edited(edits)).err().unwrap().to_string();
+    let without = error(&[("sea: \"m1.sea.ron\",", "")]);
+    assert!(without.contains("object `raft`") && without.contains("no `sea`"), "{without}");
+}
+
+#[test]
+fn optional_fields_read_with_and_without_some() {
+    for sea in ["\"m1.sea.ron\"", "Some(\"m1.sea.ron\")"] {
+        let path = edited(&[("sea: \"m1.sea.ron\"", &format!("sea: {sea}")), ("#![enable(implicit_some)]", "")]);
+        assert!(Sim::load(&path).unwrap().sea().is_some(), "{sea}");
+    }
 }
