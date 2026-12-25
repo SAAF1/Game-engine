@@ -378,11 +378,7 @@ mod tests {
         let (parts, without_sea) = (vec![[1.0; PARTS.len()]; 3], vec![[0.5; PARTS.len()]; 3]);
         let passes = [("a".into(), Some(1.5e6)), ("b".into(), None)].into();
         let text = describe(&mut Measured { parts, without_sea, passes, ..result() }, Quality::Low, None);
-<<<<<<< HEAD
-        assert!(text.contains("graphics card: 6.00 ms") && text.contains("3.00 of all that is the sea"), "{text}");
-=======
         assert!(text.contains("graphics card: 5.00 ms") && text.contains("2.50 of all that is the sea"), "{text}");
->>>>>>> m2/l1-benchmark
         assert!(text.contains("passes 2, pixels shaded outside shadows: 1.50 million"), "{text}");
     }
 
