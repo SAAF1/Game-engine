@@ -2714,6 +2714,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-ballistics"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "eng-env",
+ "glam",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-bevy"
 version = "0.1.0"
 dependencies = [
