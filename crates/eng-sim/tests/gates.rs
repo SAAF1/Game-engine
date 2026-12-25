@@ -47,10 +47,11 @@ fn a_hundred_shots_between_moving_ships() {
     pass("volley");
 }
 
+/// The first minute of one gate 8 scene. `cargo xtask sim`, which CI runs, plays all of them in full.
 #[test]
-#[ignore = "known failure until task P2 is done; `cargo xtask sim` plays it"]
-fn people_on_a_moving_deck() {
-    gates::GATES.iter().filter(|gate| gate.name.starts_with("people")).for_each(|gate| pass(gate.name));
+fn a_minute_with_a_crate_against_someone() {
+    let failures = (gates::find("people_leaned_on_2").unwrap().check)(&report("people_leaned_on_2", 60.0));
+    assert!(failures.len() == 1 && failures[0].contains("not 5 minutes"), "{failures:?}");
 }
 
 #[test]

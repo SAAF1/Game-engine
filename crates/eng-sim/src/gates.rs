@@ -18,10 +18,6 @@ const fn gate(name: &'static str, check: fn(&Report) -> Vec<String>) -> Gate {
     Gate { name, check, known_failure: None }
 }
 
-const fn person_gate(name: &'static str, check: fn(&Report) -> Vec<String>) -> Gate {
-    Gate { known_failure: Some("waits for task P2, a person on a moving deck"), ..gate(name, check) }
-}
-
 pub const GATES: [Gate; 14] = [
     gate("calm", calm),
     gate("heel", heel),
@@ -30,13 +26,13 @@ pub const GATES: [Gate; 14] = [
     gate("waves_3", waves),
     gate("waves_4", waves),
     gate("volley", volley),
-    person_gate("people", people),
-    person_gate("people_leaned_on_1", people_leaned_on),
-    person_gate("people_leaned_on_2", people_leaned_on),
-    person_gate("people_leaned_on_3", people_leaned_on),
-    person_gate("people_leaned_on_4", people_leaned_on),
-    person_gate("people_knocked_1", people_knocked),
-    person_gate("people_knocked_2", people_knocked),
+    gate("people", people),
+    gate("people_leaned_on_1", people_leaned_on),
+    gate("people_leaned_on_2", people_leaned_on),
+    gate("people_leaned_on_3", people_leaned_on),
+    gate("people_leaned_on_4", people_leaned_on),
+    gate("people_knocked_1", people_knocked),
+    gate("people_knocked_2", people_knocked),
 ];
 
 pub fn find(name: &str) -> Option<&'static Gate> {

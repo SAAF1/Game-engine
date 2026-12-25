@@ -26,7 +26,7 @@ The Milestone 1 scene running as pure simulation, passing its physics gates.
 - The test hull needs its ballast. With the centre of mass 5 m below the deck it recovered from a 20° heel to level. At 3 m below it settled at 24°, and at deck height it capsized.
 
 ## Progress and result
-Built on the P1 and O1 branches; the PR waits for those to merge. `cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs all but `people` for half a minute to two simulated minutes. CI runs both.
+Built on the P1, O1 and P2 branches; the PR waits for those to merge. `cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs most of them for half a minute to two simulated minutes. CI runs both.
 
 Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 
@@ -50,9 +50,9 @@ Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 **Known gaps**
 - Crates in calm sea creep along the deck by about 0.4 mm/s, 22 cm in 10 minutes. It is within the gate, and unexplained.
 - Things that fall overboard sink for ever, because only hulls have float data.
-- **Gate 8 fails**, and is marked as a known failure until P2 is done. `people.scenario.ron` has three people for 5 minutes: one walks and stops around the deck, one stands against the side, one between the crate stacks. Worst drift in 30 s of standing: 42, 50 and 76 cm, against 5 cm. Nobody fell through the deck. Every stand counts, except the first 5 s of the run and the first half second after a walk, whose slide is reported separately as `stopping_slide_m`.
+- **Gate 8** passes with P2's character: in seven scenes of 10 simulated minutes nobody drifts measurably, against 5 cm, or leaves the deck. In `people.scenario.ron` one person walks and stops around the deck, one stands against the side and one between the crate stacks. Every stand counts, except the first 5 s of the run and the first half second after a walk, whose slide is reported separately as `stopping_slide_m`. Crates get at most 2.2 cm into people.
 - **People and crates:** in `people_leaned_on_1` to `4` a crate must rest against someone for 30 s or more, and in `people_knocked_1` and `2` one must hit them, or the scene fails. Every run prints how many stands were touched. Each has one person, because several shield each other. Three of the places come from the review of P2. Its fourth, (4, 0.3) from 39 s, is left out: in our runs nothing touches that person.
-- `known_failure` in `gates.rs` keeps such a gate visible: `cargo xtask sim` prints it as KNOWN FAILURE but still succeeds, and says PASSES NOW once the mark can go. Its test shows as ignored.
+- `known_failure` in `gates.rs` is for a gate that can't pass yet: `cargo xtask sim` still plays it and prints KNOWN FAILURE, but succeeds. Nothing uses it now.
 - Jolt sometimes prints "No jobs available, stalling" to standard output, ahead of our JSON, when several scenes run at once.
 
 **Trial on the brig** from A2 (PR #11, 364,126 kg), the full scene for 2 minutes. Not a gate, and not in the repo as a scene yet.
