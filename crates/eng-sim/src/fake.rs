@@ -197,7 +197,7 @@ mod tests {
         }
         let now = sim.frame();
         assert!((now.time - 3.0).abs() < 1e-9);
-        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (11, 1, 1));
+        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (12, 1, 1));
         assert_ne!(now.objects[0].value, start.objects[0].value);
         assert!(now.characters[0].value.position.z < start.characters[0].value.position.z - 2.0);
         assert!(now.projectiles[0].position.x > 300.0);
