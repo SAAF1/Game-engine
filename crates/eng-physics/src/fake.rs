@@ -1,0 +1,99 @@
+//! A stand-in with gravity and nothing else, so other crates can be built before `World` exists.
+
+use crate::*;
+use std::collections::BTreeMap;
+
+/// Bodies fall, take forces and impulses, and pass through each other. Characters walk on air.
+/// Torques, collisions and ray casts are left out on purpose.
+#[derive(Default)]
+pub struct FakeWorld {
+    next: u64,
+    bodies: BTreeMap<BodyId, (BodyDesc, DVec3)>,
+    characters: BTreeMap<CharacterId, (DVec3, CharacterInput)>,
+}
+
+impl FakeWorld {
+    fn get(&mut self, id: BodyId) -> Result<&mut (BodyDesc, DVec3), PhysicsError> {
+        self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)
+    }
+    fn next(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+}
+
+impl PhysicsApi for FakeWorld {
+    fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
+        if matches!(desc.shape, Shape::FromModel) {
+            return Err(PhysicsError::Invalid("FromModel must be replaced before physics sees it".into()));
+        }
+        let id = BodyId(self.next());
+        self.bodies.insert(id, (desc.clone(), DVec3::ZERO));
+        Ok(id)
+    }
+    fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+        self.bodies.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+    fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
+        let (desc, _) = self.bodies.get(&id).ok_or(PhysicsError::NotFound)?;
+        let center = desc.pose.point_to_world(desc.center_of_mass.unwrap_or_default());
+        Ok(BodyState { pose: desc.pose, motion: desc.motion, center_of_mass: center, asleep: false })
+    }
+    fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
+        self.get(id)?.0.pose = pose;
+        Ok(())
+    }
+    fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError> {
+        self.get(id)?.0.motion = motion;
+        Ok(())
+    }
+    fn move_kinematic(&mut self, id: BodyId, target: Pose) -> Result<(), PhysicsError> {
+        self.set_pose(id, target)
+    }
+    fn add_force(&mut self, id: BodyId, force: ForceAt) -> Result<(), PhysicsError> {
+        self.get(id)?.1 += force.force;
+        Ok(())
+    }
+    fn add_impulse(&mut self, id: BodyId, impulse: ForceAt) -> Result<(), PhysicsError> {
+        let (desc, _) = self.get(id)?;
+        if desc.kind == BodyKind::Dynamic {
+            desc.motion.linear += impulse.force / desc.mass;
+        }
+        Ok(())
+    }
+    fn cast_ray(&self, _from: DVec3, _to: DVec3, _ignore: &[BodyId]) -> Option<RayHit> {
+        None
+    }
+    fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
+        let id = CharacterId(self.next());
+        self.characters.insert(id, (desc.position, CharacterInput::default()));
+        Ok(id)
+    }
+    fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.characters.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+    fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
+        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.1 = input;
+        Ok(())
+    }
+    fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
+        let (position, input) = self.characters.get(&id).ok_or(PhysicsError::NotFound)?;
+        Ok(CharacterState { position: *position, velocity: input.walk, ground: None, grounded: true })
+    }
+    fn step(&mut self) -> Result<(), PhysicsError> {
+        for (desc, force) in self.bodies.values_mut() {
+            if desc.kind == BodyKind::Dynamic {
+                desc.motion.linear += (*force / desc.mass - DVec3::Y * GRAVITY) * DT;
+                desc.pose.position += desc.motion.linear * DT;
+            }
+            *force = DVec3::ZERO;
+        }
+        for (position, input) in self.characters.values_mut() {
+            *position += input.walk * DT;
+        }
+        Ok(())
+    }
+    fn contacts(&self) -> &[Contact] {
+        &[]
+    }
+}

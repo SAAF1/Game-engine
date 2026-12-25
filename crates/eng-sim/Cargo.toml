@@ -1,0 +1,20 @@
+[package]
+name = "eng-sim"
+description = "Runs a text scenario: ocean, physics and events, no renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+eng-ocean.workspace = true
+eng-physics.workspace = true
+eng-assets.workspace = true
+ron.workspace = true
+serde.workspace = true
+serde_ignored = "0.1.14"
+thiserror.workspace = true

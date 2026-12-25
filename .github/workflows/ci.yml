@@ -1,0 +1,84 @@
+# Loosening anything here needs its own PR, approved by @saaf1 (ADR-006).
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  simulation:
+    name: Simulation (fast)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: tools/setup-vm.sh
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check
+
+  everything:
+    name: Everything (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: tools/setup-vm.sh
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check --all
+
+      - name: Render the fake scene and collect our shaders
+        if: runner.os == 'Linux'
+        run: cargo xtask shaders
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shaders
+          path: out/shaders/*.wgsl
+          if-no-files-found: error
+
+      # The answer goes in ADR-004. A Mac runner without a usable GPU isn't a failure.
+      - name: Does this Mac runner have a usable GPU?
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if cargo xtask shot scenarios/fake.scenario.ron --fake --out out/shot 2>&1 | tee probe.txt
+          then result="rendered"; else result="did not render"; fi
+          echo "Mac runner: $result. $(grep -m1 '^adapter:' probe.txt || echo 'no adapter found')" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ runner.os }}
+          path: out/shot
+          if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}
+
+  native-shaders:
+    name: Native shader compiler (${{ matrix.os }})
+    needs: everything
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: shaders
+          path: out/shaders
+      - run: cargo xtask shaders --from out/shaders

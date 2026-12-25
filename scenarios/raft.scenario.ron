@@ -1,0 +1,45 @@
+#![enable(implicit_some)]
+(
+    seed: 1,
+    duration: 10.0,
+    sea: "m1.sea.ron",
+    objects: [
+        (
+            name: "raft",
+            body: (
+                kind: Dynamic, layer: Hull, shape: Box(half: (4.0, 0.5, 8.0)),
+                pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+                mass: 65600.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
+            ),
+            float: (
+                drag_vertical: 0.8, drag_horizontal: 0.15,
+                columns: [
+                    (bottom: (-2.0, -0.5, -4.0), height: 1.0, area: 32.0),
+                    (bottom: ( 2.0, -0.5, -4.0), height: 1.0, area: 32.0),
+                    (bottom: (-2.0, -0.5,  4.0), height: 1.0, area: 32.0),
+                    (bottom: ( 2.0, -0.5,  4.0), height: 1.0, area: 32.0),
+                ],
+            ),
+            model: None,
+        ),
+        (
+            name: "crate",
+            body: (
+                kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)),
+                pose: (position: (0.0, 0.95, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+                mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
+            ),
+            float: None,
+            model: None,
+        ),
+    ],
+    characters: [],
+    events: [Fire(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
+    cameras: [
+        (name: "side", follow: World, position: (30.0, 8.0, 0.0), look_at: (0.0, 0.0, 0.0), fov_deg: 45.0),
+        (name: "aboard", follow: FollowPose("raft"), position: (0.0, 2.2, 6.0), look_at: (0.0, 1.0, 0.0), fov_deg: 60.0),
+    ],
+    shots: [(at: 5.0, camera: "side")],
+)

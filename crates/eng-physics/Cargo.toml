@@ -1,0 +1,16 @@
+[package]
+name = "eng-physics"
+description = "Rigid bodies, contacts and characters on Jolt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+oxijolt.workspace = true
+serde.workspace = true
+thiserror.workspace = true
