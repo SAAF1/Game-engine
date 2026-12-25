@@ -542,6 +542,34 @@ fn no_water_inside_a_moving_hull() {
     assert!(leaked_without_mask > 10_000, "the test can't fail: there was no water to hide");
 }
 
+/// From the deck, down through an open hatch into the hold of a rolling ship under way. The hull isn't drawn, as if
+/// all of her deck were open.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_water_shows_through_an_open_hatch() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mask = sim.model("hull").unwrap().interior_mask.clone().unwrap();
+    let mut studio = Studio::new(&sim, false, |_| {});
+    let mut hidden_in_all = 0;
+    for (time, roll) in [(1.0, 0.0), (3.7, 0.2), (12.2, -0.24), (31.0, 0.12)] {
+        let position = DVec3::new(0.0, 4.64, -4.0 * time);
+        let ship = Pose { position, rotation: DQuat::from_rotation_y(0.7) * DQuat::from_rotation_z(roll) };
+        let mut frame = sim.frame().clone();
+        frame.objects[0].value = ship;
+        studio.app.insert_resource(CurrentFrame(frame));
+        let (eye, floor) = (ship.point_to_world(DVec3::new(0.5, 2.0, 2.0)), ship.point_to_world(DVec3::Y * -8.0));
+        studio.aim(DVec3::ZERO, eye, (floor - eye).as_vec3(), 0.9, time);
+        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+        let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
+        println!("hatch at {time} s: {hidden} water pixels hidden, {wet} inside, {missing} missing");
+        assert_eq!((wet, missing), (0, 0));
+        hidden_in_all += hidden;
+    }
+    assert!(hidden_in_all > 100_000, "the test can't fail: there was no water to hide");
+}
+
 /// A pointed bow, raised ends, sides that lean in, and a well in the deck: nothing box-like.
 fn curvy_mask() -> MaskMesh {
     const ALONG: usize = 24;

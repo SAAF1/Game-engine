@@ -894,7 +894,7 @@ fn fragment(in: Varyings) {
 
 // ---------------------------------------------------------------- Spray, see `spray.rs`
 
-const CARDS_PER_BURST: u32 = 160u;
+const CARDS_PER_BURST: u32 = 220u;
 const BURST_CARDS: u32 = 16u * CARDS_PER_BURST;
 const CARDS_PER_CELL: u32 = 10u;
 const CELLS: u32 = 12u;
@@ -1017,13 +1017,14 @@ fn vertex(in: Vertex) -> Card {
             let far = chance(card, seed, 1u);
             let up = chance(card, seed, 2u);
             // Thrown by the bow as it moves on, up to three metres behind the stem.
-            let thrown_from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.5 * chance(card, seed, 9u) + 0.5 * far + mix(b.half_width[u32(3.0 * far)], b.half_width[min(u32(3.0 * far) + 1u, 3u)], fract(3.0 * far))) - ahead * 3.0 * far;
-            let v = vec3(out_dir * (0.8 + 1.8 * chance(card, seed, 3u)) + 0.55 * b.velocity, 0.0).xzy
-                + vec3(0.0, (0.7 + 3.4 * up * up * up) * (0.5 + 0.9 * b.strength), 0.0);
+            let thrown_from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.5 * chance(card, seed, 9u) + 0.5 * far + mix(b.half_width[u32(3.0 * far)], b.half_width[min(u32(3.0 * far) + 1u, 3u)], fract(3.0 * far))) - ahead * 3.0 * far * far;
+            let v = vec3(out_dir * (1.0 + 2.6 * chance(card, seed, 3u)) + (0.75 + 0.45 * chance(card, seed, 11u)) * b.velocity, 0.0).xzy
+                + vec3(0.0, (1.0 + 3.6 * up * up) * (0.5 + 0.9 * b.strength), 0.0);
             place = vec3(thrown_from.x, b.place.y, thrown_from.y) + thrown(v, age);
-            life = 0.3 + 0.8 * up * (0.4 + 0.6 * b.strength);
-            size = (0.07 + 0.45 * age) * (0.7 + 1.0 * chance(card, seed, 4u));
-            dense = (0.35 + 0.5 * smoothstep(0.0, 0.5, b.strength)) * smoothstep(0.0, 0.05, b.strength);
+            life = 0.35 + 0.75 * up * (0.5 + 0.5 * b.strength);
+            size = (0.14 + 0.55 * age) * (0.7 + 0.9 * chance(card, seed, 4u));
+            // The mass low down is thick. What flies high is only drops.
+            dense = (0.6 + 0.6 * smoothstep(0.0, 0.5, b.strength)) * (1.15 - 0.75 * up) * smoothstep(0.0, 0.08, b.strength);
         }
     } else {
         // Each cell of a grid around the camera looks for a breaking crest, once in a while.
