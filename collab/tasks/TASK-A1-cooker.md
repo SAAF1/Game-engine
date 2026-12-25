@@ -1,6 +1,6 @@
 # A1: Asset cooker
 
-- **Status:** OPEN
+- **Status:** IN REVIEW
 - **Owner:** Assets lane
 - **Gates:** 3
 - **Owns:** `tools/cooker/`, `crates/eng-assets/`
@@ -20,9 +20,9 @@ One command that turns existing models into files Bevy 0.20.1 loads, and proves 
 - `eng-assets`: load and check the agreed `AssetManifest`, with errors that say what to fix. The cooker fills in the paths and detail levels; A2 adds the rest.
 
 ## Done when
-- [ ] The test character passes gate 3 in CI, with no downloads
-- [ ] A picture of it, showing one detail level, is attached to the PR
-- [ ] Cooking twice gives identical files
+- [ ] The test character passes gate 3 in CI, with no downloads (passes here; waiting for CI)
+- [x] A picture of it, showing one detail level, is attached to the PR
+- [x] Cooking twice gives identical files
 
 ## Known facts
 - **Already tried and working:** the npm packages `@gltf-transform/core`, `/extensions`, `/functions` and `meshoptimizer`. Read the file, run `dequantize`, drop the two mesh extensions and write.
@@ -36,4 +36,19 @@ One command that turns existing models into files Bevy 0.20.1 loads, and proves 
 - `tools/setup-vm.sh` installs Node and `coacd` 1.0.14, the latter in `~/.venvs/game-engine-cooker`.
 
 ## Progress and result
-*(keep this current: what is done, what is next, PR link, evidence)*
+Done, in review. How to use it: [cooker README](../../tools/cooker/README.md). Pictures: `assets/` on the `m1/evidence` branch.
+
+| Loaded in Bevy 0.20.1 and compared with the source | Largest difference |
+|---|---|
+| Test character: 11 skins of 32 joints, 2 animations, 3 x 30 face shapes, 41 poses, BC7 and ASTC | 0.001 mm |
+| Victory, outside: 587,739 vertices | 0.008 mm |
+| Victory, interior | Converts and loads |
+| The game's 139 sailor clips, 696 poses | 0.001 mm |
+
+- Bevy compares a sample of the vertices, chosen so that losing any joint or face shape shows. The cooker compares every vertex in the same poses, and also normals, texture coordinates, colors, triangles, materials, texture links and animation keys.
+- Cooking takes under 1 s for each Victory file and 2 s for the character. A 2K texture takes about 6 s.
+- Textures use a quarter of the graphics memory. The game's 2K sailor head (color, normal, roughness): 16.8 MB instead of 67.1 MB.
+- `load-check` runs without a GPU, so BC7 and ASTC were loaded and measured, but **ASTC was never drawn by a real Mac GPU**. BC7 was drawn by Lavapipe.
+- `AssetManifest` has a new field, `gltf_path_astc`. Choose with `gltf_for(bc7)`.
+- Bevy 0.20.1 ignores `KHR_texture_basisu` syntax but reads KTX2 images named directly in the glTF, which is what the cooker writes. Other programs may not open cooked files.
+- In Bevy, starting a new clip leaves joints it doesn't move where the last clip put them. Fade or reset when switching.

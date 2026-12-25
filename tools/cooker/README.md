@@ -1,2 +1,78 @@
 # Cooker
-Turns source models into files Bevy 0.20.1 loads. Empty until [task A1](../../collab/tasks/TASK-A1-cooker.md). A Node project; its Python tools are in the environment `tools/setup-vm.sh` makes.
+Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost. Needs Node 22.15 or newer.
+
+```sh
+npm ci --prefix tools/cooker                                    # once
+node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
+npm test --prefix tools/cooker
+```
+
+It writes `<name>.glb`, `<name>.model.ron` ([`AssetManifest`](../../crates/eng-assets/README.md)) and `<name>.report.json`. A model with textures also gets `<name>.astc.glb`: the first file has BC7 textures (PC), the second ASTC (Mac). The source is never changed, and files the cooker did not write are never replaced. Nothing is written if a vertex moved more than 1 mm, or if anything else in the model changed or went missing.
+
+## Recipe
+A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own folder:
+
+```json
+{
+  "source": "sailor.glb",
+  "forward": "+Z",
+  "maxTextureSize": 2048,
+  "lodScreenHeights": [0.4, 0.15, 0],
+  "textures": { "hair": { "baseColor": "hair.webp", "normal": "hair_n.webp", "alphaMode": "MASK", "alphaCutoff": 0.4 } }
+}
+```
+
+- `forward`: where the source's front points. The cooked model faces the engine's -Z.
+- `textures`: by material name. Slots: `baseColor`, `normal`, `occlusion`, `metallicRoughness`, `emissive`.
+- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default.
+- `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
+
+## Ships
+Add a `ship` section and the manifest gets collision shapes, float columns, balance, a dry-interior volume and sockets. Points are in the source model's own axes. [`make-ship.mjs`](./make-ship.mjs) writes a complete example.
+
+```json
+"include": ["interior.glb"],
+"ship": {
+  "hull": ["hull", "hull_parts:copper"],
+  "decks": ["deck_*"],
+  "hatches": [{ "deck": "deck_main", "from": [-1, 0, -3], "to": [1, 0, 0] }],
+  "ladders": [{ "foot": [0, -0.5, 0], "head": [0, 1.6, -2], "width": 0.9 }],
+  "posts": [{ "foot": [0, -2, 4], "head": [0, 19, 4], "radius": 0.3 }],
+  "blocks": [{ "center": [0, 2, 9], "half": [0.8, 0.5, 1] }],
+  "sockets": [{ "name": "helm", "at": [0, 1.6, 11], "facing": [0, 0, -1] }],
+  "floatTop": 1.5, "mass": 344700, "metacentricHeight": 0.9
+}
+```
+
+- `hull`: the outer planking down to the keel, as `node` or `node:material`. Both sides are taken to be alike.
+- `decks`: walking surfaces. Holes in the model stay open; `hatches` cuts more.
+- `floatTop`: height up to which she is watertight. `mass`, in kg: leave it out to float at `waterline` (0). Use the same mass in the scenario.
+- `metacentricHeight`: higher is stiffer. Cooking fails if she wouldn't come back from a 20 degree heel.
+- `solids`: ready-made shapes instead of the ones the cooker works out: a list, or a JSON file with one, of `{ "box": { "at", "half", "turn" } }` and `{ "hull": [corners] }`. `centerOfMass`: a known point instead of the calculated one. Still list `hull` and `decks`, for floating and the dry volume. `smoothDecks: true` adds the cooker's own deck slabs to them: leave the floors and ceilings out of the list then.
+- Tuning: `wall` 0.3 and `deck` 0.12 thickness, `wallTolerance` 0.1, `deckTolerance` 0.02, `columns` [6, 24], `maskMargin` 0.1, all in metres except `columns`.
+- Every deck shape is flat on top and shares whole edges with its neighbours, because a twisted top makes a crate rock for ever. **Known failure:** crates over a joint between two flat shapes can still rock, which has to be cured in physics.
+- The tests compare decks, walls, dry volume and displacement with the drawn model, not with the cooker's own idea of it.
+- CoACD was tried first. On the test ship (threshold 0.05) it took 85 s, made 33 parts and put floors 19 cm off (median). This takes 0.2 s and stays within 2 cm.
+- Gun ports, windows and doors in the side are closed for collisions. Rooms inside a deck, furniture and guns aren't included.
+
+See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.
+
+## Good to know
+- Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
+- Texture sides are rounded to multiples of 4, which Bevy needs.
+- Refused, with advice: Draco, textures that are already GPU-compressed, more than 4 joints per vertex, more than 256 joints or face shapes.
+- A 2K texture takes about 6 s on 4 cores.
+
+## Checks in Bevy
+`load-check` is a small Bevy program. The first build takes long.
+
+```sh
+cargo run -p cooker-load-check -- poses x.model.ron x.poses.json   # x.poses.json comes from `cook.mjs --poses`
+cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --lod 1 --clip walk --time 0.3
+```
+
+## Test models
+- `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
+- `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
+
+The cooked results are in `assets/cooked/`. After changing a generator or the cooker, run `npm run commit-assets` here; a test fails if you forget.

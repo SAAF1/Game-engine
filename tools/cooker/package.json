@@ -2,5 +2,21 @@
   "name": "game-engine-cooker",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "make-assets": "node make-character.mjs ../../out/made && node make-ship.mjs ../../out/made",
+    "commit-assets": "npm run make-assets && node cook.mjs ../../out/made/test_character.cook.json --out ../../assets/cooked/test_character --poses && node cook.mjs ../../out/made/test_ship.cook.json --out ../../assets/cooked/test_ship"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "ktx-parse": "2.0.0",
+    "ktx2-encoder": "0.6.0",
+    "meshoptimizer": "1.3.0",
+    "sharp": "0.35.6"
+  }
 }
