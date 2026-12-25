@@ -2701,6 +2701,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-aero"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "eng-env",
+ "glam",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-assets"
 version = "0.1.0"
 dependencies = [
