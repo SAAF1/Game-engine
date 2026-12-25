@@ -328,7 +328,7 @@ fn anything(case: u64) -> (bool, bool) {
     };
     let feet = DVec3::new(dice.between(-0.8, 0.8), 0.0, dice.between(0.35, 1.5));
     let mut scene = Scene::new(&plan, feet);
-    for _ in 0..if case % 3 == 0 { 4 } else { 0 } {
+    for _ in 0..if case.is_multiple_of(3) { 4 } else { 0 } {
         let place = DVec3::new(dice.between(-1.0, 1.0), plan.rise + dice.between(0.5, 6.0), dice.between(-2.5, 2.0));
         let half = dice.between(0.15, 0.4) as f32;
         let place = Pose { position: place, rotation: DQuat::from_rotation_y(dice.between(0.0, 3.0)) };
@@ -353,7 +353,7 @@ fn anything(case: u64) -> (bool, bool) {
         let feet = scene.step();
         let state = scene.state();
         assert!(
-            feet.y > -0.02 && feet.y < plan.rise + 1.2 + if case % 3 == 0 { 1.6 } else { 0.0 },
+            feet.y > -0.02 && feet.y < plan.rise + 1.2 + if case.is_multiple_of(3) { 1.6 } else { 0.0 },
             "case {case}, step {tick}: at {feet}"
         );
         let speed = state.velocity.length();
