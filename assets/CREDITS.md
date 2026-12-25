@@ -19,3 +19,4 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `cooked/public_man/*.glb`: skin, eyes, hair, clothes, cloth | `tools/characters` | Made here by script | Ours | |
 
 Tools whose output or help we use, but which aren't in the repo: Blender (GPL), [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its face landmark model (Apache 2.0), meshoptimizer (MIT).
+| `references/face-paintback/*.webp` | Image AI, from our own render of the public man. No real person | `@saaf1` | Original, `@saaf1` allowed them here on 2026-12-25 | Reference for skin tests |
