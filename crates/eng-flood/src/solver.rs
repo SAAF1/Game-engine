@@ -82,7 +82,7 @@ pub struct FloodMetrics {
     pub total_flood_mass_kg: f64,
     /// Total floodwater volume inside the hull, m^3.
     pub total_flood_volume_m3: f64,
-    /// Combined displacement mass `lightship_mass + total_flood_mass`, kg.
+    /// Combined displacement mass `dry_mass_kg + total_flood_mass_kg`, kg.
     pub total_mass_kg: f64,
     /// Net volumetric rate of external water entering minus bilge pumps over this step, m^3/s.
     pub net_inflow_rate_m3_s: f64,
@@ -92,7 +92,7 @@ pub struct FloodMetrics {
     pub pump_outflow_rate_m3_s: f64,
     /// Cumulative water volume pumped overboard since simulation start, m^3.
     pub total_pumped_volume_m3: f64,
-    /// Shift of combined center of gravity relative to lightship CG in hull-local space, metres.
+    /// Shift of combined center of gravity relative to dry/intact CG in hull-local space, metres.
     pub local_cg_offset_m: DVec3,
     /// Shift of combined center of gravity rotated into world space, metres.
     pub world_cg_offset_m: DVec3,
@@ -550,7 +550,7 @@ impl FloodSim {
         pump_outflow_rate_m3_s: f64,
     ) -> FloodMetrics {
         let s = self.last_stability;
-        let local_cg_offset_m = s.combined_cg_m - self.hull.lightship_cg_m;
+        let local_cg_offset_m = s.combined_cg_m - self.hull.dry_cg_m;
         let world_cg_offset_m = self.pose.rotation * local_cg_offset_m;
         FloodMetrics {
             sim_time_s: self.sim_time_s,

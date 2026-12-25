@@ -15,7 +15,7 @@ It models progressive flooding through arbitrary hull breaches, internal cross-f
 | Module | Responsibility |
 |---|---|
 | `src/error.rs` | `FloodError` (`thiserror`) plus finite, positive, non-negative, and interval validators. |
-| `src/compartment.rs` | RON-serializable validated `HullSpec`, `CompartmentSpec`, `BulkheadOpening`, `Breach`, `PumpSpec`, `PatchJob`; tilted-box waterplane projection; presets `three_compartment_barge()` and `frigate_hull_compartments()`. |
+| `src/compartment.rs` | RON-serializable validated `HullSpec`, `CompartmentSpec`, `BulkheadOpening`, `Breach`, `PumpSpec`, `PatchJob`; tilted-box waterplane projection; presets `three_compartment_barge()` and `multi_deck_hull_compartments()`. |
 | `src/hydrostatics.rs` | Pure naval hydrostatics (`StabilitySnapshot`, `VesselState`, `VesselStatus`, `evaluate_stability`), exact FSE, wall-sided `GZ(phi)` capped at deck-edge immersion, depressed-cubic equilibrium heel solver, angle of loll, parallel-axis inertia deltas, and `libm`-based `hydrostatic_pose`. |
 | `src/solver.rs` | `WaterlineQuery` trait (`CalmWaterline` + blanket `Fn(DVec3) -> f64`), `FloodSim`, `FloodMetrics`, zero-allocation second-order Midpoint (RK2) ODE integrator with automatic substepping, exact symmetric cross-flooding conservation, bilge pumps, and carpenter patch jobs. |
 | `src/lib.rs` | Crate re-exports and 16 textbook verification tests. |
@@ -28,7 +28,7 @@ It models progressive flooding through arbitrary hull breaches, internal cross-f
 ### 3.1 Added-Weight Hydrostatics & Morrish's Formula
 References: Rawson & Tupper, *Basic Ship Theory*, Vol. 1 (Ch. 3–5); Lewis (ed.), *Principles of Naval Architecture*, Vol. I (SNAME).
 
-Given intact lightship mass $M_0$, water density $\rho_w$, waterline dimensions $(L, B, D)$, block coefficient $C_b$, waterplane coefficient $C_{\text{wp}}$, and inertia coefficients $(C_{IT}, C_{IL})$:
+Given intact dry hull mass $M_0$ (`dry_mass_kg`), water density $\rho_w$, waterline dimensions $(L, B, D)$, block coefficient $C_b$, waterplane coefficient $C_{\text{wp}}$, and inertia coefficients $(C_{IT}, C_{IL})$:
 
 - Waterplane area and second moments:
   $$A_{\text{wp}} = C_{\text{wp}} L B, \qquad I_{\text{wp},T} = C_{IT} \frac{L B^3}{12}, \qquad I_{\text{wp},L} = C_{IL} \frac{B L^3}{12}$$
@@ -103,7 +103,7 @@ let metrics = flood_sim.step_with_pose(DT, hull_pose, &waterline)?;
 ### 5.3 `eng-physics` (Dynamic Rigid-Body Mass, CG & Inertia Coupling)
 In coupled Jolt simulation, `eng-physics` owns the vessel's `Pose` (driven by `eng-ocean::buoyancy` + gravity + sails + cannon recoil):
 1. Call `flood_sim.step_with_pose(DT, body_state.pose, &waterline)?`.
-2. Apply `metrics.total_mass_kg` (`lightship + added_mass_kg`), shifted local CG `hull.lightship_cg_m + metrics.local_cg_offset_m`, and `metrics.combined_inertia_kg_m2` to the hull rigid body (or apply equivalent downward weight force `DVec3::new(0.0, -metrics.added_mass_kg * GRAVITY, 0.0)` at `body_pose.point_to_world(water_cg)` plus FSE roll-destabilizing torque `M_fse = total_mass * GRAVITY * delta_gm_t_fs * sin(heel)` if `eng-physics` keeps mass properties immutable mid-sim!).
+2. Apply `metrics.total_mass_kg` (`dry_mass_kg + added_mass_kg`), shifted local CG `hull.dry_cg_m + metrics.local_cg_offset_m`, and `metrics.combined_inertia_kg_m2` to the hull rigid body (or apply equivalent downward weight force `DVec3::new(0.0, -metrics.added_mass_kg * GRAVITY, 0.0)` at `body_pose.point_to_world(water_cg)` plus FSE roll-destabilizing torque `M_fse = total_mass * GRAVITY * delta_gm_t_fs * sin(heel)` if `eng-physics` keeps mass properties immutable mid-sim!).
    - *Note:* Applying floodwater weight forces per compartment plus FSE torque avoids rebuilding Jolt `MassProperties` every frame and works immediately with the existing `PhysicsApi::add_force`!
 
 ### 5.4 `eng-bevy` (Visualization & Crew AI)

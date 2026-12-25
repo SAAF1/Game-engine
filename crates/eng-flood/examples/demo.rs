@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use eng_core::{DT, DVec3};
 use eng_flood::{
-    Breach, CalmWaterline, DEFAULT_DISCHARGE_COEFF, FloodSim, PatchJob, VesselStatus, frigate_hull_compartments,
+    Breach, CalmWaterline, DEFAULT_DISCHARGE_COEFF, FloodSim, PatchJob, VesselStatus, multi_deck_hull_compartments,
 };
 
 fn rad_to_deg(rad: f64) -> f64 {
@@ -44,14 +44,14 @@ fn print_row(min: usize, sim: &FloodSim) {
 }
 
 fn run_scenario(pumps_active: bool, apply_patch: bool, max_minutes: usize) -> FloodSim {
-    let mut hull = frigate_hull_compartments();
+    let mut hull = multi_deck_hull_compartments();
     // Port fighting broadside run out (19 guns shifted ~1.5 m to port -> -0.08 m TCG):
     // causes a slight ~3.2 deg combat heel intact that amplifies sharply as FSE erodes GM_T.
-    hull.lightship_cg_m.x = -0.08;
+    hull.dry_cg_m.x = -0.08;
     for p in &mut hull.pumps {
         p.active = pumps_active;
     }
-    let mut sim = FloodSim::new(hull).expect("valid frigate preset");
+    let mut sim = FloodSim::new(hull).expect("valid multi-deck hull preset");
     let water = CalmWaterline::new(0.0);
 
     // 24-lb round shot + splintered oak hull planking tearout below the waterline on the port bow:
@@ -125,10 +125,10 @@ fn run_scenario(pumps_active: bool, apply_patch: bool, max_minutes: usize) -> Fl
 }
 
 fn main() {
-    let hull = frigate_hull_compartments();
+    let hull = multi_deck_hull_compartments();
     println!(
-        "38-Gun Frigate ({:.0} t, L={:.1}m, B={:.1}m, D={:.1}m, intact T={:.2}m, intact freeboard={:.2}m)",
-        hull.lightship_mass_kg / 1000.0,
+        "Multi-Deck Hull ({:.0} t, L={:.1}m, B={:.1}m, D={:.1}m, intact T={:.2}m, intact freeboard={:.2}m)",
+        hull.dry_mass_kg / 1000.0,
         hull.length_m,
         hull.beam_m,
         hull.depth_m,
@@ -143,8 +143,8 @@ fn main() {
     let _sim_saved = run_scenario(true, true, 25);
 
     // Real release-mode step timing benchmark at 60 Hz (DT = 1/60 s).
-    println!("\n=== Performance Benchmark (8-compartment frigate, 60 Hz DT) ===");
-    let mut bench_sim = FloodSim::new(frigate_hull_compartments()).expect("valid frigate");
+    println!("\n=== Performance Benchmark (8-compartment multi-deck hull, 60 Hz DT) ===");
+    let mut bench_sim = FloodSim::new(multi_deck_hull_compartments()).expect("valid multi-deck hull");
     let bid = bench_sim
         .add_breach(
             Breach::from_hole_radius(1, DVec3::new(-3.7, 2.0, -18.5), 0.22, DEFAULT_DISCHARGE_COEFF)

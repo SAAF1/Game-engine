@@ -63,7 +63,7 @@ pub struct StabilitySnapshot {
     pub total_flood_volume_m3: f64,
     /// Total floodwater mass `rho_w * V_flood`, kg.
     pub total_flood_mass_kg: f64,
-    /// Combined displacement mass `lightship_mass + total_flood_mass`, kg.
+    /// Combined displacement mass `dry_mass_kg + total_flood_mass_kg`, kg.
     pub total_mass_kg: f64,
     /// Displaced water volume `total_mass / rho_w`, m^3.
     pub displaced_volume_m3: f64,
@@ -129,7 +129,7 @@ pub struct StabilitySnapshot {
     pub capsizing: bool,
     /// Combined principal moments of inertia `(Ixx, Iyy, Izz)` about `combined_cg_m`, kg*m^2.
     pub combined_inertia_kg_m2: DVec3,
-    /// Added inertia delta `combined_inertia_kg_m2 - lightship_inertia_kg_m2`, kg*m^2.
+    /// Added inertia delta `combined_inertia_kg_m2 - dry_inertia_kg_m2`, kg*m^2.
     pub added_inertia_kg_m2: DVec3,
     /// Classified seaworthiness status.
     pub status: VesselStatus,
@@ -251,7 +251,7 @@ pub fn evaluate_stability_with_loll_sign(
     let rho = hull.water_density_kg_m3;
     let mut total_flood_vol = 0.0;
     let mut total_flood_mass = 0.0;
-    let mut moment_sum = hull.lightship_mass_kg * hull.lightship_cg_m;
+    let mut moment_sum = hull.dry_mass_kg * hull.dry_cg_m;
     let mut fse_t_numer = 0.0;
     let mut fse_l_numer = 0.0;
     let mut slack_count = 0usize;
@@ -276,7 +276,7 @@ pub fn evaluate_stability_with_loll_sign(
         }
     }
 
-    let total_mass = hull.lightship_mass_kg + total_flood_mass;
+    let total_mass = hull.dry_mass_kg + total_flood_mass;
     let displaced_vol = total_mass / rho;
     let combined_cg = moment_sum / total_mass;
 
@@ -294,8 +294,8 @@ pub fn evaluate_stability_with_loll_sign(
     let delta_v = total_flood_mass / rho;
     let kb_m = (v0 * kb0 + delta_v * (t0 + 0.5 * delta_t)) / displaced_vol;
 
-    // Shifted longitudinal center of buoyancy (intact LCB == lightship_cg.z, added layer at LCF).
-    let lcb_0 = hull.lightship_cg_m.z;
+    // Shifted longitudinal center of buoyancy (intact LCB == dry_cg.z, added layer at LCF).
+    let lcb_0 = hull.dry_cg_m.z;
     let lcb_m = (v0 * lcb_0 + delta_v * hull.lcf_z_m) / displaced_vol;
     let tcg_m = combined_cg.x;
     let kg_m = combined_cg.y;
@@ -381,9 +381,9 @@ pub fn evaluate_stability_with_loll_sign(
     }
 
     // Combined principal inertia tensor about combined_cg via parallel-axis theorem.
-    let d0 = hull.lightship_cg_m - combined_cg;
-    let mut combined_inertia = hull.lightship_inertia_kg_m2
-        + hull.lightship_mass_kg
+    let d0 = hull.dry_cg_m - combined_cg;
+    let mut combined_inertia = hull.dry_inertia_kg_m2
+        + hull.dry_mass_kg
             * DVec3::new(d0.y * d0.y + d0.z * d0.z, d0.x * d0.x + d0.z * d0.z, d0.x * d0.x + d0.y * d0.y);
 
     for (comp, &vol_raw) in hull.compartments.iter().zip(compartment_volumes_m3.iter()) {
@@ -401,7 +401,7 @@ pub fn evaluate_stability_with_loll_sign(
             mass * DVec3::new(di.y * di.y + di.z * di.z, di.x * di.x + di.z * di.z, di.x * di.x + di.y * di.y);
         combined_inertia += i_own + i_shift;
     }
-    let added_inertia_kg_m2 = combined_inertia - hull.lightship_inertia_kg_m2;
+    let added_inertia_kg_m2 = combined_inertia - hull.dry_inertia_kg_m2;
 
     let intact_freeboard = hull.intact_freeboard_m().max(1e-6);
     let status = classify_status(

@@ -18,7 +18,7 @@ Standalone, Bevy-free, bit-exact deterministic naval compartment flooding, hull 
 | Need | Use |
 |---|---|
 | Load & validate a vessel spec from RON | `HullSpec::from_ron`, `HullSpec::to_ron`, `HullSpec::validate` |
-| Built-in validated vessel presets | `three_compartment_barge()`, `frigate_hull_compartments()` |
+| Built-in validated vessel presets | `three_compartment_barge()`, `multi_deck_hull_compartments()` |
 | Evaluate static hydrostatics, FSE, & `GZ(phi)` | `evaluate_stability`, `evaluate_vessel_stability`, `StabilitySnapshot::righting_arm_gz` |
 | Construct equilibrium world pose | `hydrostatic_pose` |
 | Run progressive flooding / pumping / patching | `FloodSim::new`, `FloodSim::step`, `FloodSim::step_with_pose` |

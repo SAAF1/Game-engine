@@ -330,12 +330,12 @@ impl PatchJob {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HullSpec {
     pub name: String,
-    /// Dry/intact lightship mass (hull, rigging, guns, stores, ballast), kilograms.
-    pub lightship_mass_kg: f64,
-    /// Lightship center of gravity in hull-local coordinates `(TCG, KG, LCG)`, metres.
-    pub lightship_cg_m: DVec3,
-    /// Lightship principal moments of inertia `(Ixx pitch, Iyy yaw, Izz roll)` about lightship CG, kg*m^2.
-    pub lightship_inertia_kg_m2: DVec3,
+    /// Dry/intact hull mass (structure, fittings, stores, ballast), kilograms.
+    pub dry_mass_kg: f64,
+    /// Dry/intact center of gravity in hull-local coordinates `(TCG, KG, LCG)`, metres.
+    pub dry_cg_m: DVec3,
+    /// Dry/intact principal moments of inertia `(Ixx pitch, Iyy yaw, Izz roll)` about dry CG, kg*m^2.
+    pub dry_inertia_kg_m2: DVec3,
     /// Waterline length `L_wl`, metres.
     pub length_m: f64,
     /// Waterline beam `B_wl`, metres.
@@ -378,13 +378,13 @@ impl HullSpec {
 
     /// Validates all fields, rejecting NaNs, infinities, out-of-range values, and bad indices.
     pub fn validate(&self) -> Result<(), FloodError> {
-        check_positive("lightship_mass_kg", self.lightship_mass_kg)?;
-        check_vec3_finite("lightship_cg_m", self.lightship_cg_m)?;
-        check_non_negative("lightship_cg_m.y", self.lightship_cg_m.y)?;
-        check_vec3_finite("lightship_inertia_kg_m2", self.lightship_inertia_kg_m2)?;
-        check_positive("lightship_inertia_kg_m2.x", self.lightship_inertia_kg_m2.x)?;
-        check_positive("lightship_inertia_kg_m2.y", self.lightship_inertia_kg_m2.y)?;
-        check_positive("lightship_inertia_kg_m2.z", self.lightship_inertia_kg_m2.z)?;
+        check_positive("dry_mass_kg", self.dry_mass_kg)?;
+        check_vec3_finite("dry_cg_m", self.dry_cg_m)?;
+        check_non_negative("dry_cg_m.y", self.dry_cg_m.y)?;
+        check_vec3_finite("dry_inertia_kg_m2", self.dry_inertia_kg_m2)?;
+        check_positive("dry_inertia_kg_m2.x", self.dry_inertia_kg_m2.x)?;
+        check_positive("dry_inertia_kg_m2.y", self.dry_inertia_kg_m2.y)?;
+        check_positive("dry_inertia_kg_m2.z", self.dry_inertia_kg_m2.z)?;
         check_positive("length_m", self.length_m)?;
         check_positive("beam_m", self.beam_m)?;
         check_positive("depth_m", self.depth_m)?;
@@ -441,10 +441,10 @@ impl HullSpec {
         self.longitudinal_inertia_coeff * self.beam_m * l * l * l / 12.0
     }
 
-    /// Intact displaced volume `V_0 = lightship_mass_kg / water_density_kg_m3`, cubic metres.
+    /// Intact displaced volume `V_0 = dry_mass_kg / water_density_kg_m3`, cubic metres.
     #[inline]
     pub fn intact_displaced_volume_m3(&self) -> f64 {
-        self.lightship_mass_kg / self.water_density_kg_m3
+        self.dry_mass_kg / self.water_density_kg_m3
     }
 
     /// Intact upright draft `T_0 = V_0 / (C_b * L * B)`, metres.
@@ -477,7 +477,7 @@ impl HullSpec {
 /// Rectangular 30 m x 10 m x 4 m three-compartment box barge for exact analytical textbook checks.
 ///
 /// Key intact hydrostatics (`rho_w = 1025 kg/m^3`):
-/// - `A_wp = 300.0 m^2`, `lightship_mass_kg = 461_250.0 kg` -> exact intact draft `T_0 = 1.500 m`
+/// - `A_wp = 300.0 m^2`, `dry_mass_kg = 461_250.0 kg` -> exact intact draft `T_0 = 1.500 m`
 /// - `KB_0 = 0.750 m`, `BM_T_0 = B^2 / (12 T_0) = 5.5556 m`, `KG_0 = 1.800 m`, `GM_T_0 = 4.5056 m`
 /// - Reserve buoyancy to deck immersion (`T = 4.0 m`): `768_750 kg` (`750 m^3`)
 pub fn three_compartment_barge() -> HullSpec {
@@ -489,9 +489,9 @@ pub fn three_compartment_barge() -> HullSpec {
         DVec3::new(mass * (d * d + l * l) / 12.0, mass * (b * b + l * l) / 12.0, mass * (b * b + d * d) / 12.0);
     let spec = HullSpec {
         name: "three_compartment_barge".to_string(),
-        lightship_mass_kg: mass,
-        lightship_cg_m: DVec3::new(0.0, 1.8, 0.0),
-        lightship_inertia_kg_m2: inertia,
+        dry_mass_kg: mass,
+        dry_cg_m: DVec3::new(0.0, 1.8, 0.0),
+        dry_inertia_kg_m2: inertia,
         length_m: l,
         beam_m: b,
         depth_m: d,
@@ -553,33 +553,33 @@ pub fn three_compartment_barge() -> HullSpec {
     spec
 }
 
-/// Realistic 8-compartment multi-deck 38-gun wooden sailing frigate (~1,180 t displacement).
+/// 8-compartment multi-deck displacement hull (~1,180 t displacement).
 ///
 /// Compartments:
-/// 0. `bilge` — lowest keel sump feeding the chain pumps
-/// 1. `forepeak` — forward bow stores/cable tier
+/// 0. `bilge` — lowest keel sump feeding the bilge pumps
+/// 1. `forepeak` — forward bow compartment
 /// 2. `lower_hold` — forward lower hold
-/// 3. `magazine` — powder magazine amidships-forward
+/// 3. `magazine` — central forward secure compartment
 /// 4. `mid_hold` — main central hold
-/// 5. `aft_hold` — aft stores / breadroom
-/// 6. `gun_deck_fwd` — forward main gun deck
-/// 7. `gun_deck_aft` — aft main gun deck
-pub fn frigate_hull_compartments() -> HullSpec {
+/// 5. `aft_hold` — aft stores compartment
+/// 6. `gun_deck_fwd` — forward main deck compartment
+/// 7. `gun_deck_aft` — aft main deck compartment
+pub fn multi_deck_hull_compartments() -> HullSpec {
     let mass = 1_180_000.0;
     let l = 46.0;
     let b = 12.2;
     let d = 7.4;
-    // Approximate sailing-warship radii of gyration: k_xx ~ 0.26 L, k_yy ~ 0.27 L, k_zz ~ 0.36 B.
+    // Approximate displacement-hull radii of gyration: k_xx ~ 0.26 L, k_yy ~ 0.27 L, k_zz ~ 0.36 B.
     let k_xx = 0.26 * l;
     let k_yy = 0.27 * l;
     let k_zz = 0.36 * b;
     let inertia = DVec3::new(mass * k_xx * k_xx, mass * k_yy * k_yy, mass * k_zz * k_zz);
 
     let spec = HullSpec {
-        name: "frigate_38_gun".to_string(),
-        lightship_mass_kg: mass,
-        lightship_cg_m: DVec3::new(0.0, 4.75, 0.0),
-        lightship_inertia_kg_m2: inertia,
+        name: "multi_deck_hull".to_string(),
+        dry_mass_kg: mass,
+        dry_cg_m: DVec3::new(0.0, 4.75, 0.0),
+        dry_inertia_kg_m2: inertia,
         length_m: l,
         beam_m: b,
         depth_m: d,

@@ -21,7 +21,7 @@ pub mod solver;
 
 pub use compartment::{
     Breach, BulkheadOpening, CompartmentSpec, DEFAULT_DISCHARGE_COEFF, HullSpec, PatchJob, PumpSpec,
-    frigate_hull_compartments, three_compartment_barge,
+    multi_deck_hull_compartments, three_compartment_barge,
 };
 pub use error::FloodError;
 pub use hydrostatics::{
@@ -153,7 +153,7 @@ mod tests {
     ///    and exact box-barge `KB = T/2`, `BM_T = B^2 / (12 T)`, `BM_L = L^2 / (12 T)`.
     #[test]
     fn hydrostatic_draft_sinkage_and_box_barge_exact() {
-        for hull in [three_compartment_barge(), frigate_hull_compartments()] {
+        for hull in [three_compartment_barge(), multi_deck_hull_compartments()] {
             let n = hull.compartments.len();
             let dry = evaluate_stability(&hull, &vec![0.0; n]).unwrap();
             let mut vols = vec![0.0; n];
@@ -176,7 +176,7 @@ mod tests {
         // Exact box-barge KB, BM_T, BM_L check both dry and flooded.
         let barge = three_compartment_barge();
         let wet = evaluate_stability(&barge, &[0.0, 150.0, 0.0]).unwrap();
-        let expected_t = (barge.lightship_mass_kg + 150.0 * WATER_DENSITY) / (WATER_DENSITY * 300.0);
+        let expected_t = (barge.dry_mass_kg + 150.0 * WATER_DENSITY) / (WATER_DENSITY * 300.0);
         assert!(libm::fabs(wet.draft_m - expected_t) < 1e-12);
         assert!(libm::fabs(wet.kb_m - 0.5 * expected_t) < 1e-12);
         assert!(libm::fabs(wet.bm_t_m - (barge.beam_m * barge.beam_m) / (12.0 * expected_t)) < 1e-12);
@@ -339,7 +339,7 @@ mod tests {
 
         // Stable angle of loll when GM_T_eff is moderately negative (phi_loll < deck_edge_rad).
         let mut tender = three_compartment_barge();
-        tender.lightship_cg_m.y = 4.9; // GM_T_eff ~ -0.27 m -> phi_loll ~ 18.1 deg < 25.0 deg deck edge
+        tender.dry_cg_m.y = 4.9; // GM_T_eff ~ -0.27 m -> phi_loll ~ 18.1 deg < 25.0 deg deck edge
         let loll_snap = evaluate_stability(&tender, &[0.0, 50.0, 0.0]).unwrap();
         assert!(loll_snap.gm_t_eff_m < 0.0, "expected negative GM_T_eff");
         assert!(
@@ -362,7 +362,7 @@ mod tests {
 
         // Severe negative GM where phi_loll > deck_edge_immersion_rad -> capsizes!
         let mut capsizing_hull = three_compartment_barge();
-        capsizing_hull.lightship_cg_m.y = 6.2;
+        capsizing_hull.dry_cg_m.y = 6.2;
         let cap_snap = evaluate_stability(&capsizing_hull, &[0.0, 50.0, 0.0]).unwrap();
         assert!(cap_snap.angle_of_loll_rad > cap_snap.deck_edge_immersion_rad);
         assert!(cap_snap.capsizing);
@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn severe_off_center_flooding_capsizes_tender_hull() {
         let mut hull = three_compartment_barge();
-        hull.lightship_cg_m.y = 5.4; // tender vessel: GM_T_0 ~ 0.90 m
+        hull.dry_cg_m.y = 5.4; // tender vessel: GM_T_0 ~ 0.90 m
         hull.compartments = vec![CompartmentSpec {
             name: "port_upper_tank".to_string(),
             min_m: DVec3::new(-5.0, 2.0, -10.0),
@@ -623,16 +623,16 @@ mod tests {
         let m = sim.step(0.0, &CalmWaterline::new(0.0)).unwrap();
 
         let m_w = vol * WATER_DENSITY;
-        let m_0 = hull.lightship_mass_kg;
+        let m_0 = hull.dry_mass_kg;
         let m_tot = m_0 + m_w;
         assert!(libm::fabs(m.added_mass_kg - m_w) < 1e-9);
 
         let cg_w = DVec3::new(0.0, 0.5, -10.0);
-        let cg_tot = (m_0 * hull.lightship_cg_m + m_w * cg_w) / m_tot;
-        assert!((m.local_cg_offset_m - (cg_tot - hull.lightship_cg_m)).length() < 1e-12);
+        let cg_tot = (m_0 * hull.dry_cg_m + m_w * cg_w) / m_tot;
+        assert!((m.local_cg_offset_m - (cg_tot - hull.dry_cg_m)).length() < 1e-12);
 
         // Hand-compute parallel-axis inertia about cg_tot.
-        let d0 = hull.lightship_cg_m - cg_tot;
+        let d0 = hull.dry_cg_m - cg_tot;
         let dw = cg_w - cg_tot;
         let i_own = (m_w / 12.0) * DVec3::new(1.0 + 100.0, 100.0 + 100.0, 100.0 + 1.0);
         let i0_shift =
@@ -651,7 +651,7 @@ mod tests {
     /// 15. RON round-trip serialization and comprehensive validation error paths.
     #[test]
     fn ron_round_trip_and_validation_rejects_bad_configs() {
-        for preset in [three_compartment_barge(), frigate_hull_compartments()] {
+        for preset in [three_compartment_barge(), multi_deck_hull_compartments()] {
             let ron_text = preset.to_ron().unwrap();
             let parsed = HullSpec::from_ron(&ron_text).unwrap();
             assert_eq!(parsed, preset);
@@ -659,7 +659,7 @@ mod tests {
 
         // NaN mass
         let mut bad = three_compartment_barge();
-        bad.lightship_mass_kg = f64::NAN;
+        bad.dry_mass_kg = f64::NAN;
         assert!(matches!(bad.validate(), Err(FloodError::NonFinite { .. })));
 
         // Infinite water density
@@ -699,7 +699,7 @@ mod tests {
     #[test]
     fn bit_exact_determinism_to_bits() {
         let run = || {
-            let mut sim = FloodSim::new(frigate_hull_compartments()).unwrap();
+            let mut sim = FloodSim::new(multi_deck_hull_compartments()).unwrap();
             let b1 =
                 sim.add_breach(Breach::from_hole_radius(1, DVec3::new(-3.7, 2.1, -18.5), 0.19, 0.62).unwrap()).unwrap();
             let _b2 =
