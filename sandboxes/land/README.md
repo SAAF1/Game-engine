@@ -23,5 +23,5 @@ The files in [`scene/`](./scene) are the source. Change them by hand; nothing wr
 - The camera `eyes` has a path of its own. Change it together with the walk.
 - The tests ask what happens, not where, so most numbers can change freely. They fail when the walk no longer leads over the doorstep into the house.
 - Nothing here uses Bevy. The pictures come from `cargo xtask`, and no water plugin is loaded.
-- To put sound on the video: `ffmpeg -i out/video.mp4 -i out/land.wav -c:v copy -c:a aac out/land.mp4`. The scene is quiet, so add `-af volume=20dB` for a phone.
+- To put sound on the video: `ffmpeg -i out/video.mp4 -i out/land.wav -c:v copy -c:a aac out/land.mp4`. The scene is quiet, so add `-af volume=20dB,alimiter=limit=0.8:level=false` for a phone.
 - Placeholders: there are no models, so everything is drawn as its collision shape in one colour, and people are red capsules.
