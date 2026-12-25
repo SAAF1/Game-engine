@@ -24,10 +24,10 @@ const SLOTS = {
 };
 const ALPHA_MODES = ['OPAQUE', 'MASK', 'BLEND'];
 
-/** Adds separate image files to materials, as listed in the recipe. */
+/** Adds separate image files to materials, as listed in the recipe. Returns the textures with a limit on mipmaps. */
 export async function attachTextures(document, wanted, folder) {
   const materials = document.getRoot().listMaterials();
-  const loaded = new Map();
+  const loaded = new Map(), limited = [];
   for (const [name, settings] of Object.entries(wanted ?? {})) {
     const matches = materials.filter((m) => m.getName() === name);
     const known = () => materials.map((m) => m.getName()).join(', ');
@@ -38,6 +38,9 @@ export async function attachTextures(document, wanted, folder) {
         matches.forEach((m) => m.setAlphaMode(value));
       } else if (key === 'alphaCutoff') {
         matches.forEach((m) => m.setAlphaCutoff(value));
+      } else if (key === 'mipLevels') {
+        if (!(Number.isInteger(value) && value >= 1)) throw new CookError(`textures: ${name}.mipLevels must be a whole number, 1 or more`);
+        matches.forEach((m) => limited.push([m, value]));
       } else if (SLOTS[key]) {
         const path = join(folder, value);
         if (!existsSync(path)) throw new CookError(`textures: ${name}.${key}: no file ${path}`);
@@ -48,7 +51,7 @@ export async function attachTextures(document, wanted, folder) {
         }
         matches.forEach((m) => SLOTS[key](m, loaded.get(path)));
       } else {
-        throw new CookError(`textures: ${name}.${key} isn't a slot. Use ${Object.keys(SLOTS).join(', ')}, alphaMode or alphaCutoff`);
+        throw new CookError(`textures: ${name}.${key} isn't a slot. Use ${Object.keys(SLOTS).join(', ')}, alphaMode, alphaCutoff or mipLevels`);
       }
     }
     for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -56,7 +59,14 @@ export async function attachTextures(document, wanted, folder) {
         throw new CookError(`textures: mesh "${mesh.getName()}" uses material "${name}" but has no texture coordinates`);
       }
     }
+  }  // Only now, when every texture is in place.
+  const most = new Map();
+  for (const [material, levels] of limited) {
+    for (const texture of document.getRoot().listTextures()) {
+      if (document.getGraph().listParentEdges(texture).some((e) => e.getParent() === material)) most.set(texture, Math.min(levels, most.get(texture) ?? Infinity));
+    }
   }
+  return most;
 }
 
 /** A few threads that compress strips. Strips don't affect each other, so the result never depends on timing. */
@@ -153,7 +163,7 @@ export function cookedSize(width, height, largest = Infinity) {
  * Compresses all textures. Returns the files for each format and a report line for each texture.
  * The document itself still has its old images: `useTextures` swaps them.
  */
-export async function cookTextures(document, { maxTextureSize, textureQuality = 2, zstd = true }) {
+export async function cookTextures(document, { maxTextureSize, textureQuality = 2, zstd = true }, most = new Map()) {
   const textures = document.getRoot().listTextures();
   if (!textures.length) return { files: null, report: [] };
   const pool = new Pool(), files = { bc7: [], astc: [] }, report = [];
@@ -168,7 +178,7 @@ export async function cookTextures(document, { maxTextureSize, textureQuality = 
       if (!alpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
 
       const srgb = kind === 'color';
-      const levels = mipmaps({ width, height, data }, { kind, cutoff, size: [w, h] });
+      const levels = mipmaps({ width, height, data }, { kind, cutoff, size: [w, h], most: most.get(texture) });
       const packed = await Promise.all(levels.map((level) => compress(pool, level, srgb, textureQuality)));
       for (const format of ['bc7', 'astc']) files[format].push(container(format, srgb, w, h, packed.map((p) => p[format]), zstd));
       const squared = packed[0].squared / packed[0].values;

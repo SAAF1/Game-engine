@@ -122,6 +122,31 @@ test('color profiles do not change normals', async (t) => {
   assert.ok((await image('with.png')).equals(await image('without.png')));
 });
 
+test('what the character workshop relies on is kept', async (t) => {
+  const at = folder(t), io = await newIO(), document = triangles(['body']), [node] = document.getRoot().listNodes();
+  const [primitive] = node.getMesh().listPrimitives(), add = (type, array) => document.createAccessor().setType(type).setArray(new Float32Array(array));
+  const tangents = [1, 0, 0, 1, 0, 1, 0, -1, 0, 0, 1, 1];
+  primitive.setAttribute('TANGENT', add('VEC4', tangents)).setAttribute('TEXCOORD_1', add('VEC2', [0, 0, 0.5, 0, 0, 0.5])).setAttribute('COLOR_0', add('VEC4', new Array(12).fill(0.25)));
+  primitive.addTarget(document.createPrimitiveTarget('blink').setAttribute('POSITION', add('VEC3', [0, 0, 0, 0, 0.1, 0, 0, 0, 0])));
+  node.getMesh().setExtras({ targetNames: ['blink'] });
+  primitive.getMaterial().setExtras({ kind: 'hair', sheen: 0.4 });
+  node.setExtras({ private: false });
+  await sharp({ create: { width: 64, height: 64, channels: 4, background: '#503020' } }).png().toFile(join(at, 'hair.png'));
+  writeFileSync(join(at, 'man.glb'), await io.writeBinary(document));
+  const { report, outputs } = await cook({ source: join(at, 'man.glb'), folder: at, forward: '+X', textures: { paint: { baseColor: 'hair.png', mipLevels: 4 } } }, join(at, 'out'), { poses: true });
+  assert.equal(report.textures[0].levels, 4);
+
+  const cooked = (await io.readBinary(outputs.get('man.glb'))).getRoot(), [top] = cooked.listScenes()[0].listChildren(), [mesh] = cooked.listMeshes();
+  assert.deepEqual(top.getExtras(), { private: false });
+  assert.deepEqual(top.listChildren()[0].getExtras(), { private: false });
+  assert.deepEqual(cooked.listMaterials()[0].getExtras(), { kind: 'hair', sheen: 0.4 });
+  assert.deepEqual(mesh.getExtras(), { targetNames: ['blink'] });
+  const [part] = mesh.listPrimitives();
+  assert.deepEqual([...part.getAttribute('TANGENT').getArray()], tangents);
+  assert.ok(part.getAttribute('TEXCOORD_1') && part.getAttribute('COLOR_0'));
+  await assert.rejects(cook({ source: join(at, 'man.glb'), folder: at, textures: { paint: { mipLevels: 0 } } }, join(at, 'out')), /mipLevels must be a whole number/);
+});
+
 test('forward becomes -Z', async (t) => {
   const at = folder(t), io = await newIO();
   writeFileSync(join(at, 'arrow.glb'), await io.writeBinary(triangles(['arrow'])));
