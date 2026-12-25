@@ -65,10 +65,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if terms.untile == 0u {
         pbr = pbr_input_from_standard_material(in, is_front);
     } else {
-        // Two copies of the picture, each shifted somewhere else in every patch of ground, fade into each other.
+        // Two copies of the picture, each shifted somewhere else in every spot of ground, fade into each other.
         // A copy only jumps to its next place while it is invisible.
-        let patch = 9.0 * rough_noise(vec3(in.world_position.xz * 0.23, 5.0).xzy, 0.0);
-        let k = floor(patch);
+        let spot = 9.0 * rough_noise(vec3(in.world_position.xz * 0.23, 5.0).xzy, 0.0);
+        let k = floor(spot);
         let odd = fract(k * 0.5) > 0.25;
         let first = select(k, k + 1.0, odd);
         let second = select(k + 1.0, k, odd);
@@ -78,7 +78,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         b.uv += fract(vec2(0.53, 0.29) * second * 2.414);
         pbr = pbr_input_from_standard_material(a, is_front);
         let other = pbr_input_from_standard_material(b, is_front);
-        let part = select(fract(patch), 1.0 - fract(patch), odd);
+        let part = select(fract(spot), 1.0 - fract(spot), odd);
         // Stones stay whole: the lighter of the two copies wins a little earlier.
         let lead = dot(other.material.base_color.rgb - pbr.material.base_color.rgb, vec3(0.5));
         let share = smoothstep(0.3, 0.7, part + clamp(lead, -0.2, 0.2) * 4.0 * part * (1.0 - part));
