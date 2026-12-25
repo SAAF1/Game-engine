@@ -24,9 +24,9 @@ Characters:                 C1 one sailor ─────► C2 skin, hair, clot
 | Assets | `tools/cooker/`, `crates/eng-assets/` | Only to check loading | Nothing |
 | Render | `crates/eng-bevy/` except `water/` and `character/`, `xtask/src/visual/` | Yes | Nothing |
 | Sim | `crates/eng-sim/`, `scenarios/`, `xtask/src/sim/` | No | P1, O1 |
-| Characters | `tools/characters/`, `crates/eng-bevy/src/character/` | For C2 | R1 |
+| Characters | `tools/characters/`, `crates/eng-bevy/src/character/`, `sandboxes/portrait/` | Yes | R1 |
 
-Only the coordinator edits the root `Cargo.toml`, `xtask/src/main.rs`, CI and anything that breaks an interface. A lane that needs a new dependency adds it to its own crate. If `Cargo.lock` conflicts, take the version from `main` and let Cargo update it.
+Only the coordinator edits the root `Cargo.toml`, `xtask/src/main.rs`, CI and anything that breaks an interface. A lane that needs a new dependency adds it to its own crate. Any lane may add rows to `assets/CREDITS.md`. If `Cargo.lock` conflicts, take the version from `main` and let Cargo update it.
 
 **Not parallel on purpose:** Foundation (everything depends on it), Integration (needs the whole picture), and the two jobs inside each lane. More threads than this would mostly create conflicts.
 
@@ -34,6 +34,8 @@ Only the coordinator edits the root `Cargo.toml`, `xtask/src/main.rs`, CI and an
 1. Run `tools/setup-vm.sh`, then do [Foundation](../../collab/tasks/TASK-0-foundation.md) alone and merge it.
 2. Start the six lane threads with the session tools, each from `main`, with this prompt:
    > You own the **<lane>** lane of Milestone 1 in SAAF1/Game-engine. Read `AGENTS.md`, `docs/specs/M1-BUILD-PLAN.md` and your two task files `<files>`. Do them in order, one PR each. Message the coordinator `<session id>` when a PR is ready, when you are blocked, and when you are done.
+
+   Assets and Characters also need `SAAF1/Abraham` attached, to read only. Tell them so in the prompt.
 3. Write the lane session IDs in one message file, so a replacement coordinator can pick up.
 4. For each PR: have a **fresh-context reviewer** (a helper agent that didn't write it) read the diff and run the job's checks. Then merge, and tell lanes that were waiting.
 5. A lane may finish or stall without saying so. Check quiet lanes on a schedule instead of assuming they are working.

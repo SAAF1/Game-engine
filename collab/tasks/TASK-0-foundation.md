@@ -14,6 +14,7 @@ A skeleton that builds, so every lane can start at once without waiting for each
 - Shared dependencies in the root `[workspace.dependencies]`, so every lane writes `workspace = true` and gets the same version: `glam` 0.33 (`f64`, `serde`), `serde`, `ron`, `thiserror`, `clap`, `image`, `bevy` `=0.20.1`, and `oxijolt` `=2.0.1` (`double-precision`, `glam033`).
 - Crates from the [interfaces](../../docs/specs/M1-INTERFACES.md): `eng-core` complete; `eng-ocean`, `eng-physics`, `eng-assets` and `eng-sim` with the agreed types and empty implementations.
 - Empty but building `eng-bevy` and `tools/cooker`, and the module files each lane owns, so nobody has to edit shared files.
+- For the Characters lane: an empty `character` module in `eng-bevy`, plus `tools/characters/` and a stub `sandboxes/portrait/`.
 - Fakes: flat water, and a source of moving `Frame`s with a hull, crates, a character and a projectile, and a small hand-written model manifest with an interior mask.
 - A minimal headless Bevy render of a fake `Frame` to PNG.
 - `cargo xtask check`, with subcommand files for `sim`, `shot` and `compare` already wired to stubs.

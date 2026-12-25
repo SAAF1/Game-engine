@@ -3,8 +3,8 @@
 - **Status:** OPEN
 - **Owner:** Coordinator
 - **Gates:** All
-- **Owns:** Everything, after the lanes finish
-- **Depends on:** All other tasks
+- **Owns:** Everything except the Characters paths, after the other lanes finish
+- **Depends on:** All tasks except C1 and C2, which may still be running
 
 ## Goal
 One polished, playable scene, with every gate reported honestly.
