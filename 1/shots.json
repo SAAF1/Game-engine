@@ -1,0 +1,10 @@
+{
+  "adapter": "Apple Paravirtual device",
+  "backend": "metal",
+  "device_type": "IntegratedGpu",
+  "shots": [
+    "below_2.05s.png",
+    "outside_3.00s.png",
+    "deck_3.00s.png"
+  ]
+}
