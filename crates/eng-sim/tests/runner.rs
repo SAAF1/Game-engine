@@ -315,6 +315,8 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
     }
     assert_eq!(jumps, 1);
     let sailor = &recorder.report(&sim).unwrap().characters[0];
+    // Half a second at 1 cm/s, reported on its own.
+    assert!((sailor.stopping_slide_m.unwrap() - 0.005).abs() < 1e-6, "{sailor:?}");
     // The 2 m walk isn't drift; 30 s at 1 cm/s is.
     assert!((sailor.standing_drift_m.unwrap() - 0.3).abs() < 1e-6, "{sailor:?}");
     assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.deck.as_deref()), (30.0, 0.0, Some("raft")));

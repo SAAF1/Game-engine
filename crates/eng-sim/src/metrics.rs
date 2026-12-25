@@ -118,6 +118,9 @@ pub struct CharacterReport {
     pub standing_drift_m: Option<f64>,
     /// The longest standing time that covers, up to 30 s.
     pub standing_s: f64,
+    /// Furthest anyone slid across the deck in the half second after a walk or jump ends, which
+    /// `standing_drift_m` leaves out. For information: no gate limits it.
+    pub stopping_slide_m: Option<f64>,
     /// Share of ticks, from the start.
     pub not_grounded: f64,
 }
@@ -187,6 +190,9 @@ struct CharacterTrack {
     lowest: f64,
     airborne: u64,
     stopped: u64,
+    /// Where the last walk or jump ended.
+    stopped_at: Option<DVec3>,
+    slide: Option<f64>,
     standing: VecDeque<DVec3>,
     longest: usize,
     drift: f64,
@@ -217,7 +223,17 @@ impl Recorder {
             let deck = deck_below(sim, c.value.position);
             let lowest = in_deck(sim, deck, c.value.position).y;
             let standing = VecDeque::new();
-            CharacterTrack { deck, lowest, airborne: 0, stopped: 0, standing, longest: 0, drift: 0.0 }
+            CharacterTrack {
+                deck,
+                lowest,
+                airborne: 0,
+                stopped: 0,
+                stopped_at: None,
+                slide: None,
+                standing,
+                longest: 0,
+                drift: 0.0,
+            }
         });
         Self {
             hash: DefaultHasher::new(),
@@ -273,16 +289,25 @@ impl Recorder {
             let local = in_deck(sim, track.deck, state.position);
             track.lowest = track.lowest.min(local.y);
             track.airborne += u64::from(!state.grounded);
-            if input.walk != DVec3::ZERO || input.jump || !settled {
+            let here = DVec3::new(local.x, 0.0, local.z);
+            let busy = input.walk != DVec3::ZERO || input.jump;
+            if busy {
+                track.stopped_at = Some(here);
+            } else if !settled {
+                track.stopped_at = None;
+            }
+            if busy || !settled {
                 track.stopped = 0;
                 track.standing.clear();
                 continue;
             }
             track.stopped += 1;
             if track.stopped <= STOPPING {
+                if let Some(from) = track.stopped_at {
+                    track.slide = Some(track.slide.unwrap_or(0.0).max(here.distance(from)));
+                }
                 continue;
             }
-            let here = DVec3::new(local.x, 0.0, local.z);
             track.standing.push_back(here);
             if track.standing.len() > DRIFT_WINDOW + 1 {
                 track.standing.pop_front();
@@ -365,6 +390,7 @@ impl Recorder {
             lowest: t.lowest,
             standing_drift_m: (t.longest > 0).then_some(t.drift),
             standing_s: t.longest as f64 * DT,
+            stopping_slide_m: t.slide,
             not_grounded: t.airborne as f64 / self.ticks.max(1) as f64,
         });
         Ok(Report {

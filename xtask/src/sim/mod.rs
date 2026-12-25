@@ -53,6 +53,15 @@ pub fn run(task: Task) -> Outcome {
         match output {
             Ok(output) => {
                 println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
+                for person in &output.report.characters {
+                    if let Some(slide) = person.stopping_slide_m {
+                        eprintln!(
+                            "{}: {} slid up to {slide:.3} m in the 0.5 s after stopping",
+                            path.display(),
+                            person.name
+                        );
+                    }
+                }
                 let failures = output.failures.unwrap_or_default();
                 match output.known_failure {
                     Some(why) if failures.is_empty() => {
