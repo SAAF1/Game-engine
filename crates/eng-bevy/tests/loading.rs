@@ -1,6 +1,7 @@
 //! Loads models the way the programs do, but without graphics, so it runs on any machine.
 
 use bevy::{
+    asset::{AssetEventSystems, UntypedAssetId},
     ecs::system::RunSystemOnce,
     prelude::*,
     render::{RenderPlugin, settings::WgpuSettings},
@@ -50,6 +51,40 @@ fn write_model(name: &str, with_texture: bool) -> PathBuf {
     write_model_in(&Path::new(env!("CARGO_TARGET_TMPDIR")).join(name), with_texture)
 }
 
+/// Every mesh and image that arrived, and again for each time it was replaced.
+#[derive(Resource, Default, Debug, PartialEq)]
+struct Arrived {
+    meshes: usize,
+    images: usize,
+    replaced: usize,
+}
+
+fn count_arrivals(
+    mut meshes: MessageReader<AssetEvent<Mesh>>,
+    mut images: MessageReader<AssetEvent<Image>>,
+    server: Res<AssetServer>,
+    mut arrived: ResMut<Arrived>,
+) {
+    // Bevy makes some meshes and images of its own. Those have no path.
+    let ours = |id: UntypedAssetId| {
+        server.get_path(id).is_some_and(|p| p.path().parent().is_some_and(|f| f.ends_with("once")))
+    };
+    for event in meshes.read() {
+        match event {
+            AssetEvent::Added { id } if ours(id.untyped()) => arrived.meshes += 1,
+            AssetEvent::Modified { id } if ours(id.untyped()) => arrived.replaced += 1,
+            _ => {}
+        }
+    }
+    for event in images.read() {
+        match event {
+            AssetEvent::Added { id } if ours(id.untyped()) => arrived.images += 1,
+            AssetEvent::Modified { id } if ours(id.untyped()) => arrived.replaced += 1,
+            _ => {}
+        }
+    }
+}
+
 /// An app with this model 3 m in front of the camera, run until it is ready or has failed.
 fn load(file: PathBuf) -> (App, SceneStatus) {
     let no_graphics = WgpuSettings { backends: None, ..default() };
@@ -62,6 +97,7 @@ fn load(file: PathBuf) -> (App, SceneStatus) {
             .disable::<bevy::log::LogPlugin>(),
         EnginePlugins,
     ));
+    app.init_resource::<Arrived>().add_systems(PostUpdate, count_arrivals.after(AssetEventSystems));
     app.insert_resource(Eye { position: DVec3::Z * 3.0, ..default() });
     app.finish();
     app.cleanup();
@@ -95,6 +131,29 @@ fn a_model_outside_the_assets_folder_loads_with_its_texture_and_shows_one_level(
     let mut shown = world.query_filtered::<&Visibility, With<Mesh3d>>();
     let hidden = shown.iter(world).filter(|v| **v == Visibility::Hidden).count();
     assert_eq!((shown.iter(world).count(), hidden), (2, 1));
+}
+
+#[test]
+fn a_model_is_only_loaded_once() {
+    let file = write_model("once", true);
+    let (mut app, status) = load(file.clone());
+    assert_eq!(status, SceneStatus::Ready);
+    // Another ship of the same kind shares everything.
+    app.world_mut()
+        .run_system_once(move |mut commands: Commands, assets: Res<AssetServer>| {
+            commands.spawn(Model::load(&assets, &file, Vec::new()));
+        })
+        .unwrap();
+    // A second copy of the file could still be on its way.
+    for _ in 0..50 {
+        app.update();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let arrived = app.world().resource::<Arrived>();
+    assert_eq!(*arrived, Arrived { meshes: 1, images: 1, replaced: 0 });
+    assert_eq!(*app.world().resource::<SceneStatus>(), SceneStatus::Ready);
+    let world = app.world_mut();
+    assert_eq!(world.query_filtered::<(), With<Mesh3d>>().iter(world).count(), 4, "two nodes in each of two models");
 }
 
 #[test]
