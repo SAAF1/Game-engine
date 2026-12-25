@@ -333,11 +333,14 @@ fn decks_are_where_they_are_drawn() {
             continue;
         }
         let hit = world.cast_ray(at + DVec3::Y * 0.15, at - DVec3::Y * 0.3, &[]);
-        // Masts and the ladder's top step stand on the deck.
-        let Some(hit) = hit.filter(|hit| hit.distance > 1e-6) else { continue };
+        // Masts, the deckhouse and the ladder stand on the deck, so the ray starts inside them.
+        if hit.is_some_and(|hit| hit.distance < 1e-6) {
+            continue;
+        }
         seen += 1;
-        if (hit.point.y - at.y).abs() > 0.02 {
-            wrong.push((at, hit.point.y - at.y));
+        let off = hit.map_or(f64::INFINITY, |hit| (hit.point.y - at.y).abs());
+        if off > 0.02 {
+            wrong.push((at, off));
         }
     }
     println!("decks: {seen} places, {} wrong", wrong.len());
