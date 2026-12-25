@@ -102,3 +102,12 @@ pub fn overlap(world: &World, person: CharacterId, up: DVec3, id: BodyId) -> f64
     });
     0.3 - distance.fold(f64::MAX, f64::min)
 }
+
+/// Runs `job` for each case on its own thread. Fails if any of them does.
+pub fn side_by_side<T: Send, const N: usize>(cases: [T; N], job: impl Fn(T) + Sync) {
+    std::thread::scope(|scope| {
+        for case in cases {
+            scope.spawn(|| job(case));
+        }
+    });
+}
