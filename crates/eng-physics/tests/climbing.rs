@@ -295,7 +295,8 @@ fn ladders_that_make_no_sense_are_refused() {
     assert!(matches!(world.add_ladder(BodyId(99), &good), Err(PhysicsError::NotFound)));
 }
 
-/// Anything goes: any ladder, any sea, and a person who changes their mind all the time.
+/// Anything goes: any ladder, any sea, a person who changes their mind all the time, and in every
+/// third case loose crates that fall down the hatch or slide into them.
 fn anything(case: u64) -> (bool, bool) {
     let mut dice = Dice::new(case);
     let plan = Plan {
@@ -308,6 +309,15 @@ fn anything(case: u64) -> (bool, bool) {
     };
     let feet = DVec3::new(dice.between(-0.8, 0.8), 0.0, dice.between(0.35, 1.5));
     let mut scene = Scene::new(&plan, feet);
+    for _ in 0..if case % 3 == 0 { 4 } else { 0 } {
+        let place = DVec3::new(dice.between(-1.0, 1.0), plan.rise + dice.between(0.5, 6.0), dice.between(-2.5, 2.0));
+        let half = dice.between(0.15, 0.4) as f32;
+        let place = Pose { position: place, rotation: DQuat::from_rotation_y(dice.between(0.0, 3.0)) };
+        let mut crate_ =
+            body(BodyKind::Dynamic, Layer::Prop, cuboid(half, half, half), place, dice.between(10.0, 200.0));
+        crate_.motion.linear = DVec3::new(dice.between(-3.0, 3.0), 0.0, dice.between(-3.0, 3.0));
+        scene.world.add_body(&crate_).unwrap();
+    }
     let (mut up, mut down) = (false, false);
     let mut input = CharacterInput::default();
     for tick in 0..ticks(20.0) {
@@ -323,17 +333,10 @@ fn anything(case: u64) -> (bool, bool) {
         let before = scene.state().height;
         let feet = scene.step();
         let state = scene.state();
-        if std::env::var("CASE").is_ok() {
-            println!(
-                "{tick} {feet:.3} h {:.2} g {} l {} v {:.2} in {input:.2?} deep {:.3}",
-                state.height,
-                state.grounded,
-                state.ladder.is_some(),
-                state.velocity,
-                depth(&scene.solid, feet, state.height, RADIUS)
-            );
-        }
-        assert!(feet.y > -0.02 && feet.y < plan.rise + 1.2, "case {case}, step {tick}: at {feet}");
+        assert!(
+            feet.y > -0.02 && feet.y < plan.rise + 1.2 + if case % 3 == 0 { 1.6 } else { 0.0 },
+            "case {case}, step {tick}: at {feet}"
+        );
         let speed = state.velocity.length();
         assert!(speed < 13.0, "case {case}, step {tick}: {speed} m/s");
         if state.height > before {
@@ -341,7 +344,9 @@ fn anything(case: u64) -> (bool, bool) {
             let short = depth(&scene.solid, feet, before, RADIUS);
             let deep = depth(&scene.solid, feet, state.height, RADIUS);
             let into = into_ceiling(&scene.solid, feet, state.height);
-            assert!(into < 0.0, "case {case}, step {tick}: {into} m into the ceiling at {feet}");
+            // Someone in the air may bump their head in the same step. Jolt lets that in by a few mm.
+            let bump = if state.grounded { 0.0 } else { 0.01 };
+            assert!(into < bump, "case {case}, step {tick}: {into} m into the ceiling at {feet}");
             assert!(
                 deep < short.max(0.0) + 0.015,
                 "case {case}, step {tick}: stood up {deep} m into something at {feet}"
@@ -370,10 +375,4 @@ fn many_random_climbs() {
     let (up, down) = (done.iter().filter(|d| d.0).count(), done.iter().filter(|d| d.1).count());
     println!("4000 random climbs: {up} got to the top, {down} of them down again");
     assert!(up > 1000 && down > 200);
-}
-
-#[test]
-#[ignore]
-fn dbg() {
-    anything(std::env::var("CASE").unwrap().parse().unwrap());
 }
