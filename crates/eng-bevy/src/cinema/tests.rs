@@ -15,7 +15,10 @@ use bevy::{
     winit::WinitPlugin,
 };
 use eng_core::DVec3;
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 const SIZE: u32 = 128;
 
@@ -29,12 +32,16 @@ fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     app.world_mut().spawn(Screenshot::image(target.clone())).observe(move |captured: On<ScreenshotCaptured>| {
         *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
     });
-    let picture = (0..200)
-        .find_map(|_| {
-            app.update();
-            picture.lock().unwrap().take()
-        })
-        .expect("no picture arrived");
+    // By the clock: on a slow graphics card this small scene goes through hundreds of updates before one is drawn.
+    let asked = Instant::now();
+    let picture = loop {
+        app.update();
+        if let Some(picture) = picture.lock().unwrap().take() {
+            break picture;
+        }
+        assert!(asked.elapsed() < Duration::from_secs(120), "no picture arrived");
+        std::thread::sleep(Duration::from_millis(1));
+    };
     let problems = app.world().resource::<ShaderProblems>().list();
     assert!(problems.is_empty(), "{problems:?}");
     let (mut sum, mut all) = (Vec2::ZERO, 0.0);

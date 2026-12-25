@@ -32,6 +32,16 @@ pub struct SkyChoice {
     pub overhead_lux: f32,
     /// Kilometres after which only 5% of the contrast is left. The rest is the color of the sky at the horizon.
     pub visibility_km: f32,
+    /// Metres that stay free of haze. Real drizzle doesn't spare them, but a ship in the middle of the picture then keeps
+    /// her blacks while the land behind her fades.
+    #[serde(default)]
+    pub clear_m: f32,
+    /// How thick the drizzle falls, from 0 to 1.
+    #[serde(default)]
+    pub drizzle: f32,
+    /// How wet everything is at least, from 0 to 1. `--wet` can only add to it.
+    #[serde(default)]
+    pub wetness: f32,
     /// Degrees to turn a sky without a sun by, to the left. One with a sun is turned to where our sun is.
     #[serde(default)]
     pub turn: f32,
@@ -191,6 +201,9 @@ impl LookFile {
             within("turn", choice.turn, -360.0, 360.0)?;
             within("ev100", choice.ev100, 0.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
+            within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
+            within("drizzle", choice.drizzle, 0.0, 1.0)?;
+            within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
             if self.skies[..i].iter().any(|other| other.light == choice.light) {
                 return Err(format!("two skies for {:?}", choice.light));
@@ -224,12 +237,21 @@ impl LookFile {
 }
 
 impl SkyFile {
+    fn check(&self) -> Result<(), String> {
+        if let Some(sun) = self.sun {
+            let parts = sun.color.to_array();
+            let color = parts.iter().all(|part| (0.0..=20.0).contains(part)) && parts.iter().any(|part| *part > 0.1);
+            if !(color && (0.0..=90.0).contains(&sun.elevation) && (1.0..=200_000.0).contains(&sun.lux)) {
+                return Err(format!("this can't be a sun: {sun:?}"));
+            }
+        }
+        (1e-3..=1e6).contains(&self.nits).then_some(()).ok_or_else(|| "brightness must be above 0".into())
+    }
+
     /// With its files as full paths.
     pub fn load(path: &Path) -> Result<Self, String> {
         let mut sky: Self = read(path)?;
-        if !(sky.nits.is_finite() && sky.nits > 0.0) {
-            return Err(format!("{}: brightness must be above 0", path.display()));
-        }
+        sky.check().map_err(|problem| format!("{}: {problem}", path.display()))?;
         for file in [&mut sky.background, &mut sky.reflections, &mut sky.diffuse] {
             *file = beside(path, file);
             if !file.is_file() {
@@ -266,6 +288,25 @@ mod tests {
             count += 1;
         }
         assert!(count > 0);
+    }
+
+    #[test]
+    fn broken_suns_are_refused() {
+        let sky: SkyFile = read(&assets().join("skies/low_sun.sky.ron")).unwrap();
+        let sun = sky.sun.unwrap();
+        assert!(sky.check().is_ok());
+        for broken in [
+            ScannedSun { lux: f32::NAN, ..sun },
+            ScannedSun { lux: -1.0, ..sun },
+            ScannedSun { lux: f32::INFINITY, ..sun },
+            ScannedSun { color: Vec3::ZERO, ..sun },
+            ScannedSun { color: Vec3::new(1.0, f32::NAN, 1.0), ..sun },
+            ScannedSun { color: Vec3::new(1.0, -0.1, 1.0), ..sun },
+            ScannedSun { elevation: f32::NAN, ..sun },
+        ] {
+            assert!(SkyFile { sun: Some(broken), ..sky.clone() }.check().is_err(), "{broken:?}");
+        }
+        assert!(SkyFile { nits: f32::NAN, ..sky.clone() }.check().is_err());
     }
 
     #[test]

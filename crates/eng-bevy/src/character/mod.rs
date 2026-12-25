@@ -7,6 +7,8 @@
 mod kinds;
 mod mesh;
 mod mips;
+mod moves;
+mod person;
 mod surface;
 mod swatches;
 
@@ -18,6 +20,8 @@ use bevy::{
     prelude::*,
 };
 use kinds::Kind;
+pub use moves::Moves;
+pub use person::Person;
 pub use surface::CharacterLook;
 use surface::{Cloth, Eye, Hair, Skin};
 
@@ -71,6 +75,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Hair>>::default(),
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
+            .add_plugins((moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (dress, renew, retune, forget).chain());
     }
@@ -110,7 +115,13 @@ fn dress(
         let Some(base) = standard.get(id).cloned() else { continue };
         let pictures = [&base.base_color_texture, &base.normal_map_texture, &base.metallic_roughness_texture];
         for picture in pictures.into_iter().flatten() {
-            made.pictures.insert(picture.id(), kind == Kind::Hair);
+            if made.pictures.insert(picture.id(), kind == Kind::Hair).is_none()
+                && images.get(picture).is_some_and(mips::too_late)
+            {
+                warn!(
+                    "a person will sparkle from afar: load people with `Model::load_person`, which keeps their pictures"
+                );
+            }
             prepare_picture(&mut images, picture.id(), kind == Kind::Hair);
         }
         let mut on = commands.entity(entity);

@@ -1,6 +1,7 @@
 //! Haze by distance, in the color the sky has at the horizon in each direction. So far water and ships sink into
 //! the sky behind them, without the hard line that haze of one color leaves. One pass, blended over the picture.
 
+use crate::scene::CurrentFrame;
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
     asset::{embedded_asset, load_embedded_asset},
@@ -9,6 +10,7 @@ use bevy::{
         prepass::{DepthPrepass, ViewPrepassTextures},
         schedule::{Core3d, Core3dSystems},
     },
+    ecs::query::QueryData,
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
@@ -37,6 +39,10 @@ pub struct Haze {
     pub nits: f32,
     /// Metres after which only 5% of the contrast is left.
     pub visibility: f32,
+    /// Metres that stay free of it.
+    pub clear: f32,
+    /// From 0 to 1.
+    pub drizzle: f32,
 }
 
 #[derive(Component, ShaderType, Clone, Copy)]
@@ -44,7 +50,9 @@ pub struct HazeTerms {
     rotation: Vec4,
     nits: f32,
     density: f32,
-    padding: Vec2,
+    clear: f32,
+    drizzle: f32,
+    time: f32,
 }
 
 #[derive(Component)]
@@ -66,17 +74,29 @@ impl Plugin for HazePlugin {
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
             // Smoothing over frames, and an upscaler in its place, must see the haze.
-            .add_systems(Core3d, draw.before(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+            // It would also rub out the drizzle, which falls too far between two pictures.
+            .add_systems(
+                Core3d,
+                (draw.before(temporal_anti_alias), draw_drizzle.after(temporal_anti_alias))
+                    .in_set(Core3dSystems::EarlyPostProcess),
+            );
     }
 }
 
-fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Haze)>>) {
+fn extract(
+    mut commands: Commands,
+    cameras: Extract<Query<(RenderEntity, &Haze)>>,
+    now: Extract<Option<Res<CurrentFrame>>>,
+) {
+    let time = now.as_ref().map_or(0.0, |now| now.0.time.rem_euclid(600.0) as f32);
     for (entity, haze) in &cameras {
         let terms = HazeTerms {
             rotation: haze.rotation.inverse().into(),
             nits: haze.nits,
             density: -0.05f32.ln() / haze.visibility,
-            padding: Vec2::ZERO,
+            clear: haze.clear,
+            drizzle: haze.drizzle,
+            time,
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }
@@ -84,7 +104,8 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Haze)>
 
 #[derive(Component)]
 pub struct HazePipeline {
-    id: CachedRenderPipelineId,
+    haze: CachedRenderPipelineId,
+    drizzle: CachedRenderPipelineId,
     format: TextureFormat,
     layout: BindGroupLayoutDescriptor,
 }
@@ -115,12 +136,13 @@ fn prepare(
                 ),
             ),
         );
-        let id = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
-            label: Some("haze".into()),
+        let pipeline = |name: &'static str| RenderPipelineDescriptor {
+            label: Some(name.into()),
             layout: vec![layout.clone()],
             vertex: whole_picture.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: load_embedded_asset!(assets.as_ref(), "haze.wesl"),
+                entry_point: Some(name.into()),
                 targets: vec![Some(ColorTargetState {
                     format,
                     blend: Some(BlendState::ALPHA_BLENDING),
@@ -129,8 +151,9 @@ fn prepare(
                 ..default()
             }),
             ..default()
-        });
-        commands.entity(camera).insert(HazePipeline { id, format, layout });
+        };
+        let [haze, drizzle] = ["haze", "drizzle"].map(|name| pipelines.queue_render_pipeline(pipeline(name)));
+        commands.entity(camera).insert(HazePipeline { haze, drizzle, format, layout });
     }
 }
 
@@ -141,19 +164,37 @@ type HazeView = (
     &'static HazeSky,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<HazeTerms>,
+    &'static HazeTerms,
 );
 
-fn draw(
-    view: ViewQuery<HazeView>,
-    pipelines: Res<PipelineCache>,
-    views: Res<ViewUniforms>,
-    terms: Res<ComponentUniforms<HazeTerms>>,
-    images: Res<RenderAssets<GpuImage>>,
+type Shared<'w> = (
+    Res<'w, PipelineCache>,
+    Res<'w, ViewUniforms>,
+    Res<'w, ComponentUniforms<HazeTerms>>,
+    Res<'w, RenderAssets<GpuImage>>,
+);
+
+fn draw(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
+    let view = view.into_inner();
+    draw_with(view.2.haze, "haze", view, shared, ctx);
+}
+
+fn draw_drizzle(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
+    let view = view.into_inner();
+    if view.6.drizzle > 0.0 {
+        draw_with(view.2.drizzle, "drizzle", view, shared, ctx);
+    }
+}
+
+fn draw_with(
+    pipeline: CachedRenderPipelineId,
+    name: &'static str,
+    (target, prepass, haze, sky, view, index, _): <HazeView as QueryData>::Item<'_, '_>,
+    (pipelines, views, terms, images): Shared,
     mut ctx: RenderContext,
 ) {
-    let (target, prepass, haze, sky, view, index) = view.into_inner();
     let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky)) = (
-        pipelines.get_render_pipeline(haze.id),
+        pipelines.get_render_pipeline(pipeline),
         views.uniforms.binding(),
         terms.binding(),
         &prepass.depth,
@@ -162,12 +203,12 @@ fn draw(
         return;
     };
     let bindings = ctx.render_device().create_bind_group(
-        "haze",
+        name,
         &pipelines.get_bind_group_layout(&haze.layout),
         &BindGroupEntries::sequential((views, terms, &depth.texture.default_view, &sky.texture_view, &sky.sampler)),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-        label: Some("haze"),
+        label: Some(name),
         color_attachments: &[Some(target.get_unsampled_color_attachment())],
         ..default()
     });

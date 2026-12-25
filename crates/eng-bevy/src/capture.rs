@@ -3,7 +3,7 @@
 use crate::{
     EnginePlugins, bevy_plugins,
     cinema::Cinema,
-    look::{Look, Quality},
+    look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
     options::cinema,
     play::Player,
@@ -157,14 +157,18 @@ pub(crate) struct Picture {
     file: String,
     camera: String,
     time: f64,
+    /// Frames of the lead-up that stood still, because the scenario hadn't begun yet. Then nothing can smear.
+    #[serde(skip_serializing_if = "is_zero")]
+    still_frames: u32,
     #[serde(flatten)]
     stats: Stats,
     over_budget: Vec<String>,
 }
 
 /// Frames drawn before a picture is taken, when the camera is new: the sky must light the scene first.
-/// Measured: with 3 or more, pictures are identical.
-const WARM_UP: u32 = 4;
+/// Measured: with 3 or more, pictures are identical. Before that, the first pictures of water are exact through any
+/// lens, which would hide the errors of its mesh.
+const WARM_UP: u32 = crate::water::SPYGLASS_FIRST + 4;
 /// The same when only the view and the simulation have changed. Measured: 2 is enough.
 const WARM_UP_NEXT: u32 = 2;
 
@@ -204,6 +208,12 @@ pub(crate) struct Director<S: SimApi + Send + Sync + 'static> {
 }
 
 impl<S: SimApi + Send + Sync + 'static> Director<S> {
+    /// From the beginning of `sim`, which is the same scenario loaded again.
+    #[cfg(feature = "dev")]
+    pub(crate) fn start_over(&mut self, sim: S) {
+        self.player = Player::remembering(sim, RUN_UP as usize + 2).into();
+    }
+
     /// The moment `lead` steps before the next picture. `None` if the simulation failed, which has been dealt with.
     fn play_to(&mut self, lead: u32, hits: &mut Hits, exit: &mut MessageWriter<AppExit>) -> Option<Frame> {
         let at = self.todo.front()?.at - lead as f64 * DT;
@@ -293,7 +303,6 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             return AppExit::error();
         }
     };
-    let run_up = if cinema.as_ref().is_some_and(|c| c.collects_frames(&look)) { RUN_UP } else { 0 };
     let report = Report {
         sky: cinema.as_ref().map(Cinema::sky_name),
         source: SOURCE.into(),
@@ -322,10 +331,11 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
-            player: Mutex::new(Player::new(sim)),
+            // The lead-up to a picture may start before the picture before it was taken.
+            player: Mutex::new(Player::remembering(sim, RUN_UP as usize + 2)),
             since: began,
             todo: takes.into(),
-            run_up,
+            run_up: 0,
             last: None,
             settings,
             target: Handle::default(),
@@ -380,6 +390,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut eye: ResMut<Eye>,
     mut cut: ResMut<CameraCut>,
     mut count: ResMut<FrameCount>,
+    (cinema, look, without): (Option<Res<Cinema>>, Res<Look>, Res<Without>),
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -388,6 +399,8 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     let problem = match &*status {
         SceneStatus::Ready => None,
         SceneStatus::Failed(problem) => Some(problem.clone()),
+        // Later on, only another sky can still be loading, for as long as its files are being read.
+        SceneStatus::Loading if !matches!(director.step, Step::Loading) => return,
         SceneStatus::Loading if director.since.elapsed() < LONGEST_LOAD => return,
         SceneStatus::Loading => Some(format!("still loading after {} s", LONGEST_LOAD.as_secs())),
     };
@@ -428,6 +441,8 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             };
             let new_camera = director.last.is_none();
             let filming = take.is_film() && director.last.as_ref() == Some(&take.from);
+            let frames = cinema.as_ref().is_some_and(|c| c.collects_frames(&look, &without));
+            director.run_up = if frames { RUN_UP } else { 0 };
             let lead = if filming { 0 } else { director.run_up };
             let Some(now) = director.play_to(lead, &mut hits, &mut exit) else { return };
             frame.0 = now;
@@ -442,11 +457,6 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             director.last = Some(take.from.clone());
             if !filming {
                 cut.0 = true;
-                if lead > 0 {
-                    // Smoothing, shadows and occlusion pick their pattern by this. Loading takes a different
-                    // number of frames every time.
-                    count.0 = 0;
-                }
                 director.step = Step::WarmUp(lead + if new_camera { WARM_UP } else { WARM_UP_NEXT });
                 return;
             }
@@ -455,6 +465,12 @@ fn direct<S: SimApi + Send + Sync + 'static>(
         Step::WarmUp(left) if left < director.run_up => {
             let Some(now) = director.play_to(left, &mut hits, &mut exit) else { return };
             frame.0 = now;
+            if left + 1 == director.run_up {
+                // From here on every picture must get the same frames, whatever was drawn before it. Smoothing,
+                // shadows and occlusion pick their pattern by the count.
+                count.0 = 0;
+                cut.0 = true;
+            }
             if left > 0 {
                 director.step = Step::WarmUp(left - 1);
                 return;
@@ -479,6 +495,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             From::Eye(_) => "free".into(),
         },
         time: frame.0.time,
+        still_frames: director.run_up.saturating_sub((frame.0.time / DT).round() as u32),
         over_budget: stats.over_budget(director.settings.quality),
         stats,
     });
@@ -503,6 +520,10 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             }
         },
     );
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 /// Seconds since `since`, which starts again.
