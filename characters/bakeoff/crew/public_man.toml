@@ -9,6 +9,7 @@ variety = 0.75                   # 0 is the average face
 expression = { eyeBlink_L = 0.30, eyeBlink_R = 0.30, eyeSquint_L = 0.45, eyeSquint_R = 0.45 }   # ICT-FaceKit names
 
 [skin]
+oil = 0.6
 size = 2048
 tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
@@ -51,12 +52,12 @@ side_back = -1.2                 # and the sides
 temple = 0
 top_density = 1.2
 streaks = 0.15
-root = 0.7                       # shade of roots and tips
-tip = 1.1
+root = 0.95                       # shade of roots and tips
+tip = 1.05
 loose = 200                      # single hairs that break the outline
 undercoat = 2600                 # short hair close to the skin
 undercoat_length = 1.5
-strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 1.3 }
+strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 1.7 }
 atlas = "/home/user/atlas/tools/hair-atlas/head_shade.png"
 
 
@@ -72,15 +73,15 @@ neck_gap = 0.8
 strands = { count = 9500, radius = 0.0045, loose = 0.025, steps = 2, tone = 0.3 }
 
 [brows]
-colors = [[16, 12, 10], [44, 33, 27]]
+colors = [[30, 23, 19], [88, 68, 54]]
 cards = 300
 thick = 0.42
 length = 0.95
-strands = { count = 800, radius = 0.0044, loose = 0.05, steps = 3, tone = 0.3 }
+strands = { count = 640, radius = 0.0036, loose = 0.09, steps = 3, tone = 0.5, vary = 0.5 }
 
 [lashes]
 colors = [[14, 11, 9], [30, 24, 20]]
-strands = { per_card = 1, radius = 0.0045, steps = 3 }
+strands = { per_card = 1, radius = 0.0042, loose = 0.05, steps = 3, vary = 0.4 }
 
 [clothes.trousers]
 pitch = 1.9                      # size of the cloth's cells
