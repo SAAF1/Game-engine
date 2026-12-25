@@ -1,0 +1,30 @@
+{
+  "about": "Blackened iron with a little rust. Derived from painted steel",
+  "scan": "green_metal_rust",
+  "size": 1.0,
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      0.55,
+      0.5,
+      0.48
+    ],
+    "saturation": 0.35
+  },
+  "roughness": [
+    0.3,
+    0.75
+  ],
+  "metal": 0.15,
+  "look": {
+    "variation": 0.2,
+    "wear": 0.7,
+    "wearColor": [
+      0.3,
+      0.29,
+      0.28
+    ],
+    "grime": 0.7,
+    "soak": 0.15
+  }
+}

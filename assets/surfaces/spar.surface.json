@@ -1,0 +1,37 @@
+{
+  "about": "Oiled oak and spars",
+  "scan": "oak_wood_planks",
+  "size": 1.2,
+  "grain": "u",
+  "boards": [
+    [
+      0.0,
+      1.0
+    ]
+  ],
+  "textureSize": 2048,
+  "color": {
+    "tint": [
+      0.95,
+      0.8,
+      0.6
+    ],
+    "saturation": 1.05
+  },
+  "roughness": [
+    0.2,
+    1.0
+  ],
+  "metal": 0,
+  "look": {
+    "variation": 0.22,
+    "wear": 0.35,
+    "wearColor": [
+      0.5,
+      0.36,
+      0.2
+    ],
+    "grime": 0.55,
+    "soak": 0.5
+  }
+}

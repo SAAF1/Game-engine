@@ -1,0 +1,30 @@
+{
+  "about": "Flax sailcloth. The scan is dyed blue linen with its color removed",
+  "scan": "rough_linen",
+  "size": 0.27,
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      1.55,
+      1.38,
+      1.1
+    ],
+    "saturation": 0.0
+  },
+  "roughness": [
+    0.6,
+    1.0
+  ],
+  "metal": 0,
+  "look": {
+    "variation": 0.18,
+    "wear": 0.2,
+    "wearColor": [
+      0.7,
+      0.64,
+      0.5
+    ],
+    "grime": 0.5,
+    "soak": 0.6
+  }
+}

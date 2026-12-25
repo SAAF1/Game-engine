@@ -6,6 +6,7 @@ import { dequantize, mergeDocuments } from '@gltf-transform/functions';
 import { differences, snapshot } from './contents.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText } from './manifest.mjs';
+import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
 import { buildShip } from './ship.mjs';
@@ -19,7 +20,7 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -152,9 +153,11 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
 
   document.getRoot().getAsset().generator = MADE_BY;
   const io = await newIO(), outputs = new Map();
-  const [gltf, astc] = [`${name}.glb`, files && `${name}.astc.glb`];
-  for (const [file, format] of files ? [[gltf, 'bc7'], [astc, 'astc']] : [[gltf]]) {
-    if (format) useTextures(document, files[format]);
+  const surfaces = surfaceUses(document, recipe);
+  const twice = files || surfaces;
+  const [gltf, astc] = [`${name}.glb`, twice && `${name}.astc.glb`];
+  for (const [file, format] of twice ? [[gltf, 'bc7'], [astc, 'astc']] : [[gltf]]) {
+    if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
   outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship })));
@@ -173,6 +176,9 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     throw new CookError(`${name}: a vertex moved ${poses.millimetres.toFixed(3)} mm (${poses.where}); at most ${TOLERANCE_MM} mm is allowed`);
   }
 
+  // Last, because other programs can't follow links to compressed files.
+  if (surfaces) for (const [file, format] of [[gltf, 'bc7'], [astc, 'astc']]) outputs.set(file, linkSurfaces(outputs.get(file), surfaces, format));
+
   const sum = (key) => textures.reduce((total, t) => total + t[key], 0);
   const report = {
     name,
@@ -183,6 +189,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     detailLevels: lods.map((l) => ({ nodes: l.nodes.length, minScreenHeight: l.min_screen_height })),
     textureMemory: { bytes: sum('gpuBytes'), bytesUncompressed: sum('gpuBytesUncompressed') },
     textures,
+    ...(surfaces && { surfaces: surfaces.used }),
     ...(ship && { ship: rounded(ship.report) }),
     warnings,
   };
