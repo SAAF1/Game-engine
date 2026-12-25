@@ -113,8 +113,8 @@ fn hostile_running_5_5_mps_down_30_deg_slope_gate6() {
     }
 }
 
-/// 2. At running speeds (4.0..5.5 m/s), a runner must exhibit a genuine flight phase (both feet off
-/// the ground simultaneously); while walking (1.2 m/s), at least one foot must remain planted.
+// 2. At running speeds (4.0..5.5 m/s), a runner must exhibit a genuine flight phase (both feet off
+// the ground simultaneously); while walking (1.2 m/s), at least one foot must remain planted.
 #[test]
 fn hostile_running_has_flight_phase() {
     let dt = 1.0 / 60.0;
@@ -189,8 +189,8 @@ fn hostile_running_has_flight_phase() {
     assert!(walk_solver.metrics().passes_gate_6());
 }
 
-/// 3. A physical 24 cm foot sole (heel -0.12 m to toe +0.12 m) on 20x28 cm stairs must neither
-/// clip into the next riser (> 20 mm penetration) nor overhang off a tread edge (> 20 mm float).
+// 3. A physical 24 cm foot sole (heel -0.12 m to toe +0.12 m) on 20x28 cm stairs must neither
+// clip into the next riser (> 20 mm penetration) nor overhang off a tread edge (> 20 mm float).
 #[test]
 fn hostile_24cm_sole_on_20x28cm_stairs_no_riser_clipping() {
     let dt = 1.0 / 60.0;
@@ -263,8 +263,8 @@ fn hostile_24cm_sole_on_20x28cm_stairs_no_riser_clipping() {
     }
 }
 
-/// 4. Halving dt (1/120 s vs 1/60 s) must yield consistent Gate 6 metrics, step cadence, pelvis
-/// drop, and locomotion weights.
+// 4. Halving dt (1/120 s vs 1/60 s) must yield consistent Gate 6 metrics, step cadence, pelvis
+// drop, and locomotion weights.
 #[test]
 fn hostile_dt_halving_consistency() {
     fn run_sim(steps_per_sec: usize) -> (eng_ik::Gate6Metrics, f64, eng_ik::LocomotionWeights) {
@@ -330,8 +330,8 @@ fn hostile_dt_halving_consistency() {
     }
 }
 
-/// 5. Rotating the entire scene (slope, stairs, rolling deck, ladder) by an odd yaw (137.3 deg)
-/// AND by an arbitrary 3D yaw+pitch+roll rotation must be invariant.
+// 5. Rotating the entire scene (slope, stairs, rolling deck, ladder) by an odd yaw (137.3 deg)
+// AND by an arbitrary 3D yaw+pitch+roll rotation must be invariant.
 #[test]
 fn hostile_rotational_invariance_odd_yaw_and_pitch() {
     let dt = 1.0 / 60.0;
@@ -463,7 +463,7 @@ fn hostile_translation_100km_precision() {
         let t = (i as f64) * dt;
         z -= 0.9 * dt;
         let deck_rot = axis_angle(DVec3::Z, 12.0_f64.to_radians() * libm::sin(1.3 * t));
-        let f0 = MovingFrame::new(5, DVec3::new(0.0, 0.3 * libm::sin(t), -1.0 * t), deck_rot);
+        let f0 = MovingFrame::new(5, DVec3::new(0.0, 0.3 * libm::sin(t), -t), deck_rot);
         let f_far = MovingFrame::new(5, f0.position + offset, deck_rot);
         let deck_up = f0.dir_to_world(DVec3::Y);
 

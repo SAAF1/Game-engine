@@ -1,10 +1,5 @@
-//! Moving-frame foot-locking, ground normal adaptation, swing-arc generation, pelvis vertical
-//! drop solver, and real-time M3 Gate 6 slide/float telemetry.
-//!
-//! All planted foot anchors are stored in the supporting platform's local coordinate frame
-//! (`MovingFrame`). When a platform translates, pitches, or rolls (e.g. a deck rolling +/-15 deg),
-//! planted foot targets move rigidly with the surface, mathematically eliminating frame-lag slide
-//! and satisfying M3 Gate 6 (`<= 2 cm` slide and `<= 2 cm` vertical sink/float).
+//! Moving-frame foot-locking, multi-point sole stair placement, running flight phase,
+//! pelvis vertical drop, and real-time M3 Gate 6 telemetry.
 
 use crate::error::{
     IkError, check_finite, check_non_negative, check_positive, check_quat_valid, check_range, check_vec3_finite,
@@ -12,86 +7,56 @@ use crate::error::{
 };
 use crate::math::{
     clamp, exp_smoothing_alpha, quat_from_axis_angle, quat_from_basis, quat_from_rotation_arc, quat_normalize,
-    quat_slerp, rotate_vec, smoothstep_quintic, swing_bell_c1, try_normalize, vec_len,
+    rotate_vec, smoothstep_quintic, swing_bell_c1, try_normalize, vec_len,
 };
 use crate::two_bone::{DEFAULT_SOFT_LIMIT_RATIO, TwoBoneChain, TwoBoneSolution, solve_two_bone_ik};
 use eng_core::Pose;
 use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 
-/// Coordinate frame of a supporting floor, stair assembly, slope, or moving platform.
-///
-/// Right-handed Y-up (`+Y` up, `-Z` forward), SI units (metres).
+const DEFAULT_SOLE_LENGTH_M: f64 = 0.24;
+const RUN_FLIGHT_SPEED_MPS: f64 = 3.0;
+const SOLE_STEP_TOL_M: f64 = 0.015;
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MovingFrame {
-    /// Unique identifier of the supporting surface/body (`0` for static world ground).
     pub platform_id: u64,
-    /// World-space origin of the platform frame, metres.
     pub position: DVec3,
-    /// World-space unit rotation of the platform frame.
     pub rotation: DQuat,
 }
 
 impl MovingFrame {
-    /// Static world reference frame at origin with identity rotation (`platform_id = 0`).
     pub const WORLD: Self = Self { platform_id: 0, position: DVec3::ZERO, rotation: DQuat::IDENTITY };
 
-    /// Creates a new moving frame with normalized rotation.
     pub fn new(platform_id: u64, position: DVec3, rotation: DQuat) -> Self {
         Self { platform_id, position, rotation: quat_normalize(rotation) }
     }
-
-    /// Creates a `MovingFrame` from an `eng_core::Pose`.
     pub fn from_pose(platform_id: u64, pose: Pose) -> Self {
         Self::new(platform_id, pose.position, pose.rotation)
     }
-
-    /// Converts this frame into an `eng_core::Pose`.
-    pub fn to_pose(&self) -> Pose {
-        Pose { position: self.position, rotation: self.rotation }
-    }
-
-    /// Validates that position and rotation are finite and non-degenerate.
     pub fn validate(&self) -> Result<(), IkError> {
         check_vec3_finite("frame.position", self.position)?;
-        check_quat_valid("frame.rotation", self.rotation)?;
-        Ok(())
+        check_quat_valid("frame.rotation", self.rotation)
     }
-
-    /// Transforms a platform-local point into world space.
     #[inline]
-    pub fn point_to_world(&self, local: DVec3) -> DVec3 {
-        self.position + rotate_vec(self.rotation, local)
+    pub fn point_to_world(&self, p: DVec3) -> DVec3 {
+        self.position + rotate_vec(self.rotation, p)
     }
-
-    /// Transforms a world-space point into platform-local space.
     #[inline]
-    pub fn point_to_local(&self, world: DVec3) -> DVec3 {
-        rotate_vec(self.rotation.conjugate(), world - self.position)
+    pub fn point_to_local(&self, p: DVec3) -> DVec3 {
+        rotate_vec(self.rotation.conjugate(), p - self.position)
     }
-
-    /// Transforms a platform-local direction vector into world space.
     #[inline]
-    pub fn dir_to_world(&self, local_dir: DVec3) -> DVec3 {
-        rotate_vec(self.rotation, local_dir)
+    pub fn dir_to_world(&self, d: DVec3) -> DVec3 {
+        rotate_vec(self.rotation, d)
     }
-
-    /// Transforms a world-space direction vector into platform-local space.
     #[inline]
-    pub fn dir_to_local(&self, world_dir: DVec3) -> DVec3 {
-        rotate_vec(self.rotation.conjugate(), world_dir)
+    pub fn dir_to_local(&self, d: DVec3) -> DVec3 {
+        rotate_vec(self.rotation.conjugate(), d)
     }
-
-    /// Transforms a platform-local rotation into world space.
     #[inline]
-    pub fn quat_to_world(&self, local_rot: DQuat) -> DQuat {
-        quat_normalize(self.rotation * local_rot)
-    }
-
-    /// Transforms a world-space rotation into platform-local space.
-    #[inline]
-    pub fn quat_to_local(&self, world_rot: DQuat) -> DQuat {
-        quat_normalize(self.rotation.conjugate() * world_rot)
+    pub fn quat_to_world(&self, q: DQuat) -> DQuat {
+        quat_normalize(self.rotation * q)
     }
 }
 
@@ -101,31 +66,21 @@ impl Default for MovingFrame {
     }
 }
 
-/// Result of a downward ground probe (raycast or foot-cast) in world space.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GroundHit {
-    /// World-space surface contact point beneath the foot probe, metres.
     pub point: DVec3,
-    /// World-space outward unit surface normal at `point`.
     pub normal: DVec3,
-    /// Supporting platform/body identifier (`0` for static ground).
     pub platform_id: u64,
-    /// `true` if a walkable surface was hit within probe range.
     pub valid: bool,
 }
 
 impl GroundHit {
-    /// Creates a valid ground hit on a surface.
     pub fn hit(point: DVec3, normal: DVec3, platform_id: u64) -> Self {
         Self { point, normal: try_normalize(normal).unwrap_or(DVec3::Y), platform_id, valid: true }
     }
-
-    /// Creates a miss (no walkable ground within probe range).
     pub const fn miss() -> Self {
         Self { point: DVec3::ZERO, normal: DVec3::Y, platform_id: 0, valid: false }
     }
-
-    /// Validates finiteness of hit fields when valid.
     pub fn validate(&self) -> Result<(), IkError> {
         if self.valid {
             check_vec3_finite("ground_hit.point", self.point)?;
@@ -135,68 +90,55 @@ impl GroundHit {
     }
 }
 
-/// Which side of the biped a foot belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FootSide {
-    Left,
-    Right,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stance {
+    Planted,
+    Swing,
+    Airborne,
 }
 
-impl FootSide {
-    /// Lateral sign in character right-handed coordinates (`-1.0` for Left, `+1.0` for Right).
-    #[inline]
-    pub const fn lateral_sign(self) -> f64 {
-        match self {
-            Self::Left => -1.0,
-            Self::Right => 1.0,
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct LocalContact {
+    point: DVec3,
+    normal: DVec3,
+    forward: DVec3,
+}
+
+impl Default for LocalContact {
+    fn default() -> Self {
+        Self { point: DVec3::ZERO, normal: DVec3::Y, forward: DVec3::NEG_Z }
+    }
+}
+
+impl LocalContact {
+    fn from_hit(frame: &MovingFrame, hit: GroundHit, forward: DVec3) -> Self {
+        Self {
+            point: frame.point_to_local(hit.point),
+            normal: try_normalize(frame.dir_to_local(hit.normal)).unwrap_or(DVec3::Y),
+            forward,
+        }
+    }
+    fn to_hit(self, frame: &MovingFrame, fallback_up: DVec3) -> GroundHit {
+        GroundHit {
+            point: frame.point_to_world(self.point),
+            normal: try_normalize(frame.dir_to_world(self.normal)).unwrap_or(fallback_up),
+            platform_id: frame.platform_id,
+            valid: true,
         }
     }
 }
 
-/// Stance state of a single foot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Stance {
-    /// Foot sole is locked to `anchor_local` in the supporting `MovingFrame`.
-    Planted,
-    /// Foot is lifting along a $C^1$-smooth clearance arc toward its landing point.
-    Swing,
-    /// Character is not grounded; foot tracks its nominal suspended offset.
-    Airborne,
-}
-
-/// Persistent per-foot state maintained across simulation steps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FootState {
-    /// Current stance phase (`Planted`, `Swing`, or `Airborne`).
-    pub stance: Stance,
-    /// Platform ID whose local frame owns `anchor_local` and swing endpoints.
-    pub platform_id: u64,
-    /// Locked foot sole contact point in platform-local space, metres.
-    pub anchor_local: DVec3,
-    /// Locked surface normal at `anchor_local` in platform-local space.
-    pub anchor_normal_local: DVec3,
-    /// Locked foot heading vector in platform-local space.
-    pub anchor_forward_local: DVec3,
-    /// Swing lift-off sole point in platform-local space, metres.
-    pub swing_start_local: DVec3,
-    /// Swing lift-off surface normal in platform-local space.
-    pub swing_start_normal_local: DVec3,
-    /// Swing lift-off foot heading in platform-local space.
-    pub swing_start_forward_local: DVec3,
-    /// Swing landing sole target in platform-local space, metres.
-    pub swing_target_local: DVec3,
-    /// Swing landing surface normal in platform-local space.
-    pub swing_target_normal_local: DVec3,
-    /// Swing landing foot heading in platform-local space.
-    pub swing_target_forward_local: DVec3,
-    /// Normalized swing progress in `[0.0, 1.0]`.
-    pub swing_phase: f64,
-    /// Total duration of the current swing phase, seconds.
-    pub swing_duration_s: f64,
-    /// Whether this foot has been initialized onto a valid surface at least once.
-    pub initialized: bool,
-    /// Previous step's platform-local solved sole position while planted (for slide auditing).
-    pub prev_planted_local: Option<DVec3>,
+struct FootState {
+    stance: Stance,
+    platform_id: u64,
+    anchor: LocalContact,
+    swing_start: LocalContact,
+    swing_target: LocalContact,
+    swing_phase: f64,
+    swing_duration_s: f64,
+    initialized: bool,
+    prev_planted_local: Option<DVec3>,
 }
 
 impl Default for FootState {
@@ -204,15 +146,9 @@ impl Default for FootState {
         Self {
             stance: Stance::Airborne,
             platform_id: 0,
-            anchor_local: DVec3::ZERO,
-            anchor_normal_local: DVec3::Y,
-            anchor_forward_local: DVec3::NEG_Z,
-            swing_start_local: DVec3::ZERO,
-            swing_start_normal_local: DVec3::Y,
-            swing_start_forward_local: DVec3::NEG_Z,
-            swing_target_local: DVec3::ZERO,
-            swing_target_normal_local: DVec3::Y,
-            swing_target_forward_local: DVec3::NEG_Z,
+            anchor: LocalContact::default(),
+            swing_start: LocalContact::default(),
+            swing_target: LocalContact::default(),
             swing_phase: 0.0,
             swing_duration_s: 0.24,
             initialized: false,
@@ -221,42 +157,30 @@ impl Default for FootState {
     }
 }
 
-/// Validated, RON-serializable configuration for lower-body foot-locking and pelvis IK.
+fn default_sole_length_m() -> f64 {
+    DEFAULT_SOLE_LENGTH_M
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FootLockConfig {
-    /// Lateral distance from pelvis center to each hip joint, metres (default `0.105 m`).
     pub hip_half_width_m: f64,
-    /// Nominal lateral stance distance from pelvis center to each foot sole, metres (default `0.13 m`).
     pub stance_half_width_m: f64,
-    /// Upper leg (femur) length hip -> knee, metres (default `0.44 m`).
     pub upper_leg_len_m: f64,
-    /// Lower leg (tibia) length knee -> ankle, metres (default `0.44 m`).
     pub lower_leg_len_m: f64,
-    /// Height of the ankle joint above the flat foot sole along foot up, metres (default `0.08 m`).
     pub ankle_height_m: f64,
-    /// Soft-extension reach threshold ratio passed to the 2-bone IK solver (default `0.985`).
+    #[serde(default = "default_sole_length_m")]
+    pub sole_length_m: f64,
     pub soft_limit_ratio: f64,
-    /// Horizontal drift (platform-local, m) between nominal foot and planted anchor that triggers a step.
     pub step_trigger_distance_m: f64,
-    /// Heading yaw drift (rad) between character facing and planted foot that triggers a turn-in-place step.
     pub step_trigger_yaw_rad: f64,
-    /// Stride lead factor ahead of nominal foot along travel direction, as a multiple of `step_trigger_distance_m`.
     pub stride_lead_ratio: f64,
-    /// Extra vertical lift clearance above `max(start_y, end_y)` at mid-swing, metres (clears stair risers).
     pub step_clearance_m: f64,
-    /// Minimum swing phase duration at brisk speeds, seconds.
     pub min_swing_duration_s: f64,
-    /// Maximum swing phase duration at slow speeds, seconds.
     pub max_swing_duration_s: f64,
-    /// Maximum downward vertical pelvis offset to keep the lowest grounded foot planted, metres.
     pub max_pelvis_drop_m: f64,
-    /// Exponential time constant for smooth upward pelvis recovery, seconds.
     pub pelvis_rise_tau_s: f64,
-    /// Safety margin inside `soft_reach` when computing pelvis drop, metres (guarantees exact `< 1e-9 m` IK).
     pub pelvis_reach_margin_m: f64,
-    /// Maximum anatomical ankle pitch angle (toe up/down) when matching ground slope, radians.
     pub max_ankle_pitch_rad: f64,
-    /// Maximum anatomical ankle roll angle (inversion/eversion) when matching cross-slope, radians.
     pub max_ankle_roll_rad: f64,
 }
 
@@ -268,6 +192,7 @@ impl Default for FootLockConfig {
             upper_leg_len_m: 0.44,
             lower_leg_len_m: 0.44,
             ankle_height_m: 0.08,
+            sole_length_m: DEFAULT_SOLE_LENGTH_M,
             soft_limit_ratio: DEFAULT_SOFT_LIMIT_RATIO,
             step_trigger_distance_m: 0.24,
             step_trigger_yaw_rad: 0.55,
@@ -278,7 +203,6 @@ impl Default for FootLockConfig {
             max_pelvis_drop_m: 0.38,
             pelvis_rise_tau_s: 0.08,
             pelvis_reach_margin_m: 0.004,
-            // 38 deg pitch & 34 deg roll: full alignment on 30 deg slopes while rejecting 90 deg stair risers.
             max_ankle_pitch_rad: 38.0_f64.to_radians(),
             max_ankle_roll_rad: 34.0_f64.to_radians(),
         }
@@ -286,198 +210,297 @@ impl Default for FootLockConfig {
 }
 
 impl FootLockConfig {
-    /// Parses and validates a `FootLockConfig` from a RON text string.
     pub fn from_ron(src: &str) -> Result<Self, IkError> {
         let cfg: Self = ron::from_str(src).map_err(|e| IkError::RonParse(e.to_string()))?;
         cfg.validate()?;
         Ok(cfg)
     }
 
-    /// Validates all parameters for finiteness and valid physical ranges.
     pub fn validate(&self) -> Result<(), IkError> {
-        check_non_negative("hip_half_width_m", self.hip_half_width_m)?;
-        check_non_negative("stance_half_width_m", self.stance_half_width_m)?;
-        check_positive("upper_leg_len_m", self.upper_leg_len_m)?;
-        check_positive("lower_leg_len_m", self.lower_leg_len_m)?;
-        check_non_negative("ankle_height_m", self.ankle_height_m)?;
-        check_range("soft_limit_ratio", self.soft_limit_ratio, 0.500_001, 1.0)?;
-        check_positive("step_trigger_distance_m", self.step_trigger_distance_m)?;
-        check_range("step_trigger_yaw_rad", self.step_trigger_yaw_rad, 0.05, std::f64::consts::PI)?;
-        check_range("stride_lead_ratio", self.stride_lead_ratio, 0.0, 1.5)?;
-        check_non_negative("step_clearance_m", self.step_clearance_m)?;
-        check_positive("min_swing_duration_s", self.min_swing_duration_s)?;
-        check_range("max_swing_duration_s", self.max_swing_duration_s, self.min_swing_duration_s, 5.0)?;
-        check_non_negative("max_pelvis_drop_m", self.max_pelvis_drop_m)?;
-        check_non_negative("pelvis_rise_tau_s", self.pelvis_rise_tau_s)?;
-        let soft_reach = self.soft_limit_ratio * (self.upper_leg_len_m + self.lower_leg_len_m);
-        check_range("pelvis_reach_margin_m", self.pelvis_reach_margin_m, 0.0, 0.25 * soft_reach)?;
-        check_range("max_ankle_pitch_rad", self.max_ankle_pitch_rad, 0.0, 1.45)?;
-        check_range("max_ankle_roll_rad", self.max_ankle_roll_rad, 0.0, 1.45)?;
+        for (n, v) in [
+            ("hip_half_width_m", self.hip_half_width_m),
+            ("stance_half_width_m", self.stance_half_width_m),
+            ("ankle_height_m", self.ankle_height_m),
+            ("step_clearance_m", self.step_clearance_m),
+            ("max_pelvis_drop_m", self.max_pelvis_drop_m),
+            ("pelvis_rise_tau_s", self.pelvis_rise_tau_s),
+        ] {
+            check_non_negative(n, v)?;
+        }
+        for (n, v) in [
+            ("upper_leg_len_m", self.upper_leg_len_m),
+            ("lower_leg_len_m", self.lower_leg_len_m),
+            ("step_trigger_distance_m", self.step_trigger_distance_m),
+            ("min_swing_duration_s", self.min_swing_duration_s),
+        ] {
+            check_positive(n, v)?;
+        }
+        let soft = self.soft_limit_ratio * (self.upper_leg_len_m + self.lower_leg_len_m);
+        for (n, v, lo, hi) in [
+            ("sole_length_m", self.sole_length_m, 0.0, 0.60),
+            ("soft_limit_ratio", self.soft_limit_ratio, 0.500_001, 1.0),
+            ("step_trigger_yaw_rad", self.step_trigger_yaw_rad, 0.05, std::f64::consts::PI),
+            ("stride_lead_ratio", self.stride_lead_ratio, 0.0, 1.5),
+            ("max_swing_duration_s", self.max_swing_duration_s, self.min_swing_duration_s, 5.0),
+            ("pelvis_reach_margin_m", self.pelvis_reach_margin_m, 0.0, 0.25 * soft),
+            ("max_ankle_pitch_rad", self.max_ankle_pitch_rad, 0.0, 1.45),
+            ("max_ankle_roll_rad", self.max_ankle_roll_rad, 0.0, 1.45),
+        ] {
+            check_range(n, v, lo, hi)?;
+        }
         Ok(())
     }
 
-    /// Effective leg reach budget used by the pelvis drop solver (`soft_reach - margin`), metres.
     #[inline]
     pub fn pelvis_allowable_reach_m(&self) -> f64 {
         self.soft_limit_ratio * (self.upper_leg_len_m + self.lower_leg_len_m) - self.pelvis_reach_margin_m
     }
 }
 
-/// Real-time Gate 6 foot-locking audit telemetry.
-///
-/// M3 Gate 6 passes when `max_planted_slide_m <= 0.02` and `max_planted_vertical_error_m <= 0.02`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Gate6Metrics {
-    /// Worst tangential drift of any planted foot sole in its supporting `MovingFrame`, metres.
     pub max_planted_slide_m: f64,
-    /// Worst absolute surface-normal sink or float of any planted foot sole, metres.
     pub max_planted_vertical_error_m: f64,
-    /// Total number of planted foot-steps audited.
     pub planted_samples: u64,
-    /// Total number of swing steps initiated.
     pub swing_steps_started: u64,
-    /// Total number of swing steps completed (landed).
     pub swing_steps_landed: u64,
 }
 
 impl Gate6Metrics {
-    /// M3 Gate 6 maximum allowed planted foot slide, metres (`2 cm`).
     pub const GATE_6_LIMIT_M: f64 = 0.02;
 
-    /// Returns `true` if both planted slide and planted vertical error satisfy M3 Gate 6 (`<= 2 cm`).
     #[inline]
     pub fn passes_gate_6(&self) -> bool {
         self.max_planted_slide_m <= Self::GATE_6_LIMIT_M && self.max_planted_vertical_error_m <= Self::GATE_6_LIMIT_M
     }
 }
 
-/// Character pelvis pose and velocity relative to the supporting [`MovingFrame`].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CharacterMotion {
-    /// Nominal un-dropped world-space pelvis position from character physics, metres.
     pub pelvis_nominal_world: DVec3,
-    /// Character world orientation (typically upright facing direction; `-Z` forward, `+Y` up).
     pub character_rotation: DQuat,
-    /// Character horizontal velocity relative to the supporting `MovingFrame`, m/s (in platform-local space).
     pub velocity_local: DVec3,
-    /// Whether the character controller is currently grounded.
     pub grounded: bool,
 }
 
-/// Per-step character motion & ground probe inputs for `FootSolver::step`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LowerBodyInput {
-    /// Nominal un-dropped world-space pelvis position from character physics, metres.
-    pub pelvis_nominal_world: DVec3,
-    /// Character world orientation (typically upright facing direction; `-Z` forward, `+Y` up).
-    pub character_rotation: DQuat,
-    /// Character horizontal velocity relative to the supporting `MovingFrame`, m/s (in platform-local space).
-    pub velocity_local: DVec3,
-    /// Whether the character controller is currently grounded.
-    pub grounded: bool,
-    /// Downward ground hit beneath the left foot probe point.
-    pub left_ground: GroundHit,
-    /// Downward ground hit beneath the right foot probe point.
-    pub right_ground: GroundHit,
-}
-
-/// Solved output for one foot and its leg 2-bone IK chain.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SolvedFoot {
-    /// Current stance (`Planted`, `Swing`, or `Airborne`).
     pub stance: Stance,
-    /// Target foot sole contact position in world space, metres.
     pub sole_target_world: DVec3,
-    /// Actual solved foot sole position reconstructed from post-IK ankle position, metres.
     pub solved_sole_world: DVec3,
-    /// World-space foot orientation aligned to clamped surface normal.
     pub foot_rotation: DQuat,
-    /// Clamped ankle pitch angle relative to character upright, radians (positive = toe up).
     pub ankle_pitch_rad: f64,
-    /// Clamped ankle roll angle relative to character upright, radians.
     pub ankle_roll_rad: f64,
-    /// Solved 2-bone IK chain for this leg (`root = hip`, `mid = knee`, `end = ankle`).
     pub leg_ik: TwoBoneSolution,
-    /// Current step's planted slide error in platform-local tangent plane, metres (`0.0` when swinging).
     pub planted_slide_m: f64,
-    /// Current step's planted vertical error along surface normal, metres (`0.0` when swinging).
     pub planted_vertical_error_m: f64,
 }
 
-/// Complete lower-body IK, pelvis drop, and foot-locking solution for one simulation step.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LowerBodySolution {
-    /// Solved vertical pelvis offset along character up (`<= 0.0`), metres.
     pub pelvis_offset_y: f64,
-    /// Final world-space pelvis position after applying `pelvis_offset_y`, metres.
     pub pelvis_world: DVec3,
-    /// Solved left foot & leg IK.
     pub left: SolvedFoot,
-    /// Solved right foot & leg IK.
     pub right: SolvedFoot,
-    /// Cumulative Gate 6 audit telemetry up to and including this step.
     pub metrics: Gate6Metrics,
 }
 
-/// Stateful moving-frame foot-locking, swing-arc, and pelvis vertical drop solver.
+#[derive(Clone, Copy)]
+struct StepCtx<'a> {
+    frame: &'a MovingFrame,
+    cfg: &'a FootLockConfig,
+    up: DVec3,
+    right: DVec3,
+    fwd: DVec3,
+    up_l: DVec3,
+    fwd_l: DVec3,
+    d_allow: f64,
+}
+
+impl<'a> StepCtx<'a> {
+    fn new(frame: &'a MovingFrame, cfg: &'a FootLockConfig, rot: DQuat) -> Self {
+        let q = quat_normalize(rot);
+        let up = try_normalize(rotate_vec(q, DVec3::Y)).unwrap_or(DVec3::Y);
+        let right = try_normalize(rotate_vec(q, DVec3::X)).unwrap_or(DVec3::X);
+        let fwd = try_normalize(rotate_vec(q, DVec3::NEG_Z)).unwrap_or(DVec3::NEG_Z);
+        Self {
+            frame,
+            cfg,
+            up,
+            right,
+            fwd,
+            up_l: try_normalize(frame.dir_to_local(up)).unwrap_or(DVec3::Y),
+            fwd_l: try_normalize(frame.dir_to_local(fwd)).unwrap_or(DVec3::NEG_Z),
+            d_allow: cfg.pelvis_allowable_reach_m(),
+        }
+    }
+
+    fn min_dist(&self, hip_nom: DVec3, ankle: DVec3) -> f64 {
+        let r = hip_nom - ankle;
+        let v = r.dot(self.up);
+        let h_sq = (r - self.up * v).length_squared();
+        let v_best = v + clamp(if v > 0.0 { -v } else { 0.0 }, -self.cfg.max_pelvis_drop_m, 0.0);
+        libm::sqrt(h_sq + v_best * v_best)
+    }
+
+    fn hit_reachable(&self, hip_nom: DVec3, hit: GroundHit) -> bool {
+        if !hit.valid {
+            return false;
+        }
+        let (rot, _, _) = align_foot_to_normal(
+            self.fwd,
+            self.up,
+            hit.normal,
+            self.cfg.max_ankle_pitch_rad,
+            self.cfg.max_ankle_roll_rad,
+        );
+        let foot_up = try_normalize(rotate_vec(rot, DVec3::Y)).unwrap_or(self.up);
+        self.min_dist(hip_nom, hit.point + foot_up * self.cfg.ankle_height_m) <= self.d_allow
+    }
+
+    fn drift(&self, f: &FootState, nom_w: DVec3) -> f64 {
+        if f.stance != Stance::Planted {
+            return 0.0;
+        }
+        let diff = nom_w - self.frame.point_to_world(f.anchor.point);
+        let dist_r = vec_len(diff - self.up * diff.dot(self.up)) / self.cfg.step_trigger_distance_m;
+        let fa = try_normalize(self.fwd - self.up * self.fwd.dot(self.up)).unwrap_or(DVec3::NEG_Z);
+        let afw = self.frame.dir_to_world(f.anchor.forward);
+        let fb = try_normalize(afw - self.up * afw.dot(self.up)).unwrap_or(DVec3::NEG_Z);
+        dist_r.max(libm::acos(clamp(fa.dot(fb), -1.0, 1.0)) / self.cfg.step_trigger_yaw_rad)
+    }
+
+    fn eval_target(&self, f: &FootState, nom_col: DVec3) -> FootTarget {
+        let (sole_w, normal_w, fwd_w) = match f.stance {
+            Stance::Planted => (
+                self.frame.point_to_world(f.anchor.point),
+                try_normalize(self.frame.dir_to_world(f.anchor.normal)).unwrap_or(self.up),
+                try_normalize(self.frame.dir_to_world(f.anchor.forward)).unwrap_or(self.fwd),
+            ),
+            Stance::Swing => {
+                let u = clamp(f.swing_phase, 0.0, 1.0);
+                let diff = f.swing_target.point - f.swing_start.point;
+                let dy = diff.dot(self.up_l);
+                let abs_dy = libm::fabs(dy);
+                let sb = smoothstep_quintic((abs_dy - 0.02) / 0.04);
+                let (u_h, u_v) = if dy > 0.0 {
+                    (u + (clamp((u - 0.22) / 0.78, 0.0, 1.0) - u) * sb, u + (clamp(u / 0.42, 0.0, 1.0) - u) * sb)
+                } else {
+                    (u + (clamp(u / 0.78, 0.0, 1.0) - u) * sb, u + (clamp((u - 0.58) / 0.42, 0.0, 1.0) - u) * sb)
+                };
+                let s_rot = smoothstep_quintic(u);
+                let lift = (self.cfg.step_clearance_m + 0.5 * abs_dy) * swing_bell_c1(u);
+                let sole_l = f.swing_start.point
+                    + (diff - self.up_l * dy) * smoothstep_quintic(u_h)
+                    + self.up_l * (dy * smoothstep_quintic(u_v) + lift);
+                let n = try_normalize(
+                    self.frame.dir_to_world(f.swing_start.normal) * (1.0 - s_rot)
+                        + self.frame.dir_to_world(f.swing_target.normal) * s_rot,
+                )
+                .unwrap_or(self.up);
+                let fwd = try_normalize(
+                    self.frame.dir_to_world(f.swing_start.forward) * (1.0 - s_rot)
+                        + self.frame.dir_to_world(f.swing_target.forward) * s_rot,
+                )
+                .unwrap_or(self.fwd);
+                (self.frame.point_to_world(sole_l), n, fwd)
+            }
+            Stance::Airborne => {
+                (nom_col - self.up * (0.85 * (self.cfg.upper_leg_len_m + self.cfg.lower_leg_len_m)), self.up, self.fwd)
+            }
+        };
+        let (foot_rot, pitch, roll) =
+            align_foot_to_normal(fwd_w, self.up, normal_w, self.cfg.max_ankle_pitch_rad, self.cfg.max_ankle_roll_rad);
+        let foot_up = try_normalize(rotate_vec(foot_rot, DVec3::Y)).unwrap_or(self.up);
+        FootTarget { sole_w, ankle_w: sole_w + foot_up * self.cfg.ankle_height_m, foot_up, foot_rot, pitch, roll }
+    }
+
+    fn probe_sole_fit<F: FnMut(DVec3) -> GroundHit>(
+        &self,
+        center: DVec3,
+        hip_nom: DVec3,
+        probe_fn: &mut F,
+    ) -> GroundHit {
+        let pad = 0.5 * self.cfg.sole_length_m + 0.005;
+        let mut check = |s: f64| -> (GroundHit, bool) {
+            let p = center + self.fwd * s;
+            let (hc, ht, hh) = (probe_fn(p), probe_fn(p + self.fwd * pad), probe_fn(p - self.fwd * pad));
+            if !(hc.valid && ht.valid && hh.valid) {
+                return (hc, false);
+            }
+            let n = try_normalize(hc.normal).unwrap_or(self.up);
+            let flat = libm::fabs((ht.point - hc.point).dot(n)) <= SOLE_STEP_TOL_M
+                && libm::fabs((hh.point - hc.point).dot(n)) <= SOLE_STEP_TOL_M;
+            (hc, flat)
+        };
+        let (base_hit, base_flat) = check(0.0);
+        if !base_hit.valid || base_flat {
+            return base_hit;
+        }
+        let Some((s0, best)) = (1..=18).find_map(|k| {
+            let d = 0.01 * (k as f64);
+            [d, -d].into_iter().find_map(|s| {
+                let (h, flat) = check(s);
+                (flat && self.hit_reachable(hip_nom, h)).then_some((s, h))
+            })
+        }) else {
+            return base_hit;
+        };
+        let (mut lo, mut hi) = (s0, s0);
+        for k in 1..=3 {
+            if check(s0 + 0.01 * (k as f64)).1 {
+                hi = s0 + 0.01 * (k as f64);
+            } else {
+                break;
+            }
+        }
+        for k in 1..=3 {
+            if check(s0 - 0.01 * (k as f64)).1 {
+                lo = s0 - 0.01 * (k as f64);
+            } else {
+                break;
+            }
+        }
+        let (mid, mid_flat) = check(0.5 * (lo + hi));
+        if mid_flat && self.hit_reachable(hip_nom, mid) { mid } else { best }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FootTarget {
+    sole_w: DVec3,
+    ankle_w: DVec3,
+    foot_up: DVec3,
+    foot_rot: DQuat,
+    pitch: f64,
+    roll: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FootSolver {
     config: FootLockConfig,
-    left: FootState,
-    right: FootState,
+    feet: [FootState; 2],
     pelvis_offset_y: f64,
-    last_swung: FootSide,
+    last_swung: usize,
     metrics: Gate6Metrics,
 }
 
 impl FootSolver {
-    /// Creates a new `FootSolver` after validating `config`.
     pub fn new(config: FootLockConfig) -> Result<Self, IkError> {
         config.validate()?;
         Ok(Self {
             config,
-            left: FootState::default(),
-            right: FootState::default(),
+            feet: [FootState::default(), FootState::default()],
             pelvis_offset_y: 0.0,
-            last_swung: FootSide::Right,
+            last_swung: 1,
             metrics: Gate6Metrics::default(),
         })
     }
 
-    /// Returns the active configuration.
-    pub fn config(&self) -> &FootLockConfig {
-        &self.config
-    }
-
-    /// Returns persistent state for the requested foot.
-    pub fn foot_state(&self, side: FootSide) -> &FootState {
-        match side {
-            FootSide::Left => &self.left,
-            FootSide::Right => &self.right,
-        }
-    }
-
-    /// Returns the current vertical pelvis offset (`<= 0.0`), metres.
-    pub fn pelvis_offset_y(&self) -> f64 {
-        self.pelvis_offset_y
-    }
-
-    /// Returns cumulative Gate 6 audit metrics.
     pub fn metrics(&self) -> Gate6Metrics {
         self.metrics
     }
 
-    /// Resets cumulative Gate 6 audit counters without disturbing foot stance state.
-    pub fn reset_metrics(&mut self) {
-        self.metrics = Gate6Metrics::default();
-    }
-
-    /// Computes the world-space horizontal column points `(left_probe, right_probe)` where the
-    /// caller should cast ground probes before invoking [`Self::step`].
-    ///
-    /// When a foot is swinging or about to step, the probe point projects ahead of the nominal
-    /// hip column along `velocity_local` so stair risers and slope changes are sampled at the
-    /// actual landing zone.
     pub fn probe_points_world(
         &self,
         frame: &MovingFrame,
@@ -485,467 +508,301 @@ impl FootSolver {
         character_rotation: DQuat,
         velocity_local: DVec3,
     ) -> (DVec3, DVec3) {
-        let left_p = self.probe_point_for_side(
-            FootSide::Left,
-            &self.left,
-            frame,
-            pelvis_nominal_world,
-            character_rotation,
-            velocity_local,
-        );
-        let right_p = self.probe_point_for_side(
-            FootSide::Right,
-            &self.right,
-            frame,
-            pelvis_nominal_world,
-            character_rotation,
-            velocity_local,
-        );
-        (left_p, right_p)
-    }
-
-    fn probe_point_for_side(
-        &self,
-        side: FootSide,
-        state: &FootState,
-        frame: &MovingFrame,
-        pelvis_nominal_world: DVec3,
-        character_rotation: DQuat,
-        velocity_local: DVec3,
-    ) -> DVec3 {
-        let char_rot = quat_normalize(character_rotation);
-        let char_up = try_normalize(rotate_vec(char_rot, DVec3::Y)).unwrap_or(DVec3::Y);
-        let char_right = try_normalize(rotate_vec(char_rot, DVec3::X)).unwrap_or(DVec3::X);
-        let nominal_col_world =
-            pelvis_nominal_world + char_right * (side.lateral_sign() * self.config.stance_half_width_m);
-
-        // Project probe down along -char_up to nominal sole height so tilted platforms never
-        // introduce pelvis-height parallax into downward ground probes.
-        let nominal_leg_drop = self.config.upper_leg_len_m + self.config.lower_leg_len_m;
-        let nominal_sole_world = nominal_col_world - char_up * nominal_leg_drop;
-
-        // Project stride lead in platform-local tangent plane when moving.
-        let vel_horiz_local = DVec3::new(velocity_local.x, 0.0, velocity_local.z);
-        let speed = vec_len(vel_horiz_local);
-        let lead_world = if speed > 1e-3
-            && (state.stance == Stance::Swing
-                || !state.initialized
-                || self.would_step(state, frame, nominal_col_world, char_rot))
-        {
-            let dir_local = vel_horiz_local * (1.0 / speed);
-            let speed_scale = clamp(speed / 1.2, 0.35, 1.0);
-            frame.dir_to_world(
-                dir_local * (self.config.step_trigger_distance_m * self.config.stride_lead_ratio * speed_scale),
-            )
-        } else {
-            DVec3::ZERO
+        let ctx = StepCtx::new(frame, &self.config, character_rotation);
+        let vel_h = velocity_local - ctx.up_l * velocity_local.dot(ctx.up_l);
+        let speed = vec_len(vel_h);
+        let nom_drop = self.config.upper_leg_len_m + self.config.lower_leg_len_m;
+        let side = |i: usize, sign: f64| {
+            let nom_col = pelvis_nominal_world + ctx.right * (sign * self.config.stance_half_width_m);
+            let nom_sole = nom_col - ctx.up * nom_drop;
+            let f = &self.feet[i];
+            if speed > 1e-3 && (f.stance != Stance::Planted || !f.initialized || ctx.drift(f, nom_col) >= 0.85) {
+                let lead = clamp(
+                    self.config.step_trigger_distance_m
+                        * self.config.stride_lead_ratio
+                        * clamp(speed / 1.2, 0.35, 1.65),
+                    0.0,
+                    0.34 * ctx.d_allow,
+                );
+                nom_sole + frame.dir_to_world(vel_h * (lead / speed))
+            } else {
+                nom_sole
+            }
         };
-
-        nominal_sole_world + lead_world
+        (side(0, -1.0), side(1, 1.0))
     }
 
-    fn would_step(
-        &self,
-        state: &FootState,
-        frame: &MovingFrame,
-        nominal_col_world: DVec3,
-        character_rotation: DQuat,
-    ) -> bool {
-        if state.stance != Stance::Planted {
-            return false;
-        }
-        let char_up = try_normalize(rotate_vec(character_rotation, DVec3::Y)).unwrap_or(DVec3::Y);
-        let char_fwd = try_normalize(rotate_vec(character_rotation, DVec3::NEG_Z)).unwrap_or(DVec3::NEG_Z);
-        foot_drift_metric(state, frame, nominal_col_world, char_up, char_fwd, &self.config) >= 1.0
-    }
-
-    /// Convenience wrapper that probes the ground at [`Self::probe_points_world`] via `probe_fn`
-    /// and advances the solver by `dt` seconds.
-    pub fn step_with_probe<F>(
+    pub fn step_with_probe<F: FnMut(DVec3) -> GroundHit>(
         &mut self,
         dt: f64,
         frame: &MovingFrame,
         motion: &CharacterMotion,
         mut probe_fn: F,
-    ) -> Result<LowerBodySolution, IkError>
-    where
-        F: FnMut(DVec3) -> GroundHit,
-    {
-        let (left_probe, right_probe) = self.probe_points_world(
+    ) -> Result<LowerBodySolution, IkError> {
+        let (lp, rp) = self.probe_points_world(
             frame,
             motion.pelvis_nominal_world,
             motion.character_rotation,
             motion.velocity_local,
         );
-        let left_ground = probe_fn(left_probe);
-        let right_ground = probe_fn(right_probe);
-        self.step(
-            dt,
-            frame,
-            &LowerBodyInput {
-                pelvis_nominal_world: motion.pelvis_nominal_world,
-                character_rotation: motion.character_rotation,
-                velocity_local: motion.velocity_local,
-                grounded: motion.grounded,
-                left_ground,
-                right_ground,
-            },
-        )
+        let ctx = StepCtx::new(frame, &self.config, motion.character_rotation);
+        let probes = [lp, rp];
+        let mut hits = [GroundHit::miss(); 2];
+        for (i, sign) in [-1.0_f64, 1.0].into_iter().enumerate() {
+            let hip_nom = motion.pelvis_nominal_world + ctx.right * (sign * self.config.hip_half_width_m);
+            let nom_col = motion.pelvis_nominal_world + ctx.right * (sign * self.config.stance_half_width_m);
+            let f = &self.feet[i];
+            let fit = self.config.sole_length_m > 1e-4
+                && (!f.initialized || f.stance != Stance::Planted || ctx.drift(f, nom_col) >= 0.50);
+            hits[i] = if fit { ctx.probe_sole_fit(probes[i], hip_nom, &mut probe_fn) } else { probe_fn(probes[i]) };
+        }
+        self.step(dt, frame, motion, hits[0], hits[1])
     }
 
-    /// Advances foot locking, swing arcs, pelvis vertical drop, and 2-bone leg IK by `dt` seconds.
-    pub fn step(&mut self, dt: f64, frame: &MovingFrame, input: &LowerBodyInput) -> Result<LowerBodySolution, IkError> {
+    pub fn step(
+        &mut self,
+        dt: f64,
+        frame: &MovingFrame,
+        motion: &CharacterMotion,
+        left_ground: GroundHit,
+        right_ground: GroundHit,
+    ) -> Result<LowerBodySolution, IkError> {
         check_non_negative("dt", dt)?;
         frame.validate()?;
-        check_vec3_finite("pelvis_nominal_world", input.pelvis_nominal_world)?;
-        check_quat_valid("character_rotation", input.character_rotation)?;
-        check_vec3_finite("velocity_local", input.velocity_local)?;
-        input.left_ground.validate()?;
-        input.right_ground.validate()?;
+        check_vec3_finite("pelvis_nominal_world", motion.pelvis_nominal_world)?;
+        check_quat_valid("character_rotation", motion.character_rotation)?;
+        check_vec3_finite("velocity_local", motion.velocity_local)?;
+        left_ground.validate()?;
+        right_ground.validate()?;
 
-        let char_rot = quat_normalize(input.character_rotation);
-        let char_up = try_normalize(rotate_vec(char_rot, DVec3::Y)).unwrap_or(DVec3::Y);
-        let char_right = try_normalize(rotate_vec(char_rot, DVec3::X)).unwrap_or(DVec3::X);
-        let char_fwd = try_normalize(rotate_vec(char_rot, DVec3::NEG_Z)).unwrap_or(DVec3::NEG_Z);
-        let char_fwd_local = try_normalize(frame.dir_to_local(char_fwd)).unwrap_or(DVec3::NEG_Z);
-
-        let left_nom_world = input.pelvis_nominal_world + char_right * (-self.config.stance_half_width_m);
-        let right_nom_world = input.pelvis_nominal_world + char_right * self.config.stance_half_width_m;
-
-        let speed_horiz = libm::sqrt(
-            input.velocity_local.x * input.velocity_local.x + input.velocity_local.z * input.velocity_local.z,
-        );
+        let ctx = StepCtx::new(frame, &self.config, motion.character_rotation);
+        let nom_cols = [
+            motion.pelvis_nominal_world - ctx.right * self.config.stance_half_width_m,
+            motion.pelvis_nominal_world + ctx.right * self.config.stance_half_width_m,
+        ];
+        let hips_nom = [
+            motion.pelvis_nominal_world - ctx.right * self.config.hip_half_width_m,
+            motion.pelvis_nominal_world + ctx.right * self.config.hip_half_width_m,
+        ];
+        let hits = [left_ground, right_ground];
+        let vel_h = motion.velocity_local - ctx.up_l * motion.velocity_local.dot(ctx.up_l);
+        let speed = vec_len(vel_h);
+        let running = speed >= RUN_FLIGHT_SPEED_MPS;
         let swing_dur = clamp(
-            self.config.step_trigger_distance_m / if speed_horiz > 0.6 { speed_horiz } else { 0.6 },
+            if running {
+                0.16 + 0.015 * (speed - RUN_FLIGHT_SPEED_MPS)
+            } else {
+                self.config.step_trigger_distance_m / speed.max(0.6)
+            },
             self.config.min_swing_duration_s,
             self.config.max_swing_duration_s,
         );
 
-        // Step 1: Handle airborne / initialization / stance updates.
-        if !input.grounded {
-            self.left.stance = Stance::Airborne;
-            self.right.stance = Stance::Airborne;
-            self.left.prev_planted_local = None;
-            self.right.prev_planted_local = None;
+        if !motion.grounded {
+            for f in &mut self.feet {
+                f.stance = Stance::Airborne;
+                f.prev_planted_local = None;
+            }
         } else {
-            // Initialize uninitialized or airborne feet onto ground hits cleanly.
-            init_or_land_foot(&mut self.left, frame, input.left_ground, char_fwd_local);
-            init_or_land_foot(&mut self.right, frame, input.right_ground, char_fwd_local);
-
-            // Advance active swings first so a landing foot frees the opposite foot to lift.
-            if advance_swing(&mut self.left, dt, frame, input.left_ground, char_fwd_local) {
-                self.metrics.swing_steps_landed += 1;
-            }
-            if advance_swing(&mut self.right, dt, frame, input.right_ground, char_fwd_local) {
-                self.metrics.swing_steps_landed += 1;
-            }
-
-            // Decide whether to trigger a new swing step (strict alternating bipedal support).
-            let left_err = foot_drift_metric(&self.left, frame, left_nom_world, char_up, char_fwd, &self.config);
-            let right_err = foot_drift_metric(&self.right, frame, right_nom_world, char_up, char_fwd, &self.config);
-
-            // When starting to walk from a side-by-side stance, trigger the first step cleanly at
-            // half threshold so the character steps out naturally without excessive initial lean.
-            let trigger_threshold =
-                if speed_horiz > 0.25 && self.left.stance == Stance::Planted && self.right.stance == Stance::Planted {
-                    let travel_dir =
-                        DVec3::new(input.velocity_local.x / speed_horiz, 0.0, input.velocity_local.z / speed_horiz);
-                    let foot_stagger = libm::fabs((self.left.anchor_local - self.right.anchor_local).dot(travel_dir));
-                    if foot_stagger < 0.08 { 0.50 } else { 1.0 }
-                } else {
-                    1.0
-                };
-
-            let left_can_step = self.left.stance == Stance::Planted
-                && self.right.stance == Stance::Planted
-                && input.left_ground.valid
-                && left_err >= trigger_threshold;
-            let right_can_step = self.right.stance == Stance::Planted
-                && self.left.stance == Stance::Planted
-                && input.right_ground.valid
-                && right_err >= trigger_threshold;
-
-            let chosen = match (left_can_step, right_can_step) {
-                (true, false) => Some(FootSide::Left),
-                (false, true) => Some(FootSide::Right),
-                (true, true) => {
-                    // Alternate feet when drift is similar; otherwise pick the larger drift.
-                    if libm::fabs(left_err - right_err) < 0.15 {
-                        Some(match self.last_swung {
-                            FootSide::Left => FootSide::Right,
-                            FootSide::Right => FootSide::Left,
-                        })
-                    } else if left_err > right_err {
-                        Some(FootSide::Left)
-                    } else {
-                        Some(FootSide::Right)
+            let hit_ok = [0, 1].map(|i| ctx.hit_reachable(hips_nom[i], hits[i]));
+            for i in 0..2 {
+                let f = &mut self.feet[i];
+                if !f.initialized || f.stance == Stance::Airborne || f.platform_id != frame.platform_id {
+                    if hit_ok[i] {
+                        plant(f, frame, hits[i], ctx.fwd_l);
+                    } else if f.platform_id != frame.platform_id {
+                        f.stance = Stance::Airborne;
+                        f.prev_planted_local = None;
                     }
                 }
+                if f.stance == Stance::Swing {
+                    let cur_ok = ctx.hit_reachable(hips_nom[i], f.swing_target.to_hit(frame, ctx.up));
+                    if hit_ok[i] && (f.swing_phase < 0.75 || !cur_ok) {
+                        f.swing_target = LocalContact::from_hit(frame, hits[i], ctx.fwd_l);
+                    }
+                    f.swing_phase += dt / if f.swing_duration_s > 1e-6 { f.swing_duration_s } else { 0.2 };
+                    if f.swing_phase >= 1.0 {
+                        f.swing_phase = 0.0;
+                        if ctx.hit_reachable(hips_nom[i], f.swing_target.to_hit(frame, ctx.up)) {
+                            f.stance = Stance::Planted;
+                            f.platform_id = frame.platform_id;
+                            f.anchor = f.swing_target;
+                            f.prev_planted_local = Some(f.anchor.point);
+                            self.metrics.swing_steps_landed += 1;
+                        } else {
+                            f.stance = Stance::Airborne;
+                            f.prev_planted_local = None;
+                        }
+                    }
+                }
+                if f.stance == Stance::Planted
+                    && ctx.min_dist(hips_nom[i], ctx.eval_target(f, nom_cols[i]).ankle_w) > ctx.d_allow * 0.992
+                {
+                    if hit_ok[i] {
+                        start_swing(f, frame, hits[i], ctx.fwd_l, swing_dur);
+                        self.last_swung = i;
+                        self.metrics.swing_steps_started += 1;
+                    } else {
+                        f.stance = Stance::Airborne;
+                        f.prev_planted_local = None;
+                    }
+                }
+            }
+
+            let errs = [0, 1].map(|i| ctx.drift(&self.feet[i], nom_cols[i]));
+            let both_p = self.feet[0].stance == Stance::Planted && self.feet[1].stance == Stance::Planted;
+            let base_th = if speed > 0.25
+                && both_p
+                && libm::fabs((self.feet[0].anchor.point - self.feet[1].anchor.point).dot(vel_h * (1.0 / speed))) < 0.08
+            {
+                0.50
+            } else {
+                1.0
+            };
+            let can = [0, 1].map(|i| {
+                let o = &self.feet[1 - i];
+                let o_ok =
+                    o.stance == Stance::Planted || (running && o.stance == Stance::Swing && o.swing_phase >= 0.25);
+                let th = if running && o.stance == Stance::Swing { 0.90 } else { base_th };
+                self.feet[i].stance == Stance::Planted && hit_ok[i] && o_ok && errs[i] >= th
+            });
+            let chosen = match (can[0], can[1]) {
+                (true, false) => Some(0),
+                (false, true) => Some(1),
+                (true, true) => Some(if libm::fabs(errs[0] - errs[1]) < 0.15 {
+                    1 - self.last_swung
+                } else if errs[0] > errs[1] {
+                    0
+                } else {
+                    1
+                }),
                 (false, false) => None,
             };
-
-            if let Some(side) = chosen {
-                match side {
-                    FootSide::Left => {
-                        start_swing(&mut self.left, frame, input.left_ground, char_fwd_local, swing_dur);
-                    }
-                    FootSide::Right => {
-                        start_swing(&mut self.right, frame, input.right_ground, char_fwd_local, swing_dur);
-                    }
-                }
-                self.last_swung = side;
+            if let Some(i) = chosen {
+                start_swing(&mut self.feet[i], frame, hits[i], ctx.fwd_l, swing_dur);
+                self.last_swung = i;
                 self.metrics.swing_steps_started += 1;
             }
         }
 
-        // Step 2: Evaluate desired world-space sole targets, surface normals, and ankle orientations.
-        let left_target = evaluate_foot_target(&self.left, frame, left_nom_world, char_up, char_fwd, &self.config);
-        let right_target = evaluate_foot_target(&self.right, frame, right_nom_world, char_up, char_fwd, &self.config);
-
-        // Step 3: Solve exact quadratic pelvis vertical drop so every grounded foot stays inside
-        // the exact-reach zone (`d_allow = soft_reach - margin`) and NEVER floats!
-        let left_hip_nom = input.pelvis_nominal_world + char_right * (-self.config.hip_half_width_m);
-        let right_hip_nom = input.pelvis_nominal_world + char_right * self.config.hip_half_width_m;
-        let d_allow = self.config.pelvis_allowable_reach_m();
-
-        let mut required_drop = 0.0_f64;
-        if self.left.stance == Stance::Planted {
-            required_drop = required_drop.min(required_pelvis_drop_for_leg(
-                left_hip_nom,
-                left_target.ankle_world,
-                char_up,
-                d_allow,
-            ));
+        let mut targets = [0, 1].map(|i| ctx.eval_target(&self.feet[i], nom_cols[i]));
+        let mut req_drop = 0.0_f64;
+        for i in 0..2 {
+            if self.feet[i].stance == Stance::Planted {
+                req_drop =
+                    req_drop.min(required_pelvis_drop_for_leg(hips_nom[i], targets[i].ankle_w, ctx.up, ctx.d_allow));
+            } else if self.feet[i].stance == Stance::Swing && self.feet[i].swing_phase > 0.75 {
+                let b = (self.feet[i].swing_phase - 0.75) / 0.25;
+                req_drop = req_drop
+                    .min(required_pelvis_drop_for_leg(hips_nom[i], targets[i].ankle_w, ctx.up, ctx.d_allow) * b);
+            }
         }
-        if self.right.stance == Stance::Planted {
-            required_drop = required_drop.min(required_pelvis_drop_for_leg(
-                right_hip_nom,
-                right_target.ankle_world,
-                char_up,
-                d_allow,
-            ));
-        }
-        // Also gently accommodate swinging foot if near touchdown (`swing_phase > 0.75`) so landing is seamless.
-        if self.left.stance == Stance::Swing && self.left.swing_phase > 0.75 {
-            let blend = (self.left.swing_phase - 0.75) / 0.25;
-            let drop = required_pelvis_drop_for_leg(left_hip_nom, left_target.ankle_world, char_up, d_allow);
-            required_drop = required_drop.min(drop * blend);
-        }
-        if self.right.stance == Stance::Swing && self.right.swing_phase > 0.75 {
-            let blend = (self.right.swing_phase - 0.75) / 0.25;
-            let drop = required_pelvis_drop_for_leg(right_hip_nom, right_target.ankle_world, char_up, d_allow);
-            required_drop = required_drop.min(drop * blend);
-        }
-
-        required_drop = clamp(required_drop, -self.config.max_pelvis_drop_m, 0.0);
-
-        // Immediate downward drop guarantees 0.0 mm float on the exact frame a step-down or roll
-        // happens; upward recovery smooths exponentially for natural weight.
-        if required_drop < self.pelvis_offset_y {
-            self.pelvis_offset_y = required_drop;
+        req_drop = clamp(req_drop, -self.config.max_pelvis_drop_m, 0.0);
+        self.pelvis_offset_y = if req_drop < self.pelvis_offset_y {
+            req_drop
         } else {
-            let alpha = exp_smoothing_alpha(dt, self.config.pelvis_rise_tau_s);
-            self.pelvis_offset_y += (required_drop - self.pelvis_offset_y) * alpha;
-            if self.pelvis_offset_y > 0.0 {
-                self.pelvis_offset_y = 0.0;
+            (self.pelvis_offset_y
+                + (req_drop - self.pelvis_offset_y) * exp_smoothing_alpha(dt, self.config.pelvis_rise_tau_s))
+            .min(0.0)
+        };
+
+        let pelvis_world = motion.pelvis_nominal_world + ctx.up * self.pelvis_offset_y;
+        let hips = [
+            pelvis_world - ctx.right * self.config.hip_half_width_m,
+            pelvis_world + ctx.right * self.config.hip_half_width_m,
+        ];
+        for i in 0..2 {
+            if self.feet[i].stance == Stance::Planted && vec_len(hips[i] - targets[i].ankle_w) > ctx.d_allow + 1e-4 {
+                self.feet[i].stance = Stance::Airborne;
+                self.feet[i].prev_planted_local = None;
+                targets[i] = ctx.eval_target(&self.feet[i], nom_cols[i]);
             }
         }
 
-        let pelvis_world = input.pelvis_nominal_world + char_up * self.pelvis_offset_y;
-        let left_hip = pelvis_world + char_right * (-self.config.hip_half_width_m);
-        let right_hip = pelvis_world + char_right * self.config.hip_half_width_m;
-
-        // Step 4: Solve analytical 2-bone IK for both legs.
-        let left_pole = try_normalize(char_fwd + char_right * (-0.08)).unwrap_or(char_fwd);
-        let right_pole = try_normalize(char_fwd + char_right * 0.08).unwrap_or(char_fwd);
-
-        let left_solved = solve_and_audit_foot(
-            &mut self.left,
-            frame,
-            left_hip,
-            left_target,
-            left_pole,
-            char_up,
-            &self.config,
-            &mut self.metrics,
-        )?;
-        let right_solved = solve_and_audit_foot(
-            &mut self.right,
-            frame,
-            right_hip,
-            right_target,
-            right_pole,
-            char_up,
-            &self.config,
-            &mut self.metrics,
-        )?;
-
+        let poles = [
+            try_normalize(ctx.fwd - ctx.right * 0.08).unwrap_or(ctx.fwd),
+            try_normalize(ctx.fwd + ctx.right * 0.08).unwrap_or(ctx.fwd),
+        ];
+        let left = solve_foot(&mut self.feet[0], &ctx, hips[0], targets[0], poles[0], &mut self.metrics)?;
+        let right = solve_foot(&mut self.feet[1], &ctx, hips[1], targets[1], poles[1], &mut self.metrics)?;
         Ok(LowerBodySolution {
             pelvis_offset_y: self.pelvis_offset_y,
             pelvis_world,
-            left: left_solved,
-            right: right_solved,
+            left,
+            right,
             metrics: self.metrics,
         })
     }
 }
 
-struct EvaluatedFootTarget {
-    sole_world: DVec3,
-    ankle_world: DVec3,
-    foot_up_world: DVec3,
-    foot_rotation: DQuat,
-    ankle_pitch_rad: f64,
-    ankle_roll_rad: f64,
+fn plant(f: &mut FootState, frame: &MovingFrame, hit: GroundHit, fwd_l: DVec3) {
+    f.stance = Stance::Planted;
+    f.platform_id = frame.platform_id;
+    f.anchor = LocalContact::from_hit(frame, hit, fwd_l);
+    f.swing_phase = 0.0;
+    f.initialized = true;
+    f.prev_planted_local = Some(f.anchor.point);
 }
 
-fn init_or_land_foot(foot: &mut FootState, frame: &MovingFrame, hit: GroundHit, char_fwd_local: DVec3) {
-    if !foot.initialized || foot.stance == Stance::Airborne {
-        if hit.valid {
-            foot.stance = Stance::Planted;
-            foot.platform_id = frame.platform_id;
-            foot.anchor_local = frame.point_to_local(hit.point);
-            foot.anchor_normal_local = try_normalize(frame.dir_to_local(hit.normal)).unwrap_or(DVec3::Y);
-            foot.anchor_forward_local = char_fwd_local;
-            foot.swing_phase = 0.0;
-            foot.initialized = true;
-            foot.prev_planted_local = Some(foot.anchor_local);
-        }
-    } else if foot.platform_id != frame.platform_id && hit.valid {
-        // Re-anchor cleanly when transitioning onto a different platform frame.
-        foot.platform_id = frame.platform_id;
-        foot.anchor_local = frame.point_to_local(hit.point);
-        foot.anchor_normal_local = try_normalize(frame.dir_to_local(hit.normal)).unwrap_or(DVec3::Y);
-        foot.anchor_forward_local = char_fwd_local;
-        foot.prev_planted_local = Some(foot.anchor_local);
+fn start_swing(f: &mut FootState, frame: &MovingFrame, hit: GroundHit, fwd_l: DVec3, duration_s: f64) {
+    f.stance = Stance::Swing;
+    f.platform_id = frame.platform_id;
+    f.swing_start = f.anchor;
+    f.swing_target = LocalContact::from_hit(frame, hit, fwd_l);
+    f.swing_phase = 0.0;
+    f.swing_duration_s = duration_s;
+    f.prev_planted_local = None;
+}
+
+fn solve_foot(
+    f: &mut FootState,
+    ctx: &StepCtx<'_>,
+    hip_w: DVec3,
+    t: FootTarget,
+    pole: DVec3,
+    m: &mut Gate6Metrics,
+) -> Result<SolvedFoot, IkError> {
+    let leg_ik = solve_two_bone_ik(&TwoBoneChain::for_limb(
+        hip_w,
+        -ctx.up,
+        t.ankle_w,
+        pole,
+        ctx.cfg.upper_leg_len_m,
+        ctx.cfg.lower_leg_len_m,
+        ctx.cfg.soft_limit_ratio,
+    ))?;
+    let solved_sole_world = leg_ik.end_pos - t.foot_up * ctx.cfg.ankle_height_m;
+    let (mut slide, mut vert) = (0.0, 0.0);
+    if f.stance == Stance::Planted {
+        let solved_l = ctx.frame.point_to_local(solved_sole_world);
+        let n = try_normalize(f.anchor.normal).unwrap_or(DVec3::Y);
+        let da = solved_l - f.anchor.point;
+        vert = libm::fabs(da.dot(n));
+        let slide_s = f.prev_planted_local.map_or(0.0, |p| {
+            let ds = solved_l - p;
+            vec_len(ds - n * ds.dot(n))
+        });
+        f.prev_planted_local = Some(solved_l);
+        slide = vec_len(da - n * da.dot(n)).max(slide_s);
+        check_finite("planted_slide_m", slide)?;
+        check_finite("planted_vertical_error_m", vert)?;
+        m.max_planted_slide_m = m.max_planted_slide_m.max(slide);
+        m.max_planted_vertical_error_m = m.max_planted_vertical_error_m.max(vert);
+        m.planted_samples += 1;
     }
+    Ok(SolvedFoot {
+        stance: f.stance,
+        sole_target_world: t.sole_w,
+        solved_sole_world,
+        foot_rotation: t.foot_rot,
+        ankle_pitch_rad: t.pitch,
+        ankle_roll_rad: t.roll,
+        leg_ik,
+        planted_slide_m: slide,
+        planted_vertical_error_m: vert,
+    })
 }
 
-fn start_swing(foot: &mut FootState, frame: &MovingFrame, hit: GroundHit, char_fwd_local: DVec3, duration_s: f64) {
-    foot.stance = Stance::Swing;
-    foot.platform_id = frame.platform_id;
-    foot.swing_start_local = foot.anchor_local;
-    foot.swing_start_normal_local = foot.anchor_normal_local;
-    foot.swing_start_forward_local = foot.anchor_forward_local;
-    foot.swing_target_local = frame.point_to_local(hit.point);
-    foot.swing_target_normal_local = try_normalize(frame.dir_to_local(hit.normal)).unwrap_or(DVec3::Y);
-    foot.swing_target_forward_local = char_fwd_local;
-    foot.swing_phase = 0.0;
-    foot.swing_duration_s = duration_s;
-    foot.prev_planted_local = None;
-}
-
-/// Advances an active swing; returns `true` if the foot landed this step.
-fn advance_swing(foot: &mut FootState, dt: f64, frame: &MovingFrame, hit: GroundHit, char_fwd_local: DVec3) -> bool {
-    if foot.stance != Stance::Swing {
-        return false;
-    }
-    // Continuously refine landing point while swinging so steering or stairs stay exact.
-    if hit.valid {
-        foot.swing_target_local = frame.point_to_local(hit.point);
-        foot.swing_target_normal_local = try_normalize(frame.dir_to_local(hit.normal)).unwrap_or(DVec3::Y);
-        foot.swing_target_forward_local = char_fwd_local;
-    }
-
-    let dur = if foot.swing_duration_s > 1e-6 { foot.swing_duration_s } else { 0.2 };
-    foot.swing_phase += dt / dur;
-
-    if foot.swing_phase >= 1.0 {
-        foot.stance = Stance::Planted;
-        foot.swing_phase = 0.0;
-        foot.platform_id = frame.platform_id;
-        foot.anchor_local = foot.swing_target_local;
-        foot.anchor_normal_local = foot.swing_target_normal_local;
-        foot.anchor_forward_local = foot.swing_target_forward_local;
-        foot.prev_planted_local = Some(foot.anchor_local);
-        true
-    } else {
-        false
-    }
-}
-
-fn foot_drift_metric(
-    foot: &FootState,
-    frame: &MovingFrame,
-    nom_world: DVec3,
-    char_up: DVec3,
-    char_fwd: DVec3,
-    cfg: &FootLockConfig,
-) -> f64 {
-    if foot.stance != Stance::Planted {
-        return 0.0;
-    }
-    let anchor_world = frame.point_to_world(foot.anchor_local);
-    let diff = nom_world - anchor_world;
-    // Measure drift strictly perpendicular to char_up (eliminates height-parallax on rolling decks).
-    let diff_horiz = diff - char_up * diff.dot(char_up);
-    let horiz = vec_len(diff_horiz);
-    let dist_ratio = horiz / cfg.step_trigger_distance_m;
-
-    let fwd_a = try_normalize(char_fwd - char_up * char_fwd.dot(char_up)).unwrap_or(DVec3::NEG_Z);
-    let anchor_fwd_w = frame.dir_to_world(foot.anchor_forward_local);
-    let fwd_b = try_normalize(anchor_fwd_w - char_up * anchor_fwd_w.dot(char_up)).unwrap_or(DVec3::NEG_Z);
-    let yaw_err = libm::acos(clamp(fwd_a.dot(fwd_b), -1.0, 1.0));
-    let yaw_ratio = yaw_err / cfg.step_trigger_yaw_rad;
-
-    if dist_ratio > yaw_ratio { dist_ratio } else { yaw_ratio }
-}
-
-fn evaluate_foot_target(
-    foot: &FootState,
-    frame: &MovingFrame,
-    nominal_col_world: DVec3,
-    char_up: DVec3,
-    char_fwd: DVec3,
-    cfg: &FootLockConfig,
-) -> EvaluatedFootTarget {
-    let (sole_world, normal_world, forward_world) = match foot.stance {
-        Stance::Planted => {
-            let s = frame.point_to_world(foot.anchor_local);
-            let n = try_normalize(frame.dir_to_world(foot.anchor_normal_local)).unwrap_or(char_up);
-            let f = try_normalize(frame.dir_to_world(foot.anchor_forward_local)).unwrap_or(char_fwd);
-            (s, n, f)
-        }
-        Stance::Swing => {
-            let u = clamp(foot.swing_phase, 0.0, 1.0);
-            let s_curve = smoothstep_quintic(u);
-            let bell = swing_bell_c1(u);
-
-            // C^1-smooth horizontal + vertical chord plus riser-clearing lift:
-            // At u = 0.5, y = max(start.y, end.y) + step_clearance_m, clearing stair risers cleanly!
-            let base_local = foot.swing_start_local + (foot.swing_target_local - foot.swing_start_local) * s_curve;
-            let height_diff = libm::fabs(foot.swing_target_local.y - foot.swing_start_local.y);
-            let lift_local = (cfg.step_clearance_m + 0.5 * height_diff) * bell;
-            let sole_local = DVec3::new(base_local.x, base_local.y + lift_local, base_local.z);
-
-            let n_start = frame.dir_to_world(foot.swing_start_normal_local);
-            let n_end = frame.dir_to_world(foot.swing_target_normal_local);
-            let n = try_normalize(n_start * (1.0 - s_curve) + n_end * s_curve).unwrap_or(char_up);
-
-            let f_start = frame.dir_to_world(foot.swing_start_forward_local);
-            let f_end = frame.dir_to_world(foot.swing_target_forward_local);
-            let f = try_normalize(f_start * (1.0 - s_curve) + f_end * s_curve).unwrap_or(char_fwd);
-
-            (frame.point_to_world(sole_local), n, f)
-        }
-        Stance::Airborne => {
-            let drop = 0.85 * (cfg.upper_leg_len_m + cfg.lower_leg_len_m);
-            (nominal_col_world - char_up * drop, char_up, char_fwd)
-        }
-    };
-
-    let (foot_rotation, ankle_pitch_rad, ankle_roll_rad) =
-        align_foot_to_normal(forward_world, char_up, normal_world, cfg.max_ankle_pitch_rad, cfg.max_ankle_roll_rad);
-    let foot_up_world = try_normalize(rotate_vec(foot_rotation, DVec3::Y)).unwrap_or(char_up);
-    let ankle_world = sole_world + foot_up_world * cfg.ankle_height_m;
-
-    EvaluatedFootTarget { sole_world, ankle_world, foot_up_world, foot_rotation, ankle_pitch_rad, ankle_roll_rad }
-}
-
-/// Aligns a foot's world orientation to `surface_normal` while clamping local pitch and roll to
-/// anatomical ankle limits (`max_pitch_rad`, `max_roll_rad`).
-///
-/// Returns `(foot_world_rotation, clamped_pitch_rad, clamped_roll_rad)`.
 pub fn align_foot_to_normal(
     forward_dir: DVec3,
     char_up: DVec3,
@@ -954,141 +811,36 @@ pub fn align_foot_to_normal(
     max_roll_rad: f64,
 ) -> (DQuat, f64, f64) {
     let up0 = try_normalize(char_up).unwrap_or(DVec3::Y);
-    let fwd_proj = forward_dir - up0 * forward_dir.dot(up0);
-    let fwd0 = try_normalize(fwd_proj).unwrap_or(DVec3::NEG_Z);
+    let fwd0 = try_normalize(forward_dir - up0 * forward_dir.dot(up0)).unwrap_or(DVec3::NEG_Z);
     let right0 = try_normalize(fwd0.cross(up0)).unwrap_or(DVec3::X);
     let back0 = -fwd0;
     let q_upright = quat_from_basis(right0, up0, back0);
-
     let n = try_normalize(surface_normal).unwrap_or(up0);
-    let nx = n.dot(right0);
-    let ny = n.dot(up0);
-    let nz_fwd = n.dot(fwd0);
-
-    // Avoid inverted normals; project onto upper hemisphere.
-    let ny_safe = if ny > 1e-6 { ny } else { 1e-6 };
-    let raw_pitch = -libm::atan2(nz_fwd, ny_safe);
-    let raw_roll = -libm::atan2(nx, ny_safe);
-
-    let clamped_pitch = clamp(raw_pitch, -max_pitch_rad, max_pitch_rad);
-    let clamped_roll = clamp(raw_roll, -max_roll_rad, max_roll_rad);
-
-    let within_rom =
-        ny > 0.0 && libm::fabs(raw_pitch) <= max_pitch_rad + 1e-9 && libm::fabs(raw_roll) <= max_roll_rad + 1e-9;
-
-    let clamped_normal = if within_rom {
+    let (nx, ny, nz_fwd) = (n.dot(right0), n.dot(up0), n.dot(fwd0));
+    let ny_safe = ny.max(1e-6);
+    let (raw_p, raw_r) = (-libm::atan2(nz_fwd, ny_safe), -libm::atan2(nx, ny_safe));
+    let (cp, cr) = (clamp(raw_p, -max_pitch_rad, max_pitch_rad), clamp(raw_r, -max_roll_rad, max_roll_rad));
+    let clamped_n = if ny > 0.0 && libm::fabs(raw_p) <= max_pitch_rad + 1e-9 && libm::fabs(raw_r) <= max_roll_rad + 1e-9
+    {
         n
     } else {
-        let q_clamp = quat_from_axis_angle(right0, clamped_pitch) * quat_from_axis_angle(back0, clamped_roll);
-        try_normalize(rotate_vec(q_clamp, up0)).unwrap_or(up0)
+        try_normalize(rotate_vec(quat_from_axis_angle(right0, cp) * quat_from_axis_angle(back0, cr), up0))
+            .unwrap_or(up0)
     };
-
-    let q_tilt = quat_from_rotation_arc(up0, clamped_normal);
-    let q_foot = quat_normalize(q_tilt * q_upright);
-    (q_foot, clamped_pitch, clamped_roll)
+    (quat_normalize(quat_from_rotation_arc(up0, clamped_n) * q_upright), cp, cr)
 }
 
-/// Computes the exact downward pelvis offset (`<= 0.0`) along `char_up` needed so `hip + dy * char_up`
-/// is within distance `d_allow` of `ankle_world`.
 pub fn required_pelvis_drop_for_leg(hip_nom: DVec3, ankle_world: DVec3, char_up: DVec3, d_allow: f64) -> f64 {
     let r = hip_nom - ankle_world;
     let v = r.dot(char_up);
-    let h_vec = r - char_up * v;
-    let h_sq = h_vec.length_squared();
+    let h_sq = (r - char_up * v).length_squared();
     let d_sq = d_allow * d_allow;
-
     if v * v + h_sq <= d_sq {
-        return 0.0;
+        0.0
+    } else if h_sq >= d_sq {
+        if v > 0.0 { -v } else { 0.0 }
+    } else {
+        let v_max = libm::sqrt(d_sq - h_sq);
+        if v > v_max { v_max - v } else { 0.0 }
     }
-    if h_sq >= d_sq {
-        // Horizontally beyond reach; drop pelvis toward ankle height (clamped by caller to max_pelvis_drop).
-        return if v > 0.0 { -v } else { 0.0 };
-    }
-    let v_max = libm::sqrt(d_sq - h_sq);
-    if v > v_max { v_max - v } else { 0.0 }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn solve_and_audit_foot(
-    foot: &mut FootState,
-    frame: &MovingFrame,
-    hip_world: DVec3,
-    target: EvaluatedFootTarget,
-    knee_pole: DVec3,
-    char_up: DVec3,
-    cfg: &FootLockConfig,
-    metrics: &mut Gate6Metrics,
-) -> Result<SolvedFoot, IkError> {
-    let mid_guess = hip_world - char_up * cfg.upper_leg_len_m + knee_pole * 0.05;
-    let end_guess = hip_world - char_up * (cfg.upper_leg_len_m + cfg.lower_leg_len_m);
-    let chain = TwoBoneChain {
-        root: hip_world,
-        mid: mid_guess,
-        end: end_guess,
-        target: target.ankle_world,
-        pole_hint: knee_pole,
-        upper_len: cfg.upper_leg_len_m,
-        lower_len: cfg.lower_leg_len_m,
-        soft_limit_ratio: cfg.soft_limit_ratio,
-        local_bone_axis: DVec3::NEG_Y,
-        local_pole_axis: DVec3::NEG_Z,
-    };
-    let leg_ik = solve_two_bone_ik(&chain)?;
-
-    let solved_sole_world = leg_ik.end_pos - target.foot_up_world * cfg.ankle_height_m;
-    let mut planted_slide_m = 0.0;
-    let mut planted_vertical_error_m = 0.0;
-
-    if foot.stance == Stance::Planted {
-        let solved_local = frame.point_to_local(solved_sole_world);
-        let anchor_n = try_normalize(foot.anchor_normal_local).unwrap_or(DVec3::Y);
-
-        // Drift relative to locked anchor on the supporting platform.
-        let delta_anchor = solved_local - foot.anchor_local;
-        let normal_err = libm::fabs(delta_anchor.dot(anchor_n));
-        let tangent_anchor = delta_anchor - anchor_n * delta_anchor.dot(anchor_n);
-        let slide_anchor = vec_len(tangent_anchor);
-
-        // Step-to-step tangential motion while planted.
-        let slide_step = if let Some(prev) = foot.prev_planted_local {
-            let d_step = solved_local - prev;
-            let t_step = d_step - anchor_n * d_step.dot(anchor_n);
-            vec_len(t_step)
-        } else {
-            0.0
-        };
-        foot.prev_planted_local = Some(solved_local);
-
-        planted_slide_m = if slide_anchor > slide_step { slide_anchor } else { slide_step };
-        planted_vertical_error_m = normal_err;
-
-        check_finite("planted_slide_m", planted_slide_m)?;
-        check_finite("planted_vertical_error_m", planted_vertical_error_m)?;
-
-        if planted_slide_m > metrics.max_planted_slide_m {
-            metrics.max_planted_slide_m = planted_slide_m;
-        }
-        if planted_vertical_error_m > metrics.max_planted_vertical_error_m {
-            metrics.max_planted_vertical_error_m = planted_vertical_error_m;
-        }
-        metrics.planted_samples += 1;
-    }
-
-    Ok(SolvedFoot {
-        stance: foot.stance,
-        sole_target_world: target.sole_world,
-        solved_sole_world,
-        foot_rotation: target.foot_rotation,
-        ankle_pitch_rad: target.ankle_pitch_rad,
-        ankle_roll_rad: target.ankle_roll_rad,
-        leg_ik,
-        planted_slide_m,
-        planted_vertical_error_m,
-    })
-}
-
-/// Helper for smoothly blending two `DQuat` orientations deterministically (used in swing interpolation).
-#[allow(dead_code)]
-pub(crate) fn blend_foot_rot(a: DQuat, b: DQuat, t: f64) -> DQuat {
-    quat_slerp(a, b, t)
 }

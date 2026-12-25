@@ -17,7 +17,7 @@ Implements the pure mathematical core for **Job G5 (Animation)** and **Gate 6 (F
 |---|---|
 | Analytical 3D 2-bone limb IK with $C^1$ soft-extension anti-pop damping | `TwoBoneChain`, `TwoBoneSolution`, `solve_two_bone_ik`, `soft_effective_reach` |
 | Supporting platform coordinate transform (`eng_core::Pose` compatible) | `MovingFrame`, `GroundHit`, `CharacterMotion` |
-| Moving-frame foot-locking, swing clearance arcs, ankle slope alignment, pelvis drop & Gate 6 audit | `FootLockConfig`, `FootSolver`, `FootState`, `LowerBodyInput`, `LowerBodySolution`, `Gate6Metrics` |
+| Moving-frame foot-locking, multi-point sole stair fitting, running flight phase, ankle alignment, pelvis drop & Gate 6 audit | `FootLockConfig`, `FootSolver`, `LowerBodySolution`, `Gate6Metrics` |
 | Procedural `50 deg ..= 90 deg` ladder climbing (static or rolling platform) | `LadderSpec`, `ClimbPhase`, `ClimberRig`, `LadderTargets`, `solve_ladder_ik` |
 | Motion-driven locomotion state weights (`idle`, `walk`, `run`, `crouch`, `climb`, `airborne`) | `LocomotionConfig`, `LocomotionInput`, `LocomotionWeights`, `LocomotionBlender` |
 | Shortest-path SLERP/NLERP skeletal pose blending & upper-body additive masking | `JointTransform`, `PoseClip`, `blend_poses`, `blend_poses_into`, `apply_additive_layer`, `apply_additive_layer_into` |
@@ -56,7 +56,7 @@ Measured with `cargo run --release -p eng-ik --example demo` on one cloud x86_64
 ## Honest Limits
 
 - **Two-bone limbs only:** solves exact 2-bone chains (hip-knee-ankle, shoulder-elbow-wrist). Multi-segment spine curvature, clavicle auto-lift, and toe-roll/heel-peel sub-joints are not modeled here and should be layered in `eng-bevy/src/animation/` or an upper-body biomechanics pass.
-- **Point-contact foot sole:** ground adaptation samples a single probe point + normal per foot (`GroundHit`). Foot-sole overhang on narrow stair edges is prevented via look-ahead probe placement (`probe_points_world`), not multi-point convex foot casting; callers using `eng-physics` can pass a foot-radius sphere/box cast result as `GroundHit`.
+- **1D heel-to-toe sole fitting:** `step_with_probe` samples a 1D `sole_length_m` (`0.24 m`) footprint along `char_fwd` to prevent stair riser clipping and nosing overhang, not a 2D convex foot polygon against sideways ledges or narrow beams; direct callers of `FootSolver::step` must pre-filter hits.
 - **Single supporting platform per step:** `FootSolver::step` takes one active `MovingFrame` per step. Bridging two *independently moving* platforms simultaneously (left foot on platform A, right foot on platform B) is not yet modeled; stepping from one platform to another re-anchors cleanly on transition.
 - **No collision avoidance on swing trajectories:** swing clearance (`step_clearance_m + 0.5 * |dy|`) clears standard stair risers and slopes cleanly, but does not raycast-reroute the swinging knee or shin around overhanging obstacles.
 - **Procedural gait phase:** `FootSolver` currently triggers steps from drift/yaw thresholds rather than authoring-time animation foot-lock curves. Adding an optional animation-curve lock hint is straightforward and called out in [`DESIGN.md`](./DESIGN.md).
