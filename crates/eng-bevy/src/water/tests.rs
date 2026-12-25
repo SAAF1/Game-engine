@@ -200,7 +200,7 @@ fn ships_in_view_come_first() {
 fn drawn_height_matches_the_simulated_height() {
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
 
     let far = DVec3::new(1e5, 0.0, -1e5);
@@ -287,7 +287,7 @@ fn share(values: &[f64], share: f64) -> f64 {
 fn far_water_is_right_to_about_a_pixel() {
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
     for (fov_deg, height, look) in [
         (50.0, 18.0, Vec3::new(0.3, -0.12, -1.0)),
@@ -337,7 +337,7 @@ fn seas() -> [(&'static str, SeaState); 3] {
         [0.05, 6.5, 110.0, 0.8, 5.1],
     ]);
     let swell = sea(&[[2.0, 180.0, 20.0, 0.8, 0.0], [0.8, 90.0, 55.0, 0.8, 2.0], [0.3, 40.0, 350.0, 0.8, 4.0]]);
-    [("m1", fake_sim().sea().clone()), ("breeze", breeze), ("swell", swell)]
+    [("m1", fake_sim().sea().unwrap().clone()), ("breeze", breeze), ("swell", swell)]
 }
 
 /// One row of gate 5's measurements.
@@ -366,7 +366,7 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
         let mut studio = Studio::sized(FULL, &sim, false, |data| {
             data.scenario.objects.clear();
-            data.sea = sea.clone();
+            data.sea = Some(sea.clone());
         });
         for &fov_deg in lenses {
             let fov = f64::to_radians(fov_deg);
@@ -458,7 +458,7 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
     println!("| Sea | Hull away | Lens | Pixels | More than 5 cm off | Worst |");
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = sea.clone());
+        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = Some(sea.clone()));
         for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (2000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
             let fov = f64::to_radians(fov_deg);
             // High enough to look over the swell.
@@ -515,7 +515,7 @@ fn water_holds_still_while_the_camera_moves() {
     const STEPS: i32 = 14;
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
     let time = 20.0;
     // Rows down and columns to the right, for each step. A bobbing camera can't be measured this way, because
@@ -563,7 +563,7 @@ fn water_holds_still_while_the_camera_moves() {
 fn a_far_ships_waterline_is_right_through_a_spyglass() {
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |_| {});
     let fov = 5f64.to_radians();
     for (time, yaw) in [(2.0, 0.4), (47.0, 1.7), (90.0, 3.0)] {
