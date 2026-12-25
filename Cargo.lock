@@ -2759,6 +2759,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-optics"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "eng-env",
+ "glam",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-physics"
 version = "0.1.0"
 dependencies = [
