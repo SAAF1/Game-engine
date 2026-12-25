@@ -505,11 +505,11 @@ mod tests {
     }
 
     #[test]
-    fn cannon_broadside_decelerates_and_transmittance_recovers() {
+    fn muzzle_blast_decelerates_and_transmittance_recovers() {
         let mut sim = SmokeSim::new(SmokeConfig::default()).unwrap();
         let charge_kg = 3.0;
         let ids =
-            sim.spawn_cannon_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::new(1.0, 0.05, 0.0), charge_kg, 293.15).unwrap();
+            sim.spawn_muzzle_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::new(1.0, 0.05, 0.0), charge_kg, 293.15).unwrap();
         assert_eq!(ids.len(), 5);
 
         // Exact 55% black-powder particulate mass conservation on spawn.
@@ -588,8 +588,8 @@ mod tests {
         let mut dry_sim = SmokeSim::new(SmokeConfig::default()).unwrap();
         let mut wet_sim = SmokeSim::new(SmokeConfig::default()).unwrap();
 
-        dry_sim.spawn_cannon_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::X, 3.0, 293.15).unwrap();
-        wet_sim.spawn_cannon_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::X, 3.0, 293.15).unwrap();
+        dry_sim.spawn_muzzle_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::X, 3.0, 293.15).unwrap();
+        wet_sim.spawn_muzzle_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::X, 3.0, 293.15).unwrap();
 
         let dry_env = test_env(4.0, 90.0, 0.0, 18.0);
         let wet_env = test_env(4.0, 90.0, 50.0, 18.0);
@@ -699,7 +699,7 @@ mod tests {
             .unwrap();
             let mut smoke = SmokeSim::new(SmokeConfig::default()).unwrap();
             world.ignite(NodeId(4), 1_050.0).unwrap();
-            smoke.spawn_cannon_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::new(1.0, 0.1, 0.2), 2.5, 293.15).unwrap();
+            smoke.spawn_muzzle_blast(DVec3::new(0.0, 3.0, 0.0), DVec3::new(1.0, 0.1, 0.2), 2.5, 293.15).unwrap();
 
             let env = test_env(9.5, 65.0, 8.0, 19.0);
             for step in 0..120 {

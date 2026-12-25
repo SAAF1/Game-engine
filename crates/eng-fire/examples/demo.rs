@@ -119,7 +119,7 @@ fn run_broadside_smog_demo() {
         let z = -11.25 + i as f64 * 2.5;
         let muzzle = DVec3::new(0.0, 3.2, z);
         let dir = DVec3::new(1.0, 0.06, 0.0);
-        smoke.spawn_cannon_blast(muzzle, dir, 2.8, 292.15).expect("cannon blast");
+        smoke.spawn_muzzle_blast(muzzle, dir, 2.8, 292.15).expect("muzzle blast");
     }
 
     // Sightline parallel to the broadside 6 m outboard, looking across the gun deck smoke wall.
@@ -172,7 +172,7 @@ fn run_performance_benchmark() {
     for i in 0..100 {
         let x = (i % 20) as f64 * 1.5;
         let z = (i / 20) as f64 * 2.5;
-        smoke.spawn_cannon_blast(DVec3::new(x, 3.0, z), DVec3::new(1.0, 0.1, 0.0), 2.5, 293.15).expect("blast");
+        smoke.spawn_muzzle_blast(DVec3::new(x, 3.0, z), DVec3::new(1.0, 0.1, 0.0), 2.5, 293.15).expect("blast");
     }
     assert_eq!(world.nodes().len(), 200);
     assert_eq!(smoke.puffs().len(), 500);

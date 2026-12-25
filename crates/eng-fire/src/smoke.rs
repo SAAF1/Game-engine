@@ -112,8 +112,8 @@ impl SmokeConfig {
 pub enum SmokeSourceKind {
     /// Continuous buoyant plume from burning timber, sails, oil, or brush.
     FirePlume,
-    /// Instantaneous high-impulse muzzle jet from black-powder artillery or firearms.
-    CannonBlast,
+    /// Instantaneous high-impulse muzzle jet from black-powder propellant discharges.
+    MuzzleBlast,
     /// Steady chimney or furnace exhaust plume.
     Chimney,
     /// Manually spawned puff.
@@ -339,15 +339,15 @@ impl SmokeSim {
         Ok(id)
     }
 
-    /// Spawns a deterministic multi-puff black-powder cannon discharge jet at `muzzle_pos`.
+    /// Spawns a deterministic multi-puff black-powder muzzle discharge jet at `muzzle_pos`.
     ///
     /// Roughly 55% of black-powder charge mass converts to dense particulate smoke
     /// (K2CO3, K2SO4, K2S, carbon). The initial high-speed muzzle jet rapidly entrains
     /// surrounding air via Morton-Taylor-Turner mixing, decelerating over 3-8 m into a
-    /// billowing, buoyant battle-smog bank that drifts in `eng-env` wind.
+    /// billowing, buoyant smog bank that drifts in `eng-env` wind.
     ///
     /// Returns the deterministic IDs of the spawned puffs.
-    pub fn spawn_cannon_blast(
+    pub fn spawn_muzzle_blast(
         &mut self,
         muzzle_pos: DVec3,
         muzzle_dir: DVec3,
@@ -400,7 +400,7 @@ impl SmokeSim {
                 mass_extinction_m2_kg: BLACK_POWDER_SMOKE_EXTINCTION_M2_KG,
                 soot_density_factor: 0.15,
                 max_age_s: self.config.default_max_age_s,
-                source: SmokeSourceKind::CannonBlast,
+                source: SmokeSourceKind::MuzzleBlast,
             };
             ids.push(self.spawn_puff(spec)?);
         }

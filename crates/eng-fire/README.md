@@ -15,7 +15,7 @@ Standalone, Bevy-free, bit-exact deterministic fire propagation and buoyant smok
 | Validated SI fuel material & RON round-trip | `FuelProfile` (`dry_oak_deck`, `pine_timber`, `tarred_canvas_sail`, `dry_grass_brush`, `lamp_oil`, `black_powder_charge`, `non_combustible_stone`, `from_ron`, `to_ron`, `validate`) |
 | General 3D combustion graph (decks, buildings, grids) | `CombustionWorld` (`new`, `grid`, `add_node`, `link_nodes`, `ignite`, `add_heat`, `apply_water`, `step`, `step_with_smoke`, `metrics`) |
 | Exact textbook radiative & flame correlations | `stefan_boltzmann_flux_w`, `heskestad_flame_height_m`, `CombustionWorld::link_radiative_flux_w` |
-| Buoyant plumes & cannon broadside battle smog | `SmokeSim` (`new`, `spawn_puff`, `spawn_cannon_blast`, `add_emitter`, `step`, `puffs`, `metrics`) |
+| Buoyant plumes & high-impulse muzzle-blast smog | `SmokeSim` (`new`, `spawn_puff`, `spawn_muzzle_blast`, `add_emitter`, `step`, `puffs`, `metrics`), `SmokeSourceKind` (`MuzzleBlast`, ...) |
 | Volumetric smog density & visibility queries | `SmokeSim::sample_extinction`, `SmokeSim::sample_fog`, `SmokeSim::ray_transmittance`, `SmokeSim::ray_transmittance_exact` |
 
 ## Demo & Benchmark
