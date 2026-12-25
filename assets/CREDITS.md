@@ -18,5 +18,7 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `cooked/public_man/*.glb`: body, joint weights | [MPFB2](https://github.com/makehumancommunity/mpfb2) data files, commit in the same script | MakeHuman community | CC0 ([assets](https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.ASSETS.md)). The GPL program isn't used | Shape chosen by recipe, head replaced |
 | `cooked/public_man/*.glb`: skin, eyes, hair, clothes, cloth | `tools/characters` | Made here by script | Ours | |
 | `references/face-paintback/*.webp` | Image AI, from our own render of the public man. No real person | `@saaf1` | Original, `@saaf1` allowed them here on 2026-12-25 | Reference for skin tests |
+| `../collab/gemini/inputs/*` | Our own renders of `cooked/public_man` | This project | Ours | Hair and beard left out |
+| `../collab/gemini/photos/*` | Image AI, made by Gemini from the requests in `collab/gemini`. No real person | Gemini for `@saaf1` | Original, `@saaf1` allowed such pictures here on 2026-12-25 | None |
 
 Tools whose output or help we use, but which aren't in the repo: Blender (GPL), [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its face landmark model (Apache 2.0), meshoptimizer (MIT).
