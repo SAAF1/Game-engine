@@ -15,6 +15,7 @@ class Piece:
         self.name = name
         self.inner = np.zeros(len(self.q), bool)  # faces on the back of a doubled edge
         self.edge = np.full(len(self.p), 99.0)  # distance to the nearest open edge
+        self.sleeve = np.full(len(self.p), np.nan)  # 0 trunk to 1 sleeve, where the pattern says so
 
     def normals(self):
         a, b, c, d = (self.p[self.q[:, i]] for i in range(4))
@@ -33,6 +34,7 @@ class Piece:
         self.part = np.concatenate([self.part, o.part + base])
         self.inner = np.concatenate([self.inner, o.inner])
         self.edge = np.concatenate([self.edge, o.edge])
+        self.sleeve = np.concatenate([self.sleeve, o.sleeve])
         return self
 
 
@@ -84,6 +86,7 @@ def thicken(piece, thick=0.2, reach=3.0, only=None):
     out.part = np.concatenate([piece.part, piece.part[back], piece.part[e[:, 2]], piece.part[e[:, 2]]])
     out.inner = np.concatenate([piece.inner, np.ones(back.sum(), bool), np.zeros(len(e), bool), np.ones(len(e), bool)])
     out.edge = np.concatenate([np.minimum(piece.edge, d), d[used], np.zeros(len(rim))])
+    out.sleeve = np.concatenate([piece.sleeve, piece.sleeve[used], piece.sleeve[rim]])
     return out
 
 

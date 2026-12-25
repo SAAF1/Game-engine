@@ -78,6 +78,8 @@ def dress(body, body_tri, torso, joints, cut, log=print):
     log(f"shirt: worst stretch {stretch[s < 1e-3].max():.2f}")
     shirt = sew.Piece(r, sh.quads, sh.corner)
     shirt.part = sh.uv_layer.copy()
+    across, down = np.abs(sh.flat[:, 0]) - sh.W * sh.h, sh.flat[:, 1] - sh.K * sh.h
+    shirt.sleeve = np.clip((across + 8) / 13, 0, 1) * np.where(across <= 0.01, 1 - np.clip(down / 9, 0, 1), 1)
     key = sh.key
     col3 = _solid(skin, (r, sh.quads))
     out = {}
@@ -89,6 +91,7 @@ def dress(body, body_tri, torso, joints, cut, log=print):
         around.append((ker.p, ker.q))
     col4 = _solid(*around)
     neck = sew.thicken(sew.collar(path, col4, cs.get("fall", 6.5), over=1.4 if ck else 0.45), 0.22, 30)
+    neck.sleeve[:] = 0
     x, y = sh.flat[:, 0], sh.flat[:, 1]
     ends = np.abs(x) >= (sh.W + sh.A) * sh.h - 0.01
     whole = sew.thicken(shirt, 0.2, 2.6, only=~(ends | (y >= sh.L * sh.h - 0.01)))
@@ -98,6 +101,8 @@ def dress(body, body_tri, torso, joints, cut, log=print):
         loop = ([key[(i, 0, 2, 0)]] + [key[(i, j, 0, 0)] for j in range(1, K)] + [key[(i, K, 2, 0)]]
                 + [key[(i, j, 1, 0)] for j in range(K - 1, 0, -1)])
         ax = J[f"upperarm_{side}"] - J[f"lowerarm_{side}"]
-        whole.add(sew.rolled_cuff(r[loop], ax / np.linalg.norm(ax), seed=10 + sg))
+        cuff = sew.rolled_cuff(r[loop], ax / np.linalg.norm(ax), seed=10 + sg)
+        cuff.sleeve[:] = 1
+        whole.add(cuff)
     out |= {"shirt": whole, "trousers": legs, "buttons": buttons}
     return out

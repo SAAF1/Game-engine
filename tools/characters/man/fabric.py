@@ -127,4 +127,4 @@ def sheets(piece, cfg, size, ao, body_y, seed=0):
     normal = normal_map(h, mm, mask)
     rough = np.clip(cfg.get("rough", 0.9) + 0.05 * fade, 0.05, 1)
     orm = np.stack([np.clip(AO, 0, 1), rough, np.zeros_like(rough)], -1)
-    return uv, dict(color=pad(np.clip(col, 0, 1), mask), normal=np.float32(normal), orm=pad(np.float32(orm), mask))
+    return uv, dict(sheet_cm=size / px, color=pad(np.clip(col, 0, 1), mask), normal=np.float32(normal), orm=pad(np.float32(orm), mask))

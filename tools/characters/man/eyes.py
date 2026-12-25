@@ -126,6 +126,22 @@ def sheet(side, colors, size=1024, seed=3):
     return out.astype(np.float32)
 
 
+def iris_uv(side):
+    """Middle and radius of the iris on the sheet, v down."""
+    m = ict.load()
+    v0 = m["neutral"]
+    k = m["mats"] == ("M_ScleraRight" if side == "r" else "M_ScleraLeft")
+    f, u = m["faces"][k], m["fuv"][k]
+    q = f >= 0
+    uv = m["uv"][u[q]]
+    d = v0[f[q]] - ball(v0, side)[0]
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    near = d[:, 2] > np.cos(np.radians(28))
+    c = np.linalg.lstsq(np.c_[d[near][:, :2], np.ones(near.sum())], uv[near], rcond=None)[0]
+    r = np.sin(np.radians(IRIS_ANGLE)) * np.sqrt(abs(np.linalg.det(c[:2])))
+    return [round(float(c[2, 0]), 4), round(float(1 - c[2, 1]), 4), round(float(r), 4)]
+
+
 _grid = {}
 
 

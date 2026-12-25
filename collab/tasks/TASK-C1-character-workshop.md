@@ -24,7 +24,7 @@ Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coo
 - [x] A second recipe gives a clearly different man without code changes
 - [x] In flat white light the skin color shows no shadow or highlight
 - [x] No cloth edge looks paper-thin in a close-up
-- [ ] Five clips play without cloth or skin tearing: walk, run, climb, sponge, sit. Four do. In `climb` the shirt's armpit overstretches, see below
+- [ ] Five clips play without cloth or skin tearing: walk, run, climb, sponge, sit. Walk, run and sit do. In `climb` and `sponge` the shirt overstretches under the raised arm, see below
 - [x] Triangles and texture memory reported, with three detail levels. Aim for about 55 MB of compressed textures at full detail
 - [x] Every input is in `assets/CREDITS.md` with its license
 - [x] A second man, made only from public parts, is in `assets/cooked/public_man/` for CI, each file under 10 MB
@@ -40,18 +40,36 @@ Show `@saaf1` pictures in your own chat after steps 1, 2 and 4, and send the coo
 ## Progress and result
 *(keep this current: what is done, what is next, PR link, evidence)*
 
-**2026-12-25.** All six steps work, on the sailor (outside this repo) and on the public man. How: [`tools/characters`](../../tools/characters/README.md).
+**2026-12-25.** All six steps work, on the sailor (outside this repo) and on the public man. How: [`tools/characters`](../../tools/characters/README.md). PR #14.
 
-| | Sailor | Public man |
+**Nothing measured or tuned on the sailor belongs in this repo, not even a number.** His own lines for brows, hairline and beard are in his recipe. The public defaults come from landmarks of ICT-FaceKit's average head. The figures below are the public man's.
+
+| Public man | Level 0 | Level 1 | Level 2 |
+|---|---|---|---|
+| Triangles | 166k | 61k | 15k |
+| Textures if stored as BC7 with mipmaps, MB | 16.6 | 4.1 | 0.3 |
+| File, MB | 9.5 | 3.6 | 0.7 |
+
+Cloth in the five test poses: share of edges stretched over 1.6 times, and the worst edge.
+
+| Pose | Shirt | Trousers |
 |---|---|---|
-| Triangles at the three levels | 292k, 110k, 27k | 169k, 62k, 15k |
-| Textures if stored as BC7 with mipmaps | 55.8, 13.9, 0.9 MB | 16.6, 4.1, 0.3 MB |
-| Build time, first and repeated | about 3 min, about 1 min | about 35 s, about 20 s |
+| Arms down | 0.2%, 2.5x | 0.0%, 1.0x |
+| Arms up | **4.5%, 8.7x** | 0.0%, 1.2x |
+| Reach | **2.3%, 5.9x** | 0.0%, 1.4x |
+| Stride | 0.1%, 2.2x | 1.7%, 4.1x |
+| Sit | 0.3%, 2.7x | 0.1%, 4.8x |
 
-- **Fit to the photos:** landmarks are off by 0.7 mm in front, about 1 mm at three quarters, 1.5 to 2 mm in profile.
-- **No Colab needed so far.** Marigold's weights can't be reached from the cloud machine. The photos are evenly lit, so the light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
-- **Movement,** measured over 12 moments of each clip. In `climb`, 3.4% of the shirt's edges stretch over 1.6 times, the worst 10 times, all under the raised arm. In the other four it is under 1%. No visible hole, but the check is pulled there. Trousers: at most 2.7%.
-- **Half of the triangles are hair.** That is the first place to save if the Mac is slow. Not measured on a real M1.
-- Checked in Bevy with plain materials. Hair sparkles, because these files have no mipmaps yet (A1 cooks them).
+- **The armpit is still open.** A raised arm pulls the check there. No hole is visible. A real fix is a gusset in the pattern, or draping again with the arm up and blending.
+- **No Colab so far.** Marigold's weights can't be reached from the cloud machine. Even studio light is fitted on the head and divided out instead. If a photo with stronger light comes, Marigold is still the plan.
+- **Privacy.** A recipe is private unless it says `private = false`. A private man's inputs, results and pictures are refused inside any git checkout, by the workshop and by `portrait`. Built files carry the mark. Tests: `tools/characters/tests` and `cargo test -p portrait`.
+- Speed on a real M1 is not measured. Hair sparkles in plain materials, because these files have no mipmaps yet.
 
-**Next:** C2, then finer hair near the parting and a better armpit.
+**Follow-ups from review, not done yet**
+1. One file per man with `_LOD0`, `_LOD1`, `_LOD2` nodes, for the cooker, agreed with the Assets lane.
+2. Give simplification errors in millimetres. Cloth tears a little at levels 1 and 2.
+3. Check a recipe before work starts, and refuse misspelt keys.
+4. Pin every Python dependency with a hash, and check the landmark model against a checksum.
+5. The Python tests don't run in CI.
+
+**Next:** C2.

@@ -9,6 +9,7 @@ import numpy as np
 
 from . import look
 from .body import game_to_workshop
+from .paths import guard
 
 
 def quat(q):
@@ -61,8 +62,11 @@ def skinned(part, sk, M, shapes=None):
     return (q * w[..., None]).sum(1), (r * w[..., None]).sum(1)
 
 
-def load(dirname):
-    return pickle.loads((Path(dirname) / "cache/man.pkl").read_bytes())
+def load(dirname, *outputs):
+    """A built man, if he may be read from there and pictures of him may go to `outputs`."""
+    d = pickle.loads((Path(dirname) / "cache/man.pkl").read_bytes())
+    guard(d.get("private", True), dirname, *outputs)
+    return d
 
 
 def build(d, M=None, shapes=None, gray=False, offset=(0, 90, 0), tmp="/tmp"):
@@ -98,6 +102,8 @@ def build(d, M=None, shapes=None, gray=False, offset=(0, 90, 0), tmp="/tmp"):
                 src = x.outputs[0]
                 nt.links.new(t.outputs[1], b.inputs["Alpha"])
             nt.links.new(src, b.inputs["Base Color"])
+        elif kind == "tears":
+            b.inputs["Alpha"].default_value = 0.06
         elif not gray:
             t = nt.nodes.new("ShaderNodeTexImage")
             t.image = image(m["color"], k)
@@ -153,17 +159,21 @@ def main():
     a.add_argument("--views", default="full,bust,face")
     a.add_argument("--clip")
     a.add_argument("--clips")
+    a.add_argument("--pose", help="one of the test poses in poses.py")
     a.add_argument("--at", type=float, default=0.0)
     a.add_argument("--shape", action="append", default=[])
     a.add_argument("--size", default="600x800")
     a.add_argument("--samples", type=int, default=16)
     a.add_argument("--gray", action="store_true")
     x = a.parse_args()
-    d = load(x.built)
+    d = load(x.built, x.out)
     M = None
     if x.clip:
         from .gltf import read_clips
         M = pose(d["sk"], read_clips(x.clips, [x.clip])[0], x.at)
+    if x.pose:
+        from . import poses
+        M = poses.pose(d["sk"], x.pose)
     w, h = map(int, x.size.split("x"))
     look.scene(w, h, x.samples)
     build(d, M, {k: float(v) for k, v in (s.split("=") for s in x.shape)}, x.gray, tmp=str(Path(x.out).resolve().parent))
