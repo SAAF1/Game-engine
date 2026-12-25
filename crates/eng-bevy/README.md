@@ -63,8 +63,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   draws collision shapes instead of missing models, and `shots.json` lists them.
 - **Quality:** without a look, both presets use SMAA. With one, Medium smooths over several frames. Medium has no screen-space reflections, which Bevy only offers with deferred rendering, and no
   volumetric fog.
-- **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, the first map
-  therefore covers only 2 m while the camera is within 1.5 m of one of the scenario's characters.
+- **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
+  therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
+  change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 

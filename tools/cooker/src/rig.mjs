@@ -26,6 +26,7 @@ function line(m, kind, from, to, { sag = 0, tarred = kind !== 'running' } = {}) 
   const r = RADIUS[kind][m.level];
   if (!r) return;
   const n = sag ? (kind === 'small' ? 2 : [6, 4, 2][m.level]) : 1, points = Array.from({ length: n + 1 }, (_, i) => add(lerp(from, to, i / n), Y, -sag * 4 * (i / n) * (1 - i / n)));
+  m.drawn?.lines.push({ kind, points });
   m.tube(tarred ? TARRED : HEMP, points, r, { sides: m.level || kind === 'small' ? 3 : kind === 'heavy' ? 5 : 4, look: 0.47 });
 }
 function block(m, at, r = 0.07, along = Y) {
@@ -97,6 +98,12 @@ function mast(m, name) {
 /** Which way the yards point, starboard arm first, and what is ahead of them. Upper yards are braced a little less. */
 const braced = (extra = 0) => { const a = (Math.min(90, 38 + (WIND_FROM - 67) * 0.52) + extra) * DEGREES, arm = [Math.sin(a), 0, -Math.cos(a)]; return { arm, ahead: cross(Y, arm) }; };
 
+/** The fore braces end short of the main sails: at the main mast below its yard, and at blocks on the stays in front of them. */
+const foreBraces = (side) => {
+  const { fore, main } = MASTS, mainStay = [[0, main.heads[0] - 0.9, main.z], [0, 2.0, fore.z + 0.6]], topmastStay = [[0, main.heads[1] - 0.8, main.z - main.r * 1.5], [0, fore.heads[0] - 0.3, fore.z + 0.3]];
+  return [[side * 0.15, 8.5, main.z - 0.2], add(lerp(...mainStay, 0.22), X, side * 0.05), add(lerp(...topmastStay, 0.42), X, side * 0.05)];
+};
+
 function yards(m, name) {
   const { z, r, heads, yards: list } = MASTS[name], found = list.map(([y, long], k) => {
     const { arm, ahead } = braced(k * 3), middle = add([0, y, z - r * 1.5 * [0, 1, 1.75][k]], ahead, r * [2.0, 1.4, 1.0][k]), thick = long / 88;
@@ -107,7 +114,7 @@ function yards(m, name) {
       const tip = add(middle, arm, side * long * 0.47);
       line(m, k ? 'running' : 'standing', tip, [side * 0.06, Math.min(heads[k] + 0.1, y + long * 0.3), z - r * 1.5 * [0, 1, 1.75][k]]);
       if (m.level < 2) { line(m, 'running', add(add(middle, arm, side * 0.3), Y, -0.1), tip, { sag: 0.55 }); if (m.level === 0) for (const q of [0.35, 0.65]) line(m, 'small', add(middle, arm, side * long * 0.47 * q), add(add(middle, arm, side * long * 0.47 * q), Y, -0.1 - 2.2 * q * (1 - q)), {}); }
-      const other = MASTS[name === 'fore' ? 'main' : 'fore'], lead = name === 'fore' ? [side * 0.15, y - 0.6 + k * 0.2, other.z - 0.2] : [side * 0.15, y - 1.0, other.z + 0.2];
+      const other = MASTS[name === 'fore' ? 'main' : 'fore'], lead = name === 'fore' ? foreBraces(side)[k] : [side * 0.15, y - 1.0, other.z + 0.2];
       line(m, 'running', tip, lead, { sag: 0.25 }); block(m, add(tip, unit(minus(lead, tip)), 0.12), 0.06, unit(minus(lead, tip)));
     }
     return { middle, arm, ahead, long, thick, y };
@@ -126,6 +133,7 @@ function squareSail(m, name, head, foot, wind, { reefs, roach, drop = 0, hang = 
   return { shape, corners, wide, high };
 }
 
+/** `m.drawn`, if there, collects every line and sail, to check that none goes through a sail. */
 export function buildRig(m) {
   const blows = (WIND_FROM + 180) * DEGREES, wind = [Math.sin(blows), 0, -Math.cos(blows)], { fore, main } = MASTS;
   mast(m, 'fore'); mast(m, 'main');
@@ -184,9 +192,11 @@ export function buildRig(m) {
   for (const side of [1, -1]) line(m, 'running', lerp(...gaff, 0.95), m.ship.rail(13.6, side).p, { sag: 0.3 }); // vangs
 
   // Headsails on their stays.
-  for (const [name, [high, low2], reach, y] of [['jib', stay.jib, 0.35, 4.2], ['fore topmast staysail', stay.topmast, 0.42, 3.9]]) {
-    const top = lerp(high, low2, 0.1), tack = lerp(high, low2, 0.93), clew = [-1.7, y, lerp(tack, [0, 0, fore.z], reach * 1.75)[2]];
-    const net = m.settled(name, () => settle([top, add(top, Y, -0.02), clew, tack], wind, { held: (u, v) => u === 0 || v === 0, roach: 0.03, slack: [1.05, 1.03] }));
+  // The jib is sheeted further out than the staysail behind it, so that they keep clear of each other.
+  for (const [name, [high, low2], back, y, out, slack] of [['jib', stay.jib, 0.56, 4.4, 2.7, 1.05], ['fore topmast staysail', stay.topmast, 0.68, 3.9, 0.95, 1.02]]) {
+    // The sail hangs just under its stay.
+    const under = (t) => add(lerp(high, low2, t), Y, -0.06), top = under(0.1), tack = under(0.93), clew = [-out, y, lerp(tack, [0, 0, fore.z], back)[2]];
+    const net = m.settled(name, () => settle([top, add(top, Y, -0.02), clew, tack], wind, { held: (u, v) => u === 0 || v === 0, roach: 0.03, slack: [slack, slack - 0.01] }));
     drawSail(m, name, net, { wide: size(minus(clew, tack)), high: size(minus(top, tack)) });
     for (const side of [1, -1]) line(m, 'running', clew, m.ship.rail(-9.5, side).p, { sag: side > 0 ? 0.5 : 0.05 });
     line(m, 'running', top, high);

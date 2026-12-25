@@ -275,7 +275,7 @@ fn setup(
     studio.man = server.load(man.file.clone());
     studio.him = commands
         .spawn((
-            Model::load(&server, &man.file, man.lods.clone()),
+            Model::load_person(&server, &man.file, man.lods.clone()),
             Transform::from_rotation(Quat::from_rotation_y(man.turn)),
         ))
         .id();

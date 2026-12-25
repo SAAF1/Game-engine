@@ -37,6 +37,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Set only what you need and add `..default()`, so that new settings don't break your code.
 pub struct CaptureSettings {
     pub out: PathBuf,
     pub width: u32,
@@ -61,6 +62,27 @@ pub struct CaptureSettings {
     pub studio: bool,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
+}
+
+impl Default for CaptureSettings {
+    /// Pictures, 1280 x 720, of the scenario's own shots, in `out/shot`.
+    fn default() -> Self {
+        Self {
+            out: "out/shot".into(),
+            width: 1280,
+            height: 720,
+            quality: Quality::default(),
+            light: None,
+            takes: None,
+            wetness: 0.0,
+            mirror: false,
+            camera: None,
+            allow_stand_ins: false,
+            #[cfg(feature = "dev")]
+            studio: false,
+            dump_shaders: None,
+        }
+    }
 }
 
 /// One picture to make.

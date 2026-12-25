@@ -295,6 +295,13 @@ function plainParts(m, plain) {
   }
 }
 
+/** Every line and sail of the finest level, as points. */
+export function rigging(library) {
+  const m = Object.assign(new Parts(library, 0), { ship: { rail }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
+  buildRig(m);
+  return m.drawn;
+}
+
 export async function makeDetailedShip(library, plainBytes) {
   const document = new Document(), plain = new Parts(library);
   plainParts(plain, await (await newIO()).readBinary(plainBytes));
