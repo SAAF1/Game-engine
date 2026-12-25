@@ -1,4 +1,4 @@
-//! Gate 8: a person on the floating test hull in the test sea, among loose crates.
+//! Gate 8: a person on the floating test hull in the gates' rough sea, among loose crates.
 //! `eng-sim` runs the same thing from a scenario file. This one needs no other lane's code but waves.
 
 mod common;
@@ -28,7 +28,11 @@ struct Voyage {
 impl Voyage {
     fn new(standing_at: DVec3, waves: f64, start: f64) -> Self {
         let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
-        sea.waves.iter_mut().for_each(|w| w.amplitude *= waves);
+        // As rough as the sea of the gates in `sandboxes/naval`.
+        for wave in &mut sea.waves {
+            wave.amplitude *= 1.85 * waves;
+            wave.heading_deg -= 50.0;
+        }
         let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
         let mut world = World::new();
         let hull = world.add_body(&test_hull(BodyKind::Dynamic)).unwrap();
@@ -200,7 +204,7 @@ fn five_minutes_at_sea() {
     );
 }
 
-/// The test hull tilts 8 degrees in the test sea, so this one has room to spare.
+/// The test hull tilts up to 10 degrees in the sea above, and up to 39 in this one.
 #[test]
 #[ignore = "long: run with --ignored"]
 fn five_minutes_in_a_wilder_sea() {
@@ -223,11 +227,10 @@ fn beside_the_stacks(x: f64, z: f64, start: f64, waves: f64, seconds: f64) -> (f
     (drift, deepest)
 }
 
-/// The hardest knock found so far: `people_knocked_1` of the Sim lane's soak. A crate off the top of a
-/// stack gets 3 cm into the person.
+/// A hard knock, found by trying many places and times. A crate off the top of a stack gets 3 cm into the person.
 #[test]
 fn a_crate_off_the_top_of_a_stack_does_not_move_anyone() {
-    let (drift, deepest) = beside_the_stacks(5.5, 0.0, 52.0, 1.0, 10.0);
+    let (drift, deepest) = beside_the_stacks(-5.5, 0.0, 49.0, 1.0, 12.0);
     assert!(deepest > 0.01, "the crate didn't hit them: {deepest}");
     assert!(drift <= 0.05, "moved {drift} m");
 }
@@ -268,9 +271,10 @@ fn crates_that_lean_on_people_do_not_move_them() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
+/// In lower waves than the others: the deck moves on under someone in the air, further the rougher it is.
 #[test]
 fn every_jump_at_sea_happens_and_lands_nearby() {
-    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0);
+    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 0.7, 0.0);
     let mut worst: f64 = 0.0;
     for jump in 0..40 {
         let from = (0..15 + jump % 7 * 5).map(|_| voyage.step()).last().unwrap();

@@ -99,6 +99,7 @@ fn a_muzzle_inside_the_ship_names_the_event() {
     let here = folder.to_str().unwrap().replace('\\', "/");
     let text = text.replace("\"../", &format!("\"{here}/../"));
     let text = text.replace("model: \"", &format!("model: \"{here}/"));
+    let text = text.replace("sea: \"", &format!("sea: \"{here}/"));
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("muzzle.scenario.ron");
     std::fs::write(&path, text).unwrap();
     let mut sim = Sim::load(&path).unwrap();

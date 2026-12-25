@@ -1,10 +1,10 @@
 #![enable(implicit_some)]
-// Gates 4 and 6: hull and crates in the test sea. The four differ in where the crates stand.
+// Gates 4 and 6: hull and crates in a rough sea. The four differ in where the crates stand.
 // Written by sandboxes/naval/tests/scenes.rs. Change it there.
 (
     seed: 1,
     duration: 60.0,
-    sea: "../../../scenarios/m1.sea.ron",
+    sea: "m1_rough.sea.ron",
     objects: [
         (name: "hull", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 4.64, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 3500000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "test-hull"),
         (name: "crate_00", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-1.0, 5.04, 18.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
