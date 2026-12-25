@@ -39,18 +39,25 @@ class Part {
   }
 }
 
+/** A point of the outside: station `i` from the bow and row `j` from the keel, both may lie between two of them. */
+const at = (i, j, inwards = 0) => {
+  const t = i / STATIONS, y = keel(t) + ((rail(t) - keel(t)) * j) / ROWS;
+  return [Math.max(0.02, breadth(t, y) - inwards), y, zAt(i)];
+};
+const paintOf = (y, j) => (y < 0.05 ? 'copper' : j >= 19 && j <= 22 ? 'ochre' : 'black');
+const deckHeight = (height, i, x) => height + 0.5 * (i / STATIONS - 0.45) ** 2 + 0.07 * (1 - (x / 4) ** 2);
+const deckEdge = (height, i) => breadth(i / STATIONS, height) - WALL * 0.8;
+/** Her lines, for make-detailed-ship.mjs. */
+export const lines = { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge };
+
 export async function makeShip() {
   const parts = Object.fromEntries(['hull:copper', 'hull:black', 'hull:ochre', 'hull_inner:lining', 'deck_main:planks', 'deck_lower:planks', 'fittings:oak', 'masts:pine'].map((k) => [k, new Part()]));
-  const at = (i, j, inwards = 0) => {
-    const t = i / STATIONS, y = keel(t) + ((rail(t) - keel(t)) * j) / ROWS;
-    return [Math.max(0.02, breadth(t, y) - inwards), y, zAt(i)];
-  };
   const open = (i, j) => PORT_ROWS.includes(j) && PORTS.some((p) => i === p || i === p + 1);
   for (let i = 0; i < STATIONS; i++) {
     for (let j = 0; j < ROWS; j++) {
       const [a, b, c, d] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
       if (open(i, j)) continue;
-      const y = (a[1] + c[1]) / 2, paint = y < 0.05 ? 'copper' : j >= 19 && j <= 22 ? 'ochre' : 'black';
+      const y = (a[1] + c[1]) / 2, paint = paintOf(y, j);
       parts[`hull:${paint}`].pair(a, b, c, d);
       parts['hull_inner:lining'].pair(at(i, j, WALL), at(i + 1, j, WALL), at(i + 1, j + 1, WALL), at(i, j + 1, WALL));
     }
@@ -65,20 +72,20 @@ export async function makeShip() {
   const flip = ([x, y, z]) => [-x, y, z], back = ([x, y, z], by) => [x, y, z - by];
   for (let j = 0; j < ROWS; j++) {
     const [a, b] = [at(STATIONS, j), at(STATIONS, j + 1)], y = a[1];
-    parts[`hull:${y < 0.05 ? 'copper' : j >= 19 && j <= 22 ? 'ochre' : 'black'}`].quad(a, b, flip(b), flip(a));
+    parts[`hull:${paintOf(y, j)}`].quad(a, b, flip(b), flip(a));
     parts['hull_inner:lining'].quad(back(flip(a), WALL), back(flip(b), WALL), back(b, WALL), back(a, WALL));
   }
 
   // The stem: a narrow flat front.
   for (let j = 0; j < ROWS; j++) {
     const [a, b] = [at(0, j), at(0, j + 1)];
-    parts[`hull:${a[1] < 0.05 ? 'copper' : j >= 19 && j <= 22 ? 'ochre' : 'black'}`].quad(flip(a), flip(b), b, a);
+    parts[`hull:${paintOf(a[1], j)}`].quad(flip(a), flip(b), b, a);
   }
 
   const deck = (part, height, [from, to], hatch) => {
-    const y = (i, x) => height + 0.5 * (i / STATIONS - 0.45) ** 2 + 0.07 * (1 - (x / 4) ** 2);
+    const y = (i, x) => deckHeight(height, i, x);
     for (let i = from; i < to; i++) {
-      const edge = (k) => breadth(k / STATIONS, height) - WALL * 0.8;
+      const edge = (k) => deckEdge(height, k);
       const xs = (k) => [0, HATCH.x, ...[0.25, 0.5, 0.75, 1].map((f) => HATCH.x + Math.max(0, edge(k) - HATCH.x) * f)].map((x) => Math.min(x, edge(k)));
       const [a, b] = [xs(i), xs(i + 1)];
       for (let k = 0; k + 1 < a.length; k++) {

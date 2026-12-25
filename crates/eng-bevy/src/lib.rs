@@ -5,6 +5,7 @@
 //! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `water` | Ocean |
 //! | `character` | Characters |
+//! | `surface` | Assets |
 
 pub mod capture;
 pub mod character;
@@ -17,6 +18,7 @@ pub mod shaders;
 pub mod shapes;
 pub mod shifted;
 pub mod stats;
+pub mod surface;
 pub mod view;
 pub mod water;
 
@@ -41,6 +43,7 @@ impl PluginGroup for EnginePlugins {
             .add(scene::ScenePlugin)
             .add(look::LookPlugin)
             .add(models::ModelPlugin)
+            .add(surface::SurfacePlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)

@@ -372,3 +372,72 @@ fn every_jump_on_a_rocking_deck_happens_and_lands_nearby() {
         assert!(worst < 0.5);
     }
 }
+
+/// Light things stop at someone who stands. Heavy ones shove them along, but don't go through them.
+#[test]
+fn a_heavy_crate_shoves_people_out_of_its_way() {
+    for (mass, speed) in [(20.0, 3.0), (20.0, 8.0), (200.0, 4.0), (2000.0, 4.0), (2000.0, 8.0)] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let who = person(&mut world, 0.0, 0.0, 0.0);
+        let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(0.0, 0.4, -1.0), mass);
+        desc.motion.linear.z = speed;
+        let id = world.add_body(&desc).unwrap();
+        let mut deepest = f64::MIN;
+        for _ in 0..ticks(3.0) {
+            world.step().unwrap();
+            deepest = deepest.max(overlap(&world, who, DVec3::Y, id));
+        }
+        let (person, thing) = (world.character(who).unwrap().position, world.body(id).unwrap().pose.position);
+        println!(
+            "{mass} kg at {speed} m/s: {:.0} mm deep, person moved to {person:.2}, crate to {thing:.2}",
+            deepest * 1e3
+        );
+        assert!(thing.z < person.z, "the crate went through");
+        assert!(deepest < 0.15, "{deepest} m deep");
+    }
+}
+
+/// How high someone's feet get when a heavy crate from `from` slides into them beside the ship's side,
+/// metres above the deck. They jump every `jumps` steps, if that isn't 0.
+fn pinned(mass: f64, speed: f64, x: f64, from: DVec3, heading: f64, jumps: u32) -> f64 {
+    let mut world = World::new();
+    world.add_body(&test_hull(BodyKind::Static)).unwrap();
+    let who = person(&mut world, x, 0.0, 0.0);
+    let pose = Pose { position: from, rotation: DQuat::IDENTITY };
+    let mut desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, mass);
+    desc.motion.linear.x = speed;
+    world.add_body(&desc).unwrap();
+    let mut highest = 0.0f64;
+    for tick in 1..=ticks(3.0) {
+        let walk = DVec3::new(heading.cos(), 0.0, heading.sin()) * 1.4;
+        world.set_character_input(who, CharacterInput { walk, jump: jumps > 0 && tick % jumps == 0 }).unwrap();
+        world.step().unwrap();
+        highest = highest.max(world.character(who).unwrap().position.y);
+    }
+    highest
+}
+
+#[test]
+fn being_pinned_against_the_side_does_not_launch_anyone() {
+    use std::f64::consts::PI;
+    let mut worst = 0.0f64;
+    for (mass, speed) in [(200.0, 8.0), (2000.0, 6.0), (2000.0, 8.0), (2000.0, 10.0), (20_000.0, 8.0), (20_000.0, 10.0)]
+    {
+        for (x, side) in [6.45, 6.3, 6.0].into_iter().flat_map(|x| [0.0, 0.1, -0.25].map(|side| (x, side))) {
+            worst = worst.max(pinned(mass, speed, x, DVec3::new(4.0, 0.41, side), PI, 0));
+        }
+    }
+    // They may end up on top of the crate, but not in the sky.
+    println!("pinned against the side: up to {worst:.2} m high");
+    assert!(worst < 1.3, "{worst} m up");
+    // Someone who jumps right after the squeeze.
+    let (mut worst, from) = (0.0f64, DVec3::new(4.355, 1.266, -0.165));
+    for i in 0..64 {
+        let change = |bit: u32| 0.004 * f64::from(i >> (2 * bit) & 3);
+        let from = from + DVec3::new(change(0), change(1), 0.0);
+        worst = worst.max(pinned(20_000.0, 10.163, 6.226 + change(2), from, 3.827, 25));
+    }
+    println!("pinned and jumping: up to {worst:.2} m high");
+    assert!(worst < 1.8, "{worst} m up");
+}

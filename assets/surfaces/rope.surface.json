@@ -1,0 +1,36 @@
+{
+  "about": "Hemp. Color and fibres from sacking; the strands belong to the model",
+  "scan": "hessian_230",
+  "size": 0.268,
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      0.95,
+      0.8,
+      0.58
+    ],
+    "saturation": 0.85
+  },
+  "roughness": [
+    0.7,
+    1.0
+  ],
+  "metal": 0,
+  "look": {
+    "variation": 0.2,
+    "wear": 0.3,
+    "wearColor": [
+      0.55,
+      0.45,
+      0.3
+    ],
+    "grime": 0.6,
+    "soak": 0.7,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ]
+  }
+}
