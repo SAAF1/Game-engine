@@ -41,7 +41,8 @@ jobs:
           # In the background with a time limit, because both leave something open at the end: the text window with
           # the report, and on Windows a question to press a key.
           if [ "$RUNNER_OS" = Windows ]; then start="cmd //c benchmark.bat"; else start="./benchmark.command"; fi
-          $start < /dev/null > run.log 2>&1 &
+          # Shorter than for people, because these machines draw slowly and their speed says nothing.
+          $start --seconds 3 < /dev/null > run.log 2>&1 &
           for _ in $(seq 120); do
             sleep 5
             if ! kill -0 $! 2> /dev/null || grep -q "Press any key" run.log; then break; fi

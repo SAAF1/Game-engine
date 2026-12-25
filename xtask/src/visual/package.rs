@@ -121,7 +121,7 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
                  if [ $code = 0 ]; then";
     let unix = |open: &str| {
         let then = show.filter(|_| !open.is_empty()).map_or(":".into(), |file| format!("{open} {file}"));
-        let run = format!("./{program} {options}");
+        let run = format!("./{program} {options} \"$@\"");
         let test = if cfg!(target_os = "macos") { retry.replace("RUN", &run) } else { format!("if {run}; then") };
         format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{test} {then}; else echo; echo \"{sorry}\"; fi\n")
     };
@@ -131,7 +131,7 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
             let lines = [
                 "@echo off".into(),
                 "cd /d \"%~dp0\"".into(),
-                format!("{program} {options}"),
+                format!("{program} {options} %*"),
                 "if errorlevel 1 goto sorry".into(),
                 // A crash gives a negative number.
                 "if not errorlevel 0 goto sorry".into(),
@@ -141,7 +141,8 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
                 "echo.".into(),
                 format!("echo {sorry}"),
                 ":end".into(),
-                "pause".into(),
+                // Nobody is there to press a key on a test machine.
+                "if not defined CI pause".into(),
             ];
             ("bat", lines.join("\r\n") + "\r\n")
         }
