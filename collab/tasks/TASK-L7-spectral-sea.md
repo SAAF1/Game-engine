@@ -17,10 +17,9 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
-- **Now:** first PR. Evidence is on `m1/evidence` under `ocean/l7/`.
-- **Second PR,** from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths.
+- **Now:** PR #29, after its review. The fixes and `main`, with gate 5's spyglass (#65), are on `m2/l7-review-fixes`. Left before pushing them to #29: compile the Bevy side, run the water tests and `crates/eng-sim/tests/wind_sea.rs`, because the swell changed, then `check --all`.
+- **Second PR** (`m2/l7b-whitecaps`, finished, needs `m2/l7-review-fixes` merged in), from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths.
 - A cloud machine first needs: `mold mesa-vulkan-drivers libvulkan1 libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libudev-dev libasound2-dev libx11-dev pkg-config`
-- Then the unticked boxes above, in order. `GATE_NUMBERS` in the eng-ocean README is waiting for the second.
 - Pictures: `cargo xtask shot scenarios/sea.scenario.ron --stand-ins --light sunset`. For "before", point its `sea` at `m1.sea.ron`.
 - Reference photos, public domain, NOAA: [force 5](https://commons.wikimedia.org/wiki/File:Beaufort_scale_5.jpg), [force 6](https://commons.wikimedia.org/wiki/File:Beaufort_scale_6.jpg). `m2.sea.ron` is force 6.
 - "Wind speed" means the same here and in `eng-env`: `wind_speed_10m`, 10 minute mean, 10 m up. Directions are where it blows to.
