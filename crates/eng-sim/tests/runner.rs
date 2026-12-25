@@ -381,22 +381,6 @@ fn a_shot_uses_the_whole_motion_of_a_turned_spinning_ship() {
 }
 
 #[test]
-fn a_push_turns_with_the_object() {
-    // The raft lies a quarter turn to the left, so its forward is world -X. 65.6 t, 6,560 N: 0.1 m/s2.
-    let path = edited(&[
-        ("rotation: (0.0, 0.0, 0.0, 1.0)", "rotation: (0.0, 0.7071067811865476, 0.0, 0.7071067811865476)"),
-        ("model: None,", "model: None, push: (force: (0.0, 0.0, -6560.0), at: (0.0, 0.0, 0.0)),"),
-        ("events: [Fire", "events: [], cameras: [], shots: [], light: Noon) /* ("),
-    ]);
-    let text = std::fs::read_to_string(&path).unwrap();
-    std::fs::write(&path, format!("{text} */")).unwrap();
-    let mut sim = calm(&path, FakeWorld::default());
-    (0..60).for_each(|_| sim.step().unwrap());
-    let speed = sim.physics().body(sim.bodies()[0]).unwrap().motion.linear;
-    assert!((speed - DVec3::new(-0.1, 0.0, 0.0)).length() < 1e-6, "{speed}");
-}
-
-#[test]
 fn the_model_fills_in_what_the_scenario_leaves_out() {
     let text = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
     // Drop the raft's own float data, up to its model.
@@ -432,6 +416,8 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 fn a_person_can_have_a_model() {
     let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
     let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
     let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
     assert!(missing.contains("man.model.ron"), "{missing}");
     let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,

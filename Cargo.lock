@@ -2714,9 +2714,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-audio"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "eng-core",
+ "eng-physics",
+ "hound",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-bevy"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "bevy",
  "clap",
  "eng-assets",
@@ -2724,9 +2738,12 @@ dependencies = [
  "eng-ocean",
  "eng-physics",
  "eng-sim",
+ "oxijolt",
  "robust",
+ "ron",
  "serde",
  "serde_json",
+ "wgpu",
 ]
 
 [[package]]
@@ -2930,6 +2947,12 @@ checksum = "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "font8x8"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "875488b8711a968268c7cf5d139578713097ca4635a76044e8fe8eedf831d07e"
 
 [[package]]
 name = "fontique"
@@ -3319,6 +3342,12 @@ dependencies = [
  "glam",
  "tinyvec",
 ]
+
+[[package]]
+name = "hound"
+version = "3.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "http"
@@ -3744,6 +3773,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "364b49d1c98c07972e16fe1346463becc08bcd663da04e6e37ab1bea068dce6a"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "land"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "clap",
+ "eng-bevy",
+ "eng-core",
+ "eng-physics",
+ "eng-sim",
 ]
 
 [[package]]
@@ -4629,8 +4670,6 @@ dependencies = [
 [[package]]
 name = "oxijolt"
 version = "2.0.1+jolt-5.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f339821f682f4d59c7a1810477981b12c2eb522fade95de3737e567ee1bc32f"
 dependencies = [
  "glam",
  "oxijolt-sys",
@@ -6867,6 +6906,7 @@ dependencies = [
  "clap",
  "eng-core",
  "eng-sim",
+ "font8x8",
  "image",
  "serde",
  "serde_json",

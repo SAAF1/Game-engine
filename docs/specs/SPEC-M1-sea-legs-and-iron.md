@@ -26,13 +26,21 @@ How it gets built: [build plan](./M1-BUILD-PLAN.md). Exact sizes, sea state and 
 | 2 | CI | Checks pass on Linux, macOS arm64 and Windows, including `xcrun metal` and `dxc` shader compilation. The macOS job prints its GPU adapter and tries one render; record the result either way. |
 | 3 | Cooker | `victory.glb.gz` and a generated test character load in Bevy 0.20.1. The character is tested in public CI; Victory is private, so it is tested in a cloud thread and only the result is recorded. The character keeps every skin, animation and face shape, and its animated poses match the source within tolerance. |
 | 4 | Buoyancy | The hull settles within 15 cm of the calculated waterline and stays bounded for 10 minutes with no NaNs. |
-| 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm at sampled points, including 100 km from the world origin. |
+| 5 | Water agreement | Rendered and simulated wave height differ by ≤ 5 cm up to 150 m from the camera, and within 5 m of every hull at any distance. Elsewhere by at most one pixel on screen at 1080 lines, also through a spyglass. All of it also 100 km from the world origin. See below. |
 | 6 | Crates | See below. No crate passes through the deck or hull. |
 | 7 | Cannon | With both hulls moving, 100/100 shots register a hit on the plank at the expected point. The ball may pass through afterwards. |
 | 8 | Character | 5 minutes standing and walking in a set sea state with no falls through the deck. Standing drift relative to the deck ≤ 5 cm over 30 s. Report the share of ticks not grounded. |
 | 9 | Dry hull | The below-deck view has 0 ocean pixels inside the hull, measured with an ID mask. |
 | 10 | Agent tools | `shot`, `compare` and snapshot reopen work. Images are compared with a tolerance on a pinned Mesa version. |
 | 11 | M1 readiness | A Mac build is downloadable from CI, stays within the Low budgets, and includes a one-command benchmark. Target: ≥ 60 FPS at 1080p on Low. Reported as "not measured" until `@saaf1` runs it, and **doesn't block the milestone**. |
+
+### Gate 5: water agreement
+The limit was 5 cm everywhere. On 2026-12-25 `@saaf1` was asked in chat: "Do you approve all three: the physics library fix, our own sound mixer, and the one-pixel rule for distant water?" and answered "approved all three" (passed on by the coordinator).
+
+- **Error in pixels:** the difference in height at the same place, divided by what one pixel covers at that distance.
+- **Every water pixel counts**, the worst one too, and also on crests seen edge-on.
+- **A spyglass** is a lens of 5 or 2.5 degrees. The normal lens is 50 degrees.
+- **It is judged on the test sea,** `m1.sea.ron`, at the world's origin and 100 km out, and passes there. A steep breeze still misses by 4% of a pixel, and some of the breeze and the swell isn't measured yet: [`REQ-gate-5-water`](../../collab/requests/REQ-gate-5-water.md).
 
 ### Gate 6: crates
 Penetration slop is about 1 mm.

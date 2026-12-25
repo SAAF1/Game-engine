@@ -197,6 +197,7 @@ def threads(head, strands, side, up, width, kind, color_root, color_tip):
     """The single hairs a card stands for, for when he is close. head.hairs: `per_card` hairs on a whole tuft,
     `radius` in cm, `loose` how far they stray from it, `spread` how much wider
     than the card they stand, `steps` pieces along each.
+    With `keep`, only that many are kept, most of them where cards show: along the hairline and the outline.
     With `count`, that many hairs grow from roots of their own instead, for beards and brows."""
     o = head.hairs
     rng = np.random.default_rng(len(strands))
@@ -210,6 +211,13 @@ def threads(head, strands, side, up, width, kind, color_root, color_tip):
     f = (u - i)[..., None]
     at = lambda a: a[c[:, None], i] * (1 - f) + a[c[:, None], i + 1] * f
     t = np.linspace(0, 1, k + 1)[None, :, None]
+    if o.get("keep", m) < m:
+        tip = strands[:, -1]
+        high = head.height(tip)[0].argsort().argsort() / n
+        edge = np.clip(hairline(head.v0[head.tree.query(strands[:, 0])[1]], head.style), 0, 1)
+        want = (0.1 + 1.5 * (edge < 0.95) + 1.2 * np.clip((high - 0.6) / 0.3, 0, 1))[c]
+        pick = np.sort(rng.choice(m, o["keep"], replace=False, p=want / want.sum()))
+        c, i, f, m = c[pick], i[pick], f[pick], len(pick)
     many = (each[c] > 1)[:, None, None]
     wide = width[c][:, None, None] * o.get("spread", 1.0) * many
     across = rng.uniform(-0.5, 0.5, m)[:, None, None] * wide
@@ -303,6 +311,7 @@ def scalp(head, style, rng):
     """style: length, colors, whorl, messy ... see the recipe."""
     L = style["length"]
     whorl = np.array(style["whorl"] if "whorl" in style else crown_point())
+    head.style = style
     dens = lambda p: hairline(p, style)
     clumps = style["clumps"]
     thick = lambda p: dens(p) * (1 + style.get("top_density", 0) * _step(p[:, 1], 6.0, 9.5))
@@ -444,14 +453,25 @@ def brows(head, style, rng):
         def dens(p, side=side):
             u = along(p)
             half = style["thick"] * (0.40 + 0.70 * _step(u, 0.0, 0.5) - 0.15 * _step(u, 0.85, 1.0))
-            return _step(brow_dist(p, line.tolist()), half * 1.4, half * 0.5) * (p[:, 0] * side > 0.7)
+            return _step(brow_dist(p, line.tolist()), half * 1.5, half * 0.1) ** 1.3 * (p[:, 0] * side > 0.7)
 
         root, nor, q = head.roots(dens, style["cards"], rng)
         u = along(q)
 
+        def middle(p):
+            """Height of the brow's middle line on his own head, beside the point."""
+            i = near.query(np.abs(p[:, 0:1]))[1]
+            return own[i, 1]
+
+        own = root[np.argsort(np.abs(root[:, 0]))]
+        own = np.c_[np.abs(own[:, 0]), np.convolve(np.pad(own[:, 1], 20, mode="edge"), np.ones(41) / 41, "valid")]
+        near = cKDTree(own[:, :1])
+
         def comb(p, n, side=side):
-            k = _step(np.abs(p[:, 0:1]), 1.0, 2.2)
-            d = np.concatenate([side * (0.8 + 0.2 * k), 0.35 * (1 - k) - 0.06 * k, 0 * k], 1)
+            x = np.abs(p[:, 0:1])
+            k = _step(x, line[-1, 0] + 0.1, line[-1, 0] + 1.5)
+            above = np.clip((p[:, 1:2] - middle(p)[:, None]) / 0.35, -1, 1)
+            d = np.concatenate([side * (0.35 + 0.65 * k), 0.85 * (1 - k) + (0.12 - 0.42 * above) * k, 0 * k], 1)
             return _unit(d - n * (d * n).sum(1, keepdims=True))
 
         ln = style["length"] * (0.6 + 0.5 * _step(u, 0, 0.5)) * np.exp(rng.normal(0, 0.18, len(q)))

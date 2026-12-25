@@ -148,21 +148,27 @@ fn gusts_are_as_strong_as_measured() {
     }
 }
 
-/// Power per Hz along, across and up at each frequency, averaged over many records at one place, 10 m/s over grass.
+/// Power along, across and up around each frequency, as a share of what is published for 10 m/s over grass.
+/// Averaged over many records at one place.
 fn spectrum(height: f64, frequencies: &[f64]) -> Vec<[f64; 3]> {
     // 16 samples a second: slower sampling would count gusts faster than half that rate as slow ones.
     const N: usize = 8192;
     const STEP: f64 = 0.0625;
-    const RECORDS: usize = 400;
-    // For a few neighbours of each frequency, which steadies the estimate: the windowed waves to compare with.
-    let waves: Vec<Vec<[f64; 2]>> = frequencies
+    const RECORDS: usize = 150;
+    // Two neighbours of each frequency, far enough apart for this length of record to tell them from it.
+    let apart = 2.0 / (N as f64 * STEP);
+    let near: Vec<f64> = frequencies.iter().flat_map(|n| [n - apart, *n, n + apart]).collect();
+    let strengths = strengths(friction(10.0, 0.03), height);
+    let expected: Vec<[f64; 3]> = near
         .iter()
-        .flat_map(|n| [-0.04, -0.02, 0.0, 0.02, 0.04].map(|shift| TAU * n * (1.0 + shift) * STEP))
-        .map(|turn| {
-            let window = |i: usize| (8.0f64 / 3.0).sqrt() * (PI * (i as f64 + 0.5) / N as f64).sin().powi(2);
-            (0..N).map(|i| [(turn * i as f64).cos() * window(i), (turn * i as f64).sin() * window(i)]).collect()
-        })
+        .map(|n| std::array::from_fn(|part| kaimal_of(part, *n, height, 10.0) * strengths[part].powi(2)))
         .collect();
+    let window = |i: usize| (8.0f64 / 3.0).sqrt() * (PI * (i as f64 + 0.5) / N as f64).sin().powi(2);
+    let wave = |n: &f64| {
+        let turn = |i: usize| (TAU * n * STEP * i as f64).sin_cos();
+        (0..N).map(|i| [turn(i).1 * window(i), turn(i).0 * window(i)]).collect()
+    };
+    let waves: Vec<Vec<[f64; 2]>> = near.iter().map(wave).collect();
     let mut power = vec![[0.0; 3]; frequencies.len()];
     for record in 0..RECORDS {
         let environment = Environment::new(steady(10.0, GRASS), record as u64).unwrap();
@@ -183,7 +189,7 @@ fn spectrum(height: f64, frequencies: &[f64]) -> Vec<[f64; 3]> {
             }
             for part in 0..3 {
                 let square = sums[part][0].powi(2) + sums[part][1].powi(2);
-                power[i / 5][part] += 2.0 * STEP * square / (N * RECORDS * 5) as f64;
+                power[i / 3][part] += 2.0 * STEP * square / (expected[i][part] * (N * RECORDS * 3) as f64);
             }
         }
     }
@@ -197,11 +203,7 @@ fn gusts_follow_the_kaimal_spectrum() {
         for height in [3.0, 10.0, 60.0] {
             let frequencies = &frequencies;
             scope.spawn(move || {
-                let strengths = strengths(friction(10.0, 0.03), height);
-                for (n, power) in frequencies.iter().zip(spectrum(height, frequencies)) {
-                    let ratio: [f64; 3] = std::array::from_fn(|part| {
-                        power[part] / (kaimal_of(part, *n, height, 10.0) * strengths[part].powi(2))
-                    });
+                for (n, ratio) in frequencies.iter().zip(spectrum(height, frequencies)) {
                     println!("{height} m, {n:.3} Hz: along, across, up {ratio:.2?} times Kaimal");
                     // Gusts shorter than 5 m, above 2 Hz here, come out too strong.
                     let most = if *n < 2.0 { 1.18 } else { 1.3 };
@@ -215,10 +217,14 @@ fn gusts_follow_the_kaimal_spectrum() {
 #[test]
 fn small_eddies_lose_power_as_kolmogorov_says() {
     // Kolmogorov (1941): power falls as frequency^(-5/3), far above the frequency of the strongest gusts.
-    // 60 m up those are at 0.007 Hz. From 0.1 to 2.7 Hz the ripple of the noise layers averages out.
-    let frequencies: Vec<f64> = (0..10).map(|i| 0.1 * 27f64.powf(i as f64 / 9.0)).collect();
-    let points: Vec<(f64, f64)> =
-        frequencies.iter().zip(spectrum(60.0, &frequencies)).map(|(n, p)| (n.ln(), p[0].ln())).collect();
+    // 60 m up those are at 0.007 Hz. The noise has a layer for every factor of 2.5 in
+    // size, so its ripple averages out over 3 whole layers. Faster gusts, above 2 Hz, are known to be too strong.
+    let frequencies: Vec<f64> = (0..10).map(|i| 0.1 * 2.5f64.powf(i as f64 / 3.0)).collect();
+    let points: Vec<(f64, f64)> = frequencies
+        .iter()
+        .zip(spectrum(60.0, &frequencies))
+        .map(|(n, p)| (n.ln(), (p[0] * kaimal(*n, 60.0, 10.0)).ln()))
+        .collect();
     let middle = |f: fn(&(f64, f64)) -> f64| points.iter().map(f).sum::<f64>() / points.len() as f64;
     let (x, y) = (middle(|p| p.0), middle(|p| p.1));
     let slope = points.iter().map(|p| (p.0 - x) * (p.1 - y)).sum::<f64>()

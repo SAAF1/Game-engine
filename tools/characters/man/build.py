@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 
 from . import body as B
@@ -280,9 +281,17 @@ class Man:
         flat = [skin.delight(w, c, v, tri, n, ao, away)[0] for w, c in zip(views, cams)]
         # the first view's tone is his; the others may be a little lighter or warmer
         flat = skin.same_tone(flat, cams, v, tri)
+        hem = cfg.get("hem")
+        if hem:
+            # what he wore on the pictures hides his skin from here down, lower in front than behind
+            eye, neck = v[[ict.VERTS["sclera_l"][0], ict.VERTS["sclera_r"][0]]].mean(0), self.J["neck_01"]
+            low = eye[1] - hem["below_eyes"] - hem["tilt"] * np.clip((v[:, 2] - neck[2]) / 6, -1, 1)
+            bare = [np.clip((sheet.bake(v[:, 1] - low)) / 1.0, 0, 1).astype(np.float32) for sheet in tiles]
+        else:
+            bare = [1.0 for _ in tiles]
         # where a close picture shows him, it wins over one from farther away
         near = [(c.f / cams[0].f) ** 2 for c in cams]
-        return [skin.blend([(c, w * k) for (c, w), k in zip(skin.lay(sheet, views, flat, cams, v, n), near)], range(len(views))) for sheet in tiles]
+        return [skin.blend([(c, w * k * b) for (c, w), k in zip(skin.lay(sheet, views, flat, cams, v, n), near)], range(len(views))) for sheet, b in zip(tiles, bare)]
 
     # ---- surface ------------------------------------------------------------------------------
     def skins(self):
@@ -340,7 +349,6 @@ class Man:
                 roots[:, 3] += z_
         roots[:, :3] /= np.maximum(roots[:, 3:], 1e-6)
         roots[:, 3] = np.clip(roots[:, 3], 0, 0.95)
-        import cv2
         painted_back = self.paint_back(s["photos"], tiles) if "photos" in s else None
         for t, sheet in enumerate(tiles):
             if self.views:
@@ -417,7 +425,6 @@ class Man:
 
     def pictures(self, color, normal, orm, half=(False, False), **k):
         """half: store colour, relief at half size, where the eye never gets close enough to tell."""
-        import cv2
         small = lambda a, s: cv2.resize(a, None, fx=1 / s, fy=1 / s, interpolation=cv2.INTER_AREA)
         color, normal = small(color, 2) if half[0] else color, small(normal, 2) if half[1] else normal
         return dict(double=True, color=self.u8(color), normal=self.u8(normal, False), orm=self.u8(small(orm, 2), False), jpeg=self.r.get("jpeg", False), **k)
@@ -443,6 +450,10 @@ class Man:
                     H.hairs = own
                     self.cards[k]["threads"] = f(H, style(k) | dict(cards=own["count"]), rng())["threads"]
         p = hair.strand_picture()
+        if "atlas" in self.r.get("hair", {}):
+            # the same eight columns, baked from real strands by tools/hair-atlas
+            q = cv2.cvtColor(cv2.imread(str(self.file(self.r["hair"]["atlas"])), cv2.IMREAD_UNCHANGED), cv2.COLOR_BGRA2RGBA) / np.float32(255)
+            p = np.dstack([skin.to_linear(q[..., :3]), q[..., 3]])
         img = np.dstack([self.u8(np.clip(p[..., :3] * 1.3, 0, 1)), self.u8(p[..., 3:], False)])
         # colour bleeds past each hair, so soft edges don't darken
         a = p[..., 3] > 0.02
@@ -548,7 +559,8 @@ class Man:
                                    joints=j, weights=w, shapes=sh, strip=c["root"]))
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
-                self.parts[-1]["levels"] = (1, 2)
+                if "keep" not in self.r[k]["strands"]:
+                    self.parts[-1]["levels"] = (1, 2)
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],

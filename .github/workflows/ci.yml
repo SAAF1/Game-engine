@@ -1,4 +1,12 @@
 # Loosening anything here needs its own PR, approved by @saaf1 (ADR-006).
+#
+# Mac jobs run on `main`, after merging, because GitHub rarely has a Mac free. @saaf1 approved this
+# on 2026-12-25: asked "Can the threads merge work once Linux and Windows pass, with the Mac check
+# run afterwards and any Mac problem fixed first?", they answered "yes re not blocking for Mac".
+# - A Mac job that FAILED goes ahead of all other work: fix it or revert the merge.
+# - A Mac job that was CANCELLED with no steps never got a machine: run it again, unless a newer run
+#   on `main` replaced it. Then the newer one counts.
+# - A milestone is done only after one full green run, Macs included, on its final commit.
 name: CI
 on:
   pull_request:
@@ -26,21 +34,21 @@ jobs:
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
-      - run: cargo test --locked -p eng-physics -- --ignored --skip rough_deck
+      - run: cargo test --locked -p eng-physics -- --ignored
       - run: cargo xtask sim --soak
       - run: npm ci --prefix tools/cooker
       - run: npm test --prefix tools/cooker
 
   everything:
     name: Everything (${{ matrix.os }})
-    # Mac machines are scarce, so don't ask for one until the fast check has passed.
+    # Nothing here starts until the fast check has passed.
     needs: simulation
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04", "macos-15", "windows-2025"]' || '["ubuntu-24.04", "windows-2025"]') }}
     steps:
       - uses: actions/checkout@v5
       - if: runner.os == 'Linux'
@@ -54,6 +62,10 @@ jobs:
       - name: Use the engine from a separate project, through git
         if: runner.os == 'Linux'
         run: cargo xtask external
+      # Every other check here builds it with the tools for agents.
+      - name: Check the program people download
+        if: runner.os == 'Linux'
+        run: cargo check --locked --release -p eng-bevy --bin eng-view
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
@@ -77,6 +89,18 @@ jobs:
           path: out/shot
           if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}
 
+      # What people download. Unsigned: the README.txt inside says how to open it.
+      # Only on `main`: it takes long, there are few Macs, and no pull request depends on it.
+      - name: Build the Mac player package
+        if: runner.os == 'macOS' && github.event_name == 'push'
+        run: cargo xtask package
+      - if: runner.os == 'macOS' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-macOS
+          path: out/package/*.tar.gz
+          if-no-files-found: error
+
   native-shaders:
     name: Native shader compiler (${{ matrix.os }})
     needs: everything
@@ -85,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025]
+        os: ${{ fromJSON(github.event_name == 'push' && '["macos-15", "windows-2025"]' || '["windows-2025"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
