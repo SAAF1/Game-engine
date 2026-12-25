@@ -11,6 +11,7 @@ One command that turns existing models into files Bevy 0.20.1 loads, and proves 
 
 ## Build
 - Decode meshopt and dequantize. If a file uses a compressed texture format Bevy can't load, stop with a clear error.
+- **Make mipmaps for every texture, and GPU-compressed copies** (BC7 for PC, ASTC for Mac). Report texture memory per model.
 - Attach separate WebP textures to a model's materials, from a small text file.
 - A script that generates the **test character**: a skin with at least 30 joints, two animations, 30 face shapes, three detail levels in one file, meshopt and quantization.
 - Detect detail levels stored side by side in one file (such as `_LOD0`, `_LOD1`) and record them in the manifest.
@@ -28,6 +29,10 @@ One command that turns existing models into files Bevy 0.20.1 loads, and proves 
 - That kept every skin, animation and face shape of a real character, and it converted the naval game's `victory.glb.gz`, which Bevy then rendered.
 - Cooked files get bigger: Victory's outside goes from 3.3 MB zipped to 34 MB. Fine for now.
 - Drawing all of a file's detail levels at once looks blotchy.
+- A rigged sailor exported by the naval game loaded in Bevy without cooking: 113,000 triangles, 60 joints, 5 clips, face and body shapes. Checked at one moment of each clip.
+- **Bevy doesn't make mipmaps for PNG files.** Without them, fine hair turned into speckles; with them it drew cleanly. `AlphaToCoverage` looked a little more solid than a hard cut-out.
+- That sailor's textures, as exported, need about 740 MB of graphics memory uncompressed with mipmaps. That is a calculation, not a measurement. Compression and smaller sheets are needed, not optional.
+- Bevy ignores unknown vertex attributes such as `_AO`, with a warning.
 - `tools/setup-vm.sh` installs Node and `coacd` 1.0.14, the latter in `~/.venvs/game-engine-cooker`.
 
 ## Progress and result

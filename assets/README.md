@@ -15,7 +15,7 @@ This directory stages shared testbed models, textures, motion clips, and visual 
 Bevy 0.20.1 can't load all of these directly, so `tools/cooker` converts them.
 
 - **3D Meshes:** glTF 2.0 (`.glb` / `.glb.gz`) supporting `EXT_meshopt_compression`, `KHR_mesh_quantization`, skeletal skinning, and 30+ morph targets.
-- **Textures:** WebP and PNG. GPU-compressed textures can come later, if memory budgets need them.
+- **Textures:** WebP and PNG. The cooker adds mipmaps and GPU compression.
 - **Motion:** glTF animation tracks and NVIDIA **Kimodo** `.npz` clips.
 - **Attribution:** Every asset needs a row in [`CREDITS.md`](./CREDITS.md) before it is committed.
 
