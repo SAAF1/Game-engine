@@ -22,6 +22,7 @@ pub struct Player {
     voices: Vec<Option<Playing>>,
     /// Of the last sound started.
     serial: u64,
+    dropped: u64,
     output: Output,
 }
 
@@ -32,7 +33,7 @@ enum Output {
         recording: Vec<f32>,
     },
     #[cfg(feature = "speakers")]
-    Speakers(#[expect(dead_code, reason = "sound stops when it is dropped")] cpal::Stream),
+    Speakers(speakers::Speakers),
 }
 
 /// A sound on its way. It stays where it began, but the listener can move and turn.
@@ -45,7 +46,11 @@ struct Playing {
     priority_db: f64,
     bodies: Vec<BodyId>,
     blocked: f64,
-    /// Loudness at the ear in the last step, with its priority. Decides who gives way.
+    sample: Sample,
+    speed: f64,
+    /// Simulation steps of the sample that have played.
+    age: f64,
+    /// The loudest it can still get at the ear, with its priority. Decides who gives way.
     weight: f64,
 }
 
@@ -80,7 +85,7 @@ impl Player {
     /// Through the sound card the system prefers.
     #[cfg(feature = "speakers")]
     pub fn speakers(bank: Bank) -> Result<Self, AudioError> {
-        Self::new(bank, |voices| speakers::open(voices).map(|(desk, stream)| (desk, Output::Speakers(stream))))
+        Self::new(bank, |voices| speakers::open(voices).map(|(desk, speakers)| (desk, Output::Speakers(speakers))))
     }
 
     fn new(bank: Bank, open: impl FnOnce(usize) -> Result<(Desk, Output), AudioError>) -> Result<Self, AudioError> {
@@ -92,12 +97,17 @@ impl Player {
             .collect::<Result<_, AudioError>>()?;
         let (desk, output) = open(bank.voices)?;
         let voices = (0..bank.voices).map(|_| None).collect();
-        Ok(Self { bank, samples, desk, voices, serial: 0, output })
+        Ok(Self { bank, samples, desk, voices, serial: 0, dropped: 0, output })
     }
 
     /// Sounds playing now.
     pub fn playing(&self) -> usize {
         self.voices.iter().flatten().count()
+    }
+
+    /// Events so far that made no sound because every voice was busy with something louder.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
     }
 
     /// Left, right, left, right..., [`RATE`] of each per second. Empty when playing through speakers.
@@ -114,6 +124,8 @@ impl Player {
     }
 
     /// Call once per simulation step: starts the sounds of `events` and moves the others around the listener.
+    ///
+    /// Refuses a listener or an event that makes no sense, and then does nothing at all in this step.
     pub fn step(
         &mut self,
         listener: &Listener,
@@ -121,7 +133,20 @@ impl Player {
         weather: &Weather,
         space: &impl Space,
     ) -> Result<(), AudioError> {
-        self.order(Order::Weather(Mood::of(weather, space.covered(listener.position), &self.bank)))?;
+        // One value that isn't a number would stay in the filters and silence the sounds that are playing.
+        let Listener { position, rotation } = *listener;
+        if !position.is_finite() || !rotation.is_finite() || (rotation.length() - 1.0).abs() > 1e-3 {
+            return Err(AudioError::Invalid(format!("nobody can listen at {position}, turned by {rotation}")));
+        }
+        for event in events {
+            self.resolve(event)?;
+        }
+        #[cfg(feature = "speakers")]
+        if let Output::Speakers(speakers) = &self.output {
+            speakers.check()?;
+        }
+        let covered = share(space.covered(listener.position));
+        self.order(Order::Weather(Mood::of(weather, covered, &self.bank)))?;
         for voice in 0..self.voices.len() {
             let Some(playing) = &mut self.voices[voice] else { continue };
             if self.desk.finished(voice) == playing.serial {
@@ -129,10 +154,11 @@ impl Player {
                 continue;
             }
             // Walls come and go in steps while people walk. The ear shouldn't notice them.
-            let blocked = space.blocked(listener.position, playing.position, &playing.bodies);
+            let blocked = share(space.blocked(listener.position, playing.position, &playing.bodies));
             playing.blocked += (blocked - playing.blocked) * WALLS_FOLLOW;
             let heard = heard(listener, playing.position, playing.level_db, playing.size, playing.blocked, &self.bank);
-            playing.weight = heard.level_db + playing.priority_db;
+            playing.age += playing.speed;
+            playing.weight = heard.level_db + playing.sample.left_db(playing.age) + playing.priority_db;
             self.order(Order::Move { voice, reach: heard.reach() })?;
         }
         for event in events {
@@ -149,28 +175,39 @@ impl Player {
         Ok(())
     }
 
-    fn start(&mut self, listener: &Listener, event: &Event, space: &impl Space) -> Result<(), AudioError> {
+    /// Name of the sound an event makes, and its strength. `None` if it is too weak to hear.
+    fn resolve<'a>(&'a self, event: &'a Event) -> Result<Option<(&'a str, f64)>, AudioError> {
+        let refuse = |message: String| Err(AudioError::Invalid(format!("event {}: {message}", event.id)));
         if !event.position.is_finite() {
-            return Err(AudioError::Invalid(format!("event {} happened nowhere: {}", event.id, event.position)));
+            return refuse(format!("it happened nowhere, at {}", event.position));
         }
         let (name, strength) = match &event.kind {
-            Kind::Impact { impulse, .. } if *impulse < self.bank.impact_least => return Ok(()),
             Kind::Impact { materials: [a, b], impulse } => {
                 (self.bank.impact(a, b), impulse / self.bank.impact_reference)
             }
             Kind::Named { sound, strength } => (sound.as_str(), *strength),
         };
-        let Some(sound) = self.bank.sounds.get(name) else {
-            return Err(AudioError::Invalid(format!("event {}: there is no sound called `{name}`", event.id)));
-        };
-        if !(strength > 0.0 && strength.is_finite()) {
-            return Ok(());
+        if !strength.is_finite() {
+            return refuse(format!("a strength of {strength} can't be played"));
         }
+        if !self.bank.sounds.contains_key(name) {
+            return refuse(format!("there is no sound called `{name}`"));
+        }
+        let least = match &event.kind {
+            Kind::Impact { .. } => self.bank.impact_least / self.bank.impact_reference,
+            Kind::Named { .. } => 0.0,
+        };
+        Ok((strength > 0.0 && strength >= least).then_some((name, strength)))
+    }
+
+    fn start(&mut self, listener: &Listener, event: &Event, space: &impl Space) -> Result<(), AudioError> {
+        let Some((name, strength)) = self.resolve(event)? else { return Ok(()) };
+        let sound = &self.bank.sounds[name];
         // The variation comes from the event itself, so nothing has to be remembered between steps.
         let vary = |n: u64| random(mix(event.id), n);
         let level_db = sound.loudness_db + 20.0 * strength.log10().min(1.0) + sound.loudness_spread_db * vary(0);
         let Sound { size_m: size, priority_db, .. } = *sound;
-        let blocked = space.blocked(listener.position, event.position, &event.bodies);
+        let blocked = share(space.blocked(listener.position, event.position, &event.bodies));
         let heard = heard(listener, event.position, level_db, size, blocked, &self.bank);
         let weight = heard.level_db + priority_db;
         if heard.level_db < SILENCE {
@@ -181,13 +218,18 @@ impl Player {
         let quietest = (0..self.voices.len())
             .min_by(|a, b| order(&self.voices[*a]).total_cmp(&order(&self.voices[*b])))
             .filter(|voice| order(&self.voices[*voice]) < weight);
-        let Some(voice) = quietest else { return Ok(()) };
         let variants = &self.samples[name];
         let sample = variants[(mix(event.id ^ 0x5bd1_e995) % variants.len() as u64) as usize].clone();
         let speed = 1.0 + sound.pitch_spread * vary(1);
+        let Some(voice) = quietest else {
+            self.dropped += 1;
+            return Ok(());
+        };
         self.serial += 1;
         let serial = self.serial;
-        self.order(Order::Start { voice, serial, sample, speed, reach: heard.reach() })?;
+        self.order(Order::Start { voice, serial, sample: sample.clone(), speed, reach: heard.reach() })?;
+        // Taken over before it made any sound.
+        self.dropped += u64::from(self.voices[voice].as_ref().is_some_and(|old| old.age == 0.0));
         self.voices[voice] = Some(Playing {
             serial,
             position: event.position,
@@ -196,16 +238,27 @@ impl Player {
             priority_db,
             bodies: event.bodies.clone(),
             blocked,
+            sample,
+            speed,
+            age: 0.0,
             weight,
         });
         Ok(())
     }
 }
 
+/// What a [`Space`] says, made safe: a share from 0 to 1. Not a number counts as nothing in the way.
+fn share(value: f64) -> f64 {
+    if value.is_nan() { 0.0 } else { value.clamp(0.0, 1.0) }
+}
+
 /// Half as loud, 6 dB less, at twice the distance, as in the open. To the right of the listener is their own +X.
 fn heard(listener: &Listener, source: DVec3, level_db: f64, size: f64, blocked: f64, bank: &Bank) -> Heard {
     let line = listener.rotation.inverse() * (source - listener.position);
     let distance = line.length();
+    if !distance.is_finite() {
+        return Heard { level_db: f64::NEG_INFINITY, pan: 0.0, cutoff_hz: bank.walls.cutoff_hz };
+    }
     let far = distance.max(size);
     // Something as near as its own size is all around.
     let pan = SIDE * line.x / far;

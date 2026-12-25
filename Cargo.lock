@@ -2730,6 +2730,7 @@ dependencies = [
 name = "eng-bevy"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "bevy",
  "clap",
  "eng-assets",
@@ -2738,6 +2739,7 @@ dependencies = [
  "eng-physics",
  "eng-sim",
  "robust",
+ "ron",
  "serde",
  "serde_json",
 ]
@@ -2748,6 +2750,17 @@ version = "0.1.0"
 dependencies = [
  "glam",
  "serde",
+]
+
+[[package]]
+name = "eng-env"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "libm",
+ "ron",
+ "serde",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -2932,6 +2945,12 @@ checksum = "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "font8x8"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "875488b8711a968268c7cf5d139578713097ca4635a76044e8fe8eedf831d07e"
 
 [[package]]
 name = "fontique"
@@ -3533,6 +3552,8 @@ dependencies = [
  "moxcms",
  "num-traits",
  "png",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3750,6 +3771,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "364b49d1c98c07972e16fe1346463becc08bcd663da04e6e37ab1bea068dce6a"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "land"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "clap",
+ "eng-bevy",
+ "eng-core",
+ "eng-physics",
+ "eng-sim",
 ]
 
 [[package]]
@@ -4833,7 +4866,11 @@ name = "portrait"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "clap",
+ "eng-assets",
  "eng-bevy",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -6869,6 +6906,7 @@ dependencies = [
  "clap",
  "eng-core",
  "eng-sim",
+ "font8x8",
  "image",
  "serde",
  "serde_json",
@@ -6996,3 +7034,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+dependencies = [
+ "zune-core",
+]

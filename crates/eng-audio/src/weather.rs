@@ -21,6 +21,8 @@ impl Default for Mood {
 /// Follows changes within about this many seconds.
 const FOLLOW: f64 = 0.1;
 const RAIN_HZ: f64 = 9000.0;
+/// Rain doesn't get louder than this, mm per hour. Cloudbursts reach it for minutes.
+const HEAVIEST_RAIN: f64 = 300.0;
 /// Average level of the noise after its filters, to undo.
 const WIND_SIZE: f64 = 0.0965;
 const RAIN_SIZE: f64 = 0.478;
@@ -34,7 +36,7 @@ impl Mood {
         // of solid boundaries upon aerodynamic sound". Its pitch grows with the speed itself: V. Strouhal (1878).
         let wind = if weather.wind.is_finite() { weather.wind.max(0.0) } else { 0.0 };
         // Each drop adds its own energy, so power grows with their number.
-        let rain = if weather.rain_mm_h.is_finite() { weather.rain_mm_h.max(0.0) } else { 0.0 };
+        let rain = if weather.rain_mm_h.is_finite() { weather.rain_mm_h.clamp(0.0, HEAVIEST_RAIN) } else { 0.0 };
         Self {
             wind: level(bank.weather.wind_db) * (wind / 10.0).powi(3).min(30.0) * indoors,
             wind_hz: (45.0 * wind).clamp(40.0, 2500.0),

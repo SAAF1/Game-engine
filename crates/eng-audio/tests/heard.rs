@@ -72,7 +72,8 @@ fn every_event_sounds_within_its_step() {
         assert!(loudest > 1e-3, "event {id}, {}: silent in its step", names[id as usize % names.len()]);
     }
     println!("the slowest is heard after {:.1} ms of the 16.7", latest as f64 / 48.0);
-    assert!(latest < PER_STEP);
+    // 192 of them are the limiter looking ahead.
+    assert!(latest < 300);
 }
 
 #[test]
@@ -266,7 +267,7 @@ fn too_many_sounds_keep_the_ones_that_matter() {
     let mut player = Player::record(bank()).unwrap();
     let crowd: Vec<_> = (0..500).map(|i| named(i, "step", DVec3::NEG_Z * (3.0 + i as f64 / 50.0))).collect();
     player.step(&HERE, &crowd, &CALM, &Open).unwrap();
-    assert_eq!(player.playing(), 32);
+    assert_eq!((player.playing(), player.dropped()), (32, 468));
     let before = player.recording().len();
     player.step(&HERE, &[named(1000, "blast", DVec3::NEG_Z * 20.0)], &CALM, &Open).unwrap();
     assert_eq!(player.playing(), 32);
@@ -279,16 +280,19 @@ fn too_many_sounds_keep_the_ones_that_matter() {
     assert_eq!(player.playing(), 0, "voices come free again");
 }
 
-/// A bank whose only voice plays "thud" as a steady low hum, in which any sudden change stands out.
-fn hum() -> Player {
-    let hum = "\"thud\": (
-      loudness_db: -8.0,
-      samples: Made(variants: 1, recipe: (seconds: 4.0, modes: [(hz: 60.0, fade: 60.0, level: 1.0)])),
-    ),\n    \"step\": (";
+/// A player with one voice, whose "thud" is this instead.
+fn one_voice(thud: &str) -> Player {
     let text = include_str!("../banks/plain.sounds.ron").replace("voices: 32", "voices: 1");
     let start = text.find("\"thud\": (").unwrap();
-    let end = text.find("\"step\": (").unwrap() + "\"step\": (".len();
-    Player::record(Bank::from_ron(&format!("{}{hum}{}", &text[..start], &text[end..])).unwrap()).unwrap()
+    let end = text.find("\"step\": (").unwrap();
+    Player::record(Bank::from_ron(&format!("{}\"thud\": ({thud}),{}", &text[..start], &text[end..])).unwrap()).unwrap()
+}
+
+/// A steady low hum of 4 s, in which any sudden change stands out.
+const HUM: &str = "loudness_db: -8.0, samples: Made(variants: 1, recipe: (seconds: 4.0, modes: [(hz: 60.0, fade: 60.0, level: 1.0)]))";
+
+fn hum() -> Player {
+    one_voice(HUM)
 }
 
 /// The largest change from one value to the next, as a share of the loudest value. The hum itself has 0.8 %.
@@ -326,6 +330,180 @@ fn giving_way_makes_no_click() {
 }
 
 #[test]
+fn a_bad_listener_or_space_does_no_harm() {
+    let play = |bad: Option<Listener>| {
+        let mut player = Player::record(bank()).unwrap();
+        for step in 0..60 {
+            let events = if step == 0 { vec![named(1, "blast", DVec3::NEG_Z * 5.0)] } else { vec![] };
+            if let Some(bad) = bad.filter(|_| step == 10) {
+                let late = named(2, "blast", DVec3::X);
+                assert!(player.step(&bad, &[late], &Weather { wind: 30.0, rain_mm_h: 9.0 }, &Open).is_err());
+            }
+            player.step(&HERE, &events, &CALM, &Open).unwrap();
+        }
+        player.recording().to_vec()
+    };
+    let good = play(None);
+    for bad in [
+        Listener { position: DVec3::NAN, ..HERE },
+        Listener { position: DVec3::X * f64::INFINITY, ..HERE },
+        Listener { rotation: DQuat::from_xyzw(f64::NAN, 0.0, 0.0, 1.0), ..HERE },
+        Listener { rotation: DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0), ..HERE },
+    ] {
+        assert!(play(Some(bad)) == good, "a refused step must leave no trace: {bad:?}");
+    }
+
+    struct Mad(f64);
+    impl Space for Mad {
+        fn blocked(&self, _: DVec3, _: DVec3, _: &[BodyId]) -> f64 {
+            self.0
+        }
+        fn covered(&self, _: DVec3) -> f64 {
+            self.0
+        }
+    }
+    for answer in [f64::NAN, f64::INFINITY, -5.0, 7.0] {
+        let weather = Weather { wind: 9.0, rain_mm_h: 4.0 };
+        let sound = listen(&[named(1, "blast", DVec3::NEG_Z * 5.0)], 60, &HERE, &weather, &Mad(answer));
+        let last = &sound[PER_STEP * 2 * 50..];
+        assert!(level(last, 0) > 1e-4 && sound.iter().all(|v| v.is_finite()), "silenced by {answer}");
+    }
+}
+
+#[test]
+fn faded_sounds_give_way() {
+    let knock = named(1000, "wood-on-wood", DVec3::NEG_Z * 2.0);
+    let mut player = Player::record(bank()).unwrap();
+    let blasts: Vec<_> = (0..32).map(|i| named(i, "blast", DVec3::NEG_Z * (5.0 + i as f64))).collect();
+    player.step(&HERE, &blasts, &CALM, &Open).unwrap();
+    for _ in 0..137 {
+        player.step(&HERE, &[], &CALM, &Open).unwrap();
+    }
+    assert_eq!(player.playing(), 32, "the blasts should still be fading");
+    let before = player.recording().len();
+    let mut alone = Player::record(bank()).unwrap();
+    for step in 0..15 {
+        let events = if step == 0 { std::slice::from_ref(&knock) } else { &[] };
+        player.step(&HERE, events, &CALM, &Open).unwrap();
+        alone.step(&HERE, events, &CALM, &Open).unwrap();
+    }
+    let (among, alone) = (level(&player.recording()[before..], 0), level(alone.recording(), 0));
+    println!("a knock among 32 faded blasts {among:.4}, alone {alone:.4}");
+    assert!((db(among / alone)).abs() < 1.0);
+    assert_eq!(player.dropped(), 0);
+}
+
+#[test]
+fn sounds_end_without_a_click() {
+    let mut player = hum();
+    for step in 0..270 {
+        let events = if step == 0 { vec![named(1, "thud", DVec3::NEG_Z * 2.0)] } else { vec![] };
+        player.step(&HERE, &events, &CALM, &Open).unwrap();
+    }
+    assert_eq!(player.playing(), 0);
+    let jump = largest_jump(player.recording());
+    println!("largest jump {:.1} % up to the end of a hum", jump * 100.0);
+    assert!(jump < 0.015);
+}
+
+#[test]
+fn a_wall_comes_in_gently() {
+    struct Wall(bool);
+    impl Space for Wall {
+        fn blocked(&self, _: DVec3, _: DVec3, _: &[BodyId]) -> f64 {
+            f64::from(u8::from(self.0))
+        }
+        fn covered(&self, _: DVec3) -> f64 {
+            0.0
+        }
+    }
+    let mut player = hum();
+    for step in 0..100 {
+        let events = if step == 0 { vec![named(1, "thud", DVec3::NEG_Z * 2.0)] } else { vec![] };
+        player.step(&HERE, &events, &CALM, &Wall(step >= 40)).unwrap();
+    }
+    let sound = player.recording();
+    let part = |from: usize, to: usize| level(&sound[from * PER_STEP * 2..to * PER_STEP * 2], 0);
+    let (soon, later) = (db(part(30, 40) / part(41, 43)), db(part(30, 40) / part(80, 100)));
+    println!("behind a wall: {soon:.1} dB less after 1 to 3 steps, {later:.1} dB at the end");
+    assert!(soon < 6.0 && later > 13.0);
+}
+
+#[test]
+fn pitch_varies_as_the_bank_says() {
+    let crossings = |id: u64, thud: &str| {
+        let mut player = one_voice(thud);
+        for step in 0..60 {
+            let events = if step == 0 { vec![named(id, "thud", DVec3::NEG_Z)] } else { vec![] };
+            player.step(&HERE, &events, &CALM, &Open).unwrap();
+        }
+        let left: Vec<f32> = player.recording().iter().step_by(2).copied().collect();
+        left.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64
+    };
+    let tone = HUM.replace("hz: 60.0", "hz: 600.0");
+    let varied = format!("pitch_spread: 0.1, {tone}");
+    let spread = |thud: &str| {
+        let counts: Vec<f64> = (0..20).map(|id| crossings(id, thud)).collect();
+        let (low, high) = counts.iter().fold((f64::MAX, 0.0f64), |(l, h), c| (l.min(*c), h.max(*c)));
+        high / low
+    };
+    let (fixed, varied) = (spread(&tone), spread(&varied));
+    println!("highest over lowest tone: {fixed:.3} without, {varied:.3} with a spread of 0.1");
+    assert!(fixed < 1.005 && varied > 1.1 && varied < 1.23);
+}
+
+#[test]
+fn recordings_of_every_kind_are_heard_as_they_are() {
+    let folder = std::env::temp_dir().join(format!("eng-audio-kinds-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let tone = |hz: f64, rate: u32, n: u32| (f64::from(n) * hz * std::f64::consts::TAU / f64::from(rate)).sin() * 0.4;
+    let play = |name: &str, rate: u32, channels: u16, value: &dyn Fn(u32, u16) -> f64| {
+        let path = folder.join(name);
+        let spec = hound::WavSpec {
+            channels,
+            sample_rate: rate,
+            bits_per_sample: 24,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut file = hound::WavWriter::create(&path, spec).unwrap();
+        // Half a second and a quarter of a 60 Hz wave, so that it ends at its peak.
+        for n in 0..rate / 2 + rate / 240 {
+            for channel in 0..channels {
+                file.write_sample((value(n, channel) * 8e6) as i32).unwrap();
+            }
+        }
+        file.finalize().unwrap();
+        let mut player = one_voice(&format!("loudness_db: -8.0, samples: Files([{path:?}])"));
+        for step in 0..45 {
+            let events = if step == 0 { vec![named(1, "thud", DVec3::NEG_Z)] } else { vec![] };
+            player.step(&HERE, &events, &CALM, &Open).unwrap();
+        }
+        player.recording().to_vec()
+    };
+    // The same tone at any rate sounds the same.
+    let usual = play("48.wav", 48_000, 1, &|n, _| tone(1000.0, 48_000, n));
+    for rate in [22_050, 44_100, 96_000, 192_000] {
+        let other = play("other.wav", rate, 1, &|n, _| tone(1000.0, rate, n));
+        assert!((brightness(&other) / brightness(&usual) - 1.0).abs() < 0.02, "{rate}: wrong tone");
+        assert!(db(level(&other, 0) / level(&usual, 0)).abs() < 0.5, "{rate}: wrong level");
+    }
+    // A tone too high to hear must not come back as a lower one: 30 kHz would become 18.
+    let shrill = play("shrill.wav", 96_000, 1, &|n, _| tone(1000.0, 96_000, n) + tone(30_000.0, 96_000, n));
+    println!("brightness {:.4} with a 30 kHz tone, {:.4} without", brightness(&shrill), brightness(&usual));
+    assert!((brightness(&shrill) / brightness(&usual) - 1.0).abs() < 0.05);
+    // Both channels count.
+    for silent in [0, 1] {
+        let half = play("half.wav", 48_000, 2, &|n, c| if c == silent { 0.0 } else { tone(1000.0, 48_000, n) });
+        assert!(db(level(&half, 0) / level(&usual, 0)).abs() < 0.5, "channel {silent} is all that was read");
+    }
+    // One that stops at its peak doesn't click.
+    let cut = play("cut.wav", 48_000, 1, &|n, _| tone(60.0, 48_000, n));
+    println!("largest jump {:.1} % where a recording is cut off", largest_jump(&cut) * 100.0);
+    assert!(largest_jump(&cut) < 0.02);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn wind_and_rain_are_as_loud_as_they_should_be() {
     let hear = |wind: f64, rain_mm_h: f64, space: &dyn Fn() -> World| {
         let world = space();
@@ -351,6 +529,7 @@ fn wind_and_rain_are_as_loud_as_they_should_be() {
     assert!((pour.0 - shower.0 - 6.0).abs() < 0.5);
     assert!(indoors.0 < shower.0 - 10.0 && indoors.1 < shower.1);
     assert!(hear(0.0, 0.0, open).2.iter().all(|v| *v == 0.0), "calm and dry is silent");
+    assert_eq!(hear(0.0, 1e9, open).2, hear(0.0, 300.0, open).2, "rain has an upper limit");
     // The two ears differ, so it seems to come from all around.
     let (l, r): (Vec<f32>, Vec<f32>) = breeze.2.chunks(2).map(|c| (c[0], c[1])).unzip();
     let alike = l.iter().zip(&r).map(|(a, b)| f64::from(a * b)).sum::<f64>()
@@ -395,4 +574,10 @@ fn files_work_like_recipes_and_mistakes_are_explained() {
     let error = player.step(&HERE, &[named(7, "quack", DVec3::ZERO)], &CALM, &Open).unwrap_err().to_string();
     assert!(error.contains("event 7") && error.contains("quack"));
     assert!(player.step(&HERE, &[named(8, "step", DVec3::NAN)], &CALM, &Open).is_err());
+    for wrong in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let kind = Kind::Named { sound: "step".into(), strength: wrong };
+        let event = Event { kind, ..named(9, "step", DVec3::X) };
+        assert!(player.step(&HERE, &[event], &CALM, &Open).is_err(), "{wrong}");
+        assert!(player.step(&HERE, &[impact(9, "wood", "wood", wrong)], &CALM, &Open).is_err(), "{wrong}");
+    }
 }

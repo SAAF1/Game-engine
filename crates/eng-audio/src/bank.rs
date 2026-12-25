@@ -115,7 +115,8 @@ fn one() -> f64 {
 pub(crate) const HIGHEST_HZ: f64 = 20_000.0;
 
 impl Bank {
-    /// Reads and checks a `*.sounds.ron` file. Sound files are relative to it.
+    /// Reads and checks a `*.sounds.ron` file. Sound files are relative to it, and are read when a
+    /// [`Player`](crate::Player) is made.
     pub fn load(path: &Path) -> Result<Self, AudioError> {
         let problem = |message: String| AudioError::Invalid(format!("{}: {message}", path.display()));
         let text = std::fs::read_to_string(path).map_err(|e| problem(e.to_string()))?;

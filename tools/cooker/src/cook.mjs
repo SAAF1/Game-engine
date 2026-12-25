@@ -6,6 +6,7 @@ import { dequantize, mergeDocuments } from '@gltf-transform/functions';
 import { differences, snapshot } from './contents.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText } from './manifest.mjs';
+import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
 import { buildShip } from './ship.mjs';
@@ -19,7 +20,7 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship', 'shapesFrom', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -79,6 +80,20 @@ function addModel(document, other) {
   root.listBuffers().filter((b) => b !== buffer).forEach((b) => b.dispose());
 }
 
+const topNodes = (document) => document.getRoot().listScenes().flatMap((s) => s.listChildren());
+/** A file is public only if every topmost node says exactly `private: false`. A missing note counts as private. */
+const isPublic = (document) => topNodes(document).length > 0 && topNodes(document).every((n) => n.getExtras().private === false);
+
+/** Takes `private: false` off every node, for a file with parts that aren't public. Returns how many had it. */
+function withdrawPublic(document) {
+  const claims = document.getRoot().listNodes().filter((n) => n.getExtras().private === false);
+  for (const node of claims) {
+    const { private: _, ...rest } = node.getExtras();
+    node.setExtras(rest);
+  }
+  return claims.length;
+}
+
 /** Drawn nodes at rest, as triangles in engine axes. */
 function partsAtRest(document, poser) {
   const posed = poser.pose();
@@ -122,13 +137,20 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
   const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
+  const notPublic = isPublic(document) ? [] : [basename(recipe.source)];
   for (const file of recipe.include ?? []) {
     const other = await readModel(resolve(recipe.folder, file));
     warnings.push(...other.warnings);
+    if (!isPublic(other.document)) notPublic.push(file);
     addModel(document, other.document);
   }
+  // One part that isn't public makes the whole not public, however its other parts are marked.
+  if (recipe.include?.length && notPublic.length && withdrawPublic(document)) {
+    warnings.push(`the result is not marked public, because these files aren't: ${notPublic.join(', ')}`);
+  }
   checkLimits(document);
-  await attachTextures(document, recipe.textures, recipe.folder);
+  const { limits: mipLimits, warnings: unused } = await attachTextures(document, recipe.textures, recipe.folder);
+  warnings.push(...unused);
   warnings.push(...nameDrawnNodes(document).map((change) => `renamed for Bevy: ${change}`));
   const before = count(document), source = new Poser(document, turn), contents = snapshot(document);
 
@@ -139,19 +161,28 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (turn) {
     for (const scene of document.getRoot().listScenes()) {
       const top = document.createNode('to_engine_axes').setRotation(turn);
-      scene.listChildren().forEach((child) => top.addChild(child));
+      const roots = scene.listChildren();
+      // Tools look for notes about the whole file on its topmost node.
+      if (roots.length === 1) top.setExtras(roots[0].getExtras());
+      else if (roots.some((r) => Object.keys(r.getExtras()).length)) warnings.push(`the topmost node has no notes, because the model has ${roots.length} root nodes`);
+      roots.forEach((child) => top.addChild(child));
       scene.addChild(top);
     }
   }
-  const ship = recipe.ship && buildShip(withSolids(recipe), partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
+  // A plainer model of the same ship can stand in, so that decoration never changes how she floats or is walked in.
+  if (recipe.shapesFrom && !recipe.ship) throw new CookError('shapesFrom is only used with `ship`');
+  const plain = recipe.shapesFrom && (await readModel(resolve(recipe.folder, recipe.shapesFrom))).document;
+  const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
   const lods = findLods(document, recipe.lodScreenHeights);
-  const { files, report: textures } = await cookTextures(document, recipe);
+  const { files, report: textures } = await cookTextures(document, recipe, mipLimits);
 
   document.getRoot().getAsset().generator = MADE_BY;
   const io = await newIO(), outputs = new Map();
-  const [gltf, astc] = [`${name}.glb`, files && `${name}.astc.glb`];
-  for (const [file, format] of files ? [[gltf, 'bc7'], [astc, 'astc']] : [[gltf]]) {
-    if (format) useTextures(document, files[format]);
+  const surfaces = surfaceUses(document, recipe);
+  const twice = files || surfaces;
+  const [gltf, astc] = [`${name}.glb`, twice && `${name}.astc.glb`];
+  for (const [file, format] of twice ? [[gltf, 'bc7'], [astc, 'astc']] : [[gltf]]) {
+    if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
   outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship })));
@@ -170,6 +201,9 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     throw new CookError(`${name}: a vertex moved ${poses.millimetres.toFixed(3)} mm (${poses.where}); at most ${TOLERANCE_MM} mm is allowed`);
   }
 
+  // Last, because other programs can't follow links to compressed files.
+  if (surfaces) for (const [file, format] of [[gltf, 'bc7'], [astc, 'astc']]) outputs.set(file, linkSurfaces(outputs.get(file), surfaces, format));
+
   const sum = (key) => textures.reduce((total, t) => total + t[key], 0);
   const report = {
     name,
@@ -180,11 +214,12 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     detailLevels: lods.map((l) => ({ nodes: l.nodes.length, minScreenHeight: l.min_screen_height })),
     textureMemory: { bytes: sum('gpuBytes'), bytesUncompressed: sum('gpuBytesUncompressed') },
     textures,
+    ...(surfaces && { surfaces: surfaces.used }),
     ...(ship && { ship: rounded(ship.report) }),
     warnings,
   };
   if (writePoses) {
-    outputs.set(`${name}.poses.json`, new TextEncoder().encode(expectedPoses(source, { ...before, allowed: TOLERANCE_MM, textures: textures.map((t) => ({ srgb: t.kind === 'color' })) })));
+    outputs.set(`${name}.poses.json`, new TextEncoder().encode(expectedPoses(source, { ...before, allowed: TOLERANCE_MM, textures: textures.map((t) => ({ srgb: t.kind === 'color', levels: t.levels })) })));
   }
   outputs.set(`${name}.report.json`, new TextEncoder().encode(`${JSON.stringify(report, null, 2)}\n`));
   mkdirSync(out, { recursive: true });

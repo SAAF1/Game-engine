@@ -78,17 +78,46 @@ fn make(recipe: &Recipe, seed: u64) -> Sample {
             *out += noise.level * raw / size * (fading(noise.fade) * t).exp();
         }
     }
-    // Ends in silence instead of a click.
-    let tail = (length / 10).max(1);
+    fade_out(&mut sound, length / 10);
+    normalised(RATE, sound)
+}
+
+/// Ends in silence instead of a click.
+fn fade_out(sound: &mut [f64], tail: usize) {
+    let tail = tail.clamp(1, sound.len().max(1));
     for (n, out) in sound.iter_mut().rev().take(tail).enumerate() {
         *out *= n as f64 / tail as f64;
     }
-    normalised(RATE, sound)
+}
+
+/// Brings a recording with more than [`RATE`] values per second down to that. Its tones above what [`RATE`] can hold
+/// are taken out first, or they would come back as wrong, lower ones. Windowed sinc.
+fn slow_down(rate: u32, sound: &[f64]) -> Vec<f64> {
+    const LOBES: f64 = 24.0;
+    let ratio = f64::from(rate) / f64::from(RATE);
+    // A little below half of RATE, because the filter needs room to fall.
+    let cutoff = 0.92 / ratio;
+    let reach = LOBES / cutoff;
+    let length = (sound.len() as f64 / ratio) as usize;
+    let value = |n: usize| {
+        let middle = n as f64 * ratio;
+        let first = (middle - reach).ceil().max(0.0) as usize;
+        let last = ((middle + reach) as usize).min(sound.len() - 1);
+        let part = |i: usize| {
+            let x = i as f64 - middle;
+            let angle = std::f64::consts::PI * x * cutoff;
+            let sinc = if angle.abs() < 1e-9 { 1.0 } else { angle.sin() / angle };
+            let window = 0.5 + 0.5 * (std::f64::consts::PI * x / reach).cos();
+            sound[i] * sinc * window * cutoff
+        };
+        (first..=last).map(part).sum()
+    };
+    (0..length.max(1)).map(value).collect()
 }
 
 fn normalised(rate: u32, sound: Vec<f64>) -> Sample {
     let peak = sound.iter().fold(0.0f64, |p, v| p.max(v.abs())).max(1e-12);
-    Sample { rate, values: sound.into_iter().map(|v| (v / peak) as f32).collect() }
+    Sample::new(rate, sound.into_iter().map(|v| (v / peak) as f32).collect())
 }
 
 fn read(path: &Path) -> Result<Sample, AudioError> {
@@ -104,5 +133,11 @@ fn read(path: &Path) -> Result<Sample, AudioError> {
         return Err(problem("holds no usable sound".into()));
     }
     let channels = usize::from(spec.channels.max(1));
-    Ok(normalised(spec.sample_rate, values.chunks(channels).map(|c| c.iter().sum()).collect()))
+    let mut sound: Vec<f64> = values.chunks(channels).map(|c| c.iter().sum()).collect();
+    let mut rate = spec.sample_rate;
+    if rate > RATE {
+        (rate, sound) = (RATE, slow_down(rate, &sound));
+    }
+    fade_out(&mut sound, (f64::from(rate) * 0.002) as usize);
+    Ok(normalised(rate, sound))
 }

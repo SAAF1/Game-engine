@@ -1,0 +1,37 @@
+{
+  "about": "Weathered copper sheathing. Derived from rusty steel, not a scan of copper",
+  "scan": "rust_coarse_01",
+  "size": 2.2,
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      0.6,
+      0.52,
+      0.44
+    ],
+    "saturation": 0.68
+  },
+  "roughness": [
+    0.25,
+    0.7
+  ],
+  "metal": 0.6,
+  "look": {
+    "variation": 0.35,
+    "wear": 0.5,
+    "wearColor": [
+      0.75,
+      0.36,
+      0.2
+    ],
+    "grime": 0.5,
+    "soak": 0.2,
+    "patina": 0.55,
+    "patinaColor": [
+      0.075,
+      0.15,
+      0.11
+    ],
+    "translucent": 0
+  }
+}

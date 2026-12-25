@@ -16,6 +16,26 @@ const GIVE_WAY: f64 = 0.005;
 pub struct Sample {
     pub rate: u32,
     pub values: Arc<[f32]>,
+    /// The loudest that is still to come, for each simulation step after the start. 1 at first.
+    pub ahead: Arc<[f32]>,
+}
+
+impl Sample {
+    pub fn new(rate: u32, values: Vec<f32>) -> Self {
+        let step = ((f64::from(rate) * DT).round() as usize).max(1);
+        let mut ahead: Vec<f32> =
+            values.chunks(step).map(|part| part.iter().fold(0.0, |peak: f32, v| peak.max(v.abs()))).collect();
+        for i in (1..ahead.len()).rev() {
+            ahead[i - 1] = ahead[i - 1].max(ahead[i]);
+        }
+        Self { rate, values: values.into(), ahead: ahead.into() }
+    }
+
+    /// How loud what is left can still get, dB, after playing for `steps` simulation steps.
+    pub fn left_db(&self, steps: f64) -> f64 {
+        let peak = self.ahead.get(steps as usize).copied().unwrap_or(0.0);
+        20.0 * f64::from(peak).max(1e-10).log10()
+    }
 }
 
 /// How a voice should reach the two ears.

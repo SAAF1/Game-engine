@@ -24,6 +24,5 @@ Numbers and limits are in the [crate README](../../crates/eng-audio/README.md).
 - The first version used Kira. It always brings in an MPL-2.0 library, so the mixer is our own now. The Kira version is in the branch's history.
 - Every sound is made from numbers in `banks/plain.sounds.ron`, so there is nothing to credit.
 - `cargo xtask check --all` builds the `speakers` feature too. `tools/setup-vm.sh` already installs what Linux needs for it.
-- **Restart here:** the code is finished and `cargo xtask check --all` passed at 2fb9320, before main moved. Only documents changed since. Waiting for a reviewer, after Milestone 1's last pieces. Then: merge main, fix what the review finds, run the full check, open the PR.
+- First review: a listener that isn't a number no longer silences the game, faded sounds give up their voices, and recordings above 48 kHz or cut off hard play cleanly. Main is merged and the PR is open.
 - After G1: the land scene with an optional sea, then its sounds. That scene is in #34.
-- Other open PRs from this thread: #32 (falling people), #34 (height-map ground), #36 (wind test follow-ups).

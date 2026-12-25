@@ -7,8 +7,9 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "make-assets": "node make-character.mjs ../../out/made && node make-ship.mjs ../../out/made",
-    "commit-assets": "npm run make-assets && node cook.mjs ../../out/made/test_character.cook.json --out ../../assets/cooked/test_character --poses && node cook.mjs ../../out/made/test_ship.cook.json --out ../../assets/cooked/test_ship"
+    "make-assets": "node make-character.mjs ../../out/made && node make-ship.mjs ../../out/made && node make-detailed-ship.mjs ../../out/made",
+    "detailed-ship": "node cook-surfaces.mjs && node make-detailed-ship.mjs && node cook.mjs ../../out/made/detailed_ship.cook.json --out ../../out/detailed_ship",
+    "commit-assets": "npm run make-assets && node cook.mjs ../../out/made/test_character.cook.json --out ../../assets/cooked/test_character --poses && node cook.mjs ../../out/made/test_ship.cook.json --out ../../assets/cooked/test_ship && node cook.mjs ../../out/made/plank.cook.json --out ../../assets/cooked/test_surface"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",
