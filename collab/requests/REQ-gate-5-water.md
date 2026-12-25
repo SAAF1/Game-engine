@@ -143,4 +143,18 @@ Both fail until this is solved. Two tests that always run guard what passes toda
 - [ ] `water_holds_still_while_the_camera_moves` still passes
 
 ## Result
-Open.
+Branch `m1/gate-5-spyglass`. The tables above are from before it. Now, at the world's origin, worst water pixel at 1920 x 1080:
+
+| Sea | 50° | 5° | 2.5° | Within 150 m, 50° |
+|---|---|---|---|---|
+| m1 | 0.90 | 0.20 | 0.21 | 22 mm |
+| breeze | 0.99 | 0.21 | 0.21 | 50 mm |
+| swell | 0.71 | 0.20 | not finished | 27 mm |
+
+100 km out, only the milestone's sea through the normal lens is measured: 0.90 pixels, 22 mm.
+
+**Still to do**
+- [ ] 100 km out: the spyglass in every sea, and the breeze and the swell through the normal lens. The breeze has no room to spare: 50 mm at the origin, and it was 3 mm worse 100 km out before. If it fails, lower `NEAR_ERROR`.
+- [ ] Beside hulls: `water_beside_a_hull_is_exact_in_every_sea`. All of its failures were through a spyglass, where water is now exact, so it should pass. Not measured.
+- [ ] More than eight hulls: solved through a spyglass by design, not tested. A normal lens still has eight patches.
+- [ ] A sea made by a wind (#29) has over a hundred waves, too many to follow each ray this way.

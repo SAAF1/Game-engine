@@ -421,23 +421,33 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
     rows
 }
 
-/// Gate 5 on open water through a normal lens, as far as it passes: everything but far water in a steep breeze.
+/// Gate 5 on open water through a normal lens. Before the rings near the camera were spread out, the breeze failed:
+/// 1.01 pixels here, and 1.04 pixels and 51 mm within 150 m when 100 km out. This test only takes the milestone's sea
+/// that far; `open_water_is_right_to_a_pixel_through_every_lens` takes them all.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn open_water_is_right_to_a_pixel_through_a_normal_lens() {
-    let [milestone, breeze, swell] = seas();
-    let mut rows = measure_open_water(&[milestone.clone(), breeze, swell], &[50.0], DVec3::ZERO);
-    rows.extend(measure_open_water(&[milestone], &[50.0], FAR_AWAY));
+    let mut rows = measure_open_water(&seas(), &[50.0], DVec3::ZERO);
+    rows.extend(measure_open_water(&seas()[..1], &[50.0], FAR_AWAY));
     for row in rows {
         assert!(row.near <= 0.05, "{}: {} m", row.sea, row.near);
-        let known = "breeze"; // It misses by a hundredth of a pixel, see REQ-gate-5-water.md.
-        assert!(row.far <= 1.0 || row.sea == known, "{}: {} pixels", row.sea, row.far);
+        assert!(row.far <= 1.0, "{}: {} pixels", row.sea, row.far);
+    }
+}
+
+/// Gate 5 through both spyglass lenses, in the milestone's sea.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn open_water_is_right_to_a_pixel_through_a_spyglass() {
+    for row in measure_open_water(&seas()[..1], &[5.0, 2.5], DVec3::ZERO) {
+        // Each pixel stops 0.2 pixels above the water, so more than that is a mistake.
+        assert!(row.near <= 0.05 && row.far <= 0.3, "{}°: {} m, {} pixels", row.fov_deg, row.near, row.far);
     }
 }
 
 /// All of gate 5 on open water. Run it with `-- --ignored --nocapture` for the whole table.
 #[test]
-#[ignore = "gate 5 fails here, see collab/requests/REQ-gate-5-water.md"]
+#[ignore = "takes about 20 minutes, see collab/requests/REQ-gate-5-water.md"]
 fn open_water_is_right_to_a_pixel_through_every_lens() {
     let wrong: Vec<_> = ([DVec3::ZERO, FAR_AWAY].iter())
         .flat_map(|home| measure_open_water(&seas(), &[50.0, 5.0, 2.5], *home))
