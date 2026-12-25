@@ -6,6 +6,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `sea.rs` | Wave phases in `f64`, relative to the render origin. Adds distant waves and ripples that only tilt the light |
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
+| `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
@@ -18,7 +19,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **At most 8 ships in view get a patch**, the nearest first. It reaches 10 m beyond the hull and 25 m behind it. At its edge it follows the sea's coarse triangles, so there is no gap.
 - **The sea's few waves would line up in rows toward the horizon.** From 60 m on, the light therefore gradually comes from made-up waves instead. Only the shading changes, never the surface. Ripples, down to 4 cm, are made up too.
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
-- Not here yet: reflections of ships, wakes, and a view from under water.
 - **Through a spyglass** (any lens below 45°) the mesh only finds the pixels. Each pixel then follows its own ray to the exact waves, so far water is right to 0.2 pixels, holds still, and ships need no patches. The step length comes from how sharply the surface can bend along that ray (`sharpest_bend`). Far away there is a least step, which can hide at most 0.6 pixels of a crest. A ray that runs out of its 4000 steps draws nothing. This is a separate version of the shader (`TRACED`), so a normal lens doesn't pay for it. The first two pictures use it, so that it is ready before anyone zooms in.
 - **What a spyglass costs:** on average 10 to 40 steps for each pixel, depending on the sea, worked out on a CPU. Each adds up the real waves twice. A few rays just below the horizon take thousands. Fine for a handful of waves, **far too dear for a sea of a hundred**.
 - **Triangles seen edge-on** can be thinner than a pixel, and GPUs then put that pixel metres outside the triangle. `back_into_cell` corrects it.
+- Not here yet: textures and people in reflections, wakes, and a view from under water.

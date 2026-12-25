@@ -18,7 +18,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 8. **Never modify `SAAF1/Abraham` from here, and don't port or copy from `SAAF1/Dragon-Rider`** ([ADR-007](./docs/decisions/ADR-007-dragon-game-inspires-not-ported.md)). Abraham is private and this repo is public: never commit its files or pictures of them. Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
 9. **One source of truth per topic.** Link instead of copying. To change a decision, supersede its ADR.
 
-## Commands (`sim` and `compare` are still stubs)
+## Commands
 
 | Command | Does |
 |---|---|

@@ -10,7 +10,7 @@ import { detailedRecipe, makeDetailedShip } from '../make-detailed-ship.mjs';
 import { makeShip } from '../make-ship.mjs';
 import { cook } from '../src/cook.mjs';
 import { newIO } from '../src/read.mjs';
-import { cookSurfaces, linkSurfaces, listSurfaces, readSurface, surfaceUses } from '../src/surfaces.mjs';
+import { cookSurfaces, lookOf, linkSurfaces, listSurfaces, readSurface, surfaceUses } from '../src/surfaces.mjs';
 
 const library = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
 
@@ -78,8 +78,9 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3], u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
       const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      // Slivers with no area to speak of face nowhere.
-      if (Math.hypot(...face) > 1e-7 && [0, 1, 2].reduce((sum, k) => sum + face[k] * (n[a + k] + n[b + k] + n[c + k]), 0) < -0.1 * Math.hypot(...face)) inward++;
+      // Slivers thinner than the rounding of the numbers, a hundredth of a millimetre, face nowhere.
+      const widest = Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...u.map((c, k) => c - v[k])));
+      if (Math.hypot(...face) > 1e-5 * widest && [0, 1, 2].reduce((sum, k) => sum + face[k] * (n[a + k] + n[b + k] + n[c + k]), 0) < -0.1 * Math.hypot(...face)) inward++;
     }
     assert.equal(inward, 0, `${mesh.getName()} has triangles facing inward`);
   }
@@ -87,10 +88,10 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
   const linked = Buffer.from(linkSurfaces(bytes, uses, 'bc7')), json = JSON.parse(linked.subarray(20, 20 + linked.readUInt32LE(12)).toString());
   const red = json.materials.find((m) => m.name === 'surface:painted/red');
   assert.equal(json.images[json.textures[red.pbrMetallicRoughness.baseColorTexture.index].source ?? json.textures[red.pbrMetallicRoughness.baseColorTexture.index].extensions.KHR_texture_basisu.source].uri, '../surfaces/painted_color.bc7.ktx2');
-  assert.deepEqual(red.extras.surface, readSurface(library, 'painted').look);
+  assert.deepEqual(red.extras.surface, lookOf(readSurface(library, 'painted')));
 });
 
 test('the committed plank has the settings the deck has now', async () => {
   const plank = await (await newIO()).read(fileURLToPath(new URL('../../../assets/cooked/test_surface/plank.glb', import.meta.url)));
-  assert.deepEqual(plank.getRoot().listMaterials()[0].getExtras().surface, readSurface(library, 'deck').look, 'run `npm run commit-assets`');
+  assert.deepEqual(plank.getRoot().listMaterials()[0].getExtras().surface, lookOf(readSurface(library, 'deck')), 'run `npm run commit-assets`');
 });
