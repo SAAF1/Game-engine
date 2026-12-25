@@ -192,6 +192,7 @@ class Man:
             i = np.arange(24)
             ph, u = i * 2.399963, (i + 0.5) / 24
             d = np.stack([np.sqrt(u) * np.cos(ph), np.sqrt(u) * np.sin(ph), np.sqrt(1 - u)], 1)
+            covered = np.zeros(len(self.skin_v), bool)
             for j in range(len(self.skin_v)):
                 a = np.cross(n[j], [0.31, 0.95, 0.07])
                 a /= np.linalg.norm(a)
@@ -199,14 +200,12 @@ class Man:
                 o = Vector(self.skin_v[j] + n[j] * 0.05)
                 if cloth.ray_cast(o, Vector(n[j]), 14)[0] is None:
                     continue
-                self.hidden[j] = sum(both.ray_cast(o, Vector(q), 90)[0] is None for q in w) <= 4
-            # keep a margin of skin inside every opening
-            e = np.concatenate([self.skin_t[:, [0, 1]], self.skin_t[:, [1, 2]], self.skin_t[:, [2, 0]]])
-            for _ in range(2):
-                open_ = np.zeros(len(self.hidden), bool)
-                np.logical_or.at(open_, e[:, 0], ~self.hidden[e[:, 1]])
-                np.logical_or.at(open_, e[:, 1], ~self.hidden[e[:, 0]])
-                self.hidden &= ~open_
+                covered[j] = True
+                self.hidden[j] = sum(both.ray_cast(o, Vector(q), 90)[0] is None for q in w) <= 1
+            # what cloth covers and lies well inside every opening can go too, even if light gets in down a wide leg
+            from scipy.spatial import cKDTree
+            bare = cKDTree(self.skin_v[~covered & (self.ao["skin"] > 0.25)])
+            self.hidden |= (covered | (self.ao["skin"] < 0.25)) & (np.arange(len(self.skin_v)) < B.BODY) & (bare.query(self.skin_v)[0] > self.r["clothes"].get("margin", 6.0))
         log(f"shaded; {self.hidden.mean():.0%} of the skin lies hidden under cloth")
 
     def lay_photos(self, s, mm, tiles, v0):
@@ -459,7 +458,7 @@ class Man:
             else:
                 L = laplacian(ict.triangles(p.q), len(p.p))
                 dbl = cKDTree(p.p).query(p.p, k=6)[1]  # both sides of a doubled edge move as one
-                for _ in range(14):
+                for _ in range(cfg.get("smooth_weights", 40)):
                     Wc = np.clip(Wc - 0.6 * (L @ Wc), 0, None)
                     Wc = 0.5 * Wc + 0.5 * Wc[dbl].mean(1)
                 Wc /= Wc.sum(1, keepdims=True)
