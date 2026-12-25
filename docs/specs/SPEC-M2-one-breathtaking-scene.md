@@ -21,7 +21,7 @@ The public scene uses the generated brig, CC0 scans and the public man. The real
 | Job | Builds | Jobs |
 |---|---|---|
 | **L1 Real numbers** | GPU time per pass on Metal, which Bevy can't do. One benchmark: double-click, 90 seconds, one text file. Mac and Windows | 4 |
-| **L2 Quick wins** | Temporal anti-aliasing, contact shadows, better filtering, the material features that are switched off. Before and after pictures | 2 |
+| **L2 Quick wins** | A scanned CC0 sky for background, light and reflections. Smoothing over several frames, better filtering, sharper shadows. No contact shadows: [the experiment](./LOOK-PLAN.md#what-the-look-experiment-showed) showed almost no gain. Before and after pictures | 2 |
 | **L3 Upscaling** | MetalFX on Macs and DLSS on NVIDIA behind one switch. Review `bevy_metalfx` for quality and license before adopting it. Moving water and people must leave no trails | 6 |
 | **L4 Drawing order** | Test forward against deferred on the scene, then decide by ADR. Deferred gives screen reflections but loses occlusion culling in Bevy | 3 |
 
@@ -34,8 +34,8 @@ The public scene uses the generated brig, CC0 scans and the public man. The real
 | **L7 Spectral sea** | A real wind-sea spectrum in several sizes, on the GPU for pictures and in `f64` on the CPU for physics. Still a pure function of seed and time | O3 | 8 |
 | **L8 Living water** | Light through crests, foam that lingers, wake and bow wave, spray, reflections of ships, wet hull line | L7, L5 | 10 |
 | **L9 Sky** | Volumetric clouds that light the scene and cast shadows, haze with shafts of light | L3 | 12 |
-| **L10 Real surfaces** | A scanned CC0 library with one naming rule. Detail up close, layers, wear, wetness that darkens and shines. Text files | L2 | 8 |
-| **L11 The set** | Rigging, blocks, coiled rope, casks, lanterns, the boathouse, shore. Detail levels made by the cooker | L10 | 10 |
+| **L10 Real surfaces** | A scanned CC0 library with one naming rule. Detail up close, layers, wear, wetness that darkens and shines. Shared between models and compressed, so a detailed ship fits the M1's memory. Text files | L2 | 8 |
+| **L11 The set** | Hulls with real plank edges, rails and bolts instead of a smooth shell. Rigging, blocks, coiled rope, casks, lanterns, the boathouse, shore. Detail levels made by the cooker | L10 | 10 |
 | **L12 People** | Skin that lets light in, eyes with depth, hair with a real shine, cloth. Continues C2. Cards on the M1, strands later | L5, C2 | 16 |
 | **L13 The camera** | Exposure, film-like contrast, glare, depth of field, a little grain. One look, set in a text file | L9 | 5 |
 

@@ -36,9 +36,18 @@ What is worth keeping: the simulation, the tools that make pictures quickly, the
 - **The sea is our best chance.** The techniques are published, the simulation is cheap, and sky and water dominate the picture.
 - **People are the riskiest promise.** Good shaders aren't enough. Scan-quality input and animation matter more.
 
+## What the look experiment showed
+On 2026-12-25 we spent an hour seeing how far Bevy gets with nothing held back: [pictures and sources](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render/look-spike). They are slow stills from software rendering, so they say nothing about speed or about Macs.
+
+- **Content beats effects by far.** The plain ship with every effect on still looks 20 years old. A detailed ship with only today's lighting already looks good. So Bevy isn't what holds the deck view back.
+- **Which effects paid off:** reflections most, then smoothing over several frames, sharper shadows and contact darkening. Fog and contact shadows added little.
+- **Still fake, worst first:** the sea (plastic, thin foam, no spray, no ship in its reflection), the empty sky, the hull (a smooth shell with pictures on it), flat light in the shade, and stiff sails with no crew.
+- **Cheapest big step:** scanned CC0 sky pictures for the sky, its light and its reflections, before we build real clouds.
+- **Memory is a hard limit.** That one ship used 1.35 GB of uncompressed textures. Even compressed to about a quarter, it takes most of the M1's 384 MB. Sharing materials between ships and streaming textures are requirements, not polish.
+
 ## How we get there
 1. **Beauty comes first and has a gate.** One small scene, judged against photos, before more features.
-2. **Light before detail.** In order: sky and clouds, bounced light, reflections, shadows, materials, then geometry.
+2. **Models, materials and light before effects.** Real surfaces, dense detail and a good sky come first, then bounced light and reflections, then shadows and screen effects. The experiment below changed this order: materials and geometry used to be last.
 3. **Two ways to light the same world.** M1: precomputed sky visibility, relit by the live sky, as in Ghost of Tsushima. That keeps a moving sun and changing weather without baking every hour. RTX: optional ray tracing. Models, materials and scenes are shared.
 4. **Draw fewer pixels, show more.** MetalFX on Macs, DLSS on NVIDIA. FSR 3.1 made an Apple chip *slower* in the only test we found, so it is not our Mac answer.
 5. **Every effect is a ladder** with a price in milliseconds per step. A governor lowers resolution first, then steps, to hold the frame rate.
