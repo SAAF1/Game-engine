@@ -135,9 +135,11 @@ pub struct CharacterInput {
     pub jump: bool,
     /// How tall to be, metres: less than [`CharacterDesc::height`] to stoop or crouch. `None` stands
     /// up. Nobody gets taller until there is room for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
     /// Wanted speed along a ladder, m/s, negative for down. Someone with a ladder in reach takes hold
     /// of it, and stops walking until they get off at an end. `None` lets go.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub climb: Option<f64>,
 }
 

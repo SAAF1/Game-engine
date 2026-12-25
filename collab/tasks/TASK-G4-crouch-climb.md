@@ -8,7 +8,7 @@
 - **Depends on:** P4
 
 ## Where it stands
-The code and tests in `eng-physics` are finished and pass, the slow ones too. `cargo xtask sim --soak` passes. Next: `cargo xtask check --all`, rebase on `main` once PR #17 has merged, then open the PR.
+Finished and merged with `main`. The slow physics tests and `cargo xtask sim --soak` pass on that. Next: a green `cargo xtask check --all`, a review of the branch, then the PR.
 
 ## Goal
 People crouch, stand up only where there is room, climb ladders and steep stairs, slide on ground that is too steep, and step off moving floors without a jerk. All of it on a rolling deck.
