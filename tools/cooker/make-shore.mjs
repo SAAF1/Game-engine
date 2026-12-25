@@ -519,6 +519,7 @@ function slip(m) {
 const boxOf = ([x0, y0, z0], [x1, y1, z1]) => ({ box: { at: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] } });
 /** The corners that stick out furthest in any of many directions: enough for a collision shape, and few. */
 function outermost(points, count = 200) {
+  if (points.length <= count) return points;
   const found = new Set();
   for (let i = 0; i < count; i++) {
     const y = 1 - (2 * i + 1) / count, a = i * 2.39996, r = Math.sqrt(1 - y * y), d = [Math.cos(a) * r, y, Math.sin(a) * r];
