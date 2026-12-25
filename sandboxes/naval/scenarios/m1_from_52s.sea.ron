@@ -1,6 +1,6 @@
 #![enable(implicit_some)]
 // m1.sea.ron, but it starts later.
-// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+// Written by sandboxes/naval/tests/scenes.rs. Change it there.
 (
     waves: [
         (amplitude: 1.0, wavelength: 90.0, heading_deg: 143.0, steepness: 0.4, phase: -5.3343740103469415),

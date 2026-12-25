@@ -2,13 +2,12 @@
 
 mod camera;
 pub mod fake;
-pub mod gates;
 mod load;
 mod metrics;
 mod sim;
 
 pub use metrics::{
-    CharacterReport, ContactReport, Depths, FloatReport, Overboard, PropReport, Recorder, Report, ShotReport,
+    CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
     ShotsReport, StepTime, play,
 };
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
@@ -72,10 +71,11 @@ pub enum Event {
         character: String,
         input: CharacterInput,
     },
-    /// `offset` and `direction` are in the space of object `from`. `speed` is relative to the
-    /// muzzle: the ball also gets the ship's velocity at that point, including rotation.
-    /// The ship gets an equal and opposite impulse there.
-    Fire {
+    /// Sends a ball off: a shot, a throw, a kick. `offset` and `direction` are in the space of object `from`. `speed` is
+    /// relative to it: the ball also gets the velocity of `from` at that point, including rotation, and `from` gets an
+    /// equal and opposite impulse there.
+    #[serde(alias = "Fire")]
+    Launch {
         at: f64,
         from: String,
         offset: DVec3,
@@ -84,9 +84,10 @@ pub enum Event {
         radius: f64,
         mass: f64,
     },
-    /// Like `Fire`, but aimed by a perfect gunner: allows for gravity and for both ships' motion,
-    /// so the ball meets `point`, which is in the space of object `target`.
-    FireAt {
+    /// Like `Launch`, but aimed perfectly: allows for gravity and for the motion of both objects, so that the ball meets
+    /// `point`, which is in the space of object `target`.
+    #[serde(alias = "FireAt")]
+    LaunchAt {
         at: f64,
         from: String,
         offset: DVec3,
@@ -136,7 +137,7 @@ pub struct Shot {
     pub camera: String,
 }
 
-/// Something fired during the run. `id` is never reused, so frames can be interpolated.
+/// Something launched during the run. `id` is never reused, so frames can be interpolated.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Projectile {
     pub id: u64,

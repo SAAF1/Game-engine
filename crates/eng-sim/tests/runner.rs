@@ -30,7 +30,7 @@ fn the_example_floats_fires_and_repeats_exactly() {
     let raft = &report.floats[0];
     assert!(raft.calm_height.unwrap().abs() < 1e-9);
     assert!(raft.max_error_m.unwrap() < 3.0, "{raft:?}");
-    assert_eq!((report.ticks, report.shots.fired), (600, 1));
+    assert_eq!((report.ticks, report.shots.launched), (600, 1));
 }
 
 #[test]
@@ -256,7 +256,7 @@ fn a_shot_is_compared_with_where_it_should_have_hit() {
     let report = recorder.report(&sim).unwrap();
     assert!(report.prop_contacts.settled == Depths::default(), "the run is too short to settle");
     let report = report.shots;
-    assert_eq!((report.fired, report.on_target), (1, 1));
+    assert_eq!((report.launched, report.on_target), (1, 1));
     // The wall belongs to the crate, which is falling at about 20 m/s by now, so this also tests a moving target.
     // Stepping gravity instead of solving it puts the ball half a step's fall too low: 2 cm after 0.25 s.
     assert!(report.max_error_m.unwrap() < 0.025, "{report:?}");
@@ -297,11 +297,11 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
         ("motion: (linear: (0.0, 0.0, 0.0)", "motion: (linear: (0.0, 0.0, 0.01)"),
         ("characters: []", SAILOR),
         (
-            "events: [Fire(at: 2.0,",
+            "events: [Launch(at: 2.0,",
             "events: [
             Walk(at: 10.0, character: \"sailor\", input: (walk: (1.0, 0.0, 0.0), jump: true)),
             Walk(at: 12.0, character: \"sailor\", input: (walk: (0.0, 0.0, 0.0), jump: false)),
-            Fire(at: 59.0,",
+            Launch(at: 59.0,",
         ),
     ]);
     let mut sim = calm(&path, FakeWorld::default());
@@ -321,7 +321,7 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
     assert!((sailor.stopping_slide_m.unwrap() - 0.005).abs() < 1e-6, "{sailor:?}");
     // The 2 m walk isn't drift; 30 s at 1 cm/s is.
     assert!((sailor.standing_drift_m.unwrap() - 0.3).abs() < 1e-6, "{sailor:?}");
-    assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.deck.as_deref()), (30.0, 0.0, Some("raft")));
+    assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.floor.as_deref()), (30.0, 0.0, Some("raft")));
 }
 
 const SAILOR: &str =
@@ -351,7 +351,7 @@ fn every_good_shot_counts_wherever_the_step_ends() {
         let wall = 100.0 + f64::from(i) * 400.0 * DT / 200.0;
         let mut sim = calm(&path, TestWorld { wall, weightless: true, ..TestWorld::default() });
         let shots = play(&mut sim, 3.0).unwrap().0.shots;
-        assert_eq!((shots.planned, shots.fired, shots.on_target), (1, 1, 1), "wall at {wall}: {shots:?}");
+        assert_eq!((shots.planned, shots.launched, shots.on_target), (1, 1, 1), "wall at {wall}: {shots:?}");
     }
 }
 
@@ -418,7 +418,7 @@ fn people_are_measured_against_the_deck_they_stand_on() {
     let path = edited(&[("layer: Prop", "layer: Hull"), ("characters: []", SAILOR)]);
     let deck = |below| {
         let mut sim = calm(&path, TestWorld { below, ..TestWorld::default() });
-        play(&mut sim, 0.1).unwrap().0.characters[0].deck.clone().unwrap()
+        play(&mut sim, 0.1).unwrap().0.characters[0].floor.clone().unwrap()
     };
     assert_eq!((deck(Some(0)).as_str(), deck(None).as_str()), ("raft", "crate"));
 }

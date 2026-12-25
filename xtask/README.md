@@ -3,7 +3,7 @@
 
 | Command | Does |
 |---|---|
-| `check` | Format, dependency rules, lint and tests for everything without Bevy. `--all` adds Bevy |
+| `check` | Format, dependency rules, no game words in the engine's public names, lint and tests for everything without Bevy. `--all` adds Bevy |
 | `shot <scenario> [--fake] [--large]` | Pictures in `out/shot` |
 | `view <scenario> [--fake]` | The same in a window, with a free camera |
 | `external` | Builds and runs `tools/external-project`, which gets the last commit through git |

@@ -1,7 +1,7 @@
 # Milestone 1: gate table
 
 - **Status:** Living document. Every number was measured on 2026-12-25 on a cloud machine, unless it says otherwise.
-- **What passing means:** [SPEC-M1](./SPEC-M1-sea-legs-and-iron.md#gates). The exact limits for gates 4, 6, 7 and 8 are in [`gates.rs`](../../crates/eng-sim/src/gates.rs).
+- **What passing means:** [SPEC-M1](./SPEC-M1-sea-legs-and-iron.md#gates). The exact limits for gates 4, 6, 7 and 8 are in [`sandboxes/naval`](../../sandboxes/naval/src/lib.rs).
 - After a change, run the command again and update the row. Never copy a number forward.
 
 | # | Gate | State | Today's number | Command that proves it |

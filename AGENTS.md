@@ -22,7 +22,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 
 | Command | Does |
 |---|---|
-| `cargo xtask check` | Format, lint, fast tests, dependency rules. `--all` adds the Bevy crates |
+| `cargo xtask check` | Format, lint, fast tests, dependency rules, no game words in `crates/`. `--all` adds the Bevy crates |
 | `cargo xtask sim --soak` | Long physics runs |
 | `cargo xtask shot <scenario>` | Headless PNGs + JSON metrics |
 | `cargo xtask compare <scenario>` | Before/after against `main` |

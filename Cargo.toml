@@ -4,6 +4,7 @@ members = ["crates/*", "sandboxes/*", "tools/cooker/load-check", "tools/shader-c
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
   "crates/eng-core", "crates/eng-env", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets", "crates/eng-sim",
+  "sandboxes/naval",
   "tools/shader-check", "xtask",
 ]
 

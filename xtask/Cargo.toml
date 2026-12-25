@@ -13,8 +13,11 @@ workspace = true
 clap.workspace = true
 eng-core.workspace = true
 eng-sim.workspace = true
+naval = { path = "../sandboxes/naval" }
 # Labels in pictures. A font in code, so they look the same everywhere.
 font8x8 = "0.3"
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Reads the engine's public names.
+syn = { version = "2", features = ["full", "visit"] }
