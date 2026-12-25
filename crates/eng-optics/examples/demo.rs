@@ -114,11 +114,12 @@ fn main() {
     let oak_wet =
         evaluate_wet_surface(dry_oak_albedo, dry_oak_roughness, 0.0, 1.0, &SurfaceWetnessSpec::weathered_oak())
             .unwrap();
-    let hull_wet =
-        evaluate_wet_surface(dry_oak_albedo, dry_oak_roughness, 0.0, 1.0, &SurfaceWetnessSpec::painted_hull()).unwrap();
+    let sealed_wet =
+        evaluate_wet_surface(dry_oak_albedo, dry_oak_roughness, 0.0, 1.0, &SurfaceWetnessSpec::painted_surface())
+            .unwrap();
     println!(
-        "Lekner-Dorf soaked (w=1): oak luma={:.3} (rough={:.2}, coat={:.2}) vs painted hull luma={:.3}",
-        oak_wet.luma_ratio, oak_wet.roughness, oak_wet.clearcoat, hull_wet.luma_ratio
+        "Lekner-Dorf soaked (w=1): oak luma={:.3} (rough={:.2}, coat={:.2}) vs painted surface luma={:.3}",
+        oak_wet.luma_ratio, oak_wet.roughness, oak_wet.clearcoat, sealed_wet.luma_ratio
     );
 
     // Real --release micro-benchmark

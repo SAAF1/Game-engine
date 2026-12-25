@@ -10,7 +10,7 @@
 //! # Modules
 //! - [`error`]: [`OpticsError`] and finite/range validators.
 //! - [`solar`]: Spencer/NOAA solar & lunar ephemeris, Kasten-Young (1989) air mass, Planckian/CIE color, illuminance.
-//! - [`fog`]: Koschmieder visibility extinction, altitude-stratified fog, sea spray, Henyey-Greenstein anisotropy, battle smog.
+//! - [`fog`]: Koschmieder visibility extinction, altitude-stratified fog, sea spray, Henyey-Greenstein anisotropy, smoke overlays.
 //! - [`lightning`]: Deterministic multi-stroke storm lightning and temperature-dependent acoustic thunder delay.
 //! - [`wetness`]: Lekner & Dorf (1988) wet surface darkening, micro-roughness/clearcoat, and wetting/drying integrator.
 //! - [`frame`]: Unified [`FrameOptics`], RON-serializable [`OpticsConfig`], ISO 2720 `EV100`, and [`OpticsSession`].
@@ -369,7 +369,7 @@ mod tests {
     fn altitude_stratified_fog_and_smog_optical_depth() {
         let fog_cfg = FogConfig::default();
         let w = calm_clear_weather();
-        let smog = SmogOverlay::battle_smoke(0.008, 10.0);
+        let smog = SmogOverlay::dense_smoke(0.008, 10.0);
 
         let (fog_clean, _) = compute_fog(
             &w,
@@ -500,7 +500,7 @@ mod tests {
     fn lekner_dorf_wet_darkening_and_material_contrast() {
         let oak = SurfaceWetnessSpec::weathered_oak();
         let stone = SurfaceWetnessSpec::porous_stone();
-        let hull = SurfaceWetnessSpec::painted_hull();
+        let hull = SurfaceWetnessSpec::painted_surface();
 
         let dry_albedo = DVec3::new(0.36, 0.27, 0.18);
         let dry_rough = 0.78;
