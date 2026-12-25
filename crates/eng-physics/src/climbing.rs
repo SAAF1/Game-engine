@@ -19,7 +19,7 @@ const APPROACH: f64 = 1.4;
 /// They start to climb once they are this close to it, metres. It must be less than the air around
 /// the capsule, or they scrape along the edge of the floor.
 const CLOSE: f64 = 0.02;
-/// Nobody can catch a ladder that goes by faster than this, m/s: a fall of 0.8 m.
+/// Nobody can take hold of a ladder that goes by faster than this, m/s: a fall of 0.8 m.
 const CATCH: f64 = 4.0;
 /// The feet go this far above the floor at the top before they go over it, metres.
 const LIP: f64 = 0.02;
@@ -64,14 +64,15 @@ impl Character {
             let spot = rail.spot(feet);
             let carried = ground.motion.at(feet, ground.center);
             let far = spot.out.hypot(spot.side);
+            let slow = (self.velocity - carried).length() < CATCH;
             let wanted = if self.footing.is_none() {
-                (self.velocity - carried).length() < CATCH
+                true
             } else if speed > 0.0 {
                 spot.height < rail.top - STEP
             } else {
                 speed < 0.0 && spot.height > STEP
             };
-            if !wanted || !in_reach(&rail, spot) || best.as_ref().is_some_and(|(least, ..)| far >= *least) {
+            if !slow || !wanted || !in_reach(&rail, spot) || best.as_ref().is_some_and(|(least, ..)| far >= *least) {
                 continue;
             }
             let middle = feet + up * self.height / 2.0;

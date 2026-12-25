@@ -1,0 +1,97 @@
+{
+  "name": "plank",
+  "source": {
+    "file": "plank.glb",
+    "bytes": 9676,
+    "unzippedBytes": 9676,
+    "nodes": 1,
+    "meshes": 1,
+    "vertices": 70,
+    "triangles": 96,
+    "attributes": 4,
+    "materials": 1,
+    "textures": 3,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "plank.glb": {
+      "bytes": 9580,
+      "sha256": "9d6ce8a637b15e32833ad784181e29f5b55b20f664428f01b71d6bf97e0f5f75"
+    },
+    "plank.astc.glb": {
+      "bytes": 9612,
+      "sha256": "9bc1776feb36dd1c0cd29701feb9f2f47178923cd36611a5c45e0d512af52e54"
+    },
+    "plank.model.ron": {
+      "bytes": 278,
+      "sha256": "2915a10b647f338c53a68e68a79a3b30e4e0513af423cd97e746d768a5b2cc11"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [],
+  "textureMemory": {
+    "bytes": 4176,
+    "bytesUncompressed": 16380
+  },
+  "textures": [
+    {
+      "name": "orm",
+      "kind": "data",
+      "source": [
+        32,
+        32
+      ],
+      "cooked": [
+        32,
+        32
+      ],
+      "levels": 6,
+      "gpuBytes": 1392,
+      "gpuBytesUncompressed": 5460,
+      "psnrDb": 54.5
+    },
+    {
+      "name": "color",
+      "kind": "color",
+      "source": [
+        32,
+        32
+      ],
+      "cooked": [
+        32,
+        32
+      ],
+      "levels": 6,
+      "gpuBytes": 1392,
+      "gpuBytesUncompressed": 5460,
+      "psnrDb": 50.5
+    },
+    {
+      "name": "normal",
+      "kind": "normal",
+      "source": [
+        32,
+        32
+      ],
+      "cooked": [
+        32,
+        32
+      ],
+      "levels": 6,
+      "gpuBytes": 1392,
+      "gpuBytesUncompressed": 5460,
+      "psnrDb": 57.2
+    }
+  ],
+  "warnings": []
+}

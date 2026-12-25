@@ -123,6 +123,8 @@ struct Water(u32);
 #[derive(Resource)]
 struct Prepared {
     swell: Swell,
+    /// See [`grid::radii`].
+    radii: [Vec4; grid::RINGS / 4],
     /// Interiors by object name.
     hulls: Vec<(String, HullTerm)>,
     /// Lowest and highest corner of everything that floats, by object name.
@@ -190,8 +192,9 @@ fn spawn(
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
-    let prepared = Prepared { swell: Swell::new(&data.sea), hulls, floating };
-    let view = View::new(&Transform::default(), &Projection::default(), 1080, 0.0);
+    let swell = Swell::new(&data.sea);
+    let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
+    let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let material = materials.add(WaterMaterial {
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
@@ -222,13 +225,12 @@ fn update(
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
     checks: Res<WaterChecks>,
-    camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
+    camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
     mut materials: ResMut<Assets<WaterMaterial>>,
 ) {
-    let Some((place, lens, camera)) = camera.iter().next() else { return };
-    let height = camera.physical_target_size().map_or(1080, |size| size.y);
-    let view = View::new(place, lens, height, to_render(DVec3::ZERO, &origin).y);
+    let Some((place, lens)) = camera.iter().next() else { return };
+    let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
     for (water, mut visibility, material) in &mut water {
@@ -251,7 +253,7 @@ fn sea_terms(
     view: &View,
     frustum: Option<&Frustum>,
 ) -> SeaTerms {
-    let Prepared { swell, hulls, floating } = prepared;
+    let Prepared { swell, radii, hulls, floating } = prepared;
     let out_of_view = |center: Vec3, radius: f32| {
         let sphere = Sphere { center: center.into(), radius };
         frustum.is_some_and(|frustum| !frustum.intersects_sphere(&sphere, false))
@@ -299,7 +301,7 @@ fn sea_terms(
         waves: swell.terms(origin.0, t),
         hulls: slots,
         patches: patch_slots,
-        rings: Rings::new(view, swell),
+        rings: Rings::new(view, radii),
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
         level: view.sea_level,
         real_end: swell.real as u32,

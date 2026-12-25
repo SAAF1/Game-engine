@@ -34,6 +34,8 @@ struct Expected {
 struct Texture {
     /// Color, as opposed to normals or roughness.
     srgb: bool,
+    /// Mipmap levels.
+    levels: u32,
 }
 
 #[derive(Deserialize)]
@@ -135,8 +137,7 @@ fn one_file(
         if format != wanted {
             return Err(format!("{name}: texture {index} is {format:?}, but should be {wanted:?}"));
         }
-        let largest = image.width().max(image.height());
-        same(&name, "mipmap levels", image.texture_descriptor.mip_level_count, largest.ilog2() + 1)?;
+        same(&name, "mipmap levels", image.texture_descriptor.mip_level_count, texture.levels)?;
     }
 
     let (graph, nodes) = AnimationGraph::from_clips(expected.animations.iter().map(|clip| clips[clip].clone()));

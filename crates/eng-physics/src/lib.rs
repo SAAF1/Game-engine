@@ -5,12 +5,14 @@ mod character;
 mod climbing;
 mod contacts;
 pub mod fake;
+mod ground;
 mod ladder;
 mod layers;
 mod shape;
 mod units;
 mod world;
 
+pub use ground::HeightGround;
 pub use world::World;
 
 use eng_core::*;
@@ -46,6 +48,8 @@ pub enum Shape {
         vertices: Vec<Vec3>,
         triangles: Vec<[u32; 3]>,
     },
+    /// Static bodies only.
+    Ground(HeightGround),
     /// Scenario files only: `eng-sim` swaps in the model's colliders. Physics rejects it.
     FromModel,
 }

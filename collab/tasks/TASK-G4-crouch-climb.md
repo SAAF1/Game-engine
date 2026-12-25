@@ -8,7 +8,7 @@
 - **Depends on:** P4
 
 ## Where it stands
-Finished and merged with `main`. The slow physics tests and `cargo xtask sim --soak` pass on that. Next: a green `cargo xtask check --all`, a review of the branch, then the PR.
+The review found that people fell down ordinary stairs instead of walking. Fixed, with a test in `tests/stairs.rs`. `main` is merged. Next: the slow tests, then the PR.
 
 ## Goal
 People crouch, stand up only where there is room, climb ladders and steep stairs, slide on ground that is too steep, and step off moving floors without a jerk. All of it on a rolling deck.
@@ -24,10 +24,12 @@ People crouch, stand up only where there is room, climb ladders and steep stairs
 | 4,000 random climbs, a third with loose crates of up to 200 kg | Nobody launched or pushed through a floor. 1,214 got to the top |
 | Slopes of 51 to 70 degrees | Slide at the expected acceleration, can't be walked up. 49 degrees still holds people |
 | Between floors that differ by up to 6 m/s | Speed changes by at most 0.17 m/s in a step |
+| Down 12 steps of 0.15/0.30, 0.18/0.28 and 0.20/0.30 m, 60 times each, level and rolling 15 degrees | Always on the ground, at most 3 cm into an edge (6 cm before). One jump of some 200 lost, as on `main` |
 | All older tests | Pass with the same drift, jumps and crate numbers. The 60 stands at sea stay at 0.0 mm, though 3 of the walkers stop 1 cm elsewhere |
 
 ## Not done
 - Scenario files can't describe ladders yet, and `eng-sim` has no event for them.
 - Nobody ducks by themselves on a ladder. The game has to ask for a lower height.
-- Someone who falls past the edge of a step can be up to 10 cm inside it for a few steps, at most 7. They are let out by 2 cm in each step, as before.
+- Someone on a steep ladder's treads who lets go can still be up to 10 cm inside one for a few steps, at most 7.
+- Two ladders end to end don't connect, and cargo of 2 t and more can push climbers through things. See the README of the crate.
 - Someone in the air against a wall that leans falls slowly. See the README of the crate.
