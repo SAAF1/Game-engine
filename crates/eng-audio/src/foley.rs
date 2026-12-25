@@ -10,6 +10,9 @@ const HIT: f64 = 0.35;
 /// What already lay on the same side has to come down at least this fast, m/s. Off a kerb of 8 cm it does. Rolling
 /// over the edges of triangles and between planks, things hop, and come down with up to 0.66.
 const DROP: f64 = 0.75;
+/// A change of this much is a hit in any case, m/s: something comes down a slope and meets flatter ground. Rolling on
+/// the flat gives up to 1.24.
+const BEND: f64 = 1.3;
 /// For so many steps after it last touched something, a thing still counts as lying there.
 const HOP: u64 = 9;
 /// How much of a new contact's direction goes into what a thing counts as lying on, in each step. Little, because the
@@ -324,7 +327,7 @@ fn blow(world: &impl PhysicsApi, hit: &Hit) -> Option<(f64, BodyId)> {
     let closing = was(&body_a, hit.before[0]) - was(&body_b, hit.before[1]);
     let (lay, closing) = if a_fell { (hit.lay[0], closing) } else { (hit.lay[1], -closing) };
     let rolls = lay.is_some_and(|way| closing.dot(way) < DROP);
-    if rolls || change < HIT {
+    if (rolls && change < BEND) || change < HIT {
         return if hit.waited || estimate == 0.0 { Some((0.0, falling)) } else { None };
     }
     // What the hit gave is the change and what gravity did meanwhile.

@@ -779,3 +779,31 @@ fn no_landing_is_counted_twice() {
         }
     }
 }
+
+/// It never leaves the ground, and doesn't fall along the slope it lies on. Still the floor stops it hard.
+#[test]
+fn a_barrel_that_comes_down_a_ramp_is_heard_on_the_floor() {
+    let slope = 30f64.to_radians();
+    for speed in [2.0, 4.0, 6.0] {
+        for start in 0..8 {
+            let mut scene = Scene::on(clicks(&["wood-on-stone"]), "stone");
+            let ramp = DQuat::from_rotation_z(-slope);
+            // The top of the ramp ends at the origin.
+            let middle = ramp * DVec3::new(-5.0, -0.5, 0.0);
+            scene.add(&fixed(block(5.0, 0.5, 3.0), Pose { position: middle, rotation: ramp }), "stone");
+            let along = -3.0 - 0.013 * f64::from(start);
+            let lying = Pose {
+                position: ramp * DVec3::new(along, 0.25, 0.0),
+                rotation: DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2),
+            };
+            let mut barrel = loose(Shape::Capsule { half_height: 0.3, radius: 0.25 }, lying, 40.0);
+            barrel.motion = Motion { linear: ramp * DVec3::X * speed, angular: DVec3::NEG_Z * speed / 0.25 };
+            let id = scene.add(&barrel, "wood");
+            // The first steps on the ramp aren't the point.
+            scene.hear(0.2, NEAR);
+            let sound = scene.hear(2.0, NEAR);
+            assert!(scene.world.body(id).unwrap().pose.position.x > 1.0, "it never got to the floor");
+            assert!(beginnings(&sound) >= 1, "{speed} m/s, start {start}");
+        }
+    }
+}
