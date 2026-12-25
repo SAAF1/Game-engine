@@ -8,7 +8,7 @@ use crate::{
 use bevy::{
     asset::RenderAssetUsages,
     image::ImageSampler,
-    light::{IrradianceVolume, LightProbe},
+    light::{EnvironmentMapLight, IrradianceVolume, LightProbe},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -67,6 +67,7 @@ fn prepare(
     look: Res<Look>,
     data: Res<SceneData>,
     things: Query<(Entity, &Thing)>,
+    sky_maps: Res<super::Sky>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let sky = Sky::load(&cinema.sky.reflections, 2).expect("the sky can be read");
@@ -96,16 +97,40 @@ fn prepare(
             (low, high) = (low.min(corner), high.max(corner));
         }
         (low, high) = (low.max(Vec3::splat(-17.0)) - 0.5, high.min(Vec3::splat(17.0)) + 0.5);
-        high.y = 6.0;
+        // Up to where hardly anything is left that needs it, with a soft end: it shows on the sails otherwise.
+        high.y = 9.0;
         let bvh: &'static Bvh = Box::leak(Box::new(Bvh::new(&model.triangles)));
         let grid = Grid::around(low, high, 0.5);
         let baked: &'static Baked = Box::leak(Box::new(bake(&model.triangles, &model.albedos, bvh, grid, &default())));
         println!("baked bounced light for `{name}` in {:.1} s: {:?}", began.elapsed().as_secs_f32(), grid.size);
         let voxels = images.add(volume(grid.size, &vec![[Vec3::ZERO; 6]; grid.count()]));
         commands.spawn((
-            LightProbe { falloff: Vec3::splat(0.05) },
+            LightProbe { falloff: Vec3::new(0.05, 0.25, 0.05) },
             IrradianceVolume { voxels: voxels.clone(), intensity: 1.0, ..default() },
             Transform::from_translation(low + grid.extent() / 2.0).with_scale(grid.extent()),
+            ChildOf(ship),
+        ));
+        // Below deck hardly any sky is there to be mirrored. Light in the middle of the hold, against the open sky,
+        // says how much.
+        let boxes = (0..grid.count()).filter(|&i| {
+            let at = grid.middle(i);
+            at.x.abs() < 2.0 && at.z.abs() < 10.0 && (-0.4..1.2).contains(&at.y)
+        });
+        let shares: Vec<f32> =
+            boxes.flat_map(|i| &baked.from_box[i * 6..i * 6 + 6]).map(|s| s.open.iter().map(|o| o.1).sum()).collect();
+        let share = shares.iter().sum::<f32>() / shares.len().max(1) as f32;
+        println!("the hold mirrors {:.1}% of the sky", share * 100.0);
+        let (low, high) = (Vec3::new(-4.0, -3.0, -13.5), Vec3::new(4.0, 1.42, 13.5));
+        commands.spawn((
+            LightProbe { falloff: Vec3::new(0.02, 0.02, 0.02) },
+            EnvironmentMapLight {
+                diffuse_map: sky_maps.diffuse.clone(),
+                specular_map: sky_maps.reflections.clone(),
+                intensity: cinema.sky.nits * share,
+                rotation: turn_to_sun(sun_direction(look.light)),
+                ..default()
+            },
+            Transform::from_translation((low + high) / 2.0).with_scale(high - low),
             ChildOf(ship),
         ));
         let sails = Sails::new(model.sails, Vec3::new(0.699, 0.631, 0.519), 0.42);
