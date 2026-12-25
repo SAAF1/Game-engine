@@ -21,12 +21,15 @@ use std::f64::consts::TAU;
 const TILES: [(usize, f64, f64, f64, f64); 3] =
     [(256, 157.0, SHORTEST_FELT, 2.3, 0.0), (128, 14.3, 2.3, 0.45, 37.0), (128, 2.9, 0.45, 0.08, 71.0)];
 /// The share of the measured steepness that is in waves shorter than the last tile's.
-const TOO_SHORT: f64 = 0.12;
+const TOO_SHORT: f64 = 0.2;
+/// Foam lies in streaks along the wind. Points along a side of their tile, and its side in metres.
+const STREAKS: (usize, f64) = (256, 211.0);
 
 pub struct Ripples {
     tiles: Vec<Tile>,
     /// Slope variance of what no tile shows.
     pub roughness: f32,
+    streaks: Vec<u8>,
 }
 
 struct Tile {
@@ -54,11 +57,12 @@ impl Ripples {
     /// `felt` is the slope variance of the waves that move ships.
     pub fn new(wind: &WindSea, felt: f64) -> Self {
         // Slope variance measured at sea (Cox and Munk 1954). The spectrum explains all of it but the smallest
-        // ripples, so waves below 2 m are raised, the shortest most, until it adds up.
+        // ripples, so waves are raised, the shortest most, until it adds up.
         let measured = 0.003 + 0.00512 * wind.wind_speed_10m;
         let mut random = Random(wind.seed ^ 0x5851_f42d_4c95_7f2d);
         let mut tiles: Vec<Tile> = TILES.iter().map(|tile| Tile::new(wind, *tile, &mut random)).collect();
-        let short = |w: &Ripple| ((w.omega * w.omega / GRAVITY * 2.0 / TAU).ln() / 25f64.ln()).clamp(0.0, 1.0);
+        let short =
+            |w: &Ripple| ((w.omega * w.omega / GRAVITY * SHORTEST_FELT / TAU).ln() / 125f64.ln()).clamp(0.0, 1.0);
         let slope = |w: &Ripple| f64::from(w.slope[0].powi(2) + w.slope[1].powi(2)) / 2.0;
         let all = || tiles.iter().flat_map(|tile| &tile.waves);
         let have: f64 = all().map(slope).sum();
@@ -71,7 +75,7 @@ impl Ripples {
             let factor = (less * (1.0 + more * short(w))).sqrt() as f32;
             w.slope = w.slope.map(|s| s * factor);
         }
-        Self { tiles, roughness: (measured * TOO_SHORT) as f32 }
+        Self { tiles, roughness: (measured * TOO_SHORT) as f32, streaks: streaks(wind) }
     }
 
     /// Every tile at time `t`, with smaller copies for the distance.
@@ -84,9 +88,12 @@ impl Ripples {
     }
 
     /// Where each tile lies as seen from the render origin: its offset, and its sine and cosine per metre.
-    pub fn places(&self, origin: DVec3) -> [Vec4; 3] {
+    pub fn places(&self, origin: DVec3) -> [Vec4; 4] {
         std::array::from_fn(|i| {
-            let tile = &self.tiles[i];
+            let Some(tile) = self.tiles.get(i) else {
+                let at = |v: f64| (v / STREAKS.1).rem_euclid(1.0) as f32;
+                return Vec4::new(at(origin.x), at(origin.z), 0.0, (1.0 / STREAKS.1) as f32);
+            };
             let offset = tile.to_tile(origin.x, origin.z);
             let (sin, cos) = tile.turn;
             Vec4::new(
@@ -98,8 +105,10 @@ impl Ripples {
         })
     }
 
+    /// The tiles, then the streaks of foam, which stay the same.
     pub fn images(&self) -> Vec<Image> {
-        self.tiles.iter().zip(self.pictures(0.0)).map(|(tile, data)| image(tile.side, data)).collect()
+        let tiles = self.tiles.iter().zip(self.pictures(0.0)).map(|(tile, data)| image(tile.side, data));
+        tiles.chain([image(STREAKS.0, self.streaks.clone())]).collect()
     }
 }
 
@@ -160,13 +169,7 @@ impl Tile {
                 });
             }
         }
-        let twiddles = (0..side / 2)
-            .map(|i| {
-                let (sin, cos) = (TAU * i as f64 / side as f64).sin_cos();
-                [cos as f32, sin as f32]
-            })
-            .collect();
-        Self { side, metres, turn, waves, twiddles }
+        Self { side, metres, turn, waves, twiddles: twiddles(side) }
     }
 
     /// Position in the tile, counted in whole tiles.
@@ -176,8 +179,10 @@ impl Tile {
     }
 
     /// World slopes along x and z at every point. They are the real and the imaginary part of one transform.
-    fn slopes(&self, t: f64) -> Vec<Complex> {
+    /// Then how much the water is squeezed together there, which sharpens crests.
+    fn slopes(&self, t: f64) -> (Vec<Complex>, Vec<Complex>) {
         let mut grid = vec![[0f32; 2]; self.side * self.side];
+        let mut squeeze = grid.clone();
         for w in &self.waves {
             // Height is `sin(k * p - omega * t + phase)`, so slope is a cosine: half this wave, half its mirror.
             let (sin, cos) = ((w.phase - w.omega * t).rem_euclid(TAU) as f32).sin_cos();
@@ -186,12 +191,21 @@ impl Tile {
             *one = [one[0] + x * c - z * s, one[1] + x * s + z * c];
             let mirror = &mut grid[w.at[1]];
             *mirror = [mirror[0] + two[0], mirror[1] + two[1]];
+            // Squeezed by its steepness times its sine. Only the real part is used, so no mirror is needed.
+            let steep = x.hypot(z);
+            let one = &mut squeeze[w.at[0]];
+            *one = [one[0] + steep * sin, one[1] - steep * cos];
         }
-        self.transform_rows(&mut grid);
-        transpose(&mut grid, self.side);
-        self.transform_rows(&mut grid);
-        transpose(&mut grid, self.side);
-        grid
+        self.transform(&mut grid);
+        self.transform(&mut squeeze);
+        (grid, squeeze)
+    }
+
+    fn transform(&self, grid: &mut [Complex]) {
+        self.transform_rows(grid);
+        transpose(grid, self.side);
+        self.transform_rows(grid);
+        transpose(grid, self.side);
     }
 
     /// The fast Fourier transform of Cooley and Tukey 1965, without scaling.
@@ -220,31 +234,86 @@ impl Tile {
         }
     }
 
-    /// Slope along x and z, and its square. Averaged over a pixel, the square tells how much of the slope the
-    /// average has lost, which makes distant water rough instead of smooth.
+    /// Slope along x and z, its square, and the squeeze. Averaged over a pixel, the square tells how much of the
+    /// slope the average has lost, which makes distant water rough instead of smooth.
     fn picture(&self, t: f64) -> Vec<u8> {
-        let mut level: Vec<[f32; 3]> = self.slopes(t).into_iter().map(|[x, z]| [x, z, x * x + z * z]).collect();
-        let mut bytes = Vec::with_capacity(level.len() * 8 * 4 / 3 + 8);
-        let mut side = self.side;
-        loop {
-            for [x, z, square] in &level {
-                for value in [*x, *z, *square, 0.0] {
-                    bytes.extend(f16::from_f32(value).to_le_bytes());
-                }
+        let (slopes, squeeze) = self.slopes(t);
+        let points = slopes.iter().zip(squeeze).map(|([x, z], [s, _])| [*x, *z, x * x + z * z, s]).collect();
+        with_smaller_copies(points, self.side)
+    }
+}
+
+fn with_smaller_copies(mut level: Vec<[f32; 4]>, mut side: usize) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(level.len() * 8 * 4 / 3 + 8);
+    loop {
+        for value in level.iter().flatten() {
+            bytes.extend(f16::from_f32(*value).to_le_bytes());
+        }
+        if side == 1 {
+            return bytes;
+        }
+        side /= 2;
+        level = (0..side * side)
+            .map(|n| {
+                let first = n / side * 2 * side * 2 + n % side * 2;
+                let four = [first, first + 1, first + 2 * side, first + 2 * side + 1].map(|at| level[at]);
+                std::array::from_fn(|c| four.iter().map(|p| p[c]).sum::<f32>() / 4.0)
+            })
+            .collect();
+    }
+}
+
+/// Where foam gathers: a random pattern with streaks along the wind, 2 to 30 m wide and five times as long.
+/// It follows the bell curve with a standard deviation of 1. Its square comes second.
+fn streaks(wind: &WindSea) -> Vec<u8> {
+    let (side, metres) = STREAKS;
+    let mut random = Random(wind.seed ^ 0x2545_f491_4f6c_dd1d);
+    let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
+    let half = side as i32 / 2;
+    let mut waves = Vec::new();
+    for j in -half + 1..half {
+        for i in -half + 1..half {
+            let (x, z) = (f64::from(i) * TAU / metres, f64::from(j) * TAU / metres);
+            let (along, across) = (x * sin - z * cos, x * cos + z * sin);
+            let k = (5.0 * along).hypot(across);
+            if (TAU / 30.0..TAU / 2.0).contains(&k) {
+                let size = (-(1.0 - random.next()).ln()).sqrt() / k;
+                waves.push((i, j, size, random.next() * TAU));
             }
-            if side == 1 {
-                return bytes;
-            }
-            side /= 2;
-            level = (0..side * side)
-                .map(|n| {
-                    let first = n / side * 2 * side * 2 + n % side * 2;
-                    let four = [first, first + 1, first + 2 * side, first + 2 * side + 1].map(|at| level[at]);
-                    std::array::from_fn(|c| four.iter().map(|p| p[c]).sum::<f32>() / 4.0)
-                })
-                .collect();
         }
     }
+    let whole = waves.iter().map(|w| w.2 * w.2 / 2.0).sum::<f64>().sqrt();
+    let tile = Tile { side, metres, turn: (0.0, 1.0), waves: Vec::new(), twiddles: twiddles(side) };
+    let mut grid = vec![[0f32; 2]; side * side];
+    for (i, j, size, phase) in waves {
+        let (sin, cos) = phase.sin_cos();
+        let at = j.rem_euclid(side as i32) as usize * side + i.rem_euclid(side as i32) as usize;
+        grid[at] = [(size / whole * cos) as f32, (size / whole * sin) as f32];
+    }
+    tile.transform(&mut grid);
+    with_smaller_copies(grid.into_iter().map(|[v, _]| [v, v * v, 0.0, 0.0]).collect(), side)
+}
+
+fn twiddles(side: usize) -> Vec<Complex> {
+    (0..side / 2)
+        .map(|i| {
+            let (sin, cos) = (TAU * i as f64 / side as f64).sin_cos();
+            [cos as f32, sin as f32]
+        })
+        .collect()
+}
+
+/// How much of the sea is white in this wind, from 0 to 1 (Monahan and O'Muircheartaigh 1980).
+pub fn whitecap_coverage(wind_speed_10m: f64) -> f64 {
+    (3.84e-6 * wind_speed_10m.powf(3.41)).min(1.0)
+}
+
+/// The value that a bell curve with a standard deviation of 1 exceeds with this probability.
+pub fn exceeded_by(share: f64) -> f64 {
+    // Abramowitz and Stegun 26.2.23, right to 0.0005 for up to one half.
+    let t = (-2.0 * share.clamp(1e-12, 0.5).ln()).sqrt();
+    let above = 2.515517 + t * (0.802853 + t * 0.010328);
+    t - above / (1.0 + t * (1.432788 + t * (0.189269 + t * 0.001308)))
 }
 
 fn transpose(grid: &mut [Complex], side: usize) {
@@ -284,19 +353,21 @@ mod tests {
     fn tiles_hold_the_waves_they_should() {
         let t = 1234.5;
         for tile in &ripples().tiles {
-            let slopes = tile.slopes(t);
+            let (slopes, squeeze) = tile.slopes(t);
             for (i, j) in [(0, 0), (1, 0), (0, 1), (77, 30), (tile.side - 1, 5)] {
                 // The point's place in the world.
                 let (u, v) = (i as f64 / tile.side as f64, j as f64 / tile.side as f64);
-                let mut expected = DVec2::ZERO;
+                let (mut expected, mut squeezed) = (DVec2::ZERO, 0.0);
                 for w in &tile.waves {
                     let slope = DVec2::new(w.slope[0].into(), w.slope[1].into());
                     let (row, column) = (w.at[0] / tile.side, w.at[0] % tile.side);
-                    expected += slope * (TAU * (u * column as f64 + v * row as f64) - w.omega * t + w.phase).cos();
+                    let (sin, cos) = (TAU * (u * column as f64 + v * row as f64) - w.omega * t + w.phase).sin_cos();
+                    (expected, squeezed) = (expected + slope * cos, squeezed + slope.length() * sin);
                 }
                 let got = slopes[j * tile.side + i];
                 let off = (expected - DVec2::new(got[0].into(), got[1].into())).length();
                 assert!(off < 1e-4, "({i}, {j}): {got:?}, not {expected}");
+                assert!((squeeze[j * tile.side + i][0] as f64 - squeezed).abs() < 1e-4);
             }
         }
     }
@@ -330,6 +401,22 @@ mod tests {
             let (total, measured) = (shown + felt + f64::from(ripples.roughness), 0.003 + 0.00512 * wind_speed_10m);
             println!("{wind_speed_10m} m/s: slope variance {total:.4}, measured at sea {measured:.4}");
             assert!((total / measured - 1.0).abs() < 0.02, "{total} and {measured}");
+        }
+    }
+
+    /// Foam covers what Monahan and O'Muircheartaigh measured, if the mix the shader makes is a bell curve.
+    #[test]
+    fn streaks_and_threshold_give_the_measured_coverage() {
+        let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();
+        let bytes = streaks(&sea.wind.unwrap());
+        let (count, value) = (STREAKS.0 * STREAKS.0, |n: usize| f16::from_le_bytes([bytes[n * 8], bytes[n * 8 + 1]]));
+        for (speed, measured) in [(8.0, 0.0046), (12.0, 0.0184), (18.0, 0.0733)] {
+            let share = whitecap_coverage(speed);
+            assert!((share / measured - 1.0).abs() < 0.02, "{share}");
+            let from = exceeded_by(share);
+            let got = (0..count).filter(|n| value(*n).to_f64() > from).count() as f64 / count as f64;
+            println!("{speed} m/s: {got:.4} of the streaks lie above {from:.2}, wanted {share:.4}");
+            assert!((got / share - 1.0).abs() < 0.35);
         }
     }
 
