@@ -1,3 +1,5 @@
+mod men;
+
 use crate::{Outcome, cargo, run as start};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -16,6 +18,7 @@ const MAY_USE_BEVY: [&str; 4] = ["eng-bevy", "portrait", "land", "cooker-load-ch
 pub fn run(args: Args) -> Outcome {
     step("format", || start(&mut cargo(&["fmt", "--all", "--check"])))?;
     step("no Bevy in simulation crates", no_bevy)?;
+    step("no private men", men::check)?;
 
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
     let mut test = vec!["test", "--locked", "--quiet"];
