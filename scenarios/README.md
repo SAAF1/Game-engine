@@ -13,6 +13,8 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `m1_stress.scenario.ron` | The same in the full test sea, which rolls the brigs to 32 degrees |
 | `gates/` | One scene per physics gate. `cargo xtask sim` plays them all |
 | `test-hull.model.ron`, `target-hull.model.ron` | The fixed test ships. The second carries the plank |
+| `look.scenario.ron` | The generated ship under way, for judging sky, light and camera. |
+| `look-motion.scenario.ron` | A panning camera, thin ropes, walking people and foam: what smoothing over frames can smear |
 | `fake.scenario.ron`, `fake-hull.model.ron` | A stand-in ship, crates, sailor and cannon for work on pictures. Play it with `--fake` |
 
 `m2.scenario.ron`, `m2_breeze.sea.ron`, the `m1` scenes, the gentle sea, `gates/` and the two test hulls are written by [`eng-sim`'s tests](../crates/eng-sim/README.md), so don't edit them by hand.

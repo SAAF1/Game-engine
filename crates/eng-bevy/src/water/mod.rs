@@ -27,7 +27,7 @@ use eng_core::DVec3;
 use eng_ocean::HullFloat;
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
-use sea::{MAX_WAVES, Swell, WaveTerm};
+use sea::{MAX_REAL, MAX_WAVES, Swell, WaveTerm};
 
 pub struct WaterPlugin;
 
@@ -80,6 +80,8 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// The real waves' phases when the last picture was drawn, for motion vectors.
+    phases_before: [Vec4; MAX_REAL / 4],
 }
 
 impl Material for WaterMaterial {
@@ -196,7 +198,15 @@ fn spawn(
     let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let material = materials.add(WaterMaterial {
-        sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
+        sea: sea_terms(
+            &prepared,
+            &CurrentFrame::default(),
+            &Origin::default(),
+            0.0,
+            WaterChecks::default(),
+            &view,
+            None,
+        ),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
@@ -220,6 +230,7 @@ const NOISE_PERIOD: f64 = 1024.0;
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
+#[allow(clippy::too_many_arguments)]
 fn update(
     prepared: Res<Prepared>,
     frame: Res<CurrentFrame>,
@@ -228,11 +239,13 @@ fn update(
     camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &MeshMaterial3d<WaterMaterial>)>,
     mut materials: ResMut<Assets<WaterMaterial>>,
+    mut last: Local<Option<f64>>,
 ) {
+    let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let terms = sea_terms(&prepared, &frame, &origin, before, *checks, &view, Some(&frustum));
     for (water, mut visibility, material) in &mut water {
         visibility.set_if_neq(if water.0 <= terms.patch_count { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
@@ -244,11 +257,13 @@ fn update(
     }
 }
 
-/// `frustum` is what the camera can see.
+/// `before` is the scene's time in the last picture, `frustum` what the camera can see.
+#[allow(clippy::too_many_arguments)]
 fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
+    before: f64,
     checks: WaterChecks,
     view: &View,
     frustum: Option<&Frustum>,
@@ -313,5 +328,6 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        phases_before: swell.real_phases(origin.0, before),
     }
 }

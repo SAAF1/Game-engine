@@ -149,6 +149,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         ],
         shots: ["outside", "deck"].map(|camera| Shot { at: 5.0, camera: camera.into() }).into(),
         light: Light::Noon,
+        look: None,
     }
 }
 

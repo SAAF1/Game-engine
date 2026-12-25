@@ -19,6 +19,10 @@ impl<S: SimApi> Shifted<S> {
         for camera in scenario.cameras.iter_mut().filter(|c| c.follow == Follow::World) {
             camera.position += by;
             camera.look_at += by;
+            for key in &mut camera.path {
+                key.position += by;
+                key.look_at += by;
+            }
         }
         let mut shifted = Self { sim, by, scenario, frame: Frame::default() };
         shifted.move_frame();

@@ -18,4 +18,6 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **At most 8 ships in view get a patch**, the nearest first. It reaches 10 m beyond the hull and 25 m behind it. At its edge it follows the sea's coarse triangles, so there is no gap.
 - **The sea's few waves would line up in rows toward the horizon.** From 60 m on, the light therefore gradually comes from made-up waves instead. Only the shading changes, never the surface. Ripples, down to 4 cm, are made up too.
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
+- **Motion vectors** follow the real waves' surface, from the phases in the last picture. Ripples and foam are only shading
+  that slides over it, so smoothing over several frames still softens them a little.
 - Not here yet: reflections of ships, wakes, and a view from under water.

@@ -1,6 +1,6 @@
 # REQ: Hit marks are hidden behind the planks
 
-- **Status:** OPEN
+- **Status:** DONE
 - **From:** Sim lane, `m1/integration-scene`
 - **Engine revision:** the commit that adds this file
 - **Crate:** `eng-bevy`, maybe `tools/cooker`
@@ -14,7 +14,8 @@ A hit mark is drawn 5 mm in front of the collision shape. On the cooked brig tha
 One way: put the mark on the drawn mesh, by casting a ray against it from outside along the ball's path.
 
 ## Done when
-- [ ] The marks show in the `hits` view
-- [ ] Before/after images
+- [x] The marks show in the `hits` view
+- [x] Before/after images
 
 ## Result
+Fixed on `m1/r4-film-fixes`. A mark now lies where the ball's path first meets the drawn planks, within half a metre of the contact point. If nothing is drawn there, it stays at the contact point. The simulation is untouched. [Before above, after below](https://raw.githubusercontent.com/SAAF1/Game-engine/m1/evidence/render/r4/hit-marks-before-above-after-below.jpg): all six hits show.
