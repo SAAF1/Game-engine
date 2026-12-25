@@ -18,6 +18,6 @@
 - [ ] A Rust program with `wgpu` 30.0.2 and nothing of ours draws a 20 m plank wall with the old and new noise, at 0.3 m, 2 m and 20 m, on the cloud machine's software renderer
 - [ ] Mean and spread of each layer are within 2% of the old one, and nothing repeats visibly at 20 m
 - [ ] Time per frame at 1280 × 800 for each version, five runs each. **At least twice as fast,** or the report says that it isn't worth it
-- [ ] The new functions are one `.wesl` file with the old names and arguments, ready to drop in
+- [ ] The new functions are plain WGSL in one `.wesl` file, with the old names and arguments. If they need a picture, its texture and sampler are declared at the top, and the README says how the picture is made and how much memory it takes
 
 One of ours puts it in after the ship and shore branches have merged, with before and after pictures.

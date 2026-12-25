@@ -19,7 +19,7 @@ The runtime shaders aren't a stub any more: #35 merged them today. They have lig
 | No 30,000 loose beard hairs in the game; a few hundred at the edges | **Agreed.** Pictures decide the number. Nobody measured strands on an M1 |
 | Shadow of the lid on the eye | **Agreed** |
 | Penner's skin table | **Not now.** Ours follows the same idea. We try the table if skin beside Cycles shows a gap |
-| Light should spread 8 to 12 mm in skin | **No.** Measured skin (Jensen and others, 2001) is about 3.7, 1.4 and 0.7 mm for red, green and blue; ours is 4, 1.4 and 0.8. More makes it waxier, which is the complaint. Raising the weight from 0.25 is worth a try |
+| Light should spread 8 to 12 mm in skin | **No.** Measured skin (Jensen and others, 2001) is about 3.7, 1.4 and 0.7 mm for red, green and blue; our Blender preview uses 4, 1.4 and 0.8. More makes it waxier, which is the complaint. Raising the weight from 0.25 is worth a try |
 | Keep `metallicFactor` at 0 for skin | **No.** The shader reads thinness from that channel and then removes it |
 | Cooker skips `AlphaToCoverage` | True, but nothing uses it: our hair is `MASK` |
 

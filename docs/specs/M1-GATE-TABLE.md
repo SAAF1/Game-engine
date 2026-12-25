@@ -19,7 +19,7 @@
 | 8 | Character | **Pass** | Seven scenes of 10 minutes: no measurable drift (limit 5 cm), 0% of ticks not grounded, nobody fell. In `people_knocked_1` one crate goes over the rail after 9.6 s | `cargo xtask sim --soak` |
 | 9 | Dry hull | **Pass** | 0 water pixels inside, also below deck and at a 69° list | `cargo test -p eng-bevy water -- --nocapture` |
 | 10 | Agent tools | **Pass** | `shot`, `compare`, `video` and reopening a snapshot work | `cargo xtask shot scenarios/m1.scenario.ron` |
-| 11 | M1 readiness | **Not measured** | The benchmark is in PR #31. Real M1 speed waits for `@saaf1` and doesn't block the milestone | |
+| 11 | M1 readiness | **Not measured** | `cargo xtask package` builds the Mac download with a double-click benchmark, and CI does so on every push to `main`. A better benchmark is in PR #31. Real M1 speed waits for `@saaf1` and doesn't block the milestone | |
 
 Gates 7 and 8 run in the full test sea, `m1.sea.ron`. No gate uses the gentle sea of the scene below.
 Gates 4, 6, 7 and 8 use the fixed test hull. The brig below is what people see, not what the gates judge.
@@ -39,6 +39,5 @@ Gates 4, 6, 7 and 8 use the fixed test hull. The brig below is what people see, 
 
 ### What is missing or doesn't fit yet
 - **People are stand-ins:** red capsules named `stand_in_*`, until the Characters lane's sailor lands.
-- **The camera path doesn't move yet.** The renderer has to ask for it: [REQ-camera-path](../../collab/requests/REQ-camera-path.md).
-- **Hits can't be seen:** [REQ-hit-marks-behind-planks](../../collab/requests/REQ-hit-marks-behind-planks.md). There is also no model of a cannon, and no flash or smoke, so a broadside is six small black dots.
+- **Guns are missing:** there is no model of a cannon, and no flash or smoke.
 - **No plank on the target.** The spec's second hull carries a 5 cm plank, but the cooked brig has none. Gate 7 still uses the plank, on the test hull.
