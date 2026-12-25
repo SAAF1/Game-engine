@@ -132,6 +132,8 @@ export class Parts {
 
   /** A round bar bent along points. */
   tube(material, points, radius, { sides = 8, closed = false, look = 0.5, id = random(), twist = 0, stretch = 1 } = {}) {
+    // A rope tells the shader how thick it is, so that it never gets thinner than a pixel.
+    if (material.startsWith('surface:rope') && typeof radius === 'number' && radius < 0.06) look = 1 + radius * (this.place?.scale ?? 1);
     const part = this.part(material), s = this.surface(material), count = points.length, first = part.p.length / 3, shift = [random(), random()];
     let up = null, far = 0;
     for (let i = 0; i < count; i++) {
@@ -347,19 +349,36 @@ function faceOutward({ p, n, index }) {
   }
 }
 
-/** Adds everything built to `document`, one node for each material and level. */
-export function addParts(document, m, suffix = '') {
+/** Sorts the triangles of a part into pieces by `region(x, y, z)` of their middle. */
+function pieces({ p, n, uv, look, index }, region) {
+  const found = new Map();
+  for (let i = 0; i < index.length; i += 3) {
+    const three = index.slice(i, i + 3), name = region(...[0, 1, 2].map((k) => three.reduce((sum, c) => sum + p[c * 3 + k], 0) / 3));
+    if (!found.has(name)) found.set(name, { p: [], n: [], uv: [], look: [], index: [], moved: new Map() });
+    const to = found.get(name);
+    for (const c of three) {
+      if (!to.moved.has(c)) { to.moved.set(c, to.p.length / 3); for (const [list, from, size] of [[to.p, p, 3], [to.n, n, 3], [to.uv, uv, 2], [to.look, look, 2]]) for (let k = 0; k < size; k++) list.push(from[c * size + k]); }
+      to.index.push(to.moved.get(c));
+    }
+  }
+  return [...found].sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+/** Adds everything built to `document`, one node for each material and level. With `region`, one for each region too, so that those out of sight aren't drawn. */
+export function addParts(document, m, suffix = '', region = null) {
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer(), scene = document.getRoot().listScenes()[0] ?? document.createScene('ship');
   const store = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
-  for (const [name, part] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (!part.index.length) continue;
-    faceOutward(part);
+  for (const [name, whole] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!whole.index.length) continue;
+    faceOutward(whole);
     const material = document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '')] ?? [1, 1, 1]), 1]);
-    const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
-      .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))
-      .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
-    const node = `${name.replace('surface:', '').replace('/', '_')}${suffix}`;
-    scene.addChild(document.createNode(node).setMesh(document.createMesh(node).addPrimitive(primitive)));
+    for (const [where, part] of region ? pieces(whole, region) : [['', whole]]) {
+      const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
+        .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))
+        .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
+      const node = `${name.replace('surface:', '').replace('/', '_')}${where && `_${where}`}${suffix}`;
+      scene.addChild(document.createNode(node).setMesh(document.createMesh(node).addPrimitive(primitive)));
+    }
   }
   return document;
 }

@@ -346,7 +346,8 @@ export async function makeDetailedShip(library, plainBytes) {
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
     });
     for (const build of Object.values(SECTIONS)) build(m);
-    addParts(document, m, `_LOD${level}`);
+    // From the deck only a part of her is in sight.
+    addParts(document, m, `_LOD${level}`, level ? null : (x, y, z) => (y > 4.6 ? 'aloft' : z < -5 ? 'fore' : z < 4 ? 'waist' : 'aft'));
     triangles.push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0) + [...plain.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0));
   }
   return { bytes: await (await newIO()).writeBinary(document), triangles };
@@ -367,7 +368,7 @@ export async function makePlank(library) {
   return (await newIO()).writeBinary(document);
 }
 
-export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', lodScreenHeights: [1.8, 0.5, 0] });
+export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), library = join(here, 'assets/surfaces');

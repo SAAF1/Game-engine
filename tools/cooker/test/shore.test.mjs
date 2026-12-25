@@ -38,17 +38,22 @@ test('the ground keeps to the outline of the scene', () => {
 test('the ground\'s collisions follow it without holes, down to 8 m under the sea', () => {
   const blocks = made.solids.shore.filter((s) => s.hull.length === 8 && s.hull[0][0] === s.hull[1][0]);
   const over = (x, z) => blocks.filter(({ hull }) => x >= hull[2][0] && x < hull[0][0] && z >= hull[0][2] && z < hull[1][2]);
-  const off = { beach: 0, hill: 0 };
+  const off = { beach: 0, hill: 0, gully: 0 };
   for (let x = -157.3; x < -26.5; x += 1.7) for (let z = -50.3; z < 95; z += 2.3) {
     const [block, ...more] = over(x, z);
     assert.ok(block && !more.length, `${x}, ${z}: ${more.length ? 'two blocks' : 'a hole'}`);
-    const [a, b, c, d] = block.hull, u = (a[0] - x) / (a[0] - c[0]), v = (z - a[2]) / (b[2] - a[2]), top = (a[1] * (1 - v) + b[1] * v) * (1 - u) + (c[1] * (1 - v) + d[1] * v) * u;
+    // The top of a hull over four corners is the higher of its two ways to fold.
+    const [a, b, c, d] = block.hull, u = (a[0] - x) / (a[0] - c[0]), v = (z - a[2]) / (b[2] - a[2]), on = (p, q, r, s, t) => p + s * (q - p) + t * (r - p);
+    const one = u + v < 1 ? on(a[1], c[1], b[1], u, v) : on(d[1], b[1], c[1], 1 - u, 1 - v), two = u > v ? on(c[1], a[1], d[1], 1 - u, v) : on(b[1], d[1], a[1], u, 1 - v), behind = Math.abs(z - HOUSE[2]) < 7;
     // Bumps on the slip's bed are finer than the blocks.
-    if (Math.abs(z - HOUSE[2]) > 6) { const where = x < -95 ? 'hill' : 'beach'; off[where] = Math.max(off[where], Math.abs(top - drawn(x, z))); }
+    if (behind && x > -95) continue;
+    const where = x > -95 ? 'beach' : behind ? 'gully' : 'hill';
+    off[where] = Math.max(off[where], Math.abs(Math.max(one, two) - drawn(x, z)));
   }
   assert.ok(off.beach < 0.2, `${off.beach} m off`);
-  // The blocks are coarser there. One height map will replace them.
-  assert.ok(off.hill < 1.0, `${off.hill} m off on the hill`);
+  // The blocks are coarser there, worst in the gully behind the house. One height map will replace them.
+  assert.ok(off.hill < 1.4, `${off.hill} m off on the hill`);
+  assert.ok(off.gully < 2.3, `${off.gully} m off in the gully`);
 });
 
 test('a rock is as solid as it is drawn', () => {

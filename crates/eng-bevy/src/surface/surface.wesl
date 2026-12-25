@@ -125,8 +125,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var corner = 0.0;
 @if(VERTEX_UVS_B) {
     piece = in.uv_b.x;
-    edge = saturate(in.uv_b.y * 2.0 - 1.0);
-    corner = saturate(1.0 - in.uv_b.y * 2.0);
+    // Above 1 it is the radius of a rope, see `thin.wesl`.
+    let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
+    edge = saturate(look * 2.0 - 1.0);
+    corner = saturate(1.0 - look * 2.0);
 }
 
     let broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
