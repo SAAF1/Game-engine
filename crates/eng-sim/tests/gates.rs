@@ -48,6 +48,12 @@ fn a_hundred_shots_between_moving_ships() {
 }
 
 #[test]
+#[ignore = "known failure until task P2 is done; `cargo xtask sim` plays it"]
+fn people_on_a_moving_deck() {
+    pass("people");
+}
+
+#[test]
 fn the_whole_scene_plays_and_repeats_exactly() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/m1.scenario.ron");
     let once = || {

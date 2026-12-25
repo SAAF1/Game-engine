@@ -14,7 +14,7 @@ const SOAK_SECONDS: f64 = 600.0;
 pub enum Task {
     /// Run a scenario without pictures and print its numbers as JSON.
     Sim {
-        /// Leave it out to run every gate scene and fail if one doesn't pass.
+        /// Leave it out to run every gate scene and fail if one doesn't pass. Known failures are only printed.
         scenario: Option<PathBuf>,
         /// Run 10 minutes of simulated time, whatever the scenario's `duration` says.
         #[arg(long)]
@@ -28,6 +28,9 @@ struct Output {
     /// Only for the scenes in `scenarios/gates/`. Empty means passed.
     #[serde(skip_serializing_if = "Option::is_none")]
     failures: Option<Vec<String>>,
+    /// Why these failures don't make the command fail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    known_failure: Option<&'static str>,
     #[serde(flatten)]
     report: Report,
     /// Real time per step on this machine, milliseconds. Without optimisation it is several times slower.
@@ -50,8 +53,16 @@ pub fn run(task: Task) -> Outcome {
         match output {
             Ok(output) => {
                 println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
-                let failures = output.failures.into_iter().flatten();
-                problems.extend(failures.map(|failure| format!("{}: {failure}", path.display())));
+                let failures = output.failures.unwrap_or_default();
+                match output.known_failure {
+                    Some(why) if failures.is_empty() => {
+                        eprintln!("PASSES NOW: {}. Remove its `known_failure` ({why}) in gates.rs", path.display());
+                    }
+                    Some(why) => {
+                        eprintln!("KNOWN FAILURE: {} ({why})\n  {}", path.display(), failures.join("\n  "));
+                    }
+                    None => problems.extend(failures.iter().map(|f| format!("{}: {f}", path.display()))),
+                }
             }
             Err(error) => problems.push(format!("{}: {error}", path.display())),
         }
@@ -63,7 +74,14 @@ fn measure(path: &Path, soak: bool) -> Result<Output, SimError> {
     let mut sim = Sim::load(path)?;
     let seconds = if soak { SOAK_SECONDS } else { sim.scenario().duration };
     let (report, step_ms) = play(&mut sim, seconds)?;
-    Ok(Output { scenario: path.to_owned(), failures: gate(path).map(|gate| (gate.check)(&report)), report, step_ms })
+    let gate = gate(path);
+    Ok(Output {
+        scenario: path.to_owned(),
+        failures: gate.map(|gate| (gate.check)(&report)),
+        known_failure: gate.and_then(|gate| gate.known_failure),
+        report,
+        step_ms,
+    })
 }
 
 /// The limits for a scene, if it is one of the gate scenes.

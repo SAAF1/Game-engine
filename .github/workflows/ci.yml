@@ -23,6 +23,7 @@ jobs:
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
+      - run: cargo xtask sim --soak
 
   everything:
     name: Everything (${{ matrix.os }})

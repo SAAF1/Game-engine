@@ -155,6 +155,12 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
     }
 }
 
+/// Someone 1.8 m tall. The position is where they stand on the deck.
+fn person(name: &str, x: f64, z: f64) -> Named<CharacterDesc> {
+    let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
+    Named { name: name.into(), value }
+}
+
 fn walk(at: f64, x: f64, z: f64) -> Event {
     let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
     Event::Walk { at, character: "sailor".into(), input }
@@ -168,12 +174,12 @@ fn files() -> Vec<(String, String)> {
 
     // Dropped from 30 cm too high, so that settling is tested too.
     let calm =
-        scene("../calm.sea.ron", 60.0, with_crates(ship("../test-hull", at(0.0, DECK + 0.3, 0.0)), DECK + 0.3, -8.0));
+        scene("../calm.sea.ron", 30.0, with_crates(ship("../test-hull", at(0.0, DECK + 0.3, 0.0)), DECK + 0.3, -8.0));
 
     // 20 degrees about the length of the ship. Written out, because sine differs in the last digit between systems.
     let tilt = DQuat::from_xyzw(0.0, 0.0, 0.17364817766693033, 0.984807753012208);
     let tilted = Pose { rotation: tilt, ..level };
-    let heel = scene("../calm.sea.ron", 240.0, vec![ship("../test-hull", tilted)]);
+    let heel = scene("../calm.sea.ron", 90.0, vec![ship("../test-hull", tilted)]);
 
     // Where the stacks stand decides how they topple, and one lucky topple proves nothing. So there are four.
     let waves = |z| scene("../m1.sea.ron", 60.0, with_crates(ship("../test-hull", level), DECK, z));
@@ -189,11 +195,24 @@ fn files() -> Vec<(String, String)> {
         })
         .collect();
 
+    // One walks about and stops in different places, one stands against the side, one between the crate stacks.
+    let mut people = scene("../m1.sea.ron", 300.0, with_crates(ship("../test-hull", level), DECK, -8.0));
+    people.characters =
+        vec![person("sailor", 0.0, 6.0), person("by_the_side", 6.35, 12.0), person("by_the_crates", 0.0, -8.0)];
+    // Fore, aft, into the starboard side, into the port side: 6 s each, then 34 s of standing.
+    let ways = [(0.0, -1.4), (0.0, 1.4), (1.4, 0.0), (-1.4, 0.0), (0.0, 1.4), (1.4, 0.0), (0.0, -1.4)];
+    people.events = (0..7u8)
+        .zip(ways)
+        .flat_map(|(i, (x, z))| {
+            let start = 20.0 + 40.0 * f64::from(i);
+            [walk(start, x, z), walk(start + 6.0, 0.0, 0.0)]
+        })
+        .collect();
+
     let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
     objects.push(target("target-hull"));
     let mut full = scene("m1.sea.ron", 30.0, objects);
-    let sailor = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(0.0, DECK, 6.0) };
-    full.characters.push(Named { name: "sailor".into(), value: sailor });
+    full.characters.push(person("sailor", 0.0, 6.0));
     full.events = vec![walk(8.0, 0.0, -1.4), walk(13.0, 1.4, 0.0), walk(16.0, 0.0, 0.0)];
     full.events.extend((0..6u8).map(|i| fire_at(10.0 + 3.0 * f64::from(i), 0.0, f64::from(i) * 80.0 - 200.0)));
     full.cameras.push(camera(
@@ -219,6 +238,10 @@ fn files() -> Vec<(String, String)> {
         ("gates/calm.scenario.ron".into(), text("Gates 4 and 6: hull and crates in calm water.", 2, &calm)),
         ("gates/heel.scenario.ron".into(), text("A hull let go at 20 degrees returns to level.", 2, &heel)),
         ("gates/volley.scenario.ron".into(), text("Gate 7: 100 shots at the plank, both ships moving.", 2, &volley)),
+        (
+            "gates/people.scenario.ron".into(),
+            text("Gate 8: standing and walking for 5 minutes in the test sea.", 2, &people),
+        ),
     ];
     let waves = [("1", -18.0), ("2", -6.0), ("3", 6.0), ("4", 18.0)].map(|(n, z)| (n, waves(z)));
     let about = "Gates 4 and 6: hull and crates in the test sea. The four differ in where the crates stand.";

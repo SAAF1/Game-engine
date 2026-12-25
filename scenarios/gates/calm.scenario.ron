@@ -3,7 +3,7 @@
 // Written by crates/eng-sim/tests/scenes.rs. Change it there.
 (
     seed: 1,
-    duration: 60.0,
+    duration: 30.0,
     sea: "../calm.sea.ron",
     objects: [
         (name: "hull", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 4.9399999999999995, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 3500000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../test-hull"),

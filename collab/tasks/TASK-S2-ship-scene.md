@@ -26,7 +26,7 @@ The Milestone 1 scene running as pure simulation, passing its physics gates.
 - The test hull needs its ballast. With the centre of mass 5 m below the deck it recovered from a 20° heel to level. At 3 m below it settled at 24°, and at deck height it capsized.
 
 ## Progress and result
-Built on the P1 and O1 branches; the PR waits for those to merge. `cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs the same scenes for 1 to 4 simulated minutes.
+Built on the P1 and O1 branches; the PR waits for those to merge. `cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs all but `people` for half a minute to two simulated minutes. CI runs both.
 
 Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 
@@ -50,4 +50,6 @@ Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 **Known gaps**
 - Crates in calm sea creep along the deck by about 0.4 mm/s, 22 cm in 10 minutes. It is within the gate, and unexplained.
 - Things that fall overboard sink for ever, because only hulls have float data.
-- In `m1.scenario.ron` the sailor drifts 22 cm in 13 s with P1's basic character. That is gate 8, which P2 owns.
+- **Gate 8 fails**, and is marked as a known failure until P2 is done. `people.scenario.ron` has three people for 5 minutes: one walks and stops around the deck, one stands against the side, one between the crate stacks. Worst drift in 30 s of standing: 42, 50 and 76 cm, against 5 cm. Nobody fell through the deck. Every stand counts, except the first 5 s of the run and the first half second after a walk.
+- `known_failure` in `gates.rs` keeps such a gate visible: `cargo xtask sim` prints it as KNOWN FAILURE but still succeeds, and says PASSES NOW once the mark can go. Its test shows as ignored.
+- Jolt sometimes prints "No jobs available, stalling" to standard output, ahead of our JSON, when several scenes run at once.

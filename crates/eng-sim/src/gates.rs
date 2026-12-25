@@ -9,16 +9,24 @@ pub struct Gate {
     pub name: &'static str,
     /// What went wrong, one line each. Empty means passed.
     pub check: fn(&Report) -> Vec<String>,
+    /// Why a gate that doesn't pass yet doesn't stop `cargo xtask sim`. It is still played, measured and
+    /// printed as failed. Remove the reason when the gate passes.
+    pub known_failure: Option<&'static str>,
 }
 
-pub const GATES: [Gate; 7] = [
-    Gate { name: "calm", check: calm },
-    Gate { name: "heel", check: heel },
-    Gate { name: "waves_1", check: waves },
-    Gate { name: "waves_2", check: waves },
-    Gate { name: "waves_3", check: waves },
-    Gate { name: "waves_4", check: waves },
-    Gate { name: "volley", check: volley },
+const fn gate(name: &'static str, check: fn(&Report) -> Vec<String>) -> Gate {
+    Gate { name, check, known_failure: None }
+}
+
+pub const GATES: [Gate; 8] = [
+    gate("calm", calm),
+    gate("heel", heel),
+    gate("waves_1", waves),
+    gate("waves_2", waves),
+    gate("waves_3", waves),
+    gate("waves_4", waves),
+    gate("volley", volley),
+    Gate { known_failure: Some("waits for task P2, a person on a moving deck"), ..gate("people", people) },
 ];
 
 pub fn find(name: &str) -> Option<&'static Gate> {
@@ -120,6 +128,23 @@ fn volley(report: &Report) -> Vec<String> {
             object == "target" && (0..3).all(|i| (point[i] - PLANK_MIDDLE[i]).abs() <= PLANK_HALF[i] + 0.02)
         };
         failures.require(shot.hit.as_ref().is_some_and(on_plank), || format!("{who}: hit {:?}", shot.hit));
+    }
+    failures.0
+}
+
+/// Gate 8: people stand and walk for 5 minutes in the test sea. Every stand counts, wherever it is.
+fn people(report: &Report) -> Vec<String> {
+    let mut failures = Failures::default();
+    failures.require(report.characters.len() == 3, || format!("{} people, not 3", report.characters.len()));
+    failures.require(report.seconds >= 299.9, || format!("only {:.0} s long, not 5 minutes", report.seconds));
+    for person in &report.characters {
+        let name = &person.name;
+        // Feet sink in by about a centimetre at most; the deck is 30 cm thick.
+        failures.require(person.lowest > -0.10, || {
+            format!("{name} got down to {:.2} m in deck space: through the deck or overboard", person.lowest)
+        });
+        failures.at_most(&format!("{name}: drift in 30 s of standing, m"), person.standing_drift_m, 0.05);
+        failures.require(person.standing_s > 29.9, || format!("{name} never stood for 30 s"));
     }
     failures.0
 }
