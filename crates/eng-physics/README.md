@@ -20,6 +20,23 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Known failure:** a crate over the joint of two parts that meet at an angle may rock for ever. See [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
+## Ground from a height map
+`Shape::Ground(HeightGround)`: heights on a square grid, for static bodies. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
+
+- **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
+- **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to half as long. A triangle mesh does the same.
+- **Fast things:** swept balls hold at 499 m/s, and 20 kg crates that aren't swept at 100 m/s, also on edges, corners and next to the border.
+- **Size:** at most 3.9 km wide. `cargo bench -p eng-physics --bench ground` on one cloud core:
+
+| Map | Points | Build | Memory in Jolt, about |
+|---|---|---|---|
+| 1 km at 1 m | 1 million | 40 ms | 11 MB |
+| 1 km at 0.5 m | 4 million | 160 ms | 29 MB |
+| 3.9 km at 1 m | 15 million | 0.6 s | 57 MB |
+| 1 km at 0.25 m | 16 million | 0.6 s | 69 MB |
+
+A step with 100 crates and 10 people on it takes 1.1 to 1.4 ms on all but the last, which takes 2.2. Building stalls the game for longer than a frame from about 1 km at 1 m, so build larger maps while loading, or cut them into pieces. Seams between pieces are untested.
+
 ## Tests
 `cargo test -p eng-physics -- --nocapture` prints the measured numbers. Add `--ignored` for the 10-minute deck and the 5-minute voyages.
 
