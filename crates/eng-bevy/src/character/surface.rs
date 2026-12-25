@@ -5,9 +5,12 @@ use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_path},
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     material::AlphaMode,
-    pbr::MaterialExtension,
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
-    render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat},
+    render::render_resource::{
+        AsBindGroup, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+    },
     shader::{Shader, ShaderRef},
 };
 
@@ -72,10 +75,15 @@ macro_rules! shader {
 
 /// Keeps the files the others import from alive.
 #[derive(Resource)]
-pub struct Common(#[allow(dead_code)] [Handle<Shader>; 2]);
+pub struct Common(#[allow(dead_code)] [Handle<Shader>; 4]);
 
 pub fn load_common(mut commands: Commands, server: Res<AssetServer>) {
-    let files = [embedded_path!("common.wesl"), embedded_path!("strands.wesl")];
+    let files = [
+        embedded_path!("common.wesl"),
+        embedded_path!("strands.wesl"),
+        embedded_path!("shine.wesl"),
+        embedded_path!("ribbon.wesl"),
+    ];
     commands
         .insert_resource(Common(files.map(|file| server.load(AssetPath::from_path_buf(file).with_source("embedded")))));
 }
@@ -105,6 +113,13 @@ pub struct Hair {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
+pub struct Strand {
+    /// As for [`Hair`].
+    #[uniform(100)]
+    settings: Vec4,
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct Cloth {
     /// x: threads across the sheet. y: sheen. z: depth of the threads. w: unused.
     #[uniform(100)]
@@ -127,6 +142,43 @@ impl MaterialExtension for Hair {
     }
     fn prepass_fragment_shader() -> ShaderRef {
         shader!("hair_depth.wesl")
+    }
+}
+impl MaterialExtension for Strand {
+    fn vertex_shader() -> ShaderRef {
+        shader!("strand.wesl")
+    }
+    fn fragment_shader() -> ShaderRef {
+        shader!("strand.wesl")
+    }
+    fn prepass_vertex_shader() -> ShaderRef {
+        shader!("strand_depth.wesl")
+    }
+    fn prepass_fragment_shader() -> ShaderRef {
+        shader!("strand_depth.wesl")
+    }
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        _: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // Bevy leaves directions out of shadows, but a ribbon can't be drawn without them.
+        if descriptor.label.as_deref().is_some_and(|name| name.contains("prepass")) {
+            let mut wanted = vec![
+                Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
+                Mesh::ATTRIBUTE_UV_0.at_shader_location(1),
+                Mesh::ATTRIBUTE_NORMAL.at_shader_location(3),
+                Mesh::ATTRIBUTE_TANGENT.at_shader_location(4),
+                Mesh::ATTRIBUTE_COLOR.at_shader_location(7),
+            ];
+            if layout.0.contains(Mesh::ATTRIBUTE_JOINT_INDEX) {
+                wanted.push(Mesh::ATTRIBUTE_JOINT_INDEX.at_shader_location(5));
+                wanted.push(Mesh::ATTRIBUTE_JOINT_WEIGHT.at_shader_location(6));
+            }
+            descriptor.vertex.buffers = vec![layout.0.get_layout(&wanted)?];
+        }
+        Ok(())
     }
 }
 impl MaterialExtension for Cloth {
@@ -160,11 +212,21 @@ pub fn skin(
 }
 
 pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &CharacterLook, high: bool) -> Extended<Eye> {
-    base.reflectance = 0.45;
+    base.reflectance = 0.7;
     Extended { base, extension: Eye { iris: Vec4::new(u, v, radius, f32::from(high) * look.eye_depth) } }
 }
 
-pub fn hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Hair> {
+pub fn hair(base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Hair> {
+    let (base, settings) = any_hair(base, look, high);
+    Extended { base, extension: Hair { settings } }
+}
+
+pub fn strand(base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Strand> {
+    let (base, settings) = any_hair(base, look, high);
+    Extended { base, extension: Strand { settings } }
+}
+
+fn any_hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> (StandardMaterial, Vec4) {
     // Tells Bevy that parts are cut out. Which parts, `strands.wesl` decides.
     base.alpha_mode = AlphaMode::Mask(0.5);
     base.double_sided = false;
@@ -173,7 +235,7 @@ pub fn hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> Ext
     // The shader adds hair's own shine.
     base.reflectance = 0.12;
     let settings = Vec4::new(f32::from(high), look.hair_shine, look.hair_glow, look.hair_through);
-    Extended { base, extension: Hair { settings } }
+    (base, settings)
 }
 
 pub fn cloth(
@@ -198,7 +260,8 @@ pub fn tears(material: &mut StandardMaterial) {
     material.alpha_mode = AlphaMode::Premultiplied;
     material.base_color = Color::linear_rgba(0.0, 0.0, 0.0, 0.0);
     material.perceptual_roughness = 0.08;
-    material.reflectance = 0.5;
+    // Water in a thin rim catches far more light than its flat surface would.
+    material.reflectance = 1.0;
 }
 
 /// A repeating picture of pores and the fine lines between them: slopes in red and green, depth in blue.
