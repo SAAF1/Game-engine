@@ -20,8 +20,11 @@ cargo bench -p eng-audio
 - **Event ids** must be the same in every run and never used twice. They choose the variation, so nothing has to be saved.
 - **Impacts** name two materials and an impulse. Pairs the bank doesn't list use `other_impacts`. They stop getting louder at 10 times the bank's reference impulse, 20 dB above it.
 - **`Foley`** finds what can be heard in any `PhysicsApi`. Which materials sound how is in the bank, under `impacts` and `steps`.
-  - One landing is one thud, however many corners touch and however many planks it lands on: the strongest blow counts. On several materials the blow is shared among them. Something that hits the same material again within a quarter of a second needs twice the blow to be heard again.
-  - Rolling and lying still are silent. Something that rolls fast over ground with sharp bends can still knock.
+  - One landing is one thud, however many corners touch and however many planks it lands on: the strongest blow counts. On several materials the blow is shared among them.
+  - A hit is as hard as the change of the thing's own speed. Rolling and lying still are silent, and so are falls of a centimetre and rolling down a kerb lower than 9 cm. At 6 m/s and more over uneven ground a rolling thing can hop, and then its landing is heard. A ball of 5 cm knocks between planks, because physics rounds their edges.
+  - Sometimes a hit is heard one step after physics reports it, because physics can report a contact just before the two touch.
+  - Something that tips over slams down in silence: its foot never left the ground, so `eng-physics` reports no new contact.
+  - A crate that lands on loose planks is too quiet.
   - What was hit muffles the hit for those behind it, so one body can be ground, walls and roof. The thing that fell never does.
   - Footsteps follow the way over the ground someone stands on, so standing on a moving deck makes none. Faster people take longer steps, and more of them. Falling, sliding and climbing ladders are silent, and landing is one step, as loud as the speed against the ground.
   - Things that hit a person make no sound: `eng-physics` doesn't report those contacts.
