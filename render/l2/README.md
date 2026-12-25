@@ -25,6 +25,9 @@ do the comparison, and replace any that don't fit.
 | Several frames, real motion of the waves | 82% | 1.5 |
 | **The same with finer ripples (chosen)** | **99%** | **2.3** |
 
+**Corrected after review:** these shares are measured against one frame without smoothing, which is soft itself. Against a picture of nine times the
+pixels, the chosen way keeps 67%. [Later work](../water-taa/README.md) improves on that.
+
 Motion data helps less than hoped, because most of what one sees on the water is ripples that slide over the waves and have no motion of
 their own. Detail is the average difference between neighbouring pixels. Crawling is the part of the change between two
 frames 1/60 s apart that neighbouring pixels don't share, in steps of 255.
