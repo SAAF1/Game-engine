@@ -14,12 +14,13 @@ use bevy::{
     prelude::*,
     render::{
         Extract, Render, RenderApp, RenderStartup, RenderSystems,
+        camera::ExtractedCamera,
         mesh::{RenderMesh, RenderMeshBufferInfo, allocator::MeshAllocator},
         render_asset::RenderAssets,
         render_resource::{binding_types::uniform_buffer, *},
         renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
         texture::{GpuImage, TextureCache},
-        view::ExtractedView,
+        view::{ExtractedView, ViewTarget},
     },
     shader::Shader,
 };
@@ -34,6 +35,8 @@ pub struct MirrorCost {
     pub triangles: u32,
     pub draws: u32,
     pub size: UVec2,
+    /// Views that `bevy_metalfx` 0.5.0 would find, by the same query. It refuses to work with more than one.
+    pub views: usize,
 }
 
 #[derive(Resource, Clone, Default)]
@@ -54,6 +57,21 @@ impl Plugin for MirrorPlugin {
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::PrepareResources))
             .add_systems(Core3d, draw.after(Core3dSystems::Prepass).before(Core3dSystems::MainPass));
+        #[cfg(test)]
+        render.add_systems(ExtractSchedule, copy_resolution);
+    }
+}
+
+/// `bevy_metalfx` draws the scene smaller by putting this on the camera in the render world.
+#[cfg(test)]
+pub fn copy_resolution(
+    mut commands: Commands,
+    cameras: Extract<
+        Query<(bevy::render::sync_world::RenderEntity, &bevy::camera::MainPassResolutionOverride), With<Camera3d>>,
+    >,
+) {
+    for (camera, size) in &cameras {
+        commands.entity(camera).insert(bevy::camera::MainPassResolutionOverride(**size));
     }
 }
 
@@ -234,6 +252,7 @@ fn prepare(
     views: Query<&ExtractedView, With<Camera3d>>,
     keys: Res<ViewKeyCache>,
     cost: Res<LastMirrorCost>,
+    counted: Query<(&ExtractedCamera, &ViewTarget), With<Camera3d>>,
 ) {
     let ready = &mut *ready;
     ready.draws.clear();
@@ -242,7 +261,8 @@ fn prepare(
     let Some(image) = seen.image.and_then(|image| images.get(image)) else { return };
     let Some(view_key) = views.iter().next().and_then(|view| keys.get(&view.retained_view_entity)) else { return };
 
-    let mut spent = MirrorCost { size: UVec2::new(image.size_2d().x, image.size_2d().y), ..default() };
+    let size = UVec2::new(image.size_2d().x, image.size_2d().y);
+    let mut spent = MirrorCost { size, views: counted.iter().count(), ..default() };
     for caster in &seen.casters {
         let Some(mesh) = meshes.get(caster.mesh) else { continue };
         let key = *view_key | MeshPipelineKey::from_bits_retain(mesh.key_bits.bits());
@@ -270,7 +290,10 @@ fn prepare(
             RenderMeshBufferInfo::NonIndexed => mesh.vertex_count,
         } / 3;
     }
-    *cost.0.lock().unwrap() = spent;
+    let before = std::mem::replace(&mut *cost.0.lock().unwrap(), spent);
+    if before != spent {
+        info!("water mirror: {spent:?}");
+    }
     ready.terms.write_buffer(&device, &queue);
     ready.bind_group = ready.terms.binding().map(|terms| {
         let layout = cache.get_bind_group_layout(&pipeline.layout);
