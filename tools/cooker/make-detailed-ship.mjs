@@ -8,12 +8,13 @@ import { Document } from '@gltf-transform/core';
 import sharp from 'sharp';
 import { lines, makeShip } from './make-ship.mjs';
 import { Parts, X, Y, Z, add, addParts, between, buildFittings, buildGun, buildLid, cross, random, restart, unit } from './src/detail.mjs';
+import { buildRig } from './src/rig.mjs';
 import { newIO } from './src/read.mjs';
 import { readSurface } from './src/surfaces.mjs';
 
 const { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
 const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:painted/ochre' };
-const PLANK = 0.035, STEP = [1, 1.5, 2], BUTT = 7.2;
+const PLANK = 0.035, STEP = [2, 2, 2], BUTT = 7.2;
 /** The openings are narrower than the holes in the plain hull, to suit the guns. Stations from the port's first. */
 const OPENING = [0.35, 1.65];
 /** The port that gets every bolt and rope. */
@@ -55,7 +56,7 @@ const near = (z, reach) => Math.abs(z - FINE_Z) < reach;
 function planking(m, side) {
   const { level } = m;
   for (let j = 0; j < ROWS; j++) for (const [from, to, paint] of stretches(j)) {
-    const copper = paint === 'copper', wale = j === 18 && !copper ? 0.03 : 0, list = level === 2 ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
+    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
       const gap = level === 2 ? 0 : copper ? -0.012 : 0.004, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
@@ -66,7 +67,7 @@ function planking(m, side) {
         return { p: add(p, out, copper ? 0.003 + (k % 2) * 0.0015 : wale + shift - PLANK / 2), side: unit(cross(tilted, cross(up, tilted))), up: tilted, width: width - gap };
       };
       const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper && level < 2 ? 1.2 : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
-      m.sweep(MATERIAL[paint], frames, copper ? 0.003 : PLANK, copper ? { sheet: true, wear: 0.6 } : { round: 0.005, wear: wale ? 0.9 : 0.7 });
+      m.sweep(MATERIAL[paint], frames, copper ? 0.003 : PLANK, copper ? { laid: true, sheet: true, wear: 0.6 } : { laid: true, round: 0.005, wear: wale ? 0.9 : 0.7 });
       if (level) continue;
       if (copper && side === FINE.side && near(zAt(list[k]), 7) && at(list[k], j)[1] > -0.6) {
         for (let u = list[k] + 0.1; u < list[k + 1]; u += 0.2) { const f = place(u); m.lathe('surface:copper', add(add(f.p, f.side, (f.width / 2 - 0.018) * Math.sign(f.side[1])), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
@@ -82,7 +83,7 @@ function planking(m, side) {
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`inside ${side} ${j} ${list[k].toFixed(2)}`);
       const frames = between2(list[k] + 0.003, list[k + 1] - 0.003, STEP[level]).map((u) => { const { p, up, out, width } = strake(u, j, side, WALL); return { p: add(p, out, -PLANK / 2), side: up, up: out.map((c) => -c), width: width - 0.004 }; });
-      m.sweep('surface:painted/red', frames, PLANK, { round: 0.005, wear: 0.8 });
+      m.sweep('surface:painted/red', frames, PLANK, { laid: true, round: 0.005, wear: 0.8 });
     }
   }
   // The rail, smooth from hands and ropes, and the waterway at the deck's edge.
@@ -124,10 +125,10 @@ function deck(m) {
         restart(`deck ${side} ${row} ${k} ${a.toFixed(1)}`);
         const shift = between(-0.001, 0.0005), tilt = unit([side, -0.0088 * x, 0]), up = unit([0.0088 * x * side, 1, 0]);
         const place = (u) => ({ p: [side * x, deckHeight(MAIN, u, x) + shift - 0.02, zAt(u)], side: tilt, up, width: WIDE - 0.007 });
-        m.sweep('surface:deck', between2(list[k] + 0.007, list[k + 1] - 0.007, [3, 6, 12][level]).map(place), 0.04, { round: 0.004, wear: 0.35 });
+        m.sweep('surface:deck', between2(list[k] + 0.007, list[k + 1] - 0.007, [8, 8, 12][level]).map(place), 0.04, { laid: true, round: 0.004, wear: 0.35 });
         if (level === 0 && side > 0) for (let u = Math.ceil(list[k] + 0.3); u < list[k + 1] - 0.2; u += 1.4) if (near(zAt(u), 3.5)) for (const q of [-0.28, 0.28]) {
           const f = place(u);
-          m.lathe('surface:deck', add([f.p[0] + q * WIDE, f.p[1] + 0.0165, f.p[2]], Z, between(-0.02, 0.02)), up, [[0, 0.011], [0.0045, 0.0108], [0.005, 0.0001]], { sides: 8, look: 0.3 + 0.2 * random() });
+          m.lathe('surface:deck', add([f.p[0] + q * WIDE, f.p[1] + 0.0165, f.p[2]], Z, between(-0.02, 0.02)), up, [[0, 0.011], [0.0045, 0.0108], [0.005, 0.0001]], { sides: 6, look: 0.3 + 0.2 * random() });
         }
       }
     }
@@ -158,16 +159,134 @@ function ports(m) {
   }
 }
 
+/** A point on the rail's top at `z`, and the way outboard there. */
+function rail(z, side) {
+  const u = Math.max(0.05, Math.min(STATIONS - 0.05, ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS)), [a, b] = [at(u - 0.05, ROWS), at(u + 0.05, ROWS)];
+  return { p: add(mirror(at(u, ROWS), side), Y, 0.06), out: mirror(unit([b[2] - a[2], 0, a[0] - b[0]]), side) };
+}
+
+/** A line through points, as a bent timber lying flat or on edge. */
+function timber(m, material, points, up, width, thick, options) {
+  m.sweep(material, points.map((p, i) => {
+    const along = unit(minus(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)])), side = unit(cross(up, along));
+    return { p, side, up: unit(cross(along, side)), width };
+  }), thick, options);
+}
+
+/** Cutwater, figure scroll, head rails, catheads with anchors, and the open rail over the forecastle. */
+function head(m) {
+  restart('head');
+  // The knee of the head, in convex pieces, [z, y].
+  const knee = [[[-15.05, -2.0], [-15.3, -1.2], [-15.45, 0.1], [-15.05, 0.1]], [[-15.05, 0.1], [-15.45, 0.1], [-15.95, 1.0], [-15.05, 1.0]], [[-15.05, 1.0], [-15.95, 1.0], [-16.75, 1.85], [-16.95, 2.25], [-15.05, 2.15]]];
+  knee.forEach((piece, i) => m.slab(i ? 'surface:tarred' : 'surface:copper', [0, 0, 0], Z, Y, piece, [0.18, 0.17, 0.15][i], { round: 0.02 }));
+  const curl = Array.from({ length: [22, 10, 5][m.level] }, (_, i) => { const t = i / [21, 9, 4][m.level], a = -0.6 + t * 8.5, r = 0.27 * (1 - t * 0.86); return [0, 2.4 + Math.sin(a) * r, -16.95 - Math.cos(a) * r + 0.1]; });
+  m.tube('surface:painted/ochre', curl, (t) => 0.095 * (1 - t * 0.5), { sides: [8, 5, 3][m.level], look: 0.55 });
+  for (const side of [1, -1]) {
+    for (const [from, to, sag] of [[[side * 0.07, 2.2, -16.7], 3.4, 0.35], [[side * 0.07, 1.75, -16.4], 3.0, 0.3]]) {
+      const end = rail(-15 + to - 0.6, side), n = [8, 4, 2][m.level], last = add(add(end.p, end.out, 0.04), Y, from[1] - 2.35);
+      timber(m, 'surface:painted/ochre', Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return add(add(from, minus(last, from), t), Y, -sag * 4 * t * (1 - t)); }), Y, 0.09, 0.12, { round: 0.02, wear: 0.8 });
+    }
+    // Cathead and anchor.
+    const c = rail(-12.4, side), out = unit(add(c.out, [0, 0, -0.55])), tip = add(add(c.p, out, 1.15), Y, 0.28);
+    m.board('surface:tarred', add(c.p, out, -0.8), tip, unit(cross(out, Y)), Y, 0.2, 0.2, { round: 0.02, wear: 0.9 });
+    const ring = add(tip, Y, -0.75), foot = add(add(ring, Y, -1.55), Z, 0.55), way = unit(minus(foot, ring)), across = unit(cross(way, c.out));
+    m.tube('surface:rope', [add(tip, Y, -0.1), ring], 0.02, { sides: 4, look: 0.47 });
+    m.tube('surface:iron', [ring, foot], 0.055, { sides: [8, 5, 3][m.level] });
+    const n = [10, 6, 4][m.level], arms = Array.from({ length: n + 1 }, (_, i) => { const a = ((i / n) * 2 - 1) * 1.05; return add(add(foot, across, Math.sin(a) * 0.72), way, (Math.cos(a) - 1) * 0.72); });
+    m.tube('surface:iron', arms, 0.05, { sides: [8, 5, 3][m.level] });
+    for (const end of [arms[1], arms.at(-2)]) m.board('surface:iron', add(end, way, -0.14), add(end, way, 0.06), c.out, across, 0.26, 0.03, { round: 0.005 });
+    m.board('surface:tarred', add(add(ring, way, 0.16), c.out, -0.72), add(add(ring, way, 0.16), c.out, 0.72), across, way, 0.15, 0.15, { round: 0.02 });
+  }
+  openRail(m, -14.6, -9.4);
+}
+
+/** A light rail on short posts above the bulwark. She looks less like a box with her ends raised. */
+function openRail(m, from, to) {
+  const n = Math.round((to - from) / 0.65);
+  for (const side of [1, -1]) {
+    restart(`open rail ${from} ${side}`);
+    const top = (q) => { const { p, out } = rail(from + ((to - from) * q) / n, side); return add(add(p, out, -0.12), Y, 0.4); };
+    for (let q = 0; q <= n; q++) m.board('surface:spar', add(top(q), Y, -0.38), add(top(q), Y, -0.02), Z, X, 0.07, 0.07, { round: 0.01, wear: 0.8 });
+    timber(m, 'surface:spar', Array.from({ length: n + 1 }, (_, q) => top(q)), Y, 0.15, 0.06, { round: 0.015, wear: 0.9, handled: 0.3 });
+  }
+}
+
+/** The counter and transom stand out behind the flat stern, with windows, a curved taffrail and the rudder below. */
+function stern(m) {
+  const z = zAt(STATIONS), over = (y) => z + 0.12 + 0.75 * Math.max(0, Math.min(1, (y - 0.75) / 2.2)), top = at(STATIONS, ROWS)[1];
+  const half = (y) => at(STATIONS, Math.max(0, Math.min(ROWS, ((y - at(STATIONS, 0)[1]) / (top - at(STATIONS, 0)[1])) * ROWS)))[0] + 0.05;
+  const row = 0.2, first = 0.75, rows = Math.ceil((top + 0.05 - first) / row);
+  for (let j = 0; j < rows; j++) {
+    const y = first + (j + 0.5) * row, w = half(y), up = unit([0, row, over(y + row / 2) - over(y - row / 2)]), out = unit(cross(X, up)).map((v) => -v), glass = y > 1.75 && y < 2.25;
+    restart(`transom ${j}`);
+    const paint = y < 1.5 ? 'surface:tarred' : 'surface:painted/ochre', middle = (x) => [x, y, over(y)], stops = glass ? [-w, -1.75, -1.05, -0.35, 0.35, 1.05, 1.75, w].filter((x) => Math.abs(x) <= w) : [-w, w];
+    // Between windows only the posts are planked.
+    for (let k = 0; k + 1 < stops.length; k++) {
+      const [a, b] = glass && stops.length > 2 ? [k === 0 ? stops[0] : stops[k] + 0.0, k === stops.length - 2 ? stops.at(-1) : stops[k + 1]] : [stops[k], stops[k + 1]];
+      const window = glass && k > 0 && k < stops.length - 2;
+      m.board(window ? 'surface:iron/glass' : paint, add(middle(a), out, window ? -0.05 : 0), add(middle(b), out, window ? -0.05 : 0), up, out, Math.hypot(row, over(y + row / 2) - over(y - row / 2)) - (window ? 0 : 0.004), 0.05, { round: 0.005, wear: window ? 0 : 0.7 });
+    }
+    // The sides close the overhang.
+    if (m.level < 2 || j % 2 === 0) for (const side of [1, -1]) m.board(paint, [side * (w - 0.02), y, z - 0.02], [side * (w - 0.02), y, over(y) - 0.02], Y, [side, 0, 0], m.level === 2 ? row * 2 : row - 0.004, 0.05, { round: 0.005 });
+  }
+  restart('stern trim');
+  for (const side of [1, -1]) timber(m, 'surface:painted/ochre', [0.78, 1.3, 1.9, 2.5, top + 0.12].map((y) => [side * (half(y) + 0.01), y, over(y) + 0.03]), Z, 0.1, 0.09, { round: 0.02, wear: 0.9 });
+  for (const x of [-1.75, -1.05, -0.35, 0.35, 1.05, 1.75]) m.board('surface:painted/lime', [x, 1.7, over(1.7) + 0.03], [x, 2.3, over(2.3) + 0.03], X, Z, 0.09, 0.05, { round: 0.008 });
+  if (m.level === 0) for (const x of [-1.4, -0.7, 0, 0.7, 1.4]) { m.board('surface:painted/lime', [x, 1.75, over(1.75)], [x, 2.25, over(2.25)], X, Z, 0.022, 0.025, { round: 0.003 }); m.board('surface:painted/lime', [x - 0.3, 2.0, over(2.0)], [x + 0.3, 2.0, over(2.0)], Y, Z, 0.022, 0.025, { round: 0.003 }); }
+  for (const y of [1.66, 2.33]) m.board('surface:painted/lime', [-half(y), y, over(y) + 0.045], [half(y), y, over(y) + 0.045], Y, Z, 0.075, 0.07, { round: 0.015 });
+  const w = half(top) + 0.06, n = [10, 6, 3][m.level];
+  timber(m, 'surface:spar', Array.from({ length: n + 1 }, (_, i) => { const t = (i / n) * 2 - 1; return [t * w, top + 0.1 + 0.32 * (1 - t * t), over(top) + 0.02]; }), Z, 0.12, 0.12, { round: 0.02, wear: 0.9 });
+  for (let i = 0; i < 9; i++) { const t = ((i + 0.5) / 9) * 2 - 1, y = top + 0.32 * (1 - t * t); m.board('surface:tarred', [t * w, top - 0.02, over(top)], [t * w, y + 0.06, over(top)], X, Z, (w * 2) / 9 - 0.004, 0.05, { round: 0.004 }); }
+  // Rudder: copper below the water, tarred above, on iron straps.
+  for (const [material, piece] of [['surface:copper', [[15.06, -0.9], [15.95, -1.0], [15.8, 0.05], [15.06, 0.05]]], ['surface:tarred', [[15.06, 0.05], [15.8, 0.05], [15.45, 1.1], [15.06, 1.1]]]]) m.slab(material, [0, 0, 0], Z, Y, piece, 0.13, { round: 0.015 });
+  for (const y of [-0.6, 0.0, 0.7]) for (const side of [1, -1]) m.board('surface:iron', [side * 0.07, y, 14.75], [side * 0.07, y, 15.6], Y, [side, 0, 0], 0.07, 0.015, { round: 0.003 });
+  openRail(m, 8.6, 14.95);
+
+  // Wheel.
+  const hub = [0, 2.62, 11.55], r = 0.55, spokes = 8, y0 = deckHeight(MAIN, ((11.5 - zAt(0)) / 30) * STATIONS, 0);
+  restart('wheel');
+  if (m.level < 2) {
+    m.tube('surface:spar', Array.from({ length: m.level ? 11 : 25 }, (_, i) => { const t = (i / (m.level ? 10 : 24)) * 2 * Math.PI; return [hub[0] + Math.cos(t) * r * 0.78, hub[1] + Math.sin(t) * r * 0.78, hub[2]]; }), 0.035, { closed: true, sides: m.level ? 4 : 7, look: 0.65 });
+    m.lathe('surface:spar', add(hub, Z, -0.09), Z, [[0, 0.0001], [0, 0.07], [0.04, 0.1], [0.14, 0.1], [0.18, 0.07], [0.6, 0.06], [0.6, 0.0001]], { sides: 14 });
+    for (let k = 0; k < spokes; k++) { const a = (k / spokes) * 2 * Math.PI, d = [Math.cos(a), Math.sin(a), 0]; m.lathe('surface:spar', add(hub, d, 0.08), d, [[0, 0.018], [0.25, 0.024], [0.4, 0.02], [0.46, 0.015], [0.52, 0.024], [0.6, 0.018], [0.62, 0.0001]], { sides: 8, look: 0.62 }); }
+    for (const dz of [0.14, 0.42]) m.board('surface:spar', [0, y0, hub[2] + dz], [0, hub[1] + 0.02, hub[2] + dz], X, Z, 0.24, 0.07, { round: 0.015, wear: 0.9 });
+  }
+}
+
+const HOUSE = { z: 9, half: [0.8, 0.5, 1.1] };
+/** The box on the after deck becomes a companion: planked walls, a door, a sliding hatch. The hatch amidships gets a coaming. */
+function deckhouse(m) {
+  const [hx, , hz] = HOUSE.half, foot = deckHeight(MAIN, ((HOUSE.z - zAt(0)) / 30) * STATIONS, 0) - 0.04, top = foot + 1.0, count = m.level ? 3 : 1;
+  restart('deckhouse');
+  for (const side of [1, -1]) {
+    for (let k = 0; k < 6; k += count) m.board('surface:painted/ochre', [side * (hx - 0.01), foot + ((k + count / 2) * 1.0) / 6, HOUSE.z - hz], [side * (hx - 0.01), foot + ((k + count / 2) * 1.0) / 6, HOUSE.z + hz], Y, [side, 0, 0], count / 6 - 0.004, 0.035, { round: 0.005 });
+    for (let k = 0; k < 10; k += count) { const x = -hx + ((k + count / 2) * hx * 2) / 10; if (side > 0 && Math.abs(x) < 0.34) continue; m.board('surface:painted/ochre', [x, foot, HOUSE.z + side * (hz - 0.01)], [x, top, HOUSE.z + side * (hz - 0.01)], X, [0, 0, side], (count * hx) / 5 - 0.004, 0.035, { round: 0.005 }); }
+    for (const x of [-hx, hx]) m.board('surface:spar', [x, foot, HOUSE.z + side * hz], [x, top, HOUSE.z + side * hz], X, Z, 0.09, 0.09, { round: 0.015, wear: 1 });
+  }
+  for (const x of [-0.165, 0.165]) { m.board('surface:painted/red', [x, foot + 0.05, HOUSE.z + hz], [x, top, HOUSE.z + hz], X, Z, 0.31, 0.035, { round: 0.008, wear: 1 }); for (const y of [0.28, 0.72]) m.board('surface:painted/red', [x, foot + y - 0.14, HOUSE.z + hz + 0.02], [x, foot + y + 0.14, HOUSE.z + hz + 0.02], X, Z, 0.2, 0.02, { round: 0.008 }); }
+  m.ring([0.05, foot + 0.55, HOUSE.z + hz + 0.035], Z, 0.03, 0.007);
+  for (let k = 0; k < 8; k += count) { const x = -hx - 0.05 + ((k + count / 2) * (hx + 0.05) * 2) / 8; m.board('surface:deck', [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z - hz - 0.05], [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z + hz + 0.05], X, Y, (count * (hx + 0.05)) / 4 - 0.004, 0.04, { round: 0.006 }); }
+  m.board('surface:spar', [0, top + 0.12, HOUSE.z + 0.1], [0, top + 0.12, HOUSE.z + hz + 0.06], X, Y, 0.72, 0.05, { round: 0.015, wear: 0.9, handled: 0.3 });
+  for (const x of [-0.39, 0.39]) m.board('surface:spar', [x, top + 0.1, HOUSE.z - 0.9], [x, top + 0.1, HOUSE.z + hz + 0.06], X, Y, 0.06, 0.08, { round: 0.01 });
+  // Round the hatch, low enough to step over, open where the ladder comes up, with the grating laid aside.
+  const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = HATCH.x + 0.05, [z0, z1] = [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05];
+  for (const side of [1, -1]) m.board('surface:spar', [side * w, y, z0], [side * w, y, z1], X, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
+  m.board('surface:spar', [-w, y, z1], [w, y, z1], Z, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
+  if (m.level < 2) for (let k = 0; k <= 9; k++) { const o = [-1.75, y - 0.01, -1.9], t = (k / 9 - 0.5) * 1.1; m.board('surface:spar', add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, -0.55][i]), add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, 0.55][i]), X, Y, 0.045, 0.05, { round: 0.004 }); m.board('surface:spar', add(o, [0, 0.02, t]).map((v, i) => v + [-0.55, 0, 0][i]), add(o, [0, 0.02, t]).map((v, i) => v + [0.55, 0, 0][i]), Z, Y, 0.045, 0.02, { round: 0.004 }); }
+}
+
 /** The plain ship's own surfaces, for what the planks don't cover. Hull and deck go below the planks, dark as the pitch in the seams. */
 function plainParts(m, plain) {
-  const under = { 'hull': ['surface:tarred', 0.06], 'hull_inner': ['surface:painted/lime', 0], 'deck_main': ['surface:tarred', PLANK], 'deck_lower': ['surface:deck', 0], 'fittings': ['surface:spar', 0], 'masts': ['surface:spar', 0] };
-  for (const node of plain.getRoot().listNodes()) for (const primitive of node.getMesh().listPrimitives()) {
+  const under = { 'hull': ['surface:tarred', 0.06], 'hull_inner': ['surface:painted/lime', 0], 'deck_main': ['surface:tarred', PLANK], 'deck_lower': ['surface:deck', 0], 'fittings': ['surface:spar', 0] };
+  const inHouse = (p) => Math.abs(p[0]) < 0.81 && p[1] > 1.4 && Math.abs(p[2] - HOUSE.z) < HOUSE.half[2] + 0.01;
+  for (const node of plain.getRoot().listNodes().filter((n) => under[n.getName()])) for (const primitive of node.getMesh().listPrimitives()) {
     const [material, sink] = under[node.getName()], index = primitive.getIndices().getArray(), [P, N] = ['POSITION', 'NORMAL'].map((k) => primitive.getAttribute(k));
     for (let i = 0; i < index.length; i += 3) {
       const three = [0, 1, 2].map((k) => index[i + k]), n = three.map((k) => N.getElement(k, [])), below = node.getName() === 'deck_main' && n[0][1] < 0;
+      if (node.getName() === 'fittings' && three.every((k) => inHouse(P.getElement(k, [])))) continue;
       const use = below ? 'surface:spar' : material, part = m.part(use), s = m.surface(use), main = [0, 1, 2].sort((a, b) => Math.abs(n[0][b]) - Math.abs(n[0][a]))[0];
       // Pictures are laid on from the side a face looks to most, boards along the ship or up a mast.
-      const uv = ([x, y, z]) => { const [across, along] = node.getName() === 'masts' ? [main === 0 ? z : x, y] : main === 1 ? [x, z] : main === 0 ? [y, z] : [y, x]; return s.grain === 'u' ? [along / s.size, across / s.size] : [across / s.size, along / s.size]; };
+      const uv = ([x, y, z]) => { const [across, along] = main === 1 ? [x, z] : main === 0 ? [y, z] : [y, x]; return s.grain === 'u' ? [along / s.size, across / s.size] : [across / s.size, along / s.size]; };
       part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, 0.5]); }));
     }
   }
@@ -177,10 +296,14 @@ export async function makeDetailedShip(library, plainBytes) {
   const document = new Document(), plain = new Parts(library);
   plainParts(plain, await (await newIO()).readBinary(plainBytes));
   addParts(document, plain, '_plain');
-  const triangles = [];
+  const triangles = [], settled = new Map();
   for (const level of [0, 1, 2]) {
-    const m = new Parts(library, level);
-    planking(m, 1); planking(m, -1); ends(m); deck(m); ports(m);
+    const m = Object.assign(new Parts(library, level), {
+      ship: { rail },
+      // Every level draws the same settled sail.
+      settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
+    });
+    planking(m, 1); planking(m, -1); ends(m); deck(m); ports(m); head(m); stern(m); deckhouse(m); buildRig(m);
     addParts(document, m, `_LOD${level}`);
     triangles.push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0) + [...plain.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0));
   }
