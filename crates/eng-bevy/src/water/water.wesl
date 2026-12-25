@@ -199,9 +199,10 @@ fn inside_patches(rest: vec2<f32>) -> f32 {
     return deepest;
 }
 
-/// The sea leaves out what a patch draws, except for a narrow seam where both draw the same surface.
+/// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
+/// seam of only 0.1 m, about one pixel in six million stayed empty.
 fn covered_by_patch(in: Varyings) -> bool {
-    return in.part == 0u && inside_patches(in.rest) > 0.1;
+    return in.part == 0u && inside_patches(in.rest) > 0.5;
 }
 
 // ---------------------------------------------------------------- Ships

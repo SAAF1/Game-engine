@@ -172,12 +172,13 @@ fn ships_in_view_come_first() {
         ..default()
     };
     let prepared = Prepared {
+        radii: super::grid::radii(&Swell::new(&default())),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
     };
     let lens = Projection::default();
-    let view = View::new(&Transform::IDENTITY, &lens, 1080, 0.0);
+    let view = View::new(&Transform::IDENTITY, &lens, 0.0);
     let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
     let terms =
         sea_terms(&prepared, &CurrentFrame(frame), &Origin::default(), WaterChecks::default(), &view, Some(&frustum));
@@ -351,6 +352,7 @@ fn water_holds_still_while_the_camera_moves() {
             before = Some(water);
         }
         println!("{what}: in the worst step, 99% of pixels moved up to {most:.2} pixels, 99.9% up to {worst:.2}");
+        assert!(most <= 0.1 && worst <= 0.3, "{what} makes the water twitch");
     }
 }
 
