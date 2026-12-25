@@ -350,11 +350,15 @@ struct Row {
     far: f64,
 }
 
-/// Measures and prints gate 5 on open water. Every water pixel counts, also on crests seen edge-on.
-fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64]) -> Vec<Row> {
+/// The gate also holds this far from the world's origin.
+const FAR_AWAY: DVec3 = DVec3::new(1e5, 0.0, -1e5);
+
+/// Measures and prints gate 5 on open water around `home`. Every water pixel counts, also on crests seen edge-on.
+fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: DVec3) -> Vec<Row> {
     let _alone = alone();
     let sim = fake_sim();
     let mut rows = Vec::new();
+    println!("around {home}");
     println!(
         "| Sea | Lens | Camera height | Worst within 150 m | Pixels beyond | 99% | 99.9% | Worst | Worst, not edge-on |"
     );
@@ -368,12 +372,12 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64]) -> Vec<
             let fov = f64::to_radians(fov_deg);
             let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
             for (height, time) in [(3.0, 2.0), (18.0, 47.0), (70.0, 90.0)] {
-                let eye = DVec3::Y * height;
+                let eye = home + DVec3::Y * height;
                 let (mut near, mut far, mut face_on) = (Vec::new(), Vec::new(), 0f64);
                 for bearing in [0.3, 1.9, 3.4, 5.0] {
                     // The horizon lies in the upper part of the picture.
                     let look = DQuat::from_rotation_y(bearing) * DQuat::from_rotation_x(-0.3 * fov) * DVec3::NEG_Z;
-                    studio.aim(DVec3::ZERO, eye, look.as_vec3(), fov, time);
+                    studio.aim(home, eye, look.as_vec3(), fov, time);
                     let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
                     // For each pixel: whether it is near, the error, and whether the surface is seen edge-on.
                     let measure = |p: &DVec3| {
@@ -417,13 +421,17 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64]) -> Vec<
     rows
 }
 
-/// Gate 5 on open water, as far as it passes: a normal lens, on two of the three seas.
+/// Gate 5 on open water through a normal lens, as far as it passes: everything but far water in a steep breeze.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn open_water_is_right_to_a_pixel_through_a_normal_lens() {
-    let [milestone, _, swell] = seas();
-    for row in measure_open_water(&[milestone, swell], &[50.0]) {
-        assert!(row.near <= 0.05 && row.far <= 1.0, "{}: {} m, {} pixels", row.sea, row.near, row.far);
+    let [milestone, breeze, swell] = seas();
+    let mut rows = measure_open_water(&[milestone.clone(), breeze, swell], &[50.0], DVec3::ZERO);
+    rows.extend(measure_open_water(&[milestone], &[50.0], FAR_AWAY));
+    for row in rows {
+        assert!(row.near <= 0.05, "{}: {} m", row.sea, row.near);
+        let known = "breeze"; // It misses by a hundredth of a pixel, see REQ-gate-5-water.md.
+        assert!(row.far <= 1.0 || row.sea == known, "{}: {} pixels", row.sea, row.far);
     }
 }
 
@@ -431,35 +439,37 @@ fn open_water_is_right_to_a_pixel_through_a_normal_lens() {
 #[test]
 #[ignore = "gate 5 fails here, see collab/requests/REQ-gate-5-water.md"]
 fn open_water_is_right_to_a_pixel_through_every_lens() {
-    let wrong: Vec<_> = (measure_open_water(&seas(), &[50.0, 5.0, 2.5]).iter())
+    let wrong: Vec<_> = ([DVec3::ZERO, FAR_AWAY].iter())
+        .flat_map(|home| measure_open_water(&seas(), &[50.0, 5.0, 2.5], *home))
         .filter(|row| row.near > 0.05 || row.far > 1.0)
         .map(|row| format!("{} through {}°: {:.3} m near, {:.3} pixels far", row.sea, row.fov_deg, row.near, row.far))
         .collect();
     assert!(wrong.is_empty(), "gate 5 fails:\n{}", wrong.join("\n"));
 }
 
-/// Measures and prints gate 5 within 5 m of a hull, in this many poses at each distance. Returns what is wrong.
-fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32) -> Vec<String> {
+/// Measures and prints gate 5 within 5 m of a hull, in this many poses at each distance, around `home`. Returns what is wrong.
+fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DVec3) -> Vec<String> {
     let _alone = alone();
     let sim = fake_sim();
     let data = SceneData::new(&sim, Path::new(SCENARIO), true).unwrap();
     let (low, high) = hulls::bounds(&data.models["hull"].interior_mask.as_ref().unwrap().vertices).unwrap();
     let mut wrong = Vec::new();
+    println!("around {home}");
     println!("| Sea | Hull away | Lens | Pixels | More than 5 cm off | Worst |");
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
         let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = sea.clone());
-        for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
+        for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (2000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
             let fov = f64::to_radians(fov_deg);
             // High enough to look over the swell.
-            let eye = DVec3::Y * 40.0;
+            let eye = home + DVec3::Y * 40.0;
             let mut off = Vec::new();
             for pose in 0..poses {
                 let (time, yaw) = (2.0 + 11.7 * pose as f64, 0.4 + 0.8 * pose as f64);
-                let position = DVec3::new(0.3 * away, 4.64, -0.954 * away);
+                let position = home + DVec3::new(0.3 * away, 4.64, -0.954 * away);
                 let ship = Pose { position, rotation: DQuat::from_rotation_y(yaw) };
                 studio.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
-                studio.aim(DVec3::ZERO, eye, (position - eye).as_vec3(), fov, time);
+                studio.aim(home, eye, (position - eye).as_vec3(), fov, time);
                 let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
                 let beside = |p: &&DVec3| {
                     let local = ship.point_to_local(**p).as_vec3();
@@ -484,14 +494,16 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32) -> Vec<S
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn water_beside_a_hull_is_exact_at_any_distance() {
     let [milestone, breeze, _] = seas();
-    let wrong = measure_beside_a_hull(&[milestone, breeze], 4);
+    let mut wrong = measure_beside_a_hull(&[milestone.clone(), breeze], 4, DVec3::ZERO);
+    wrong.extend(measure_beside_a_hull(&[milestone], 3, FAR_AWAY));
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
 #[ignore = "gate 5 fails here, see collab/requests/REQ-gate-5-water.md"]
 fn water_beside_a_hull_is_exact_in_every_sea() {
-    let wrong = measure_beside_a_hull(&seas(), 8);
+    let mut wrong = measure_beside_a_hull(&seas(), 8, DVec3::ZERO);
+    wrong.extend(measure_beside_a_hull(&seas(), 8, FAR_AWAY));
     assert!(wrong.is_empty(), "gate 5 fails:\n{}", wrong.join("\n"));
 }
 
