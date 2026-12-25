@@ -13,6 +13,8 @@ workspace = true
 clap.workspace = true
 eng-core.workspace = true
 eng-sim.workspace = true
+# Labels in pictures. A font in code, so they look the same everywhere.
+font8x8 = "0.3"
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
