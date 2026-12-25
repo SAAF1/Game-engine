@@ -57,11 +57,20 @@ struct Detail {
     /// The level the camera sees, and the coarsest there is.
     seen: usize,
     last: usize,
+    /// As small as a person or smaller.
+    small: bool,
 }
+
+/// Metres from the middle to the farthest corner. A person has about 1.1.
+const SMALL: f32 = 2.0;
 
 /// The detail level for a shadow map that covers `reach` metres. Never finer than what is `seen`: that would only cost.
 /// The map for close-ups has to match the outline exactly. Further away the coarsest does.
-fn shadow_level(quality: Quality, reach: f32, seen: usize, last: usize) -> usize {
+fn shadow_level(quality: Quality, reach: f32, small: bool, seen: usize, last: usize) -> usize {
+    if small {
+        // Each person counts in every map, and looks the same: compared at arm's length and at 3 m.
+        return (if reach <= 3.0 { 1 } else { 2 }).max(seen).min(last);
+    }
     let near = if quality == Quality::Low { 25.0 } else { 100.0 };
     let wanted = match reach {
         _ if reach <= 3.0 => 0,
@@ -268,11 +277,14 @@ fn choose_levels(
         let Model { lods, parts: Some(parts), .. } = &mut *model else { continue };
         let Ok(place) = places.compute_global_transform(entity) else { continue };
         let distance = place.transform_point(parts.center).distance(eye.translation);
-        let height = screen_height(parts.radius * place.scale().max_element(), distance, fov);
+        let radius = parts.radius * place.scale().max_element();
+        let small = radius < SMALL;
+        let height = screen_height(radius, distance, fov);
         let limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
         let level = choose(&limits, height, parts.level.filter(|_| !cut));
         let last = lods.len().saturating_sub(1);
-        let shadows = suns.iter().flat_map(|maps| &maps.bounds).map(|&reach| shadow_level(quality, reach, level, last));
+        let shadows =
+            suns.iter().flat_map(|maps| &maps.bounds).map(|&reach| shadow_level(quality, reach, small, level, last));
         let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);
         if parts.level != Some(level) || parts.drawn != drawn {
             commands.entity(entity).insert(Visibility::Inherited);
@@ -280,7 +292,7 @@ fn choose_levels(
             for (mesh, shown) in &parts.meshes {
                 let levels = shown.iter().enumerate().fold(0, |bits, (level, shown)| bits | (*shown as u8) << level);
                 let now = if levels & drawn != 0 { Visibility::Inherited } else { Visibility::Hidden };
-                commands.entity(*mesh).insert((now, Detail { levels, seen: level, last }));
+                commands.entity(*mesh).insert((now, Detail { levels, seen: level, last, small }));
             }
         }
     }
@@ -306,9 +318,9 @@ fn pick_levels(
     for (maps, mut casters) in &mut suns {
         for view in casters.entities.values_mut() {
             for (meshes, &reach) in view.iter_mut().zip(&maps.bounds) {
-                meshes
-                    .entities
-                    .retain(|mesh| belongs(*mesh, &|detail| shadow_level(quality, reach, detail.seen, detail.last)));
+                meshes.entities.retain(|mesh| {
+                    belongs(*mesh, &|detail| shadow_level(quality, reach, detail.small, detail.seen, detail.last))
+                });
             }
         }
     }
@@ -344,13 +356,22 @@ mod tests {
 
     #[test]
     fn shadows_use_coarser_levels_but_never_finer_ones_than_seen() {
-        let level = |reach, seen| shadow_level(Quality::Medium, reach, seen, 2);
+        let level = |reach, seen| shadow_level(Quality::Medium, reach, false, seen, 2);
         assert_eq!([2.0, 20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [0, 1, 1, 2]);
         assert_eq!([2.0, 20.0, 71.0, 250.0].map(|reach| level(reach, 2)), [2, 2, 2, 2]);
         // The camera going from the finest level to the next changes no shadow but a close-up's.
         assert_eq!([20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [20.0, 71.0, 250.0].map(|reach| level(reach, 1)));
-        assert_eq!(shadow_level(Quality::Low, 150.0, 0, 2), 2);
-        assert_eq!(shadow_level(Quality::Medium, 250.0, 0, 0), 0, "a model without levels");
+        assert_eq!(shadow_level(Quality::Low, 150.0, false, 0, 2), 2);
+        assert_eq!(shadow_level(Quality::Medium, 250.0, false, 0, 0), 0, "a model without levels");
+    }
+
+    #[test]
+    fn people_cast_the_shadows_of_coarser_levels() {
+        for quality in [Quality::Low, Quality::Medium] {
+            let level = |reach| shadow_level(quality, reach, true, 0, 2);
+            assert_eq!([2.0, 20.0, 71.0, 250.0].map(level), [1, 2, 2, 2]);
+        }
+        assert_eq!(shadow_level(Quality::Medium, 2.0, true, 0, 0), 0, "a model without levels");
     }
 
     #[test]
