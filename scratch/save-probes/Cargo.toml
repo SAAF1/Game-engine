@@ -1,0 +1,12 @@
+[package]
+name="fz"
+version="0.0.0"
+edition="2024"
+[workspace]
+[dependencies]
+eng-physics={path="/home/user/Game-engine/.claude/worktrees/agent-af772e76a7d3822a4/crates/eng-physics"}
+eng-core={path="/home/user/Game-engine/.claude/worktrees/agent-af772e76a7d3822a4/crates/eng-core"}
+libc="0.2"
+[profile.release]
+overflow-checks=false
+debug=1
