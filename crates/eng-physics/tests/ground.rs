@@ -70,6 +70,78 @@ fn rays_find_the_height_we_say() {
 }
 
 #[test]
+fn ground_need_not_be_square_or_in_the_middle() {
+    for (columns, rows) in [(60, 25), (25, 60), (31, 4)] {
+        let ground = HeightGround::rectangle(columns, rows, 1.5, hills);
+        let place = at(-198.0, 3.0, 40.0);
+        let rock = (at(-190.0, 40.0, 40.0), cuboid(1.0, 1.0, 1.0));
+        let shape = Shape::Compound { parts: vec![(place, Shape::Ground(ground.clone())), rock] };
+        let mut world = World::new();
+        world.add_body(&body(BodyKind::Static, Layer::World, shape, Pose::IDENTITY, 0.0)).unwrap();
+        let [half_x, half_z] = ground.half();
+        let mut worst = 0.0f64;
+        for i in 0..4000 {
+            let i = f64::from(i);
+            // Also a little past the border on every side.
+            let (x, z) =
+                ((i * 7.317) % (2.0 * half_x + 4.0) - half_x - 2.0, (i * 3.911) % (2.0 * half_z + 4.0) - half_z - 2.0);
+            let from = place.position + DVec3::new(x, 20.0, z);
+            let hit = world.cast_ray(from, from - DVec3::Y * 40.0, &[]);
+            match ground.height(x, z) {
+                Some(height) => worst = worst.max((hit.unwrap().point.y - place.position.y - height).abs()),
+                None => assert!(hit.is_none(), "{columns} x {rows}: something at {x}, {z}, past the border"),
+            }
+        }
+        println!("{columns} x {rows}: rays and height() differ by at most {:.3} mm", worst * 1e3);
+        assert!(worst < 2e-4);
+    }
+}
+
+#[test]
+fn long_strips_work_up_to_the_full_width() {
+    // Everything that `check` lets through must also be good enough for physics.
+    for (long, wide, spacing) in
+        [(1050, 42, 2.0), (2500, 500, 1.0), (1000, 500, 3.0), (3901, 4, 1.0), (3901, 5, 1.0), (391, 390, 10.0)]
+    {
+        for (columns, rows) in [(long, wide), (wide, long)] {
+            let ground = HeightGround::rectangle(columns, rows, spacing, hills);
+            ground.check().unwrap();
+            let world = world_with(&ground);
+            let [half_x, half_z] = ground.half();
+            let hit = |x: f64, z: f64| world.cast_ray(DVec3::new(x, 20.0, z), DVec3::new(x, -20.0, z), &[]);
+            // Close to all four corners, in the middle, and just outside.
+            for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (0.0, 0.0), (0.51, -0.37)] {
+                let (x, z) = (x * (half_x - 0.01), z * (half_z - 0.01));
+                let off = hit(x, z).unwrap().point.y - ground.height(x, z).unwrap();
+                assert!(off.abs() < 1e-3, "{columns} x {rows} at {spacing} m: {off} m off at {x}, {z}");
+            }
+            for (x, z) in [(half_x + 0.05, 0.0), (-half_x - 0.05, 0.0), (0.0, half_z + 0.05), (0.0, -half_z - 0.05)] {
+                assert!(hit(x, z).is_none(), "{columns} x {rows}: something past the border at {x}, {z}");
+            }
+        }
+    }
+}
+
+#[test]
+fn too_much_beside_a_ground_is_refused_with_a_way_out() {
+    let try_out = |ground: HeightGround, rocks: usize, away: f64| {
+        let place = |i: usize| at(away + (i % 60) as f64 * 3.0, 5.0, (i / 60) as f64 * 3.0);
+        let mut parts: Vec<_> = (0..rocks).map(|i| (place(i), cuboid(0.5, 0.5, 0.5))).collect();
+        parts.push((Pose::IDENTITY, Shape::Ground(ground)));
+        World::new().add_body(&body(BodyKind::Static, Layer::World, Shape::Compound { parts }, Pose::IDENTITY, 0.0))
+    };
+    let flat = |side: u32, spacing: f32| HeightGround::from_fn(side, spacing, |_, _| 0.0);
+    // Within the README's limits.
+    for (side, rocks) in [(500, 3000), (2000, 500), (4000, 100)] {
+        try_out(flat(side, 0.4), rocks, 0.0).unwrap();
+    }
+    for (ground, rocks, away) in [(flat(2000, 0.4), 3000, 0.0), (flat(281, 10.0), 1, 700.0)] {
+        let error = try_out(ground, rocks, away).unwrap_err().to_string();
+        assert!(error.contains("a body of their own"), "{error}");
+    }
+}
+
+#[test]
 fn standing_still_means_still() {
     for (name, ground) in [
         ("flat", slope(0.0)),
@@ -103,7 +175,7 @@ fn walking_neither_catches_nor_hops() {
                 steps(&mut world, 30);
                 let (sin, cos) = heading.to_radians().sin_cos();
                 let walk = DVec3::new(sin, 0.0, cos) * speed;
-                world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+                world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
                 let first = world.character(id).unwrap().position;
                 let count = (40.0 / speed / DT) as u32;
                 let (mut airborne, mut uneven, mut worst_gap, mut worst_pace) = (0, 0, 0.0f64, 0.0f64);
@@ -143,7 +215,7 @@ fn steep_ground_can_be_too_steep() {
         let id = person(&mut world, &ground, 0.0, 0.0);
         steps(&mut world, 10);
         let start = world.character(id).unwrap().position;
-        world.set_character_input(id, CharacterInput { walk: DVec3::X * 2.0, jump: false }).unwrap();
+        world.set_character_input(id, CharacterInput { walk: DVec3::X * 2.0, ..Default::default() }).unwrap();
         steps(&mut world, 180);
         let end = world.character(id).unwrap().position;
         let above = end.y - ground.height(end.x, end.z).unwrap();
@@ -291,7 +363,7 @@ fn deepest_landing(
             let position = place + DVec3::Y * (height(world, place).unwrap() + 5.0 + 0.41 * i as f64);
             let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position };
             let id = world.add_character(&desc).unwrap();
-            world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+            world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
             (id, place)
         })
         .collect();
@@ -319,7 +391,7 @@ fn deepest_landing(
 fn landings_stop_at_the_surface() {
     let ground = hilly();
     let mesh = {
-        let side = ground.side;
+        let side = ground.columns;
         let at = |i: u32| Vec3::new((i % side) as f32 - 50.0, ground.heights[i as usize], (i / side) as f32 - 50.0);
         let cells = (0..side * (side - 1)).filter(|i| i % side < side - 1);
         let triangles = cells.flat_map(|i| [[i, i + side, i + side + 1], [i, i + side + 1, i + 1]]).collect();
@@ -410,7 +482,7 @@ fn walking_off_an_edge_never_snaps_back_up() {
             for step in 0..360 {
                 if step == 20 {
                     for (id, walk) in &people {
-                        world.set_character_input(*id, CharacterInput { walk: *walk, jump: false }).unwrap();
+                        world.set_character_input(*id, CharacterInput { walk: *walk, ..Default::default() }).unwrap();
                     }
                 }
                 if moving {
@@ -473,7 +545,7 @@ fn maps_side_by_side_have_no_holes() {
             let id = world.add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position }).unwrap();
             steps(&mut world, 60);
             let walk = way.normalize() * 2.0;
-            world.set_character_input(id, CharacterInput { walk, jump: false }).unwrap();
+            world.set_character_input(id, CharacterInput { walk, ..Default::default() }).unwrap();
             for _ in 0..360 {
                 world.step().unwrap();
                 let person = world.character(id).unwrap();
@@ -547,8 +619,9 @@ fn bad_grounds_are_refused_with_a_reason() {
     refused(|g| g.heights[205] = f32::INFINITY, "x 3, z 2");
     refused(|g| g.heights.truncate(10_200), "needs 10201");
     refused(|g| g.heights.clear(), "needs 10201");
-    refused(|g| g.side = 3, "at least 4");
-    refused(|g| g.side = u32::MAX, "3.9 km");
+    refused(|g| g.columns = 3, "at least 4");
+    refused(|g| g.rows = 3, "at least 4");
+    refused(|g| g.columns = u32::MAX, "3.9 km");
     refused(|g| g.spacing = 0.0, "at least 0.01");
     refused(|g| g.spacing = -1.0, "at least 0.01");
     refused(|g| g.spacing = f32::NAN, "at least 0.01");
@@ -562,4 +635,32 @@ fn bad_grounds_are_refused_with_a_reason() {
     assert!(World::new().add_body(&desc).unwrap_err().to_string().contains("static"));
     desc.kind = BodyKind::Static;
     assert!(World::new().add_body(&desc).is_ok());
+}
+
+/// Crouched people fall under a ceiling that leaves them little room, and land on the surface as well.
+#[test]
+fn crouched_landings_stop_at_the_surface() {
+    for (height, room) in [(0.7, 1.0), (1.0, 1.5), (1.4, 2.0), (1.8, 2.4)] {
+        for (degrees, walk) in [(0.0f64, 0.0), (0.0, 1.4), (20.0, 0.0), (20.0, 1.4), (40.0, 0.0)] {
+            let rotation = DQuat::from_rotation_z(degrees.to_radians());
+            let mut world = World::new();
+            let slab = |y: f64| Pose { position: rotation * DVec3::Y * y, rotation };
+            for pose in [slab(-0.5), slab(0.5 + room / degrees.to_radians().cos())] {
+                world.add_body(&body(BodyKind::Static, Layer::World, cuboid(30.0, 0.5, 30.0), pose, 0.0)).unwrap();
+            }
+            // Start small, as high as there is room for.
+            let position = DVec3::Y * (room - height - 0.05).max(0.05);
+            let id = world.add_character(&CharacterDesc { height, radius: 0.3, mass: 80.0, position }).unwrap();
+            let input = CharacterInput { walk: DVec3::Z * walk, ..Default::default() };
+            world.set_character_input(id, input).unwrap();
+            for step in 0..120 {
+                world.step().unwrap();
+                let state = world.character(id).unwrap();
+                // The round end of the capsule touches the slope beside its lowest point.
+                let gap = (rotation.inverse() * (state.position + DVec3::Y * 0.3)).y - 0.3;
+                assert!(gap > -0.012, "{height} m high, {degrees} degrees, walking {walk}, step {step}: {gap}");
+                assert!(step < 60 || state.grounded, "{height} m high, {degrees} degrees: {state:?}");
+            }
+        }
+    }
 }

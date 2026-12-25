@@ -84,7 +84,7 @@ impl Voyage {
     }
 
     fn walk(&mut self, x: f64, z: f64) {
-        let input = CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false };
+        let input = CharacterInput { walk: DVec3::new(x, 0.0, z), ..Default::default() };
         self.world.set_character_input(self.person, input).unwrap();
     }
 }
@@ -135,6 +135,46 @@ const NO_FAILURES: [String; 0] = [];
 #[test]
 fn a_minute_at_sea() {
     assert_eq!(voyage(DVec3::new(5.0, 0.0, -20.0), 1, 1.0, 0.0), NO_FAILURES);
+}
+
+/// In a flat calm a ship that isn't loaded evenly comes to rest a little tilted, and what stands on her stays put.
+#[test]
+fn nothing_creeps_on_a_calm_ship() {
+    let mut desc = test_hull(BodyKind::Dynamic);
+    let middle = DVec3::new(0.02, -5.0, 0.3);
+    desc.center_of_mass = Some(middle);
+    for heading in [0.0, 2.0] {
+        let mut world = World::new();
+        let turned = DQuat::from_rotation_y(heading);
+        desc.pose = Pose { position: DVec3::Y * FREEBOARD, rotation: turned };
+        let hull = world.add_body(&desc).unwrap();
+        let crates = [(-4.0, -20.0), (4.0, -20.0), (0.0, 0.0), (-4.0, 20.0), (4.0, 20.0)].map(|(x, z)| {
+            let place = desc.pose.point_to_world(DVec3::new(x, 0.4, z));
+            let place = Pose { position: place, rotation: turned };
+            world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), place, 20.0)).unwrap()
+        });
+        let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
+        let float = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 };
+        let sea = GerstnerOcean::new(SeaState { waves: Vec::new() }).unwrap();
+        let float_for = |world: &mut World, seconds| {
+            for _ in 0..ticks(seconds) {
+                let ship = world.body(hull).unwrap();
+                let mut forces = Vec::new();
+                buoyancy(&sea, &float, HULL_MASS, &ship.pose, ship.center_of_mass, &ship.motion, 0.0, &mut forces);
+                for force in forces {
+                    world.add_force(hull, force).unwrap();
+                }
+                world.step().unwrap();
+            }
+            let ship = world.body(hull).unwrap().pose;
+            crates.map(|id| ship.point_to_local(world.body(id).unwrap().pose.position))
+        };
+        let before = float_for(&mut world, 60.0);
+        let after = float_for(&mut world, 60.0);
+        let crept = before.iter().zip(after).map(|(a, b)| (b - *a).length()).fold(0.0, f64::max);
+        println!("heading {heading}: crates crept up to {:.3} mm in a minute", crept * 1e3);
+        assert!(crept < 0.001, "crept {} mm in a minute", crept * 1e3);
+    }
 }
 
 /// Five minutes from each place, each with other waves.
@@ -234,7 +274,7 @@ fn every_jump_at_sea_happens_and_lands_nearby() {
     let mut worst: f64 = 0.0;
     for jump in 0..40 {
         let from = (0..15 + jump % 7 * 5).map(|_| voyage.step()).last().unwrap();
-        let input = |jump| CharacterInput { walk: DVec3::ZERO, jump };
+        let input = |jump| CharacterInput { walk: DVec3::ZERO, jump, ..Default::default() };
         voyage.world.set_character_input(voyage.person, input(true)).unwrap();
         voyage.step();
         voyage.world.set_character_input(voyage.person, input(false)).unwrap();

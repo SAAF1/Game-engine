@@ -1,6 +1,6 @@
 # REQ: The reported blow is off when a body also moves sideways
 
-- **Status:** OPEN
+- **Status:** IN REVIEW, on `m3/P7-blows`
 - **From:** Physics lane, from the review of PR #4
 - **Engine revision:** `4e871a4`
 - **Crate:** `eng-physics`
@@ -21,8 +21,17 @@ Using the body's change of momentum over the step whenever it has only one conta
 An idea not tried: work out from the gap and the closing speed when in the step the hit happened, and move the body there first.
 
 ## Done when
-- [ ] The reproduction is an automated test and passes
-- [ ] `an_off_centre_hit_is_softer` and `waking_up_is_not_a_new_contact` still pass
+- [x] The reproduction is an automated test and passes
+- [x] `an_off_centre_hit_is_softer` and `waking_up_is_not_a_new_contact` still pass
 
 ## Result
-*(PR link)*
+The likely cause was right. Where the body was at the moment of the hit now follows from where it ended up. Two more faults came to light and are mended too:
+
+| | Before | After |
+|---|---|---|
+| Ball at 8 m/s sideways, blow typically off by | 21% | 0.9% |
+| Tumbled crate with friction 0.5, which was left out | 36% | 0.7% |
+| Bounces of a ball at 0 to 16 m/s sideways that were never reported as new | 29 of 2,675 | 0 |
+| Hits reported a step too early | 66 | 0 |
+
+Still open: when a second corner hits in the same step, only the first blow is reported. In the test's 60 frictionless crates, 18 were 26 to 66% too low because of that.

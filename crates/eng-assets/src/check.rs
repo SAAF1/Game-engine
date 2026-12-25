@@ -21,6 +21,13 @@ impl AssetManifest {
         if let Some(shape) = &self.colliders {
             check_shape(shape, "colliders")?;
         }
+        if let Some(ground) = &self.ground {
+            inside("ground.file", &ground.file)?;
+            check_pose(&ground.pose, "ground")?;
+            ensure(ground.low.is_finite() && ground.high.is_finite() && ground.low < ground.high, || {
+                format!("ground: low is {} and high is {}; low must be below high", ground.low, ground.high)
+            })?;
+        }
         if let Some(center) = self.center_of_mass {
             ensure(center.is_finite(), || "center_of_mass isn't a finite point".into())?;
         }
@@ -91,7 +98,7 @@ fn node_names(file: &Path) -> Result<HashSet<String>, String> {
     Ok(nodes.iter().filter_map(|node| node["name"].as_str().map(str::to_owned)).collect())
 }
 
-fn inside(field: &str, path: &Path) -> Check {
+pub(crate) fn inside(field: &str, path: &Path) -> Check {
     let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
     ensure(plain && path.components().next().is_some(), || {
         format!("{field} is \"{}\"; it must be a path from the manifest's own folder, without `..`", path.display())

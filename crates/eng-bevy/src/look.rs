@@ -1,7 +1,7 @@
 //! Sun, sky, haze, exposure and picture quality. Works without a scenario too: insert a [`Look`]
 //! and spawn a camera with [`SceneCamera`].
 
-use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
+use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, SceneSet};
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
@@ -119,6 +119,7 @@ fn light_the_world(
     mut commands: Commands,
     look: Res<Look>,
     without: Res<Without>,
+    data: Option<Res<SceneData>>,
     old: Query<Entity, With<Weather>>,
     mut media: ResMut<Assets<ScatteringMedium>>,
 ) {
@@ -145,9 +146,10 @@ fn light_the_world(
         Transform::default().looking_to(sun.direction, Vec3::Y),
     ));
     if look.light != Light::Overcast {
-        // Beyond the drawn water the planet shows, so it is as dark as the sea.
+        // Beyond the drawn water or land the planet shows, so it is as dark as the sea or as grass.
+        let land = data.is_some_and(|data| data.sea.is_none());
         let air = Atmosphere {
-            ground_albedo: Vec3::new(0.03, 0.05, 0.06),
+            ground_albedo: if land { Vec3::new(0.10, 0.12, 0.05) } else { Vec3::new(0.03, 0.05, 0.06) },
             ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
         };
         commands.spawn((Weather, Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
@@ -202,12 +204,14 @@ fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     eye.distance(feet + DVec3::Y * height)
 }
 
-/// How far below sea level the sky's planet starts, so that no wave trough is under ground.
+/// How far below height 0 the sky's planet starts, so that no wave trough and no valley is under ground.
 const BELOW_SEA: f32 = 20.0;
+const BELOW_LAND: f32 = 200.0;
 
-fn keep_sea_level(origin: Res<Origin>, mut air: Query<(&Atmosphere, &mut Transform)>) {
+fn keep_sea_level(origin: Res<Origin>, data: Option<Res<SceneData>>, mut air: Query<(&Atmosphere, &mut Transform)>) {
+    let below = if data.is_some_and(|data| data.sea.is_none()) { BELOW_LAND } else { BELOW_SEA };
     for (air, mut transform) in &mut air {
-        transform.translation.y = -(air.inner_radius + BELOW_SEA + origin.0.y as f32);
+        transform.translation.y = -(air.inner_radius + below + origin.0.y as f32);
     }
 }
 

@@ -97,8 +97,10 @@ pub fn run(args: Args) -> Outcome {
             std::fs::copy(root.join(&file), copy)
                 .map_err(|e| format!("{file}: {e}. Make it first: `npm run detailed-ship` in tools/cooker"))?;
         }
-        licenses =
-            format!("{}\n{licenses}", scans(&std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?));
+        licenses = format!(
+            "{}\n{licenses}",
+            scans(&root, &std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?)?
+        );
     }
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
@@ -131,11 +133,20 @@ pub fn run(args: Args) -> Outcome {
     Ok(())
 }
 
-/// Who scanned the ship's surfaces, from the list of credits.
-fn scans(credits: &str) -> String {
-    let rows = credits.lines().filter(|line| line.contains("surfaces/scans/"));
-    let rows = rows.map(|row| row.trim_matches(['|', ' ']).replace('`', "") + "\n");
-    format!("The detailed ship's surfaces are made from these scans:\n{}", rows.collect::<String>())
+/// Who scanned the ship's surfaces, from the list of credits. Other scenes' scans aren't in the package.
+fn scans(root: &Path, credits: &str) -> Result<String, String> {
+    let mut text = "The detailed ship's surfaces are made from these scans:\n".to_owned();
+    for surface in SURFACES {
+        let file = root.join(format!("assets/surfaces/{surface}.surface.json"));
+        let recipe = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let recipe: serde_json::Value =
+            serde_json::from_str(&recipe).map_err(|e| format!("{}: {e}", file.display()))?;
+        let scan = recipe["scan"].as_str().ok_or_else(|| format!("{} names no scan", file.display()))?;
+        let row = credits.lines().find(|line| line.contains(&format!("`surfaces/scans/{scan}_*.webp`")));
+        let row = row.ok_or_else(|| format!("assets/CREDITS.md doesn't name the scan {scan}"))?;
+        text += &(row.trim_matches(['|', ' ']).replace('`', "") + "\n");
+    }
+    Ok(text)
 }
 
 /// What the speed test measures after the first scene. Each adds to the report, and none can spoil it.
@@ -276,9 +287,14 @@ mod tests {
 
     #[test]
     fn the_scans_are_credited() {
-        let credits = scans(include_str!("../../../assets/CREDITS.md"));
+        let all = include_str!("../../../assets/CREDITS.md");
+        let credits = scans(Path::new(ROOT), all).unwrap();
         assert_eq!(credits.matches("CC0").count(), SURFACES.len(), "{credits}");
-        assert!(!credits.contains("public_man"));
+        // Only what is in the package: no man, and nothing of the shore.
+        assert!(!credits.contains("public_man") && !credits.contains("pebbles"), "{credits}");
+        // A scan without credit stops the package.
+        let without: String = all.lines().filter(|line| !line.contains("rough_linen")).collect::<Vec<_>>().join("\n");
+        assert!(scans(Path::new(ROOT), &without).unwrap_err().contains("rough_linen"));
     }
 
     #[test]

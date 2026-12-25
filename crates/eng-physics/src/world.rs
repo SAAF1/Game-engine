@@ -1,4 +1,5 @@
 use crate::character::{Character, SeenFrom};
+use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::units::*;
 use crate::*;
@@ -13,6 +14,11 @@ const PENETRATION_SLOP: f32 = 0.001;
 const VELOCITY_STEPS: u32 = 20;
 /// A body this close to its target is there, metres and radians. Jolt keeps rotations in single precision.
 const ARRIVED: f64 = 1e-5;
+/// Radians in one collision step. Jolt leaves out anything smaller (`Body::AddRotationStep`).
+const SMALLEST_TURN: f64 = 1e-6;
+/// A ship that turns less than this in a step lies still, radians. It lets things creep by 0.02 mm in a minute, 5 m
+/// from her middle.
+const STILL: f64 = 1e-9;
 /// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
 const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
@@ -24,6 +30,7 @@ pub struct World {
     merge_contacts: bool,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
+    ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
     contacts: Contacts,
     /// Kinematic bodies given a target for the next step.
@@ -63,6 +70,7 @@ impl World {
             merge_contacts: false,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
+            ladders: BTreeMap::new(),
             contacts: Contacts::default(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
@@ -117,6 +125,30 @@ impl World {
         Ok(())
     }
 
+    /// Jolt leaves out a turn too small for it, but not the speed. A ship in a calm then says she turns when she
+    /// doesn't, and everything on her creeps along with that speed. So she gets the turn of the coming step here,
+    /// and so does a deck that is moved.
+    fn turn_slowly(&mut self) -> Result<(), PhysicsError> {
+        for body in self.bodies.values().filter(|b| b.kind != BodyKind::Static) {
+            let (id, moved) = (body.jolt, body.kind == BodyKind::Kinematic);
+            let body = self.jolt.body(id).map_err(invalid)?;
+            let turn = vec_out(body.angular_velocity()) * DT;
+            // A smaller one is only the rest of settling down, and whoever is moved can't fall asleep.
+            let left_out = turn.length() > STILL && turn.length() / f64::from(COLLISION_STEPS) <= SMALLEST_TURN;
+            let carries = moved || body.object_layer() == layers::object_layer(Layer::Hull);
+            if !(left_out && carries && body.is_active()) {
+                continue;
+            }
+            let (pose, center) = (pose(&body), point_out(body.center_of_mass_position()));
+            let turn = DQuat::from_scaled_axis(turn);
+            let position = center + turn * (pose.position - center);
+            let mut body = self.jolt.body_mut(id).map_err(invalid)?;
+            let rotation = rotation_in(turn * pose.rotation)?;
+            body.set_position_and_rotation(point_in(position), rotation, Activation::DontActivate).map_err(invalid)?;
+        }
+        Ok(())
+    }
+
     fn before_step(&self) -> Before {
         let approach = |b: &Body| {
             let body = self.jolt.body(b.jolt).ok().filter(|_| b.kind != BodyKind::Static)?;
@@ -163,9 +195,11 @@ impl PhysicsApi for World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
-            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure:
-            // it would cost several times as much there.
-            .manifold_reduction(self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }))
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure,
+            // also with other parts beside it: it would cost several times as much there.
+            .manifold_reduction(
+                self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }) || desc.shape.has_ground(),
+            )
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
@@ -177,6 +211,7 @@ impl PhysicsApi for World {
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.remove_body(jolt).map_err(invalid)?;
+        self.ladders.retain(|_, ladder| ladder.body != jolt);
         self.bodies.remove(&id);
         self.moving.remove(&id);
         self.arrived.remove(&id);
@@ -264,6 +299,18 @@ impl PhysicsApi for World {
         })
     }
 
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        ladder::check(desc)?;
+        let body = self.get(body)?.jolt;
+        let id = LadderId(self.next_id());
+        self.ladders.insert(id, Ladder { body, desc: *desc });
+        Ok(id)
+    }
+
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.ladders.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let character = Character::new(&mut self.jolt, desc)?;
         let id = CharacterId(self.next_id());
@@ -281,7 +328,8 @@ impl PhysicsApi for World {
             return Err(invalid(format!("nobody can walk at {} m/s", input.walk)));
         }
         // Far beyond any runner. Much faster and a single step would leave the world that Jolt can count in.
-        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), ..input };
+        let climb = input.climb.map(|speed| speed.clamp(-100.0, 100.0));
+        character.input = CharacterInput { walk: input.walk.clamp_length_max(100.0), climb, ..input };
         Ok(())
     }
 
@@ -299,6 +347,7 @@ impl PhysicsApi for World {
         for character in self.characters.values() {
             character.brace(&mut self.jolt)?;
         }
+        self.turn_slowly()?;
         let before = self.before_step();
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
@@ -311,7 +360,7 @@ impl PhysicsApi for World {
             self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
         }
         for character in self.characters.values_mut() {
-            character.step(&mut self.jolt, &self.seen_from)?;
+            character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
         }
         Ok(())
     }
