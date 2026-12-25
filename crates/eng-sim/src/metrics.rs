@@ -17,6 +17,8 @@ const ON_TARGET: f64 = 0.10;
 const MOVING: f64 = 0.1;
 /// Overlap that gate 6 allows only for an instant, metres.
 const DEEP: f64 = 0.020;
+/// A box this near to someone touches them, metres. Physics keeps 2 cm of air around people.
+const TOUCH: f64 = 0.03;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
@@ -116,6 +118,11 @@ pub struct CharacterReport {
     pub lowest: f64,
     /// Worst movement across the deck in any 30 s of standing still, once settled.
     pub standing_drift_m: Option<f64>,
+    /// Times they stood still, once settled.
+    pub stands: usize,
+    /// How many of those had a box touching them at some point, and for how long in all.
+    pub stands_touched: usize,
+    pub touched_s: f64,
     /// The longest standing time that covers, up to 30 s.
     pub standing_s: f64,
     /// Furthest anyone slid across the deck in the half second after a walk or jump ends, which
@@ -195,6 +202,11 @@ struct CharacterTrack {
     /// Where the last walk or jump ended.
     stopped_at: Option<DVec3>,
     slide: Option<f64>,
+    stands: usize,
+    stands_touched: usize,
+    touched: u64,
+    /// Whether a box has touched them during this stand.
+    touched_now: bool,
     standing: VecDeque<DVec3>,
     longest: usize,
     drift: f64,
@@ -226,6 +238,10 @@ impl Recorder {
             let lowest = in_deck(sim, deck, c.value.position).y;
             let standing = VecDeque::new();
             CharacterTrack {
+                stands: 0,
+                stands_touched: 0,
+                touched: 0,
+                touched_now: false,
                 deck,
                 lowest,
                 airborne: 0,
@@ -301,10 +317,16 @@ impl Recorder {
             }
             if busy || !settled {
                 track.stopped = 0;
+                track.touched_now = false;
                 track.standing.clear();
                 continue;
             }
             track.stopped += 1;
+            track.stands += usize::from(track.stopped == 1);
+            if touches_box(sim, i, state.position, track.deck) {
+                track.touched += 1;
+                track.stands_touched += usize::from(!std::mem::replace(&mut track.touched_now, true));
+            }
             if track.stopped <= STOPPING {
                 if let Some(from) = track.stopped_at {
                     track.slide = Some(track.slide.unwrap_or(0.0).max(here.distance(from)));
@@ -393,6 +415,9 @@ impl Recorder {
             deck: deck_name(t.deck),
             lowest: t.lowest,
             standing_drift_m: (t.longest > 0).then_some(t.drift),
+            stands: t.stands,
+            stands_touched: t.stands_touched,
+            touched_s: t.touched as f64 * DT,
             standing_s: t.longest as f64 * DT,
             stopping_slide_m: t.slide,
             not_grounded: t.airborne as f64 / self.ticks.max(1) as f64,
@@ -473,6 +498,37 @@ fn deck_below<P: PhysicsApi + Default>(sim: &Runner<P>, position: DVec3) -> Opti
     nearest(Layer::Hull).or_else(|| nearest(Layer::World))
 }
 
+/// Whether a box-shaped prop is against someone. People aren't in the contact list, so this works it out
+/// from the shapes. Physics leans people with their deck, so their capsule is square to it.
+fn touches_box<P: PhysicsApi + Default>(sim: &Runner<P>, who: usize, feet: DVec3, deck: Option<usize>) -> bool {
+    let person = &sim.scenario().characters[who].value;
+    let up = deck.map_or(DVec3::Y, |deck| sim.frame().objects[deck].value.rotation * DVec3::Y);
+    let (low, high) = (feet + up * person.radius, feet + up * (person.height - person.radius));
+    let props = sim.scenario().objects.iter().zip(&sim.frame().objects).filter(|(o, _)| o.body.layer == Layer::Prop);
+    props.into_iter().any(|(object, now)| match object.body.shape {
+        Shape::Box { half } => {
+            let (a, b) = (now.value.point_to_local(low), now.value.point_to_local(high));
+            line_to_box(a, b, half.as_dvec3()) <= person.radius + TOUCH
+        }
+        _ => false,
+    })
+}
+
+/// Shortest distance between the line from `a` to `b` and a box around the origin.
+fn line_to_box(a: DVec3, b: DVec3, half: DVec3) -> f64 {
+    let gap = |share: f64| {
+        let point = a.lerp(b, share);
+        point.distance(point.clamp(-half, half))
+    };
+    // The distance to a convex shape along a line has a single valley, so thirds close in on it.
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..40 {
+        let (one, two) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
+        if gap(one) <= gap(two) { high = two } else { low = one }
+    }
+    gap((low + high) / 2.0)
+}
+
 fn in_deck<P: PhysicsApi + Default>(sim: &Runner<P>, deck: Option<usize>, world: DVec3) -> DVec3 {
     deck.map_or(world, |deck| sim.frame().objects[deck].value.point_to_local(world))
 }
@@ -480,6 +536,18 @@ fn in_deck<P: PhysicsApi + Default>(sim: &Runner<P>, deck: Option<usize>, world:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distance_from_a_person_to_a_box() {
+        let half = DVec3::splat(0.4);
+        let gap = |a: [f64; 3], b: [f64; 3]| line_to_box(a.into(), b.into(), half);
+        // Beside it, above it, off its corner, leaning over it, and through it.
+        assert!((gap([1.0, -0.1, 0.0], [1.0, 1.1, 0.0]) - 0.6).abs() < 1e-9);
+        assert!((gap([0.0, 0.9, 0.0], [0.0, 2.0, 0.0]) - 0.5).abs() < 1e-6);
+        assert!((gap([0.7, 0.0, 0.8], [0.7, 1.0, 0.8]) - 0.5).abs() < 1e-9);
+        assert!((gap([1.0, 0.0, 0.0], [0.6, 0.4, 0.0]) - 0.2).abs() < 1e-6);
+        assert!(gap([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]) < 1e-6);
+    }
 
     #[test]
     fn depth_percentiles() {

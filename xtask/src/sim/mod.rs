@@ -54,6 +54,14 @@ pub fn run(task: Task) -> Outcome {
             Ok(output) => {
                 println!("{}", serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
                 for person in &output.report.characters {
+                    eprintln!(
+                        "{}: {} stood {} times, {} of them touched by a crate, for {:.0} s in all",
+                        path.display(),
+                        person.name,
+                        person.stands,
+                        person.stands_touched,
+                        person.touched_s
+                    );
                     if let Some(slide) = person.stopping_slide_m {
                         eprintln!(
                             "{}: {} slid up to {slide:.3} m in the 0.5 s after stopping",

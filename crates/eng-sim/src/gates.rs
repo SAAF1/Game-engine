@@ -18,7 +18,11 @@ const fn gate(name: &'static str, check: fn(&Report) -> Vec<String>) -> Gate {
     Gate { name, check, known_failure: None }
 }
 
-pub const GATES: [Gate; 8] = [
+const fn person_gate(name: &'static str) -> Gate {
+    Gate { known_failure: Some("waits for task P2, a person on a moving deck"), ..gate(name, people) }
+}
+
+pub const GATES: [Gate; 12] = [
     gate("calm", calm),
     gate("heel", heel),
     gate("waves_1", waves),
@@ -26,7 +30,11 @@ pub const GATES: [Gate; 8] = [
     gate("waves_3", waves),
     gate("waves_4", waves),
     gate("volley", volley),
-    Gate { known_failure: Some("waits for task P2, a person on a moving deck"), ..gate("people", people) },
+    person_gate("people"),
+    person_gate("people_beside_crates_1"),
+    person_gate("people_beside_crates_2"),
+    person_gate("people_beside_crates_3"),
+    person_gate("people_beside_crates_4"),
 ];
 
 pub fn find(name: &str) -> Option<&'static Gate> {
@@ -135,7 +143,9 @@ fn volley(report: &Report) -> Vec<String> {
 /// Gate 8: people stand and walk for 5 minutes in the test sea. Every stand counts, wherever it is.
 fn people(report: &Report) -> Vec<String> {
     let mut failures = Failures::default();
-    failures.require(report.characters.len() == 3, || format!("{} people, not 3", report.characters.len()));
+    failures.require(!report.characters.is_empty(), || "nobody there".into());
+    let touched: usize = report.characters.iter().map(|person| person.stands_touched).sum();
+    failures.require(touched > 0, || "no crate touched anyone who stood still, so this proves too little".into());
     failures.require(report.seconds >= 299.9, || format!("only {:.0} s long, not 5 minutes", report.seconds));
     for person in &report.characters {
         let name = &person.name;

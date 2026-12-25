@@ -109,13 +109,23 @@ fn hull(name: &str, model: &str, pose: Pose) -> Object {
     Object { model: Some(model.into()), ..hull }
 }
 
-/// Two columns of five, `z` metres towards the stern.
-fn crates(deck: f64, z: f64) -> impl Iterator<Item = Object> {
+/// Two columns of five, `x` metres to either side of the middle and `z` metres towards the stern.
+fn crates(deck: f64, x: f64, z: f64) -> impl Iterator<Item = Object> {
     (0..10u8).map(move |i| {
-        let x = if i < 5 { -1.0 } else { 1.0 };
+        let x = if i < 5 { -x } else { x };
         let pose = at(x, deck + 0.4 + 0.8 * f64::from(i % 5), z);
         object(format!("crate_{i:02}"), Layer::Prop, cuboid(0.4, 0.4, 0.4), pose, 20.0)
     })
+}
+
+/// The test sea as it is `start` seconds into its life.
+fn sea_from(start: f64) -> SeaState {
+    let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+    for wave in &mut sea.waves {
+        let frequency = (GRAVITY * std::f64::consts::TAU / wave.wavelength).sqrt();
+        wave.phase = (wave.phase - frequency * start) % std::f64::consts::TAU;
+    }
+    sea
 }
 
 fn camera(name: &str, follow: Follow, position: [f64; 3], look_at: [f64; 3], fov_deg: f64) -> Camera {
@@ -170,7 +180,7 @@ fn files() -> Vec<(String, String)> {
     let ship = |model: &str, pose| hull("hull", model, pose);
     let level = at(0.0, DECK, 0.0);
     let with_crates =
-        |hull: Object, deck: f64, z: f64| std::iter::once(hull).chain(crates(deck, z)).collect::<Vec<_>>();
+        |hull: Object, deck: f64, z: f64| std::iter::once(hull).chain(crates(deck, 1.0, z)).collect::<Vec<_>>();
 
     // Dropped from 30 cm too high, so that settling is tested too.
     let calm =
@@ -209,6 +219,16 @@ fn files() -> Vec<(String, String)> {
         })
         .collect();
 
+    // Falling crates come to rest against these people. Each scene starts at another moment of the sea.
+    let beside_crates =
+        [(39.0, 4.0, 0.3), (65.0, 2.75, 0.3), (52.0, 3.0, 0.0), (0.0, 3.0, 0.0)].map(|(start, x, z)| {
+            let sea = format!("m1_from_{start}s.sea.ron");
+            let objects = std::iter::once(ship("../test-hull", level)).chain(crates(DECK, 2.0, 0.0)).collect();
+            let mut scene = scene(&sea, 300.0, objects);
+            scene.characters = vec![person("sailor", x, z)];
+            (sea, sea_from(start), scene)
+        });
+
     let mut objects = with_crates(ship("test-hull", level), DECK, -8.0);
     objects.push(target("target-hull"));
     let mut full = scene("m1.sea.ron", 30.0, objects);
@@ -245,6 +265,11 @@ fn files() -> Vec<(String, String)> {
     ];
     let waves = [("1", -18.0), ("2", -6.0), ("3", 6.0), ("4", 18.0)].map(|(n, z)| (n, waves(z)));
     let about = "Gates 4 and 6: hull and crates in the test sea. The four differ in where the crates stand.";
+    for (i, (sea_file, sea, scene)) in beside_crates.into_iter().enumerate() {
+        files.push((["gates/", &sea_file].concat(), text("m1.sea.ron, but it starts later.", 2, &sea)));
+        let name = format!("gates/people_beside_crates_{}.scenario.ron", i + 1);
+        files.push((name, text("Gate 8: crates fall against someone and stay there.", 2, &scene)));
+    }
     files.extend(waves.map(|(n, scene)| (["gates/waves_", n, ".scenario.ron"].concat(), text(about, 2, &scene))));
     files
 }
