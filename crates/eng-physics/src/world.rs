@@ -1,9 +1,10 @@
-use crate::character::Character;
+use crate::character::{Character, SeenFrom};
 use crate::contacts::{Contacts, Swept};
 use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
 const PENETRATION_SLOP: f32 = 0.001;
@@ -19,6 +20,7 @@ pub struct World {
     next: u64,
     bodies: BTreeMap<BodyId, Body>,
     characters: BTreeMap<CharacterId, Character>,
+    seen_from: Arc<SeenFrom>,
     contacts: Contacts,
     /// Dynamic bodies with continuous collision, and their mass in kilograms.
     swept: BTreeMap<BodyId, f64>,
@@ -45,6 +47,7 @@ impl World {
         let mut jolt = PhysicsWorld::new(settings).expect("Jolt accepts our fixed settings");
         jolt.set_event_settings(EventSettings::default().persisted_contacts(true).collision_estimates(true));
         Self {
+            seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
             bodies: BTreeMap::new(),
@@ -229,8 +232,12 @@ impl PhysicsApi for World {
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
+        if !self.characters.is_empty() {
+            let bodies = self.bodies.values().filter_map(|b| Some((b.jolt, self.jolt.body(b.jolt).ok()?)));
+            self.seen_from.set_centers(bodies.map(|(id, b)| (id, point_out(b.center_of_mass_position()))));
+        }
         for character in self.characters.values_mut() {
-            character.step(&mut self.jolt)?;
+            character.step(&mut self.jolt, &self.seen_from)?;
         }
         Ok(())
     }
