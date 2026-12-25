@@ -41,6 +41,17 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 ## Tools for agents (feature `dev`)
 Never in a build people play: `cargo xtask package` fails if it finds them.
 
+- **Studio:** the quickest way to try something out. A new picture takes about 2 s without a GPU, a new light 5 s.
+
+```sh
+cargo xtask studio scenarios/fake.scenario.ron --fake &     # wait for "the studio is ready"
+cargo xtask snap out/a.png --camera deck --at 3 --size 640x360
+cargo xtask snap out/b.png --light sunset --focus sailor    # the rest stays as it was
+cargo xtask snap out/c.png --paint sailor --color 0.1,0.3,0.9 --roughness 0.4
+cargo xtask snap out/d.png --only hull --off shadows,occlusion
+cargo xtask snap --close
+```
+  `--paint` only changes plain materials, not our own shaders. Use `shot` for pictures in a PR.
 - **F9** in `view` silently saves a picture and a `.snapshot.ron` in `out/snapshots`. Check it with
   `cargo xtask reopen <file>`, or look around from there with `cargo xtask view <file>`.
 - **Remote access** to a running `view`, from the same machine only:

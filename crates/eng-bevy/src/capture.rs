@@ -11,7 +11,7 @@ use crate::{
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
-    camera::RenderTarget,
+    camera::{RenderTarget, visibility::RenderLayers},
     prelude::*,
     render::{
         RenderPlugin,
@@ -44,6 +44,9 @@ pub struct CaptureSettings {
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
     pub allow_stand_ins: bool,
+    /// Then stay open and take pictures on request. See [`crate::studio`].
+    #[cfg(feature = "dev")]
+    pub studio: bool,
     /// Also write our own shaders here, exactly as this machine used them.
     pub dump_shaders: Option<PathBuf>,
 }
@@ -82,7 +85,7 @@ pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
 
 /// Written beside the pictures as `shots.json`.
 #[derive(Default, Serialize)]
-struct Report {
+pub(crate) struct Report {
     adapter: String,
     backend: String,
     device_type: String,
@@ -91,20 +94,20 @@ struct Report {
     /// Objects drawn as their collision shape, because their model file is missing.
     stand_ins: Vec<String>,
     seconds: Seconds,
-    shots: Vec<Picture>,
+    pub(crate) shots: Vec<Picture>,
 }
 
 /// Where the time went. Building the program isn't included.
 #[derive(Clone, Copy, Default, Serialize)]
-struct Seconds {
+pub(crate) struct Seconds {
     start_up: f32,
     loading: f32,
     /// Includes simulating up to each shot, and compiling shaders.
     drawing: f32,
 }
 
-#[derive(Serialize)]
-struct Picture {
+#[derive(Clone, Serialize)]
+pub(crate) struct Picture {
     file: String,
     camera: String,
     time: f64,
@@ -113,12 +116,15 @@ struct Picture {
     over_budget: Vec<String>,
 }
 
-/// Frames drawn after everything has loaded, so it has reached the GPU and the sky has lit the scene.
-const WARM_UP: u32 = 8;
+/// Frames drawn before a picture is taken, when the camera is new: the sky must light the scene first.
+/// Measured: with 3 or more, pictures are identical.
+const WARM_UP: u32 = 4;
+/// The same when only the view and the simulation have changed. Measured: 2 is enough.
+const WARM_UP_NEXT: u32 = 2;
 
 const LONGEST_LOAD: Duration = Duration::from_secs(120);
 
-enum Step {
+pub(crate) enum Step {
     Loading,
     Next,
     WarmUp(u32),
@@ -127,19 +133,20 @@ enum Step {
 }
 
 #[derive(Resource)]
-struct Director<S: SimApi + Send + Sync + 'static> {
+pub(crate) struct Director<S: SimApi + Send + Sync + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
-    player: Mutex<Player<S>>,
+    pub(crate) player: Mutex<Player<S>>,
     /// When the current part of [`Seconds`] began.
     since: Instant,
-    todo: VecDeque<Take>,
-    last: Option<From>,
+    pub(crate) todo: VecDeque<Take>,
+    /// What the last picture showed. `None` if the camera is new.
+    pub(crate) last: Option<From>,
     settings: CaptureSettings,
-    target: Handle<Image>,
-    step: Step,
+    pub(crate) target: Handle<Image>,
+    pub(crate) step: Step,
     /// Pictures being written. More than one only while filming.
-    pending: u32,
-    report: Report,
+    pub(crate) pending: u32,
+    pub(crate) report: Report,
 }
 
 /// Plays `sim`, which was loaded from `path`, writes one PNG per shot in time order, and returns whether everything worked.
@@ -200,6 +207,10 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         light: format!("{:?}", look.light),
         ..Report::default()
     };
+    #[cfg(feature = "dev")]
+    if settings.studio {
+        app.add_plugins(crate::studio::Studio::<S>::new(path));
+    }
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(CurrentFrame(sim.frame().clone()))
@@ -219,6 +230,21 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .run()
 }
 
+/// A camera that draws into a picture of this size.
+pub(crate) fn spawn_camera(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    width: u32,
+    height: u32,
+    layers: RenderLayers,
+) -> Handle<Image> {
+    let mut image = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = images.add(image);
+    commands.spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(target.clone().into()), layers));
+    target
+}
+
 fn setup<S: SimApi + Send + Sync + 'static>(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
@@ -226,10 +252,7 @@ fn setup<S: SimApi + Send + Sync + 'static>(
     adapter: Res<RenderAdapterInfo>,
 ) {
     let (width, height) = (director.settings.width, director.settings.height);
-    let mut image = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
-    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-    director.target = images.add(image);
-    commands.spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(director.target.clone().into())));
+    director.target = spawn_camera(&mut commands, &mut images, width, height, RenderLayers::default());
 
     director.report.seconds.start_up = lap(&mut director.since);
     println!("adapter: {} ({}, {:?})", adapter.name, adapter.backend, adapter.device_type);
@@ -274,6 +297,10 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                 if director.pending > 0 {
                     return;
                 }
+                #[cfg(feature = "dev")]
+                if director.settings.studio {
+                    return;
+                }
                 let problems = shaders.list();
                 if !problems.is_empty() {
                     eprintln!("the pictures can't be trusted:\n{}", problems.join("\n"));
@@ -308,11 +335,12 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                     *eye = *fixed;
                 }
             }
+            let new_camera = director.last.is_none();
             let filming = take.is_film() && director.last.as_ref() == Some(&take.from);
             director.last = Some(take.from.clone());
             if !filming {
                 cut.0 = true;
-                director.step = Step::WarmUp(WARM_UP);
+                director.step = Step::WarmUp(if new_camera { WARM_UP } else { WARM_UP_NEXT });
                 return;
             }
             // Only the simulation has moved on, so this very frame can be the next picture.

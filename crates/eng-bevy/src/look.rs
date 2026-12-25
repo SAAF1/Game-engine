@@ -5,7 +5,7 @@ use crate::scene::{Origin, SceneCamera, SceneSet};
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
-    camera::{Exposure, Hdr},
+    camera::{Exposure, Hdr, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     light::{
         Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
@@ -41,11 +41,24 @@ impl Quality {
 }
 
 /// What the light and picture quality should be. Read when a [`SceneCamera`] appears.
-#[derive(Resource, Clone, Copy, Debug, Default)]
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Look {
     pub light: Light,
     pub quality: Quality,
 }
+
+/// Effects to leave out, to see what they do or to draw faster. All are on unless named here.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Without {
+    pub shadows: bool,
+    pub occlusion: bool,
+    pub smoothing: bool,
+    pub glow: bool,
+}
+
+/// The sun and the air, which are made again when [`Look`] changes.
+#[derive(Component)]
+struct Weather;
 
 pub struct LookPlugin;
 
@@ -53,8 +66,8 @@ impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
         // The sky lights everything, so there is no extra flat light.
         app.insert_resource(GlobalAmbientLight::NONE)
-            .add_systems(PostStartup, light_the_world.run_if(resource_exists::<Look>))
-            .add_systems(PreUpdate, dress_cameras.run_if(resource_exists::<Look>))
+            .init_resource::<Without>()
+            .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(resource_exists::<Look>))
             .add_systems(Update, keep_sea_level.in_set(SceneSet::Draw));
     }
 }
@@ -78,7 +91,17 @@ fn sun(light: Light) -> Sun {
     Sun { direction, lux, ev100 }
 }
 
-fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<Assets<ScatteringMedium>>) {
+fn light_the_world(
+    mut commands: Commands,
+    look: Res<Look>,
+    without: Res<Without>,
+    old: Query<Entity, With<Weather>>,
+    mut media: ResMut<Assets<ScatteringMedium>>,
+) {
+    if !look.is_changed() && !without.is_changed() {
+        return;
+    }
+    old.iter().for_each(|entity| commands.entity(entity).despawn());
     let sun = sun(look.light);
     let shadows = match look.quality {
         Quality::Low => (2, 1024, 150.0),
@@ -86,7 +109,10 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
     };
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.1 });
     commands.spawn((
-        DirectionalLight { illuminance: sun.lux, shadow_maps_enabled: true, ..default() },
+        Weather,
+        // Also for the studio, where one object can be alone on layer 1.
+        RenderLayers::from_layers(&[0, 1]),
+        DirectionalLight { illuminance: sun.lux, shadow_maps_enabled: !without.shadows, ..default() },
         CascadeShadowConfigBuilder {
             num_cascades: shadows.0,
             first_cascade_far_bound: 20.0,
@@ -102,7 +128,7 @@ fn light_the_world(mut commands: Commands, look: Res<Look>, mut media: ResMut<As
             ground_albedo: Vec3::new(0.03, 0.05, 0.06),
             ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
         };
-        commands.spawn((Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
+        commands.spawn((Weather, Transform::from_xyz(0.0, -air.inner_radius, 0.0), air));
     }
 }
 
@@ -118,6 +144,7 @@ fn keep_sea_level(origin: Res<Origin>, mut air: Query<(&Atmosphere, &mut Transfo
 fn dress_cameras(
     mut commands: Commands,
     look: Res<Look>,
+    without: Res<Without>,
     cameras: Query<Entity, Added<SceneCamera>>,
     mut images: ResMut<Assets<Image>>,
 ) {
@@ -133,10 +160,14 @@ fn dress_cameras(
             Tonemapping::TonyMcMapface,
             // Ambient occlusion can't be combined with multisampling.
             Msaa::Off,
-            Smaa { preset: smaa },
-            ScreenSpaceAmbientOcclusion { quality_level: occlusion, ..default() },
         ));
-        if look.quality == Quality::Medium {
+        if !without.smoothing {
+            camera.insert(Smaa { preset: smaa });
+        }
+        if !without.occlusion {
+            camera.insert(ScreenSpaceAmbientOcclusion { quality_level: occlusion, ..default() });
+        }
+        if look.quality == Quality::Medium && !without.glow {
             camera.insert(Bloom::NATURAL);
         }
         if look.light == Light::Overcast {

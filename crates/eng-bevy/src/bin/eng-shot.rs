@@ -40,6 +40,9 @@ struct Args {
     /// Length of the film. The whole scenario if left out.
     #[arg(long)]
     seconds: Option<f64>,
+    /// Draw nothing yet. Stay open and take pictures when `cargo xtask snap` asks.
+    #[arg(long)]
+    studio: bool,
     #[arg(skip)]
     take: Option<Take>,
 }
@@ -79,7 +82,8 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         light: args.scene.light,
         camera: args.camera,
         allow_stand_ins: args.scene.allow_stand_ins(),
-        takes: filming.or(args.take.map(|take| vec![take])),
+        studio: args.studio,
+        takes: filming.or(args.take.map(|take| vec![take])).or(args.studio.then(Vec::new)),
         dump_shaders: args.dump_shaders,
     };
     capture(Shifted::new(sim, DVec3::new(args.shift, 0.0, args.shift)), &args.scene.scenario, settings)

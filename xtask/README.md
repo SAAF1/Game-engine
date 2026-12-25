@@ -8,6 +8,7 @@
 | `view <scenario> [--fake]` | The same in a window, with a free camera |
 | `external` | Builds and runs `tools/external-project`, which gets the last commit through git |
 | `shaders` | Compiles our shaders with `xcrun metal` or `dxc`. On Linux it only translates them |
+| `studio <scenario> [--fake]`, `snap` | Keeps a scene loaded, and takes a picture of it in about 2 s |
 | `compare <scenario> [--fake] [--before <commit>]` | Before, after and changed pixels in `out/compare/result`. Fails if a picture changed |
 | `sheet <pictures or folders>` | One labelled picture of many |
 | `video <scenario> --camera <name>` | An MP4 that plays on phones |

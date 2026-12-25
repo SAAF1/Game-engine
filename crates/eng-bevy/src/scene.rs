@@ -147,9 +147,16 @@ pub fn to_render(world: DVec3, origin: &Origin) -> Vec3 {
 }
 
 #[derive(Component)]
-enum Thing {
+pub(crate) enum Thing {
     Object(String),
     Character(String),
+}
+
+impl Thing {
+    pub(crate) fn name(&self) -> &str {
+        let (Thing::Object(name) | Thing::Character(name)) = self;
+        name
+    }
 }
 
 #[derive(Resource, Default)]
@@ -285,14 +292,23 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
     }
 }
 
+#[derive(Component)]
+struct HitMark;
+
 /// A dark hole wherever something was hit, fixed to what was hit.
 fn mark_hits(
     mut commands: Commands,
     hits: Res<Hits>,
     balls: Res<Balls>,
     things: Query<(Entity, &Thing)>,
+    old: Query<Entity, With<HitMark>>,
     mut marked: Local<usize>,
 ) {
+    if hits.0.len() < *marked {
+        // The simulation started again.
+        old.iter().for_each(|mark| commands.entity(mark).despawn());
+        *marked = 0;
+    }
     let Some((mesh, material)) = &balls.mark else { return };
     for hit in &hits.0[*marked..] {
         let target = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(name) if *name == hit.object));
@@ -301,7 +317,7 @@ fn mark_hits(
         let at = Transform::from_translation(hit.point.as_vec3() + normal * 0.005)
             .with_rotation(Quat::from_rotation_arc(Vec3::Z, normal))
             .with_scale(Vec3::splat(hit.radius as f32 * 1.3));
-        commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at, ChildOf(target)));
+        commands.spawn((HitMark, Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at, ChildOf(target)));
     }
     *marked = hits.0.len();
 }

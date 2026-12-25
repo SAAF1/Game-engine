@@ -9,6 +9,7 @@ mod reopen;
 mod shaders;
 mod sheet;
 mod shot;
+mod studio;
 mod video;
 mod view;
 
@@ -26,6 +27,10 @@ pub enum Task {
     Sheet(sheet::Args),
     /// A short MP4 of a scenario.
     Video(video::Args),
+    /// Keep a scene loaded and take pictures of it whenever `snap` asks. Fast for trying things out.
+    Studio(studio::Args),
+    /// Take a picture in the open studio.
+    Snap(Box<studio::SnapArgs>),
     /// Draw a view that F9 saved again, and check that it matches.
     Reopen(reopen::Args),
     /// A folder and zip for people to run, without the tools for agents.
@@ -43,6 +48,8 @@ pub fn run(task: Task) -> Outcome {
         Task::Compare(args) => compare::run(args),
         Task::Sheet(args) => sheet::run(args),
         Task::Video(args) => video::run(args),
+        Task::Studio(args) => studio::run(args),
+        Task::Snap(args) => studio::snap(*args),
         Task::Reopen(args) => reopen::run(args),
         Task::Package => package::run(),
         Task::Shaders(args) => shaders::run(args),
