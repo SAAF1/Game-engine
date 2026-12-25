@@ -6,7 +6,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import ict
-from .skin import LIPS, LM68, _seg_dist, _step
+from .skin import BROW, LIPS, _seg_dist, _step, brow_dist
 
 KINDS = 8  # columns of the strand picture: dense, medium, sparse, wisps
 
@@ -230,7 +230,7 @@ def scalp(head, style, rng):
         near = np.exp(-np.linalg.norm(p - offset, axis=1) / 3)[:, None]
         d = _unit(d) * (1 - 0.6 * near) + 1.1 * np.cross(n, _unit(d)) * near
         side = _step(np.abs(p[:, 0]), 4.5, 7.0)[:, None]
-        d = d + part * (1 - side) * (1 - near) + side * np.array([0, -0.9, style.get("side_back", -0.35)])
+        d = d + part * (1 - side) * (1 - near) + side * np.array([0, -0.9, style.get("side_back", -0.55)])
         return _unit(d - n * (d * n).sum(1, keepdims=True))
 
     x, y, z = np.abs(q0[:, 0]), q0[:, 1], q0[:, 2]
@@ -242,21 +242,23 @@ def scalp(head, style, rng):
     ln = ln * (1 - fringe) + L["fringe"] * fringe
     ln = ln * (1 - low) + L["nape"] * low
     ln = ln * (1 - burn) + L["sideburn"] * burn
+    temple = _step(x, 3.6, 5.2) * _step(z, 2.0, 4.0) * _step(y, 3.5, 5.0)
+    ln = ln * (1 - style.get("temple", 0.4) * temple)
     edge = np.clip(hairline(q0, style), 0, 1)
-    ln = ln * (0.75 + 0.25 * edge) * np.exp(rng.normal(0, 0.16, len(q0)))
+    ln = ln * (0.7 + 0.3 * edge) * np.exp(rng.normal(0, 0.16 + 0.12 * fringe, len(q0)))
     vol = style.get("volume", 1.0)
     layer = vol * (0.40 + 0.75 * top + 0.35 * (1 - top) * (1 - low)) * (1 - 0.75 * burn) * rng.uniform(0.35, 1.25, len(q0))
     crown = np.exp(-(np.linalg.norm(root - offset, axis=1) / 2.6) ** 2)
     layer, ln = layer * (1 - 0.5 * crown), ln * (1 - 0.25 * crown)
     lift = 0.30 + 0.45 * top * (1 - crown) + rng.normal(0, 0.15, len(q0))
     messy = style.get("messy", 0.3)
-    g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=7, gravity=0.35, messy=messy, seed=11)
+    g = grow(head, root, nor, comb, ln, lift, layer, rng, steps=6, gravity=0.35, messy=messy, seed=11)
     per = style.get("cards_per_clump", 4)
     s = children(g, per, np.full(len(g), style.get("tuft", 0.26)), 0.45, rng, 0.07)
     n = len(s)
     kind = rng.choice([0, 1, 2, 3, 4, 5], n, p=[0.06, 0.08, 0.12, 0.24, 0.26, 0.24])
     wid = rng.uniform(*style.get("card_width", [0.18, 0.36]), n) * (1 - 0.35 * np.repeat(burn, per))
-    base = tint(n, style["colors"], rng)
+    base = tint(len(g), style["colors"], rng, 0.10)[np.repeat(np.arange(len(g)), per)] * np.exp(rng.normal(0, style.get("streaks", 0.24), (n, 1)))
     under = np.repeat(layer, per)
     base *= (0.72 + 0.35 * _step(under, 0.2, 1.0))[:, None]
     a = cards(head, s, wid, kind, base * style.get("root", 0.55), base * style.get("tip", 1.25), rng, 0.45)
@@ -277,7 +279,7 @@ def beard_zone(p, style):
     top = np.interp(x, [0, 1.3, 2.6, 4.0, 5.5, 6.4, 7.0], np.array([-1.5, -1.65, -2.4, -3.3, -1.6, 1.0, 2.0]))
     d = _step(top - y, -0.25, 0.5) * _step(lips, 0.16, 0.32) * (~mouth)
     d = d * _step(z, 1.4, 2.4) * _step(y + 0.15 * z, -10.6, -8.2)
-    philtrum = 1 - 0.5 * np.exp(-(x / 0.35) ** 2) * (y > -2.6)
+    philtrum = 1 + 1.3 * _step(y, -3.4, -2.7) * _step(x, 3.0, 2.2) - 0.6 * np.exp(-(x / 0.35) ** 2) * (y > -2.6)
     under_lip = 1 - 0.65 * _step(x, 0.7, 1.2) * _step(x, 2.6, 2.0) * _step(y, -5.6, -5.0) * (y < -4.2)
     neck = 1 - 0.65 * _step(z + 0.55 * y, 4.2, 2.0) * _step(y, -6.8, -8.0)
     return d * philtrum * under_lip * neck
@@ -306,7 +308,7 @@ def beard(head, style, rng, photo_density=None):
     ln = L["cheek"] * (1 - lip) * (1 - chin) + L["lip"] * lip + L["chin"] * chin
     ln = (ln * (1 - neck) + L["neck"] * neck) * np.exp(rng.normal(0, 0.22, len(q)))
     d = np.clip(dens(q), 0, 1)
-    ln = ln * (0.55 + 0.45 * d)
+    ln = ln * (0.55 + 0.45 * np.minimum(d, 1))
     lift = rng.uniform(0.35, 0.95, len(q)) * (1 - 0.45 * lip)
     s = grow(head, root, nor, comb, ln, lift, np.full(len(q), 0.42) * (0.5 + chin), rng, steps=4, gravity=0.15,
              messy=style.get("messy", 0.45), stiff=0.7, seed=23)
@@ -322,29 +324,24 @@ def beard(head, style, rng, photo_density=None):
 
 
 def brows(head, style, rng):
-    v0 = ict.load()["neutral"]
+    line = np.array(style.get("line") or BROW)
     parts = []
-    for side, ids in ((-1, LM68[17:22]), (1, LM68[22:27][::-1])):
-        # from the outer end to the inner end
-        line = v0[ids] + [0, style.get("raise", -0.25), 0]
-        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    for side in (-1, 1):
+        def along(p):
+            """0 at the outer end, 1 at the inner."""
+            return np.clip((line[0, 0] - np.abs(p[:, 0])) / (line[0, 0] - line[-1, 0]), 0, 1)
 
-        def along(p, line=line, s=s):
-            d = np.linalg.norm(p[:, None] - line[None], axis=-1)
-            w = 1 / (d + 0.05) ** 3
-            return (w * s / s[-1]).sum(1) / w.sum(1)
-
-        def dens(p, line=line, side=side):
+        def dens(p, side=side):
             u = along(p)
-            half = style.get("thick", 0.42) * (0.45 + 0.65 * _step(u, 0.0, 0.55))
-            return _step(_seg_dist(p, line), half * 1.35, half * 0.55) * (p[:, 0] * side > 0.9)
+            half = style.get("thick", 0.42) * (0.40 + 0.70 * _step(u, 0.0, 0.5) - 0.15 * _step(u, 0.85, 1.0))
+            return _step(brow_dist(p, line.tolist()), half * 1.4, half * 0.5) * (p[:, 0] * side > 0.7)
 
         root, nor, q = head.roots(dens, style.get("cards", 420), rng)
         u = along(q)
 
         def comb(p, n, side=side):
-            k = _step(np.abs(p[:, 0:1]), 1.2, 3.0)
-            d = np.concatenate([side * (0.35 + 0.65 * k), 0.95 * (1 - k) - 0.22 * k, 0 * k], 1)
+            k = _step(np.abs(p[:, 0:1]), 1.0, 2.2)
+            d = np.concatenate([side * (0.8 + 0.2 * k), 0.35 * (1 - k) - 0.06 * k, 0 * k], 1)
             return _unit(d - n * (d * n).sum(1, keepdims=True))
 
         ln = style.get("length", 0.85) * (0.6 + 0.5 * _step(u, 0, 0.5)) * np.exp(rng.normal(0, 0.18, len(q)))

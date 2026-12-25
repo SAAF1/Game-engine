@@ -51,7 +51,7 @@ def clip_report(d, clip, frames=12):
             h = ((s - pt) * nn).sum(1)
             o = out.setdefault("skin_through_cloth", dict(share=0.0, deepest_cm=0.0))
             bad = (near == 0) & (h > 0.1) & (h < 3)
-            o["share"] = max(o["share"], float(bad.mean()))
+            o["share"] = max(o["share"], float(bad.sum() / len(skin["pos"])))
             if bad.any():
                 o["deepest_cm"] = max(o["deepest_cm"], float(np.percentile(h[bad], 95)))
     return out

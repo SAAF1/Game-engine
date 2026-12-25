@@ -201,13 +201,22 @@ def _step(x, lo, hi):
     return t * t * (3 - 2 * t)
 
 
-def zones(sheet):
+# Middle of the brow on the neutral head, outer end to inner end: sideways and up. ICT's landmarks lie above it.
+BROW = [[5.2, 4.8], [4.3, 5.0], [3.3, 5.12], [2.2, 5.08], [1.1, 4.88]]
+
+
+def brow_dist(p, line=None):
+    q = np.stack([np.abs(p[..., 0]), p[..., 1]], -1)
+    return np.where(p[..., 2] > 4, _seg_dist(q, np.array(line or BROW), (1, 1)), 99)
+
+
+def zones(sheet, brow_line=None):
     """Where hair can grow, in the neutral head's own space, so the same for every man:
     brow, beard and scalp, 0..1 per texel; plus lips and eye surroundings to leave alone."""
     v0 = ict.load()["neutral"]
     p = sheet.bake(v0)
     x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
-    brow = np.minimum(_seg_dist(p, v0[LM68[17:22]] + [0, -0.3, 0]), _seg_dist(p, v0[LM68[22:27]] + [0, -0.3, 0]))
+    brow = brow_dist(p, brow_line)
     lips = _seg_dist(p, v0[LIPS + LIPS[:1]])
     inside = (x < 2.4) & (y < -2.6) & (y > -4.2) & (z > 9.4) & (np.hypot(x / 2.5, (y + 3.45) / 0.9) < 1)
     lips = np.where(inside, 0, lips)
@@ -219,7 +228,7 @@ def zones(sheet):
     scalp = np.maximum(_step(y, 7.6, 9.0), side * ear * _step(x, 5.0, 5.8))
     scalp = np.maximum(scalp, _step(z, -1.0, -2.2) * _step(y, -6.5, -4.5)) * ear
     m = sheet.mask
-    return {"brow": _step(brow, 1.15, 0.8) * m, "beard": beard * m, "scalp": scalp * m, "lips": _step(lips, 0.2, 0.05) * m}
+    return {"brow": _step(brow, 0.95, 0.65) * m, "beard": beard * m, "scalp": scalp * m, "lips": _step(lips, 0.2, 0.05) * m}
 
 
 def hair_mask(sheet, color, trust, z, mm):

@@ -38,6 +38,11 @@ class Glb:
         self.g["accessors"].append(d)
         return len(self.g["accessors"]) - 1
 
+    def uv(self, a):
+        if a.min() < 0 or a.max() > 1:
+            return self.acc(a, "VEC2")
+        return self.acc(a * 65535 + 0.5, "VEC2", U16, norm=True)
+
     def sparse(self, a):
         """Shape offsets: only the points that move are stored."""
         i = np.where(np.abs(a).max(1) > 2e-6)[0]
@@ -52,7 +57,7 @@ class Glb:
     def picture(self, img, jpeg=False):
         """img: uint8 rgb(a), top row first."""
         a = img[..., ::-1] if img.shape[2] == 3 else img[..., [2, 1, 0, 3]]
-        ok, data = cv2.imencode(".jpg", a, [cv2.IMWRITE_JPEG_QUALITY, 92]) if jpeg else cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 4])
+        ok, data = cv2.imencode(".jpg", a, [cv2.IMWRITE_JPEG_QUALITY, 90]) if jpeg else cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 4])
         self.g["images"].append(dict(bufferView=self.view(data.tobytes()), mimeType="image/jpeg" if jpeg else "image/png"))
         self.g["textures"].append(dict(sampler=0, source=len(self.g["images"]) - 1))
         return len(self.g["textures"]) - 1
@@ -68,6 +73,13 @@ class Glb:
         with open(path, "wb") as fh:
             fh.write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(data)))
             fh.write(struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(data), b"BIN\0") + data)
+
+
+def bytes4(w):
+    """Four weights as bytes that still add up to one."""
+    b = np.floor(w * 255 + 0.5).astype(int)
+    b[np.arange(len(b)), b.argmax(1)] += 255 - b.sum(1)
+    return b
 
 
 def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=None):
@@ -114,10 +126,10 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
         g["materials"].append(d)
     for p in parts:
         a = dict(POSITION=w.acc(workshop_to_game(p["pos"]), "VEC3", bounds=True),
-                 NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.acc(p["uv"], "VEC2"),
-                 JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(p["weights"], "VEC4"))
+                 NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.uv(p["uv"]),
+                 JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(bytes4(p["weights"]), "VEC4", U8, norm=True))
         if "color" in p:
-            a["COLOR_0"] = w.acc(np.c_[p["color"], np.ones(len(p["pos"]))], "VEC4")
+            a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1) * 65535 + 0.5, np.full(len(p["pos"]), 65535)], "VEC4", U16, norm=True)
         prim = dict(attributes=a, material=index[p["material"]],
                     indices=w.acc(p["tri"].reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
         mesh = dict(name=p["name"], primitives=[prim])

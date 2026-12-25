@@ -1,0 +1,84 @@
+# A man made only from public parts, for tests and pictures in this repo. No photos.
+name = "public_man"
+private = false
+jpeg = true                      # smaller files; private men keep lossless pictures
+
+[head]
+seed = 11                        # which face: another number is another man
+variety = 0.75                   # 0 is the average face
+expression = { eyeBlink_L = 0.2, eyeBlink_R = 0.2 }   # ICT-FaceKit names
+
+[skin]
+size = 1024
+tone = [150, 104, 78]            # sRGB, like every colour here
+red = 0.9
+freckles = 0.1
+beard_shade = 0.22
+scalp_shade = 0.85
+
+[eyes]
+iris = [84, 58, 36]
+inner = [112, 78, 44]
+ring = [34, 24, 18]
+white = [196, 184, 174]
+
+[body]                           # MakeHuman's sliders, 0 to 1
+muscle = 0.62
+weight = 0.55
+age = 0.55
+height = 0.5
+
+[hair]                           # lengths in centimetres
+colors = [[22, 17, 14], [58, 44, 34]]
+length = { top = 3.2, fringe = 2.6, side = 2.0, nape = 1.8, sideburn = 1.4 }
+clumps = 800
+cards_per_clump = 5
+card_width = [0.12, 0.3]
+messy = 0.16
+volume = 0.6
+recede = 0.9
+loose = 400
+
+[beard]
+colors = [[24, 18, 14], [62, 46, 36]]
+length = { cheek = 0.45, lip = 0.6, chin = 0.7, neck = 0.4 }
+cards = 2200
+
+[brows]
+colors = [[22, 17, 14], [48, 36, 28]]
+cards = 300
+
+[lashes]
+colors = [[14, 11, 9], [30, 24, 20]]
+
+[clothes.trousers]
+pitch = 1.4
+thigh = 34
+hem = 26
+hip = 56
+waist = 46
+fabric = { color = [70, 74, 86], size = 1024, dirt = 0.5, rough = 0.92, sheen = 0.3 }
+buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
+
+[clothes.shirt]
+pitch = 1.3
+width = 66
+length = 52
+sleeve_width = 23
+sleeve_length = 21
+neck = 17
+fall = 6
+fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, rough = 0.93, wear = 0.10, sheen = 0.4 }
+
+[clothes.kerchief]
+drop = 13
+ends = 18
+fabric = { color = [120, 30, 26], size = 512, rough = 0.7, crumple = 0.5, wear = 0.2, stitch = [0.3], sheen = 0.6 }
+
+# What his face can do: fewer shapes than a game man has, to keep the test file small.
+[shapes]
+blink_l = { eyeBlink_L = 1 }
+blink_r = { eyeBlink_R = 1 }
+jaw_open = { jawOpen = 1 }
+smile = { mouthSmile_L = 1, mouthSmile_R = 1 }
+brow_down = { browDown_L = 1, browDown_R = 1 }

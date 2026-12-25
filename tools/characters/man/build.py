@@ -120,6 +120,7 @@ class Man:
     def body(self):
         b = self.r["body"]
         sh = B.shape(b.get("muscle", 0.6), b.get("weight", 0.5), b.get("age", 0.5), b.get("height", 0.5), b.get("details"))
+        sh[:, 1] -= sh[: B.BODY, 1].min()
         own, names, W = B.rig(sh)
         sk = self.r.get("skeleton")
         self.sk = B.skeleton(self.file(sk["file"], sk.get("sha256")) if sk else None, own)
@@ -219,7 +220,7 @@ class Man:
         for t, sheet in enumerate(tiles):
             L = skin.lay(sheet, self.views, imgs, self.cams, v, n)
             c, w = skin.blend(L, s["order"])
-            hole = skin.hair_mask(sheet, c, w, skin.zones(sheet), mm) if t == 0 else (w < 0.02) | (skin.zones(sheet)["scalp"] > 0.2)
+            hole = skin.hair_mask(sheet, c, w, skin.zones(sheet, self.r.get("brows", {}).get("line")), mm) if t == 0 else (w < 0.02) | (skin.zones(sheet)["scalp"] > 0.2)
             if t:
                 hole |= sheet.bake(hair.hairline(v0, self.r.get("hair", {}))) > 0.02
             photo.append((c, w, hole))
@@ -270,7 +271,15 @@ class Man:
         tint_hair = np.array(s.get("scalp_shade", 0.6)) if "hair" in self.r else 0.0
         hz = hair.hairline(v0, self.r.get("hair", {})) * tint_hair
         bz = hair.beard_zone(v0, {}) * (s.get("beard_shade", 0.2) if "beard" in self.r else 0.0)
-        shade_v = np.log(np.clip(1 - hz[:, None] * [0.85, 0.95, 1.05], 0.05, 1)) + np.log(1 - bz[:, None] * [0.7, 1.0, 1.1])
+        # under hair the skin takes some of the hair's own dark, as it does through real roots
+        roots = np.zeros((ict.SKIN, 4))
+        for z_, k_ in ((hz, "hair"), (bz, "beard")):
+            if k_ in self.r:
+                dark = np.log(np.maximum(np.float64(lin(self.r[k_]["colors"][0])) * 1.1, 0.004))
+                roots[:, :3] += z_[:, None] * dark
+                roots[:, 3] += z_
+        roots[:, :3] /= np.maximum(roots[:, 3:], 1e-6)
+        roots[:, 3] = np.clip(roots[:, 3], 0, 0.95)
         import cv2
         for t, sheet in enumerate(tiles):
             if self.views:
@@ -283,7 +292,8 @@ class Man:
                 c = skin.pad(np.exp(lg), sheet.mask)
             detail = np.log(np.clip(c, 0.004, 2))
             h = skin.relief(detail, mm, s.get("relief", 1.0))
-            c = c * np.exp(skin.pad(sheet.bake(shade_v).astype(np.float32), sheet.mask))
+            rt = skin.pad(sheet.bake(np.c_[roots[:, :3] * roots[:, 3:], roots[:, 3]]).astype(np.float32), sheet.mask)
+            c = np.exp(np.log(np.clip(c, 0.004, 2)) * (1 - rt[..., 3:]) + rt[..., :3])
             pos = sheet.bake(v0)
             x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
             oil = np.exp(-(x / 2.2) ** 2 - ((y - 0.5) / 2.6) ** 2) * (z > 9) + 0.6 * np.exp(-(x / 4) ** 2 - ((y - 6.5) / 2) ** 2) + 0.35 * np.exp(-(x / 1.6) ** 2 - ((y + 6.6) / 1.2) ** 2)
@@ -312,7 +322,7 @@ class Man:
             det = skin.pores((size, size), bmm, 9)
         vein = np.clip(fabric._fbm((size, size), bmm * 10, rng, [6, 2], [0.7, 0.5]), -2, 2)[..., None] * np.float32([0.02, 0.045, 0.045])
         lg = interp(ids, bary, tt, body_log).astype(np.float32) + 0.8 * det + vein
-        foot = interp(ids, bary, tt, np.exp(-self.b[:, 1] / 2.5)[:, None])[..., 0]
+        foot = interp(ids, bary, tt, np.exp(-np.maximum(self.b[:, 1], 0) / 2.5)[:, None])[..., 0]
         lg = lg - np.float32(s.get("dirty_feet", 0.7)) * np.float32(foot * (0.6 + 0.4 * vein[..., 0] / 0.02))[..., None] * np.float32([0.8, 0.9, 1.0])
         c = skin.pad(np.exp(lg), mk)
         h = skin.relief(np.float32(det), bmm, 0.9)
