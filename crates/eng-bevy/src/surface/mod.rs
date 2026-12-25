@@ -44,7 +44,7 @@ impl Plugin for SurfacePlugin {
     }
 }
 
-type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
+pub(crate) type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
 
 /// The `look` part of a `.surface.json` file, as the cooker copies it into the model.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -74,7 +74,7 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 #[bind_group_data(SurfaceKey)]
-struct Surface {
+pub(crate) struct Surface {
     /// See [`ConstantNoise`].
     constant_noise: bool,
     #[uniform(100)]
@@ -84,7 +84,7 @@ struct Surface {
 /// Chooses the shader.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct SurfaceKey {
+pub(crate) struct SurfaceKey {
     constant_noise: bool,
 }
 

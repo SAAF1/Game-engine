@@ -2,6 +2,7 @@
 
 mod grid;
 mod hulls;
+pub mod mirror;
 mod sea;
 #[cfg(test)]
 mod tests;
@@ -65,6 +66,40 @@ struct WaterMaterial {
     /// Every ship's interior, see [`hulls`].
     #[storage(1, read_only)]
     interiors: Handle<ShaderBuffer>,
+    /// Ships drawn upside down, see [`mirror`].
+    #[texture(2)]
+    #[sampler(3)]
+    mirror: Handle<Image>,
+}
+
+/// Whether the water reflects ships. Off by default; `--mirror` of `cargo xtask shot` and `view` turns it on.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct WaterMirror(pub bool);
+
+/// The mirror's picture, half as wide and high as the camera's, or tiny while there is no mirror.
+#[derive(Resource)]
+struct MirrorImage(Handle<Image>);
+
+fn mirror_image(size: UVec2) -> Image {
+    let half = (size / 2).max(UVec2::ONE);
+    let mut image = Image::new_target_texture(half.x, half.y, mirror::MIRROR_FORMAT, None);
+    image.sampler = bevy::image::ImageSampler::linear();
+    image
+}
+
+fn fit_mirror(
+    camera: Query<&Camera, With<SceneCamera>>,
+    mirror: Option<Res<MirrorImage>>,
+    on: Res<WaterMirror>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let (Some(mirror), Some(size)) = (mirror, camera.iter().next().and_then(|c| c.physical_target_size())) else {
+        return;
+    };
+    let wanted = mirror_image(if on.0 { size } else { UVec2::splat(2) });
+    if images.get(&mirror.0).is_some_and(|image| image.size() != wanted.size()) {
+        let _ = images.insert(&mirror.0, wanted);
+    }
 }
 
 /// Chooses the shader without `discard`.
@@ -97,6 +132,7 @@ struct SeaTerms {
     hull_count: u32,
     patch_count: u32,
     show_depth: u32,
+    show_mirror: u32,
     roughness: f32,
     whitecaps: f32,
     time: f32,
@@ -174,6 +210,9 @@ impl Plugin for WaterPlugin {
         app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
+            .init_resource::<WaterMirror>()
+            .add_plugins(mirror::MirrorPlugin)
+            .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
@@ -185,6 +224,7 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<WaterMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
@@ -221,8 +261,11 @@ fn spawn(
     let swell = Swell::new(&data.sea);
     let prepared = Prepared { radii: grid::radii(&swell), swell, hulls, floating };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
+    let mirror = images.add(mirror_image(UVec2::splat(2)));
+    commands.insert_resource(MirrorImage(mirror.clone()));
     let material = materials.add(WaterMaterial {
         keep_every_pixel: false,
+        mirror,
         sea: sea_terms(&prepared, &CurrentFrame::default(), &Origin::default(), WaterChecks::default(), &view, None),
         interiors: buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD)),
     });
@@ -252,7 +295,7 @@ fn update(
     prepared: Res<Prepared>,
     frame: Res<CurrentFrame>,
     origin: Res<Origin>,
-    checks: Res<WaterChecks>,
+    (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
@@ -261,7 +304,9 @@ fn update(
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, *checks, &view, Some(&frustum));
+    // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
+    terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     // A new material, because one that is already drawn keeps its shader.
     let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
     if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
@@ -346,6 +391,7 @@ fn sea_terms(
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
         show_depth: checks.show_depth as u32,
+        show_mirror: 0,
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
