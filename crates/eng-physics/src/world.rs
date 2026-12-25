@@ -15,6 +15,9 @@ const VELOCITY_STEPS: u32 = 20;
 const ARRIVED: f64 = 1e-5;
 /// Radians in one collision step. Jolt leaves out anything smaller (`Body::AddRotationStep`).
 const SMALLEST_TURN: f64 = 1e-6;
+/// A ship that turns less than this in a step lies still, radians. It lets things creep by 0.02 mm in a minute, 5 m
+/// from her middle.
+const STILL: f64 = 1e-9;
 /// Per second. Lets loose things that spin on the spot come to rest. Ships get none: water does that.
 const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
@@ -120,17 +123,17 @@ impl World {
     }
 
     /// Jolt leaves out a turn too small for it, but not the speed. A ship in a calm then says she turns when she
-    /// doesn't, and everything on her creeps along with that speed. So she gets the turn of the coming step here.
+    /// doesn't, and everything on her creeps along with that speed. So she gets the turn of the coming step here,
+    /// and so does a deck that is moved.
     fn turn_slowly(&mut self) -> Result<(), PhysicsError> {
-        for id in self.bodies.values().filter(|b| b.kind == BodyKind::Dynamic).map(|b| b.jolt) {
+        for body in self.bodies.values().filter(|b| b.kind != BodyKind::Static) {
+            let (id, moved) = (body.jolt, body.kind == BodyKind::Kinematic);
             let body = self.jolt.body(id).map_err(invalid)?;
             let turn = vec_out(body.angular_velocity()) * DT;
-            let kept = turn.length() / f64::from(COLLISION_STEPS) > SMALLEST_TURN;
-            if kept
-                || turn == DVec3::ZERO
-                || !body.is_active()
-                || body.object_layer() != layers::object_layer(Layer::Hull)
-            {
+            // A smaller one is only the rest of settling down, and whoever is moved can't fall asleep.
+            let left_out = turn.length() > STILL && turn.length() / f64::from(COLLISION_STEPS) <= SMALLEST_TURN;
+            let carries = moved || body.object_layer() == layers::object_layer(Layer::Hull);
+            if !(left_out && carries && body.is_active()) {
                 continue;
             }
             let (pose, center) = (pose(&body), point_out(body.center_of_mass_position()));
