@@ -10,7 +10,7 @@ About 1 to 2% of single crates never come to rest where a deck's flat parts meet
 
 **Cause.** Jolt merges the contacts of neighbouring parts into one when their directions are within 5 degrees, averages the direction and keeps four points. Those four change whenever the contact is worked out again, and the crate falls over to the new ones. Jolt has a switch for the merging (`PhysicsSettings::mUseManifoldReduction`, and one for each body). `oxijolt` doesn't pass on either.
 
-**Proof.** The same tests with that switch off in a scratch copy of `oxijolt-sys`, one changed word. Random decks, 32 of them:
+**Proof.** The same tests with that switch off in a scratch copy of `oxijolt-sys`, one changed word. Random decks, 16 of them:
 
 | | Now | Merging off |
 |---|---|---|
