@@ -3,6 +3,7 @@
 
 mod file;
 mod finish;
+mod join;
 #[cfg(test)]
 mod tests;
 
@@ -20,7 +21,7 @@ use bevy::{
         taa::TemporalAntiAliasing,
     },
     asset::AssetPath,
-    camera::{Exposure, Hdr, visibility::RenderLayers},
+    camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
@@ -79,7 +80,7 @@ impl Cinema {
 
     /// Whether pictures only look right after several frames of real motion.
     pub fn collects_frames(&self, look: &Look, without: &Without) -> bool {
-        !without.smoothing && self.file.step(look.quality).smoothing == Smoothing::Frames
+        !without.smoothing && matches!(self.file.step(look.quality).smoothing, Smoothing::Frames | Smoothing::Fewer(_))
     }
 }
 
@@ -88,7 +89,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        app.add_plugins(finish::FinishPlugin)
+        app.add_plugins((finish::FinishPlugin, join::JoinPlugin))
             .init_resource::<Without>()
             // Before anything asks for a model.
             .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
@@ -237,9 +238,15 @@ fn watch_for_close_ups(
 
 /// Old frames don't fit after the camera jumps, or after everything moves with [`Origin`]. Shifting them along isn't
 /// possible from here: Bevy keeps the last positions of meshes on the graphics card.
-fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Query<&mut TemporalAntiAliasing>) {
+fn forget_after_cuts(
+    cut: Res<CameraCut>,
+    origin: Res<Origin>,
+    mut cameras: Query<&mut TemporalAntiAliasing>,
+    mut joined: Query<&mut join::Joined>,
+) {
     if cut.0 || origin.is_changed() {
         cameras.iter_mut().for_each(|mut camera| camera.reset = true);
+        joined.iter_mut().for_each(|mut camera| camera.fresh = true);
     }
 }
 
@@ -254,7 +261,7 @@ fn dress_cameras(
     look: Res<Look>,
     without: Res<Without>,
     sky: Res<Sky>,
-    cameras: Query<Entity, Added<SceneCamera>>,
+    cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
     let Cinema { file: LookFile { film, haze, .. }, choice, sky: scan, .. } = &*cinema;
     let mut step = cinema.file.step(look.quality);
@@ -267,8 +274,13 @@ fn dress_cameras(
     step.glare &= !without.glow;
     let rotation = turn_to_sun(sun_direction(look.light));
     let exposure = Exposure { ev100: choice.ev100 };
-    for camera in &cameras {
-        let mut camera = commands.entity(camera);
+    for (scene, settings, target) in &cameras {
+        // The camera of the finished picture, if it isn't the one that draws the scene.
+        let last = match step.smoothing {
+            Smoothing::Fewer(share) => join::split(&mut commands, scene, target, settings.order, share),
+            _ => scene,
+        };
+        let mut camera = commands.entity(scene);
         camera.insert((
             Hdr,
             // Ambient occlusion and smoothing over frames can't be combined with multisampling.
@@ -276,11 +288,6 @@ fn dress_cameras(
             exposure,
             Skybox { image: Some(sky.background.clone()), brightness: scan.nits, rotation },
             haze_like(scan, haze, exposure),
-            match film.tone {
-                Tone::Neutral => Tonemapping::TonyMcMapface,
-                Tone::Film => Tonemapping::AgX,
-            },
-            grade(film),
         ));
         if !without.sky_light {
             camera.insert(EnvironmentMapLight {
@@ -299,6 +306,9 @@ fn dress_cameras(
             Smoothing::Frames => {
                 camera.insert((TemporalAntiAliasing::default(), ShadowFilteringMethod::Temporal));
             }
+            Smoothing::Fewer(_) => {
+                camera.insert(ShadowFilteringMethod::Temporal);
+            }
         }
         let occlusion = match step.occlusion {
             Occlusion::Off => None,
@@ -309,6 +319,15 @@ fn dress_cameras(
         if let Some(quality_level) = occlusion {
             camera.insert(ScreenSpaceAmbientOcclusion { quality_level, ..default() });
         }
+        let mut camera = commands.entity(last);
+        camera.insert((
+            Hdr,
+            match film.tone {
+                Tone::Neutral => Tonemapping::TonyMcMapface,
+                Tone::Film => Tonemapping::AgX,
+            },
+            grade(film),
+        ));
         if step.glare && film.glare > 0.0 {
             camera.insert(Bloom { intensity: film.glare, ..Bloom::NATURAL });
         }

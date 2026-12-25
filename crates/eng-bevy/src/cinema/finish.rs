@@ -8,7 +8,7 @@ use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
         FullscreenShader,
-        schedule::{Core3d, Core3dSystems},
+        schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems},
         tonemapping::tonemapping,
     },
     prelude::*,
@@ -58,7 +58,8 @@ impl Plugin for FinishPlugin {
         render
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
-            .add_systems(Core3d, draw.after(tonemapping).after(smaa).in_set(Core3dSystems::PostProcess));
+            .add_systems(Core3d, draw.after(tonemapping).after(smaa).in_set(Core3dSystems::PostProcess))
+            .add_systems(Core2d, draw.after(tonemapping).after(smaa).in_set(Core2dSystems::PostProcess));
     }
 }
 

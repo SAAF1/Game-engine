@@ -83,13 +83,15 @@ pub struct Step {
     pub finish: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub enum Smoothing {
     Off,
     /// Finds edges in the finished picture.
     Edges,
     /// Collects several frames. Needs everything that moves to say so.
     Frames,
+    /// Draws a smaller picture, this share as wide and high, and builds the full one out of several.
+    Fewer(f32),
 }
 
 /// Darkening where things meet, from the depth of the picture.
@@ -184,6 +186,9 @@ impl LookFile {
         for (name, step) in [("low", &self.low), ("medium", &self.medium)] {
             let wrong = |problem: &str| Err(format!("{name}: {problem}"));
             let Shadows { size, maps, first, reach } = step.shadows;
+            if let Smoothing::Fewer(share) = step.smoothing {
+                within("smoothing: Fewer", share, 0.4, 1.0)?;
+            }
             if !matches!(step.texture_samples, 1 | 2 | 4 | 8 | 16) {
                 return wrong("texture_samples must be 1, 2, 4, 8 or 16");
             }

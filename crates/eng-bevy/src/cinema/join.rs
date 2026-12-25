@@ -1,0 +1,371 @@
+//! Draws the scene with fewer pixels and builds the full picture out of several, each shifted by part of a pixel.
+//!
+//! The scene's camera draws into a smaller image, so everything it does agrees about the size. A second camera sees no
+//! objects. It gets the joined picture, and adds what belongs to the finished one: glare, tones, sharpness, grain.
+//! Bevy has `MainPassResolutionOverride` for this, but its ambient occlusion doesn't know about it.
+
+use crate::scene::SceneCamera;
+use bevy::{
+    asset::{embedded_asset, load_embedded_asset},
+    camera::{CameraOutputMode, RenderTarget, visibility::RenderLayers},
+    core_pipeline::{
+        FullscreenShader,
+        prepass::{DepthPrepass, MotionVectorPrepass, ViewPrepassTextures},
+        schedule::{Core2d, Core2dSystems},
+        tonemapping::{DebandDither, Tonemapping},
+    },
+    diagnostic::FrameCount,
+    prelude::*,
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
+        camera::{MipBias, TemporalJitter},
+        render_resource::{
+            binding_types::{sampler, texture_2d, texture_depth_2d, uniform_buffer},
+            *,
+        },
+        renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
+        sync_component::{SyncComponent, SyncComponentPlugin},
+        sync_world::RenderEntity,
+        texture::{CachedTexture, TextureCache},
+        view::ViewTarget,
+    },
+    window::PrimaryWindow,
+};
+
+/// On the camera of the finished picture.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Joined {
+    /// The camera that draws the scene.
+    pub scene: Entity,
+    /// How wide and high its picture is, as a share of the finished one.
+    pub share: f32,
+    /// Start again, because the last pictures have nothing to do with the next one.
+    pub fresh: bool,
+}
+
+/// The same in the render world.
+#[derive(Component, Clone, Copy)]
+pub struct Joining {
+    scene: Entity,
+    fresh: bool,
+}
+
+/// On the camera that draws the scene for a [`Joined`].
+#[derive(Component, Clone, Copy)]
+pub struct Shifted;
+
+impl SyncComponent<RenderApp> for Joined {
+    type Target = (Joining, Histories);
+}
+
+impl SyncComponent<RenderApp> for Shifted {
+    type Target = Self;
+}
+
+pub struct JoinPlugin;
+
+impl Plugin for JoinPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "join.wesl");
+        app.add_plugins((SyncComponentPlugin::<Joined>::default(), SyncComponentPlugin::<Shifted>::default()))
+            .add_systems(First, (close, fit).chain());
+        // There is none without graphics, as in tests.
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render
+            .add_systems(ExtractSchedule, extract)
+            .add_systems(
+                Render,
+                (
+                    shift.in_set(RenderSystems::PrepareViews),
+                    prepare.in_set(RenderSystems::PrepareResources).run_if(any_with_component::<Joining>),
+                ),
+            )
+            .add_systems(Core2d, join.in_set(Core2dSystems::EarlyPostProcess));
+    }
+}
+
+/// Splits the scene's camera in two. Returns the second one, which takes over the target.
+pub fn split(
+    commands: &mut Commands,
+    scene: Entity,
+    target: Option<&RenderTarget>,
+    order: isize,
+    share: f32,
+) -> Entity {
+    commands.entity(scene).insert((
+        Shifted,
+        // Its picture stays in the texture it was drawn in, where the second camera finds it. Without a target Bevy
+        // only draws at all if nothing has to be cleared, and the sky covers everything.
+        RenderTarget::None { size: UVec2::splat(SMALLEST) },
+        Camera {
+            order: order - 1,
+            output_mode: CameraOutputMode::Skip,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+        DepthPrepass,
+        MotionVectorPrepass,
+        TemporalJitter::default(),
+        Tonemapping::None,
+        DebandDither::Disabled,
+        // Textures are as sharp as the finished picture needs them.
+        MipBias(share.log2()),
+    ));
+    commands
+        .spawn((
+            Joined { scene, share, fresh: true },
+            Camera2d,
+            Camera { order, ..default() },
+            target.cloned().unwrap_or_default(),
+            RenderLayers::layer(31),
+            Msaa::Off,
+            DebandDither::Enabled,
+        ))
+        .id()
+}
+
+/// Whoever puts the scene's camera away doesn't know that there are two.
+fn close(mut commands: Commands, cameras: Query<(Entity, &Joined)>, scenes: Query<(), With<SceneCamera>>) {
+    for (camera, joined) in &cameras {
+        if !scenes.contains(joined.scene) {
+            commands.entity(camera).despawn();
+        }
+    }
+}
+
+/// Bevy's ambient occlusion stops the graphics card below 16.
+const SMALLEST: u32 = 16;
+
+fn small(full: UVec2, share: f32) -> UVec2 {
+    (full.as_vec2() * share).round().as_uvec2().max(UVec2::splat(SMALLEST))
+}
+
+/// Keeps the small picture at its share of the full one.
+fn fit(
+    mut cameras: Query<(&mut Joined, &RenderTarget)>,
+    mut scenes: Query<&mut RenderTarget, Without<Joined>>,
+    windows: Query<(Option<&PrimaryWindow>, &Window)>,
+    images: Res<Assets<Image>>,
+) {
+    for (mut joined, target) in &mut cameras {
+        joined.fresh = false;
+        let full = match target {
+            RenderTarget::Image(image) => images.get(&image.handle).map(|image| image.size()),
+            RenderTarget::Window(_) => {
+                windows.iter().find(|(primary, _)| primary.is_some()).map(|(_, window)| window.physical_size())
+            }
+            _ => None,
+        };
+        let (Some(full), Ok(mut target)) = (full, scenes.get_mut(joined.scene)) else { continue };
+        let wanted = small(full, joined.share);
+        if !matches!(&*target, RenderTarget::None { size } if *size == wanted) {
+            *target = RenderTarget::None { size: wanted };
+            joined.fresh = true;
+        }
+    }
+}
+
+fn extract(
+    mut commands: Commands,
+    cameras: Extract<Query<(RenderEntity, &Joined)>>,
+    scenes: Extract<Query<RenderEntity, With<Shifted>>>,
+) {
+    for (camera, joined) in &cameras {
+        let Ok(scene) = scenes.get(joined.scene) else { continue };
+        commands.entity(camera).insert(Joining { scene, fresh: joined.fresh });
+        commands.entity(scene).insert(Shifted);
+    }
+}
+
+/// As many different shifts as the smallest share needs.
+const SHIFTS: u32 = 32;
+
+/// Points that fill a square evenly, however many are taken.
+fn shift_of(frame: u32) -> Vec2 {
+    let part = |base: u32| {
+        let (mut i, mut share, mut sum) = (frame % SHIFTS + 1, 1.0, 0.0);
+        while i > 0 {
+            share /= base as f32;
+            sum += share * (i % base) as f32;
+            i /= base;
+        }
+        sum - 0.5
+    };
+    Vec2::new(part(2), part(3))
+}
+
+fn shift(frame: Res<FrameCount>, mut cameras: Query<&mut TemporalJitter, With<Shifted>>) {
+    cameras.iter_mut().for_each(|mut jitter| jitter.offset = shift_of(frame.0));
+}
+
+#[derive(ShaderType, Clone, Copy)]
+struct Terms {
+    jitter: Vec2,
+    small: Vec2,
+    full: Vec2,
+    fresh: f32,
+    spare: f32,
+}
+
+/// What was joined so far, and what was nearest at each pixel. Two of each: one is read, the other written.
+#[derive(Component)]
+pub struct Histories {
+    pictures: [CachedTexture; 2],
+    nearest: [CachedTexture; 2],
+    size: Extent3d,
+    /// Which one to write next.
+    turn: usize,
+    empty: bool,
+    /// Whether this frame writes something.
+    written: bool,
+}
+
+#[derive(Resource, Clone)]
+struct Pipeline {
+    id: CachedRenderPipelineId,
+    layout: BindGroupLayoutDescriptor,
+    sampler: Sampler,
+}
+
+/// The shader is only loaded once a camera needs it.
+#[allow(clippy::too_many_arguments)]
+fn prepare(
+    mut commands: Commands,
+    pipelines: Res<PipelineCache>,
+    whole_picture: Res<FullscreenShader>,
+    assets: Res<AssetServer>,
+    device: Res<RenderDevice>,
+    mut textures: ResMut<TextureCache>,
+    pipeline: Option<Res<Pipeline>>,
+    mut cameras: Query<(Entity, &ViewTarget, Option<&mut Histories>), With<Joining>>,
+) {
+    if pipeline.is_none() {
+        let picture = |filterable| texture_2d(TextureSampleType::Float { filterable });
+        let layout = BindGroupLayoutDescriptor::new(
+            "join",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::FRAGMENT,
+                (
+                    uniform_buffer::<Terms>(false),
+                    picture(false),
+                    texture_depth_2d(),
+                    picture(false),
+                    picture(true),
+                    picture(false),
+                    sampler(SamplerBindingType::Filtering),
+                ),
+            ),
+        );
+        let target = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL });
+        let id = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
+            label: Some("join".into()),
+            layout: vec![layout.clone()],
+            vertex: whole_picture.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: load_embedded_asset!(assets.as_ref(), "join.wesl"),
+                targets: vec![target(HDR), target(HDR), target(NEAREST)],
+                ..default()
+            }),
+            ..default()
+        });
+        let sampler = device.create_sampler(&SamplerDescriptor {
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            ..default()
+        });
+        commands.insert_resource(Pipeline { id, layout, sampler });
+    }
+    let written = pipeline.is_some_and(|pipeline| pipelines.get_render_pipeline(pipeline.id).is_some());
+    for (camera, target, old) in &mut cameras {
+        let size = target.main_texture().size();
+        let mut texture = |label, format| {
+            textures.get(
+                &device,
+                TextureDescriptor {
+                    label: Some(label),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: TextureDimension::D2,
+                    format,
+                    usage: TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                },
+            )
+        };
+        // Asked for every frame, or the cache would give them to someone else.
+        let pictures = [texture("joined 1", HDR), texture("joined 2", HDR)];
+        let nearest = [texture("nearest 1", NEAREST), texture("nearest 2", NEAREST)];
+        match old {
+            Some(mut old) if old.size == size => {
+                (old.pictures, old.nearest, old.turn) = (pictures, nearest, 1 - old.turn);
+                old.empty &= !old.written;
+                old.written = written;
+            }
+            _ => {
+                commands.entity(camera).insert(Histories { pictures, nearest, size, turn: 0, empty: true, written });
+            }
+        }
+    }
+}
+
+const HDR: TextureFormat = TextureFormat::Rgba16Float;
+/// Depth needs all of its digits.
+const NEAREST: TextureFormat = TextureFormat::Rgba32Float;
+
+fn join(
+    view: ViewQuery<(&ViewTarget, &Joining, &Histories)>,
+    scenes: Query<(&ViewTarget, &ViewPrepassTextures, &TemporalJitter)>,
+    pipeline: Option<Res<Pipeline>>,
+    pipelines: Res<PipelineCache>,
+    queue: Res<RenderQueue>,
+    mut ctx: RenderContext,
+) {
+    let (target, joining, histories) = view.into_inner();
+    let Some(pipeline) = pipeline else { return };
+    let (Some(ready), Ok((scene, prepass, jitter))) =
+        (pipelines.get_render_pipeline(pipeline.id), scenes.get(joining.scene))
+    else {
+        return;
+    };
+    let (Some(depth), Some(motion)) = (&prepass.depth, &prepass.motion_vectors) else { return };
+    let size = |size: Extent3d| Vec2::new(size.width as f32, size.height as f32);
+    let mut terms = UniformBuffer::from(Terms {
+        jitter: jitter.offset,
+        small: size(scene.main_texture().size()),
+        full: size(histories.size),
+        fresh: f32::from(joining.fresh || histories.empty),
+        spare: 0.0,
+    });
+    terms.write_buffer(ctx.render_device(), &queue);
+    let (write, read) = (histories.turn, 1 - histories.turn);
+    let bindings = ctx.render_device().create_bind_group(
+        "join",
+        &pipelines.get_bind_group_layout(&pipeline.layout),
+        &BindGroupEntries::sequential((
+            &terms,
+            scene.main_texture_view(),
+            &depth.texture.default_view,
+            &motion.texture.default_view,
+            &histories.pictures[read].default_view,
+            &histories.nearest[read].default_view,
+            &pipeline.sampler,
+        )),
+    );
+    let attach = |view| {
+        Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations::default() })
+    };
+    let picture = target.post_process_write();
+    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+        label: Some("join"),
+        color_attachments: &[
+            attach(picture.destination),
+            attach(&histories.pictures[write].default_view),
+            attach(&histories.nearest[write].default_view),
+        ],
+        ..default()
+    });
+    pass.set_pipeline(ready);
+    pass.set_bind_group(0, &bindings, &[]);
+    pass.draw(0..3, 0..1);
+}
