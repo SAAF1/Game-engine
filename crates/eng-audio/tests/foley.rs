@@ -873,13 +873,20 @@ fn every_rung_is_heard() {
         let start = scene.world.character(who).unwrap().position;
         let mut heard = Vec::new();
         let mut climb = |scene: &mut Scene, speed: f64, ticks: std::ops::Range<u32>| {
-            let mut sound = Vec::new();
+            let (mut sound, ticks_begin) = (Vec::new(), ticks.start);
             for tick in ticks {
                 let rotation = DQuat::from_rotation_z(roll * (f64::from(tick) * DT).sin());
                 scene.world.move_kinematic(deck, Pose { position: rotation * DVec3::NEG_Y * 0.5, rotation }).unwrap();
                 let input = CharacterInput { climb: Some(speed), ..Default::default() };
                 scene.world.set_character_input(who, input).unwrap();
                 sound.extend(scene.follow(DT, who));
+            }
+            // Hands and feet are already on a rung, so the next is half a rung away: 0.25 s at 0.6 m/s.
+            if ticks_begin == 0 {
+                let first = levels(&sound).iter().position(|level| *level > AUDIBLE).unwrap();
+                let climbed = scene.world.character(who).unwrap().position.y - start.y;
+                println!("the first rung after {first} steps, {climbed:.2} m in all");
+                assert!((8..=25).contains(&first), "the first rung after {first} steps");
             }
             heard.push(beginnings(&sound));
             loudest(&sound)

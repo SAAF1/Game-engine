@@ -3,7 +3,7 @@
 
 use eng_audio::*;
 use eng_core::*;
-use eng_ocean::{GerstnerOcean, WaterSurface};
+use eng_ocean::{GerstnerOcean, WaterSample, WaterSurface};
 use eng_physics::PhysicsApi;
 use eng_sim::SimApi;
 use naval::sound::*;
@@ -241,4 +241,36 @@ fn only_what_rushes_past_her_counts() {
     assert!(under_way[0] > standing[0] + 15.0);
     // The wind comes from ahead on one side, so her own way makes it stronger or weaker.
     assert!((under_way[1] - standing[1]).abs() > 3.0);
+}
+
+/// Flat water that streams.
+struct Stream(DVec3);
+
+impl WaterSurface for Stream {
+    fn sample(&self, _: f64, _: f64, _: f64) -> WaterSample {
+        WaterSample { height: 0.0, normal: DVec3::Y, velocity: self.0 }
+    }
+}
+
+/// Water that goes along with her makes no bow wave.
+#[test]
+fn a_current_counts_as_much_as_her_own_way() {
+    let hear = |stream: f64| {
+        let mut bank = Bank::load(&folder().join("sail.sounds.ron")).unwrap();
+        bank.sounds.values_mut().for_each(|sound| sound.loudness_db = -80.0);
+        bank.weather.wind_db = -100.0;
+        for (_, flow) in bank.flows.iter_mut().filter(|(name, _)| *name != "bow wave") {
+            (flow.loudness_db, flow.most_db) = (-80.0, 0.0);
+        }
+        let mut voyage = Voyage::with(&folder(), bank).unwrap();
+        for _ in 0..60 {
+            voyage.step(&Stream(DVec3::Z * stream), DQuat::IDENTITY).unwrap();
+        }
+        let sound = &voyage.player.recording()[48_000..];
+        10.0 * (sound.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / sound.len() as f64).log10()
+    };
+    // She makes about 6 m/s.
+    let [along, slower, none] = [-6.5, -3.0, 0.0].map(hear);
+    println!("{along:.1} dB with her, {slower:.1} dB half as fast, {none:.1} dB in still water");
+    assert!(along < slower - 15.0 && slower < none - 8.0);
 }
