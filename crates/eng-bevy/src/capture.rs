@@ -215,12 +215,14 @@ impl<S: SimApi + Send + Sync + 'static> Director<S> {
         self.player = Player::remembering(sim, RUN_UP as usize + 2).into();
     }
 
-    /// The moment `lead` steps before the next picture. `None` if the simulation failed, which has been dealt with.
-    fn play_to(&mut self, lead: u32, hits: &mut Hits, exit: &mut MessageWriter<AppExit>) -> Option<Frame> {
+    /// The moment `lead` steps before the next picture, and where everything has been. `None` if the simulation failed, which
+    /// has been dealt with. The trails reach to the newest step, also when an older moment is drawn. Whoever reads them skips
+    /// what comes later.
+    fn play_to(&mut self, lead: u32, hits: &mut Hits, exit: &mut MessageWriter<AppExit>) -> Option<(Frame, Trails)> {
         let at = self.todo.front()?.at - lead as f64 * DT;
         let player = self.player.get_mut().expect("nothing panics while holding this");
         let error = match player.play_to(at, hits) {
-            Ok(frame) => return Some(frame),
+            Ok(frame) => return Some((frame, player.trails().clone())),
             Err(error) => error,
         };
         let problem = format!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
@@ -233,11 +235,6 @@ impl<S: SimApi + Send + Sync + 'static> Director<S> {
             exit.write(AppExit::error());
         }
         None
-    }
-
-    /// They reach to the newest step, also when an older moment is drawn. Whoever reads them skips what comes later.
-    fn trails(&mut self) -> Trails {
-        self.player.get_mut().expect("nothing panics while holding this").trails().clone()
     }
 
     /// The studio survives a picture that fails.
@@ -450,9 +447,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             let frames = cinema.as_ref().is_some_and(|c| c.collects_frames(&look, &without));
             director.run_up = if frames { RUN_UP } else { 0 };
             let lead = if filming { 0 } else { director.run_up };
-            let Some(now) = director.play_to(lead, &mut hits, &mut exit) else { return };
+            let Some((now, trails)) = director.play_to(lead, &mut hits, &mut exit) else { return };
             frame.0 = now;
-            commands.insert_resource(director.trails());
+            commands.insert_resource(trails);
             let take = director.todo.front().expect("checked above");
             match &take.from {
                 From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),
@@ -470,8 +467,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             // Only the simulation has moved on, so this very frame can be the next picture.
         }
         Step::WarmUp(left) if left < director.run_up => {
-            let Some(now) = director.play_to(left, &mut hits, &mut exit) else { return };
+            let Some((now, trails)) = director.play_to(left, &mut hits, &mut exit) else { return };
             frame.0 = now;
+            commands.insert_resource(trails);
             if left + 1 == director.run_up {
                 // From here on every picture must get the same frames, whatever was drawn before it. Smoothing,
                 // shadows and occlusion pick their pattern by the count.
