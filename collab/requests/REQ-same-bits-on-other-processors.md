@@ -21,6 +21,8 @@ CI's Linux machines give two sets of fingerprints for the same gates. This is no
 
 **The system's sine isn't it, but would be next.** `sin`, `cos`, `exp`, `hypot` and `acos` of glibc also depend on the processor. With `GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA`, 4,133 of 6 million results of `sin_cos` changed. The fingerprints of `calm`, `volley` and `waves_1` to `waves_4` didn't: Jolt takes forces with fewer digits, and that rounds the difference away nearly always. Nearly isn't always.
 
+**Saves too:** a saved game knows its ocean and buoyancy by a checksum of numbers rounded to 5 digits (`Runner::water` in `eng-sim`). On another kind of processor a number on the edge of rounding could refuse a good save, wrongly but safely. When saves are to travel between machines, compare those numbers with a tolerance instead.
+
 ## Ideas
 1. Build Jolt with `cross-platform-deterministic`. That is one feature of `oxijolt` ([ADR-002](../../docs/decisions/ADR-002-jolt-physics-oxijolt.md)). Its cost isn't measured.
 2. Use the crate `libm` in simulation crates instead of the system's functions, as `eng-env` does, and forbid the others in `cargo xtask check`.
