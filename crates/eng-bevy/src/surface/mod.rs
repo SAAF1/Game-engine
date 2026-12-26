@@ -36,12 +36,26 @@ pub struct SurfacePlugin;
 impl Plugin for SurfacePlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "surface.wesl");
+        embedded_asset!(app, "thin.wesl");
+        embedded_asset!(app, "vertex.wesl");
+        embedded_asset!(app, "depth.wesl");
         app.init_resource::<Wetness>()
             .init_resource::<ConstantNoise>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
+            .add_systems(Startup, load_thin)
             .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<ConstantNoise>)));
     }
+}
+
+/// Keeps the file that both vertex shaders import from alive.
+#[derive(Resource)]
+struct Thin(#[allow(dead_code)] Handle<Shader>);
+
+fn load_thin(assets: Res<AssetServer>, mut commands: Commands) {
+    commands.insert_resource(Thin(
+        assets.load(AssetPath::from_path_buf(embedded_path!("thin.wesl")).with_source("embedded")),
+    ));
 }
 
 pub(crate) type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
@@ -111,6 +125,12 @@ struct SurfaceTerms {
 }
 
 impl MaterialExtension for Surface {
+    fn vertex_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("vertex.wesl")).with_source("embedded"))
+    }
+    fn prepass_vertex_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("depth.wesl")).with_source("embedded"))
+    }
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("surface.wesl")).with_source("embedded"))
     }

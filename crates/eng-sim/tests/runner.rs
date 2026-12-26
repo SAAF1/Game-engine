@@ -55,8 +55,10 @@ fn a_raft_rests_at_the_calculated_height_in_calm_water() {
 #[test]
 fn a_ball_gets_the_ships_velocity_and_the_ship_gets_the_recoil() {
     let mut sim = Runner::<FakeWorld>::load(&scenario("raft.scenario.ron")).unwrap();
-    (0..120).for_each(|_| sim.step().unwrap());
     let raft = |sim: &Runner<FakeWorld>| sim.physics().body(sim.bodies()[0]).unwrap().motion.linear;
+    (0..119).for_each(|_| sim.step().unwrap());
+    let earlier = raft(&sim);
+    sim.step().unwrap();
     let before = raft(&sim);
     assert!(before.y.abs() > 0.01, "the raft should be bobbing: {before}");
     assert!(sim.frame().projectiles.is_empty());
@@ -64,8 +66,9 @@ fn a_ball_gets_the_ships_velocity_and_the_ship_gets_the_recoil() {
     assert_eq!(sim.frame().projectiles.len(), 1);
     let shot = &sim.flights()[0];
     assert!((shot.velocity - (before + DVec3::new(0.0, 0.0, -400.0))).length() < 1e-9);
-    // 14.5 kg at 400 m/s against 65.6 t is 88 mm/s. Water moving at up to 1.5 m/s drags it by at most 4 mm/s in a step.
-    assert!((raft(&sim).z - before.z - 14.5 * 400.0 / 65600.0).abs() < 4e-3);
+    // 14.5 kg at 400 m/s against 65.6 t is 88 mm/s. The waves push her too, about as hard as in the step before.
+    let waves = before.z - earlier.z;
+    assert!((raft(&sim).z - before.z - waves - 14.5 * 400.0 / 65600.0).abs() < 4e-3);
 }
 
 #[test]

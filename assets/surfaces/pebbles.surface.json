@@ -5,11 +5,11 @@
   "textureSize": 2048,
   "color": {
     "tint": [
-      0.8,
-      0.78,
-      0.74
+      0.62,
+      0.64,
+      0.63
     ],
-    "saturation": 0.75
+    "saturation": 0.45
   },
   "roughness": [
     0.35,
@@ -28,9 +28,9 @@
     "soak": 0.85,
     "patina": 0.1,
     "patinaColor": [
-      0.3,
-      0.245,
-      0.18
+      0.23,
+      0.2,
+      0.16
     ],
     "translucent": 0,
     "untile": true
