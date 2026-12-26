@@ -29,14 +29,26 @@ fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, 
     let (mut off, mut lost, mut last) = (0, 0, start);
     let height = case.is_multiple_of(3).then_some(1.1);
     let speed = [1.4, 1.4, 0.7, 2.5][case as usize % 4];
-    let mut wait = 60;
+    // Every fifth stands still for a while now and then.
+    let stops = case % 5 == 4;
+    let mut wait: i32 = 60;
     let mut deepest = f64::MIN;
     while last.z < 12.0 * tread + 1.0 {
         time += DT;
         wait -= 1;
         let grounded = world.character(who).unwrap().grounded;
         let jump = jumps && wait < 0 && last.z > 0.0 && last.z < 10.0 * tread;
-        world.set_character_input(who, CharacterInput { walk: DVec3::Z * speed, jump, height, climb: None }).unwrap();
+        world
+            .set_character_input(
+                who,
+                CharacterInput {
+                    walk: DVec3::Z * if stops && wait.rem_euclid(97) < 40 { 0.0 } else { speed },
+                    jump,
+                    height,
+                    climb: None,
+                },
+            )
+            .unwrap();
         world.move_kinematic(deck, place(time)).unwrap();
         world.step().unwrap();
         let state = world.character(who).unwrap();

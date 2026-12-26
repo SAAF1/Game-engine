@@ -804,6 +804,9 @@ impl Character {
         up: DVec3,
         settings: &ExtendedUpdateSettings,
     ) -> Result<(), PhysicsError> {
+        let walking = self.input.walk.with_y(0.0) != DVec3::ZERO;
+        // Someone who stands on an edge stays on top of it. Lowered into it, they would be let out again and shake.
+        let edge = if walking { EDGE } else { TIGHT };
         let above = point_out(world.character(self.jolt).map_err(invalid)?.position());
         self.glide(world, -up * STEP / DT, &settings.walk_stairs_step_up(vec_in(DVec3::ZERO)))?;
         self.footing = self.find_footing(world)?;
@@ -824,7 +827,7 @@ impl Character {
         });
         let below = below.unwrap_or(above);
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(below)).map_err(invalid)?;
-        if self.footing.is_none() || self.sunk(world)? <= EDGE {
+        if self.footing.is_none() || self.sunk(world)? <= edge {
             return Ok(());
         }
         // Go down only as far as they fit. They stand on the edge until they are past it.
@@ -833,7 +836,7 @@ impl Character {
             let share = (fits + sinks) / 2.0;
             let place = point_in(above.lerp(below, share));
             world.character_mut(self.jolt).map_err(invalid)?.set_position(place).map_err(invalid)?;
-            if self.sunk(world)? <= EDGE { fits = share } else { sinks = share }
+            if self.sunk(world)? <= edge { fits = share } else { sinks = share }
         }
         let feet = above.lerp(below, fits);
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(feet)).map_err(invalid)?;
