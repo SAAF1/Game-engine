@@ -1606,7 +1606,8 @@ fn fragment(seen: Varyings) -> PrepassOutput {
         }
         in.world = hit.world;
         @if(MOTION_VECTOR_PREPASS && !GRID)
-        in.before = raise(hit.rest, 0.0, true);
+        // The ray stops a hair above the water, so only the difference is exact.
+        in.before = hit.world + raise(hit.rest, 0.0, true) - raise(hit.rest, 0.0, false);
         @if(MOTION_VECTOR_PREPASS && GRID)
         in.before = hit.world - sea.since * water_motion(hit);
         in.rest = hit.rest;
