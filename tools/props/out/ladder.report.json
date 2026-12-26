@@ -1,0 +1,65 @@
+{
+  "name": "ladder",
+  "source": {
+    "file": "ladder.glb",
+    "bytes": 106440,
+    "unzippedBytes": 106440,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 2188,
+    "triangles": 2104,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "ladder.glb": {
+      "bytes": 106744,
+      "sha256": "acb7c87a10c0dd5d5f239c93f0e7f2fa1ae95f3dcb57be8bb78d33711d813740"
+    },
+    "ladder.astc.glb": {
+      "bytes": 106752,
+      "sha256": "a44bdb7c75de7f6abbb02aa1dbd765156f6d97ba158ef9fd863e1a3723140458"
+    },
+    "ladder.model.ron": {
+      "bytes": 492,
+      "sha256": "e371a1f873ace91adeb30079dfe30f54c259d635c222a400b464148025723026"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

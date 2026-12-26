@@ -1,0 +1,16 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "net_with_floats.glb",
+    gltf_path_astc: "net_with_floats.astc.glb",
+    lods: [
+        (nodes: ["iron_LOD0", "rope_LOD0", "rope_net_LOD0", "spar_cork_LOD0"], min_screen_height: 0.3),
+        (nodes: ["iron_LOD1", "rope_LOD1", "rope_net_LOD1", "spar_cork_LOD1"], min_screen_height: 0.1),
+        (nodes: ["iron_LOD2", "rope_LOD2", "rope_net_LOD2", "spar_cork_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

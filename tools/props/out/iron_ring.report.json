@@ -1,0 +1,64 @@
+{
+  "name": "iron_ring",
+  "source": {
+    "file": "iron_ring.glb",
+    "bytes": 95332,
+    "unzippedBytes": 95332,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 1942,
+    "triangles": 2404,
+    "attributes": 12,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "iron_ring.glb": {
+      "bytes": 95568,
+      "sha256": "0c1da3af922ff7d07cd14a8757e40b743f68352e3d525afec8d9231e2791296e"
+    },
+    "iron_ring.astc.glb": {
+      "bytes": 95572,
+      "sha256": "1f5b1317af8879af488e3956008b200da97a82bb66d4ac5453c0d192de84a3c6"
+    },
+    "iron_ring.model.ron": {
+      "bytes": 459,
+      "sha256": "ccb050d40314e2604777549e87311ead5f69be00c86860cf39c0bd187846a0fd"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 1,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 1,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron"
+  ],
+  "warnings": []
+}
