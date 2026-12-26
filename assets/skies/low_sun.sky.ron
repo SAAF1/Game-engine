@@ -5,9 +5,6 @@
     sun: Some((elevation: 6.71, lux: 25000, color: (1.1771, 0.9980, 0.4983))),
     // cd/m2 for a 1 in the files.
     nits: 1909.9,
-    // Color and brightness just above the horizon, in cd/m2: away from the sun, and toward it.
-    horizon: (2807.0027, 3749.6560, 4344.2266),
-    horizon_at_sun: (25734.3223, 24130.7227, 15893.3408),
     background: "low_sun.background.ktx2",
     reflections: "low_sun.reflections.ktx2",
     diffuse: "low_sun.diffuse.ktx2",

@@ -38,6 +38,7 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 /// A camera is measured after this long without a [`HITCH`], so that shaders and textures are ready.
@@ -56,8 +57,13 @@ const LONGEST_HIDDEN: f32 = 300.0;
 const LONGEST_SETTLE: f32 = 20.0;
 /// Bevy leaves things out of the picture until their shaders are prepared. After this long the times are worthless.
 const LONGEST_SHADERS: f32 = 60.0;
+/// Bevy only asks for new shaders while it draws. A slow machine's first pictures after a change can lack things and
+/// nothing says so yet.
+const FEWEST_BEFORE: usize = 10;
 /// One slow frame says little about whether the window is hidden, so none counts for more than this.
 const LONGEST_FRAME: f32 = 0.25;
+/// How long the window may take to close after the report is saved.
+const LONGEST_GOODBYE: Duration = Duration::from_secs(10);
 /// How long the graphics card's work is timed, with the sea and again without it.
 const PARTS_SECONDS: f32 = 3.0;
 const PARTS_SETTLE: f32 = 0.5;
@@ -129,9 +135,13 @@ struct Bench {
     started: bool,
     /// Since this stretch began.
     elapsed: f32,
+    /// Frames since then.
+    pictures: usize,
     /// Since the last hitch, until the measurement begins. Then since that.
     calm: f32,
     measuring: bool,
+    /// Whether shaders were missing when the frames began to be timed.
+    incomplete: bool,
     /// When this stretch began, to leave out passes only an earlier camera had.
     since: Instant,
     /// The camera being measured.
@@ -227,6 +237,12 @@ impl Bench {
         match std::fs::write(&self.report, &self.text) {
             Ok(()) => {
                 println!("\nsaved in {}", self.report.display());
+                // On GitHub's Windows machine the program was still there minutes later. Nothing is left to do.
+                std::thread::spawn(|| {
+                    std::thread::sleep(LONGEST_GOODBYE);
+                    println!("The window didn't close by itself, so it was made to.");
+                    std::process::exit(0);
+                });
                 AppExit::Success
             }
             Err(error) => {
@@ -277,8 +293,10 @@ impl Plugin for Benchmark {
             stage: Stage::Frames,
             started: false,
             elapsed: 0.0,
+            pictures: 0,
             calm: 0.0,
             measuring: false,
+            incomplete: false,
             since: Instant::now(),
             result: Measured::default(),
             text: String::new(),
@@ -342,13 +360,18 @@ fn measure(
         for sea in &sea {
             commands.entity(sea).insert(RenderLayers::layer(0));
         }
+        let kind = match data.scenario.characters.iter().any(|person| person.model.is_some()) {
+            true => extra::Kind::People,
+            false if surfaces.any() => extra::Kind::Surfaces,
+            false => extra::Kind::Plain,
+        };
         let cameras: Vec<_> = data.scenario.cameras.iter().map(|camera| camera.name.as_str()).collect();
-        commands.insert_resource(extra::Extra::new(&cameras, surfaces.any()));
+        commands.insert_resource(extra::Extra::new(&cameras, kind));
         return;
     };
     if !bench.started {
         bench.started = true;
-        (bench.elapsed, bench.calm, bench.measuring) = (0.0, 0.0, false);
+        (bench.elapsed, bench.pictures, bench.calm, bench.measuring) = (0.0, 0, 0.0, false);
         bench.since = Instant::now();
         if bench.stage == Stage::Frames {
             println!("camera {} of {}: {}", bench.camera + 1, data.scenario.cameras.len(), camera.name);
@@ -426,26 +449,24 @@ fn measure(
         return;
     }
     bench.elapsed += frame;
+    bench.pictures += 1;
     bench.calm += frame;
     let result = &mut bench.result;
     if !bench.measuring {
         let ready = match bench.stage {
             Stage::Frames => {
-                let unprepared = !shaders.list().is_empty();
+                let unprepared = !shaders.list().is_empty() || bench.pictures < FEWEST_BEFORE;
                 if frame > HITCH || unprepared {
                     bench.calm = 0.0;
                 }
                 let longest = if unprepared { LONGEST_SHADERS } else { LONGEST_SETTLE };
-                bench.calm >= SETTLE || bench.elapsed >= longest
+                (bench.calm >= SETTLE && !unprepared) || bench.elapsed >= longest
             }
             _ => bench.elapsed >= PARTS_SETTLE,
         };
         if ready {
-            let broken = if bench.stage == Stage::Frames { shaders.list() } else { Vec::new() };
-            if !broken.is_empty() {
-                eprintln!("{}", broken.join("\n"));
-                result.notes.push("NOT VALID, parts of the picture are missing: their shaders weren't ready".into());
-            } else if bench.stage == Stage::Frames && bench.calm < SETTLE {
+            bench.incomplete = !shaders.list().is_empty();
+            if bench.stage == Stage::Frames && bench.calm < SETTLE {
                 result.notes.push(format!("frames never got steady in {LONGEST_SETTLE:.0} s before this"));
             }
             (bench.measuring, bench.calm) = (true, 0.0);
@@ -467,6 +488,12 @@ fn measure(
     }
     bench.stage = match bench.stage {
         Stage::Frames => {
+            // Asked at both ends, because a shader can also be missing later.
+            let broken = shaders.list();
+            if bench.incomplete || !broken.is_empty() {
+                eprintln!("{}", broken.join("\n"));
+                result.notes.push("NOT VALID, parts of the picture are missing: their shaders weren't ready".into());
+            }
             result.stats = stats.get();
             result.passes = passes(&diagnostics, bench.since);
             if gpu.supported() { Stage::Parts } else { Stage::Frames }
