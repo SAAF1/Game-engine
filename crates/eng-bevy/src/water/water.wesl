@@ -4,6 +4,7 @@ import bevy_pbr::render::{
     shadows::fetch_directional_shadow,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings::view,
+    pbr_lighting::F_AB,
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
@@ -1066,7 +1067,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
     let thin = smoothstep(-0.2, 1.0, crest) * (1.0 - 0.7 * abs(to_eye.y));
-    let clear = mix(vec3(0.004, 0.022, 0.034), vec3(0.012, 0.07, 0.072), thin * 0.5);
+    // Beside a hull less light gets in: she covers half of the sky, and shades the water under her.
+    let lit = mix(0.35, 1.0, smoothstep(0.0, 6.0, ships.distance));
+    let clear = lit * mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
     let shoal = mix(clear, vec3(0.03, 0.15, 0.13), ground.share * exp(-0.25 * max(depth, 0.0)));
     let body = mix(shoal, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
@@ -1106,7 +1109,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
-    light += vec4(ship.rgb * (0.02 + (max(1.0 - mirror, 0.02) - 0.02) * edge), 0.0);
+    // The same share as of the sky she hides. With more, her dark side would not darken the water.
+    let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
+    light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if hides >= 0.995 {
         picture.color = main_pass_post_lighting_processing(pbr, light);
@@ -1213,6 +1218,8 @@ struct Card {
     /// How dense it is, and its share of its life. The curl at a bow has -1 as its share.
     @location(3) state: vec2<f32>,
     @location(4) normal: vec3<f32>,
+    /// On the curl: metres along the hull, and up and over the sheet.
+    @location(5) sheet: vec2<f32>,
 }
 
 /// The `n`th random number of card `card` in throw `seed`.
@@ -1242,26 +1249,27 @@ fn crest_then(rest: vec2<f32>, ago: f32) -> f32 {
     return crest / steepest;
 }
 
-const CURL_LENGTH: f32 = 9.0;
+const CURL_LENGTH: f32 = 13.0;
 
 /// A place on the curl: `along` from 0 at the stem to 1, `across` from -1 at the hull to 1 outside.
 @if(SPRAY)
 fn curl_at(b: Bow, side: f32, along: f32, across: f32) -> vec3<f32> {
     let behind = CURL_LENGTH * along;
     let third = min(u32(behind / 3.0), 2u);
-    let hull = mix(b.half_width[third], b.half_width[third + 1u], behind / 3.0 - f32(third));
+    let hull = mix(b.half_width[third], b.half_width[third + 1u], min(behind / 3.0 - f32(third), 1.0));
     let out_dir = side * vec2(-b.ahead.y, b.ahead.x);
     let at_stem = b.place.xz - b.ahead * behind;
     let lumps_here = lumps(at_stem * 1.5 + b.ahead * b.speed * sea.time * 1.5) - 0.2;
     // It peels off the hull as it runs aft, and gets wider and lower.
-    let wide = 0.35 + 0.13 * behind;
-    let middle = hull + 0.15 + 0.2 * behind + 0.3 * lumps_here;
-    // A bow throws water up to a good part of the height it would fall from to be this fast.
-    let high = 0.85 * b.speed * b.speed / 19.62 * smoothstep(0.0, 0.12, along) * exp(-behind / (0.6 + 0.8 * b.speed))
-        * (0.7 + 1.8 * lumps_here) * smoothstep(1.0, 0.7, along);
-    // Torn along its top.
-    let torn = noise(at_stem * 1.0 + out_dir * across * 0.5, 4.0) - 0.4;
-    let round = (1.0 - across * across) * (1.0 + 1.1 * torn);
+    let wide = 0.4 + 0.09 * behind;
+    let middle = hull + 0.2 + 0.09 * behind + 0.3 * lumps_here;
+    // A bow throws water up about as high as it would fall from to be this fast, and the thin top goes higher.
+    let high = 1.25 * b.speed * b.speed / 19.62 * smoothstep(0.0, 0.05, along) * exp(-behind / (1.0 + 1.1 * b.speed))
+        * (0.55 + 2.2 * lumps_here) * smoothstep(1.0, 0.7, along);
+    // Torn along its top into tongues, which stay with the water while she moves on.
+    let tongue = noise(at_stem + 5.0, 2.0) * 0.6 + noise(at_stem + 9.0, 4.0) * 0.6;
+    let torn = tongue * tongue * 2.2 - 0.5;
+    let round = (1.0 - across * across) * (1.0 + torn);
     // The top leans outward.
     let aside = middle + wide * across + 0.35 * high * round;
     let rest = at_stem + out_dir * aside;
@@ -1288,7 +1296,7 @@ fn curl(number: u32, at: vec2<f32>) -> Card {
     out.position = position_world_to_clip(out.world);
     out.corner = at;
     // The foam's pattern stays with the water while she moves on.
-    out.seed = out.world.xz;
+    out.sheet = vec2(dot(out.world.xz, b.ahead), dot(out.world.xz, side * vec2(-b.ahead.y, b.ahead.x)) + 1.2 * out.world.y);
     out.state = vec2(going, -1.0);
     return out;
 }
@@ -1323,10 +1331,10 @@ fn vertex(in: Vertex) -> Card {
             // Thrown by the bow as it moves on, up to three metres behind the stem.
             let thrown_from = b.place.xz + b.velocity * (b.ago - age) + out_dir * (0.5 * chance(card, seed, 9u) + 0.5 * far + mix(b.half_width[u32(3.0 * far)], b.half_width[min(u32(3.0 * far) + 1u, 3u)], fract(3.0 * far))) - ahead * 3.0 * far * far;
             let v = vec3(out_dir * (1.0 + 2.6 * chance(card, seed, 3u)) + (0.75 + 0.45 * chance(card, seed, 11u)) * b.velocity, 0.0).xzy
-                + vec3(0.0, (1.0 + 3.6 * up * up) * (0.5 + 0.9 * b.strength), 0.0);
+                + vec3(0.0, (0.7 + 2.3 * up * up) * (0.5 + 0.9 * b.strength), 0.0);
             place = vec3(thrown_from.x, b.place.y, thrown_from.y) + thrown(v, age);
             life = 0.35 + 0.75 * up * (0.5 + 0.5 * b.strength);
-            size = (0.14 + 0.55 * age) * (0.7 + 0.9 * chance(card, seed, 4u));
+            size = (0.13 + 0.3 * age) * (0.7 + 0.9 * chance(card, seed, 4u));
             // The mass low down is thick. What flies high is only drops.
             dense = (0.6 + 0.6 * smoothstep(0.0, 0.5, b.strength)) * (1.15 - 0.75 * up) * smoothstep(0.0, 0.08, b.strength);
         }
@@ -1391,17 +1399,21 @@ fn vertex(in: Vertex) -> Card {
     return out;
 }
 
-/// Broken water: white where it is torn, green and see-through in between.
+/// Broken water: solid low down, torn into strands along its top. It has holes and is never half see-through, because
+/// that looks like smoke in front of a dark hull.
 @if(SPRAY)
 fn shade_curl(in: Card) -> vec4<f32> {
     let along = in.corner.x;
     let across = in.corner.y;
-    let place = in.world.xz;
-    let streaks = noise(place, 2.0) * 0.3 + noise(place + in.world.y * 2.0, 8.0) * 0.4 + noise(place + in.world.y * 3.0, 32.0) * 0.3;
-    // Whitest on its crest and near the stem.
-    let white = smoothstep(0.45, 0.6, streaks + 0.25 * (1.0 - abs(across - 0.2)) - 0.12 * along);
-    let edge = (1.0 - smoothstep(0.45, 1.0, abs(across) + 0.5 * (streaks - 0.5))) * smoothstep(0.0, 0.04, along) * (1.0 - smoothstep(0.55, 1.0, along + 0.4 * (streaks - 0.5)));
-    let alpha = saturate(in.state.x * edge * mix(0.12, 0.95, white));
+    // Strands run up the sheet.
+    let strand = in.sheet * vec2(1.0, 0.45);
+    let streaks = noise(strand, 2.0) * 0.25 + noise(strand + 5.0, 8.0) * 0.4 + noise(in.sheet, 32.0) * 0.35;
+    let ridge = 1.0 - abs(across);
+    let thins = 0.3 * ridge * ridge + 0.28 * along + 0.25 * smoothstep(0.6, 1.0, abs(across)) + 0.3 * smoothstep(0.05, 0.0, along);
+    let alpha = saturate(in.state.x * smoothstep(0.0, 0.1, streaks - 0.12 - thins) * (1.0 - smoothstep(0.85, 1.0, along)));
+    // Thick foam is white. Where it is thin, the water shows green.
+    let white = smoothstep(0.02, 0.2, streaks - 0.12 - thins);
+    let place = in.sheet;
     if alpha < 0.004 {
         discard;
     }
@@ -1412,11 +1424,13 @@ fn shade_curl(in: Card) -> vec4<f32> {
     pbr.V = to_eye;
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     let bumps = (vec3(noise(place, 8.0), noise(place + 3.0, 8.0), noise(place + 7.0, 8.0)) - 0.5) * 1.6;
-    let normal = normalize(in.normal + vec3(0.0, 0.5, 0.0) + bumps);
+    let normal = normalize(0.6 * in.normal + vec3(0.0, 1.0, 0.0) + bumps);
     pbr.world_normal = normal;
     pbr.N = facing(normal, to_eye);
-    pbr.material.base_color = vec4(mix(vec3(0.05, 0.17, 0.17), vec3(0.9, 0.93, 0.94), white), 1.0);
-    pbr.material.perceptual_roughness = mix(0.25, 0.95, white);
+    // Hollows between the strands are darker, because little light gets into them.
+    let hollow = smoothstep(0.62, 0.38, streaks) * (0.4 + 0.6 * ridge);
+    pbr.material.base_color = vec4(mix(vec3(0.45, 0.58, 0.58), vec3(0.86, 0.9, 0.91), white) * (1.0 - 0.6 * hollow), 1.0);
+    pbr.material.perceptual_roughness = 0.95;
     pbr.material.reflectance = vec3(0.354);
     let light = apply_pbr_lighting(pbr).rgb;
     return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
@@ -1437,10 +1451,12 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     let at = in.corner * 2.0 + in.seed;
     let clumps = noise(at, 1.0) * 0.6 + noise(at, 4.0) * 0.4;
     let drops = smoothstep(0.62, 0.8, noise(at + 11.0, 8.0));
-    let body = smoothstep(0.35 + 0.35 * in.state.y, 0.85, clumps + 0.45 * (1.0 - from_middle));
-    let falls_off = (1.0 - smoothstep(0.1, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
-    let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y);
-    let alpha = saturate(in.state.x * fades * falls_off * (0.8 * body + (0.15 + 0.5 * in.state.y) * drops));
+    // It breaks up into ever fewer pieces. Turning see-through would look like smoke.
+    let least = 0.45 + 0.45 * in.state.y;
+    let body = smoothstep(least, least + 0.16, clumps + 0.45 * (1.0 - from_middle));
+    let falls_off = (1.0 - smoothstep(0.5, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
+    let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y);
+    let alpha = saturate(in.state.x * fades * falls_off * (0.95 * body + (0.15 + 0.35 * in.state.y) * drops));
     if alpha < 0.004 {
         discard;
     }
