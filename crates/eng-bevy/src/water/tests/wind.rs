@@ -124,7 +124,7 @@ fn a_light_wind_ruffles_the_water() {
             Transform::from_xyz(1.0, 1.0, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
         ));
         studio.aim(DVec3::ZERO, DVec3::Y * 4.0, Vec3::new(0.3, -0.5, -1.0), 50f64.to_radians(), 12.0);
-        (0..4).for_each(|_| studio.app.update());
+        studio.settle();
         let picture = studio.photograph();
         let (mut change, mut whole) = (0.0, 0.0);
         for pair in picture.windows(2).filter(|pair| pair[0].1 == pair[1].1) {
@@ -185,7 +185,7 @@ fn drawn_height_matches_in_other_winds() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn no_crest_is_skipped_in_a_wind() {
-    first_water(&[("wind", wind_sea(1))], 3001);
+    first_water(&[("wind", wind_sea(1))], 3001, 20);
 }
 
 #[test]
@@ -210,6 +210,26 @@ fn open_water_in_a_wind_is_right_100_km_out() {
     assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
 }
 
+#[test]
+#[ignore = "9 minutes, for REQ-gate-5-water.md"]
+fn open_water_in_other_winds() {
+    let seas = [
+        ("30 m/s, 1500 km", 30.0, 1500e3),
+        ("15 m/s, 10 km", 15.0, 10e3),
+        ("20 m/s, 20 km", 20.0, 20e3),
+        ("20 m/s, 500 km", 20.0, 500e3),
+    ];
+    let seas = seas.map(|(name, speed, fetch)| {
+        let mut sea = wind_sea(1);
+        let wind = sea.wind.as_mut().unwrap();
+        (wind.wind_speed_10m, wind.fetch) = (speed, fetch);
+        (name, sea)
+    });
+    let rows = measure_open_water(&seas, &[2.5, 5.0, 50.0], DVec3::ZERO);
+    let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
+    assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
+}
+
 /// The sea of the physics gates, which has the test sea's waves twice as high.
 #[test]
 #[ignore = "a measurement, for REQ-gate-5-water.md"]
@@ -217,4 +237,32 @@ fn open_water_in_the_rough_test_sea() {
     let sea = include_str!("../../../../../sandboxes/naval/scenarios/m1_rough.sea.ron");
     let rows = measure_open_water(&[("rough", SeaState::from_ron(sea).unwrap())], &[2.5, 5.0, 50.0], DVec3::ZERO);
     assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
+}
+
+/// Straight down lies just below the picture's lower edge, between its middle and a corner. The rings that are missing
+/// there would leave water metres off.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_rolled_camera_that_looks_steeply_down_sees_true_water() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let sea = wind_sea(1);
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = studio(&sim, &sea, false);
+    let fov = 50f64.to_radians();
+    let (y, x) = ((fov / 2.0).tan(), (fov / 2.0).tan() * f64::from(WIDTH) / f64::from(HEIGHT));
+    // The camera's own direction that has to point straight down, and a turn that does it.
+    let down = DVec3::new(0.5 * x, -1.02 * y, -1.0).normalize();
+    let turn = DQuat::from_rotation_y(0.7) * DQuat::from_rotation_arc(down, DVec3::NEG_Y);
+    for height in [12.0, 20.0, 70.0] {
+        let eye = DVec3::Y * height;
+        studio.aim(DVec3::ZERO, eye, Vec3::NEG_Z, fov, 9.0);
+        let world = studio.app.world_mut();
+        let mut camera = world.query_filtered::<&mut Transform, With<SceneCamera>>().single_mut(world).unwrap();
+        camera.rotation = turn.as_quat();
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        let e = errors(&water, &ocean, 9.0, eye, fov, |p| p.distance(eye) < 150.0);
+        println!("rolled, {height} m up: {} pixels, worst {:.1} mm", e.count, e.metres * 1000.0);
+        assert!(e.count > 100_000 && e.metres <= 0.05, "{} m off", e.metres);
+    }
 }

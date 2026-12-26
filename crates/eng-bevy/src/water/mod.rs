@@ -1,5 +1,6 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
+mod chop;
 mod film;
 mod grid;
 mod hulls;
@@ -43,7 +44,7 @@ use sea::{MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
 use spray::{BURSTS, Bow, Burst, SprayMaterial};
 use std::collections::HashMap;
-use view_grid::{GridTerms, Spacings, ViewGrid};
+use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub struct WaterPlugin;
@@ -54,6 +55,9 @@ pub struct WaterChecks {
     /// Instead of a color, each water pixel holds its distance along the view direction, for
     /// [`water_depth`]. Needs an `Hdr` camera without tone mapping, bloom or anti-aliasing.
     pub show_depth: bool,
+    /// Or how far its water has moved over the picture since the last one, as a share of the picture's size. Needs
+    /// Bevy's `MotionVectorPrepass`.
+    pub show_motion: bool,
     /// Also draws the water inside ships.
     pub ignore_hulls: bool,
 }
@@ -95,7 +99,14 @@ struct WaterMaterial {
     #[texture(7)]
     ripples_2: Handle<Image>,
     #[texture(8)]
+    ripples_3: Handle<Image>,
+    /// Where foam gathers.
+    #[texture(12)]
     streaks: Handle<Image>,
+    /// See [`chop`].
+    #[texture(13, dimension = "2d_array")]
+    #[sampler(14)]
+    shape: Handle<Image>,
     /// A wind's sea, worked out for this view, see [`view_grid`].
     #[uniform(9)]
     grid: GridTerms,
@@ -174,7 +185,7 @@ struct SeaTerms {
     patches: [Patch; MAX_HULLS],
     rings: Rings,
     /// Where each tile of ripples lies, see [`ripples::Ripples::places`].
-    tiles: [Vec4; 4],
+    tiles: [Vec4; 5],
     /// World position of the render origin, wrapped so the foam pattern stays exact.
     noise_origin: Vec2,
     /// Bevy's height of the sea's middle level.
@@ -201,13 +212,16 @@ struct SeaTerms {
     bows: [Bow; MAX_HULLS],
     /// The camera, for spray around it.
     eye: Vec3,
-    /// How sharply a wind's sea can bend, in 1 / metres.
-    bend: f32,
+    /// How steep long waves and chop are together, at most.
+    steep_shape: f32,
     /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
     top: f32,
     pixel: f32,
-    /// See [`ripples::Ripples::bunching`].
+    /// Standard deviation of how much the chop squeezes the water, which decides with the long waves where
+    /// crests break. Shorter waves change so fast that foam would flicker.
     bunching: f32,
+    /// Up to where the two tiles of chop have a shape, in metres. Further out it would be less than a pixel.
+    chop_ends: Vec2,
     /// Seconds since the last picture, for motion vectors.
     since: f32,
     /// The real waves' phases when the last picture was drawn, for motion vectors.
@@ -401,11 +415,16 @@ fn spawn(
         floor,
     };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
-    let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
-    let [ripples_0, ripples_1, ripples_2, streaks] =
+    let ripples = prepared.swell.ripples.as_ref().zip(prepared.swell.chop.as_ref());
+    let mut tiles = ripples.map(|(ripples, chop)| ripples.images(chop)).unwrap_or_default().into_iter();
+    let shape = images.add(chop::shape_image(prepared.swell.chop.as_deref()));
+    let [ripples_0, ripples_1, ripples_2, ripples_3, streaks] =
         std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
+    if prepared.swell.ripples.is_some() && GridTerms::too_rough(&prepared.swell, &prepared.spacings) > TOO_ROUGH {
+        warn!("this sea is so rough that far water may be more than a pixel off through a strong spyglass");
+    }
     // The shore's waves are drawn on the mesh, which the grid doesn't know about.
     let view_grid = ViewGrid::new(prepared.swell.ripples.is_some() && prepared.floor.is_none(), &mut buffers);
     let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
@@ -419,7 +438,9 @@ fn spawn(
         ripples_0,
         ripples_1,
         ripples_2,
+        ripples_3,
         streaks,
+        shape,
         interiors: interiors.clone(),
         sea: sea_terms(
             &prepared,
@@ -496,6 +517,11 @@ fn update(
         terms.pixel = view.pixel;
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
+        let eye = view.eye.as_dvec3() + origin.0;
+        let water = prepared.ocean.sample(eye.x, eye.z, frame.0.time).height;
+        view_grid
+            .place
+            .see(eye.y >= water, prepared.swell.chop.as_ref().map_or(0.0, |c| chop::highest(c, frame.0.time)));
         view_grid.waves = terms.waves;
     }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
@@ -521,12 +547,15 @@ fn update(
         {
             material.sea = terms.clone();
             material.grid = view_grid.place;
-            // A megabyte for the GPU, so not again while the game is paused.
-            if let Some(ripples) = &prepared.swell.ripples
-                && drawn.ripples_at.replace(frame.0.time) != Some(frame.0.time)
+            // Half a megabyte for the GPU, so not again while the game is paused.
+            let t = frame.0.time;
+            if let Some((ripples, chop)) = prepared.swell.ripples.as_ref().zip(prepared.swell.chop.as_deref())
+                && drawn.ripples_at.replace(t) != Some(t)
             {
-                let handles = [&material.ripples_0, &material.ripples_1, &material.ripples_2];
-                for (handle, data) in handles.into_iter().zip(ripples.pictures(frame.0.time)) {
+                let WaterMaterial { ripples_0, ripples_1, ripples_2, ripples_3, shape, .. } = &*material;
+                let pictures =
+                    chop::slopes(chop, t).into_iter().chain(ripples.pictures(t)).chain([chop::shape(chop, t)]);
+                for (handle, data) in [ripples_0, ripples_1, ripples_2, ripples_3, shape].into_iter().zip(pictures) {
                     if let Some(mut image) = images.get_mut(handle) {
                         image.data = Some(data);
                     }
@@ -606,12 +635,13 @@ fn sea_terms(
         *slot = *wake;
     }
     let t = frame.0.time;
+    let chop_steep = swell.chop.as_ref().map_or(0.0, |chop| chop.variances()[1] as f32);
     SeaTerms {
         waves: swell.terms(origin.0, t),
         hulls: slots,
         patches: patch_slots,
         rings: Rings::new(view, radii),
-        tiles: swell.ripples.as_ref().map(|r| r.places(origin.0)).unwrap_or_default(),
+        tiles: swell.ripples.as_ref().zip(swell.chop.as_ref()).map(|(r, c)| r.places(c, origin.0)).unwrap_or_default(),
         noise_origin: Vec2::new(origin.0.x.rem_euclid(NOISE_PERIOD) as f32, origin.0.z.rem_euclid(NOISE_PERIOD) as f32),
         level: view.sea_level,
         real_end: swell.real as u32,
@@ -620,7 +650,7 @@ fn sea_terms(
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
         wake_count: trailing.len() as u32,
-        show_depth: checks.show_depth as u32,
+        show_depth: if checks.show_motion { 2 } else { checks.show_depth as u32 },
         show_mirror: 0,
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
@@ -632,10 +662,14 @@ fn sea_terms(
         bursts: [Burst::default(); BURSTS],
         bows: [Bow::default(); MAX_HULLS],
         eye: view.eye,
-        bend: 1.5 * swell.bend,
+        steep_shape: 1.2 * (swell.steepest.powi(2) + 3.5f32.powi(2) * chop_steep).sqrt(),
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
-        bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),
+        bunching: swell.chop.as_ref().map_or(0.0, |chop| chop.variances()[2].sqrt().max(1e-6) as f32),
+        chop_ends: swell.chop.as_ref().map_or(Vec2::ZERO, |chop| {
+            let end = |i: usize| 4.5 * chop.tiles[i].variances()[0].sqrt() as f32 / (0.2 * view.pixel);
+            Vec2::new(end(0), end(1))
+        }),
         since: (t - before) as f32,
         phases_before: swell.real_phases(origin.0, before),
     }
