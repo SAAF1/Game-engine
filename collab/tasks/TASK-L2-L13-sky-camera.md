@@ -58,8 +58,10 @@ From `m2/l2b-golden-sky`.
 
 ## Restart note, 2026-12-26
 1. PR #69 (sky and camera) is merged. PR #120 (`m2/l2c-overcast`) holds rounds two to four: golden sky, sharper water, overcast.
-2. `m2/l2d-golden-behind`, on top of it: `turn` now also turns a sky with a sun and its light. The golden sun stands behind her on the left.
-   Pictures: `render/sky-for-owner` on `m1/evidence`. Left: her shaded side is gray, not warm. `check --all`, then a PR once #120 is merged.
+2. `m2/l2d-golden-behind`, on top of it: `turn` now also turns a sky with a sun and its light. In `golden-behind.look.ron` the sun
+   stands behind her on the left. `golden.look.ron` stays as it was, with the sunset seen from the deck. `@saaf1` chooses.
+   Pictures: `render/sky-for-owner` on `m1/evidence`. Left: her shaded side is gray, not warm.
+   `warmth` doesn't cure it: from 0.02 on it turns the sky lilac. It needs light bounced off sea and clouds. `check --all`, then a PR once #120 is merged.
 3. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
 
 ## Fourth round: `m2/l2c-overcast`, beside plate 9

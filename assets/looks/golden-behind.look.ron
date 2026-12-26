@@ -1,0 +1,38 @@
+// golden.look.ron with the low sun behind a ship that is seen from the side, as in reference plate 1. Only the first sky differs.
+(
+    skies: [
+        (light: Sunset, sky: "../skies/golden.sky.ron", turn: -155, ev100: 11.3, visibility_km: 9),
+        (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 15),
+        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.5, visibility_km: 15),
+        (
+            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 8,
+            clear_m: 60, drizzle: 0.55, wetness: 0.4, turn: -131, grade: Some((contrast: 1.45, saturation: 0.95, warmth: 0.0, glare: 0.03)),
+        ),
+    ],
+    film: (
+        tone: Neutral,
+        grade: (contrast: 1.25, saturation: 1.08, warmth: 0.0, glare: 0.12),
+        grain: 0.004,
+        dark_edges: 0.12,
+        sharpness: 0.35,
+    ),
+    corners: (reach: 3.0, thickness: 3.0),
+    low: (
+        smoothing: Edges,
+        occlusion: Low,
+        shadows: (size: 1024, maps: 2, first: 15, reach: 120),
+        haze: true,
+        texture_samples: 4,
+        glare: false,
+        finish: false,
+    ),
+    medium: (
+        smoothing: Frames,
+        occlusion: High,
+        shadows: (size: 2048, maps: 3, first: 14, reach: 200),
+        haze: true,
+        texture_samples: 8,
+        glare: true,
+        finish: true,
+    ),
+)
