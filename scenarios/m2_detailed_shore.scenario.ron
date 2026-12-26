@@ -7,7 +7,7 @@
     seed: 1,
     duration: 30.0,
     // The wake needs no line: it follows from the ship's speed.
-    sea: "m2_breeze_wind.sea.ron",
+    sea: "m2_fresh_wind.sea.ron",
     objects: [
         // m2.scenario.ron has the plain ship and a bare shore. m2_detailed.scenario.ron (views A and B) and
         // m2_detailed_shore.scenario.ron (view C, with the beach) have the detailed models, which have to be made first:
