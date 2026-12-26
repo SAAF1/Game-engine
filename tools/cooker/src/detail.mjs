@@ -39,9 +39,13 @@ export class Parts {
     return part.p.length / 3 - 1;
   }
 
+  /** `far` parts are only seen from tens of metres away: what is smaller than a hand there is left out. */
+  tiny(...sizes) { return this.far && Math.max(...sizes) * (this.place?.scale ?? 1) < 0.11; }
+
   /** A straight board from `from` to `to`, `width` along `side` and `thick` along `up`, both measured across its middle line. */
   board(material, from, to, side, up, width, thick, { steps, bow = 0, ...options } = {}) {
     const length = Math.hypot(...sub(to, from));
+    if (this.tiny(width, length)) return;
     steps ??= Math.max(1, Math.round((length * (this.place?.scale ?? 1)) / [0.5, 1.2, 4][this.level]));
     const lift = between(-1, 1) * bow, frames = [];
     for (let i = 0; i <= steps; i++) {
@@ -99,6 +103,7 @@ export class Parts {
   /** Turns a profile of [distance along, radius] about an axis. `sharp` profiles keep their corners. */
   lathe(material, base, axis, profile, { sides = 32, wear = 0.5, look } = {}) {
     const { level } = this;
+    if (this.tiny(Math.max(...profile.map((q) => q[1])) * 2, Math.abs(profile.at(-1)[0] - profile[0][0]))) return;
     if (level) { sides = Math.max(level === 1 ? 6 : 4, Math.round(sides / (level === 1 ? 3.6 : 7))); profile = simpler(profile, (level === 1 ? 0.012 : 0.05) / (this.place?.scale ?? 1)); }
     const part = this.part(material), s = this.surface(material), a = unit(axis), u = unit(cross(a, Math.abs(a[1]) < 0.9 ? Y : X)), v = cross(a, u), id = random(), shift = [random(), random()];
     const widest = Math.max(...profile.map((q) => q[1])), repeats = Math.max(1, Math.round((TAU * widest) / s.size));
@@ -127,6 +132,8 @@ export class Parts {
 
   /** A round bar bent along points. */
   tube(material, points, radius, { sides = 8, closed = false, look = 0.5, id = random(), twist = 0, stretch = 1 } = {}) {
+    // A rope tells the shader how thick it is, so that it never gets thinner than a pixel. A net would turn solid.
+    if (material.startsWith('surface:rope') && material !== 'surface:rope/net' && typeof radius === 'number' && radius < 0.06) look = 1 + radius * (this.place?.scale ?? 1);
     const part = this.part(material), s = this.surface(material), count = points.length, first = part.p.length / 3, shift = [random(), random()];
     let up = null, far = 0;
     for (let i = 0; i < count; i++) {
@@ -146,6 +153,7 @@ export class Parts {
 
   /** Three strands laid round each other, as real rope is. */
   rope(points, r, { sides = 4, tarred = false, plain = false } = {}) {
+    if (this.far && r * (this.place?.scale ?? 1) < 0.012) return;
     const { level } = this, id = random(), material = tarred ? 'surface:rope/tarred' : 'surface:rope';
     if (level === 2 && r < 0.02) return;
     // Laid strands only show on rope thicker than a finger. Thin lines on a small gun are made a little stouter.
@@ -167,7 +175,7 @@ export class Parts {
   }
 
   ring(at, normal, r, bar, material = 'surface:iron', fine = 16) {
-    if (this.level === 2) return;
+    if (this.level === 2 || this.tiny(r * 2)) return;
     const steps = this.level ? 8 : fine;
     const u = unit(cross(normal, Math.abs(normal[1]) < 0.9 ? Y : X)), v = cross(unit(normal), u);
     this.tube(material, Array.from({ length: steps + 1 }, (_, i) => add(add(at, u, Math.cos((TAU * i) / steps) * r), v, Math.sin((TAU * i) / steps) * r)), bar, { closed: true, sides: this.level || fine < 16 ? 4 : 6, look: 0.6 });
@@ -341,19 +349,36 @@ function faceOutward({ p, n, index }) {
   }
 }
 
-/** Adds everything built to `document`, one node for each material and level. */
-export function addParts(document, m, suffix = '') {
+/** Sorts the triangles of a part into pieces by `region(x, y, z)` of their middle. */
+function pieces({ p, n, uv, look, index }, region) {
+  const found = new Map();
+  for (let i = 0; i < index.length; i += 3) {
+    const three = index.slice(i, i + 3), name = region(...[0, 1, 2].map((k) => three.reduce((sum, c) => sum + p[c * 3 + k], 0) / 3));
+    if (!found.has(name)) found.set(name, { p: [], n: [], uv: [], look: [], index: [], moved: new Map() });
+    const to = found.get(name);
+    for (const c of three) {
+      if (!to.moved.has(c)) { to.moved.set(c, to.p.length / 3); for (const [list, from, size] of [[to.p, p, 3], [to.n, n, 3], [to.uv, uv, 2], [to.look, look, 2]]) for (let k = 0; k < size; k++) list.push(from[c * size + k]); }
+      to.index.push(to.moved.get(c));
+    }
+  }
+  return [...found].sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+/** Adds everything built to `document`, one node for each material and level. With `region`, one for each region too, so that those out of sight aren't drawn. */
+export function addParts(document, m, suffix = '', region = null) {
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer(), scene = document.getRoot().listScenes()[0] ?? document.createScene('ship');
   const store = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
-  for (const [name, part] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (!part.index.length) continue;
-    faceOutward(part);
+  for (const [name, whole] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!whole.index.length) continue;
+    faceOutward(whole);
     const material = document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '')] ?? [1, 1, 1]), 1]);
-    const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
-      .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))
-      .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
-    const node = `${name.replace('surface:', '').replace('/', '_')}${suffix}`;
-    scene.addChild(document.createNode(node).setMesh(document.createMesh(node).addPrimitive(primitive)));
+    for (const [where, part] of region ? pieces(whole, region) : [['', whole]]) {
+      const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
+        .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))
+        .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
+      const node = `${name.replace('surface:', '').replace('/', '_')}${where && `_${where}`}${suffix}`;
+      scene.addChild(document.createNode(node).setMesh(document.createMesh(node).addPrimitive(primitive)));
+    }
   }
   return document;
 }
