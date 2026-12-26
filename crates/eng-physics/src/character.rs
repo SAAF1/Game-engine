@@ -63,6 +63,8 @@ const TIGHT: f32 = 0.005;
 const EDGE: f32 = 0.03;
 /// Stairs with steps of exactly [`STEP`] shouldn't fail by a hair, metres.
 const TOLERANCE: f64 = 0.01;
+/// In how many places to look for the next step down.
+const LOOKS: u32 = 8;
 /// People only stand up if that leaves this much room above them, metres.
 const HEADROOM: f32 = 0.01;
 /// Friction of feet on ground that is too steep to stand on.
@@ -807,7 +809,7 @@ impl Character {
         self.footing = self.find_footing(world)?;
         if self.footing.is_none() {
             // Along the edge of a high step that takes them too far or not far enough.
-            self.footing = self.straight_below(world, above, up)?;
+            self.footing = self.next_step(world, above, up)?;
         }
         // Jolt slides on along a slope after it lands, so go straight down to that slope instead.
         let below = self.footing.as_mut().and_then(|footing| {
@@ -844,39 +846,51 @@ impl Character {
         Ok(())
     }
 
-    /// The ground right under these feet, if it is flat enough to stand on and at most a step below the edge that
-    /// they are on. The feet hang below that edge already, so counting from them would make a jerk of a higher one.
-    fn straight_below(
-        &self,
-        world: &mut PhysicsWorld,
-        feet: DVec3,
-        up: DVec3,
-    ) -> Result<Option<Footing>, PhysicsError> {
+    /// The next ground below for someone who hangs on an edge, if it is at most a step below that edge. The feet hang
+    /// below it already, so counting from them would make a jerk of a higher ledge.
+    fn next_step(&self, world: &mut PhysicsWorld, feet: DVec3, up: DVec3) -> Result<Option<Footing>, PhysicsError> {
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(feet)).map_err(invalid)?;
         self.refresh(world)?;
-        let contacts = world.character(self.jolt).map_err(invalid)?.active_contacts();
-        // Walls beside them are no edge.
-        let edges = contacts.iter().filter(|c| vec_out(c.contact_normal).dot(up) > 0.1);
-        let edge = edges.map(|c| (point_out(c.position) - feet).dot(up)).fold(0.0, f64::max);
-        let far = STEP + TOLERANCE - edge;
+        let me = world.character(self.jolt).map_err(invalid)?;
+        let steepest = f64::from(me.cos_max_slope_angle());
+        // The edge that carries them most, or just did: walking fast, they are 3 cm past it already. Walls beside them
+        // carry nothing, and ground below the feet is no edge.
+        let carries = |c: &CharacterContact| vec_out(c.contact_normal).dot(up);
+        let place = |c: &CharacterContact| point_out(c.position) - feet;
+        let contacts = me.active_contacts();
+        let edges = contacts.iter().filter(|c| place(c).dot(up) > 0.0 && carries(c) > 0.1);
+        let edge = edges.max_by(|a, b| carries(a).total_cmp(&carries(b))).map(place).unwrap_or_default();
+        let far = STEP + TOLERANCE - edge.dot(up);
         if far <= 0.0 {
             return Ok(None);
         }
-        let ray = RayCast::new(point_in(feet), vec_in(-up * far));
-        // All of them come in a fixed order, so that a tie ends the same after loading a save.
-        let hits = world.cast_ray_all(&ray, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
-        let steepest = f64::from(world.character(self.jolt).map_err(invalid)?.cos_max_slope_angle());
-        let Some(hit) = hits.first().filter(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest) else {
-            return Ok(None);
-        };
-        let ground = pose(&world.body(hit.body).map_err(invalid)?);
-        let point = ground.point_to_local(feet - up * far * f64::from(hit.fraction));
-        Ok(Some(Footing {
-            body: hit.body,
-            point,
-            normal: ground.rotation.inverse() * vec_out(hit.normal),
-            home: point,
-        }))
+        // Steep stairs have shallow steps. Then their middle is past the next one, and they come to stand on its edge,
+        // so look back towards the edge that they are on as well.
+        let back = edge.reject_from(up);
+        let mut best: Option<(f64, Footing)> = None;
+        for i in 0..LOOKS {
+            let aside = back * f64::from(i) / f64::from(LOOKS);
+            let ray = RayCast::new(point_in(feet + aside), vec_in(-up * far));
+            // All hits come in a fixed order, so that a tie ends the same after loading a save.
+            let hits = world.cast_ray_all(&ray, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
+            let Some(hit) = hits.first().filter(|hit| hit.fraction > 0.0) else { continue };
+            // The round end of the capsule touches it there.
+            let high = (self.radius.powi(2) - aside.length_squared()).max(0.0).sqrt();
+            let normal = (up * high - aside) / self.radius;
+            let normal = if i == 0 { vec_out(hit.normal) } else { normal };
+            if vec_out(hit.normal).y < steepest || normal.y < steepest {
+                continue;
+            }
+            let down = far * f64::from(hit.fraction);
+            let sinks = down + self.radius - high;
+            if best.as_ref().is_none_or(|(least, _)| sinks < *least) {
+                let ground = pose(&world.body(hit.body).map_err(invalid)?);
+                let point = ground.point_to_local(feet + aside - up * down);
+                let normal = ground.rotation.inverse() * normal;
+                best = Some((sinks, Footing { body: hit.body, point, normal, home: point }));
+            }
+        }
+        Ok(best.map(|(_, footing)| footing))
     }
 
     /// How deep they are inside the ground or a ship, metres. Finds out what they touch first.

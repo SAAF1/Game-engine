@@ -436,6 +436,42 @@ fn the_ladder_leads_through_the_hatch() {
     assert!(end.y > 1.4 && end.z < -3.2, "from {at} they only got to {end}");
 }
 
+/// From the deck through the hatch to the deck below, on a ship that rolls 15 degrees: always with the feet on a step.
+#[test]
+fn people_walk_down_the_ladder_while_she_rolls() {
+    let ship = test_ship();
+    let swing =
+        |time: f64, degrees: f64, period: f64| degrees.to_radians() * (time * std::f64::consts::TAU / period).sin();
+    let rolled = |time| DQuat::from_rotation_x(swing(time, 5.0, 7.0)) * DQuat::from_rotation_z(swing(time, 15.0, 10.0));
+    for case in 0..12 {
+        let mut time = f64::from(case) * 3.1;
+        let mut world = World::new();
+        let hull = world.add_body(&body(&ship, BodyKind::Kinematic, MASS, rolled(time), 0.0)).unwrap();
+        let position = rolled(time) * DVec3::new(0.0, 1.9, -4.2);
+        let desc = CharacterDesc { height: HEIGHT, radius: RADIUS, mass: 80.0, position };
+        let person = world.add_character(&desc).unwrap();
+        let mut feet = DVec3::ZERO;
+        for step in 0..900 {
+            time += DT;
+            world.move_kinematic(hull, Pose { position: DVec3::ZERO, rotation: rolled(time) }).unwrap();
+            let pose = world.body(hull).unwrap().pose;
+            // First they land on the deck.
+            let speed = if step < 60 { 0.0 } else { [0.7, 1.4, 2.5][case as usize % 3] };
+            let ahead = (pose.rotation * DVec3::new(-feet.x, 0.0, 1.0)).with_y(0.0).normalize();
+            let input = CharacterInput { walk: ahead * speed, ..Default::default() };
+            world.set_character_input(person, input).unwrap();
+            world.step().unwrap();
+            let state = world.character(person).unwrap();
+            feet = world.body(hull).unwrap().pose.point_to_local(state.position);
+            assert!(step < 60 || state.grounded, "case {case}: off the ground at {feet}");
+            if feet.z > 0.2 {
+                break;
+            }
+        }
+        assert!(feet.z > 0.2 && feet.y < 0.0, "case {case}: only got to {feet}");
+    }
+}
+
 #[test]
 fn the_hull_has_no_gaps() {
     let ship = test_ship();

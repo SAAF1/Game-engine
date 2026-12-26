@@ -27,7 +27,7 @@ People crouch, stand up only where there is room, climb ladders and steep stairs
 | Slopes of 51 to 70 degrees | Slide at the expected acceleration, can't be walked up. 49 degrees still holds people |
 | Between floors that differ by up to 6 m/s | Speed changes by at most 0.17 m/s in a step |
 | Down 12 steps of 0.15/0.30, 0.18/0.28 and 0.20/0.30 m, 60 times each, level and rolling 15 degrees | Always on the ground, at most 3 cm into an edge (6 cm before). One jump lost, on the 0.20/0.30 stairs while rolling, as with the old rule |
-| The same with steep steps of 0.22/0.22 to 0.30/0.30 and 0.30/0.25 m (up to 50 degrees), 60 times each | Always on the ground and no jump lost. Before, off the ground for up to 57% of the way, 69% while rolling |
+| The same on stairs of 45 to 60 degrees (0.22/0.22 to 0.30/0.17 m), 60 times each at 0.7 to 2.5 m/s, and up 20 times each | Always on the ground. Before, off the ground for up to 57% of the way down 0.30/0.25 m, 69% while rolling. After a jump one landed on an edge and tumbled on |
 | All older tests | Pass with the same drift, jumps and crate numbers. The 60 stands at sea stay at 0.0 mm, though 3 of the walkers stop 1 cm elsewhere |
 
 ## Not done
