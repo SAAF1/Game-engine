@@ -218,12 +218,16 @@ impl World {
                 motion.linear -= DVec3::Y * GRAVITY * DT;
             }
             let mass = (b.desc.kind == BodyKind::Dynamic).then_some(b.desc.mass);
-            Some((
-                b.jolt,
-                Approach { motion, start, center: point_out(body.center_of_mass_position()), mass, swept: b.swept },
-            ))
+            let center = point_out(body.center_of_mass_position());
+            Some(Approach { motion, start, center, mass, swept: b.swept, after: motion, hit_center: center })
         };
-        self.bodies.values().filter_map(approach).collect()
+        let mut before = Before::default();
+        for body in self.bodies.values() {
+            if let Some(approach) = approach(body) {
+                before.insert(body.jolt, approach);
+            }
+        }
+        before
     }
 }
 
@@ -390,9 +394,10 @@ impl PhysicsApi for World {
             character.brace(&mut self.jolt)?;
         }
         self.turn_slowly()?;
-        let before = self.before_step();
+        let mut before = self.before_step();
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
+        before.look_after(&self.jolt);
         self.contacts.update(&mut self.jolt, &before);
         self.keep_passengers_awake()?;
         if !report.is_complete() {
