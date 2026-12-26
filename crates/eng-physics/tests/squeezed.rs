@@ -43,7 +43,8 @@ impl Scene {
         self.world.move_kinematic(self.lift, at(0.0, floor - 0.1, 0.0)).unwrap();
         self.world.step().unwrap();
         let now = self.state();
-        assert!(now.position.distance(before) < 0.12, "from {before} to {} in a step", now.position);
+        // A jump from a lift at 6 m/s is 0.15 m in a step.
+        assert!(now.position.distance(before) < 0.16, "from {before} to {} in a step", now.position);
         now
     }
 }
