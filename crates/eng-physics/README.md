@@ -20,7 +20,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - `CharacterInput::height` makes people stoop or crouch, the feet where they are. They only get up with 1 cm to spare above their head. Until then they stay as low as they are and keep trying.
 - A ladder is a line on a body (`add_ladder`), not something physics finds in the shape. `CharacterInput::climb` takes hold of one within 0.6 m, climbs and gets off at the ends; `None` lets go, and jumping in the same step leaps off. Someone who lost a ladder has to let go before they can grab one again. A tight hatch needs a stoop: people don't duck by themselves.
 - People get off at the top onto a floor in front of them that belongs to the world or a ship and isn't steeper than 50 degrees. A loose crate or raft (`Layer::Prop`) is no floor. Ladders may lean over the climber by up to 20 degrees. To get up from a crouch on one of those, people first move further out, if there is room.
-- `StrideCounter` turns feet and ground into whether someone walks and how far. Pictures place their steps by it, and footsteps should sound by it.
+- `CharacterState::stride` says whether someone walks and how far. Pictures place their feet by it, and a footstep sounds each time `Stride::footfalls` grows. Ladders, slides and jumps don't count.
 - Two ladders end to end don't connect: people stop 1 m below the top of the first, even if they overlap a little. Use one ladder, or a floor between them.
 - Cargo of 2 t and more can push climbers through a wall or floor: 7 of 3,000 in the review. None with 20 or 200 kg.
 - Ground steeper than 50 degrees makes people slide, with a friction of 0.6. Only `World` and `Hull` bodies do that, not loose things.
@@ -28,7 +28,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Known flaw:** someone in the air who is pressed against a wall that leans falls slowly. On a deck rolling 22 degrees the deck can sink 1 m below them meanwhile.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
 - Our copy of `oxijolt` lets us stop Jolt from merging the contacts with neighbouring parts of a `Shape::Compound`, or crates would rock for ever where the parts of a deck meet at an angle. That costs time with many crates on such bodies, not on meshes or height maps, and `World::with_merged_contacts` leaves it out. See [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md).
-- Walls and ships keep people out, but not at any speed: the review saw people get through mesh walls from about 18.5 m/s and through moving hulls from 20. Doors that the game moves hold up to 1 m/s ([ticket](../../collab/requests/REQ-moving-props-go-through-people.md)).
+- Walls and ships keep people out, but not at any speed: the review saw people get through mesh walls from about 18.5 m/s and through moving hulls from 20. Doors, carts and lifts that the game moves (kinematic) push people like ships do, tested up to 8 m/s.
 - A wall that is suddenly deep in someone lets them out by at most 0.15 m in a step. `CharacterState::velocity` doesn't show such pushes.
 - People can be told to walk at up to 100 m/s; more is cut to that.
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.

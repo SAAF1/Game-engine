@@ -32,7 +32,6 @@ pub struct Runner<P> {
     pub(crate) characters: Vec<CharacterId>,
     pub(crate) inputs: Vec<CharacterInput>,
     pub(crate) facings: Vec<Facing>,
-    strides: Vec<StrideCounter>,
     /// By player number.
     pub(crate) players: Vec<Player>,
     /// Everything launched so far, by projectile id.
@@ -128,6 +127,7 @@ impl<P: PhysicsApi> Runner<P> {
         let frame = Frame {
             objects: scenario.objects.iter().map(|o| named(&o.name)).collect(),
             characters: scenario.characters.iter().map(|c| named(&c.name)).collect(),
+            strides: vec![Stride::default(); scenario.characters.len()],
             ..Frame::default()
         };
         let inputs = vec![CharacterInput::default(); characters.len()];
@@ -153,7 +153,6 @@ impl<P: PhysicsApi> Runner<P> {
             floats,
             characters,
             inputs,
-            strides: vec![StrideCounter::default(); facings.len()],
             facings,
             players: Vec::new(),
             flights: Vec::new(),
@@ -230,12 +229,13 @@ impl<P: PhysicsApi> Runner<P> {
                     let carried = state.motion.at(start, state.center_of_mass);
                     let direction = match event {
                         Event::Launch { direction, .. } => state.pose.rotation * direction.normalize(),
-                        Event::LaunchAt { target, point, .. } => {
-                            let target = self.object(target).ok_or(PhysicsError::NotFound)?;
+                        Event::LaunchAt { target: name, point, .. } => {
+                            let target = self.object(name).ok_or(PhysicsError::NotFound)?;
                             let target = self.physics.body(self.bodies[target])?;
                             let point = target.pose.point_to_world(*point);
                             let moving = target.motion.at(point, target.center_of_mass) - carried;
                             aim(point - start, moving, *speed)
+                                .ok_or_else(|| load::no_aim(&self.path, number, *at, name))?
                         }
                         Event::Walk { .. } => continue,
                     };
@@ -371,7 +371,9 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         for (i, (slot, id)) in self.frame.characters.iter_mut().zip(&self.characters).enumerate() {
-            slot.value.position = self.physics.character(*id)?.position;
+            let person = self.physics.character(*id)?;
+            slot.value.position = person.position;
+            self.frame.strides[i] = person.stride;
             slot.value.rotation = self.facings[i].rotation();
             check(&slot.name, &slot.value)?;
             if slot.value.position.y < self.bottom && !self.lost_people.contains(&i) {
@@ -379,7 +381,6 @@ impl<P: PhysicsApi> Runner<P> {
                 self.frame.lost.push(Lost::Character(slot.name.clone()));
             }
         }
-        self.frame.strides = self.strides.iter().map(|counter| counter.stride).collect();
         self.frame.projectiles.clear();
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
@@ -442,14 +443,15 @@ fn touch_point(point: DVec3, normal: DVec3, direction: DVec3, radius: f64) -> DV
 }
 
 /// The direction to launch in to hit something `away` metres off that moves at `moving`, both seen from the start.
-fn aim(away: DVec3, moving: DVec3, speed: f64) -> DVec3 {
+/// `None` if it is there already, or too far for numbers.
+fn aim(away: DVec3, moving: DVec3, speed: f64) -> Option<DVec3> {
     let mut reach = away;
     // Each round corrects the flight time of the last. At these speeds two rounds are already exact to millimetres.
     for _ in 0..5 {
         let t = reach.length() / speed;
         reach = away + moving * t + DVec3::Y * (0.5 * GRAVITY * t * t);
     }
-    reach.normalize()
+    reach.try_normalize()
 }
 
 /// Fills in what the scenario leaves to the model.
@@ -503,7 +505,6 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
             let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
             let walk = self.inputs[i].walk;
             self.facings[i].step(walk, ground);
-            self.strides[i].step(walk, person.position, person.ground, pose);
             self.turn_along(i, ground);
         }
         self.update_frame()?;
@@ -534,7 +535,7 @@ mod tests {
     #[test]
     fn aim_allows_for_gravity_and_movement() {
         let (away, moving) = (DVec3::new(300.0, 5.0, -40.0), DVec3::new(-3.0, 2.0, 8.0));
-        let velocity = aim(away, moving, 400.0) * 400.0;
+        let velocity = aim(away, moving, 400.0).unwrap() * 400.0;
         // When both have the same x.
         let t = away.x / (velocity.x - moving.x);
         let ball = velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t);

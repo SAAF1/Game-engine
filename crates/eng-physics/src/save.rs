@@ -86,6 +86,8 @@ struct SavedCharacter {
     slipping: bool,
     last_ground: Option<Raw>,
     hull: Option<Raw>,
+    /// What it names may be gone. Then the next step isn't counted.
+    strides: StrideCounter,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -268,6 +270,7 @@ impl Saved {
                 slipping: who.slipping,
                 last_ground: who.last_ground.and_then(raw),
                 hull: who.hull.and_then(raw),
+                strides: who.strides,
             })
         });
         let ladders = world.ladders.iter().filter_map(|(id, l)| Some((*id, *ours.get(&l.body)?, l.desc)));
@@ -377,6 +380,10 @@ impl Saved {
             new.wedge = maybe(who.wedge)?;
             new.last_ground = maybe(who.last_ground)?;
             new.hull = maybe(who.hull)?;
+            if !who.strides.is_sound() {
+                return Err(bad("someone's steps can't be counted"));
+            }
+            new.strides = who.strides;
             new.slope = who.slope.map(|(raw, normal)| Ok::<_, PhysicsError>((find(raw)?, normal))).transpose()?;
             if let Some(SavedFooting { body, point, normal, home }) = who.footing {
                 new.footing = Some(Footing { body: even_gone(body)?, point, normal, home });

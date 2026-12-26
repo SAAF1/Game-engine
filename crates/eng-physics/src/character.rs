@@ -101,6 +101,7 @@ pub struct Character {
     pub carried: Option<DVec3>,
     /// The hull they are on, or were on last. They lean with it.
     pub hull: Option<oxijolt::BodyId>,
+    pub strides: StrideCounter,
 }
 
 /// Where someone stands, in the space of the body under them.
@@ -110,6 +111,12 @@ pub struct Footing {
     pub normal: DVec3,
     /// The spot they chose to stand on.
     pub home: DVec3,
+}
+
+/// Whether something is loose, so that people needn't. Doors and lifts that the game moves aren't.
+fn gives_way(body: &oxijolt::BodyRef<'_>) -> bool {
+    let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
+    body.motion_type() == MotionType::Dynamic && !fixed.contains(&body.object_layer())
 }
 
 /// Jolt refuses speeds above 500 m/s, and one refusal would stop the world for everybody.
@@ -260,6 +267,7 @@ impl Character {
             velocity: DVec3::ZERO,
             carried: None,
             hull: None,
+            strides: StrideCounter::default(),
         };
         if let Err(error) = character.point_head(world, up) {
             world.remove_character(jolt).map_err(invalid)?;
@@ -644,17 +652,16 @@ impl Character {
         Ok(true)
     }
 
-    /// The ground, walls and ships beside them, except what they can stand on: the way out across the deck, how far off it is
+    /// The ground, walls, ships and doors beside them, except what they can stand on: the way out across the deck, how far off it is
     /// (negative inside), and how fast it comes at them.
     fn beside(&self, world: &PhysicsWorld) -> Result<Vec<(DVec3, f64, f64)>, PhysicsError> {
         let me = world.character(self.jolt).map_err(invalid)?;
         let steepest = f64::from(me.cos_max_slope_angle());
-        let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
         let carried = self.carried.unwrap_or_default();
         let up = vec_out(me.up());
         let contacts = me.active_contacts();
         let found = contacts.iter().filter_map(|c| {
-            let body = world.body(c.body?).ok().filter(|body| fixed.contains(&body.object_layer()))?;
+            let body = world.body(c.body?).ok().filter(|body| !gives_way(body))?;
             let normal = vec_out(c.contact_normal);
             let level = normal.reject_from(up);
             if c.is_sensor || normal.y >= steepest || level.length() < 0.1 {
@@ -936,6 +943,7 @@ impl Character {
             grounded: self.footing.is_some(),
             ladder: self.hold.as_ref().map(|h| h.ladder),
             height: self.height,
+            stride: self.strides.stride,
         })
     }
 }

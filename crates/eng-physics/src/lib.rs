@@ -17,7 +17,7 @@ mod world;
 
 pub use ground::HeightGround;
 pub use save::Loaded;
-pub use stride::{Stride, StrideCounter};
+pub use stride::{STEP_LENGTH, Stride, StrideCounter};
 pub use world::World;
 
 use eng_core::*;
@@ -180,6 +180,8 @@ pub struct CharacterState {
     pub ladder: Option<LadderId>,
     /// How tall they are now, metres.
     pub height: f64,
+    /// How they walk. Pictures and footsteps both follow it.
+    pub stride: Stride,
 }
 
 #[derive(Debug, thiserror::Error)]

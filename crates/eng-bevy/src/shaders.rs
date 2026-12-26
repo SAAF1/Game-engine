@@ -1,6 +1,7 @@
 //! Writes the engine's own shaders as plain WGSL, with every import and switch filled in exactly as
 //! the running pipelines used them. `cargo xtask shaders` feeds the result to `metal` and `dxc`.
 
+use crate::cinema::smooth::REPLACED;
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
@@ -103,8 +104,12 @@ fn collect(mut dump: ResMut<Dump>, shaders: bevy::render::Extract<Res<Assets<Sha
         }
         dump.cache.set_shader(id, shader.clone());
         dump.names.insert(id, shader.path.clone());
-        if shader.path.starts_with(OURS) {
+        if shader.path.starts_with(OURS) || shader.path.ends_with(REPLACED) {
             dump.ours.insert(id);
+            // Only for pipelines that use it: Bevy loads this one even when nothing smooths over frames.
+            if shader.path.ends_with(REPLACED) {
+                continue;
+            }
             if let Source::Wesl(text) | Source::Wgsl(text) = &shader.source
                 && ["@vertex", "@fragment", "@compute"].iter().any(|stage| text.contains(stage))
             {
@@ -144,7 +149,7 @@ fn write(
                 continue;
             }
             let all: Vec<_> = everywhere.iter().chain(defs).cloned().collect();
-            let name = dump.names[&key.0].trim_start_matches(OURS).replace(['/', '.'], "_");
+            let name = dump.names[&key.0].trim_start_matches(OURS).replace(['/', '.', ':'], "_");
             match dump.cache.get(0, key.0, &all) {
                 Ok(text) => {
                     let file = dump.folder.join(format!("{name}-{}.wgsl", dump.seen.len()));
