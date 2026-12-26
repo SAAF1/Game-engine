@@ -2,6 +2,7 @@
 
 use eng_core::*;
 use eng_input::{Command, PlayerId};
+use eng_physics::PhysicsApi;
 use eng_sim::*;
 use std::path::Path;
 
@@ -14,7 +15,11 @@ fn on_board(sea: &str, start: DVec3) -> Sim {
     scene.objects[0].model = Some(scenarios.join("../assets/cooked/test_ship/test_ship").to_str().unwrap().into());
     let person = &mut scene.characters[0];
     (person.name, person.model, person.value.position) = ("ann".into(), None, start);
-    let path = std::env::temp_dir().join(format!("lifts-{sea}-{}-{}.scenario.ron", start.z, std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "lifts-{}-{:?}.scenario.ron",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
     let mut sim = Sim::load(&path).unwrap();
     std::fs::remove_file(path).unwrap();
@@ -56,6 +61,25 @@ fn bodies_glide_over_stairs() {
         for (way, start, ahead) in [("down", deck, -1.0), ("up", below, 1.0)] {
             let [feet, body, most] = jerks(sea, start, ahead);
             println!("{sea}, {way}: feet {feet:.3} m in a step, body {body:.3} m and at most {most:.3} m off them");
+            // A walk alone is 0.023 m in a step.
+            assert!(feet > 0.1 && body < 0.065 && most < 0.3);
         }
     }
+}
+
+/// Coming down from a jump is no stair, and neither is a ladder.
+#[test]
+fn a_jump_is_not_softened() {
+    let mut sim = on_board("calm.sea.ron", DVec3::new(0.0, 1.9, -4.2));
+    let (mut lifts, mut flew) = (Lifts::default(), 0);
+    for step in 0..600 {
+        let jump = step >= 200 && step % 80 == 0;
+        sim.command(&[Command { jump, walk: [0.0, 0.3], ..Command::idle(step, PlayerId(0)) }]).unwrap();
+        sim.step().unwrap();
+        let mut frame = sim.frame().clone();
+        lifts.record(&mut frame);
+        assert!(step < 60 || frame.lifts[0].length() < 0.002, "{} in step {step}", frame.lifts[0]);
+        flew += u32::from(!sim.physics().character(sim.characters()[0]).unwrap().grounded);
+    }
+    assert!(flew > 100, "{flew}");
 }

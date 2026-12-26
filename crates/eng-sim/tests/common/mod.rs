@@ -44,6 +44,9 @@ pub fn scene(name: &str) -> PathBuf {
         let value = CharacterDesc { position, ..walker.value };
         scene.characters.push(Person { name: name.into(), value, speed: 2.0, ..walker.clone() });
     }
+    // Beside the field as well.
+    let fallen = CharacterDesc { position: DVec3::new(-80.0, 5.0, 0.0), ..walker.value };
+    scene.characters.push(Person { name: "fallen".into(), value: fallen, ..walker.clone() });
     let path = std::env::temp_dir().join(format!("players-{name}-{}.scenario.ron", std::process::id()));
     std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
     path

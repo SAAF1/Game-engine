@@ -217,7 +217,8 @@ pub struct Frame {
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
-    /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
+    /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides
+    /// what to do. Objects start again at the top after 1 km.
     pub lost: Vec<Lost>,
 }
 

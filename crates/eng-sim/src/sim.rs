@@ -11,6 +11,8 @@ pub type Sim = Runner<World>;
 
 /// The world ends this far below calm water and below the lowest thing that can't move.
 const DEPTH: f64 = 50.0;
+/// What fell out of the world goes round below its end: from this far down it starts again at the top, metres.
+const DEEPEST: f64 = 1000.0;
 /// Without either of those. Something has to end a fall.
 const NO_GROUND: f64 = -1000.0;
 
@@ -24,6 +26,8 @@ pub struct Runner<P> {
     buoyancy: Buoyancy,
     pub(crate) physics: P,
     pub(crate) state: State,
+    /// See [`Runner::scenario_hash`]. Worked out once, because it takes long for a big map.
+    pub(crate) hash: String,
     /// In scenario order.
     floats: Vec<Option<HullFloat>>,
     /// Below this height things have fallen out of the world, see [`Frame::lost`].
@@ -66,6 +70,7 @@ pub(crate) struct Scene {
     pub bodies: Vec<BodyDesc>,
     floats: Vec<Option<HullFloat>>,
     bottom: f64,
+    pub hash: String,
 }
 
 impl Scene {
@@ -101,20 +106,13 @@ impl Scene {
             floats.push(float.filter(|_| sea.is_some()));
         }
         let bottom = lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH);
-        Ok(Self { path: path.to_owned(), scenario, sea, ocean, models, bodies, floats, bottom })
-    }
-
-    pub fn hash(&self) -> String {
-        hash_scenario(&self.scenario, &self.sea, &self.models)
+        let hash = hash_scenario(&scenario, &sea, &models);
+        Ok(Self { path: path.to_owned(), scenario, sea, ocean, models, bodies, floats, bottom, hash })
     }
 }
 
 /// See [`Runner::scenario_hash`].
-pub(crate) fn hash_scenario(
-    scenario: &Scenario,
-    sea: &Option<SeaState>,
-    models: &BTreeMap<String, AssetManifest>,
-) -> String {
+fn hash_scenario(scenario: &Scenario, sea: &Option<SeaState>, models: &BTreeMap<String, AssetManifest>) -> String {
     let Scenario { seed, objects, characters, events, .. } = scenario;
     let text = ron::to_string(&(seed, objects, characters, events, sea, models));
     save::checksum(&text.expect("a scenario that was read can be written"))
@@ -197,7 +195,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Puts a scene, physics and everything else that changes together.
     pub(crate) fn assemble(scene: Scene, buoyancy: Buoyancy, physics: P, state: State) -> Result<Self, SimError> {
-        let Scene { path, scenario, sea, ocean, models, bodies: _, floats, bottom } = scene;
+        let Scene { path, scenario, sea, ocean, models, bodies: _, floats, bottom, hash } = scene;
         let named = |name: &String| Named { name: name.clone(), value: Pose::IDENTITY };
         let frame = Frame {
             objects: scenario.objects.iter().map(|o| named(&o.name)).collect(),
@@ -207,7 +205,7 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let forces = Vec::new();
         let mut runner =
-            Self { path, scenario, sea, models, ocean, buoyancy, physics, state, floats, bottom, forces, frame };
+            Self { path, scenario, sea, models, ocean, buoyancy, physics, state, hash, floats, bottom, forces, frame };
         runner.update_frame()?;
         Ok(runner)
     }
@@ -275,12 +273,13 @@ impl<P: PhysicsApi> Runner<P> {
                     let carried = state.motion.at(start, state.center_of_mass);
                     let direction = match event {
                         Event::Launch { direction, .. } => state.pose.rotation * direction.normalize(),
-                        Event::LaunchAt { target, point, .. } => {
-                            let target = self.object(target).ok_or(PhysicsError::NotFound)?;
+                        Event::LaunchAt { target: name, point, .. } => {
+                            let target = self.object(name).ok_or(PhysicsError::NotFound)?;
                             let target = self.physics.body(self.state.bodies[target])?;
                             let point = target.pose.point_to_world(*point);
                             let moving = target.motion.at(point, target.center_of_mass) - carried;
                             aim(point - start, moving, *speed)
+                                .ok_or_else(|| load::no_aim(&self.path, number, *at, name))?
                         }
                         Event::Walk { .. } => continue,
                     };
@@ -409,6 +408,27 @@ impl<P: PhysicsApi> Runner<P> {
         self.state.characters.iter().map(feet).collect()
     }
 
+    /// How the water pushes things, in a few made-up places. It tells one ocean or [`Buoyancy`] from another, which a
+    /// save can't hold. Rounded, because other processors have another last digit.
+    pub(crate) fn water(&self) -> String {
+        let Some(ocean) = &self.ocean else { return "none".into() };
+        let (mut text, mut forces) = (String::new(), Vec::new());
+        for (i, float) in self.floats.iter().enumerate() {
+            let Some(float) = float else { continue };
+            let mass = self.scenario.objects[i].body.mass;
+            for (deep, t) in [(0.0, 0.0), (0.5, 12.3), (2.0, 45.6)] {
+                let pose = Pose { position: DVec3::Y * -deep, rotation: DQuat::from_xyzw(0.06, 0.0, 0.08, 0.995) };
+                let motion = Motion { linear: DVec3::new(1.0, -0.5, 2.0), angular: DVec3::new(0.1, 0.05, -0.1) };
+                (self.buoyancy)(ocean.as_ref(), float, mass, &pose, pose.position, &motion, t, &mut forces);
+                // Lengths, because forces that cancel out leave nothing but rounding.
+                let sum = |part: fn(&ForceAt) -> f64| forces.iter().map(part).sum::<f64>();
+                let (all, up) = (sum(|f| f.force.length()), sum(|f| f.force.y.abs()));
+                text += &format!("{all:.4e} {up:.4e} {:.4e} ", sum(|f| f.force.cross(f.point).length()));
+            }
+        }
+        save::checksum(&text)
+    }
+
     fn update_frame(&mut self) -> Result<(), SimError> {
         let time = self.time();
         self.frame.time = time;
@@ -423,6 +443,11 @@ impl<P: PhysicsApi> Runner<P> {
             if slot.value.position.y < self.bottom && !self.state.lost_objects.contains(&i) {
                 self.state.lost_objects.push(i);
                 self.frame.lost.push(Lost::Object(slot.name.clone()));
+            }
+            // It would fall for ever, and one day be too far away for physics to save.
+            if slot.value.position.y < self.bottom - DEEPEST {
+                slot.value.position.y = self.bottom - 1.0;
+                self.physics.set_pose(*id, slot.value)?;
             }
         }
         for (i, (slot, id)) in self.frame.characters.iter_mut().zip(&self.state.characters).enumerate() {
@@ -498,14 +523,15 @@ fn touch_point(point: DVec3, normal: DVec3, direction: DVec3, radius: f64) -> DV
 }
 
 /// The direction to launch in to hit something `away` metres off that moves at `moving`, both seen from the start.
-fn aim(away: DVec3, moving: DVec3, speed: f64) -> DVec3 {
+/// `None` if it is there already, or too far for numbers.
+fn aim(away: DVec3, moving: DVec3, speed: f64) -> Option<DVec3> {
     let mut reach = away;
     // Each round corrects the flight time of the last. At these speeds two rounds are already exact to millimetres.
     for _ in 0..5 {
         let t = reach.length() / speed;
         reach = away + moving * t + DVec3::Y * (0.5 * GRAVITY * t * t);
     }
-    reach.normalize()
+    reach.try_normalize()
 }
 
 /// Fills in what the scenario leaves to the model.
@@ -555,7 +581,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.physics.step()?;
         self.state.tick += 1;
         self.frame.hops.clear();
-        for i in 0..self.state.characters.len() {
+        for (i, before) in before.into_iter().enumerate() {
             let person = self.physics.character(self.state.characters[i])?;
             let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
             let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
@@ -563,7 +589,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
             self.state.facings[i].step(walk, ground);
             let wanted = walk.with_y(0.0).length() * DT;
             // As seen from what they stood on, so a ship that rolls adds nothing.
-            let was = before[i].filter(|_| person.ground.is_some() && person.ladder.is_none());
+            let was = before.filter(|_| person.ground.is_some() && person.ladder.is_none());
             let was = was.and_then(|(body, feet)| Some(pose(body)?.point_to_world(feet)));
             self.frame.hops.push(was.map_or(DVec3::ZERO, |was| lifts::hop(person.position - was, wanted)));
             self.turn_along(i, ground);
@@ -596,7 +622,7 @@ mod tests {
     #[test]
     fn aim_allows_for_gravity_and_movement() {
         let (away, moving) = (DVec3::new(300.0, 5.0, -40.0), DVec3::new(-3.0, 2.0, 8.0));
-        let velocity = aim(away, moving, 400.0) * 400.0;
+        let velocity = aim(away, moving, 400.0).unwrap() * 400.0;
         // When both have the same x.
         let t = away.x / (velocity.x - moving.x);
         let ball = velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t);

@@ -21,6 +21,8 @@ const MOST_STEPS: u64 = 1 << 40;
 struct Saved {
     /// [`Runner::scenario_hash`].
     scenario: String,
+    /// See `Runner::water`.
+    water: String,
     state: State,
     controls: Controls,
 }
@@ -59,7 +61,12 @@ impl Runner<World> {
     /// Hits and falls of the last step ([`Frame::impacts`], [`Frame::lost`]) aren't in it: whoever saves has seen them.
     pub fn save(&self, controls: &Controls) -> Result<String, SimError> {
         check_queue(controls, self.state.tick).map_err(|why| SimError::Save(format!("can't save this: {why}")))?;
-        let saved = Saved { scenario: self.scenario_hash(), state: self.state.clone(), controls: controls.clone() };
+        let saved = Saved {
+            scenario: self.scenario_hash(),
+            water: self.water(),
+            state: self.state.clone(),
+            controls: controls.clone(),
+        };
         let style = ron::ser::PrettyConfig::new().depth_limit(3).new_line("\n");
         let text = ron::ser::to_string_pretty(&saved, style).map_err(|e| SimError::Save(e.to_string()))?;
         let body = format!("{text}{PHYSICS}{}", self.physics.save()?);
@@ -69,6 +76,17 @@ impl Runner<World> {
     /// Goes on from a save. `scenario` is the file it was started from, and must still play the same. Refuses a save
     /// that is damaged, cut off, of another version or makes no sense.
     pub fn resume(scenario: &Path, text: &str) -> Result<Resumed, SimError> {
+        Self::resume_with(scenario, text, |sea| Ok(Box::new(GerstnerOcean::new(sea)?)), eng_ocean::buoyancy)
+    }
+
+    /// For a simulation that was made by [`Runner::with`]: with the same ocean and buoyancy as there. A save knows if
+    /// they are others, and is refused then.
+    pub fn resume_with(
+        scenario: &Path,
+        text: &str,
+        ocean: impl FnOnce(SeaState) -> Result<Box<dyn WaterSurface>, OceanError>,
+        buoyancy: Buoyancy,
+    ) -> Result<Resumed, SimError> {
         let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
         let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
@@ -79,9 +97,9 @@ impl Runner<World> {
             return Err(bad("it is damaged or cut off"));
         }
         let (body, physics) = body.split_once(PHYSICS).ok_or_else(|| bad("it has no physics"))?;
-        let Saved { scenario: hash, state, controls } = ron::from_str(body).map_err(bad)?;
-        let scene = Scene::read(scenario, |sea| Ok(Box::new(GerstnerOcean::new(sea)?)))?;
-        if hash != scene.hash() {
+        let Saved { scenario: hash, water, state, controls } = ron::from_str(body).map_err(bad)?;
+        let scene = Scene::read(scenario, ocean)?;
+        if hash != scene.hash {
             return Err(bad("the scenario has changed since"));
         }
         // Big ground isn't in the physics part. It is asked for by the id of its body.
@@ -92,7 +110,10 @@ impl Runner<World> {
         let Loaded { world, exact } = World::load(physics, &ground)?;
         check(&state, &scene, &world).map_err(bad)?;
         check_queue(&controls, state.tick).map_err(bad)?;
-        let sim = Self::assemble(scene, eng_ocean::buoyancy, world, state)?;
+        let sim = Self::assemble(scene, buoyancy, world, state)?;
+        if water != sim.water() {
+            return Err(bad("it was made with another ocean or buoyancy, so load it with `Runner::resume_with`"));
+        }
         Ok(Resumed { sim, controls, exact })
     }
 }

@@ -16,8 +16,10 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 - **It goes on exactly** where [physics does](../eng-physics/README.md#saving), and nearly the same elsewhere. `Resumed::exact` says which.
 - The file needs its scenario. If anything in that changed that changes how it plays, the save is refused: an update of a scene makes older saves of it useless.
+- One made by `Runner::with` needs `Runner::resume_with` and the same ocean and buoyancy. A save notices others and is refused.
 - `Controls` takes what a game keeps between hands and `Runner::command`: the state of the keys and the queue. Without the keys, one that is held down counts as pressed again.
-- The ship, crates and shots of `m1.scenario.ron` make 203 kB: 6 ms to save and 47 ms to load, on a cloud machine without full optimisation.
+- The ship, crates and shots of `m1.scenario.ron` make 203 kB: 6 ms to save and 47 ms to load, on a cloud machine without full optimisation. The scenario is hashed once, when it is loaded.
+- What fell out of the world keeps falling round below its end, 1 km at most, so it never gets too far away to be saved.
 - Hits and falls of the last step aren't in the file, so nothing is heard or counted twice. Neither is a running `Recorder` or `Recording`.
 - What changes as a scenario runs lives in `State` in [`sim.rs`](./src/sim.rs). Put new things there, and they are saved. The check in [`save.rs`](./src/save.rs) doesn't compile until it names them too.
 

@@ -118,6 +118,12 @@ pub struct Footing {
     pub home: DVec3,
 }
 
+/// Whether something is loose, so that people needn't. Doors and lifts that the game moves aren't.
+fn gives_way(body: &oxijolt::BodyRef<'_>) -> bool {
+    let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
+    body.motion_type() == MotionType::Dynamic && !fixed.contains(&body.object_layer())
+}
+
 /// Jolt refuses speeds above 500 m/s, and one refusal would stop the world for everybody.
 fn speed_in(v: DVec3) -> oxijolt::Vec3 {
     vec_in(v.clamp_length_max(499.0))
@@ -558,6 +564,10 @@ impl Character {
         }
         if self.limit_shove(world, seen, (start, velocity * DT), up, walk != DVec3::ZERO)? {
             self.footing = self.find_footing(world)?;
+            if on_ground && self.footing.is_none() {
+                // Let out of the edge of a stair, they may be on its steep side.
+                self.step_down(world, up, &settings)?;
+            }
         }
         seen.set_ground(None);
         seen.set_planted(None);
@@ -651,17 +661,16 @@ impl Character {
         Ok(true)
     }
 
-    /// The ground, walls and ships beside them, except what they can stand on: the way out across the deck, how far off it is
+    /// The ground, walls, ships and doors beside them, except what they can stand on: the way out across the deck, how far off it is
     /// (negative inside), and how fast it comes at them.
     fn beside(&self, world: &PhysicsWorld) -> Result<Vec<(DVec3, f64, f64)>, PhysicsError> {
         let me = world.character(self.jolt).map_err(invalid)?;
         let steepest = f64::from(me.cos_max_slope_angle());
-        let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
         let carried = self.carried.unwrap_or_default();
         let up = vec_out(me.up());
         let contacts = me.active_contacts();
         let found = contacts.iter().filter_map(|c| {
-            let body = world.body(c.body?).ok().filter(|body| fixed.contains(&body.object_layer()))?;
+            let body = world.body(c.body?).ok().filter(|body| !gives_way(body))?;
             let normal = vec_out(c.contact_normal);
             let level = normal.reject_from(up);
             if c.is_sensor || normal.y >= steepest || level.length() < 0.1 {
@@ -804,6 +813,9 @@ impl Character {
         up: DVec3,
         settings: &ExtendedUpdateSettings,
     ) -> Result<(), PhysicsError> {
+        let walking = self.input.walk.with_y(0.0) != DVec3::ZERO;
+        // Someone who stands on an edge stays on top of it. Lowered into it, they would be let out again and shake.
+        let edge = if walking { EDGE } else { TIGHT };
         let above = point_out(world.character(self.jolt).map_err(invalid)?.position());
         self.glide(world, -up * STEP / DT, &settings.walk_stairs_step_up(vec_in(DVec3::ZERO)))?;
         self.footing = self.find_footing(world)?;
@@ -824,7 +836,7 @@ impl Character {
         });
         let below = below.unwrap_or(above);
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(below)).map_err(invalid)?;
-        if self.footing.is_none() || self.sunk(world)? <= EDGE {
+        if self.footing.is_none() || self.sunk(world)? <= edge {
             return Ok(());
         }
         // Go down only as far as they fit. They stand on the edge until they are past it.
@@ -833,7 +845,7 @@ impl Character {
             let share = (fits + sinks) / 2.0;
             let place = point_in(above.lerp(below, share));
             world.character_mut(self.jolt).map_err(invalid)?.set_position(place).map_err(invalid)?;
-            if self.sunk(world)? <= EDGE { fits = share } else { sinks = share }
+            if self.sunk(world)? <= edge { fits = share } else { sinks = share }
         }
         let feet = above.lerp(below, fits);
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(feet)).map_err(invalid)?;

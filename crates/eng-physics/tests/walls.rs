@@ -406,3 +406,33 @@ fn people_do_not_shake_on_a_rocking_deck() {
         }
     }
 }
+
+/// Things in `Layer::Prop` that the game moves: a door 10 cm thick, and carts that hit someone.
+#[test]
+fn doors_and_carts_push_people() {
+    for (name, half) in [("door", [1.0, 1.0, 0.05]), ("cart", [0.6, 0.5, 1.0]), ("low cart", [0.6, 0.25, 1.0])] {
+        for speed in [0.5, 1.0, 1.3, 1.5, 3.0, 5.0, 8.0] {
+            for walk in [0.0, -1.4, 1.4] {
+                let mut world = World::new();
+                world.add_body(&floor()).unwrap();
+                let [x, y, z] = half.map(|h: f32| f64::from(h));
+                let start = at(0.1, y + 0.05, -1.0 - z);
+                let shape = cuboid(half[0], half[1], half[2]);
+                let pushes = world.add_body(&body(BodyKind::Kinematic, Layer::Prop, shape, start, 50.0)).unwrap();
+                let id = person(&mut world, 0.0, 0.0, 0.0);
+                input(&mut world, id, DVec3::new(0.0, 0.0, walk), false);
+                for tick in 1..=180 {
+                    let front = -1.0 + speed * f64::from(tick) * DT;
+                    world.move_kinematic(pushes, at(start.position.x, start.position.y, front - z)).unwrap();
+                    world.step().unwrap();
+                    let feet = world.character(id).unwrap().position;
+                    let gap = feet.z - front - RADIUS;
+                    // Someone who goes round its side is fine.
+                    let beside = (feet.x - start.position.x).abs() > x + RADIUS - DEEP;
+                    let what = format!("{name} at {speed} m/s, walking {walk}, step {tick}");
+                    assert!(gap > -DEEP || beside, "{what}: {gap} m, at {feet}");
+                }
+            }
+        }
+    }
+}
