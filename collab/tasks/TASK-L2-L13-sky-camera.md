@@ -57,10 +57,10 @@ From `m2/l2b-golden-sky`.
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
 ## Restart note, 2026-12-26
-1. PR #69 is at f59135d with `main` e67113a. Its sky test failed on Windows because frames piled up in the slow software driver until its memory
-   was full. Now it waits for the driver after each frame: 5 of 5 passed there. The coordinator merges once CI is green.
-   `trial/windows-sky-test` and `m2/l2-l13-merge-wip` are leftovers that can go (deleting them was refused from here).
-2. That is merged into `m2/l2c-overcast`. Left: `check --all`, `shaders`, one PR. Pictures of golden and overcast with the new water go to `m1/evidence`.
+1. PR #69 (sky and camera) is merged. The PR from `m2/l2c-overcast` holds rounds two to four: golden sky, sharper water, overcast.
+2. After it: turn the golden light so that the low sun stands behind her on the left, with lit clouds all round. Pictures so far:
+   `render/sky-for-owner` on `m1/evidence`.
+3. The overcast sails' streaks are much stronger than on the plate. Find out whether that is the wetness or their texture (then tell Assets).
 
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
