@@ -152,11 +152,7 @@ impl Studio {
             picture.lock().unwrap().take()
         });
         self.draws(true);
-        picture
-            .expect("no picture arrived")
-            .enumerate_pixels()
-            .map(|(x, y, pixel)| (x, y, pixel.0))
-            .collect()
+        picture.expect("no picture arrived").enumerate_pixels().map(|(x, y, pixel)| (x, y, pixel.0)).collect()
     }
 
     fn shoot(&mut self, checks: WaterChecks) -> Picture {
@@ -1166,7 +1162,8 @@ fn the_mirror_is_no_second_camera() {
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
     studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
-    studio.settle();
+    // The new camera has to arrive in the renderer, and its count back here.
+    (0..4).for_each(|_| studio.app.update());
     assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
 }
 
