@@ -1,54 +1,47 @@
 //! Multi-LOD 2:1-balanced quadtree chunk streaming manager with velocity lookahead,
-//! strict memory budgets, multi-viewer support (ADR-010), and crack-free 4-neighbor stitch masks.
+//! strict memory budgets, multi-viewer support, and crack-free 4-neighbor stitch masks.
 
-use crate::error::{WorldError, check_non_negative, check_positive, check_range};
+use crate::error::{
+    WorldError, check_all, check_lod, check_non_negative, check_positive, check_ranges, invalid, parse_ron,
+    to_ron_pretty,
+};
 use crate::origin::{ChunkCoord, MAX_LOD, WorldPos, chunk_size};
 use glam::{DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+const MAX_STREAM_LOD: u8 = 12;
+const MAX_CHUNK_SPAN_RATIO: f64 = 256.0;
+const MAX_LOADED_BUDGET: usize = 1_000_000;
+
 /// A camera, player, or simulation focus point driving chunk streaming.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Viewer {
-    /// World-space viewer position in metres.
     pub position: WorldPos,
-    /// World-space viewer velocity in `m/s` (horizontal XZ drives velocity lookahead).
     pub velocity: DVec3,
 }
 
 impl Viewer {
-    /// Creates a viewer from world position and velocity.
     #[inline]
     pub const fn new(position: WorldPos, velocity: DVec3) -> Self {
         Self { position, velocity }
     }
 }
 
-/// 4-neighbor LOD stitching flags for a chunk.
-///
-/// When a direction bit is `true`, the resident neighbor across that edge is strictly coarser
-/// (1 LOD higher in a 2:1-balanced tree), so the renderer/mesher must decimate odd vertices along
-/// that edge onto the linear interpolation of their even neighbors to eliminate T-junction cracks.
+/// 4-neighbor LOD stitching flags (`true` when the resident neighbor across that edge is coarser).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct StitchMask {
-    /// `-Z` (north) neighbor is coarser.
     pub north: bool,
-    /// `+Z` (south) neighbor is coarser.
     pub south: bool,
-    /// `+X` (east) neighbor is coarser.
     pub east: bool,
-    /// `-X` (west) neighbor is coarser.
     pub west: bool,
 }
 
 impl StitchMask {
-    /// Packs flags into a 4-bit integer: bit 0 = north, bit 1 = south, bit 2 = east, bit 3 = west.
     #[inline]
     pub const fn to_bits(self) -> u8 {
         (self.north as u8) | ((self.south as u8) << 1) | ((self.east as u8) << 2) | ((self.west as u8) << 3)
     }
-
-    /// True if any edge requires LOD stitching.
     #[inline]
     pub const fn any(self) -> bool {
         self.north || self.south || self.east || self.west
@@ -57,26 +50,17 @@ impl StitchMask {
 
 /// Validated, RON-serializable configuration for [`StreamManager`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StreamConfig {
-    /// Edge length of an LOD 0 chunk in metres (typically `64.0` m).
     pub base_chunk_m: f64,
-    /// Coarsest LOD level in the quadtree (`0..=12`, typically `4` -> `1024 m` root chunks).
     pub max_lod: u8,
-    /// Radius around the viewer lookahead capsule covered by LOD 0 chunks, in metres.
     pub lod0_radius_m: f64,
-    /// Geometric radius multiplier per coarser LOD level (`>= 1.5`, typically `2.0`).
     pub lod_radius_multiplier: f64,
-    /// Lookahead horizon in seconds along the viewer's horizontal velocity vector.
     pub lookahead_time_s: f64,
-    /// Maximum velocity lookahead reach in metres.
     pub max_lookahead_m: f64,
-    /// Priority cone weighting in `[0.0, 0.9]` favouring chunks ahead of viewer velocity.
     pub forward_priority_bias: f64,
-    /// Hard upper bound on simultaneously resident chunks (strict memory budget).
     pub max_loaded_chunks: usize,
-    /// Maximum number of new chunks loaded per streaming step (prevents frame-time spikes).
     pub max_loads_per_step: usize,
-    /// Grace period in steps before evicting an out-of-range chunk when budget is not full.
     pub eviction_grace_steps: u64,
 }
 
@@ -103,69 +87,71 @@ impl StreamConfig {
         }
     }
 
-    /// Lower-memory preset tuned for sailing ships (`5–12 m/s`) with long ocean/island horizons.
+    /// Lower-memory preset tuned for sailing vessels (`5–12 m/s`) with long horizons.
     pub fn sailing_preset() -> Self {
         Self {
-            base_chunk_m: 64.0,
             max_lod: 5,
             lod0_radius_m: 160.0,
-            lod_radius_multiplier: 2.0,
             lookahead_time_s: 3.0,
             max_lookahead_m: 96.0,
             forward_priority_bias: 0.40,
             max_loaded_chunks: 320,
             max_loads_per_step: 6,
             eviction_grace_steps: 45,
+            ..Self::flight_preset()
         }
     }
 
-    /// Parses and validates a [`StreamConfig`] from RON text.
     pub fn from_ron(ron_str: &str) -> Result<Self, WorldError> {
-        let cfg: Self = ron::from_str(ron_str)?;
-        cfg.validate()?;
-        Ok(cfg)
+        parse_ron(ron_str, Self::validate)
     }
-
-    /// Serializes this configuration to pretty RON text.
     pub fn to_ron(&self) -> Result<String, WorldError> {
-        self.validate()?;
-        Ok(ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::default())?)
+        to_ron_pretty(self, Self::validate)
     }
 
-    /// Validates all streaming parameters.
+    /// Validates all streaming parameters and prevents pathological chunk-count explosions.
     pub fn validate(&self) -> Result<(), WorldError> {
-        check_positive("base_chunk_m", self.base_chunk_m)?;
-        let max_supported = MAX_LOD.min(12);
-        if self.max_lod > max_supported {
-            return Err(WorldError::InvalidLod { lod: self.max_lod, max_lod: max_supported });
-        }
-        check_positive("lod0_radius_m", self.lod0_radius_m)?;
-        check_range("lod_radius_multiplier", self.lod_radius_multiplier, 1.5, 4.0)?;
-        check_non_negative("lookahead_time_s", self.lookahead_time_s)?;
-        check_non_negative("max_lookahead_m", self.max_lookahead_m)?;
-        check_range("forward_priority_bias", self.forward_priority_bias, 0.0, 0.9)?;
-        if self.max_loaded_chunks < 16 {
-            return Err(WorldError::InvalidParameter {
-                field: "max_loaded_chunks",
-                message: format!("must be >= 16, got {}", self.max_loaded_chunks),
-            });
+        check_all(&[("base_chunk_m", self.base_chunk_m), ("lod0_radius_m", self.lod0_radius_m)], check_positive)?;
+        check_lod(self.max_lod, MAX_LOD.min(MAX_STREAM_LOD))?;
+        check_ranges(&[
+            ("lod_radius_multiplier", self.lod_radius_multiplier, 1.5, 4.0),
+            ("forward_priority_bias", self.forward_priority_bias, 0.0, 0.9),
+        ])?;
+        check_all(
+            &[("lookahead_time_s", self.lookahead_time_s), ("max_lookahead_m", self.max_lookahead_m)],
+            check_non_negative,
+        )?;
+        if !(16..=MAX_LOADED_BUDGET).contains(&self.max_loaded_chunks) {
+            return Err(invalid(
+                "max_loaded_chunks",
+                format!("must be in 16..={MAX_LOADED_BUDGET}, got {}", self.max_loaded_chunks),
+            ));
         }
         if self.max_loads_per_step == 0 {
-            return Err(WorldError::InvalidParameter {
-                field: "max_loads_per_step",
-                message: "must be >= 1".to_owned(),
-            });
+            return Err(invalid("max_loads_per_step", "must be >= 1"));
+        }
+        let (horizon, root_size) = (self.horizon_radius_m(), chunk_size(self.base_chunk_m, self.max_lod));
+        if !horizon.is_finite() || !root_size.is_finite() || root_size <= 0.0 {
+            return Err(WorldError::NonFinite { field: "horizon_radius_m" });
+        }
+        let (lod0_span, root_span) =
+            (self.lod0_radius_m / self.base_chunk_m, (horizon + self.max_lookahead_m) / root_size);
+        if !lod0_span.is_finite() || lod0_span > MAX_CHUNK_SPAN_RATIO {
+            return Err(invalid("lod0_radius_m", format!("lod0 span {lod0_span:.1} exceeds {MAX_CHUNK_SPAN_RATIO}")));
+        }
+        if !root_span.is_finite() || root_span > MAX_CHUNK_SPAN_RATIO {
+            return Err(invalid(
+                "horizon_radius_m",
+                format!("root span {root_span:.1} exceeds {MAX_CHUNK_SPAN_RATIO}"),
+            ));
         }
         Ok(())
     }
 
-    /// Radius in metres covered by `lod`.
     #[inline]
     pub fn lod_radius_m(&self, lod: u8) -> f64 {
         self.lod0_radius_m * libm::pow(self.lod_radius_multiplier, f64::from(lod))
     }
-
-    /// Outer streaming horizon radius in metres (`lod_radius_m(max_lod)`).
     #[inline]
     pub fn horizon_radius_m(&self) -> f64 {
         self.lod_radius_m(self.max_lod)
@@ -175,55 +161,35 @@ impl StreamConfig {
 /// Metadata for a loaded or scheduled chunk.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChunkTicket {
-    /// Coordinate of the chunk.
     pub coord: ChunkCoord,
-    /// Load urgency score (smaller value = higher priority).
     pub priority: f64,
-    /// Active 4-neighbor LOD stitching flags.
     pub stitch: StitchMask,
-    /// Step index at which this chunk entered the resident set.
     pub loaded_at_step: u64,
-    /// Most recent step index at which this chunk was in the desired set.
     pub last_needed_step: u64,
 }
 
 /// Telemetry counters reported after every streaming step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StreamMetrics {
-    /// Monotonic streaming step counter.
     pub step: u64,
-    /// Total chunks in the 2:1-balanced desired set this step.
     pub desired_count: usize,
-    /// Currently resident chunks (always `<= config.max_loaded_chunks`).
     pub loaded_count: usize,
-    /// High-water mark of `loaded_count` across the lifetime of this manager.
     pub peak_loaded_count: usize,
-    /// Chunks newly loaded during this step.
     pub loaded_this_step: usize,
-    /// Chunks evicted during this step.
     pub unloaded_this_step: usize,
-    /// Desired chunks not yet resident at the end of this step.
     pub missing_desired_count: usize,
-    /// Desired LOD 0 chunks not yet resident at the end of this step.
     pub missing_lod0_count: usize,
-    /// Desired LOD 1 chunks not yet resident at the end of this step.
     pub missing_lod1_count: usize,
-    /// Cumulative chunks loaded over the manager's lifetime.
     pub total_loads: u64,
-    /// Cumulative chunks unloaded over the manager's lifetime.
     pub total_unloads: u64,
 }
 
 /// Delta instructions emitted by [`StreamManager::step`] / [`StreamManager::step_viewers`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreamUpdate {
-    /// Newly resident chunks to mesh/generate, ordered from highest to lowest priority.
     pub to_load: Vec<ChunkTicket>,
-    /// Evicted chunks to free, sorted deterministically by [`ChunkCoord`].
     pub to_unload: Vec<ChunkCoord>,
-    /// Existing resident chunks whose [`StitchMask`] changed this step.
     pub stitch_updates: Vec<(ChunkCoord, StitchMask)>,
-    /// Snapshot of streaming metrics after applying this step.
     pub metrics: StreamMetrics,
 }
 
@@ -245,7 +211,6 @@ pub struct StreamManager {
 }
 
 impl StreamManager {
-    /// Constructs a new empty [`StreamManager`] from a validated [`StreamConfig`].
     pub fn new(config: StreamConfig) -> Result<Self, WorldError> {
         config.validate()?;
         Ok(Self {
@@ -257,55 +222,37 @@ impl StreamManager {
         })
     }
 
-    /// Returns the active [`StreamConfig`].
     #[inline]
     pub fn config(&self) -> &StreamConfig {
         &self.config
     }
-
-    /// Returns all currently resident chunks keyed deterministically by [`ChunkCoord`].
     #[inline]
     pub fn loaded_chunks(&self) -> &BTreeMap<ChunkCoord, ChunkTicket> {
         &self.loaded
     }
-
-    /// Returns the 2:1-balanced desired chunk set from the most recent step.
     #[inline]
     pub fn desired_chunks(&self) -> &BTreeSet<ChunkCoord> {
         &self.desired
     }
-
-    /// Returns true if `coord` is currently resident.
     #[inline]
     pub fn is_loaded(&self, coord: ChunkCoord) -> bool {
         self.loaded.contains_key(&coord)
     }
-
-    /// Returns the current [`StitchMask`] of a resident chunk, if loaded.
     #[inline]
     pub fn stitch_mask(&self, coord: ChunkCoord) -> Option<StitchMask> {
         self.loaded.get(&coord).map(|t| t.stitch)
     }
-
-    /// Returns the latest [`StreamMetrics`].
     #[inline]
     pub fn metrics(&self) -> StreamMetrics {
         self.metrics
     }
 
-    /// Advances streaming by one step for a single viewer.
     pub fn step(&mut self, viewer_pos: WorldPos, velocity: DVec3) -> StreamUpdate {
         self.step_viewers(&[Viewer::new(viewer_pos, velocity)])
     }
-
-    /// Advances streaming by one step for one or more viewers (ADR-010 multi-player/camera support).
     pub fn step_viewers(&mut self, viewers: &[Viewer]) -> StreamUpdate {
         self.step_internal(viewers, self.config.max_loads_per_step)
     }
-
-    /// Immediately loads all desired chunks (up to `max_loaded_chunks`) in a single pre-pass.
-    ///
-    /// Useful at level spawn or teleportation so the initial horizon is populated before motion begins.
     pub fn warmup(&mut self, viewers: &[Viewer]) -> StreamUpdate {
         self.step_internal(viewers, self.config.max_loaded_chunks)
     }
@@ -314,83 +261,72 @@ impl StreamManager {
         self.step = self.step.saturating_add(1);
         let queries = self.build_viewer_queries(viewers);
         let desired = self.compute_desired_set(&queries);
+        let desired_scores: BTreeMap<ChunkCoord, f64> =
+            desired.iter().map(|&c| (c, score_chunk(&self.config, c, &queries))).collect();
 
-        // Score every desired chunk deterministically.
-        let mut desired_scores: BTreeMap<ChunkCoord, f64> = BTreeMap::new();
-        for &coord in &desired {
-            desired_scores.insert(coord, score_chunk(&self.config, coord, &queries));
-        }
-
-        // Update timestamps and priority scores on all currently loaded chunks.
         for (&coord, ticket) in &mut self.loaded {
             if let Some(&score) = desired_scores.get(&coord) {
-                ticket.priority = score;
-                ticket.last_needed_step = self.step;
+                (ticket.priority, ticket.last_needed_step) = (score, self.step);
             } else {
                 ticket.priority = score_chunk(&self.config, coord, &queries);
             }
         }
 
         let mut unloaded_set: BTreeSet<ChunkCoord> = BTreeSet::new();
-
-        // 1. Immediately unload non-desired chunks that are completely superseded by loaded children
-        //    or by a loaded desired ancestor, preventing double-rendering of overlapping LODs.
-        let superseded: Vec<ChunkCoord> =
-            self.loaded.keys().copied().filter(|&c| !desired.contains(&c) && self.is_superseded(c, &desired)).collect();
-        for c in superseded {
-            self.loaded.remove(&c);
-            unloaded_set.insert(c);
-        }
-
-        // 2. Evict non-desired chunks whose grace period has expired (unless acting as a temporary
-        //    coarse parent holding the place for desired children that are still loading).
-        let grace_expired: Vec<ChunkCoord> = self
+        // 1. Evict non-desired chunks superseded by loaded children/ancestors or grace-expired.
+        let (step, grace) = (self.step, self.config.eviction_grace_steps);
+        let doomed: Vec<ChunkCoord> = self
             .loaded
             .iter()
-            .filter(|&(&c, ticket)| {
+            .filter(|&(&c, t)| {
                 !desired.contains(&c)
-                    && self.step.saturating_sub(ticket.last_needed_step) >= self.config.eviction_grace_steps
-                    && !self.is_fallback_parent(c, &desired)
+                    && (self.is_superseded(c, &desired)
+                        || (step.saturating_sub(t.last_needed_step) >= grace && !self.is_fallback_parent(c, &desired)))
             })
             .map(|(&c, _)| c)
             .collect();
-        for c in grace_expired {
+        for c in doomed {
             self.loaded.remove(&c);
             unloaded_set.insert(c);
         }
 
-        // 3. Sort missing desired chunks by urgency (lowest priority score first, deterministic tie-break).
-        let mut missing: Vec<(ChunkCoord, f64)> = desired_scores
-            .iter()
-            .filter(|&(c, _)| !self.loaded.contains_key(c))
-            .map(|(&c, &score)| (c, score))
-            .collect();
+        // 2. Sort missing desired chunks by urgency (lowest priority score first).
+        let mut missing: Vec<(ChunkCoord, f64)> =
+            desired_scores.iter().filter(|&(c, _)| !self.loaded.contains_key(c)).map(|(&c, &s)| (c, s)).collect();
         missing.sort_by(|(ca, sa), (cb, sb)| sa.total_cmp(sb).then_with(|| ca.cmp(cb)));
 
-        // 4. Load up to `load_limit` chunks while strictly upholding `loaded.len() <= max_loaded_chunks`.
-        let mut loaded_order: Vec<ChunkCoord> = Vec::new();
+        // 3. Load up to `load_limit` chunks while maintaining budget and non-overlapping LODs.
+        let mut loaded_order = Vec::new();
         for &(coord, score) in missing.iter().take(load_limit) {
-            if self.loaded.len() >= self.config.max_loaded_chunks {
-                match self.pick_eviction_victim(&desired, score) {
-                    Some(victim) => {
-                        self.loaded.remove(&victim);
-                        unloaded_set.insert(victim);
-                    }
-                    None => break,
+            if coord.lod > 0 {
+                let stale: Vec<_> = self
+                    .loaded
+                    .keys()
+                    .copied()
+                    .filter(|&c| !desired.contains(&c) && c.is_descendant_of(coord))
+                    .collect();
+                for c in stale {
+                    self.loaded.remove(&c);
+                    unloaded_set.insert(c);
                 }
             }
-
-            let ticket = ChunkTicket {
+            if self.loaded.len() >= self.config.max_loaded_chunks {
+                let Some(victim) = self.pick_eviction_victim(&desired, score) else { break };
+                self.loaded.remove(&victim);
+                unloaded_set.insert(victim);
+            }
+            self.loaded.insert(
                 coord,
-                priority: score,
-                stitch: StitchMask::default(),
-                loaded_at_step: self.step,
-                last_needed_step: self.step,
-            };
-            self.loaded.insert(coord, ticket);
+                ChunkTicket {
+                    coord,
+                    priority: score,
+                    stitch: StitchMask::default(),
+                    loaded_at_step: self.step,
+                    last_needed_step: self.step,
+                },
+            );
             loaded_order.push(coord);
 
-            // If completing this child supersedes a loaded non-desired parent, release the parent now.
             let mut cursor = coord;
             while let Some(parent) = cursor.parent() {
                 if parent.lod > self.config.max_lod {
@@ -404,19 +340,16 @@ impl StreamManager {
             }
         }
 
-        debug_assert!(self.loaded.len() <= self.config.max_loaded_chunks);
-
-        // 5. Recompute exact 4-neighbor stitch masks for all resident chunks.
-        let newly_loaded_set: BTreeSet<ChunkCoord> = loaded_order.iter().copied().collect();
+        // 4. Recompute 4-neighbor stitch masks for all resident chunks.
+        let newly_loaded: BTreeSet<ChunkCoord> = loaded_order.iter().copied().collect();
         let all_coords: Vec<ChunkCoord> = self.loaded.keys().copied().collect();
-        let mut stitch_updates: Vec<(ChunkCoord, StitchMask)> = Vec::new();
-
+        let mut stitch_updates = Vec::new();
         for coord in all_coords {
             let new_mask = self.compute_stitch_mask(coord);
             if let Some(ticket) = self.loaded.get_mut(&coord) {
                 let changed = ticket.stitch != new_mask;
                 ticket.stitch = new_mask;
-                if changed && !newly_loaded_set.contains(&coord) {
+                if changed && !newly_loaded.contains(&coord) {
                     stitch_updates.push((coord, new_mask));
                 }
             }
@@ -425,60 +358,45 @@ impl StreamManager {
         let to_load: Vec<ChunkTicket> = loaded_order.into_iter().filter_map(|c| self.loaded.get(&c).copied()).collect();
         let to_unload: Vec<ChunkCoord> = unloaded_set.into_iter().collect();
 
-        // 6. Compute step metrics.
-        let mut missing_desired_count = 0usize;
-        let mut missing_lod0_count = 0usize;
-        let mut missing_lod1_count = 0usize;
-        for &c in &desired {
-            if !self.loaded.contains_key(&c) {
-                missing_desired_count += 1;
-                if c.lod == 0 {
-                    missing_lod0_count += 1;
-                } else if c.lod == 1 {
-                    missing_lod1_count += 1;
-                }
-            }
-        }
-
+        // 5. Update step metrics.
+        let (m_all, m0, m1) = desired
+            .iter()
+            .filter(|c| !self.loaded.contains_key(c))
+            .fold((0, 0, 0), |(a, l0, l1), c| (a + 1, l0 + usize::from(c.lod == 0), l1 + usize::from(c.lod == 1)));
         self.desired = desired;
-        self.metrics.step = self.step;
-        self.metrics.desired_count = self.desired.len();
-        self.metrics.loaded_count = self.loaded.len();
-        if self.metrics.loaded_count > self.metrics.peak_loaded_count {
-            self.metrics.peak_loaded_count = self.metrics.loaded_count;
-        }
-        self.metrics.loaded_this_step = to_load.len();
-        self.metrics.unloaded_this_step = to_unload.len();
-        self.metrics.missing_desired_count = missing_desired_count;
-        self.metrics.missing_lod0_count = missing_lod0_count;
-        self.metrics.missing_lod1_count = missing_lod1_count;
-        self.metrics.total_loads = self.metrics.total_loads.saturating_add(to_load.len() as u64);
-        self.metrics.total_unloads = self.metrics.total_unloads.saturating_add(to_unload.len() as u64);
-
+        self.metrics = StreamMetrics {
+            step: self.step,
+            desired_count: self.desired.len(),
+            loaded_count: self.loaded.len(),
+            peak_loaded_count: self.metrics.peak_loaded_count.max(self.loaded.len()),
+            loaded_this_step: to_load.len(),
+            unloaded_this_step: to_unload.len(),
+            missing_desired_count: m_all,
+            missing_lod0_count: m0,
+            missing_lod1_count: m1,
+            total_loads: self.metrics.total_loads.saturating_add(to_load.len() as u64),
+            total_unloads: self.metrics.total_unloads.saturating_add(to_unload.len() as u64),
+        };
         StreamUpdate { to_load, to_unload, stitch_updates, metrics: self.metrics }
     }
 
     fn build_viewer_queries(&self, viewers: &[Viewer]) -> Vec<ViewerQuery> {
         let mut queries = Vec::with_capacity(viewers.len());
         for v in viewers {
-            if !v.position.is_finite()
-                || !v.velocity.x.is_finite()
-                || !v.velocity.y.is_finite()
-                || !v.velocity.z.is_finite()
-            {
+            if !v.position.is_finite() {
                 continue;
             }
-            let pos = v.position.xz();
-            let vx = v.velocity.x;
-            let vz = v.velocity.z;
-            let speed = libm::sqrt(vx * vx + vz * vz);
-            if speed > 0.5 {
+            let (pos, vx, vz) = (v.position.xz(), v.velocity.x, v.velocity.z);
+            let speed = if vx.is_finite() && vz.is_finite() { libm::hypot(vx, vz) } else { 0.0 };
+            if speed.is_finite() && speed > 0.5 {
                 let dir = DVec2::new(vx / speed, vz / speed);
-                let reach = (speed * self.config.lookahead_time_s).min(self.config.max_lookahead_m);
-                queries.push(ViewerQuery { pos, seg_end: pos + dir * reach, vel_dir: Some(dir) });
-            } else {
-                queries.push(ViewerQuery { pos, seg_end: pos, vel_dir: None });
+                let seg_end = pos + dir * (speed * self.config.lookahead_time_s).min(self.config.max_lookahead_m);
+                if seg_end.is_finite() {
+                    queries.push(ViewerQuery { pos, seg_end, vel_dir: Some(dir) });
+                    continue;
+                }
             }
+            queries.push(ViewerQuery { pos, seg_end: pos, vel_dir: None });
         }
         queries
     }
@@ -495,21 +413,32 @@ impl StreamManager {
         }
         let horizon = lod_radii[max_lod as usize];
 
-        // Collect all root chunks within horizon of any viewer lookahead segment.
+        let mut subdivided: BTreeSet<ChunkCoord> = BTreeSet::new();
+        if self.config.eviction_grace_steps > 0 {
+            for &c in self.loaded.keys() {
+                let mut p = c;
+                while let Some(parent) = p.parent() {
+                    if parent.lod > max_lod || !subdivided.insert(parent) {
+                        break;
+                    }
+                    p = parent;
+                }
+            }
+        }
+
         let mut roots: BTreeSet<ChunkCoord> = BTreeSet::new();
         for q in queries {
-            let min_x = q.pos.x.min(q.seg_end.x) - horizon;
-            let max_x = q.pos.x.max(q.seg_end.x) + horizon;
-            let min_z = q.pos.y.min(q.seg_end.y) - horizon;
-            let max_z = q.pos.y.max(q.seg_end.y) + horizon;
-
-            let ix0 = libm::floor(min_x / root_size) as i64;
-            let ix1 = libm::floor(max_x / root_size) as i64;
-            let iz0 = libm::floor(min_z / root_size) as i64;
-            let iz1 = libm::floor(max_z / root_size) as i64;
-
-            for iz in iz0..=iz1 {
-                for ix in ix0..=ix1 {
+            let b = [
+                (q.pos.x.min(q.seg_end.x) - horizon) / root_size,
+                (q.pos.x.max(q.seg_end.x) + horizon) / root_size,
+                (q.pos.y.min(q.seg_end.y) - horizon) / root_size,
+                (q.pos.y.max(q.seg_end.y) + horizon) / root_size,
+            ];
+            if b.iter().any(|&v| !v.is_finite() || v.abs() > 1e15) {
+                continue;
+            }
+            for iz in (libm::floor(b[2]) as i64)..=(libm::floor(b[3]) as i64) {
+                for ix in (libm::floor(b[0]) as i64)..=(libm::floor(b[1]) as i64) {
                     let root = ChunkCoord::new(max_lod, ix, iz);
                     if root.distance_to_segment_xz(q.pos, q.seg_end, self.config.base_chunk_m) <= horizon {
                         roots.insert(root);
@@ -518,16 +447,21 @@ impl StreamManager {
             }
         }
 
-        // Recursively subdivide roots wherever any viewer lookahead segment enters the finer LOD radius.
         let mut desired: BTreeSet<ChunkCoord> = BTreeSet::new();
         let mut stack: Vec<ChunkCoord> = roots.into_iter().collect();
         while let Some(chunk) = stack.pop() {
             if chunk.lod > 0 {
-                let split_radius = lod_radii[(chunk.lod - 1) as usize];
-                let should_split = queries
+                let split_r = lod_radii[(chunk.lod - 1) as usize];
+                let thresh = if subdivided.contains(&chunk) {
+                    split_r + (0.1 * split_r).min(0.5 * chunk_size(self.config.base_chunk_m, chunk.lod - 1))
+                } else {
+                    split_r
+                };
+                if queries
                     .iter()
-                    .any(|q| chunk.distance_to_segment_xz(q.pos, q.seg_end, self.config.base_chunk_m) < split_radius);
-                if should_split && let Some(children) = chunk.children() {
+                    .any(|q| chunk.distance_to_segment_xz(q.pos, q.seg_end, self.config.base_chunk_m) < thresh)
+                    && let Some(children) = chunk.children()
+                {
                     stack.extend(children);
                     continue;
                 }
@@ -535,34 +469,29 @@ impl StreamManager {
             desired.insert(chunk);
         }
 
-        // Single bottom-up 2:1 balancing sweep: guarantees every cardinal neighbor differs by at most 1 LOD.
+        // Bottom-up 2:1 balancing sweep: every cardinal neighbor differs by at most 1 LOD.
         if max_lod >= 2 {
-            let mut level_chunks: Vec<ChunkCoord> = Vec::new();
+            let mut level = Vec::new();
             let mut lineage = [ChunkCoord::new(0, 0, 0); (MAX_LOD as usize) + 1];
             for lod in 0..=(max_lod - 2) {
-                level_chunks.clear();
-                level_chunks.extend(desired.iter().copied().filter(|c| c.lod == lod));
-                for &chunk in &level_chunks {
-                    for neighbor in chunk.neighbors_4() {
-                        // Find any ancestor of `neighbor` at LOD >= lod + 2 that is currently a leaf.
-                        let mut lineage_len = 0usize;
-                        let mut probe = neighbor;
+                level.clear();
+                level.extend(desired.iter().copied().filter(|c| c.lod == lod));
+                for &chunk in &level {
+                    for nb in chunk.neighbors_4() {
+                        let (mut len, mut probe) = (0usize, nb);
                         while probe.lod < max_lod {
                             let Some(parent) = probe.parent() else { break };
-                            lineage[lineage_len] = parent;
-                            lineage_len += 1;
+                            lineage[len] = parent;
+                            len += 1;
                             if parent.lod >= lod + 2 && desired.contains(&parent) {
-                                // Split from `parent` down to `lod + 1` along `neighbor`'s lineage.
-                                for &to_split in lineage[..lineage_len].iter().rev() {
+                                for &to_split in lineage[..len].iter().rev() {
                                     if to_split.lod <= lod + 1 {
                                         break;
                                     }
                                     if desired.remove(&to_split)
-                                        && let Some(children) = to_split.children()
+                                        && let Some(ch) = to_split.children()
                                     {
-                                        for child in children {
-                                            desired.insert(child);
-                                        }
+                                        desired.extend(ch);
                                     }
                                 }
                                 break;
@@ -573,78 +502,51 @@ impl StreamManager {
                 }
             }
         }
-
         desired
     }
 
     fn all_children_loaded(&self, coord: ChunkCoord) -> bool {
-        let Some(children) = coord.children() else {
-            return false;
-        };
-        children.iter().all(|ch| self.loaded.contains_key(ch) || self.all_children_loaded(*ch))
+        coord
+            .children()
+            .is_some_and(|ch| ch.iter().all(|c| self.loaded.contains_key(c) || self.all_children_loaded(*c)))
     }
 
     fn is_superseded(&self, coord: ChunkCoord, desired: &BTreeSet<ChunkCoord>) -> bool {
         if self.all_children_loaded(coord) {
             return true;
         }
-        let mut probe = coord;
-        while let Some(parent) = probe.parent() {
+        let mut p = coord;
+        while let Some(parent) = p.parent() {
             if parent.lod > self.config.max_lod {
                 break;
             }
             if desired.contains(&parent) && self.loaded.contains_key(&parent) {
                 return true;
             }
-            probe = parent;
+            p = parent;
         }
         false
     }
 
     fn is_fallback_parent(&self, coord: ChunkCoord, desired: &BTreeSet<ChunkCoord>) -> bool {
-        if coord.lod == 0 {
-            return false;
-        }
-        desired.iter().any(|&d| d.is_descendant_of(coord) && !self.loaded.contains_key(&d))
+        coord.lod > 0 && desired.iter().any(|&d| d.is_descendant_of(coord) && !self.loaded.contains_key(&d))
     }
 
     fn pick_eviction_victim(&self, desired: &BTreeSet<ChunkCoord>, incoming_priority: f64) -> Option<ChunkCoord> {
-        // First priority for eviction: chunks NOT in `desired` (lowest urgency / oldest LRU first).
-        let mut best_non_desired: Option<(ChunkCoord, f64, u64)> = None;
-        for (&coord, ticket) in &self.loaded {
-            if desired.contains(&coord) {
-                continue;
-            }
-            let replace = match best_non_desired {
-                None => true,
-                Some((bc, bp, bt)) => {
-                    ticket.priority > bp
-                        || (ticket.priority == bp && ticket.last_needed_step < bt)
-                        || (ticket.priority == bp && ticket.last_needed_step == bt && coord > bc)
-                }
-            };
-            if replace {
-                best_non_desired = Some((coord, ticket.priority, ticket.last_needed_step));
-            }
-        }
-        if let Some((victim, _, _)) = best_non_desired {
+        let best_non = self.loaded.iter().filter(|&(c, _)| !desired.contains(c)).max_by(|&(ca, ta), &(cb, tb)| {
+            ta.priority
+                .total_cmp(&tb.priority)
+                .then_with(|| tb.last_needed_step.cmp(&ta.last_needed_step))
+                .then_with(|| ca.cmp(cb))
+        });
+        if let Some((&victim, _)) = best_non {
             return Some(victim);
         }
-
-        // Budget is completely full of desired chunks: only evict if strictly lower priority than incoming.
-        let mut worst_desired: Option<(ChunkCoord, f64)> = None;
-        for (&coord, ticket) in &self.loaded {
-            if ticket.priority > incoming_priority + 1e-9 {
-                let replace = match worst_desired {
-                    None => true,
-                    Some((bc, bp)) => ticket.priority > bp || (ticket.priority == bp && coord > bc),
-                };
-                if replace {
-                    worst_desired = Some((coord, ticket.priority));
-                }
-            }
-        }
-        worst_desired.map(|(c, _)| c)
+        self.loaded
+            .iter()
+            .filter(|(_, t)| t.priority > incoming_priority + 1e-9)
+            .max_by(|&(ca, ta), &(cb, tb)| ta.priority.total_cmp(&tb.priority).then_with(|| ca.cmp(cb)))
+            .map(|(&c, _)| c)
     }
 
     fn compute_stitch_mask(&self, coord: ChunkCoord) -> StitchMask {
@@ -657,45 +559,42 @@ impl StreamManager {
     }
 
     fn has_coarser_neighbor(&self, coord: ChunkCoord, dx: i64, dz: i64) -> bool {
-        let adj = ChunkCoord::new(coord.lod, coord.x + dx, coord.z + dz);
+        let (Some(nx), Some(nz)) = (coord.x.checked_add(dx), coord.z.checked_add(dz)) else { return false };
+        let adj = ChunkCoord::new(coord.lod, nx, nz);
         if self.loaded.contains_key(&adj) {
             return false;
         }
-        let mut probe = adj;
-        while probe.lod < self.config.max_lod {
-            let Some(parent) = probe.parent() else { break };
+        let mut p = adj;
+        while p.lod < self.config.max_lod {
+            let Some(parent) = p.parent() else { break };
             if self.loaded.contains_key(&parent) && !coord.is_descendant_of(parent) {
                 return true;
             }
-            probe = parent;
+            p = parent;
         }
         false
     }
 }
 
 fn score_chunk(config: &StreamConfig, coord: ChunkCoord, queries: &[ViewerQuery]) -> f64 {
-    let mut best = f64::INFINITY;
     let center = coord.center_world_xz(config.base_chunk_m);
-    for q in queries {
+    let lod_pen = f64::from(coord.lod) * config.base_chunk_m * 0.5;
+    queries.iter().fold(f64::INFINITY, |best, q| {
         let d_seg = coord.distance_to_segment_xz(q.pos, q.seg_end, config.base_chunk_m);
         let d_pt = coord.distance_to_point_xz(q.pos, config.base_chunk_m);
-        let directional = if let Some(dir) = q.vel_dir {
-            let rel = center - q.pos;
-            let rel_len = libm::sqrt(rel.x * rel.x + rel.y * rel.y);
-            if rel_len > 1e-6 {
-                let cos_angle = ((rel.x * dir.x + rel.y * dir.y) / rel_len).clamp(-1.0, 1.0);
-                1.0 - config.forward_priority_bias * cos_angle
-            } else {
-                1.0 - config.forward_priority_bias
+        let dir_w = match q.vel_dir {
+            Some(dir) => {
+                let rel = center - q.pos;
+                let len = libm::hypot(rel.x, rel.y);
+                let cos_a = if len > 1e-6 && len.is_finite() {
+                    ((rel.x * dir.x + rel.y * dir.y) / len).clamp(-1.0, 1.0)
+                } else {
+                    1.0
+                };
+                1.0 - config.forward_priority_bias * cos_a
             }
-        } else {
-            1.0
+            None => 1.0,
         };
-        let lod_penalty = f64::from(coord.lod) * config.base_chunk_m * 0.5;
-        let score = (d_seg + 0.25 * d_pt) * directional + lod_penalty;
-        if score < best {
-            best = score;
-        }
-    }
-    best
+        best.min((d_seg + 0.25 * d_pt) * dir_w + lod_pen)
+    })
 }
