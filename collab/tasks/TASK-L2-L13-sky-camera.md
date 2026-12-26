@@ -57,9 +57,9 @@ From `m2/l2b-golden-sky`.
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
 ## Restart note, 2026-12-26
-1. PR #69: the sky test gets no picture on Windows with `synchronous_pipeline_compilation: true`; with false it passes. Log: run 51866785146 of
-   `trial/windows-sky-test` (throwaway, never merge). Cure it, merge `main` (e67113a or later), tell the coordinator the commit. The owner alone may
-   let the test skip Windows.
+1. PR #69: the sky test fails on Windows because frames pile up in the slow software driver until its memory is full (run 51866785146 of
+   `trial/windows-sky-test`, throwaway, never merge). Cure: wait for the driver after each frame. Being tried there. Then put it into #69, merge
+   `main` (e67113a or later) and tell the coordinator the commit. Only the owner may let the test skip Windows.
 2. Merge that into `m2/l2c-overcast`, `check --all`, `shaders`, one PR. Pictures of golden and overcast with the new water go to `m1/evidence`.
 
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
