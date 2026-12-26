@@ -53,4 +53,8 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Every physics test adds up the waves again and again.
+[profile.dev.package.eng-ocean]
+opt-level = 3
 debug = false

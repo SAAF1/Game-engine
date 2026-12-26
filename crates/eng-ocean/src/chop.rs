@@ -279,40 +279,56 @@ fn weights(f: f64) -> [(f64, f64); 4] {
     ]
 }
 
+/// The fast Fourier transform of Cooley and Tukey 1965, without scaling: along the rows, then along the columns.
 fn transform(grid: &mut [Complex], twiddles: &[Complex]) {
     for _ in 0..2 {
-        transform_rows(grid, twiddles);
-        for i in 0..CHOP_SIDE {
-            for j in 0..i {
-                grid.swap(i * CHOP_SIDE + j, j * CHOP_SIDE + i);
+        transpose(grid);
+        transform_columns(grid, twiddles);
+    }
+}
+
+fn transpose(grid: &mut [Complex]) {
+    // In small squares, which fit the processor's fastest memory.
+    const PART: usize = 8;
+    for i in (0..CHOP_SIDE).step_by(PART) {
+        for j in (0..=i).step_by(PART) {
+            for a in i..i + PART {
+                for b in j..(j + PART).min(a) {
+                    grid.swap(a * CHOP_SIDE + b, b * CHOP_SIDE + a);
+                }
             }
         }
     }
 }
 
-/// The fast Fourier transform of Cooley and Tukey 1965, without scaling.
-fn transform_rows(grid: &mut [Complex], twiddles: &[Complex]) {
+/// All columns at once: every step is one simple sum along two whole rows, which processors do several at a time.
+fn transform_columns(grid: &mut [Complex], twiddles: &[Complex]) {
     let bits = CHOP_SIDE.ilog2();
-    for row in grid.chunks_exact_mut(CHOP_SIDE) {
-        for i in 0..CHOP_SIDE {
-            let j = i.reverse_bits() >> (usize::BITS - bits);
-            if i < j {
-                row.swap(i, j);
+    for i in 0..CHOP_SIDE {
+        let j = i.reverse_bits() >> (usize::BITS - bits);
+        if i < j {
+            let (low, high) = grid.split_at_mut(j * CHOP_SIDE);
+            low[i * CHOP_SIDE..][..CHOP_SIDE].swap_with_slice(&mut high[..CHOP_SIDE]);
+        }
+    }
+    let mut half = 1;
+    while half < CHOP_SIDE {
+        for block in grid.chunks_exact_mut(2 * half * CHOP_SIDE) {
+            let (low, high) = block.split_at_mut(half * CHOP_SIDE);
+            let rows = low.chunks_exact_mut(CHOP_SIDE).zip(high.chunks_exact_mut(CHOP_SIDE));
+            for ((a, b), &[c, s]) in rows.zip(twiddles.iter().step_by(CHOP_SIDE / (2 * half))) {
+                add_and_subtract(a.try_into().unwrap(), b.try_into().unwrap(), c, s);
             }
         }
-        let mut half = 1;
-        while half < CHOP_SIDE {
-            let stride = CHOP_SIDE / (2 * half);
-            for block in row.chunks_exact_mut(2 * half) {
-                let (low, high) = block.split_at_mut(half);
-                for ((a, b), w) in low.iter_mut().zip(high).zip(twiddles.iter().step_by(stride)) {
-                    let turned = [b[0] * w[0] - b[1] * w[1], b[0] * w[1] + b[1] * w[0]];
-                    *b = [a[0] - turned[0], a[1] - turned[1]];
-                    *a = [a[0] + turned[0], a[1] + turned[1]];
-                }
-            }
-            half *= 2;
-        }
+        half *= 2;
+    }
+}
+
+fn add_and_subtract(a: &mut [Complex; CHOP_SIDE], b: &mut [Complex; CHOP_SIDE], c: f32, s: f32) {
+    for i in 0..CHOP_SIDE {
+        let turned = [b[i][0] * c - b[i][1] * s, b[i][0] * s + b[i][1] * c];
+        b[i] = [a[i][0] - turned[0], a[i][1] - turned[1]];
+        a[i] = [a[i][0] + turned[0], a[i][1] + turned[1]];
     }
 }
 
