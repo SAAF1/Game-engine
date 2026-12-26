@@ -101,6 +101,7 @@ pub struct Character {
     pub carried: Option<DVec3>,
     /// The hull they are on, or were on last. They lean with it.
     pub hull: Option<oxijolt::BodyId>,
+    pub strides: StrideCounter,
 }
 
 /// Where someone stands, in the space of the body under them.
@@ -260,6 +261,7 @@ impl Character {
             velocity: DVec3::ZERO,
             carried: None,
             hull: None,
+            strides: StrideCounter::default(),
         };
         if let Err(error) = character.point_head(world, up) {
             world.remove_character(jolt).map_err(invalid)?;
@@ -936,6 +938,7 @@ impl Character {
             grounded: self.footing.is_some(),
             ladder: self.hold.as_ref().map(|h| h.ladder),
             height: self.height,
+            stride: self.strides.stride,
         })
     }
 }
