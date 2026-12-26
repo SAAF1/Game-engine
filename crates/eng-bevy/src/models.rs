@@ -69,7 +69,7 @@ const SMALL: f32 = 2.0;
 fn shadow_level(quality: Quality, reach: f32, small: bool, seen: usize, last: usize) -> usize {
     if small {
         // Each person counts in every map, and looks the same: compared at arm's length and at 3 m.
-        return (if reach <= 3.0 { 1 } else { 2 }).max(seen).min(last);
+        return (if reach <= 3.0 { 1 } else { last }).max(seen).min(last);
     }
     let near = if quality == Quality::Low { 25.0 } else { 100.0 };
     let wanted = match reach {
@@ -84,6 +84,7 @@ impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
     pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
         // Textures live on the graphics card only. Meshes stay, because their sizes are asked for later.
+        // If the graphics device is lost, the textures come back empty: load the models again.
         Self::open(assets, file, lods, RenderAssetUsages::RENDER_WORLD)
     }
 
@@ -161,7 +162,7 @@ fn add_scenes(
     }
 }
 
-fn check_status(
+pub(crate) fn check_status(
     models: Query<&Model>,
     assets: Res<AssetServer>,
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,

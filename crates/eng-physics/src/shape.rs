@@ -3,8 +3,23 @@
 use crate::units::*;
 use crate::*;
 
+/// Compounds in compounds in compounds. More couldn't be read back from a file.
+const DEEPEST: usize = 8;
+
+fn depth(shape: &Shape) -> usize {
+    match shape {
+        Shape::Compound { parts } => 1 + parts.iter().map(|(_, part)| depth(part)).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
 pub fn build(desc: &BodyDesc) -> Result<oxijolt::Shape, PhysicsError> {
-    let shape = convert(&desc.shape, desc.kind)?;
+    let shape = {
+        if depth(&desc.shape) > DEEPEST {
+            return Err(invalid("compound shapes are nested too deep"));
+        }
+        convert(&desc.shape, desc.kind)?
+    };
     let Some(wanted) = desc.center_of_mass else { return Ok(shape) };
     // Jolt works the centre of mass out from the shape, so a ballasted hull needs the difference.
     let offset = wanted - vec_out(shape.center_of_mass());
@@ -54,5 +69,68 @@ fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError
         Shape::Ground(_) if kind != BodyKind::Static => Err(invalid("a height ground is for static bodies only")),
         Shape::Ground(ground) => ground.build(),
         Shape::FromModel => Err(invalid("FromModel must be replaced before physics sees it")),
+    }
+}
+
+/// Whether a shape is in one piece, and how far it reaches from its origin at most, metres.
+pub fn size(shape: &Shape) -> (bool, f64) {
+    let furthest = |points: &[Vec3]| points.iter().map(|p| f64::from(p.length())).fold(0.0, f64::max);
+    match shape {
+        Shape::Box { half } => (true, half.length().into()),
+        Shape::Sphere { radius } => (true, (*radius).into()),
+        Shape::Capsule { half_height, radius } => (true, (half_height + radius).into()),
+        Shape::Hull { points } => (true, furthest(points)),
+        Shape::Compound { parts } => {
+            let reach = parts.iter().map(|(pose, part)| pose.position.length() + size(part).1);
+            (false, reach.fold(0.0, f64::max))
+        }
+        Shape::Mesh { vertices, .. } => (false, furthest(vertices)),
+        Shape::Ground(ground) => {
+            let highest = ground.heights.iter().fold(0.0f32, |most, h| most.max(h.abs()));
+            (false, f64::from((ground.columns + ground.rows) as f32 / 2.0 * ground.spacing + highest))
+        }
+        Shape::FromModel => (false, 0.0),
+    }
+}
+
+/// A checksum of the shape, for static meshes and height maps. They can be too big to be in every save, and the game
+/// has them anyway.
+pub fn ground_checksum(desc: &BodyDesc) -> Option<u64> {
+    if desc.kind != BodyKind::Static {
+        return None;
+    }
+    // FNV-1a, with whole numbers instead of bytes.
+    let mut sum = 0xcbf2_9ce4_8422_2325u64;
+    let mut add = |word: u32| sum = (sum ^ u64::from(word)).wrapping_mul(0x0100_0000_01b3);
+    let big = matches!(desc.shape, Shape::Mesh { .. }) || desc.shape.has_ground();
+    big.then(|| add_shape(&desc.shape, &mut add))?;
+    Some(sum)
+}
+
+fn add_shape(shape: &Shape, add: &mut impl FnMut(u32)) {
+    match shape {
+        Shape::Mesh { vertices, triangles } => {
+            add(vertices.len() as u32);
+            vertices.iter().flat_map(|v| v.to_array()).for_each(|x| add(x.to_bits()));
+            triangles.iter().flatten().for_each(|i| add(*i));
+        }
+        Shape::Ground(ground) => {
+            add(ground.columns);
+            add(ground.rows);
+            add(ground.spacing.to_bits());
+            ground.heights.iter().for_each(|h| add(h.to_bits()));
+        }
+        Shape::Compound { parts } => {
+            add(parts.len() as u32);
+            for (Pose { position, rotation }, part) in parts {
+                let numbers = position.to_array().into_iter().chain(rotation.to_array());
+                numbers
+                    .map(f64::to_bits)
+                    .for_each(|bits| [bits as u32, (bits >> 32) as u32].into_iter().for_each(&mut *add));
+                add_shape(part, add);
+            }
+        }
+        // Small ones, as text.
+        other => format!("{other:?}").bytes().for_each(|byte| add(byte.into())),
     }
 }

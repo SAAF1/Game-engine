@@ -7,6 +7,9 @@ const DRAG_FADE: f64 = 0.1;
 /// Pure function: no physics engine needed, so it can be tested alone.
 /// `mass` is the body's mass. `center_of_mass` is in world space, like `BodyState::center_of_mass`.
 /// Each force acts at the centre of the column's submerged part, not at its bottom.
+///
+/// Waves push along the slope of their pressure, not only up, and less the deeper they reach: the Froude-Krylov
+/// force of linear wave theory (Newman, Marine Hydrodynamics, 1977). The hull itself doesn't disturb the waves.
 /// Replaces the contents of `out`, with one force for each column that touches the water.
 #[allow(clippy::too_many_arguments)]
 pub fn buoyancy(
@@ -34,13 +37,15 @@ pub fn buoyancy(
         let share = to - from;
         let middle = (from + to) / 2.0;
         let point = bottom.lerp(top, middle);
-        let lift = WATER_DENSITY * GRAVITY * column.area * column.height * share;
+        let weight = WATER_DENSITY * GRAVITY * column.area * column.height * share;
+        // How deep the ends of the wet part are. The upper one is at the surface, unless all of it is under water.
+        let deep = bottom_depth.max(top_depth);
+        let below = water.below(point.x, point.z, t, bottom_depth.min(top_depth).max(0.0), deep);
 
-        let water_velocity = at_bottom.velocity.lerp(at_top.velocity, middle);
-        let slip = motion.at(point, center_of_mass) - water_velocity;
+        let slip = motion.at(point, center_of_mass) - below.velocity;
         let (sideways, up) = (hull.drag_horizontal, hull.drag_vertical);
         let drag = -slip * DVec3::new(sideways, up, sideways) * mass_share * (share / DRAG_FADE).min(1.0);
-        out.push(ForceAt { force: DVec3::Y * lift + drag, point });
+        out.push(ForceAt { force: weight * (DVec3::Y - below.wave_pressure) + drag, point });
     }
 }
 

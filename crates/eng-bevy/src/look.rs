@@ -1,12 +1,15 @@
 //! Sun, sky, haze, exposure and picture quality. Works without a scenario too: insert a [`Look`]
 //! and spawn a camera with [`SceneCamera`].
 
-use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, SceneSet};
+use crate::cinema::Cinema;
+use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
+use crate::water::WaterChecks;
 use bevy::{
     anti_alias::smaa::{Smaa, SmaaPreset},
     asset::RenderAssetUsages,
     camera::{Exposure, Hdr, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
+    gltf::DefaultGltfImageSampler,
     light::{
         Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
         DirectionalLightShadowMap, GeneratedEnvironmentMapLight, Skybox, atmosphere::ScatteringMedium,
@@ -33,6 +36,14 @@ pub enum Quality {
 }
 
 impl Quality {
+    /// Samples taken along a slanted texture. Decks, beaches and walls are mostly seen at a slant, where one alone smears.
+    fn slanted_samples(self) -> u16 {
+        match self {
+            Self::Low => 4,
+            Self::Medium => 8,
+        }
+    }
+
     /// The most triangles, draws and texture bytes a picture may use, shadows included.
     pub fn budget(self) -> (u64, u64, u64) {
         match self {
@@ -71,12 +82,22 @@ impl Plugin for LookPlugin {
         // The sky lights everything, so there is no extra flat light.
         app.insert_resource(GlobalAmbientLight::NONE)
             .init_resource::<Without>()
-            .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(resource_exists::<Look>))
-            .add_systems(
-                Update,
-                (keep_sea_level, watch_for_close_ups.run_if(resource_exists::<Look>)).in_set(SceneSet::Draw),
-            );
+            .add_systems(PreStartup, sharpen.run_if(plain))
+            .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(plain))
+            .add_systems(Update, (keep_sea_level, watch_for_close_ups.run_if(plain)).in_set(SceneSet::Draw));
     }
+}
+
+/// [`Cinema`] brings its own sky, sun, camera and texture filtering.
+fn plain(look: Option<Res<Look>>, cinema: Option<Res<Cinema>>) -> bool {
+    look.is_some() && cinema.is_none()
+}
+
+/// Before any model loads, because a texture keeps the sampler it was loaded with.
+fn sharpen(look: Res<Look>, sampler: Res<DefaultGltfImageSampler>) {
+    let mut slanted = sampler.get();
+    slanted.set_anisotropic_filter(look.quality.slanted_samples());
+    sampler.set(&slanted);
 }
 
 struct Sun {
@@ -98,11 +119,16 @@ fn sun(light: Light) -> Sun {
     Sun { direction, lux, ev100 }
 }
 
+/// The way the sunlight travels. Not normalized.
+pub(crate) fn sun_direction(light: Light) -> Vec3 {
+    sun(light).direction
+}
+
 fn light_the_world(
     mut commands: Commands,
     look: Res<Look>,
     without: Res<Without>,
-    data: Option<Res<SceneData>>,
+    water: Option<Res<WaterChecks>>,
     old: Query<Entity, With<Weather>>,
     mut media: ResMut<Assets<ScatteringMedium>>,
 ) {
@@ -130,7 +156,7 @@ fn light_the_world(
     ));
     if look.light != Light::Overcast {
         // Beyond the drawn water or land the planet shows, so it is as dark as the sea or as grass.
-        let land = data.is_some_and(|data| data.sea.is_none());
+        let land = water.is_none();
         let air = Atmosphere {
             ground_albedo: if land { Vec3::new(0.10, 0.12, 0.05) } else { Vec3::new(0.03, 0.05, 0.06) },
             ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
@@ -161,7 +187,7 @@ fn shadow_maps(quality: Quality, distance: f64) -> CascadeShadowConfig {
 /// Near a person one more shadow map covers the nearest metres, because the others are too coarse for a face. They
 /// stay as they are, so no shadow further away changes. Only the distance counts, not what was drawn before: the
 /// same view must always look the same.
-fn close_up(distance: f64) -> Option<f32> {
+pub(crate) fn close_up(distance: f64) -> Option<f32> {
     // It grows from almost nothing, so nobody sees it arrive.
     (distance < 3.0).then(|| 0.3 + 1.7 * ((3.0 - distance) / 1.5).min(1.0) as f32)
 }
@@ -182,17 +208,18 @@ fn watch_for_close_ups(
 }
 
 /// From the line between a person's feet and the top of the head.
-fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
+pub(crate) fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     let height = (eye.y - feet.y).clamp(0.0, 1.8);
     eye.distance(feet + DVec3::Y * height)
 }
 
-/// How far below height 0 the sky's planet starts, so that no wave trough and no valley is under ground.
+/// How far below height 0 the sky's planet starts, so that no wave trough and no valley is under ground. A valley
+/// deeper than that would show the planet instead of its own ground. Without the water plugin a scene is on land.
 const BELOW_SEA: f32 = 20.0;
 const BELOW_LAND: f32 = 200.0;
 
-fn keep_sea_level(origin: Res<Origin>, data: Option<Res<SceneData>>, mut air: Query<(&Atmosphere, &mut Transform)>) {
-    let below = if data.is_some_and(|data| data.sea.is_none()) { BELOW_LAND } else { BELOW_SEA };
+fn keep_sea_level(origin: Res<Origin>, water: Option<Res<WaterChecks>>, mut air: Query<(&Atmosphere, &mut Transform)>) {
+    let below = if water.is_none() { BELOW_LAND } else { BELOW_SEA };
     for (air, mut transform) in &mut air {
         transform.translation.y = -(air.inner_radius + below + origin.0.y as f32);
     }

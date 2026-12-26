@@ -1,3 +1,6 @@
+use crate::facing::Facing;
+use crate::metrics::outline;
+use crate::players::Player;
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -7,42 +10,52 @@ pub type Buoyancy = fn(&dyn WaterSurface, &HullFloat, f64, &Pose, DVec3, &Motion
 /// Ocean and physics running a scenario together.
 pub type Sim = Runner<World>;
 
-/// Fired things are removed this far below calm water, or below where they were fired if there is no sea.
-const SINK_DEPTH: f64 = 50.0;
-const FALL_DEPTH: f64 = 1000.0;
+/// The world ends this far below calm water and below the lowest thing that can't move.
+const DEPTH: f64 = 50.0;
+/// Without either of those. Something has to end a fall.
+const NO_GROUND: f64 = -1000.0;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
     path: PathBuf,
-    scenario: Scenario,
-    sea: Option<SeaState>,
-    models: BTreeMap<String, AssetManifest>,
+    pub(crate) scenario: Scenario,
+    pub(crate) sea: Option<SeaState>,
+    pub(crate) models: BTreeMap<String, AssetManifest>,
     ocean: Option<Box<dyn WaterSurface>>,
     buoyancy: Buoyancy,
-    physics: P,
+    pub(crate) physics: P,
     /// Steps taken. Events are compared with this, never with the time, which is rounded.
-    tick: u64,
+    pub(crate) tick: u64,
     /// In scenario order, like the next three.
     bodies: Vec<BodyId>,
     floats: Vec<Option<HullFloat>>,
-    characters: Vec<CharacterId>,
-    inputs: Vec<CharacterInput>,
-    /// Everything fired so far, by projectile id.
+    pub(crate) characters: Vec<CharacterId>,
+    pub(crate) inputs: Vec<CharacterInput>,
+    pub(crate) facings: Vec<Facing>,
+    strides: Vec<StrideCounter>,
+    /// By player number.
+    pub(crate) players: Vec<Player>,
+    /// Everything launched so far, by projectile id.
     flights: Vec<Flight>,
+    /// Below this height things have fallen out of the world, see [`Frame::lost`].
+    bottom: f64,
+    /// By place in the scenario, those that already have.
+    lost_objects: Vec<usize>,
+    lost_people: Vec<usize>,
     forces: Vec<ForceAt>,
     frame: Frame,
 }
 
-/// One shot, from the muzzle to its first hit.
+/// One shot, from the start to its first hit.
 #[derive(Clone, Debug)]
 pub struct Flight {
-    /// The step it was fired in.
+    /// The step it was launched in.
     pub tick: u64,
     pub from: String,
-    pub muzzle: DVec3,
-    /// World space, including the ship's.
+    pub start: DVec3,
+    /// World space, including the source's.
     pub velocity: DVec3,
-    /// Where a path under gravity alone first meets something that isn't the ship or another ball.
+    /// Where a path under gravity alone first meets something that isn't the source or another ball.
     pub expected: Option<Target>,
     /// What the ball itself hit first.
     pub hit: Option<Target>,
@@ -60,6 +73,9 @@ pub struct Target {
 
 impl<P: PhysicsApi> Runner<P> {
     /// Loads a scenario on the given physics, ocean and buoyancy.
+    ///
+    /// `buoyancy` needs a sea. In a scenario without one, `float` in the scenario is an error and float data in a
+    /// model is ignored.
     pub fn with(
         path: &Path,
         mut physics: P,
@@ -79,18 +95,25 @@ impl<P: PhysicsApi> Runner<P> {
         let models = load_models(path, &scenario)?;
 
         let (mut bodies, mut floats) = (Vec::new(), Vec::new());
+        let mut lowest = sea.as_ref().map(|_| 0.0);
         for object in &scenario.objects {
             let fail = |message: String| SimError::Scenario {
                 path: path.to_owned(),
                 message: format!("object `{}`: {message}", object.name),
             };
             let (body, float) = with_model(object, models.get(&object.name)).map_err(fail)?;
-            if float.is_some() && sea.is_none() {
-                return Err(fail(
-                    "it has float data, but the scenario has no `sea`; add one, or use `kind: Static`".into(),
-                ));
+            // On land, a boat's model is a loose thing like any other.
+            let float = float.filter(|_| sea.is_some());
+            if body.kind == BodyKind::Static
+                && let Some((low, _)) = outline(&Shape::Compound { parts: vec![(body.pose, body.shape.clone())] })
+            {
+                lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
-            bodies.push(physics.add_body(&body).map_err(|e| fail(e.to_string()))?);
+            let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
+            for ladder in &object.ladders {
+                physics.add_ladder(body, ladder).map_err(|e| fail(e.to_string()))?;
+            }
+            bodies.push(body);
             floats.push(float);
         }
         let mut characters = Vec::new();
@@ -108,6 +131,15 @@ impl<P: PhysicsApi> Runner<P> {
             ..Frame::default()
         };
         let inputs = vec![CharacterInput::default(); characters.len()];
+        let mut facings = Vec::new();
+        for person in &scenario.characters {
+            let feet = person.value.position;
+            let ground = physics.cast_ray(feet + DVec3::Y * 0.5, feet - DVec3::Y, &[]);
+            facings.push(Facing::new(match ground {
+                Some(hit) => Some((hit.body, physics.body(hit.body)?.pose.rotation)),
+                None => None,
+            }));
+        }
         let mut runner = Self {
             path: path.to_owned(),
             scenario,
@@ -121,7 +153,13 @@ impl<P: PhysicsApi> Runner<P> {
             floats,
             characters,
             inputs,
+            strides: vec![StrideCounter::default(); facings.len()],
+            facings,
+            players: Vec::new(),
             flights: Vec::new(),
+            bottom: lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH),
+            lost_objects: Vec::new(),
+            lost_people: Vec::new(),
             forces: Vec::new(),
             frame,
         };
@@ -182,30 +220,30 @@ impl<P: PhysicsApi> Runner<P> {
                     self.inputs[who] = *input;
                     changed[who] = true;
                 }
-                Event::Fire { at, from, offset, speed, radius, mass, .. }
-                | Event::FireAt { at, from, offset, speed, radius, mass, .. }
+                Event::Launch { at, from, offset, speed, radius, mass, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. }
                     if due(*at) =>
                 {
-                    let ship = self.object(from).ok_or(PhysicsError::NotFound)?;
-                    let state = self.physics.body(self.bodies[ship])?;
-                    let muzzle = state.pose.point_to_world(*offset);
-                    let carried = state.motion.at(muzzle, state.center_of_mass);
+                    let source = self.object(from).ok_or(PhysicsError::NotFound)?;
+                    let state = self.physics.body(self.bodies[source])?;
+                    let start = state.pose.point_to_world(*offset);
+                    let carried = state.motion.at(start, state.center_of_mass);
                     let direction = match event {
-                        Event::Fire { direction, .. } => state.pose.rotation * direction.normalize(),
-                        Event::FireAt { target, point, .. } => {
+                        Event::Launch { direction, .. } => state.pose.rotation * direction.normalize(),
+                        Event::LaunchAt { target, point, .. } => {
                             let target = self.object(target).ok_or(PhysicsError::NotFound)?;
                             let target = self.physics.body(self.bodies[target])?;
                             let point = target.pose.point_to_world(*point);
                             let moving = target.motion.at(point, target.center_of_mass) - carried;
-                            aim(point - muzzle, moving, *speed)
+                            aim(point - start, moving, *speed)
                         }
                         Event::Walk { .. } => continue,
                     };
-                    // A ball that starts in its own ship's side would shove both away with a huge force.
-                    let clear = self.physics.cast_ray(muzzle, muzzle + direction * (2.0 * radius), &[]);
-                    if clear.is_some_and(|hit| hit.body == self.bodies[ship]) {
+                    // A ball that starts in the side of what launched it would shove both away with a huge force.
+                    let clear = self.physics.cast_ray(start, start + direction * (2.0 * radius), &[]);
+                    if clear.is_some_and(|hit| hit.body == self.bodies[source]) {
                         let message = format!(
-                            "event {number} (counting from 0, at {at} s): the muzzle at `offset` {offset} is inside `{from}` \
+                            "event {number} (counting from 0, at {at} s): the start at `offset` {offset} is inside `{from}` \
                              or against it; move `offset` out into the open"
                         );
                         return Err(SimError::Scenario { path: self.path.clone(), message });
@@ -216,7 +254,7 @@ impl<P: PhysicsApi> Runner<P> {
                         kind: BodyKind::Dynamic,
                         layer: Layer::Projectile,
                         shape: Shape::Sphere { radius: *radius as f32 },
-                        pose: Pose { position: muzzle, rotation: DQuat::IDENTITY },
+                        pose: Pose { position: start, rotation: DQuat::IDENTITY },
                         motion: Motion { linear: velocity, angular: DVec3::ZERO },
                         mass: *mass,
                         center_of_mass: None,
@@ -224,14 +262,14 @@ impl<P: PhysicsApi> Runner<P> {
                         restitution: 0.1,
                         continuous: true,
                     })?;
-                    if self.scenario.objects[ship].body.kind == BodyKind::Dynamic {
-                        let recoil = ForceAt { force: -shot * *mass, point: muzzle };
-                        self.physics.add_impulse(self.bodies[ship], recoil)?;
+                    if self.scenario.objects[source].body.kind == BodyKind::Dynamic {
+                        let recoil = ForceAt { force: -shot * *mass, point: start };
+                        self.physics.add_impulse(self.bodies[source], recoil)?;
                     }
                     self.flights.push(Flight {
                         tick: self.tick,
                         from: from.clone(),
-                        muzzle,
+                        start,
                         velocity,
                         expected: None,
                         hit: None,
@@ -284,11 +322,11 @@ impl<P: PhysicsApi> Runner<P> {
             }
             let path = |steps: u64| {
                 let t = steps as f64 * DT;
-                flight.muzzle + flight.velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t)
+                flight.start + flight.velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t)
             };
             let (from, to) = (path(self.tick - flight.tick), path(self.tick + 1 - flight.tick));
             let mut ignore = balls.clone();
-            ignore.extend(self.object(&flight.from).map(|ship| self.bodies[ship]));
+            ignore.extend(self.object(&flight.from).map(|source| self.bodies[source]));
             let mut expected = None;
             // Look a little further than one step, because the target may be coming closer.
             if let Some(near) = self.physics.cast_ray(from, to + (to - from) * 0.1, &ignore) {
@@ -323,21 +361,32 @@ impl<P: PhysicsApi> Runner<P> {
             let fine = pose.position.is_finite() && pose.rotation.is_finite();
             if fine { Ok(()) } else { Err(SimError::Broken { name: name.to_owned(), time }) }
         };
-        for (slot, id) in self.frame.objects.iter_mut().zip(&self.bodies) {
+        self.frame.lost.clear();
+        for (i, (slot, id)) in self.frame.objects.iter_mut().zip(&self.bodies).enumerate() {
             slot.value = self.physics.body(*id)?.pose;
             check(&slot.name, &slot.value)?;
+            if slot.value.position.y < self.bottom && !self.lost_objects.contains(&i) {
+                self.lost_objects.push(i);
+                self.frame.lost.push(Lost::Object(slot.name.clone()));
+            }
         }
-        for (slot, id) in self.frame.characters.iter_mut().zip(&self.characters) {
+        for (i, (slot, id)) in self.frame.characters.iter_mut().zip(&self.characters).enumerate() {
             slot.value.position = self.physics.character(*id)?.position;
+            slot.value.rotation = self.facings[i].rotation();
             check(&slot.name, &slot.value)?;
+            if slot.value.position.y < self.bottom && !self.lost_people.contains(&i) {
+                self.lost_people.push(i);
+                self.frame.lost.push(Lost::Character(slot.name.clone()));
+            }
         }
+        self.frame.strides = self.strides.iter().map(|counter| counter.stride).collect();
         self.frame.projectiles.clear();
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
             let pose = self.physics.body(body)?.pose;
             check(&format!("projectile {id}"), &pose)?;
-            let gone = if self.sea.is_some() { -SINK_DEPTH } else { flight.muzzle.y - FALL_DEPTH };
-            if pose.position.y < gone {
+            if pose.position.y < self.bottom {
+                self.frame.lost.push(Lost::Projectile(id as u64));
                 self.physics.remove_body(body)?;
                 flight.body = None;
             } else {
@@ -392,7 +441,7 @@ fn touch_point(point: DVec3, normal: DVec3, direction: DVec3, radius: f64) -> DV
     if slope < 0.1 { point } else { point - direction * (radius / slope) - normal * radius }
 }
 
-/// The direction to fire in to hit something `away` metres off that moves at `moving`, both seen from the muzzle.
+/// The direction to launch in to hit something `away` metres off that moves at `moving`, both seen from the start.
 fn aim(away: DVec3, moving: DVec3, speed: f64) -> DVec3 {
     let mut reach = away;
     // Each round corrects the flight time of the last. At these speeds two rounds are already exact to millimetres.
@@ -437,6 +486,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn step(&mut self) -> Result<(), SimError> {
         self.start_events()?;
+        self.obey()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();
@@ -447,6 +497,15 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.physics.step()?;
         self.tick += 1;
+        for i in 0..self.characters.len() {
+            let person = self.physics.character(self.characters[i])?;
+            let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
+            let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
+            let walk = self.inputs[i].walk;
+            self.facings[i].step(walk, ground);
+            self.strides[i].step(walk, person.position, person.ground, pose);
+            self.turn_along(i, ground);
+        }
         self.update_frame()?;
         self.find_impacts(&balls);
         Ok(())

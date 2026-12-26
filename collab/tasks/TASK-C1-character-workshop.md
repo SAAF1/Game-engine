@@ -74,3 +74,5 @@ Cloth in the five test poses: share of edges stretched over 1.6 times, and the w
 6. `man.preview --shape` does nothing, without saying so, unless `--pose` or `--clip` is given.
 
 **Next:** C2.
+
+**2026-12-26, PR #96:** his face comes from an image AI's photos and his hair, brows, stubble and lashes are single hairs, stored as lines so that his file stays under 10 MB (9.8 MB, levels 96k / 58k / 34k / 10k). The turned-down collar is lifted clear of the shoulder. Open: he doesn't pass for a photo yet, the scarf cuts his collar, his stance is stiff, and a face that fills the picture can't have a level of its own (the engine takes 1 at most).

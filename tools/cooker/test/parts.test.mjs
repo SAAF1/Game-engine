@@ -61,6 +61,10 @@ test('detail levels: untagged parts are always drawn, short lists keep their las
     ['body_LOD0', 'hat_LOD0', 'sword'], ['body_LOD1', 'hat_LOD1', 'sword'], ['body_LOD2', 'hat_LOD1', 'sword'],
   ]);
   assert.equal(lods.at(-1).min_screen_height, 0);
+  // A part named in `ends` stops after its last level.
+  const short = findLods(triangles(['body_LOD0', 'body_LOD1', 'hat_LOD0']), undefined, ['ha*']);
+  assert.deepEqual(short.map((l) => l.nodes), [['body_LOD0', 'hat_LOD0'], ['body_LOD1']]);
+  assert.throws(() => findLods(triangles(['a_LOD0', 'a_LOD1']), undefined, ['b']), /no part with detail levels is called "b"/);
   assert.deepEqual(findLods(triangles(['hull', 'deck'])), []);
   assert.throws(() => findLods(triangles(['a_LOD0', 'a_LOD1']), [0.5]), /has 1 numbers, but the model has 2/);
 });
@@ -280,4 +284,25 @@ test('files that the cooker did not write are never replaced', async (t) => {
   await cook({ source, folder: at }, out); // our own files may be replaced
   writeFileSync(join(out, 'x.model.ron'), '(gltf_path: "x.glb") // by hand');
   await assert.rejects(cook({ source, folder: at }, out), /x.model.ron exists/);
+});
+
+test('single hairs, which are lines, come through as they are; other shapes are refused', async (t) => {
+  const at = folder(t), source = join(at, 'hair.glb'), io = await newIO(), document = triangles(['head_LOD0', 'hair_LOD0', 'head_LOD1']);
+  const [, hair] = document.getRoot().listMeshes().map((m) => m.listPrimitives()[0]);
+  const index = document.createAccessor().setType('SCALAR').setArray(new Uint16Array([0, 1, 1, 2])).setBuffer(document.getRoot().listBuffers()[0]);
+  hair.setMode(1).setIndices(index);
+  await io.write(source, document);
+  const { report, outputs } = await cook({ source, folder: at, lodScreenHeights: [0.5, 0] }, join(at, 'out'));
+  assert.deepEqual([report.source.triangles, report.source.lines], [2, 2]);
+  // Hair has one level, so it is drawn with both heads.
+  assert.deepEqual(report.detailLevels.map((l) => l.triangles), [5, 5]);
+  const cooked = (await io.readBinary(outputs.get('hair.glb'))).getRoot().listMeshes()[1].listPrimitives()[0];
+  assert.equal(cooked.getMode(), 1);
+  assert.deepEqual([...cooked.getIndices().getArray()], [0, 1, 1, 2]);
+  for (const semantic of ['POSITION', 'TEXCOORD_0']) assert.deepEqual([...cooked.getAttribute(semantic).getArray()], [...hair.getAttribute(semantic).getArray()]);
+  for (const mode of [0, 2, 3, 5, 6]) {
+    hair.setMode(mode);
+    await io.write(source, document);
+    await assert.rejects(cook({ source, folder: at }, join(at, 'out')), /isn't made of plain triangles or lines/);
+  }
 });

@@ -1,0 +1,14 @@
+// Written by `cargo run --release -p sky-cooker`. Change tools/sky-cooker/skies.ron instead.
+(
+    source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloofendal_48d_partly_cloudy_puresky_8k.hdr",
+    // Lux on flat ground from the sky alone: 28000. The scan's brightest spot was at 47.9 degrees.
+    sun: Some((elevation: 63.43, lux: 95000, color: (1.0034, 1.0071, 0.9201))),
+    // cd/m2 for a 1 in the files.
+    nits: 8912.7,
+    // Color and brightness just above the horizon, in cd/m2: away from the sun, and toward it.
+    horizon: (7554.9844, 7882.1118, 9701.2539),
+    horizon_at_sun: (17038.0020, 19243.2598, 23643.1953),
+    background: "noon.background.ktx2",
+    reflections: "noon.reflections.ktx2",
+    diffuse: "noon.diffuse.ktx2",
+)

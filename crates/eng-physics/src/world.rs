@@ -1,6 +1,7 @@
 use crate::character::{Character, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
+use crate::save::Places;
 use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
@@ -24,29 +25,48 @@ const LOOSE_SPIN_DAMPING: f32 = 0.05;
 
 /// Jolt behind [`PhysicsApi`].
 pub struct World {
-    jolt: PhysicsWorld,
-    next: u64,
+    pub(crate) jolt: PhysicsWorld,
+    pub(crate) next: u64,
+    pub(crate) places: Places,
     /// Whether Jolt may merge the contacts with neighbouring parts of a body.
-    merge_contacts: bool,
-    bodies: BTreeMap<BodyId, Body>,
-    characters: BTreeMap<CharacterId, Character>,
-    ladders: BTreeMap<LadderId, Ladder>,
+    pub(crate) merge_contacts: bool,
+    pub(crate) bodies: BTreeMap<BodyId, Body>,
+    pub(crate) characters: BTreeMap<CharacterId, Character>,
+    pub(crate) ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
-    contacts: Contacts,
+    pub(crate) contacts: Contacts,
     /// Kinematic bodies given a target for the next step.
-    moving: BTreeSet<BodyId>,
+    pub(crate) moving: BTreeSet<BodyId>,
     /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
-    arrived: BTreeSet<BodyId>,
+    pub(crate) arrived: BTreeSet<BodyId>,
     /// The last target of each kinematic body that is being moved, and whether it still had to go there.
-    targets: BTreeMap<BodyId, (Pose, bool)>,
+    pub(crate) targets: BTreeMap<BodyId, (Pose, bool)>,
 }
 
-struct Body {
-    jolt: oxijolt::BodyId,
-    kind: BodyKind,
-    /// Kilograms.
-    mass: f64,
+pub struct Body {
+    pub jolt: oxijolt::BodyId,
+    /// As it was added. Only its pose and motion have changed since. Without the shape if that is big ground.
+    pub desc: BodyDesc,
+    /// The checksum of big ground.
+    pub ground: Option<u64>,
+    /// Whether it is in one piece, and how far it reaches from its origin, metres.
+    pub size: (bool, f64),
     swept: bool,
+}
+
+impl Body {
+    pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc) -> Self {
+        let ground = shape::ground_checksum(desc);
+        let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
+        let size = shape::size(&desc.shape);
+        // Not `desc.clone()`, which would copy a whole map.
+        let desc = BodyDesc { shape, ..*desc };
+        Self { jolt, swept: is_swept(&desc), desc, ground, size }
+    }
+}
+
+fn is_swept(desc: &BodyDesc) -> bool {
+    desc.continuous && desc.kind == BodyKind::Dynamic && desc.layer != Layer::Sensor
 }
 
 impl World {
@@ -67,6 +87,7 @@ impl World {
             seen_from: SeenFrom::listen(&mut jolt),
             jolt,
             next: 0,
+            places: Places::default(),
             merge_contacts: false,
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
@@ -102,6 +123,45 @@ impl World {
         self.jolt.body_mut(jolt).map_err(invalid)
     }
 
+    pub(crate) fn create(
+        jolt: &mut PhysicsWorld,
+        id: BodyId,
+        desc: &BodyDesc,
+        merge_contacts: bool,
+    ) -> Result<oxijolt::BodyId, PhysicsError> {
+        let shape = shape::build(desc)?;
+        let mut settings = match desc.kind {
+            BodyKind::Static => BodySettings::new_static(),
+            BodyKind::Kinematic => BodySettings::new_kinematic(),
+            BodyKind::Dynamic => BodySettings::new_dynamic(),
+        };
+        if desc.kind != BodyKind::Static {
+            settings = settings
+                .mass(mass_in(desc.mass))
+                .linear_velocity(vec_in(desc.motion.linear))
+                .angular_velocity(vec_in(desc.motion.angular));
+        }
+        if is_swept(desc) {
+            settings = settings.motion_quality(MotionQuality::LinearCast);
+        }
+        let settings = settings
+            .position(point_in(desc.pose.position))
+            .rotation(rotation_in(desc.pose.rotation)?)
+            .object_layer(layers::object_layer(desc.layer))
+            .sensor(desc.layer == Layer::Sensor)
+            .friction(desc.friction)
+            .restitution(desc.restitution)
+            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure,
+            // also with other parts beside it: it would cost several times as much there.
+            .manifold_reduction(
+                merge_contacts || !matches!(desc.shape, Shape::Compound { .. }) || desc.shape.has_ground(),
+            )
+            .linear_damping(0.0)
+            .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
+            .user_data(id.0);
+        jolt.create_body(&shape, &settings).map_err(invalid)
+    }
+
     /// Jolt decides who sleeps by their speed in the world, so it would stop a crate for a step every
     /// now and then while the deck under it moves on slowly. A ship that floats needs no help: the
     /// forces of the water keep her awake, and whatever touches her too.
@@ -129,8 +189,8 @@ impl World {
     /// doesn't, and everything on her creeps along with that speed. So she gets the turn of the coming step here,
     /// and so does a deck that is moved.
     fn turn_slowly(&mut self) -> Result<(), PhysicsError> {
-        for body in self.bodies.values().filter(|b| b.kind != BodyKind::Static) {
-            let (id, moved) = (body.jolt, body.kind == BodyKind::Kinematic);
+        for body in self.bodies.values().filter(|b| b.desc.kind != BodyKind::Static) {
+            let (id, moved) = (body.jolt, body.desc.kind == BodyKind::Kinematic);
             let body = self.jolt.body(id).map_err(invalid)?;
             let turn = vec_out(body.angular_velocity()) * DT;
             // A smaller one is only the rest of settling down, and whoever is moved can't fall asleep.
@@ -151,13 +211,17 @@ impl World {
 
     fn before_step(&self) -> Before {
         let approach = |b: &Body| {
-            let body = self.jolt.body(b.jolt).ok().filter(|_| b.kind != BodyKind::Static)?;
+            let body = self.jolt.body(b.jolt).ok().filter(|_| b.desc.kind != BodyKind::Static)?;
             let mut motion = motion(&body);
-            if b.kind == BodyKind::Dynamic && body.is_active() {
+            let start = motion.linear;
+            if b.desc.kind == BodyKind::Dynamic && body.is_active() {
                 motion.linear -= DVec3::Y * GRAVITY * DT;
             }
-            let mass = (b.kind == BodyKind::Dynamic).then_some(b.mass);
-            Some((b.jolt, Approach { motion, center: point_out(body.center_of_mass_position()), mass, swept: b.swept }))
+            let mass = (b.desc.kind == BodyKind::Dynamic).then_some(b.desc.mass);
+            Some((
+                b.jolt,
+                Approach { motion, start, center: point_out(body.center_of_mass_position()), mass, swept: b.swept },
+            ))
         };
         self.bodies.values().filter_map(approach).collect()
     }
@@ -171,46 +235,17 @@ impl Default for World {
 
 impl PhysicsApi for World {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
-        let shape = shape::build(desc)?;
-        let mut settings = match desc.kind {
-            BodyKind::Static => BodySettings::new_static(),
-            BodyKind::Kinematic => BodySettings::new_kinematic(),
-            BodyKind::Dynamic => BodySettings::new_dynamic(),
-        };
-        if desc.kind != BodyKind::Static {
-            settings = settings
-                .mass(mass_in(desc.mass))
-                .linear_velocity(vec_in(desc.motion.linear))
-                .angular_velocity(vec_in(desc.motion.angular));
-        }
-        let swept = desc.continuous && desc.kind == BodyKind::Dynamic && desc.layer != Layer::Sensor;
-        if swept {
-            settings = settings.motion_quality(MotionQuality::LinearCast);
-        }
         let id = BodyId(self.next_id());
-        let settings = settings
-            .position(point_in(desc.pose.position))
-            .rotation(rotation_in(desc.pose.rotation)?)
-            .object_layer(layers::object_layer(desc.layer))
-            .sensor(desc.layer == Layer::Sensor)
-            .friction(desc.friction)
-            .restitution(desc.restitution)
-            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure,
-            // also with other parts beside it: it would cost several times as much there.
-            .manifold_reduction(
-                self.merge_contacts || !matches!(desc.shape, Shape::Compound { .. }) || desc.shape.has_ground(),
-            )
-            .linear_damping(0.0)
-            .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
-            .user_data(id.0);
-        let jolt = self.jolt.create_body(&shape, &settings).map_err(invalid)?;
-        self.bodies.insert(id, Body { jolt, kind: desc.kind, mass: desc.mass, swept });
+        let jolt = Self::create(&mut self.jolt, id, desc, self.merge_contacts)?;
+        self.places.taken(jolt);
+        self.bodies.insert(id, Body::new(jolt, desc));
         Ok(id)
     }
 
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.remove_body(jolt).map_err(invalid)?;
+        self.places.left(jolt);
         self.ladders.retain(|_, ladder| ladder.body != jolt);
         self.bodies.remove(&id);
         self.moving.remove(&id);
@@ -220,11 +255,13 @@ impl PhysicsApi for World {
     }
 
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
-        let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
+        let known = self.get(id)?;
+        let body = self.jolt.body(known.jolt).map_err(invalid)?;
         Ok(BodyState {
             pose: pose(&body),
             motion: motion(&body),
             center_of_mass: point_out(body.center_of_mass_position()),
+            mass: (known.desc.kind == BodyKind::Dynamic).then_some(known.desc.mass),
             asleep: body.is_sleeping(),
         })
     }
@@ -241,7 +278,7 @@ impl PhysicsApi for World {
     }
 
     fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError> {
-        if self.get(id)?.kind == BodyKind::Static {
+        if self.get(id)?.desc.kind == BodyKind::Static {
             return Ok(());
         }
         let mut body = self.get_mut(id)?;
@@ -289,7 +326,10 @@ impl PhysicsApi for World {
             !ignored.contains(&id) && self.jolt.body(id).is_ok_and(|b| !b.is_sensor() && b.user_data() != 0)
         };
         let ray = RayCast::new(point_in(from), vec_in(to - from));
-        let hit = self.jolt.cast_ray(&ray, &QueryFilter::new().body_filter(&keep)).ok()??;
+        // All hits, in a fixed order. Of several at the same distance, Jolt's own closest one can be another after
+        // loading a save.
+        let hits = self.jolt.cast_ray_all(&ray, &QueryFilter::new().body_filter(&keep)).ok()?;
+        let hit = hits.first()?;
         let along = to - from;
         Some(RayHit {
             body: BodyId(self.jolt.body(hit.body).ok()?.user_data()),
@@ -312,14 +352,16 @@ impl PhysicsApi for World {
     }
 
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
-        let character = Character::new(&mut self.jolt, desc)?;
+        let character = Character::new(&mut self.jolt, &mut self.places, desc)?;
         let id = CharacterId(self.next_id());
         self.characters.insert(id, character);
         Ok(id)
     }
 
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
-        self.characters.remove(&id).ok_or(PhysicsError::NotFound)?.remove(&mut self.jolt)
+        let character = self.characters.remove(&id).ok_or(PhysicsError::NotFound)?;
+        self.places.left(character.solid);
+        character.remove(&mut self.jolt)
     }
 
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {

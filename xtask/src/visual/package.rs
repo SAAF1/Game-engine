@@ -101,8 +101,10 @@ pub fn run(args: Args) -> Outcome {
             std::fs::copy(root.join(&file), copy)
                 .map_err(|e| format!("{file}: {e}. Make it first: `npm run detailed-ship` in tools/cooker"))?;
         }
-        licenses =
-            format!("{}\n{licenses}", sources(&std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?));
+        licenses = format!(
+            "{}\n{licenses}",
+            sources(&root, &std::fs::read_to_string(root.join("assets/CREDITS.md")).map_err(io)?)?
+        );
     }
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
@@ -135,11 +137,29 @@ pub fn run(args: Args) -> Outcome {
     Ok(())
 }
 
-/// Who scanned the ship's surfaces and made the man's parts, from the list of credits.
-fn sources(credits: &str) -> String {
-    let rows = credits.lines().filter(|line| line.contains("surfaces/scans/") || line.contains("cooked/public_man/"));
-    let rows = rows.map(|row| row.trim_matches(['|', ' ']).replace('`', "") + "\n");
-    format!("The detailed ship's surfaces and the man are made from these sources:\n{}", rows.collect::<String>())
+/// Who scanned the ship's surfaces and made the man's parts, from the list of credits. Other scenes' scans aren't in the
+/// package.
+fn sources(root: &Path, credits: &str) -> Result<String, String> {
+    let mut text = "The detailed ship's surfaces are made from these scans:\n".to_owned();
+    for surface in SURFACES {
+        let file = root.join(format!("assets/surfaces/{surface}.surface.json"));
+        let recipe = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let recipe: serde_json::Value =
+            serde_json::from_str(&recipe).map_err(|e| format!("{}: {e}", file.display()))?;
+        let scan = recipe["scan"].as_str().ok_or_else(|| format!("{} names no scan", file.display()))?;
+        let row = credits.lines().find(|line| line.contains(&format!("`surfaces/scans/{scan}_*.webp`")));
+        let row = row.ok_or_else(|| format!("assets/CREDITS.md doesn't name the scan {scan}"))?;
+        text += &(row.trim_matches(['|', ' ']).replace('`', "") + "\n");
+    }
+    text += "The man is made from these:\n";
+    let man: Vec<_> = credits.lines().filter(|line| line.contains("`cooked/public_man/")).collect();
+    if man.is_empty() {
+        return Err("assets/CREDITS.md doesn't name the man".to_owned());
+    }
+    for row in man {
+        text += &(row.trim_matches(['|', ' ']).replace('`', "") + "\n");
+    }
+    Ok(text)
 }
 
 /// What the speed test measures, each in a run of its own, so that none can spoil another. First what needs no window
@@ -160,8 +180,9 @@ fn speed_test_script(program: &str) -> String {
     format!(
         r#"#!/bin/sh
 cd "$(dirname "$0")"
-# If the program is killed, the shell itself prints this file's path below the dashes. A full one can hold a name.
-[ "$0" = ./{file} ] || exec ./{file}
+# If the program is killed, the shell itself prints this file's path below the dashes. A full one can hold a name, so it
+# starts itself again by a short one. Not with `exec`: bash makes that path a full one.
+[ "$1" = again ] || {{ ./{file} again; exit; }}
 echo "----------"
 # The screen must stay on, or the window counts as hidden. This ends together with the test.
 if command -v caffeinate > /dev/null; then caffeinate -di -w $$ & fi
@@ -319,9 +340,15 @@ mod tests {
 
     #[test]
     fn the_sources_are_credited() {
-        let credits = sources(include_str!("../../../assets/CREDITS.md"));
+        let all = include_str!("../../../assets/CREDITS.md");
+        let credits = sources(Path::new(ROOT), all).unwrap();
         assert_eq!(credits.matches("surfaces/scans/").count(), SURFACES.len(), "{credits}");
+        // Only what is in the package, so nothing of the shore.
+        assert!(!credits.contains("pebbles"), "{credits}");
         assert!(credits.contains("ICT-FaceKit") && credits.contains("MPFB2"), "{credits}");
+        // A scan without credit stops the package.
+        let without: String = all.lines().filter(|line| !line.contains("rough_linen")).collect::<Vec<_>>().join("\n");
+        assert!(sources(Path::new(ROOT), &without).unwrap_err().contains("rough_linen"));
     }
 
     /// People paste what is below the dashes, and the folder can hold their name.
@@ -332,13 +359,16 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         script(&folder, "benchmark", "eng-view", "", Some(REPORT), Some(speed_test_script("eng-view"))).unwrap();
         let start = folder.join(if cfg!(target_os = "macos") { "benchmark.command" } else { "benchmark.sh" });
+        // Bash is what a Mac has as `sh`, and it is the one that tells.
+        let text = std::fs::read_to_string(&start).unwrap().replacen("#!/bin/sh", "#!/bin/bash --posix", 1);
+        assert!(text.starts_with("#!/bin/bash"));
+        std::fs::write(&start, text).unwrap();
         let runs = |program: &str| {
             use std::os::unix::fs::PermissionsExt;
             let file = folder.join("eng-view");
             std::fs::write(&file, format!("#!/bin/sh\n{program}\n")).unwrap();
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-            // Bash is what a Mac has as `sh`, and it is the one that tells.
-            let output = Command::new("bash").arg(&start).stdin(std::process::Stdio::null()).output().unwrap();
+            let output = Command::new(&start).stdin(std::process::Stdio::null()).output().unwrap();
             let report = std::fs::read_to_string(folder.join(REPORT)).unwrap();
             let text = [&output.stdout[..], &output.stderr, report.as_bytes()].concat();
             (output.status.success(), String::from_utf8(text).unwrap())

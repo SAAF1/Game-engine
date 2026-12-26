@@ -5,6 +5,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Everything in and out is in real units. Jolt counts mass in 10 kg units (`units.rs`), because it refuses more than 1,000,000 of them.
 
 ## Good to know
+- **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - A sleeping body reports no contacts. Waking up doesn't count as a new contact.
 - Projectiles and debris ignore each other. Sensors notice hulls, props and projectiles, but a fast ball can skip through a thin sensor: Jolt doesn't sweep against them.
@@ -19,6 +20,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - `CharacterInput::height` makes people stoop or crouch, the feet where they are. They only get up with 1 cm to spare above their head. Until then they stay as low as they are and keep trying.
 - A ladder is a line on a body (`add_ladder`), not something physics finds in the shape. `CharacterInput::climb` takes hold of one within 0.6 m, climbs and gets off at the ends; `None` lets go, and jumping in the same step leaps off. Someone who lost a ladder has to let go before they can grab one again. A tight hatch needs a stoop: people don't duck by themselves.
 - People get off at the top onto a floor in front of them that belongs to the world or a ship and isn't steeper than 50 degrees. A loose crate or raft (`Layer::Prop`) is no floor. Ladders may lean over the climber by up to 20 degrees. To get up from a crouch on one of those, people first move further out, if there is room.
+- `StrideCounter` turns feet and ground into whether someone walks and how far. Pictures place their steps by it, and footsteps should sound by it.
 - Two ladders end to end don't connect: people stop 1 m below the top of the first, even if they overlap a little. Use one ladder, or a floor between them.
 - Cargo of 2 t and more can push climbers through a wall or floor: 7 of 3,000 in the review. None with 20 or 200 kg.
 - Ground steeper than 50 degrees makes people slide, with a friction of 0.6. Only `World` and `Hull` bodies do that, not loose things.
@@ -26,10 +28,22 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Known flaw:** someone in the air who is pressed against a wall that leans falls slowly. On a deck rolling 22 degrees the deck can sink 1 m below them meanwhile.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
 - Our copy of `oxijolt` lets us stop Jolt from merging the contacts with neighbouring parts of a `Shape::Compound`, or crates would rock for ever where the parts of a deck meet at an angle. That costs time with many crates on such bodies, not on meshes or height maps, and `World::with_merged_contacts` leaves it out. See [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md).
+- Walls and ships keep people out, but not at any speed: the review saw people get through mesh walls from about 18.5 m/s and through moving hulls from 20. Doors that the game moves hold up to 1 m/s ([ticket](../../collab/requests/REQ-moving-props-go-through-people.md)).
+- A wall that is suddenly deep in someone lets them out by at most 0.15 m in a step. `CharacterState::velocity` doesn't show such pushes.
 - People can be told to walk at up to 100 m/s; more is cut to that.
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
+- `World::cast_ray` finds all hits and gives the first in a fixed order, so equal distances end the same after loading. That has a price on long rays: 2.5 to 12 µs over 400 m, 1.6 to 41 µs over 1 km through hills (measured in the review, on a cloud machine).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
+
+## Saving
+`World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
+
+- **A loaded world goes on exactly**, bit for bit, on the same system, a processor of the same kind and maker, and with the same version of Jolt. `oxijolt` as published can't do that: its state only goes back into the world object that made it. Our patched copy gives out Jolt's bytes ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)), and `exact.rs` checks them before Jolt reads them, because Jolt doesn't. 170,000 randomly changed files with the checksum put right either loaded or were refused, and none crashed.
+- Elsewhere those bytes are left out and the world goes on **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is.
+- Save between two steps. Every step of 300 wild scenes with glancing shots, slow bending and bodies put elsewhere loads exactly.
+- 100 crates and 10 people take 191 kB, and about 4 to 5 ms each to save and to load. Loading also takes time for bodies that are long gone: 80 ms after 250,000 cannonballs.
+- **Static meshes and height maps aren't in the save**, only a checksum. `World::load` asks for each by the id of its body, and refuses if it is missing or has changed. A world on a map of 1 km at 1 m makes 45 kB and loads in 55 ms.
 
 ## Ground from a height map
 `Shape::Ground(HeightGround)`: heights on a grid of square cells, for static bodies. The grid may be a rectangle, and can sit anywhere in a `Compound` beside other shapes. [`eng-assets`](../eng-assets/README.md) reads it from a picture. A long, narrow one takes as much memory as the square around it. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.

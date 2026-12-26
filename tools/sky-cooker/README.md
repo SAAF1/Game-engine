@@ -1,0 +1,25 @@
+# Sky cooker
+Turns scanned skies into what `eng-bevy`'s `cinema` draws, mirrors and lights with.
+
+```sh
+cargo run --release -p sky-cooker                  # every sky in skies.ron. Says what to download first
+cargo run --release -p sky-cooker -- --only noon
+```
+
+For each sky it writes to `assets/skies/`:
+
+| File | Holds |
+|---|---|
+| `.background.ktx2` | What the camera sees: six faces of 1024 x 1024, BC6H, 8 MB in graphics memory |
+| `.reflections.ktx2` | Ever blurrier versions for ever rougher surfaces, 2 MB. Bevy would otherwise make these on the graphics card in every frame |
+| `.diffuse.ktx2` | The light on matte surfaces |
+| `.sky.ron` | The sun's height, strength and color, and the color of the horizon |
+
+- **The sun becomes a light** that casts shadows, and leaves the reflections and the diffuse light, or it would count twice.
+- **The sky is stretched** so that its sun is as high as ours, by 16 degrees at most. The horizon stays put.
+- **How bright** a sky is comes from `skies.ron`, because cameras clip the sun and pictures have no scale.
+- **Below the horizon** it paints the sea, which lights ships from below. The lowest degrees become haze, because the scans have
+  painted-in streaks there.
+- **BC6H** works on Macs, Windows and Linux computers, not on phones.
+- **To add a sky:** choose one from Poly Haven whose name ends in `puresky`, add it to `skies.ron` and to
+  [`assets/CREDITS.md`](../../assets/CREDITS.md), and cook it. Keep files under 10 MB.
