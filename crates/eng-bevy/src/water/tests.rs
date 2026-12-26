@@ -960,10 +960,8 @@ fn a_bow_wave_stays_outside() {
             studio.photograph()
         };
         let (with, without) = (shoot(trail(jump)), shoot(default()));
-        let differs = |(a, b): (&(u32, u32, [f32; 4]), &(u32, u32, [f32; 4]))| {
-            a.2.iter().zip(b.2).any(|(a, b)| (a - b).abs() > 1e-3)
-        };
-        with.iter().zip(&without).map(differs).collect::<Vec<_>>()
+        let differs = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 1e-3);
+        with.iter().zip(&without).map(|(a, b)| differs(a.2, b.2)).collect::<Vec<_>>()
     };
     // From her far side, a little above the water.
     let far_side = alongside - beam;
