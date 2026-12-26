@@ -26,6 +26,8 @@ pub const CHOP_SIDE: usize = 128;
 const TILES: [(f64, f64, f64, f64); 2] = [(157.0, SHORTEST_FELT, 4.6, 0.0), (71.0, 4.6, 2.2, 37.0)];
 
 type Complex = [f32; 2];
+/// A time and all tiles' points then.
+type Moment = (f64, Arc<Vec<Vec<ChopPoint>>>);
 
 /// Strengths of the curves through a tile's points: height, sideways along world x and z, then how fast each of
 /// the three changes.
@@ -36,7 +38,7 @@ pub struct Chop {
     pub tiles: Vec<ChopTile>,
     twiddles: Vec<Complex>,
     /// The last moment that was asked for, because everything at one moment asks for the same.
-    last: RwLock<Option<(f64, Arc<Vec<Vec<ChopPoint>>>)>>,
+    last: RwLock<Option<Moment>>,
 }
 
 #[derive(Debug)]
@@ -44,6 +46,8 @@ pub struct ChopTile {
     pub metres: f64,
     /// Sine and cosine of its angle.
     pub turn: (f64, f64),
+    /// Of a wave of middle length, radians per metre.
+    k: f64,
     waves: Vec<TileWave>,
 }
 
@@ -99,7 +103,7 @@ impl Chop {
 
     /// All tiles at time `t`, row by row.
     pub fn points(&self, t: f64) -> Arc<Vec<Vec<ChopPoint>>> {
-        let fits = |last: &Option<(f64, Arc<Vec<Vec<ChopPoint>>>)>| {
+        let fits = |last: &Option<Moment>| {
             last.as_ref().filter(|(at, _)| at.to_bits() == t.to_bits()).map(|(_, points)| points.clone())
         };
         if let Some(points) = fits(&self.last.read().unwrap_or_else(|broken| broken.into_inner())) {
@@ -120,6 +124,35 @@ impl Chop {
         for (tile, points) in self.tiles.iter().zip(points) {
             tile.add_to(p, points, x, z);
         }
+    }
+
+    /// As [`Chop::add_to`], but the mean between two depths. Returns how fast the pressure grows upwards.
+    ///
+    /// A tile no longer knows its single waves, so all of them fade like one of its middle length.
+    pub(crate) fn add_below(
+        &self,
+        p: &mut Particle,
+        points: &[Vec<ChopPoint>],
+        x: f64,
+        z: f64,
+        from: f64,
+        to: f64,
+    ) -> f64 {
+        let mut rising = 0.0;
+        for (tile, points) in self.tiles.iter().zip(points) {
+            let mut here = Particle::default();
+            tile.add_to(&mut here, points, x, z);
+            let (top, stretch) = (libm::exp(-tile.k * from), tile.k * (to - from));
+            let left = if stretch < 1e-5 { top } else { (top - libm::exp(-tile.k * to)) / stretch };
+            p.height_dx += left * here.height_dx;
+            p.height_dz += left * here.height_dz;
+            p.squeeze_xx += left * here.squeeze_xx;
+            p.squeeze_xz += left * here.squeeze_xz;
+            p.squeeze_zz += left * here.squeeze_zz;
+            p.velocity += left * here.velocity;
+            rising += left * tile.k * here.height;
+        }
+        rising
     }
 }
 
@@ -155,7 +188,7 @@ impl ChopTile {
                 });
             }
         }
-        Self { metres, turn, waves }
+        Self { metres, turn, k: TAU / (longest * shortest).sqrt(), waves }
     }
 
     fn points(&self, t: f64, twiddles: &[Complex]) -> Vec<ChopPoint> {

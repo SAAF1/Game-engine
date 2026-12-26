@@ -255,7 +255,11 @@ impl WaterSurface for GerstnerOcean {
     fn below(&self, x: f64, z: f64, t: f64, from: f64, to: f64) -> WaterBelow {
         let (_, rest_x, rest_z) = self.particle_above(x, z, t);
         let (p, rising) = if self.sea.wind.is_some() {
-            self.many.below(rest_x, rest_z, t, from, to)
+            let (mut p, mut rising) = self.many.below(rest_x, rest_z, t, from, to);
+            if let Some(chop) = &self.chop {
+                rising += chop.add_below(&mut p, &chop.points(t), rest_x, rest_z, from, to);
+            }
+            (p, rising)
         } else {
             let (mut p, mut rising) = (Particle::default(), 0.0);
             for w in &self.terms {
