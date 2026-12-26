@@ -1,4 +1,5 @@
 use crate::bank::{Bank, HIGHEST_HZ, Sound};
+use crate::flow::{Course, FADED, FLOWS};
 use crate::mixer::{Desk, Mixer, Order, Reach, Sample, connect};
 use crate::synth::{mix, random, samples};
 use crate::weather::Mood;
@@ -20,6 +21,9 @@ pub struct Player {
     samples: BTreeMap<String, Vec<Sample>>,
     desk: Desk,
     voices: Vec<Option<Playing>>,
+    /// What goes on, until it is told otherwise.
+    flows: Vec<Flow>,
+    streams: [Option<Streaming>; FLOWS],
     /// Of the last sound started.
     serial: u64,
     dropped: u64,
@@ -52,6 +56,16 @@ struct Playing {
     age: f64,
     /// The loudest it can still get at the ear, with its priority. Decides who gives way.
     weight: f64,
+}
+
+/// A flow that has a place in the mixer.
+#[derive(Clone, Copy, Debug)]
+struct Streaming {
+    id: u64,
+    course: Course,
+    blocked: f64,
+    /// Steps since it ended.
+    over: u32,
 }
 
 /// What reaches the listener of a sound.
@@ -97,7 +111,8 @@ impl Player {
             .collect::<Result<_, AudioError>>()?;
         let (desk, output) = open(bank.voices)?;
         let voices = (0..bank.voices).map(|_| None).collect();
-        Ok(Self { bank, samples, desk, voices, serial: 0, dropped: 0, output })
+        let (flows, streams) = (Vec::new(), [None; FLOWS]);
+        Ok(Self { bank, samples, desk, voices, flows, streams, serial: 0, dropped: 0, output })
     }
 
     /// Sounds playing now.
@@ -121,6 +136,77 @@ impl Player {
 
     fn order(&self, order: Order) -> Result<(), AudioError> {
         if self.desk.send(order) { Ok(()) } else { Err(AudioError::Output("the sound card has gone".into())) }
+    }
+
+    /// What goes on sounding from the next step on, instead of everything given before. The loudest 16 are heard.
+    ///
+    /// Refuses all of them if one makes no sense, and then the old ones go on.
+    pub fn flows(&mut self, flows: Vec<Flow>) -> Result<(), AudioError> {
+        for (i, flow) in flows.iter().enumerate() {
+            let refuse = |message: &str| Err(AudioError::Invalid(format!("flow {}: {message}", flow.id)));
+            if !flow.position.is_finite() || !flow.speed.is_finite() {
+                return refuse("its place or speed isn't a number");
+            }
+            if !self.bank.flows.contains_key(&flow.sound) {
+                return refuse(&format!("there is no flow called `{}`", flow.sound));
+            }
+            if flows[..i].iter().any(|other| other.id == flow.id) {
+                return refuse("there are two with this id");
+            }
+        }
+        self.flows = flows;
+        Ok(())
+    }
+
+    fn stream(&mut self, listener: &Listener, space: &impl Space) -> Result<(), AudioError> {
+        let level = |flow: &Flow| {
+            let sound = &self.bank.flows[&flow.sound];
+            let louder = 20.0 * sound.level_power * (flow.speed.abs() / sound.at_mps).max(1e-9).log10();
+            sound.loudness_db + louder.min(sound.most_db)
+        };
+        let clear = |flow: &Flow| {
+            let size = self.bank.flows[&flow.sound].size_m;
+            heard(listener, flow.position, level(flow), size, 0.0, &self.bank).level_db
+        };
+        let mut wanted: Vec<(f64, &Flow)> = self.flows.iter().map(|flow| (clear(flow), flow)).collect();
+        wanted.retain(|(level_db, _)| *level_db >= SILENCE);
+        wanted.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
+        wanted.truncate(FLOWS);
+        for place in &mut self.streams {
+            let Some(old) = place else { continue };
+            if wanted.iter().all(|(_, flow)| flow.id != old.id) {
+                old.over += 1;
+                old.course.reach.ears = [0.0; 2];
+            }
+        }
+        let free = |place: &Option<Streaming>| place.is_none();
+        for (_, flow) in wanted {
+            let place = self.streams.iter().position(|s| s.is_some_and(|s| s.id == flow.id));
+            let Some(place) = place.or_else(|| self.streams.iter().position(free)) else { continue };
+            let blocked = share(space.blocked(listener.position, flow.position, &flow.bodies));
+            let known = self.streams[place].filter(|old| old.id == flow.id);
+            let blocked = known.map_or(blocked, |old| old.blocked + (blocked - old.blocked) * WALLS_FOLLOW);
+            let serial = known.map_or_else(
+                || {
+                    self.serial += 1;
+                    self.serial
+                },
+                |old| old.course.serial,
+            );
+            let sound = &self.bank.flows[&flow.sound];
+            let reach = heard(listener, flow.position, level(flow), sound.size_m, blocked, &self.bank).reach();
+            let course = Course { serial, reach, ..Course::of(sound, flow.speed.abs(), RATE) };
+            self.streams[place] = Some(Streaming { id: flow.id, course, blocked, over: 0 });
+        }
+        for (place, stream) in self.streams.iter().enumerate() {
+            if let Some(Streaming { course, .. }) = stream {
+                self.order(Order::Flow { place, course: *course })?;
+            }
+        }
+        for stream in &mut self.streams {
+            *stream = stream.filter(|stream| stream.over <= FADED);
+        }
+        Ok(())
     }
 
     /// Call once per simulation step: starts the sounds of `events` and moves the others around the listener.
@@ -147,6 +233,7 @@ impl Player {
         }
         let covered = share(space.covered(listener.position));
         self.order(Order::Weather(Mood::of(weather, covered, &self.bank)))?;
+        self.stream(listener, space)?;
         for voice in 0..self.voices.len() {
             let Some(playing) = &mut self.voices[voice] else { continue };
             if self.desk.finished(voice) == playing.serial {

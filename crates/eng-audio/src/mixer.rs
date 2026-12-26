@@ -1,6 +1,7 @@
 //! Adds everything up. Runs beside the simulation, on the sound card's own thread, so it never waits for anything:
 //! orders come through a channel, and it only tells back which voices are finished.
 
+use crate::flow::{Course, FLOWS, Stream};
 use crate::limiter::Limiter;
 use crate::synth::LowPass;
 use crate::weather::{Endless, Mood};
@@ -60,6 +61,10 @@ pub enum Order {
         reach: Reach,
     },
     Weather(Mood),
+    Flow {
+        place: usize,
+        course: Course,
+    },
 }
 
 /// The simulation's end.
@@ -86,6 +91,7 @@ pub struct Mixer {
     finished: Arc<[AtomicU64]>,
     voices: Vec<Voice>,
     weather: Endless,
+    flows: [Stream; FLOWS],
     limiter: Limiter,
     /// Seconds per sample.
     dt: f64,
@@ -158,6 +164,7 @@ pub fn connect(voices: usize, rate: u32) -> (Desk, Mixer) {
         finished: finished.clone(),
         voices: (0..voices).map(|_| Voice::default()).collect(),
         weather: Endless::default(),
+        flows: Default::default(),
         limiter: Limiter::new(rate),
         dt: 1.0 / f64::from(rate),
     };
@@ -185,6 +192,9 @@ impl Mixer {
             }
         }
         self.weather.add(out, self.dt);
+        for flow in &mut self.flows {
+            flow.add(out, self.dt);
+        }
         for frame in out {
             *frame = self.limiter.next(*frame);
         }
@@ -221,6 +231,7 @@ impl Mixer {
                 }
             }
             Order::Weather(mood) => self.weather.goal = mood,
+            Order::Flow { place, course } => self.flows[place].goal = course,
         }
     }
 }
