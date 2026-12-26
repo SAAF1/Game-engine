@@ -55,4 +55,15 @@ The first one read as white paint on the planks. Now:
 
 ## Overcast sea beside plate 9 (on `m2/together-l8b`)
 - Done: the water finds the first wave face each line of sight meets, for the two larger ripple tiles, and the water's own color is less blue. Color is near the plate. Contrast is not: spread 10 against the plate's 24 (7 before).
-- Open question, asked of the coordinator: ripples 1.8 to 2.2 times steeper than measured look closer to the plate (spread 16) but fail `as_steep_as_measured_at_sea_and_quick`. Not committed. A 12 m/s wind instead of 8 keeps the check and also helps, with more foam.
+- Decided by the coordinator: the ripples stay as steep as measured, no look-only factor. The scene gets 10 m/s of wind and L2's new sky. L7 makes the shape of the short waves and the foam's lace.
+- The hull's dark reflection: the mirrored ship had a stronger curve than the sky she hides, so it cancelled out. Fixed.
+
+## Bow wave (on `m2/together-l8b`)
+- The curl is now a torn white sheet along 13 m of hull, spray stays low and breaks up instead of fading. The wet film was painted over the foam, which made it grey: spray is now drawn last.
+- Left: spray at the stem itself is still a small puff, and the sheet starts about 2 m behind it.
+
+## Left from the review of L8a
+1. Done on `m2/together-l8b`, still to do on the branch for `main`: no `pow` with a negative number in `band_behind`.
+2. Far off in a calm sea the V of the wake shimmers: fade it along the line of sight, like `seen_share`. The clamp in `reach()` adds to it.
+3. A picture of a wake through a 5 degree lens at about 1 km, before and after.
+4. A few single blue pixels in the reflection of two ships.

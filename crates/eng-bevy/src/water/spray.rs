@@ -23,7 +23,7 @@ pub const BURSTS: usize = 16;
 const CARDS_PER_BURST: u32 = 220;
 const CREST_CARDS: u32 = 144 * 10;
 /// Quads of the curl at each side of a bow, along the hull and across.
-const CURL: UVec2 = UVec2::new(56, 10);
+const CURL: UVec2 = UVec2::new(120, 12);
 /// No card flies for longer than this, in seconds.
 pub const FLIGHT: f64 = 2.0;
 
@@ -75,6 +75,11 @@ impl Material for SprayMaterial {
     }
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
+    }
+    fn depth_bias(&self) -> f32 {
+        // Drawn after the wet film on the hull and after see-through water, which both lie behind it. The film would
+        // otherwise paint its dark planks over the foam.
+        1000.0
     }
     fn enable_prepass() -> bool {
         false

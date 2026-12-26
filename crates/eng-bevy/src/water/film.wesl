@@ -114,12 +114,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let film_of_water = 1.0 - smoothstep(-0.35, 0.1, to_dripping);
 
     // Foam is left behind when a wave falls, and slides down in threads.
-    let above = max(p.y - lines.z - 0.2 * piled - (0.6 * streaks + 0.3 * drips + 0.8 * noise(p * vec3(1.7, 0.5, 1.7) + 3.0) - 0.85) * (0.25 + 0.4 * piled), 0.0);
+    let above = max(p.y - lines.z - (0.6 * streaks + 0.3 * drips + 0.8 * noise(p * vec3(1.7, 0.5, 1.7) + 3.0) - 0.85) * 0.25, 0.0);
     let sliding = p + vec3(0.0, 0.35 * film.time, 0.0);
     let threads = noise(sliding * vec3(9.0, 1.1, 9.0)) * 0.6 + noise(sliding * vec3(31.0, 5.0, 31.0)) * 0.4;
     let left_behind = 1.0 - smoothstep(0.0, max(lines.y - lines.z, 0.05) + 0.25, above);
-    // White belongs into the water. On the planks only a ragged seam and thin threads of it stay.
-    let lapping = exp(-above / (0.05 + 0.1 * piled));
+    // White belongs into the water and the bow wave. On the planks only a ragged seam and thin threads of it stay.
+    let lapping = exp(-above / 0.05);
     let much = 0.5 * left_behind * (0.3 + 0.9 * broad) + 0.4 * lapping;
     let sharp = mix(0.14, 0.35, smoothstep(0.01, 0.06, pixel));
     let foam = mix(0.3, 0.6, lapping) * smoothstep(1.0 - sharp, 1.0 + sharp, min(much, 0.72) + threads * 0.8) * step(p.y, lines.y + piled + 0.4);
