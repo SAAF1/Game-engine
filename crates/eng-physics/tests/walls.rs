@@ -24,16 +24,6 @@ fn wall() -> BodyDesc {
     body(BodyKind::Static, Layer::World, cuboid(30.0, 3.0, 0.25), at(0.0, 3.0, -3.0), 0.0)
 }
 
-/// Plays 5 seconds and returns the furthest place towards -z.
-fn furthest(world: &mut World, id: CharacterId) -> f64 {
-    let mut least = f64::MAX;
-    for _ in 0..300 {
-        world.step().unwrap();
-        least = least.min(world.character(id).unwrap().position.z);
-    }
-    least
-}
-
 #[test]
 fn a_wall_stops_a_runner_from_any_side() {
     for speed in [4.0, 6.5, 10.0, 30.0] {

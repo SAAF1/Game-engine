@@ -1,6 +1,6 @@
 # P13: Walls and ships keep people out
 
-- **Status:** IN PROGRESS
+- **Status:** IN REVIEW
 - **Owner:** Physics lane, branch `m3/walls-hold`
 - **Reviewer:** a different agent
 - **Crates touched:** `eng-physics`
@@ -10,4 +10,4 @@
 
 Now what only takes motion away is no shove, and nobody is put deeper into a wall or ship than Jolt left them. The tests are in `tests/walls.rs`.
 
-**To pick up again:** the slow physics tests and `cargo xtask sim --soak` have to run, then open the PR. After that, the second ticket: `REQ-world-load-large-ground-compound.md`, its own PR.
+Next: `REQ-world-load-large-ground-compound.md`, on its own branch.
