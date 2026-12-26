@@ -13,6 +13,8 @@ workspace = true
 eng-core.workspace = true
 serde.workspace = true
 ron.workspace = true
+# The same results on every system, unlike the standard library's `exp`, `ln` and `sin`.
+libm.workspace = true
 thiserror.workspace = true
 
 # `cargo bench -p eng-ocean`

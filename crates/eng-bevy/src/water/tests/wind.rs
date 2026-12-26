@@ -1,0 +1,220 @@
+//! Gate 5 on a sea made by a wind, with the same limits as on the sea of three waves.
+
+use super::*;
+use eng_ocean::SeaState;
+
+pub fn wind_sea(seed: u64) -> SeaState {
+    let mut sea = SeaState::from_ron(include_str!("../../../../../scenarios/m2.sea.ron")).unwrap();
+    sea.wind.as_mut().unwrap().seed = seed;
+    sea
+}
+
+fn studio(sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
+    let mut studio = Studio::new(sim, false, |data| {
+        data.sea = Some(sea.clone());
+        if !with_ship {
+            data.scenario.objects.clear();
+        }
+    });
+    // Whatever is tested here is also drawn with motion vectors, as smoothing over several frames needs them.
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(bevy::core_pipeline::prepass::MotionVectorPrepass);
+    studio
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn drawn_height_matches_the_simulated_height_in_a_wind() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let far = DVec3::new(1e5, 0.0, -1e5);
+    let level = Vec3::new(0.3, -0.35, -1.0);
+    // Camera height, place, how far it is from the render origin, direction, lens and time.
+    let views = [
+        (12.0, DVec3::ZERO, DVec3::ZERO, level, 50.0, 0.0),
+        (12.0, far, DVec3::new(-480.0, 0.0, 300.0), level, 50.0, 3600.0),
+        (3.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(-1.0, -0.2, 0.4), 50.0, 20.0),
+        (20.0, far, DVec3::ZERO, Vec3::new(1.0, -0.2, 0.1), 60.0, 7.3),
+        (40.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.1, -0.5, 1.0), 60.0, 61.7),
+        (44.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 60.0, 5.0),
+        (46.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 60.0, 5.0),
+        (70.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.3, -1.0, 0.2), 50.0, 33.0),
+        (100.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 50.0, 5.0),
+        (100.0, far, DVec3::ZERO, Vec3::new(0.01, -1.0, 0.0), 60.0, 90.0),
+        (130.0, DVec3::ZERO, DVec3::ZERO, Vec3::new(0.4, -1.0, 0.0), 50.0, 12.0),
+    ];
+    let mut worst_of_all = 0f64;
+    for seed in [1, 2] {
+        let sea = wind_sea(seed);
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = studio(&sim, &sea, false);
+        for (height, place, origin, look, fov, time) in views {
+            let eye = place + DVec3::Y * height;
+            let fov = f64::to_radians(fov);
+            studio.aim(place + origin, eye, look, fov, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, time, eye, fov, |p| p.distance(eye) < 150.0);
+            println!(
+                "seed {seed}, eye {eye}, {time} s: {} pixels, worst {:.1} mm, {:.2} pixels",
+                e.count,
+                e.metres * 1000.0,
+                e.pixels
+            );
+            assert!(e.count > 30_000, "only {} pixels show nearby water", e.count);
+            worst_of_all = worst_of_all.max(e.metres);
+        }
+    }
+    assert!(worst_of_all <= 0.05, "{worst_of_all} m");
+}
+
+/// Through a spyglass this sea is coarser than the one of three waves, which stays within 3 pixels: its waves
+/// are shorter, and it has the same number of triangles.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn far_water_and_waterlines_are_right_in_a_wind() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let sea = wind_sea(1);
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut open = studio(&sim, &sea, false);
+    let eye = DVec3::Y * 18.0;
+    for (fov_deg, look) in [(50.0, Vec3::new(0.3, -0.12, -1.0)), (5.0, Vec3::new(0.3, -0.015, -1.0))] {
+        let fov = f64::to_radians(fov_deg);
+        open.aim(DVec3::ZERO, eye, look, fov, 47.0);
+        let water = open.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        for (near, far) in [(0.0, 150.0), (150.0, 500.0), (500.0, 1000.0), (1000.0, 3000.0)] {
+            let e = errors(&water, &ocean, 47.0, eye, fov, |p| (near..far).contains(&p.distance(eye)));
+            println!(
+                "lens {fov_deg}, {near} to {far} m: {} pixels, worst {:.3} m, 99% within {:.2} pixels, 99.9% within {:.2}",
+                e.count, e.metres, e.most_pixels, e.nearly_all_pixels
+            );
+            let (most, nearly_all) = if fov_deg == 5.0 { (4.5, 5.5) } else { (0.4, 0.5) };
+            assert!(e.most_pixels <= most && e.nearly_all_pixels <= nearly_all, "too far off");
+        }
+    }
+    let mut beside = studio(&sim, &sea, true);
+    let fov = 5f64.to_radians();
+    for (time, yaw) in [(2.0, 0.4), (47.0, 1.7), (90.0, 3.0)] {
+        let ship = Pose { position: DVec3::new(300.0, 4.64, -950.0), rotation: DQuat::from_rotation_y(yaw) };
+        beside.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
+        beside.aim(DVec3::ZERO, eye, (ship.position - eye).as_vec3(), fov, time);
+        let water = beside.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        let e = errors(&water, &ocean, time, eye, fov, |p| {
+            let local = ship.point_to_local(p);
+            local.x.abs() < 9.0 && local.z.abs() < 30.0
+        });
+        println!("waterline at 1 km, {time} s: {} pixels, worst {:.4} m", e.count, e.metres);
+        assert!(e.count > 50 && e.metres <= 0.05, "{} m", e.metres);
+    }
+}
+
+/// A light wind raises no wave long enough to move a ship. Its water must still not be a sheet of glass.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_light_wind_ruffles_the_water() {
+    let _alone = alone();
+    let sim = fake_sim();
+    // How much neighbouring pixels differ, on average, compared with how bright they are.
+    let grain = |sea: &SeaState| {
+        let mut studio = studio(&sim, sea, false);
+        let world = studio.app.world_mut();
+        world.spawn((
+            DirectionalLight { illuminance: 1e5, ..default() },
+            Transform::from_xyz(1.0, 1.0, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+        studio.aim(DVec3::ZERO, DVec3::Y * 4.0, Vec3::new(0.3, -0.5, -1.0), 50f64.to_radians(), 12.0);
+        (0..4).for_each(|_| studio.app.update());
+        let picture = studio.photograph();
+        let (mut change, mut whole) = (0.0, 0.0);
+        for pair in picture.windows(2).filter(|pair| pair[0].1 == pair[1].1) {
+            let [before, here] = [&pair[0], &pair[1]].map(|(.., pixel)| f64::from(pixel[1]));
+            change += (here - before).abs();
+            whole += here;
+        }
+        change / whole
+    };
+    let mut light_wind = wind_sea(1);
+    let wind = light_wind.wind.as_mut().unwrap();
+    (wind.wind_speed_10m, wind.fetch) = (4.0, 1000.0);
+    wind.swell.clear();
+    assert!(wind.waves().is_empty());
+    let (light, strong) = (grain(&light_wind), grain(&wind_sea(1)));
+    println!("neighbouring pixels differ by {light:.4} in a light wind, {strong:.4} in a strong one");
+    assert!(light > 0.2 * strong, "{light} and {strong}");
+}
+
+/// Gate 5's own measurement, at 1080 lines. Run it with `-- --nocapture` for the table.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn open_water_in_a_wind_is_right_to_a_pixel_through_every_lens() {
+    let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 50.0], DVec3::ZERO);
+    let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
+    assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
+}
+
+/// Gate 5 again, from a light breeze to a gale, and with young, steep waves near a coast.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn drawn_height_matches_in_other_winds() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut worst = 0f64;
+    for (speed, fetch, swell) in [(4.0, 20e3, true), (8.0, 100e3, true), (18.0, 20e3, false), (20.0, 500e3, false)] {
+        let mut sea = wind_sea(3);
+        let wind = sea.wind.as_mut().unwrap();
+        (wind.wind_speed_10m, wind.fetch) = (speed, fetch);
+        if !swell {
+            wind.swell.clear();
+        }
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = studio(&sim, &sea, false);
+        for (height, look) in [(15.0, Vec3::new(0.3, -0.35, -1.0)), (60.0, Vec3::new(0.2, -1.0, 0.0))] {
+            let (eye, fov) = (DVec3::Y * height, 55f64.to_radians());
+            studio.aim(DVec3::ZERO, eye, look, fov, 40.0);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, 40.0, eye, fov, |p| p.distance(eye) < 150.0);
+            println!("{speed} m/s over {fetch} m, from {height} m up: worst {:.1} mm", e.metres * 1000.0);
+            assert!(e.count > 30_000);
+            worst = worst.max(e.metres);
+        }
+    }
+    assert!(worst <= 0.05, "{worst} m");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_crest_is_skipped_in_a_wind() {
+    first_water(&[("wind", wind_sea(1))], 3001);
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_holds_still_in_a_wind() {
+    holds_still(&wind_sea(1));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_beside_a_hull_is_exact_in_a_wind() {
+    for home in [DVec3::ZERO, FAR_AWAY] {
+        let wrong = measure_beside_a_hull(&[("wind", wind_sea(1))], 4, home);
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}
+
+#[test]
+#[ignore = "5 minutes, for REQ-gate-5-water.md"]
+fn open_water_in_a_wind_is_right_100_km_out() {
+    let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 50.0], FAR_AWAY);
+    assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
+}
+
+/// The sea of the physics gates, which has the test sea's waves twice as high.
+#[test]
+#[ignore = "a measurement, for REQ-gate-5-water.md"]
+fn open_water_in_the_rough_test_sea() {
+    let sea = include_str!("../../../../../sandboxes/naval/scenarios/m1_rough.sea.ron");
+    let rows = measure_open_water(&[("rough", SeaState::from_ron(sea).unwrap())], &[2.5, 5.0, 50.0], DVec3::ZERO);
+    assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
+}

@@ -172,7 +172,7 @@ fn nothing_creeps_on_a_calm_ship() {
         });
         let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
         let float = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 };
-        let sea = GerstnerOcean::new(SeaState { waves: Vec::new() }).unwrap();
+        let sea = GerstnerOcean::new(SeaState::default()).unwrap();
         let float_for = |world: &mut World, seconds| {
             for _ in 0..ticks(seconds) {
                 let ship = world.body(hull).unwrap();

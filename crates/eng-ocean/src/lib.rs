@@ -2,9 +2,12 @@
 
 mod buoyancy;
 mod gerstner;
+mod many;
+mod spectrum;
 
 pub use buoyancy::buoyancy;
 pub use gerstner::GerstnerOcean;
+pub use spectrum::SHORTEST_FELT;
 
 use eng_core::*;
 use serde::{Deserialize, Serialize};
@@ -52,10 +55,71 @@ pub struct Wave {
 }
 
 /// Loaded from `*.sea.ron`. The renderer uses the same values and the same formula.
-/// [`SeaState::from_ron`] rejects seas that would fold: the sum of k * amplitude * steepness must be below 1.
+/// [`SeaState::from_ron`] rejects seas that would fold over themselves.
+/// A file has to give one of the two. `(waves: [])` is a calm.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(try_from = "SeaFile")]
 pub struct SeaState {
+    /// Waves written by hand. The sum of k * amplitude * steepness must be below 1.
     pub waves: Vec<Wave>,
+    /// Or a wind that makes the waves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wind: Option<WindSea>,
+}
+
+/// What a sea file may say. A misspelled name must not turn into a calm.
+#[derive(Deserialize)]
+#[serde(rename = "SeaState", deny_unknown_fields)]
+struct SeaFile {
+    #[serde(default, deserialize_with = "given")]
+    waves: Option<Vec<Wave>>,
+    wind: Option<WindSea>,
+}
+
+/// So that files say `waves: [..]` and not `waves: Some([..])`.
+fn given<'de, D: serde::Deserializer<'de>>(waves: D) -> Result<Option<Vec<Wave>>, D::Error> {
+    Vec::deserialize(waves).map(Some)
+}
+
+impl TryFrom<SeaFile> for SeaState {
+    type Error = OceanError;
+
+    fn try_from(file: SeaFile) -> Result<Self, OceanError> {
+        if file.waves.is_none() && file.wind.is_none() {
+            return Err(OceanError::Invalid("a sea needs `waves` or `wind`. For a calm, write `waves: []`".into()));
+        }
+        Ok(Self { waves: file.waves.unwrap_or_default(), wind: file.wind })
+    }
+}
+
+/// A sea raised by a steady wind over deep water, with swell from elsewhere. The same values always give
+/// the same waves. [`WindSea::waves`] move ships, [`WindSea::density`] has the shorter ones that only pictures show.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindSea {
+    /// Mean wind over 10 minutes, 10 m above the water, without gusts, m/s. JONSWAP takes it as it is.
+    pub wind_speed_10m: f64,
+    /// Where the wind blows to, degrees clockwise from north (-Z), like [`Wave::heading_deg`].
+    pub heading_deg: f64,
+    /// Metres of open water the wind has blown over. More makes higher and longer waves.
+    pub fetch: f64,
+    /// Which of all possible seas with this wind.
+    pub seed: u64,
+    /// `steepness` of every wave: 0 = round crests, 1 = as sharp as real deep water.
+    pub sharpness: f64,
+    #[serde(default)]
+    pub swell: Vec<SwellTrain>,
+}
+
+/// Long waves from a distant storm.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwellTrain {
+    /// Significant height, metres: the average of the highest third.
+    pub height: f64,
+    /// Seconds between the main crests.
+    pub period: f64,
+    pub heading_deg: f64,
 }
 
 /// A vertical column of hull, in body space.
