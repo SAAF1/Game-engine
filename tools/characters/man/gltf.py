@@ -133,6 +133,12 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
         index[name] = len(g["materials"])
         g["materials"].append(d)
     for p in parts:
+        lines = None
+        if "way" in p and not p.get("shapes"):
+            # single hairs go in as lines, each point once: a third of the bytes. The engine makes ribbons of them
+            first = p["tri"][:, 1] == p["tri"][:, 0] + 1
+            lines = p["tri"][first][:, [0, 2]] // 2
+            p = {k: v[::2] if k in ("pos", "normal", "uv", "color", "own", "joints", "weights") else v for k, v in p.items() if k != "way"}
         a = dict(POSITION=w.acc(workshop_to_game(p["pos"]), "VEC3", bounds=True),
                  NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.uv(p["uv"]),
                  JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(bytes4(p["weights"]), "VEC4", U8, norm=True))
@@ -144,7 +150,9 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
             alpha = 1 - 0.1 * p["own"] if "own" in p else np.ones(len(p["pos"]))
             a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1), alpha] * 65535 + 0.5, "VEC4", U16, norm=True)
         prim = dict(attributes=a, material=index[p["material"]],
-                    indices=w.acc(p["tri"].reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
+                    indices=w.acc((p["tri"] if lines is None else lines).reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
+        if lines is not None:
+            prim["mode"] = 1
         mesh = dict(name=p["name"], primitives=[prim])
         if p.get("shapes"):
             prim["targets"] = [dict(POSITION=w.sparse(workshop_to_game(d))) for d in p["shapes"].values()]

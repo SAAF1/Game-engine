@@ -1,6 +1,10 @@
 //! Hair needs to know which way its strands run.
 
-use bevy::{mesh::VertexAttributeValues, prelude::*};
+use bevy::{
+    mesh::{Indices, VertexAttributeValues},
+    prelude::*,
+    render::render_resource::PrimitiveTopology,
+};
 
 /// Stores tangents so that the bitangent, `cross(normal, tangent) * w`, points from root to tip.
 /// On hair cards the texture's v runs that way.
@@ -46,10 +50,55 @@ pub fn add_strand_directions(mesh: &mut Mesh) {
     mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
 }
 
+pub fn is_lines(mesh: &Mesh) -> bool {
+    mesh.primitive_topology() == PrimitiveTopology::LineList
+}
+
+/// Single hairs come as lines, to keep files small. `ribbon.wesl` wants every point twice, with the hair's direction and
+/// the edge of the ribbon, -1 or 1, as its tangent.
+pub fn make_ribbons(mesh: &mut Mesh) {
+    let (Some(VertexAttributeValues::Float32x3(at)), Some(indices)) =
+        (mesh.attribute(Mesh::ATTRIBUTE_POSITION), mesh.indices())
+    else {
+        warn!("a mesh of single hairs has no positions or indices, so they stay lines");
+        return;
+    };
+    let lines: Vec<u32> = indices.iter().map(|i| i as u32).collect();
+    let mut along = vec![Vec3::ZERO; at.len()];
+    let mut triangles = Vec::with_capacity(lines.len() * 3);
+    for piece in lines.chunks_exact(2) {
+        let (a, b) = (piece[0], piece[1]);
+        let way = (Vec3::from(at[b as usize]) - Vec3::from(at[a as usize])).normalize_or_zero();
+        along[a as usize] += way;
+        along[b as usize] += way;
+        triangles.extend([2 * a, 2 * a + 1, 2 * b, 2 * a + 1, 2 * b + 1, 2 * b]);
+    }
+    let tangents: Vec<[f32; 4]> = along
+        .iter()
+        .flat_map(|way| {
+            let way = way.normalize_or(Vec3::Y);
+            [way.extend(1.0).to_array(), way.extend(-1.0).to_array()]
+        })
+        .collect();
+    let twice = (0..at.len() as u32).flat_map(|i| [i, i]).collect();
+    // Copies each point for every time it is named.
+    mesh.insert_indices(Indices::U32(twice));
+    mesh.duplicate_vertices();
+    let ribbons = Mesh::new(PrimitiveTopology::TriangleList, mesh.asset_usage);
+    let mut old = std::mem::replace(mesh, ribbons);
+    for (attribute, _) in old.attributes().map(|(a, v)| (*a, v.len())).collect::<Vec<_>>() {
+        if let Some(values) = old.remove_attribute(attribute) {
+            mesh.insert_attribute(attribute, values);
+        }
+    }
+    mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+    mesh.insert_indices(Indices::U32(triangles));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::{asset::RenderAssetUsages, mesh::Indices, render::render_resource::PrimitiveTopology};
+    use bevy::asset::RenderAssetUsages;
 
     #[test]
     fn strands_run_from_root_to_tip() {
@@ -72,5 +121,21 @@ mod tests {
                 assert!(strand.distance(Vec3::NEG_Y) < 1e-5, "{strand}");
             }
         }
+    }
+
+    #[test]
+    fn a_line_becomes_a_ribbon() {
+        let mut hair = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0., 0., 0.], [0., 1., 0.], [1., 1., 0.]])
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0., 5.], [0.5, 4.], [1., 3.]])
+            .with_inserted_indices(Indices::U16(vec![0, 1, 1, 2]));
+        make_ribbons(&mut hair);
+        assert!(!is_lines(&hair));
+        assert_eq!((hair.count_vertices(), hair.indices().unwrap().len()), (6, 12));
+        let Some(VertexAttributeValues::Float32x4(way)) = hair.attribute(Mesh::ATTRIBUTE_TANGENT) else { panic!() };
+        assert_eq!((way[0], way[1]), ([0., 1., 0., 1.], [0., 1., 0., -1.]));
+        assert!((way[2][0] - way[2][1]).abs() < 1e-6, "{:?}", way[2]);
+        let Some(VertexAttributeValues::Float32x2(uv)) = hair.attribute(Mesh::ATTRIBUTE_UV_0) else { panic!() };
+        assert_eq!((uv[2], uv[3]), ([0.5, 4.], [0.5, 4.]));
     }
 }

@@ -19,7 +19,7 @@ beard_shade = 0.12
 scalp_shade = 0.7
 tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
 dirty_feet = 0.3
-photos = { folder = "../../../assets/references/public_man_photos", views = ["front", "left45", "right45", "chinup", "left90", "right90", "back", "forehead", "left_cheek", "right_cheek", "mouth"] }
+photos = { folder = "../../../assets/references/public_man_photos", views = ["front", "left45", "right45", "chinup", "left90", "right90", "back", "forehead", "left_cheek", "right_cheek", "mouth"], hem = { below_eyes = 11.4, tilt = 2.4 } }
 
 [clips]
 made = ["stand", "walk"]          # movements made by rule, from man/moves.py
@@ -70,7 +70,7 @@ fade = 1.0
 moustache = 0.4                  # how much denser the lip is, and how bare below it and on the neck
 under_lip_gap = 0.3
 neck_gap = 0.8
-strands = { count = 9500, radius = 0.0045, loose = 0.025, steps = 2, tone = 0.3 }
+strands = { count = 9500, radius = 0.0045, loose = 0.025, steps = 1, tone = 0.3 }
 
 [brows]
 colors = [[30, 23, 19], [88, 68, 54]]

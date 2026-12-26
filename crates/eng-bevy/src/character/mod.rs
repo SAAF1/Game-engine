@@ -58,6 +58,8 @@ struct Made {
     pictures: HashMap<AssetId<Image>, bool>,
     /// Hair, which needs to know which way it runs.
     strands: HashSet<AssetId<Mesh>>,
+    /// Single hairs, which come as lines and are drawn as ribbons.
+    lines: HashSet<AssetId<Mesh>>,
 }
 
 impl Plugin for CharacterPlugin {
@@ -153,6 +155,8 @@ fn dress(
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Strands => {
+                made.lines.insert(mesh.id());
+                prepare_lines(&mut meshes, mesh.id());
                 let (_, new) =
                     made.strand.entry(id).or_insert_with(|| (kind, threads.add(surface::strand(base, &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
@@ -188,6 +192,14 @@ fn prepare_strands(meshes: &mut Assets<Mesh>, id: AssetId<Mesh>) {
     }
 }
 
+fn prepare_lines(meshes: &mut Assets<Mesh>, id: AssetId<Mesh>) {
+    if meshes.get(id).is_some_and(mesh::is_lines)
+        && let Some(mut mesh) = meshes.get_mut(id)
+    {
+        mesh::make_ribbons(&mut mesh);
+    }
+}
+
 /// A file that is loaded again replaces what was prepared, without a word. Then it must be prepared again,
 /// and the materials must pick up the new pictures.
 fn renew(
@@ -211,6 +223,11 @@ fn renew(
             && made.strands.contains(id)
         {
             prepare_strands(&mut meshes, *id);
+        }
+        if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event
+            && made.lines.contains(id)
+        {
+            prepare_lines(&mut meshes, *id);
         }
     }
 }
@@ -283,6 +300,7 @@ fn forget(
     for event in gone_meshes.read() {
         if let AssetEvent::Removed { id } = event {
             made.strands.remove(id);
+            made.lines.remove(id);
         }
     }
     for event in gone.read() {

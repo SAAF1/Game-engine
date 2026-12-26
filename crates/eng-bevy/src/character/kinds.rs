@@ -15,8 +15,8 @@ pub enum Kind {
     },
     /// Hair as cards.
     Hair,
-    /// Hair as single strands. The mesh holds each strand's middle line, every point twice: `TANGENT` is its
-    /// direction and which edge, `TEXCOORD_0` how far along and the radius in millimetres.
+    /// Hair as single strands. The mesh holds their middle lines, with `TEXCOORD_0` how far along and the
+    /// radius in millimetres. Hairs with face shapes come as ready ribbons, see `mesh::make_ribbons`.
     Strands,
     Cloth {
         /// Fuzz that catches light at the edges, 0 to 1.

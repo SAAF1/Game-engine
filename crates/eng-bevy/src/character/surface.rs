@@ -212,7 +212,7 @@ pub fn skin(
 }
 
 pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &CharacterLook, high: bool) -> Extended<Eye> {
-    base.reflectance = 0.7;
+    base.reflectance = 0.45;
     Extended { base, extension: Eye { iris: Vec4::new(u, v, radius, f32::from(high) * look.eye_depth) } }
 }
 
@@ -263,8 +263,7 @@ pub fn tears(material: &mut StandardMaterial) {
     material.alpha_mode = AlphaMode::Premultiplied;
     material.base_color = Color::linear_rgba(0.0, 0.0, 0.0, 0.0);
     material.perceptual_roughness = 0.08;
-    // Water in a thin rim catches far more light than its flat surface would.
-    material.reflectance = 1.0;
+    material.reflectance = 0.5;
 }
 
 /// A repeating picture of pores and the fine lines between them: slopes in red and green, depth in blue.

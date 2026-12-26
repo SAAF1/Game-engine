@@ -44,7 +44,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // The front mirrors mostly what lies ahead and above, where lids, lashes and brow are: they shade the
     // reflection more than the ball itself.
     @if(VERTEX_COLORS)
-    p.specular_occlusion *= saturate(pow(in.color.g, 2.5));
+    p.specular_occlusion *= pow(saturate(in.color.g), 2.5);
     // What an iris mirrors is mostly the man's surroundings at eye level, darker than the sky Bevy reflects.
     p.specular_occlusion *= mix(1.0, 0.35, clear);
 

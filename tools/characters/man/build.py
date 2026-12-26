@@ -11,10 +11,11 @@ from types import SimpleNamespace
 
 import cv2
 import numpy as np
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from . import body as B
-from . import eyes, fabric, gltf, moves, hair, ict, skin, wardrobe
+from . import drape, eyes, fabric, gltf, moves, hair, ict, skin, wardrobe
 from .paths import REPO, checked_name, guard, is_private
 from .raster import Camera
 
@@ -199,7 +200,30 @@ class Man:
             step = np.where(bad, (gap - off * side) * side * 0.55, 0)
             p.p = p.p + (0.5 * step + 0.5 * (mean @ step))[:, None] * nor
             moved = max(moved, int(bad.sum()))
+        self.lift_collar(p, A, mean)
         return moved
+
+    def lift_collar(self, p, near, mean, gap=0.3):
+        """The turned-down half of a collar is finer cloth than the shoulder under it, whose flat faces can poke
+        through between the points that were kept apart. Lifts it clear of those faces."""
+        _, piece = connected_components(near, directed=False)
+        shirt = piece == np.bincount(piece).argmax()
+        collar = ~shirt & (p.sleeve == 0)
+        if not collar.any():
+            return
+        under = drape.Collider(p.p, ict.triangles(p.q[shirt[p.q].all(1)]))
+        for _ in range(4):
+            _, at, up = under.query(p.p, 3)
+            over = ((p.p - at) * up).sum(1)
+            facing = (p.normals() * up).sum(1) > 0.3  # not the half that stands inside, against the neck
+            lift = np.where(collar & facing & (over > -1.0), np.clip(gap - over, 0, None), 0)
+            # the back of the doubled cloth goes along with its front
+            front = np.where(collar & facing)[0]
+            d, i = cKDTree(p.p[front]).query(p.p)
+            lift = np.where(collar & (d < 0.5), np.maximum(lift, lift[front[i]]), lift)
+            for _ in range(3):
+                lift = np.where(collar, np.maximum(lift, mean @ lift), 0)
+            p.p = p.p + lift[:, None] * up
 
     def shade(self):
         """Sky seen by every point of the dressed man, and which skin the clothes hide for good."""
@@ -809,11 +833,13 @@ class Man:
         self.write()
 
 
-LEVELS = [3.5, 1.5, 0.9, 0.25, 0.0]  # share of the picture's height at which each detail level takes over
-# One face filling half the picture; the nearest man; a few metres away; across the deck; far off.
+# Share of the picture's height at which each detail level takes over. The engine takes 1 at most, which is a man
+# from head to foot about 2 m away: a face that fills the picture can't have a level of its own that way.
+LEVELS = [1.0, 0.9, 0.65, 0.25, 0.0]
+# One face filling the picture; the nearest man; a few metres away; across the deck; far off.
 # Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
 # same for single hairs.
-SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.48, 1.4), (0.47, 0.62, 1.25, 0.26, 2.0), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
+SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62, 1.25, 0.24, 2.1), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
 NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 

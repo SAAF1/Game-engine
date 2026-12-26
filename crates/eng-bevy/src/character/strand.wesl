@@ -10,6 +10,7 @@ import bevy_pbr::render::{
     skinning,
     view_transformations::position_world_to_clip,
 };
+import super::common::way;
 import super::ribbon::{covered, ribbon};
 import super::shine::shine;
 import super::strands::card_of;
@@ -46,7 +47,7 @@ fn vertex(packed: Vertex) -> VertexOutput {
     out.world_normal = skinning::skin_normals(place, v.normal);
     @if(!SKINNED)
     out.world_normal = mesh_functions::mesh_normal_local_to_world(v.normal, packed.instance_index);
-    let along = normalize((place * vec4(v.tangent.xyz, 0.0)).xyz);
+    let along = way((place * vec4(v.tangent.xyz, 0.0)).xyz);
     let edge = ribbon(middle.xyz, along, v.tangent.w, v.uv.y * 0.001);
     out.world_position = vec4(middle.xyz + edge.aside, 1.0);
     out.position = position_world_to_clip(out.world_position.xyz);
@@ -70,13 +71,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     }
     var p = pbr_input_from_standard_material(in, is_front);
     p.material.base_color.a = cover;
-    let along = normalize(in.world_tangent.xyz);
+    let along = way(in.world_tangent.xyz);
     // The ribbon stands for a round thread, and the thread for one of many that cover a round head.
-    let facing = normalize(p.V - along * dot(p.V, along));
+    let facing = way(p.V - along * dot(p.V, along));
     let bent = saturate(1.0 - in.world_tangent.w * in.world_tangent.w);
-    let round = normalize(facing * sqrt(bent) + cross(along, facing) * in.world_tangent.w);
+    let round = way(facing * sqrt(bent) + cross(along, facing) * in.world_tangent.w);
     p.world_normal = normalize(in.world_normal);
-    p.N = normalize(p.world_normal + round);
+    p.N = way(p.world_normal + round);
     var color = apply_pbr_lighting(p);
     if settings.x > 0.5 {
         let tone = 0.5 + (card - 0.5) * 0.3;

@@ -10,6 +10,7 @@ import bevy_pbr::{
         view_transformations::position_world_to_clip,
     },
 };
+import super::common::way;
 import super::ribbon::{covered, ribbon};
 import super::strands::{card_of, fill, noise};
 
@@ -67,7 +68,7 @@ fn vertex(point: Point) -> VertexOutput {
     @if(!SKINNED)
     let place = mesh_functions::get_world_from_local(v.instance_index);
     let middle = mesh_functions::mesh_position_local_to_world(place, vec4(v.position, 1.0));
-    let along = normalize((place * vec4(v.tangent.xyz, 0.0)).xyz);
+    let along = way((place * vec4(v.tangent.xyz, 0.0)).xyz);
     let edge = ribbon(middle.xyz, along, v.tangent.w, v.uv.y * 0.001);
     out.world_position = vec4(middle.xyz + edge.aside, 1.0);
     out.position = position_world_to_clip(out.world_position.xyz);
