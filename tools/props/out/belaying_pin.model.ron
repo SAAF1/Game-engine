@@ -1,0 +1,16 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "belaying_pin.glb",
+    gltf_path_astc: "belaying_pin.astc.glb",
+    lods: [
+        (nodes: ["spar_LOD0"], min_screen_height: 0.2),
+        (nodes: ["spar_LOD1"], min_screen_height: 0.07),
+        (nodes: ["spar_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
