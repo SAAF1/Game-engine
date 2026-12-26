@@ -3,6 +3,7 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_world_from_local,
     pbr_fragment::pbr_input_from_standard_material,
+    mesh_view_bindings::lights,
     pbr_types::PbrInput,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
 };
@@ -128,7 +129,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     piece = in.uv_b.x;
     // Above 1 it is the radius of a rope, see `thin.wesl`.
     let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
-    pbr.N = normalize(mix(pbr.N, pbr.V, flatness(in.world_position.xyz, in.uv_b.y)));
+    let flat_rope = flatness(in.world_position.xyz, in.uv_b.y);
+    if flat_rope > 0.0 {
+        // The bumps can't be worked out on triangles thinner than a pixel, so they are left out.
+        // A little upwards, because light aimed exactly at the camera makes Bevy take the root of a number below 0.
+        pbr.N = normalize(mix(pbr.world_normal, normalize(pbr.V + vec3(0.0, 0.25, 0.0)), flat_rope));
+        // A widened rope is wider than what casts its shadow, so it would shade itself in spots. Look from just outside.
+        if lights.n_directional_lights > 0u {
+            pbr.world_position += vec4(lights.directional_lights[0].direction_to_light * 0.2 * flat_rope, 0.0);
+        }
+    }
     edge = saturate(look * 2.0 - 1.0);
     corner = saturate(1.0 - look * 2.0);
 }
