@@ -224,7 +224,8 @@ pub struct AssetManifest {
     pub sockets: Vec<Socket>,
 }
 
-/// Draw only these glTF nodes while the model covers at least `min_screen_height` of the picture (0 to 1).
+/// Draw only these glTF nodes while the model is at least `min_screen_height` pictures high. 1 fills the picture, and up
+/// to 20 is for a big model seen from close by. From inside the ball around it, it counts as endlessly high.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lod { pub nodes: Vec<String>, pub min_screen_height: f32 }
 
@@ -346,7 +347,7 @@ The two traits exist so tests can use fakes. The real types are `eng_physics::Wo
 
 ## Example files
 
-`m1.sea.ron`, the sea state every Milestone 1 gate uses:
+`m1.sea.ron`, the test sea. Gate 5 uses it as it is, the others also a rougher version:
 
 ```ron
 (waves: [

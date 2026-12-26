@@ -4,27 +4,30 @@
 mod character;
 mod climbing;
 mod contacts;
+mod exact;
 pub mod fake;
 mod ground;
 mod ladder;
 mod layers;
+mod save;
 mod shape;
 mod stride;
 mod units;
 mod world;
 
 pub use ground::HeightGround;
+pub use save::Loaded;
 pub use stride::{Stride, StrideCounter};
 pub use world::World;
 
 use eng_core::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BodyId(pub u64);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CharacterId(pub u64);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct LadderId(pub u64);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -100,7 +103,7 @@ pub struct BodyState {
 
 /// Contacts from the last step, in a deterministic order. A pair of compound bodies can touch in
 /// several places, with one contact each. Sleeping bodies report none.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Contact {
     pub a: BodyId,
     pub b: BodyId,
@@ -112,7 +115,7 @@ pub struct Contact {
     /// The blow of a new contact, newton-seconds: an estimate for the two bodies alone.
     /// 0 for contacts that last, because Jolt doesn't report the force of resting weight.
     pub impulse: f64,
-    /// These two weren't touching here before this step.
+    /// A new hit: these two weren't touching here before this step, or came down hard on another corner.
     pub started: bool,
 }
 
@@ -183,6 +186,11 @@ pub enum PhysicsError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
+    /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
+    #[error("can't load this save: it needs the ground of body {}", .0.0)]
+    GroundMissing(BodyId),
+    #[error("can't load this save: the ground of body {} has changed since", .0.0)]
+    GroundChanged(BodyId),
 }
 
 pub trait PhysicsApi {

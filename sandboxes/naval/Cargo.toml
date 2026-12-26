@@ -10,12 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+eng-core.workspace = true
+eng-ocean.workspace = true
 eng-sim.workspace = true
 
 [dev-dependencies]
 eng-assets.workspace = true
-eng-core.workspace = true
-eng-ocean.workspace = true
 eng-physics.workspace = true
 ron.workspace = true
 serde.workspace = true

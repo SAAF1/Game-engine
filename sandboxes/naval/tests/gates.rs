@@ -131,7 +131,7 @@ fn a_scene_without_its_ship_fails() {
     let (mut calm, mut volley) = (report("calm", 6.0), report("volley", 6.0));
     calm.floats.clear();
     volley.floats.pop();
-    for name in GATES.iter().map(|gate| gate.name).filter(|name| *name != "volley") {
+    for name in GATES.iter().map(|gate| gate.name).filter(|name| !name.ends_with("volley")) {
         assert!(failures(name, &calm).contains("floating hulls are [], not [\"hull\"]"), "{name}");
     }
     assert!(failures("volley", &volley).contains("floating hulls are [\"hull\"], not"));

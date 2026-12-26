@@ -115,10 +115,10 @@ fn lost(props: &[PropReport]) -> String {
 }
 
 fn measure(path: &Path, soak: bool) -> Result<Output, SimError> {
-    let mut sim = Sim::load(path)?;
+    let gate = gate(path);
+    let mut sim = gate.map_or_else(|| Sim::load(path), Gate::load)?;
     let seconds = if soak { SOAK_SECONDS } else { sim.scenario().duration };
     let (report, step_ms) = play(&mut sim, seconds)?;
-    let gate = gate(path);
     Ok(Output {
         scenario: path.to_owned(),
         failures: gate.map(|gate| (gate.check)(&report)),

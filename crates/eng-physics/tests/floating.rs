@@ -4,16 +4,29 @@
 mod common;
 use common::*;
 use eng_core::*;
-use eng_ocean::{GerstnerOcean, HullFloat, SeaState, WaterSurface, buoyancy};
+use eng_ocean::{GerstnerOcean, HullFloat, SeaState, WaterBelow, WaterSample, WaterSurface, buoyancy};
 use eng_physics::*;
 
 const HULL_MASS: f64 = 3_500_000.0;
 /// The hull's origin is on the deck, and it floats this high.
 const FREEBOARD: f64 = 9.0 - 4.36;
 
+/// Waves that lift a hull but don't push her, like before eng-ocean knew the push. She pitches and rolls more in it.
+struct OnlyLifts(GerstnerOcean);
+
+impl WaterSurface for OnlyLifts {
+    fn sample(&self, x: f64, z: f64, t: f64) -> WaterSample {
+        self.0.sample(x, z, t)
+    }
+
+    fn below(&self, x: f64, z: f64, t: f64, _: f64, _: f64) -> WaterBelow {
+        WaterBelow { velocity: self.sample(x, z, t).velocity, wave_pressure: DVec3::ZERO }
+    }
+}
+
 struct Voyage {
     world: World,
-    sea: GerstnerOcean,
+    sea: Box<dyn WaterSurface>,
     float: HullFloat,
     hull: BodyId,
     /// When in the life of the sea it begins, seconds. Each voyage meets different waves.
@@ -51,7 +64,7 @@ impl Voyage {
         let person = world.add_character(&person).unwrap();
         Self {
             world,
-            sea: GerstnerOcean::new(sea).unwrap(),
+            sea: Box::new(GerstnerOcean::new(sea).unwrap()),
             float: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 },
             hull,
             crates,
@@ -69,8 +82,7 @@ impl Voyage {
         let hull = self.world.body(self.hull).unwrap();
         let mut forces = Vec::new();
         let t = self.start + f64::from(self.tick) * DT;
-        let water: &dyn WaterSurface = &self.sea;
-        buoyancy(water, &self.float, HULL_MASS, &hull.pose, hull.center_of_mass, &hull.motion, t, &mut forces);
+        buoyancy(&*self.sea, &self.float, HULL_MASS, &hull.pose, hull.center_of_mass, &hull.motion, t, &mut forces);
         for force in forces {
             self.world.add_force(self.hull, force).unwrap();
         }
@@ -272,23 +284,50 @@ fn crates_that_lean_on_people_do_not_move_them() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
-/// In lower waves than the others: the deck moves on under someone in the air, further the rougher it is.
-#[test]
-fn every_jump_at_sea_happens_and_lands_nearby() {
-    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 0.65, 0.0);
-    let mut worst: f64 = 0.0;
+/// Jumps 40 times. Returns the furthest landing from the place of the jump on the deck, and from where it would be
+/// if nothing but gravity acted on the way, metres.
+fn jumps(mut voyage: Voyage) -> (f64, f64) {
+    let (mut worst, mut worst_flight) = (0.0f64, 0.0f64);
     for jump in 0..40 {
         let from = (0..15 + jump % 7 * 5).map(|_| voyage.step()).last().unwrap();
         let input = |jump| CharacterInput { walk: DVec3::ZERO, jump, ..Default::default() };
+        let person = |voyage: &Voyage| voyage.world.character(voyage.person).unwrap();
         voyage.world.set_character_input(voyage.person, input(true)).unwrap();
+        let start = person(&voyage).position;
+        let hull = voyage.world.body(voyage.hull).unwrap();
+        let speed = hull.motion.at(start, hull.center_of_mass);
         voyage.step();
         voyage.world.set_character_input(voyage.person, input(false)).unwrap();
-        let flight: Vec<_> = (0..60).map(|_| voyage.step()).collect();
-        let top = flight.iter().map(|feet| feet.y).fold(0.0, f64::max);
+        let (mut top, mut landed, mut last) = (0.0f64, None, from);
+        for tick in 2..=61 {
+            last = voyage.step();
+            top = top.max(last.y);
+            if landed.is_none() && person(&voyage).grounded {
+                landed = Some(person(&voyage).position - start - speed * f64::from(tick) * DT);
+            }
+        }
         assert!(top > 0.2, "jump {jump} only got {top} m up");
-        assert!(voyage.world.character(voyage.person).unwrap().grounded, "jump {jump} never landed");
-        worst = worst.max((flight[59] - from).length());
+        assert!(person(&voyage).grounded, "jump {jump} never landed");
+        let off = landed.unwrap();
+        worst_flight = worst_flight.max(off.x.hypot(off.z));
+        worst = worst.max((last - from).length());
     }
-    println!("40 jumps at sea: landed up to {worst:.2} m away");
-    assert!(worst < 0.3);
+    println!("40 jumps at sea: landed up to {worst:.3} m away on deck, {worst_flight:.3} m from free flight");
+    (worst, worst_flight)
+}
+
+#[test]
+fn every_jump_at_sea_happens_and_lands_nearby() {
+    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0);
+    let sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+    (voyage.sea, voyage.start) = (Box::new(OnlyLifts(GerstnerOcean::new(sea).unwrap())), 0.0);
+    assert!(jumps(voyage).0 < 0.3);
+}
+
+/// In the gates' sea the deck itself moves on under someone in the air, so they land further from where they jumped.
+/// The jump must still be the free flight of a body.
+#[test]
+fn a_jump_in_the_rough_sea_is_a_free_flight() {
+    let (_, from_free_flight) = jumps(Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0));
+    assert!(from_free_flight < 0.05, "{from_free_flight} m");
 }
