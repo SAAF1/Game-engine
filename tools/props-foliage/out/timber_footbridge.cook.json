@@ -1,0 +1,12 @@
+{
+  "source": "timber_footbridge.glb",
+  "lodScreenHeights": [
+    0.4,
+    0.14,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

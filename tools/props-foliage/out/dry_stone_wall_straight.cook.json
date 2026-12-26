@@ -1,0 +1,12 @@
+{
+  "source": "dry_stone_wall_straight.glb",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}
