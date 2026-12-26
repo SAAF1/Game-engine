@@ -57,10 +57,10 @@ From `m2/l2b-golden-sky`.
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
 ## Restart note, 2026-12-26
-1. PR #69 (sky and camera) is merged. The PR from `m2/l2c-overcast` holds rounds two to four: golden sky, sharper water, overcast.
-2. After it: turn the golden light so that the low sun stands behind her on the left, with lit clouds all round. Pictures so far:
-   `render/sky-for-owner` on `m1/evidence`.
-3. The overcast sails' streaks are much stronger than on the plate. Find out whether that is the wetness or their texture (then tell Assets).
+1. PR #69 (sky and camera) is merged. PR #120 (`m2/l2c-overcast`) holds rounds two to four: golden sky, sharper water, overcast.
+2. `m2/l2d-golden-behind`, on top of it: `turn` now also turns a sky with a sun and its light. The golden sun stands behind her on the left.
+   Pictures: `render/sky-for-owner` on `m1/evidence`. Left: her shaded side is gray, not warm. `check --all`, then a PR once #120 is merged.
+3. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
 
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
