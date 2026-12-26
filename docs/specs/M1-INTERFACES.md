@@ -224,7 +224,8 @@ pub struct AssetManifest {
     pub sockets: Vec<Socket>,
 }
 
-/// Draw only these glTF nodes while the model covers at least `min_screen_height` of the picture (0 to 1).
+/// Draw only these glTF nodes while the model is at least `min_screen_height` pictures high. 1 fills the picture, and up
+/// to 20 is for a big model seen from close by. From inside the ball around it, it counts as endlessly high.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lod { pub nodes: Vec<String>, pub min_screen_height: f32 }
 
@@ -250,9 +251,10 @@ use std::path::{Path, PathBuf};
 pub struct Scenario {
     pub seed: u64,
     pub duration: f64,
-    pub sea: PathBuf,
+    /// Left out for a scene on land.
+    pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
-    pub characters: Vec<Named<CharacterDesc>>,
+    pub characters: Vec<Person>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
@@ -283,7 +285,7 @@ pub enum Event {
     /// `offset` and `direction` are in the space of object `from`. `speed` is relative to the
     /// muzzle: the ball also gets the ship's velocity at that point, including rotation.
     /// The ship gets an equal and opposite impulse there.
-    Fire { at: f64, from: String, offset: DVec3, direction: DVec3, speed: f64, radius: f64, mass: f64 },
+    Launch { at: f64, from: String, offset: DVec3, direction: DVec3, speed: f64, radius: f64, mass: f64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -333,7 +335,7 @@ pub trait SimApi: Sized {
     fn scenario(&self) -> &Scenario;
     /// The manifest of an object's model, if it has one.
     fn model(&self, object: &str) -> Option<&AssetManifest>;
-    fn sea(&self) -> &SeaState;
+    fn sea(&self) -> Option<&SeaState>;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
 }
@@ -396,7 +398,7 @@ A small scenario:
         ),
     ],
     characters: [],
-    events: [Fire(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
+    events: [Launch(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
     cameras: [
         (name: "side", follow: World, position: (30.0, 8.0, 0.0), look_at: (0.0, 0.0, 0.0), fov_deg: 45.0),
         (name: "aboard", follow: FollowPose("raft"), position: (0.0, 2.2, 6.0), look_at: (0.0, 1.0, 0.0), fov_deg: 60.0),

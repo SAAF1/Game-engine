@@ -143,12 +143,14 @@
     characters: [(name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 4.64, 4.0)))],
     events: [
         Walk(at: 1.0, character: "sailor", input: (walk: (0.0, 0.0, -1.4), jump: false)),
-        Fire(at: 2.0, from: "hull", offset: (7.5, 1.0, 0.0), direction: (1.0, 0.0, 0.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        Launch(at: 2.0, from: "hull", offset: (7.5, 1.0, 0.0), direction: (1.0, 0.0, 0.0), speed: 400.0, radius: 0.08, mass: 14.5),
     ],
     cameras: [
         (name: "outside", follow: FollowPosition("hull"), position: (45.0, 18.0, -45.0), look_at: (0.0, 0.0, 0.0), fov_deg: 50.0),
         (name: "deck", follow: FollowPose("hull"), position: (4.5, 3.0, 14.0), look_at: (0.0, 1.2, -4.0), fov_deg: 60.0),
         (name: "below", follow: FollowPose("hull"), position: (0.0, -2.5, 24.0), look_at: (0.0, -5.0, 0.0), fov_deg: 70.0),
+        // Water has its own shader for a narrow lens, and `cargo xtask shaders` only checks what this scene uses.
+        (name: "spyglass", follow: FollowPosition("hull"), position: (450.0, 18.0, -450.0), look_at: (0.0, 0.0, 0.0), fov_deg: 5.0),
     ],
-    shots: [(at: 3.0, camera: "outside"), (at: 3.0, camera: "deck"), (at: 2.05, camera: "below")],
+    shots: [(at: 3.0, camera: "outside"), (at: 3.0, camera: "deck"), (at: 2.05, camera: "below"), (at: 3.0, camera: "spyglass")],
 )

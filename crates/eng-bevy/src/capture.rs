@@ -1,7 +1,7 @@
 //! Renders a scenario's shots to PNG without a window.
 
 use crate::{
-    EnginePlugins, bevy_plugins,
+    bevy_plugins, engine_plugins,
     look::{Look, Quality},
     models::{CameraCut, SceneStatus},
     play::Player,
@@ -153,8 +153,9 @@ pub(crate) struct Picture {
 }
 
 /// Frames drawn before a picture is taken, when the camera is new: the sky must light the scene first.
-/// Measured: with 3 or more, pictures are identical.
-const WARM_UP: u32 = 4;
+/// Measured: with 3 or more, pictures are identical. Before that, the first pictures of water are exact through any
+/// lens, which would hide the errors of its mesh.
+const WARM_UP: u32 = crate::water::SPYGLASS_FIRST + 4;
 /// The same when only the view and the simulation have changed. Measured: 2 is enough.
 const WARM_UP_NEXT: u32 = 2;
 
@@ -243,7 +244,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
             .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
-        EnginePlugins,
+        engine_plugins(&data),
         WatchShaders,
     ));
     if let Some(folder) = &settings.dump_shaders {

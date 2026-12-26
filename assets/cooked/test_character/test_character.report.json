@@ -41,14 +41,17 @@
   "detailLevels": [
     {
       "nodes": 4,
+      "triangles": 26016,
       "minScreenHeight": 0.4
     },
     {
       "nodes": 4,
+      "triangles": 6280,
       "minScreenHeight": 0.16
     },
     {
       "nodes": 4,
+      "triangles": 1936,
       "minScreenHeight": 0
     }
   ],

@@ -2,24 +2,33 @@
 //! Everything in and out is in metres, kilograms, newtons and seconds.
 
 mod character;
+mod climbing;
 mod contacts;
+mod exact;
 pub mod fake;
 mod ground;
+mod ladder;
 mod layers;
+mod save;
 mod shape;
+mod stride;
 mod units;
 mod world;
 
 pub use ground::HeightGround;
+pub use save::Loaded;
+pub use stride::{Stride, StrideCounter};
 pub use world::World;
 
 use eng_core::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BodyId(pub u64);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CharacterId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct LadderId(pub u64);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Shape {
@@ -94,7 +103,7 @@ pub struct BodyState {
 
 /// Contacts from the last step, in a deterministic order. A pair of compound bodies can touch in
 /// several places, with one contact each. Sleeping bodies report none.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Contact {
     pub a: BodyId,
     pub b: BodyId,
@@ -106,7 +115,7 @@ pub struct Contact {
     /// The blow of a new contact, newton-seconds: an estimate for the two bodies alone.
     /// 0 for contacts that last, because Jolt doesn't report the force of resting weight.
     pub impulse: f64,
-    /// These two weren't touching here before this step.
+    /// A new hit: these two weren't touching here before this step, or came down hard on another corner.
     pub started: bool,
 }
 
@@ -129,9 +138,32 @@ pub struct CharacterDesc {
 
 /// `walk` is the wanted velocity relative to whatever the character stands on.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CharacterInput {
     pub walk: DVec3,
     pub jump: bool,
+    /// How tall to be, metres: less than [`CharacterDesc::height`] to stoop or crouch. `None` stands
+    /// up. Nobody gets taller until there is room for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    /// Wanted speed along a ladder, m/s, negative for down. Someone with a ladder in reach takes hold
+    /// of it, and stops walking until they get off at an end. `None` lets go.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub climb: Option<f64>,
+}
+
+/// A line on a body that people can climb: a ladder, or stairs too steep to walk. The body's shape
+/// should have its rungs or treads behind the line. Climb from about 50 to 90 degrees.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct LadderDesc {
+    /// Body space, on the front of the lowest and highest rung, in the middle. The top is level with
+    /// the floor it leads to. Without a floor there, people stop a metre below the top.
+    pub bottom: DVec3,
+    pub top: DVec3,
+    /// Body space, from the ladder to the climber.
+    pub facing: DVec3,
+    /// Clear width, metres. In less than their own, people climb in the middle.
+    pub width: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,8 +171,13 @@ pub struct CharacterState {
     /// World position of the feet.
     pub position: DVec3,
     pub velocity: DVec3,
+    /// What they stand on, or climb.
     pub ground: Option<BodyId>,
+    /// False on a ladder.
     pub grounded: bool,
+    pub ladder: Option<LadderId>,
+    /// How tall they are now, metres.
+    pub height: f64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -149,6 +186,11 @@ pub enum PhysicsError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
+    /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
+    #[error("can't load this save: it needs the ground of body {}", .0.0)]
+    GroundMissing(BodyId),
+    #[error("can't load this save: the ground of body {} has changed since", .0.0)]
+    GroundChanged(BodyId),
 }
 
 pub trait PhysicsApi {
@@ -165,6 +207,9 @@ pub trait PhysicsApi {
     /// Newton-seconds at a world point.
     fn add_impulse(&mut self, id: BodyId, impulse: ForceAt) -> Result<(), PhysicsError>;
     fn cast_ray(&self, from: DVec3, to: DVec3, ignore: &[BodyId]) -> Option<RayHit>;
+    /// Goes away with its body.
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError>;
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError>;
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError>;
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError>;
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError>;

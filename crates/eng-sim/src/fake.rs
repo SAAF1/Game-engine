@@ -1,22 +1,28 @@
 //! Scripted motion in place of real physics, so pictures can be built before the simulation exists.
 
+use crate::facing::Facing;
 use crate::*;
 use std::collections::BTreeMap;
 
-/// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides the first
-/// hull stiffly, characters walk, and cannonballs fly. Nothing collides.
+/// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides
+/// the first hull stiffly, characters walk, and launched balls fly. Nothing collides.
 pub struct FakeSim {
     scenario: Scenario,
-    sea: SeaState,
+    sea: Option<SeaState>,
     models: BTreeMap<String, AssetManifest>,
     ticks: u64,
     walked: Vec<DVec3>,
+    facings: Vec<Facing>,
+    strides: Vec<StrideCounter>,
     shots: Vec<(Projectile, DVec3)>,
     frame: Frame,
 }
 
 /// How far the made-up sea has moved a hull from where it started.
-fn rocking(t: f64) -> (DVec3, DQuat) {
+fn rocking(t: f64, sea: bool) -> (DVec3, DQuat) {
+    if !sea {
+        return (DVec3::ZERO, DQuat::IDENTITY);
+    }
     let bob = DVec3::Y * 0.4 * (t * 0.9).sin();
     let roll = DQuat::from_rotation_z(5f64.to_radians() * (t * 0.7).sin());
     let pitch = DQuat::from_rotation_x(2f64.to_radians() * (t * 0.5).sin());
@@ -28,10 +34,17 @@ impl FakeSim {
         self.scenario.objects.iter().find(|o| o.body.layer == Layer::Hull)
     }
 
+    /// What people stand on. Without a hull, the ground.
+    fn floor(&self) -> Option<(BodyId, Pose)> {
+        let Some(hull) = self.first_hull() else { return Some((BodyId(0), Pose::IDENTITY)) };
+        let name = &hull.name;
+        self.frame.objects.iter().find(|o| o.name == *name).map(|o| (BodyId(0), o.value))
+    }
+
     /// Where something that started at `start` is now, if it is fixed to the first hull.
     fn carried(&self, start: Pose, t: f64) -> Pose {
         let pivot = self.first_hull().map_or(DVec3::ZERO, |h| h.body.pose.position);
-        let (bob, turn) = rocking(t);
+        let (bob, turn) = rocking(t, self.sea.is_some());
         let sailed = self.first_hull().map_or(DVec3::ZERO, |h| h.body.motion.linear * t);
         Pose { position: pivot + sailed + bob + turn * (start.position - pivot), rotation: turn * start.rotation }
     }
@@ -46,7 +59,7 @@ impl FakeSim {
                 let pose = match (o.body.kind, o.body.layer) {
                     (BodyKind::Static, _) => o.body.pose,
                     (_, Layer::Hull) => {
-                        let (bob, turn) = rocking(t);
+                        let (bob, turn) = rocking(t, self.sea.is_some());
                         Pose {
                             position: o.body.pose.position + o.body.motion.linear * t + bob,
                             rotation: turn * o.body.pose.rotation,
@@ -61,26 +74,42 @@ impl FakeSim {
             .scenario
             .characters
             .iter()
-            .zip(&self.walked)
-            .map(|(c, walked)| {
+            .zip(self.walked.iter().zip(&self.facings))
+            .map(|(c, (walked, facing))| {
                 let start = Pose { position: c.value.position + *walked, ..Pose::IDENTITY };
                 // People stay upright while the deck tilts.
-                let pose = Pose { rotation: DQuat::IDENTITY, ..self.carried(start, t) };
+                let pose = Pose { rotation: facing.rotation(), ..self.carried(start, t) };
                 Named { name: c.name.clone(), value: pose }
             })
             .collect();
         let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
-        self.frame = Frame { time: t, objects, characters, projectiles, impacts: Vec::new() };
+        let strides = self.strides.iter().map(|counter| counter.stride).collect();
+        self.frame =
+            Frame { time: t, objects, characters, strides, projectiles, impacts: Vec::new(), lost: Vec::new() };
     }
 }
 
 impl SimApi for FakeSim {
     fn load(path: &Path) -> Result<Self, SimError> {
         let scenario = Scenario::load(path)?;
-        let sea = read_ron(&Scenario::beside(path, &scenario.sea))?;
+        let sea = scenario.sea.as_ref().map(|sea| read_ron(&Scenario::beside(path, sea))).transpose()?;
         let models = load_models(path, &scenario)?;
-        let walked = vec![DVec3::ZERO; scenario.characters.len()];
-        let mut sim = Self { scenario, sea, models, ticks: 0, walked, shots: Vec::new(), frame: Frame::default() };
+        let people = scenario.characters.len();
+        let walked = vec![DVec3::ZERO; people];
+        let mut sim = Self {
+            scenario,
+            sea,
+            models,
+            ticks: 0,
+            walked,
+            facings: Vec::new(),
+            strides: vec![StrideCounter::default(); people],
+            shots: Vec::new(),
+            frame: Frame::default(),
+        };
+        sim.build_frame();
+        sim.facings =
+            vec![Facing::new(sim.floor().map(|(id, pose)| (id, pose.rotation))); sim.scenario.characters.len()];
         sim.build_frame();
         Ok(sim)
     }
@@ -93,8 +122,8 @@ impl SimApi for FakeSim {
         self.models.get(object)
     }
 
-    fn sea(&self) -> &SeaState {
-        &self.sea
+    fn sea(&self) -> Option<&SeaState> {
+        self.sea.as_ref()
     }
 
     fn step(&mut self) -> Result<(), SimError> {
@@ -103,27 +132,32 @@ impl SimApi for FakeSim {
             velocity.y -= GRAVITY * DT;
             *position += *velocity * DT;
         }
+        let hull = self.floor();
         for (i, character) in self.scenario.characters.iter().enumerate() {
             let input = self.scenario.events.iter().rev().find_map(|e| match e {
                 Event::Walk { at, character: who, input } if *at <= now && *who == character.name => Some(input),
                 _ => None,
             });
-            self.walked[i] += input.map_or(DVec3::ZERO, |i| i.walk * DT);
+            let walk = input.map_or(DVec3::ZERO, |i| i.walk);
+            self.walked[i] += walk * DT;
+            self.facings[i].step(walk, hull.map(|(id, pose)| (id, pose.rotation)));
+            let feet = self.frame.characters[i].value.position;
+            self.strides[i].step(walk, feet, hull.map(|(id, _)| id), |_| hull.map(|(_, pose)| pose));
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for event in &self.scenario.events {
             let (at, from, offset, speed, radius) = match event {
                 Event::Walk { .. } => continue,
-                Event::Fire { at, from, offset, speed, radius, .. }
-                | Event::FireAt { at, from, offset, speed, radius, .. } => (at, from, offset, speed, radius),
+                Event::Launch { at, from, offset, speed, radius, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, .. } => (at, from, offset, speed, radius),
             };
             if (at / DT).round() as u64 == self.ticks
-                && let Some(ship) = place(from)
+                && let Some(source) = place(from)
             {
-                let position = ship.point_to_world(*offset);
+                let position = source.point_to_world(*offset);
                 let aim = match event {
-                    Event::Fire { direction, .. } => ship.rotation * *direction,
-                    Event::FireAt { target, point, .. } => {
+                    Event::Launch { direction, .. } => source.rotation * *direction,
+                    Event::LaunchAt { target, point, .. } => {
                         place(target).unwrap_or_default().point_to_world(*point) - position
                     }
                     Event::Walk { .. } => continue,
@@ -168,11 +202,11 @@ mod tests {
     }
 
     #[test]
-    fn each_shot_is_fired_once_whatever_its_time() {
+    fn each_launch_happens_once_whatever_its_time() {
         for tenth in 0..50 {
             let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
-            sim.scenario.events.retain(|e| matches!(e, Event::Fire { .. }));
-            let Event::Fire { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
+            sim.scenario.events.retain(|e| matches!(e, Event::Launch { .. }));
+            let Event::Launch { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
             *at = tenth as f64 / 10.0;
             (0..310).for_each(|_| sim.step().unwrap());
             assert_eq!(sim.frame().projectiles.len(), 1, "fired at {tenth}/10 s");

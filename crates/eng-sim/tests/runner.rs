@@ -4,6 +4,7 @@ use eng_core::*;
 use eng_ocean::*;
 use eng_physics::fake::FakeWorld;
 use eng_physics::*;
+use eng_sim::fake::FakeSim;
 use eng_sim::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -30,7 +31,7 @@ fn the_example_floats_fires_and_repeats_exactly() {
     let raft = &report.floats[0];
     assert!(raft.calm_height.unwrap().abs() < 1e-9);
     assert!(raft.max_error_m.unwrap() < 3.0, "{raft:?}");
-    assert_eq!((report.ticks, report.shots.fired), (600, 1));
+    assert_eq!((report.ticks, report.shots.launched), (600, 1));
 }
 
 #[test]
@@ -179,6 +180,12 @@ impl PhysicsApi for TestWorld {
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
     }
+    fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
+        self.inner.add_ladder(body, desc)
+    }
+    fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
+        self.inner.remove_ladder(id)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
     }
@@ -256,7 +263,7 @@ fn a_shot_is_compared_with_where_it_should_have_hit() {
     let report = recorder.report(&sim).unwrap();
     assert!(report.prop_contacts.settled == Depths::default(), "the run is too short to settle");
     let report = report.shots;
-    assert_eq!((report.fired, report.on_target), (1, 1));
+    assert_eq!((report.launched, report.on_target), (1, 1));
     // The wall belongs to the crate, which is falling at about 20 m/s by now, so this also tests a moving target.
     // Stepping gravity instead of solving it puts the ball half a step's fall too low: 2 cm after 0.25 s.
     assert!(report.max_error_m.unwrap() < 0.025, "{report:?}");
@@ -297,11 +304,11 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
         ("motion: (linear: (0.0, 0.0, 0.0)", "motion: (linear: (0.0, 0.0, 0.01)"),
         ("characters: []", SAILOR),
         (
-            "events: [Fire(at: 2.0,",
+            "events: [Launch(at: 2.0,",
             "events: [
             Walk(at: 10.0, character: \"sailor\", input: (walk: (1.0, 0.0, 0.0), jump: true)),
             Walk(at: 12.0, character: \"sailor\", input: (walk: (0.0, 0.0, 0.0), jump: false)),
-            Fire(at: 59.0,",
+            Launch(at: 59.0,",
         ),
     ]);
     let mut sim = calm(&path, FakeWorld::default());
@@ -321,7 +328,7 @@ fn drift_counts_standing_time_only_and_a_jump_lasts_one_step() {
     assert!((sailor.stopping_slide_m.unwrap() - 0.005).abs() < 1e-6, "{sailor:?}");
     // The 2 m walk isn't drift; 30 s at 1 cm/s is.
     assert!((sailor.standing_drift_m.unwrap() - 0.3).abs() < 1e-6, "{sailor:?}");
-    assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.deck.as_deref()), (30.0, 0.0, Some("raft")));
+    assert_eq!((sailor.standing_s, sailor.not_grounded, sailor.floor.as_deref()), (30.0, 0.0, Some("raft")));
 }
 
 const SAILOR: &str =
@@ -351,7 +358,7 @@ fn every_good_shot_counts_wherever_the_step_ends() {
         let wall = 100.0 + f64::from(i) * 400.0 * DT / 200.0;
         let mut sim = calm(&path, TestWorld { wall, weightless: true, ..TestWorld::default() });
         let shots = play(&mut sim, 3.0).unwrap().0.shots;
-        assert_eq!((shots.planned, shots.fired, shots.on_target), (1, 1, 1), "wall at {wall}: {shots:?}");
+        assert_eq!((shots.planned, shots.launched, shots.on_target), (1, 1, 1), "wall at {wall}: {shots:?}");
     }
 }
 
@@ -413,12 +420,110 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
 }
 
 #[test]
+fn a_person_can_have_a_model() {
+    let sailor = SAILOR.replace("3.0)))]", "3.0)), model: \"man\")]");
+    let path = edited(&[("characters: []", &sailor)]);
+    // An earlier run may have left it.
+    let _ = std::fs::remove_file(path.with_file_name("man.model.ron"));
+    let missing = Runner::<FakeWorld>::load(&path).err().unwrap().to_string();
+    assert!(missing.contains("man.model.ron"), "{missing}");
+    let text = "#![enable(implicit_some)]\n(gltf_path: \"man.glb\", lods: [], colliders: Sphere(radius: 1.0), center_of_mass: None, float: None,
+        interior_mask: None, sockets: [])";
+    std::fs::write(path.with_file_name("man.model.ron"), text).unwrap();
+    let sim = calm(&path, TestWorld::default());
+    assert_eq!(sim.model("sailor").unwrap().gltf_path, Path::new("man.glb"));
+    // The model is only for pictures: the raft is still the only thing added.
+    assert_eq!(sim.physics().added.len(), sim.scenario().objects.len());
+}
+
+#[test]
 fn people_are_measured_against_the_deck_they_stand_on() {
     // Make the crate a second hull. Its origin is nearer to the sailor, but the raft is what is below.
     let path = edited(&[("layer: Prop", "layer: Hull"), ("characters: []", SAILOR)]);
     let deck = |below| {
         let mut sim = calm(&path, TestWorld { below, ..TestWorld::default() });
-        play(&mut sim, 0.1).unwrap().0.characters[0].deck.clone().unwrap()
+        play(&mut sim, 0.1).unwrap().0.characters[0].floor.clone().unwrap()
     };
     assert_eq!((deck(Some(0)).as_str(), deck(None).as_str()), ("raft", "crate"));
+}
+
+#[test]
+fn a_scene_on_land_needs_no_sea() {
+    let mut sim = Sim::load(&scenario("land.scenario.ron")).unwrap();
+    assert!(sim.sea().is_none());
+    (0..600).for_each(|_| sim.step().unwrap());
+    let place = |list: &[Named<Pose>], i: usize| list[i].value.position;
+    let frame = sim.frame();
+    // Both crates lie still on the field, one on the other, and the walk was 7 m long.
+    assert!((place(&frame.objects, 1).y - 0.4).abs() < 0.02 && (place(&frame.objects, 2).y - 1.2).abs() < 0.03);
+    assert!((place(&frame.characters, 0) - DVec3::new(0.0, 0.0, -5.0)).length() < 0.2, "{:?}", frame.characters);
+}
+
+#[test]
+fn nothing_floats_without_a_sea() {
+    let path = edited(&[("sea: \"m1.sea.ron\",", "")]);
+    // The made-up simulation refuses it as well.
+    let errors = [Sim::load(&path).err().unwrap(), FakeSim::load(&path).err().unwrap()].map(|e| e.to_string());
+    assert!(errors.iter().all(|e| e.contains("object `raft`") && e.contains("no `sea`")), "{errors:?}");
+}
+
+#[test]
+fn falling_out_of_the_world_is_reported_once() {
+    let text = std::fs::read_to_string(scenario("land.scenario.ron")).unwrap();
+    // The walker starts beside the field, and a crate throws a ball over the edge.
+    let text = text.replace("position: (0.0, 0.05, 2.0)", "position: (0.0, 0.05, 70.0)").replace(
+        "events: [",
+        "events: [Fire(at: 0.0, from: \"crate\", offset: (0.0, 1.5, 0.0), direction: (0.8, 0.6, 0.0), speed: 60.0, radius: 0.1, mass: 1.0),",
+    );
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("edge.scenario.ron");
+    std::fs::write(&path, text).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let mut lost = Vec::new();
+    for _ in 0..600 {
+        sim.step().unwrap();
+        lost.extend(sim.frame().lost.iter().cloned());
+    }
+    assert_eq!(lost.len(), 2, "{lost:?}");
+    assert!(lost.contains(&Lost::Character("walker".into())) && lost.contains(&Lost::Projectile(0)), "{lost:?}");
+    assert!(sim.frame().projectiles.is_empty());
+}
+
+#[test]
+fn old_names_of_events_still_load() {
+    let fire = "at: 1.0, from: \"raft\", offset: (0.0, 1.5, -8.0), speed: 9.0, radius: 0.1, mass: 1.0";
+    let fire = format!(
+        "Fire({fire}, direction: (0.0, 0.0, -1.0)), FireAt({fire}, target: \"crate\", point: (0.0, 0.0, 0.0)),"
+    );
+    let sim = Sim::load(&edited(&[("events: [", &format!("events: [{fire}"))])).unwrap();
+    let events = &sim.scenario().events;
+    assert!(matches!(events[..2], [Event::Launch { .. }, Event::LaunchAt { .. }]), "{events:?}");
+}
+
+#[test]
+fn optional_fields_read_with_and_without_some() {
+    for sea in ["\"m1.sea.ron\"", "Some(\"m1.sea.ron\")"] {
+        let path = edited(&[("sea: \"m1.sea.ron\"", &format!("sea: {sea}")), ("#![enable(implicit_some)]", "")]);
+        assert!(Sim::load(&path).unwrap().sea().is_some(), "{sea}");
+    }
+}
+
+#[test]
+fn a_walk_is_one_walk_and_as_long_as_told() {
+    // On a field, and on a ship in waves.
+    for (file, told) in [("land.scenario.ron", 7.0), ("m1.scenario.ron", 14.0)] {
+        let mut sim = Sim::load(&scenario(file)).unwrap();
+        let walks = sim.scenario().events.iter().filter(|e| matches!(e, Event::Walk { .. })).count();
+        let (mut changes, mut before) = (0, false);
+        for _ in 0..(sim.scenario().duration / DT) as usize {
+            sim.step().unwrap();
+            let walking = sim.frame().strides[0].walking;
+            changes += usize::from(walking != before);
+            before = walking;
+        }
+        let walked = sim.frame().strides[0].distance;
+        assert!(
+            changes == walks && (walked - told).abs() < 0.1,
+            "{file}: {walked:.2} m, {changes} changes in {walks} walks"
+        );
+    }
 }

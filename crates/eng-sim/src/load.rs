@@ -37,9 +37,13 @@ impl Scenario {
                 say("name", format!("there is already an object called `{}`; names must differ", object.name));
             }
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+            if object.float.is_some() && self.sea.is_none() {
+                let message = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
+                say("float", format!("object `{}`: {message}", object.name));
+            }
         }
 
-        for (i, Named { name, value }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, .. }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -81,8 +85,8 @@ impl Scenario {
                         say("walk", "`walk` must be finite numbers".into());
                     }
                 }
-                Event::Fire { at, from, offset, speed, radius, mass, .. }
-                | Event::FireAt { at, from, offset, speed, radius, mass, .. } => {
+                Event::Launch { at, from, offset, speed, radius, mass, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
@@ -98,16 +102,16 @@ impl Scenario {
                 }
             }
             match event {
-                Event::Fire { direction, .. } if direction.try_normalize().is_none() => {
+                Event::Launch { direction, .. } if direction.try_normalize().is_none() => {
                     say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
                 }
-                Event::FireAt { target, .. } if !objects.contains(&target.as_str()) => {
+                Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
                     say("target", missing("object", target, &objects));
                 }
-                Event::FireAt { from, target, .. } if from == target => {
-                    say("target", format!("`{from}` can't fire at itself"));
+                Event::LaunchAt { from, target, .. } if from == target => {
+                    say("target", format!("`{from}` can't launch at itself"));
                 }
-                Event::FireAt { point, .. } if !point.is_finite() => {
+                Event::LaunchAt { point, .. } if !point.is_finite() => {
                     say("point", "`point` must be finite numbers".into());
                 }
                 _ => {}
@@ -332,7 +336,9 @@ fn parse<T: serde::de::DeserializeOwned>(path: &Path, text: &str) -> Result<(T, 
         message: format!("line {}, column {}: {}", e.span.start.line, e.span.start.col, e.code),
     };
     let mut unknown = Vec::new();
-    let mut source = ron::Deserializer::from_str(text).map_err(fail)?;
+    // Files may leave out both `Some(..)` and the line that allows it.
+    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let mut source = ron::Deserializer::from_str_with_options(text, &options).map_err(fail)?;
     let value = serde_ignored::deserialize(&mut source, |field| {
         // Options show up in the path as `?`.
         unknown.push(field.to_string().split('.').filter(|part| *part != "?").collect::<Vec<_>>().join("."));
@@ -354,11 +360,12 @@ pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T,
     Ok(value)
 }
 
-/// The manifests a scenario's objects use, by object name.
+/// The manifests a scenario's objects and people use, by their names.
 pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
     let mut models = BTreeMap::new();
-    for object in &scenario.objects {
-        if let Some(model) = &object.model {
+    let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
+    for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
+        if let Some(model) = model {
             let file = Scenario::beside(path, format!("{model}.model.ron"));
             if !file.exists() {
                 let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
@@ -369,7 +376,7 @@ pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<S
             read_ron::<AssetManifest>(&file)?;
             let manifest =
                 AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
-            models.insert(object.name.clone(), manifest);
+            models.insert(name.clone(), manifest);
         }
     }
     Ok(models)

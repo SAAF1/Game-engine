@@ -1,0 +1,26 @@
+#![enable(implicit_some)]
+// The shore of the ship-and-shore scene, without the ship. Make the models first: `npm run shore` in tools/cooker.
+// Everything is turned by the heading of that scene, so that the light falls as it does there. `c_shore` is its view C.
+(seed: 1, duration: 20.0, sea: "../../scenarios/calm.sea.ron", characters: [], events: [], light: Sunset,
+ objects: [
+   (name: "shore", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.000, 0.000, -0.000), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+     mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../out/shore/shore"),
+   (name: "beach", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.000, 0.000, -0.000), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+     mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../out/beach/beach"),
+   (name: "boathouse", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (81.337, 1.600, 48.880), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+     mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../out/boathouse/boathouse"),
+ ],
+ cameras: [
+   (name: "c_shore", follow: World, position: (52.588, 2.500, 55.086), look_at: (77.587, 2.700, 42.385), fov_deg: 50.0),
+   (name: "door", follow: World, position: (73.123, 2.600, 42.653), look_at: (79.684, 2.600, 45.216), fov_deg: 62.0),
+   (name: "boat", follow: World, position: (65.898, 2.200, 46.939), look_at: (71.709, 1.000, 48.204), fov_deg: 55.0),
+   (name: "wall", follow: World, position: (73.226, 2.600, 51.831), look_at: (78.939, 2.900, 50.727), fov_deg: 58.0),
+   (name: "feet", follow: World, position: (53.454, 1.900, 54.586), look_at: (55.853, 0.300, 52.739), fov_deg: 50.0),
+   (name: "above", follow: World, position: (33.660, 20.000, 38.301), look_at: (79.837, 2.000, 46.282), fov_deg: 50.0),
+   (name: "sea", follow: World, position: (13.660, 3.000, 3.660), look_at: (81.337, 4.000, 48.880), fov_deg: 40.0),
+   (name: "m100", follow: World, position: (-31.321, 3.000, -14.249), look_at: (67.321, 9.000, 76.603), fov_deg: 45.0),
+   (name: "m500", follow: World, position: (-261.962, 8.000, -333.731), look_at: (68.660, 14.000, 98.923), fov_deg: 20.0),
+   (name: "from_deck", follow: World, position: (3.002, 3.200, -0.001), look_at: (70.981, 6.000, 62.942), fov_deg: 60.0),
+   (name: "view_a", follow: World, position: (-26.687, 4.000, -4.222), look_at: (132.272, 12.000, 39.103), fov_deg: 52.0),
+ ],
+ shots: [(at: 1.0, camera: "c_shore")])

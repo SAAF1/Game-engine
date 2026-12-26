@@ -9,7 +9,7 @@ import { manifestText } from './manifest.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
-import { buildShip } from './ship.mjs';
+import { buildShip, readySolid } from './ship.mjs';
 import { attachTextures, cookTextures, useTextures } from './textures.mjs';
 
 /** Fixed definition in docs/specs/M1-INTERFACES.md. */
@@ -20,7 +20,7 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship', 'shapesFrom', 'surfaces'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -51,6 +51,12 @@ function count(document) {
     channels: sum(root.listAnimations(), (a) => a.listChannels().length),
     faceShapes: sum(meshes, (m) => m.listPrimitives()[0]?.listTargets().length ?? 0),
   };
+}
+
+/** What a level really draws, counted in the finished file. */
+function trianglesOf(document, names) {
+  const drawn = new Set(names);
+  return document.getRoot().listNodes().filter((n) => n.getMesh() && drawn.has(n.getName())).flatMap((n) => n.getMesh().listPrimitives()).reduce((sum, p) => sum + (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3, 0);
 }
 
 const rounded = (value) => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
@@ -134,6 +140,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (!(recipe.forward === undefined || recipe.forward in TURNS)) {
     throw new CookError(`forward must be one of ${Object.keys(TURNS).join(', ')}`);
   }
+  if (recipe.solids && recipe.ship) throw new CookError('`solids` beside `ship` is for things that stand still; put them inside `ship`');
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
   const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
@@ -173,7 +180,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (recipe.shapesFrom && !recipe.ship) throw new CookError('shapesFrom is only used with `ship`');
   const plain = recipe.shapesFrom && (await readModel(resolve(recipe.folder, recipe.shapesFrom))).document;
   const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
-  const lods = findLods(document, recipe.lodScreenHeights);
+  const still = recipe.solids && (typeof recipe.solids === 'string' ? withSolids({ ship: recipe, folder: recipe.folder }).solids : recipe.solids).map((s, i) => readySolid(s, i, turner(recipe.forward ?? '-Z')));
+  const lods = findLods(document, recipe.lodScreenHeights, recipe.ends);
   const { files, report: textures } = await cookTextures(document, recipe, mipLimits);
 
   document.getRoot().getAsset().generator = MADE_BY;
@@ -185,7 +193,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
-  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship })));
+  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still })));
 
   // From here on, only what was written counts.
   const written = await io.readBinary(outputs.get(gltf));
@@ -211,11 +219,12 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     cooked: Object.fromEntries([...outputs].map(([file, bytes]) => [file, { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }])),
     kept: 'every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape',
     largestMove: { millimetres: +poses.millimetres.toFixed(6), where: poses.where, posesCompared: poses.poses, allowed: TOLERANCE_MM },
-    detailLevels: lods.map((l) => ({ nodes: l.nodes.length, minScreenHeight: l.min_screen_height })),
+    detailLevels: lods.map((l) => ({ nodes: l.nodes.length, triangles: trianglesOf(written, l.nodes), minScreenHeight: l.min_screen_height })),
     textureMemory: { bytes: sum('gpuBytes'), bytesUncompressed: sum('gpuBytesUncompressed') },
     textures,
     ...(surfaces && { surfaces: surfaces.used }),
     ...(ship && { ship: rounded(ship.report) }),
+    ...(still && { collisionShapes: still.length }),
     warnings,
   };
   if (writePoses) {

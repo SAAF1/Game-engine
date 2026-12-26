@@ -8,9 +8,7 @@
 - **Depends on:** nothing
 
 ## Goal
-Try to break work before it merges. In this order, skipping any that has merged:
-1. **Branch `m3/g6-sound`, the sound mixer.** Its reasons are in ADR-011 on that branch.
-2. **#42, simpler ships in shadow maps.**
+Try to break work that is about to merge. First #42 (simpler ships in shadow maps), then #38 (the shore), then every newer pull request from Claude, oldest first. Skip any that has merged, and the thirteen crates. Ours are read by one of us too; two pairs of eyes find different things.
 
 ## Done when
 - [ ] For each, one file `collab/messages/<date>-gemini-review-<name>.md`, one page at most, naming the commit that was read

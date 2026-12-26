@@ -102,7 +102,8 @@ impl Studio {
         ));
         app.finish();
         app.cleanup();
-        app.update();
+        // Until then the water is exact through every lens, and a test of the mesh would prove nothing.
+        (0..=super::SPYGLASS_FIRST).for_each(|_| app.update());
         while with_ships && *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
             assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the ship can't be drawn");
             app.update();
@@ -252,7 +253,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
 fn drawn_height_matches_the_simulated_height() {
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
 
     let far = DVec3::new(1e5, 0.0, -1e5);
@@ -339,7 +340,7 @@ fn share(values: &[f64], share: f64) -> f64 {
 fn far_water_is_right_to_about_a_pixel() {
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
     for (fov_deg, height, look) in [
         (50.0, 18.0, Vec3::new(0.3, -0.12, -1.0)),
@@ -357,7 +358,7 @@ fn far_water_is_right_to_about_a_pixel() {
                     "lens {fov_deg}, {height} m up, {time} s, {near} to {far} m: {} pixels, worst {:.3} m, {:.2} pixels, 99% within {:.2}, 99.9% within {:.2}",
                     e.count, e.metres, e.pixels, e.most_pixels, e.nearly_all_pixels
                 );
-                let (most, nearly_all) = if fov_deg == 5.0 { (3.0, 3.5) } else { (0.35, 0.5) };
+                let (most, nearly_all) = if fov_deg == 5.0 { (0.25, 0.25) } else { (0.35, 0.5) };
                 assert!(e.most_pixels <= most && e.nearly_all_pixels <= nearly_all, "too far off");
             }
         }
@@ -389,7 +390,7 @@ fn seas() -> [(&'static str, SeaState); 3] {
         [0.05, 6.5, 110.0, 0.8, 5.1],
     ]);
     let swell = sea(&[[2.0, 180.0, 20.0, 0.8, 0.0], [0.8, 90.0, 55.0, 0.8, 2.0], [0.3, 40.0, 350.0, 0.8, 4.0]]);
-    [("m1", fake_sim().sea().clone()), ("breeze", breeze), ("swell", swell)]
+    [("m1", fake_sim().sea().unwrap().clone()), ("breeze", breeze), ("swell", swell)]
 }
 
 /// One row of gate 5's measurements.
@@ -418,7 +419,7 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
         let mut studio = Studio::sized(FULL, &sim, false, |data| {
             data.scenario.objects.clear();
-            data.sea = sea.clone();
+            data.sea = Some(sea.clone());
         });
         for &fov_deg in lenses {
             let fov = f64::to_radians(fov_deg);
@@ -473,23 +474,68 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
     rows
 }
 
-/// Gate 5 on open water through a normal lens, as far as it passes: everything but far water in a steep breeze.
+/// Gate 5 on open water through a normal lens, as far as it passes. 100 km out the breeze still fails: 1.04 pixels,
+/// and it has no room to spare within 150 m (50 mm), see REQ-gate-5-water.md. So only the milestone's sea is taken
+/// that far here. At the origin the breeze passes, and may not get worse.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn open_water_is_right_to_a_pixel_through_a_normal_lens() {
-    let [milestone, breeze, swell] = seas();
-    let mut rows = measure_open_water(&[milestone.clone(), breeze, swell], &[50.0], DVec3::ZERO);
-    rows.extend(measure_open_water(&[milestone], &[50.0], FAR_AWAY));
+    let mut rows = measure_open_water(&seas(), &[50.0], DVec3::ZERO);
+    rows.extend(measure_open_water(&seas()[..1], &[50.0], FAR_AWAY));
     for row in rows {
         assert!(row.near <= 0.05, "{}: {} m", row.sea, row.near);
-        let known = "breeze"; // It misses by a hundredth of a pixel, see REQ-gate-5-water.md.
-        assert!(row.far <= 1.0 || row.sea == known, "{}: {} pixels", row.sea, row.far);
+        assert!(row.far <= 1.0, "{}: {} pixels", row.sea, row.far);
+    }
+}
+
+/// Gate 5 through both spyglass lenses, in the milestone's sea.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn open_water_is_right_to_a_pixel_through_a_spyglass() {
+    let rows = [DVec3::ZERO, FAR_AWAY].map(|home| measure_open_water(&seas()[..1], &[5.0, 2.5], home));
+    for row in rows.into_iter().flatten() {
+        // Each pixel stops 0.2 pixels above the water, so more than that is a mistake.
+        assert!(row.near <= 0.05 && row.far <= 0.3, "{}°: {} m, {} pixels", row.fov_deg, row.near, row.far);
+    }
+}
+
+/// An eye as low as the crests, looking at the horizon, makes the longest rays. They once ran out of steps, and
+/// water was drawn up to 4.7 pixels from where it is. How bad it is depends on the moment.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_near_the_horizon_is_right_from_low_down() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let fov = 2.5f64.to_radians();
+    for ((name, sea), height) in seas().into_iter().zip([1.9, 0.72, 3.0]) {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea.clone());
+        });
+        let (mut worst, mut count) = (0f64, 0);
+        for i in 0..8 {
+            let (time, bearing) = (2.0 + 12.3 * i as f64, 0.3 + 1.7 * i as f64);
+            // A small part of the picture just below the horizon, with pixels as small as at 1080 lines.
+            let eye = DVec3::Y * height;
+            if ocean.sample(0.0, 0.0, time).height > height - 0.02 {
+                continue;
+            }
+            let look = DQuat::from_rotation_y(bearing) * DQuat::from_rotation_x(-0.15 * fov) * DVec3::NEG_Z;
+            let part = 2.0 * ((fov / 2.0).tan() * HEIGHT as f64 / FULL.y as f64).atan();
+            studio.aim(DVec3::ZERO, eye, look.as_vec3(), part, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, time, eye, part, |p| p.distance(eye) > 150.0);
+            (worst, count) = (worst.max(e.pixels), count + e.count);
+        }
+        println!("{name}, {height} m up: {count} pixels, worst {worst:.3}");
+        assert!(count > 300_000 && worst <= 0.3, "{name}: {worst} pixels");
     }
 }
 
 /// All of gate 5 on open water. Run it with `-- --ignored --nocapture` for the whole table.
 #[test]
-#[ignore = "gate 5 fails here, see collab/requests/REQ-gate-5-water.md"]
+#[ignore = "gate 5 fails here, and it takes 20 minutes, see collab/requests/REQ-gate-5-water.md"]
 fn open_water_is_right_to_a_pixel_through_every_lens() {
     let wrong: Vec<_> = ([DVec3::ZERO, FAR_AWAY].iter())
         .flat_map(|home| measure_open_water(&seas(), &[50.0, 5.0, 2.5], *home))
@@ -497,6 +543,69 @@ fn open_water_is_right_to_a_pixel_through_every_lens() {
         .map(|row| format!("{} through {}°: {:.3} m near, {:.3} pixels far", row.sea, row.fov_deg, row.near, row.far))
         .collect();
     assert!(wrong.is_empty(), "gate 5 fails:\n{}", wrong.join("\n"));
+}
+
+/// Gate 5 asks whether drawn water lies on the waves. Through a spyglass each pixel finds its own water, so this
+/// also asks whether it is the first water on the way: no crest may stand more than a pixel above the ray, and
+/// no water may be missing below the horizon.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_spyglass_shows_the_first_water_it_meets() {
+    let _alone = alone();
+    let sim = fake_sim();
+    for (name, sea) in seas() {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let top: f64 = sea.waves.iter().map(|w| w.amplitude).sum();
+        let shortest = sea.waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea.clone());
+        });
+        // Also from among the waves, lower than the highest crests.
+        // And steeply down from high up, where one step is enough to fall through all of the waves.
+        for (fov_deg, height, time, down_deg) in [
+            (5.0, 2.6, 2.0, 1.5),
+            (5.0, 18.0, 47.0, 1.5),
+            (2.5, 18.0, 5.0, 0.75),
+            (2.5, 70.0, 90.0, 0.75),
+            (5.0, 60.0, 13.0, 35.0),
+            (30.0, 300.0, 21.0, 20.0),
+        ] {
+            let fov = f64::to_radians(fov_deg);
+            let eye = DVec3::Y * height;
+            let tilt = f64::to_radians(down_deg);
+            let look = DQuat::from_rotation_y(1.9) * DQuat::from_rotation_x(-tilt) * DVec3::NEG_Z;
+            studio.aim(DVec3::ZERO, eye, look.as_vec3(), fov, time);
+            let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
+            let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
+            let (mut hidden, mut seen) = (0f64, 0);
+            for p in picture.water.iter().step_by(601).flatten() {
+                let away = *p - eye;
+                let (length, ray) = (away.length(), away.normalize());
+                // Crests can only be in the way where the ray is low enough.
+                let from = if height > top { (height - top) / -ray.y } else { 0.0 };
+                let steps = ((length - from) / (shortest / 12.0)) as usize;
+                for i in 1..steps {
+                    let t = from + (length - from) * i as f64 / steps as f64;
+                    let at = eye + ray * t;
+                    hidden = hidden.max((ocean.sample(at.x, at.z, time).height - at.y) / (t.max(150.0) * pixel));
+                }
+                seen += 1;
+            }
+            // Rays that fall steeply enough must meet water before the sea ends, 40 km away.
+            let missing = (0..(WIDTH * HEIGHT) as usize)
+                .filter(|i| {
+                    let up = 1.0 - ((*i as u32 / WIDTH) as f64 + 0.5) / HEIGHT as f64 * 2.0;
+                    let down = tilt - (up * (fov / 2.0).tan()).atan();
+                    down.tan() > (height + top) / 39_000.0 && picture.water[*i].is_none()
+                })
+                .count();
+            println!(
+                "{name}, {fov_deg}°, {height} m up: of {seen} pixels the worst lies {hidden:.2} pixels behind a crest, {missing} missing"
+            );
+            assert!(seen > 100 && hidden <= 1.0 && missing == 0);
+        }
+    }
 }
 
 /// Measures and prints gate 5 within 5 m of a hull, in this many poses at each distance, around `home`. Returns what is wrong.
@@ -510,12 +619,14 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
     println!("| Sea | Hull away | Lens | Pixels | More than 5 cm off | Worst |");
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = sea.clone());
+        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = Some(sea.clone()));
         for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (2000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
             let fov = f64::to_radians(fov_deg);
             // High enough to look over the swell.
             let eye = home + DVec3::Y * 40.0;
             let mut off = Vec::new();
+            // So far away, crests hide most of the water beside the hull most of the time.
+            let poses = if away > 5000.0 { 3 * poses } else { poses };
             for pose in 0..poses {
                 let (time, yaw) = (2.0 + 11.7 * pose as f64, 0.4 + 0.8 * pose as f64);
                 let position = home + DVec3::new(0.3 * away, 4.64, -0.954 * away);
@@ -547,7 +658,7 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
 fn water_beside_a_hull_is_exact_at_any_distance() {
     let [milestone, breeze, _] = seas();
     let mut wrong = measure_beside_a_hull(&[milestone.clone(), breeze], 4, DVec3::ZERO);
-    wrong.extend(measure_beside_a_hull(&[milestone], 3, FAR_AWAY));
+    wrong.extend(measure_beside_a_hull(&[milestone], 4, FAR_AWAY));
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
@@ -567,7 +678,7 @@ fn water_holds_still_while_the_camera_moves() {
     const STEPS: i32 = 14;
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
     let time = 20.0;
     // Rows down and columns to the right, for each step. A bobbing camera can't be measured this way, because
@@ -615,7 +726,7 @@ fn water_holds_still_while_the_camera_moves() {
 fn a_far_ships_waterline_is_right_through_a_spyglass() {
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().clone()).unwrap();
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let mut studio = Studio::new(&sim, false, |_| {});
     let fov = 5f64.to_radians();
     for (time, yaw) in [(2.0, 0.4), (47.0, 1.7), (90.0, 3.0)] {
@@ -1047,7 +1158,7 @@ fn a_ship_behind_another_is_mirrored_whole() {
     let sim = fake_sim();
     let mut studio = Studio::new(&sim, true, |data| {
         // A flat sea, where the mirror image is where it should be.
-        data.sea = default();
+        data.sea = Some(default());
         let mut second = data.scenario.objects[0].clone();
         second.name = "second".into();
         data.models.insert("second".into(), data.models["hull"].clone());
