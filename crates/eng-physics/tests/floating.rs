@@ -217,7 +217,7 @@ fn five_minutes_at_sea() {
     );
 }
 
-/// The test hull tilts up to 10 degrees in the sea above, and up to 39 in this one.
+/// The test hull tilts up to 12 degrees in the sea above, and up to 48 in this one.
 #[test]
 #[ignore = "long: run with --ignored"]
 fn five_minutes_in_a_wilder_sea() {

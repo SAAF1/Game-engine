@@ -141,8 +141,9 @@ fn sea_from(start: f64) -> SeaState {
     sea
 }
 
-/// By every measure we compared it moves the test hull at least as much as the test sea did while waves only pushed her
-/// up: over 1, 2, 5 and 10 minutes, in roll, pitch, height, and how hard the deck jerks. That is why it starts here.
+/// Starting here, it moves the test hull at least as much as the test sea did while waves only pushed her up. Compared
+/// were tilt, roll, pitch, height, and sideways and upward acceleration on deck, over 1, 2, 5 and 10 minutes. Not
+/// everything is harder: she pitches less fast. The `lifted_*` scenes still test that.
 fn rough() -> SeaState {
     rough_from(96.0)
 }
@@ -439,8 +440,15 @@ fn files() -> Vec<(String, String)> {
     // The scenes from before waves pushed ships, played with those forces: see `src/lifted.rs`.
     let test_sea = "../../../scenarios/m1.sea.ron";
     let mut lifted = |name: &str, scene: Scenario| {
-        let about = "With the forces of before waves pushed ships. Play it with `cargo xtask sim`.";
-        files.push((format!("sandboxes/naval/scenarios/lifted_{name}.scenario.ron"), text(about, 2, &scene)));
+        let gates = match name {
+            "volley" => "Gate 7: 100 shots at the plank",
+            _ if name.starts_with("waves") => "Gates 4 and 6: hull and crates",
+            "people" => "Gate 8: standing and walking",
+            _ => "Gate 8: crates fall against someone",
+        };
+        let about = "with the forces of before waves pushed ships. Play it with `cargo xtask sim`.";
+        let text = text(&format!("{gates}, {about}"), 2, &scene);
+        files.push((format!("sandboxes/naval/scenarios/lifted_{name}.scenario.ron"), text));
     };
     for (name, z) in [("waves_1", -18.0), ("waves_2", -6.0), ("waves_3", 6.0), ("waves_4", 18.0)] {
         lifted(name, waves_in(test_sea, z));
