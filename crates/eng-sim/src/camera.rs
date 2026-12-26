@@ -4,7 +4,9 @@ use crate::*;
 
 impl Camera {
     /// Where the camera is at `time`. It passes smoothly through every point of its path, and waits at the ends.
+    /// A time that isn't a number counts as the start.
     pub fn view(&self, time: f64) -> CameraKey {
+        let time = if time.is_nan() { 0.0 } else { time };
         let still = CameraKey { at: time, position: self.position, look_at: self.look_at, fov_deg: self.fov_deg };
         let (Some(first), Some(last)) = (self.path.first(), self.path.last()) else { return still };
         if time <= first.at {
@@ -73,5 +75,22 @@ mod tests {
         for i in 0..900 {
             assert!((step(i + 1) - step(i)).length() < 0.01, "at {i}/100 s");
         }
+    }
+
+    #[test]
+    fn no_time_at_all_is_the_start() {
+        let key = |at: f64| CameraKey { at, position: DVec3::X * at, look_at: DVec3::Y, fov_deg: 50.0 };
+        let mut camera = Camera {
+            name: "film".into(),
+            follow: Follow::World,
+            position: DVec3::Z,
+            look_at: DVec3::Y,
+            fov_deg: 50.0,
+            path: vec![key(1.0), key(2.0)],
+        };
+        assert_eq!(camera.view(f64::NAN).position, DVec3::X);
+        assert_eq!(camera.view(f64::INFINITY).position, DVec3::X * 2.0);
+        camera.path.clear();
+        assert!(camera.view(f64::NAN).at == 0.0 && camera.view(f64::NAN).position == DVec3::Z);
     }
 }
