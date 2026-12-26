@@ -7,7 +7,7 @@ use crate::{
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
     options::cinema,
-    play::Player,
+    play::{Player, Trails},
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
@@ -235,6 +235,11 @@ impl<S: SimApi + Send + Sync + 'static> Director<S> {
         None
     }
 
+    /// They reach to the newest step, also when an older moment is drawn. Whoever reads them skips what comes later.
+    fn trails(&mut self) -> Trails {
+        self.player.get_mut().expect("nothing panics while holding this").trails().clone()
+    }
+
     /// The studio survives a picture that fails.
     fn goes_on(&self) -> bool {
         #[cfg(feature = "dev")]
@@ -447,6 +452,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             let lead = if filming { 0 } else { director.run_up };
             let Some(now) = director.play_to(lead, &mut hits, &mut exit) else { return };
             frame.0 = now;
+            commands.insert_resource(director.trails());
             let take = director.todo.front().expect("checked above");
             match &take.from {
                 From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),

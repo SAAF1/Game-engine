@@ -5,9 +5,13 @@ use crate::{
     scene::{CurrentFrame, Hit, Hits, SceneSet},
 };
 use bevy::prelude::*;
-use eng_core::{DT, Pose};
+use eng_core::{DT, DVec3, Pose};
+use eng_physics::Stride;
 use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
-use std::{collections::VecDeque, sync::Mutex};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Mutex,
+};
 
 /// A running simulation and the frame before the newest one.
 pub struct Player<S> {
@@ -16,11 +20,72 @@ pub struct Player<S> {
     /// Older frames, oldest first, for [`Player::play_to`].
     past: VecDeque<Frame>,
     remember: usize,
+    trails: Trails,
+}
+
+/// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
+/// steps, so it is the same however many pictures are drawn.
+#[derive(Resource, Clone, Default)]
+pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrailPoint {
+    pub time: f64,
+    pub pose: Pose,
+    /// Metres sailed since the trail began, less those sailed astern.
+    pub sailed: f64,
+}
+
+impl TrailPoint {
+    /// The point after this one. Going up and down or sideways isn't sailing.
+    pub fn then(&self, time: f64, pose: Pose) -> Self {
+        let way = pose.position - self.pose.position;
+        let ahead = pose.rotation * DVec3::NEG_Z;
+        let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+        Self { time, pose, sailed: self.sailed + way.dot(ahead) }
+    }
+}
+
+pub const TRAIL_STEP: f64 = 0.5;
+/// Metres per second. Nothing that leaves a wake is faster, so a longer step is a jump.
+pub const FASTEST: f64 = 50.0;
+/// Points kept for each object.
+pub const TRAIL_POINTS: usize = 72;
+
+impl Trails {
+    /// Call this with every frame of the simulation.
+    pub fn record(&mut self, frame: &Frame) {
+        // Counted in whole steps, because adding up `DT` isn't exact.
+        let every = (TRAIL_STEP / DT).round() as u64;
+        if !((frame.time / DT).round() as u64).is_multiple_of(every) {
+            return;
+        }
+        // Whoever is gone and comes back later starts afresh.
+        self.0.retain(|name, _| frame.objects.iter().any(|o| o.name == *name));
+        for object in &frame.objects {
+            let trail = self.0.entry(object.name.clone()).or_default();
+            // One that was put somewhere else didn't sail there.
+            if trail
+                .back()
+                .is_some_and(|last| last.pose.position.distance(object.value.position) > FASTEST * TRAIL_STEP)
+            {
+                trail.clear();
+            }
+            let (time, pose) = (frame.time, object.value);
+            let point = trail.back().map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
+            trail.push_back(point);
+            if trail.len() > TRAIL_POINTS {
+                trail.pop_front();
+            }
+        }
+    }
 }
 
 impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
-        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0 }
+        let mut trails = Trails::default();
+        trails.record(sim.frame());
+        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails }
     }
 
     /// Keeps this many steps, so that `play_to` can also go back to them. It must be asked for before they are played.
@@ -30,6 +95,10 @@ impl<S: SimApi> Player<S> {
 
     pub fn sim(&self) -> &S {
         &self.sim
+    }
+
+    pub fn trails(&self) -> &Trails {
+        &self.trails
     }
 
     /// One fixed step. Everything that was hit during it is added to `hits`.
@@ -43,6 +112,7 @@ impl<S: SimApi> Player<S> {
         }
         self.sim.step()?;
         hits.0.extend(new_hits(&self.previous, self.sim.frame()));
+        self.trails.record(self.sim.frame());
         Ok(())
     }
 
@@ -93,6 +163,11 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
             })
             .collect()
     };
+    let strides = b.strides.iter().enumerate().map(|(i, new)| {
+        let old = a.strides.get(i).unwrap_or(new);
+        Stride { distance: old.distance + (new.distance - old.distance) * part, ..*new }
+    });
+    let strides = strides.collect();
     let projectiles = b
         .projectiles
         .iter()
@@ -105,9 +180,11 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         time: a.time + (b.time - a.time) * part,
         objects: poses(&a.objects, &b.objects),
         characters: poses(&a.characters, &b.characters),
+        strides,
         projectiles,
         // Events, not motion: `Hits` collects them once per step.
         impacts: Vec::new(),
+        lost: Vec::new(),
     }
 }
 
@@ -157,6 +234,7 @@ impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
     fn build(&self, app: &mut App) {
         let player = self.0.lock().unwrap().take().expect("this plugin is only added once");
         app.insert_resource(CurrentFrame(player.between(1.0)))
+            .insert_resource(player.trails().clone())
             .insert_resource(self.1.clone())
             .insert_resource(Playing { player: Mutex::new(player), waiting: 0.0 })
             .add_systems(Update, advance::<S>.before(SceneSet::Camera));
@@ -171,6 +249,7 @@ fn advance<S: SimApi + Send + 'static>(
     mut playing: ResMut<Playing<S>>,
     mut frame: ResMut<CurrentFrame>,
     mut hits: ResMut<Hits>,
+    mut trails: ResMut<Trails>,
     status: Res<SceneStatus>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -196,6 +275,9 @@ fn advance<S: SimApi + Send + 'static>(
         }
     }
     frame.0 = player.between(*waiting / DT);
+    if player.trails().0 != trails.0 {
+        *trails = player.trails().clone();
+    }
 }
 
 #[cfg(test)]
@@ -280,5 +362,36 @@ mod tests {
         }
         // Before anything it remembers, it gives the oldest there is, and never guesses.
         assert!(at(&mut player, 0.0, hits).time >= 2.0 - 4.0 * DT);
+    }
+
+    #[test]
+    fn a_jump_or_a_return_starts_a_new_trail() {
+        let mut trails = Trails::default();
+        let mut at = |step: u32, x: Option<f64>| {
+            let mut now = frame(step as f64 * TRAIL_STEP, x.unwrap_or(0.0), 0.0, &[]);
+            now.objects.truncate(x.is_some() as usize);
+            trails.record(&now);
+            trails.0.get("ship").map_or(0, |trail| trail.len())
+        };
+        assert_eq!([at(0, Some(0.0)), at(1, Some(7.0)), at(2, Some(14.0))], [1, 2, 3]);
+        assert_eq!([at(3, Some(264.0)), at(4, Some(271.0))], [1, 2], "a jump of 250 m");
+        assert_eq!([at(5, None), at(6, Some(278.0))], [0, 1], "gone and back");
+    }
+
+    /// A wake is drawn from the trail, so the trail may not depend on which pictures were asked for.
+    #[test]
+    fn a_trail_is_the_same_however_the_run_is_cut_up() {
+        let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
+        let run = |stops: &[f64]| {
+            let mut player = Player::new(eng_sim::fake::FakeSim::load(std::path::Path::new(scenario)).unwrap());
+            stops.iter().for_each(|stop| {
+                player.play_to(*stop, &mut Hits::default()).unwrap();
+            });
+            player.trails().0.clone()
+        };
+        let whole = run(&[50.0]);
+        assert!(whole == run(&[0.3, 7.7, 7.71, 31.0, 50.0]));
+        assert_eq!(whole["hull"].len(), TRAIL_POINTS);
+        assert_eq!(whole["hull"].back().unwrap().time.round(), 49.5_f64.round());
     }
 }
