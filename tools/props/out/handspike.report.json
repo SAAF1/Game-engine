@@ -1,0 +1,69 @@
+{
+  "name": "handspike",
+  "source": {
+    "file": "handspike.glb",
+    "bytes": 55260,
+    "unzippedBytes": 55260,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1048,
+    "triangles": 1168,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "handspike.glb": {
+      "bytes": 55600,
+      "sha256": "438d2c9a6623cf578449f5aa10a2acf33c3cde6f2a017d580cf8e116ee72c414"
+    },
+    "handspike.astc.glb": {
+      "bytes": 55608,
+      "sha256": "9252582951550f70e660924daa61f270162ed345120d954f3c6558eb1897eb7c"
+    },
+    "handspike.model.ron": {
+      "bytes": 1298,
+      "sha256": "aec6ad56f0c010fc23293f07f13aa883cadb4d48d5c7a03f3b50035fa80f32d8"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "triangles": 716,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "triangles": 380,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "triangles": 72,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}

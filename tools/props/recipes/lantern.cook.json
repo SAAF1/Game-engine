@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/deck/lantern.glb",
+  "name": "lantern",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.28,
+    0.09,
+    0.0
+  ],
+  "solids": "lantern.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "name": "trough",
+  "source": {
+    "file": "trough.glb",
+    "bytes": 94892,
+    "unzippedBytes": 94892,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 1762,
+    "triangles": 1636,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "trough.glb": {
+      "bytes": 95640,
+      "sha256": "e7b4d2517c760b2e7943de68a97d98b9b18fed81a41384fd2191636a6aef648a"
+    },
+    "trough.astc.glb": {
+      "bytes": 95652,
+      "sha256": "b02dc9679ca3d88bea7355c89f58a1d36d0e4210435539f7fea57936a9329db8"
+    },
+    "trough.model.ron": {
+      "bytes": 1970,
+      "sha256": "ad68d01e7e6612d82c2780aec6a3ad2ae6c696b2c8325b7c7b2861d58fa39002"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "triangles": 908,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 5,
+      "triangles": 556,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 5,
+      "triangles": 172,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "iron",
+    "spar",
+    "stone",
+    "tarred"
+  ],
+  "collisionShapes": 5,
+  "warnings": []
+}

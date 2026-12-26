@@ -1,0 +1,69 @@
+{
+  "name": "mooring_post",
+  "source": {
+    "file": "mooring_post.glb",
+    "bytes": 103044,
+    "unzippedBytes": 103044,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 2037,
+    "triangles": 2552,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "mooring_post.glb": {
+      "bytes": 103404,
+      "sha256": "8f29d4eab6736d40a8fdef51c0573b8b8a673980304877823c58ea79a8285213"
+    },
+    "mooring_post.astc.glb": {
+      "bytes": 103412,
+      "sha256": "e3b542e9089ff66949b1e58c52e63fec7ea54aff9836879b8b2c28890c72cb37"
+    },
+    "mooring_post.model.ron": {
+      "bytes": 1523,
+      "sha256": "fc975e6772de34af27dc15ac8441e20bec951b79318c1b455ea8abdb0f36e185"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "triangles": 1920,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "triangles": 456,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "triangles": 176,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "tarred"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}

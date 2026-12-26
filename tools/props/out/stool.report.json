@@ -1,0 +1,68 @@
+{
+  "name": "stool",
+  "source": {
+    "file": "stool.glb",
+    "bytes": 89328,
+    "unzippedBytes": 89328,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1730,
+    "triangles": 2284,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "stool.glb": {
+      "bytes": 89392,
+      "sha256": "c702e21c3b501f47da1970ff00906158a634ad2bb9e709c1f0d9c1ff2fb3fe33"
+    },
+    "stool.astc.glb": {
+      "bytes": 89392,
+      "sha256": "01772c34f7c73b3dc101a494a7b6ae3cd60d2a7d2536fb6a9d9f6508f824d2a8"
+    },
+    "stool.model.ron": {
+      "bytes": 1936,
+      "sha256": "4b20b8eb3b1b082fb0ea062062abdc097af32e1c96fa0c4059e6876eea4438d1"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "triangles": 1684,
+      "minScreenHeight": 0.25
+    },
+    {
+      "nodes": 2,
+      "triangles": 476,
+      "minScreenHeight": 0.09
+    },
+    {
+      "nodes": 2,
+      "triangles": 124,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "spar"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

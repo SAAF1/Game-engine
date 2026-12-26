@@ -1,0 +1,21 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "village_signpost.glb",
+    gltf_path_astc: "village_signpost.astc.glb",
+    lods: [
+        (nodes: ["iron_LOD0", "painted_cream_LOD0", "spar_LOD0", "stone_LOD0"], min_screen_height: 0.4),
+        (nodes: ["iron_LOD1", "painted_cream_LOD1", "spar_LOD1", "stone_LOD1"], min_screen_height: 0.14),
+        (nodes: ["iron_LOD2", "painted_cream_LOD2", "spar_LOD2", "stone_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: Compound(parts: [
+        ((position: (0.0, 0.085, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.19, -0.085, -0.19), (-0.19, -0.085, 0.19), (-0.19, 0.085, -0.19), (-0.19, 0.085, 0.19), (0.19, -0.085, -0.19), (0.19, -0.085, 0.19), (0.19, 0.085, -0.19), (0.19, 0.085, 0.19)])),
+        ((position: (0.0, 1.245, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.08, -1.075, -0.08), (-0.08, -1.075, 0.08), (-0.08, 1.075, -0.08), (-0.08, 1.075, 0.08), (0.08, -1.075, -0.08), (0.08, -1.075, 0.08), (0.08, 1.075, -0.08), (0.08, 1.075, 0.08)])),
+        ((position: (0.45, 2.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.41, -0.1, -0.04), (-0.41, -0.1, 0.04), (-0.41, 0.1, -0.04), (-0.41, 0.1, 0.04), (0.41, -0.1, -0.04), (0.41, -0.1, 0.04), (0.41, 0.1, -0.04), (0.41, 0.1, 0.04)])),
+        ((position: (-0.11, 1.78, 0.43), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.15, -0.1, -0.39), (-0.15, -0.1, 0.39), (-0.15, 0.1, -0.39), (-0.15, 0.1, 0.39), (0.15, -0.1, -0.39), (0.15, -0.1, 0.39), (0.15, 0.1, -0.39), (0.15, 0.1, 0.39)])),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

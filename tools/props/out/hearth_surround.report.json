@@ -1,0 +1,71 @@
+{
+  "name": "hearth_surround",
+  "source": {
+    "file": "hearth_surround.glb",
+    "bytes": 128444,
+    "unzippedBytes": 128444,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 2444,
+    "triangles": 2624,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "hearth_surround.glb": {
+      "bytes": 128924,
+      "sha256": "17d22d05396238f1059c303ec50be39e34cc94d13dcc4e081d2190d154faf84e"
+    },
+    "hearth_surround.astc.glb": {
+      "bytes": 128936,
+      "sha256": "cd77648989d49630c2abcbb7a27521d7935552761f799a536e4afe1ab09133b0"
+    },
+    "hearth_surround.model.ron": {
+      "bytes": 2033,
+      "sha256": "782d005c8a85b9707e436d2a3909b86ca1ef4812a5b8849f52314d49a30590cd"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "triangles": 1874,
+      "minScreenHeight": 0.38
+    },
+    {
+      "nodes": 5,
+      "triangles": 614,
+      "minScreenHeight": 0.14
+    },
+    {
+      "nodes": 5,
+      "triangles": 136,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "slate",
+    "spar",
+    "stone"
+  ],
+  "collisionShapes": 5,
+  "warnings": []
+}

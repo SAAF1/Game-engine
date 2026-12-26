@@ -1,0 +1,70 @@
+{
+  "name": "handcart",
+  "source": {
+    "file": "handcart.glb",
+    "bytes": 246252,
+    "unzippedBytes": 246252,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 5228,
+    "triangles": 4656,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "handcart.glb": {
+      "bytes": 246676,
+      "sha256": "d084b729b23432a61fe8921b524769173d5ba3f03ca952c3b9de1dc8353d95b5"
+    },
+    "handcart.astc.glb": {
+      "bytes": 246684,
+      "sha256": "cc80529def21d69602d2e49ab72eb3f441aa0685fda1daaadbc58724a5ec80dd"
+    },
+    "handcart.model.ron": {
+      "bytes": 2719,
+      "sha256": "6cd14ae85ff92a177ecd1805e909f6918034d5a9226ae3f1a51e3b7ca492333f"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "triangles": 3412,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 3,
+      "triangles": 944,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 3,
+      "triangles": 300,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 5,
+  "warnings": []
+}

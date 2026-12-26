@@ -1,0 +1,73 @@
+{
+  "name": "beach_boat",
+  "source": {
+    "file": "beach_boat.glb",
+    "bytes": 250824,
+    "unzippedBytes": 250824,
+    "nodes": 21,
+    "meshes": 21,
+    "vertices": 4862,
+    "triangles": 5752,
+    "attributes": 84,
+    "materials": 7,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "beach_boat.glb": {
+      "bytes": 251380,
+      "sha256": "fa9f418e580752121941cd45d480806ca584a2d00d3f2ebfd3381db675ac82fb"
+    },
+    "beach_boat.astc.glb": {
+      "bytes": 251396,
+      "sha256": "2ed61a451983c518158aac59e2517d32999f28c1361da9ccf718e44ab6d45243"
+    },
+    "beach_boat.model.ron": {
+      "bytes": 2555,
+      "sha256": "23204ae955f9ef1e8d1b7a2ce0be69c4d13f80dd72109372445bf992276b55a1"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 7,
+      "triangles": 4440,
+      "minScreenHeight": 0.42
+    },
+    {
+      "nodes": 7,
+      "triangles": 1124,
+      "minScreenHeight": 0.15
+    },
+    {
+      "nodes": 7,
+      "triangles": 188,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "painted",
+    "rope",
+    "spar",
+    "tarred"
+  ],
+  "collisionShapes": 5,
+  "warnings": []
+}

@@ -1,0 +1,19 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "double_block.glb",
+    gltf_path_astc: "double_block.astc.glb",
+    lods: [
+        (nodes: ["iron_LOD0", "rope_tarred_LOD0", "spar_dark_LOD0", "spar_LOD0"], min_screen_height: 0.28),
+        (nodes: ["iron_LOD1", "rope_tarred_LOD1", "spar_dark_LOD1", "spar_LOD1"], min_screen_height: 0.09),
+        (nodes: ["iron_LOD2", "rope_tarred_LOD2", "spar_dark_LOD2", "spar_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: Compound(parts: [
+        ((position: (0.0, -0.2947, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.103, -0.1527, -0.08414), (-0.103, -0.1527, 0.08414), (-0.103, 0.1527, -0.08414), (-0.103, 0.1527, 0.08414), (0.103, -0.1527, -0.08414), (0.103, -0.1527, 0.08414), (0.103, 0.1527, -0.08414), (0.103, 0.1527, 0.08414)])),
+        ((position: (0.006, -0.0576, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.0425, -0.06336, -0.0189), (-0.0425, -0.06336, 0.0189), (-0.0425, 0.06336, -0.0189), (-0.0425, 0.06336, 0.0189), (0.0425, -0.06336, -0.0189), (0.0425, -0.06336, 0.0189), (0.0425, 0.06336, -0.0189), (0.0425, 0.06336, 0.0189)])),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

@@ -1,0 +1,68 @@
+{
+  "name": "plank_table",
+  "source": {
+    "file": "plank_table.glb",
+    "bytes": 76200,
+    "unzippedBytes": 76200,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1544,
+    "triangles": 1344,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "plank_table.glb": {
+      "bytes": 76264,
+      "sha256": "dd1e8352ed8abc0cffa9966d720ea9f7119686deaee2d59b18d7a39e55f353d8"
+    },
+    "plank_table.astc.glb": {
+      "bytes": 76268,
+      "sha256": "54d773d28778912c7aac6a7d8b3d8058e3f41fd4e39a26ecfc0ea0b858768f98"
+    },
+    "plank_table.model.ron": {
+      "bytes": 1649,
+      "sha256": "355a40fc35ee7c5306e915f1c96737b40879975ee0123d317be57fb3bf1128b6"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "triangles": 800,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 2,
+      "triangles": 496,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 2,
+      "triangles": 48,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "spar"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

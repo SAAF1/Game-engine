@@ -1,0 +1,71 @@
+{
+  "name": "lobster_creel",
+  "source": {
+    "file": "lobster_creel.glb",
+    "bytes": 149352,
+    "unzippedBytes": 149352,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 2911,
+    "triangles": 3432,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "lobster_creel.glb": {
+      "bytes": 149888,
+      "sha256": "93022fc6e2a1b6cc781f5268f7fc8e59681c6ac92309a37d6136035d63de9435"
+    },
+    "lobster_creel.astc.glb": {
+      "bytes": 149900,
+      "sha256": "a7c6cde7a4a501b83a5ea1adbbda3b687422c04643e2b2fd16af0cbe6dd252ae"
+    },
+    "lobster_creel.model.ron": {
+      "bytes": 1086,
+      "sha256": "3fdaeda671b7f52b8c5855ce6ac9765cdbef5301fbd0114c15202624b386020f"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 2616,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 4,
+      "triangles": 664,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 4,
+      "triangles": 152,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "rope",
+    "slate",
+    "spar"
+  ],
+  "collisionShapes": 1,
+  "warnings": []
+}

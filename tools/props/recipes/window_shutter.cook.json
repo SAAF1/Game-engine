@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/interior/window_shutter.glb",
+  "name": "window_shutter",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "solids": "window_shutter.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

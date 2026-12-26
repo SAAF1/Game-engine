@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/land/cart.glb",
+  "name": "cart",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "solids": "cart.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

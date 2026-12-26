@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/quay/anchor.glb",
+  "name": "anchor",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.3,
+    0.1,
+    0.0
+  ],
+  "solids": "anchor.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

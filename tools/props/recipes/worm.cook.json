@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/gun_crew/worm.glb",
+  "name": "worm",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.3,
+    0.1,
+    0.0
+  ],
+  "solids": "worm.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

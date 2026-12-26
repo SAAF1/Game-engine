@@ -1,0 +1,20 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "fence.glb",
+    gltf_path_astc: "fence.astc.glb",
+    lods: [
+        (nodes: ["deck_LOD0", "iron_LOD0", "spar_LOD0", "tarred_LOD0"], min_screen_height: 0.3),
+        (nodes: ["deck_LOD1", "iron_LOD1", "spar_LOD1", "tarred_LOD1"], min_screen_height: 0.1),
+        (nodes: ["deck_LOD2", "iron_LOD2", "spar_LOD2", "tarred_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: Compound(parts: [
+        ((position: (-1.2, 0.56, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.075, -0.56, -0.075), (-0.075, -0.56, 0.075), (-0.075, 0.56, -0.075), (-0.075, 0.56, 0.075), (0.075, -0.56, -0.075), (0.075, -0.56, 0.075), (0.075, 0.56, -0.075), (0.075, 0.56, 0.075)])),
+        ((position: (1.2, 0.56, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.075, -0.56, -0.075), (-0.075, -0.56, 0.075), (-0.075, 0.56, -0.075), (-0.075, 0.56, 0.075), (0.075, -0.56, -0.075), (0.075, -0.56, 0.075), (0.075, 0.56, -0.075), (0.075, 0.56, 0.075)])),
+        ((position: (0.0, 0.625, 0.005), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-1.14, -0.405, -0.05), (-1.14, -0.405, 0.05), (-1.14, 0.405, -0.05), (-1.14, 0.405, 0.05), (1.14, -0.405, -0.05), (1.14, -0.405, 0.05), (1.14, 0.405, -0.05), (1.14, 0.405, 0.05)])),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

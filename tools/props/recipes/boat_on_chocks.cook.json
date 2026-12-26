@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/ship/boat_on_chocks.glb",
+  "name": "boat_on_chocks",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "solids": "boat_on_chocks.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

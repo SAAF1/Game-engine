@@ -1,0 +1,70 @@
+{
+  "name": "gun_tackles",
+  "source": {
+    "file": "gun_tackles.glb",
+    "bytes": 236940,
+    "unzippedBytes": 236940,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 4575,
+    "triangles": 6382,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "gun_tackles.glb": {
+      "bytes": 236976,
+      "sha256": "52e9491f08e0d36d57eefe8bd944f790fe43a79b31d0a282a977fd83f77418e8"
+    },
+    "gun_tackles.astc.glb": {
+      "bytes": 236984,
+      "sha256": "0745a6647670ff807e41dd09eb1a5a889be9c20cdcf9bd3ec0ce14ba0070180e"
+    },
+    "gun_tackles.model.ron": {
+      "bytes": 1724,
+      "sha256": "336ce56c3dfec3e080c45ac16b59cf9e16d7433a5e3ba4c84bdf9e9482199a56"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "triangles": 5044,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 5,
+      "triangles": 1136,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 5,
+      "triangles": 202,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "rope",
+    "spar"
+  ],
+  "collisionShapes": 3,
+  "warnings": []
+}

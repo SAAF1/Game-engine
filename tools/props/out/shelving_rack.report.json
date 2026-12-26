@@ -1,0 +1,70 @@
+{
+  "name": "shelving_rack",
+  "source": {
+    "file": "shelving_rack.glb",
+    "bytes": 109344,
+    "unzippedBytes": 109344,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 2132,
+    "triangles": 2020,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "shelving_rack.glb": {
+      "bytes": 109668,
+      "sha256": "cf0f4be2c9f0354d77a44d0f32808b1a5cc8861f4184f8c95359af3273f8f267"
+    },
+    "shelving_rack.astc.glb": {
+      "bytes": 109680,
+      "sha256": "c13be0d47e9a3a2f46e9b796244e260c2f1762e7a3c245daf36db99c6b1a4ae1"
+    },
+    "shelving_rack.model.ron": {
+      "bytes": 2169,
+      "sha256": "b65b72d91dbf71d3efad60a183e92ef70a0049a11c0f1cd4d9ab07f68d85dbe0"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 1496,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 4,
+      "triangles": 392,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 4,
+      "triangles": 132,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 6,
+  "warnings": []
+}

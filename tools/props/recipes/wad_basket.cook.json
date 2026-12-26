@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/gun_crew/wad_basket.glb",
+  "name": "wad_basket",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.32,
+    0.12,
+    0.0
+  ],
+  "solids": "wad_basket.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

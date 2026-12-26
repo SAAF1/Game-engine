@@ -1,0 +1,15 @@
+{
+  "source": "../../../out/props/gun_crew/gun_tackles.glb",
+  "name": "gun_tackles",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "solids": "gun_tackles.solids.json",
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

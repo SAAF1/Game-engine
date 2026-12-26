@@ -1,0 +1,70 @@
+{
+  "name": "sponge",
+  "source": {
+    "file": "sponge.glb",
+    "bytes": 67908,
+    "unzippedBytes": 67908,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 1211,
+    "triangles": 1684,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "sponge.glb": {
+      "bytes": 68348,
+      "sha256": "ed2bcbe72d87079bbbf613d7f24f6b2335b54741f751efbcffe3780ccadcef0d"
+    },
+    "sponge.astc.glb": {
+      "bytes": 68356,
+      "sha256": "71d5e00db67ff4789620bc2da853a46949ead67b6162b340e89b3ee98d5ce6c8"
+    },
+    "sponge.model.ron": {
+      "bytes": 1553,
+      "sha256": "1969b57f50bcb46579c0f93b852ebaf48005bdf6bf2c5e3806b25b3a3b48e432"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "triangles": 1152,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 3,
+      "triangles": 384,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 3,
+      "triangles": 148,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "canvas",
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}

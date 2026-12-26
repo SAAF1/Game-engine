@@ -1,0 +1,70 @@
+{
+  "name": "lantern",
+  "source": {
+    "file": "lantern.glb",
+    "bytes": 133176,
+    "unzippedBytes": 133176,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 2650,
+    "triangles": 2452,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "lantern.glb": {
+      "bytes": 133468,
+      "sha256": "9b581414c53de2c88c00923d2c9c92e68704dd873cbc82b814386527622158ee"
+    },
+    "lantern.astc.glb": {
+      "bytes": 133476,
+      "sha256": "ce03c45ea1841ee609d58365847e4b21f0bbeac33fe0327fa21ae87715fd02a8"
+    },
+    "lantern.model.ron": {
+      "bytes": 1701,
+      "sha256": "8de5f932422fc9ff764fc03658dfba2701f30148a2ab81fdcc6c16b80f851096"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 1512,
+      "minScreenHeight": 0.28
+    },
+    {
+      "nodes": 4,
+      "triangles": 760,
+      "minScreenHeight": 0.09
+    },
+    {
+      "nodes": 4,
+      "triangles": 180,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "canvas",
+    "copper",
+    "iron"
+  ],
+  "collisionShapes": 3,
+  "warnings": []
+}

@@ -1,0 +1,20 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "window_shutter.glb",
+    gltf_path_astc: "window_shutter.astc.glb",
+    lods: [
+        (nodes: ["iron_glass_LOD0", "iron_LOD0", "painted_shutter_LOD0", "spar_dark_LOD0", "spar_LOD0"], min_screen_height: 0.35),
+        (nodes: ["iron_glass_LOD1", "iron_LOD1", "painted_shutter_LOD1", "spar_dark_LOD1", "spar_LOD1"], min_screen_height: 0.12),
+        (nodes: ["iron_glass_LOD2", "iron_LOD2", "painted_shutter_LOD2", "spar_dark_LOD2", "spar_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: Compound(parts: [
+        ((position: (0.0, 0.62, -0.01), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.6032, -0.62, -0.09425), (-0.6032, -0.62, 0.09425), (-0.6032, 0.62, -0.09425), (-0.6032, 0.62, 0.09425), (0.6032, -0.62, -0.09425), (0.6032, -0.62, 0.09425), (0.6032, 0.62, -0.09425), (0.6032, 0.62, 0.09425)])),
+        ((position: (-0.78, 0.618, -0.24), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.22, -0.555, -0.18), (-0.22, -0.555, 0.18), (-0.22, 0.555, -0.18), (-0.22, 0.555, 0.18), (0.22, -0.555, -0.18), (0.22, -0.555, 0.18), (0.22, 0.555, -0.18), (0.22, 0.555, 0.18)])),
+        ((position: (0.76, 0.618, -0.26), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.2, -0.555, -0.2), (-0.2, -0.555, 0.2), (-0.2, 0.555, -0.2), (-0.2, 0.555, 0.2), (0.2, -0.555, -0.2), (0.2, -0.555, 0.2), (0.2, 0.555, -0.2), (0.2, 0.555, 0.2)])),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

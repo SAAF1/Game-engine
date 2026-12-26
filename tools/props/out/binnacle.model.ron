@@ -1,0 +1,21 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "binnacle.glb",
+    gltf_path_astc: "binnacle.astc.glb",
+    lods: [
+        (nodes: ["canvas_LOD0", "copper_brass_LOD0", "iron_glass_LOD0", "iron_LOD0", "spar_dark_LOD0", "spar_LOD0"], min_screen_height: 0.35),
+        (nodes: ["canvas_LOD1", "copper_brass_LOD1", "iron_glass_LOD1", "iron_LOD1", "spar_dark_LOD1", "spar_LOD1"], min_screen_height: 0.12),
+        (nodes: ["canvas_LOD2", "copper_brass_LOD2", "iron_glass_LOD2", "iron_LOD2", "spar_dark_LOD2", "spar_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: Compound(parts: [
+        ((position: (0.0, 0.04, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.46, -0.04, -0.28), (-0.46, -0.04, 0.28), (-0.46, 0.04, -0.28), (-0.46, 0.04, 0.28), (0.46, -0.04, -0.28), (0.46, -0.04, 0.28), (0.46, 0.04, -0.28), (0.46, 0.04, 0.28)])),
+        ((position: (0.0, 0.5, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.43, -0.43, -0.25), (-0.43, -0.43, 0.25), (-0.43, 0.43, -0.25), (-0.43, 0.43, 0.25), (0.43, -0.43, -0.25), (0.43, -0.43, 0.25), (0.43, 0.43, -0.25), (0.43, 0.43, 0.25)])),
+        ((position: (0.0, 1.06, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.41, -0.14, -0.22), (-0.41, -0.14, 0.22), (-0.41, 0.14, -0.22), (-0.41, 0.14, 0.22), (0.41, -0.14, -0.22), (0.41, -0.14, 0.22), (0.41, 0.14, -0.22), (0.41, 0.14, 0.22)])),
+        ((position: (0.0, 1.26, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(0.09, -0.08, 0.0), (0.06364, -0.08, -0.06364), (0.0, -0.08, -0.09), (-0.06364, -0.08, -0.06364), (-0.09, -0.08, 0.0), (-0.06364, -0.08, 0.06364), (0.0, -0.08, 0.09), (0.06364, -0.08, 0.06364), (0.09, 0.08, 0.0), (0.06364, 0.08, -0.06364), (0.0, 0.08, -0.09), (-0.06364, 0.08, -0.06364), (-0.09, 0.08, 0.0), (-0.06364, 0.08, 0.06364), (0.0, 0.08, 0.09), (0.06364, 0.08, 0.06364)])),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

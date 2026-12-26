@@ -1,0 +1,71 @@
+{
+  "name": "pier_piling_bent",
+  "source": {
+    "file": "pier_piling_bent.glb",
+    "bytes": 153960,
+    "unzippedBytes": 153960,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 3026,
+    "triangles": 3448,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "pier_piling_bent.glb": {
+      "bytes": 154496,
+      "sha256": "7cc10078e1fc5736f0768b7296eec6091d450af7f4b2e374a304f1145f8b5d2c"
+    },
+    "pier_piling_bent.astc.glb": {
+      "bytes": 154508,
+      "sha256": "f89e889d85ae83fa0cd35cd90156faf39a09f9e8275d6cdb987fc4e4c2b6b5fa"
+    },
+    "pier_piling_bent.model.ron": {
+      "bytes": 1661,
+      "sha256": "5048fd998be82f9e961a267dae22c75f445debc129a21dc8e43f6088302bb759"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 2632,
+      "minScreenHeight": 0.45
+    },
+    {
+      "nodes": 4,
+      "triangles": 648,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 4,
+      "triangles": 168,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar",
+    "tarred"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

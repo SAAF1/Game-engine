@@ -1,0 +1,70 @@
+{
+  "name": "capstan",
+  "source": {
+    "file": "capstan.glb",
+    "bytes": 261148,
+    "unzippedBytes": 261148,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 5477,
+    "triangles": 5008,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "capstan.glb": {
+      "bytes": 261492,
+      "sha256": "78972df203070dab21f82be29a738aa835cfa67dfc80e80ec940ef6919ed9907"
+    },
+    "capstan.astc.glb": {
+      "bytes": 261500,
+      "sha256": "1f733abc8002954f4dba890587e36af8d967c0d7616c26cb9243df98178216df"
+    },
+    "capstan.model.ron": {
+      "bytes": 2787,
+      "sha256": "86466acec44264d3d3b0c76d41c78bac109dbde710a581940b6bce4267278492"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 3904,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 4,
+      "triangles": 912,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 4,
+      "triangles": 192,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

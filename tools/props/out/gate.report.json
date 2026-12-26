@@ -1,0 +1,70 @@
+{
+  "name": "gate",
+  "source": {
+    "file": "gate.glb",
+    "bytes": 134836,
+    "unzippedBytes": 134836,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 2738,
+    "triangles": 2672,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "gate.glb": {
+      "bytes": 135268,
+      "sha256": "5446a5c15ac80e2c47a9fc31abb87bc008007b3e99e032b2070be15996e3b2c1"
+    },
+    "gate.astc.glb": {
+      "bytes": 135276,
+      "sha256": "99d47565fef68140470016cbeb6e292b6a542be0ea1a6a7592f3fe6ed4034a12"
+    },
+    "gate.model.ron": {
+      "bytes": 1400,
+      "sha256": "89d1110c30df81924ff1a90cd4ed5d1807a373da612741a1cd1f6a80651f1ad5"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "triangles": 1708,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 3,
+      "triangles": 844,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 3,
+      "triangles": 120,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 3,
+  "warnings": []
+}

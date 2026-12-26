@@ -1,0 +1,71 @@
+{
+  "name": "village_signpost",
+  "source": {
+    "file": "village_signpost.glb",
+    "bytes": 90284,
+    "unzippedBytes": 90284,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 1686,
+    "triangles": 1740,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "village_signpost.glb": {
+      "bytes": 90848,
+      "sha256": "6615eae2ef4efaf6bc34cfd1bd1e42a5caec55c531ee00438383dd4178d63d9d"
+    },
+    "village_signpost.astc.glb": {
+      "bytes": 90860,
+      "sha256": "a7ef5a5e58126b035e55335d3092938ef151eb574f76c4afb0d98465ea764faa"
+    },
+    "village_signpost.model.ron": {
+      "bytes": 1686,
+      "sha256": "c25378e46cb14f3ef5e0b447859d684ece1b18db37fa3a7ad98eff8c25fbde60"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 1228,
+      "minScreenHeight": 0.4
+    },
+    {
+      "nodes": 4,
+      "triangles": 428,
+      "minScreenHeight": 0.14
+    },
+    {
+      "nodes": 4,
+      "triangles": 84,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "painted",
+    "spar",
+    "stone"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

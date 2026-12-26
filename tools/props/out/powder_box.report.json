@@ -1,0 +1,71 @@
+{
+  "name": "powder_box",
+  "source": {
+    "file": "powder_box.glb",
+    "bytes": 314836,
+    "unzippedBytes": 314836,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 6630,
+    "triangles": 6204,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "powder_box.glb": {
+      "bytes": 315332,
+      "sha256": "0d590e259ee0e33a8a22b796fb24a902cea1f40b86b35a9ff9ec4b6de3539615"
+    },
+    "powder_box.astc.glb": {
+      "bytes": 315344,
+      "sha256": "21758c4d3bed70aacc047c1677c6b394ae572f6fb33f52c5b082ac8c7fa0de8a"
+    },
+    "powder_box.model.ron": {
+      "bytes": 1174,
+      "sha256": "d582fea868f323150a2b7af5d3f993ccc6f4b38807d2f8d9ddba58f3c0eb96bd"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 4564,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 4,
+      "triangles": 1404,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 4,
+      "triangles": 236,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "deck",
+    "rope",
+    "spar"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}

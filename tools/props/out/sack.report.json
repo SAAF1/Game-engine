@@ -1,0 +1,69 @@
+{
+  "name": "sack",
+  "source": {
+    "file": "sack.glb",
+    "bytes": 111040,
+    "unzippedBytes": 111040,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 2083,
+    "triangles": 3556,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "sack.glb": {
+      "bytes": 111372,
+      "sha256": "c9a55711194577e56df5e3af7757f9939098d52eff39f28ad4992204810b1f11"
+    },
+    "sack.astc.glb": {
+      "bytes": 111380,
+      "sha256": "aa28f0e89f5daca677bafca190b8033320732ee709865441f2f874d93a800032"
+    },
+    "sack.model.ron": {
+      "bytes": 1528,
+      "sha256": "f128a39c8e1015c4af6f55c10f6dbab3aa11a350d74fa6d743b99a8d389ee480"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "triangles": 2528,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "triangles": 828,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "triangles": 200,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "canvas",
+    "rope"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}
