@@ -64,9 +64,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
   therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
   change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
-- **Shadow maps draw simpler models than the camera.** The map for close-ups uses the finest detail level, those up to
+- **Shadow maps draw simpler models than the camera.** For ships, the map for close-ups uses the finest detail level, those up to
   100 m the second (25 m on Low), and further ones the third, but never a finer one than the camera sees. A model needs
-  detail levels for this. `shadow_level` in `models.rs` decides.
+  detail levels for this. People use the second level in the map for close-ups and the third in all others. `shadow_level` in `models.rs` decides.
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 
@@ -96,7 +96,7 @@ ask world.query '{"data":{"components":["bevy_transform::components::transform::
 ```
 
 ## Measuring speed
-`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about three minutes and writes one text file to paste in chat. Nothing in it says whose machine it was.
+`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about three minutes, the speed test's (`--speed-test`) about six, and writes one text file to paste in chat. Nothing in it says whose machine it was.
 
 - Whole frames are timed first, with nothing extra going on except Bevy's own light timers.
 - Then the graphics card's work is timed [part by part](./src/gputime.rs), with the sea and without it. This works on Macs, where Bevy's own timers don't. It keeps the card from overlapping work, so the sum can be more than a whole frame.
