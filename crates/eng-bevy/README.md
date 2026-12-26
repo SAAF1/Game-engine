@@ -37,11 +37,12 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   the sky is bright: 3% of it already turns black into dark gray.
 - **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
-  over the picture, not Bevy's fog, which knows only one color.
+  over the solid parts of the picture, not Bevy's fog, which knows only one color. Glass, spray and hair are drawn after it and get
+  no haze themselves. That is right nearby. A big pane kilometres away would look too clear.
 - **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
-  it. It knows no roofs yet: it also falls inside a cabin. Wetness never makes a scene drier than it asks to be.
+  it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
-- **Order of effects:** scene, haze, smoothing over frames, drizzle, glare, tone mapping, then `finish` (sharpness, corners, grain).
+- **Order of effects:** solid things, haze, see-through things, smoothing over frames, drizzle, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that
@@ -52,9 +53,7 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. `shots.json` says if some of them
   stood still, because the scenario hadn't begun. To judge smearing, film
   `look-motion.scenario.ron` with `cargo xtask video`.
-- **Known gaps:** smoothing starts over when the origin moves, every kilometre, so one picture there has rougher edges. Things
-  that stand still on screen are only half smoothed in shots, because Bevy trusts the first frame after a cut too much. A
-  walking person's step depends on the pictures before (`character/person.rs`). Another quality in the studio keeps the
+- **Known gaps:** smoothing starts over when the origin moves, every kilometre, so one picture there has rougher edges. A walking person's step depends on the pictures before (`character/person.rs`). Another quality in the studio keeps the
   texture samples it started with.
 - Contrast isn't Bevy's own, which cuts dark colors off to black.
 - **Not here:** light bounced between surfaces, clouds that move, rays of light, and shadows from clouds.

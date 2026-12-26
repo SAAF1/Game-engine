@@ -127,7 +127,7 @@ fn taa(@location(0) uv: vec2<f32>) -> Output {
         closest_uv = d_uv_br;
     }
     // Ropes thinner than a pixel need the full history, also where water shows beside them right now.
-    restless = restless && textureSample(view_target, nearest_sampler, closest_uv).a > (1.0 + RESTLESS) / 2.0;
+    restless = restless && textureSampleLevel(view_target, nearest_sampler, closest_uv, 0.0).a > (1.0 + RESTLESS) / 2.0;
     let closest_motion_vector = textureSample(motion_vectors, nearest_sampler, closest_uv).rg;
 
     // Reproject to find the equivalent sample from the past

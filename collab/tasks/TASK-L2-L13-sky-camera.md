@@ -47,7 +47,8 @@ From `m2/l2b-golden-sky`.
 - Cause confirmed: smoothing over frames took a third of the near water's detail. Frozen water loses nothing. Ripples run over the waves, so
   motion vectors can't follow them.
 - Cure: a surface that writes alpha 2 keeps less history (`cinema/smooth.wesl`, which replaces Bevy's `taa.wesl`), and the water draws finer ripples.
-- **Waits for Ocean:** two small changes in `water.wesl`, sent to them. Without those, this branch changes no picture.
+- Ocean put alpha 2 into `water.wesl` (14e9e32), so the shorter history is live. **It isn't sharper to the eye yet:** the review of #120 measured
+  3.42 without and 3.40 with it near the camera, and 0.3% of the pixels differ by more than 5 levels. The finer ripples are still missing.
 - Checked: `check --all` before the last fix (a file name in `shaders.rs`), then lint, the `eng-bevy` tests and `shaders` again.
 - Not tested: the real man's hair. It can't trigger the change, because its alpha never exceeds 1.
 
@@ -57,11 +58,12 @@ From `m2/l2b-golden-sky`.
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
 ## Restart note, 2026-12-26
-1. PR #69 (sky and camera) is merged. PR #120 (`m2/l2c-overcast`) holds rounds two to four: golden sky, sharper water, overcast.
-2. `m2/l2d-golden-behind`, on top of it: `turn` now also turns a sky with a sun and its light. In `golden-behind.look.ron` the sun
+1. PR #69 (sky and camera) is merged. PR #120 (`m2/l2c-overcast`) holds rounds two to four and the golden sun behind the ship. Its first review is
+   answered: haze goes under see-through things, drizzle stands still with the time, and four new tests.
+2. In it: `turn` now also turns a sky with a sun and its light. In `golden-behind.look.ron` the sun
    stands behind her on the left. `golden.look.ron` stays as it was, with the sunset seen from the deck. `@saaf1` chooses.
    Pictures: `render/sky-for-owner` on `m1/evidence`. Left: her shaded side is gray, not warm.
-   `warmth` doesn't cure it: from 0.02 on it turns the sky lilac. It needs light bounced off sea and clouds. `check --all`, then a PR once #120 is merged.
+   `warmth` doesn't cure it: from 0.02 on it turns the sky lilac. It needs light bounced off sea and clouds. 
 3. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
 
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
@@ -91,7 +93,7 @@ SHOULD
 - [x] A shot depends on what was asked before it (1.5% of pixels), and time 0 has no motion. Replay the lead-up, or warn in `shots.json`.
 - [x] "99% of the water's detail" holds only against one frame. Against 9 times the pixels it is 67%. Correct the evidence and wherever it is
   repeated.
-- [ ] `m2/water-taa`: a small test that water keeps less history. The value 2 stands by hand in both shaders.
+- [x] `m2/water-taa`: a small test that water keeps less history, and one that both shaders mean the same alpha.
 
 Water: don't use `water.patch` from the evidence where there is a shore. Alpha 2 draws dark streaks in the shallows, so Ocean adds alpha up
 instead. Ocean's `m2/l8b-richer-water` still lacks the finer ripples (1.5 instead of 0.5 times `view.mip_bias`).

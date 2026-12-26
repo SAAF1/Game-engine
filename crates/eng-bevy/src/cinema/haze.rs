@@ -1,5 +1,9 @@
 //! Haze by distance, in the color the sky has at the horizon in each direction. So far water and ships sink into
 //! the sky behind them, without the hard line that haze of one color leaves. One pass, blended over the picture.
+//!
+//! It covers what is solid. Glass, spray and hair are drawn after it, over a background that has its haze already, because the
+//! pass can't know how far they are. They have none themselves: our spray and wet film are only drawn within 300 m, where it
+//! would be a tenth at most.
 
 use crate::scene::CurrentFrame;
 use bevy::{
@@ -7,10 +11,12 @@ use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
         FullscreenShader,
+        core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
         prepass::{DepthPrepass, ViewPrepassTextures},
         schedule::{Core3d, Core3dSystems},
     },
     ecs::query::QueryData,
+    pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
@@ -73,13 +79,16 @@ impl Plugin for HazePlugin {
         render
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
-            // Smoothing over frames, and an upscaler in its place, must see the haze.
-            // It would also rub out the drizzle, which falls too far between two pictures.
+            // Before anything see-through, and so before smoothing over frames too.
             .add_systems(
                 Core3d,
-                (draw.before(temporal_anti_alias), draw_drizzle.after(temporal_anti_alias))
-                    .in_set(Core3dSystems::EarlyPostProcess),
-            );
+                draw.after(main_opaque_pass_3d)
+                    .before(main_transmissive_pass_3d)
+                    .before(main_transparent_pass_3d)
+                    .in_set(Core3dSystems::MainPass),
+            )
+            // Smoothing would rub out the drizzle, which falls too far between two pictures.
+            .add_systems(Core3d, draw_drizzle.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
     }
 }
 

@@ -28,8 +28,19 @@ fn horizon(away: vec3<f32>) -> vec3<f32> {
     return textureSampleLevel(sky, sky_sampler, ahead * vec3(1.0, 1.0, -1.0), 1.0).rgb * terms.nits * view.exposure;
 }
 
-fn from_eye(uv: vec2<f32>, distance_code: f32) -> vec3<f32> {
-    let place = view.world_from_clip * vec4(uv * vec2(2.0, -2.0) + vec2(-1.0, 1.0), distance_code, 1.0);
+fn spot(uv: vec2<f32>) -> vec2<f32> {
+    return uv * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+}
+
+/// Smoothing over frames shakes the camera a little, and `view.world_from_clip` with it. This spot is where a steady camera
+/// sees what the shaken one sees at `spot` without the shake.
+fn steady(spot: vec2<f32>) -> vec2<f32> {
+    let there = view.unjittered_clip_from_world * (view.world_from_clip * vec4(spot, 0.001, 1.0));
+    return 2.0 * spot - there.xy / there.w;
+}
+
+fn from_eye(spot: vec2<f32>, distance_code: f32) -> vec3<f32> {
+    let place = view.world_from_clip * vec4(spot, distance_code, 1.0);
     return place.xyz / place.w - view.world_position;
 }
 
@@ -40,7 +51,7 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if distance_code == 0.0 {
         discard; // The sky has its haze already.
     }
-    let away = from_eye(in.uv, distance_code);
+    let away = from_eye(spot(in.uv), distance_code);
     return vec4(horizon(away), 1.0 - exp(-max(length(away) - terms.clear, 0.0) * terms.density));
 }
 
@@ -58,7 +69,8 @@ fn random(at: vec2<i32>, seed: u32) -> f32 {
 fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
     // For the sky any point on the ray will do, because it is never in front of rain.
-    let away = from_eye(in.uv, max(distance_code, 1e-6));
+    // Drawn after smoothing, so nothing would smooth the shake.
+    let away = from_eye(steady(spot(in.uv)), max(distance_code, 1e-6));
     let seen = select(length(away), 1e9, distance_code == 0.0);
     let ray = normalize(away);
     let level = max(length(ray.xz), 0.05);
