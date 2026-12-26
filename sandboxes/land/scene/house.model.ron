@@ -1,0 +1,19 @@
+#![enable(implicit_some)]
+// Walls with a doorway, and a flat roof. There is no .glb: draw the colliders.
+(
+    gltf_path: "house.glb",
+    lods: [],
+    colliders: Compound(parts: [
+        ((position: (-3.875, 1.45, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (0.125, 1.95, 3.0))),
+        ((position: (3.875, 1.45, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (0.125, 1.95, 3.0))),
+        ((position: (0.0, 1.45, -2.875), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (4.0, 1.95, 0.125))),
+        ((position: (-2.275, 1.45, 2.875), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (1.725, 1.95, 0.125))),
+        ((position: (2.275, 1.45, 2.875), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (1.725, 1.95, 0.125))),
+        ((position: (0.0, 2.85, 2.875), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (0.55, 0.55, 0.125))),
+        ((position: (0.0, 3.5, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Box(half: (4.3, 0.1, 3.3))),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
