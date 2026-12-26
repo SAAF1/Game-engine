@@ -1,0 +1,65 @@
+{
+  "name": "oars",
+  "source": {
+    "file": "oars.glb",
+    "bytes": 81492,
+    "unzippedBytes": 81492,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 1518,
+    "triangles": 1888,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "oars.glb": {
+      "bytes": 81608,
+      "sha256": "d7243f531e8d745512e876db9d75a249d4988c2914ce2681b2eb98797828cf43"
+    },
+    "oars.astc.glb": {
+      "bytes": 81612,
+      "sha256": "b3ea30f425b58f2ed1c254dd8b1c0d985bb87ff216c2db95e4b6b72953c2f3cb"
+    },
+    "oars.model.ron": {
+      "bytes": 548,
+      "sha256": "c495f57f0cff416addd9fdbc17be0accaa715e173f02c82fe6f84b05670400f0"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "spar"
+  ],
+  "warnings": []
+}

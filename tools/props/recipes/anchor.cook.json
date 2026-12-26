@@ -1,0 +1,14 @@
+{
+  "source": "../../../../../../../../tmp/quay-loadcheck/raw/anchor.glb",
+  "name": "anchor",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.3,
+    0.1,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

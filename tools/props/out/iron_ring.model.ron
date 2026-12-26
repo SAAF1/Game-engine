@@ -1,0 +1,16 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "iron_ring.glb",
+    gltf_path_astc: "iron_ring.astc.glb",
+    lods: [
+        (nodes: ["iron_LOD0"], min_screen_height: 0.3),
+        (nodes: ["iron_LOD1"], min_screen_height: 0.1),
+        (nodes: ["iron_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
