@@ -1,0 +1,11 @@
+#![enable(implicit_some)]
+// The ship lies still. The camera rides past her on an invisible box and turns.
+(seed: 1, duration: 20.0, sea: "fp/scenarios/m1.sea.ron", characters: [], events: [], light: Sunset,
+ objects: [(name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.8660254, 0.0, 0.5)),
+   motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false),
+   float: None, model: "fp/out/detailed_ship/detailed_ship"),
+  (name: "carrier", body: (kind: Kinematic, layer: Prop, shape: Box(half: (0.1, 0.1, 0.1)), pose: (position: (-30.0, 30.0, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+   motion: (linear: (2.0, 0.0, 3.0), angular: (0.0, 0.12, 0.0)), mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false),
+   float: None, model: None)],
+ cameras: [(name: "past", follow: FollowPose("carrier"), position: (0.0, -27.0, 0.0), look_at: (20.0, -25.5, 4.0), fov_deg: 52.0)],
+ shots: [(at: 2.0, camera: "past")])

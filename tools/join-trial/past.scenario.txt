@@ -1,0 +1,8 @@
+#![enable(implicit_some)]
+// The detailed test ship, to judge surfaces and detail levels on. Make her first: `npm run detailed-ship` in tools/cooker.
+(seed: 1, duration: 20.0, sea: "fp/scenarios/m1.sea.ron", characters: [], events: [], light: Sunset,
+ objects: [(name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.8660254, 0.0, 0.5)),
+   motion: (linear: (-3.464, 0.0, 2.000), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false),
+   float: None, model: "fp/out/detailed_ship/detailed_ship")],
+ cameras: [(name: "past", follow: World, position: (-35.347, 2.600, 0.778), look_at: (-11.758, 3.600, 5.634), fov_deg: 52.0)],
+ shots: [(at: 2.0, camera: "past")])

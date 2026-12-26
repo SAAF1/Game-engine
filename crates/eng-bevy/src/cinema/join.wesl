@@ -90,6 +90,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     var soft_all = 0.0;
     var mean = vec3(0.0);
     var squares = vec3(0.0);
+    var counted = 0.0;
     var nearest = -1.0;
     var nearest_at = vec2<i32>(0);
     var farthest = 1.0;
@@ -108,8 +109,10 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             let soft = exp(-far / (scale.x * scale.x * 0.5));
             soft_sum += color * soft;
             soft_all += soft;
-            mean += color;
-            squares += color * color;
+            let near = exp(-far / (scale.x * scale.x) * join.spare);
+            mean += color * near;
+            squares += color * color * near;
+            counted += near;
             let depth = textureLoad(depths, texel, 0);
             if far < own_far {
                 own_far = far;
@@ -132,7 +135,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
         let then = nearest_then((in.uv - motion) * join.full);
         if same_place(then.x, nearest) {
             trust = 2;
-        } else if nearest <= then.x * 1.04 && nearest >= then.y * 0.96 {
+        } else if nearest >= then.y * 0.96 {
             trust = 1;
         }
     }
@@ -163,8 +166,8 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     so_far = min(so_far, mix(MOST, join.knobs.z, saturate(speed)));
 
     // The old color may not be far from the colors around it now, or it has nothing to do with them.
-    mean /= 9.0;
-    let spread = sqrt(max(squares / 9.0 - mean * mean, vec3(0.0)));
+    mean /= counted;
+    let spread = sqrt(max(squares / counted - mean * mean, vec3(0.0)));
     var times = join.knobs.y;
     if restless {
         times = join.more.z;

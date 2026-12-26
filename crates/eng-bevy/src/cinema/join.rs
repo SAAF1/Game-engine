@@ -109,7 +109,7 @@ pub fn split(
         Tonemapping::None,
         DebandDither::Disabled,
         // Textures are as sharp as the finished picture needs them.
-        MipBias(share.log2()),
+        MipBias(share.log2() - 1.0),
     ));
     commands
         .spawn((
@@ -337,7 +337,7 @@ fn join(
         small: size(scene.main_texture().size()),
         full: size(histories.size),
         fresh: f32::from(joining.fresh || histories.empty),
-        spare: 0.0,
+        spare: std::env::var("ENG_K").map_or(0.0, |v| v.parse().unwrap()),
         knobs: std::env::var("ENG_J").map_or(Vec4::new(1.0, 1.25, 12.0, 0.5), |v| {
             let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
             Vec4::new(v[0], v[1], v[2], v[3])

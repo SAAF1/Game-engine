@@ -11,6 +11,9 @@ fn stouter(position: vec3<f32>, look: f32) -> f32 {
         return 0.0;
     }
     let away = (view.clip_from_world * vec4(position, 1.0)).w;
-    let pixel = 2.0 * away / (view.clip_from_view[1][1] * view.viewport.w);
+    // Smoothing over frames asks for -1, and for less only where small pictures are joined into a finer one. The pixels
+    // that count are those of the finer one.
+    let finer = exp2(0.5 * min(view.mip_bias + 1.0, 0.0));
+    let pixel = finer * 2.0 * away / (view.clip_from_view[1][1] * view.viewport.w);
     return max(0.0, 0.5 * LEAST * pixel - (look - 1.0));
 }
