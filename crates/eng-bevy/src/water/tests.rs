@@ -126,6 +126,16 @@ impl Studio {
     }
 
     /// Reads the target back from the GPU.
+    fn draws(&mut self, on: bool) {
+        let world = self.app.world_mut();
+        world.query_filtered::<&mut Camera, With<SceneCamera>>().single_mut(world).unwrap().is_active = on;
+    }
+
+    /// One picture before the one that counts, because a new lens can need another version of the shader.
+    fn settle(&mut self) {
+        self.app.update();
+    }
+
     fn photograph(&mut self) -> Vec<(u32, u32, [f32; 4])> {
         let picture = Arc::new(Mutex::new(None));
         let into = picture.clone();
@@ -134,11 +144,15 @@ impl Studio {
                 *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
             },
         );
-        (0..200)
-            .find_map(|_| {
-                self.app.update();
-                picture.lock().unwrap().take()
-            })
+        self.app.update();
+        // It is drawn now, but takes a few more updates to arrive. Those shouldn't draw it again.
+        self.draws(false);
+        let picture = (0..200).find_map(|_| {
+            self.app.update();
+            picture.lock().unwrap().take()
+        });
+        self.draws(true);
+        picture
             .expect("no picture arrived")
             .enumerate_pixels()
             .map(|(x, y, pixel)| (x, y, pixel.0))
@@ -147,7 +161,7 @@ impl Studio {
 
     fn shoot(&mut self, checks: WaterChecks) -> Picture {
         self.app.insert_resource(checks);
-        (0..4).for_each(|_| self.app.update());
+        self.settle();
         let picture = self.photograph();
         let problems = self.app.world().resource::<crate::shaders::ShaderProblems>().list();
         assert!(problems.is_empty(), "{problems:?}");
@@ -974,7 +988,7 @@ fn a_bow_wave_stays_outside() {
             studio.app.insert_resource(trails);
             studio.aim(DVec3::ZERO, eye, (look - eye).as_vec3(), 0.9, time);
             studio.app.insert_resource(WaterChecks { show_depth: true, ignore_hulls: false });
-            (0..4).for_each(|_| studio.app.update());
+            studio.settle();
             studio.photograph()
         };
         let (with, without) = (shoot(trail(jump)), shoot(default()));
@@ -1138,7 +1152,7 @@ fn the_mirror_is_no_second_camera() {
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
     studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
-    (0..4).for_each(|_| studio.app.update());
+    studio.settle();
     assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
 }
 
@@ -1221,7 +1235,7 @@ fn only_water_in_front_of_a_ship_mirrors_her() {
         let mut colors = [false, true].map(|on| {
             studio.app.insert_resource(WaterMirror(on));
             studio.app.insert_resource(WaterChecks::default());
-            (0..4).for_each(|_| studio.app.update());
+            studio.settle();
             studio.photograph()
         });
         let [without, with] = &mut colors;
@@ -1279,7 +1293,7 @@ fn a_ship_behind_another_is_mirrored_whole() {
         studio.app.insert_resource(CurrentFrame(now));
         let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
         studio.app.insert_resource(WaterChecks::default());
-        (0..4).for_each(|_| studio.app.update());
+        studio.settle();
         (water, studio.photograph())
     };
     let x = 20.0;
@@ -1318,7 +1332,7 @@ fn an_eye_exactly_on_the_water_still_sees() {
         for above in [-0.0005, 0.0, 0.0005] {
             let eye = DVec3::Y * (ocean.sample(0.0, 0.0, 3.0).height + above);
             studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.02, -1.0), fov.to_radians(), 3.0);
-            (0..4).for_each(|_| studio.app.update());
+            studio.settle();
             let broken = studio.photograph().iter().filter(|(.., pixel)| !pixel.iter().all(|c| c.is_finite())).count();
             assert!(broken == 0, "{broken} pixels without a color, {above} m above the water at {fov} degrees");
         }

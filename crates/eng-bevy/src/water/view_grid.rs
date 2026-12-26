@@ -16,6 +16,7 @@ use bevy::{
     prelude::*,
     render::{
         RenderApp, RenderStartup,
+        camera::ExtractedCamera,
         extract_resource::{ExtractResource, ExtractResourcePlugin},
         render_asset::RenderAssets,
         render_resource::{
@@ -325,8 +326,9 @@ fn work_out(
     pipelines: Res<PipelineCache>,
     buffers: Res<RenderAssets<GpuShaderBuffer>>,
     queue: Res<RenderQueue>,
+    cameras: Query<(), With<ExtractedCamera>>,
 ) {
-    let Some(grid) = grid.filter(|grid| grid.place.exists()) else { return };
+    let Some(grid) = grid.filter(|grid| grid.place.exists() && !cameras.is_empty()) else { return };
     let (Some(points), Some(climbs)) = (buffers.get(&grid.points), buffers.get(&grid.climbs)) else { return };
     let (Some(first), Some(second)) =
         (pipelines.get_compute_pipeline(steps.points), pipelines.get_compute_pipeline(steps.climbs))
