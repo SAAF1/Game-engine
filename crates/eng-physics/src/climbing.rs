@@ -157,7 +157,7 @@ impl Character {
         if over_floor {
             self.step_down(world, up, &settings)?;
         }
-        if self.limit_shove(world, seen, start + velocity * DT, up, !still)? && over_floor {
+        if self.limit_shove(world, seen, (start, velocity * DT), up, !still)? && over_floor {
             self.footing = self.find_footing(world)?;
         }
         seen.set_ground(None);
@@ -165,7 +165,7 @@ impl Character {
         self.push(world, carried + velocity)?;
 
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
-        let moved = (after - before) / DT;
+        let moved = self.shown(world, (after - before) / DT, carried + velocity)?;
         let climbing = velocity.y;
         self.velocity =
             DVec3 { y: moved.y.clamp(carried.y + climbing.min(0.0), carried.y + climbing.max(0.0)), ..moved };
