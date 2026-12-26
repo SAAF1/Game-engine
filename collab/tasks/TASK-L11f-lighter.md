@@ -1,10 +1,10 @@
 # L11f: The ship and the hill against the photos, for fewer triangles
 
-- **Status:** IN REVIEW soon, on branch `m2/l11f-lighter`, stacked on #75 and #94
+- **Status:** IN REVIEW, on branch `m2/l11f-lighter`
 - **Next:** the ground's collisions as one height map (#76), with the rocks in a body of their own
 - **Owner:** Assets lane
 - **Owns:** `tools/cooker/`, `assets/surfaces/`, `crates/eng-bevy/src/surface/`
-- **Depends on:** #75, #94
+- **Depends on:** nothing open
 
 ## Done
 - Ladder with two sides, planked edges round the hatch, a framed grating leaning on the coaming.
