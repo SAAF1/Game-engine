@@ -1,0 +1,12 @@
+{
+  "source": "stone_cairn_marker.glb",
+  "lodScreenHeights": [
+    0.34,
+    0.12,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}
