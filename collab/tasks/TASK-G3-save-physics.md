@@ -1,6 +1,6 @@
 # G3: Save and restore
 
-- **Status:** physics half merged (#86), `eng-sim` half IN REVIEW, branch `m3/g3-save-sim`
+- **Status:** physics half merged (#86), `eng-sim` half IN REVIEW (#127)
 - **Owner:** Physics lane
 - **Reviewer:** a different agent
 - **Gate:** 3 of the [plan for any game](../../docs/specs/SPEC-M3-any-game.md)
@@ -38,4 +38,4 @@ Static meshes and height maps stay out of the save. `World::load` asks for them 
 6. `export_state` is `unsafe`, because it isn't meant for worlds with vehicles.
 
 ### Next
-For the next speed test: 10 and 100 crates with merged contacts on and off, in `m2/bench-physics`.
+Nothing is open here. The speed test with 10 and 100 crates, merged and unmerged, came with #89.
