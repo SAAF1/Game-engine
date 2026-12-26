@@ -400,12 +400,18 @@ struct Hit {
 /// Real water at a place in the world: height, slope along x and z.
 @if(TRACED)
 fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
+    return real_water_in(2, at, sideways);
+}
+
+/// One round is enough where the last answer was close by.
+@if(TRACED)
+fn real_water_in(rounds: i32, at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
     var height = 0.0;
     var slope = vec2(0.0);
     // Waves carry water sideways, so the water found here rests somewhere else. Each round comes several
     // times closer, starting from the last answer.
     var left = vec2(0.0);
-    for (var round = 0; round < 2; round++) {
+    for (var round = 0; round < rounds; round++) {
         let rest = at - *sideways;
         var moved = vec2(0.0);
         height = 0.0;
@@ -699,31 +705,36 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
             let t = place / flat_part;
             let at = eye.xz + place * along;
             // The chop carries water sideways too. So what is here lies on another part of the long waves, and rests
-            // somewhere else again. The last step's answer is a good first guess.
+            // somewhere else again. The last step's answer is a good first guess, and enough on the way. Where the
+            // ray seems to have arrived, two more rounds make it exact.
             var chop = vec3(0.0);
             var height = vec2(0.0);
             var turned = 0.0;
             var moved = vec2(0.0);
+            var water = 0.0;
+            var gap = 0.0;
             for (var round = 0; round < 3; round++) {
+                if round > 0 {
+                    drift = chop.yz;
+                }
                 let there = x - dot(drift, along) / size;
                 let aside = -dot(drift, beside) / max(place, 0.01);
                 height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, there);
                 turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, there).x;
-                height.x += turned * aside;
-                let ring_apart = near_moved.rise * size;
+                let near_apart = near_moved.rise * size;
                 let far_apart = far_moved.rise * size;
                 moved = vec2(
-                    curve(near_moved.here.x, ring_apart.x, far_moved.here.x, far_apart.x, there).x,
-                    curve(near_moved.here.y, ring_apart.y, far_moved.here.y, far_apart.y, there).x,
+                    curve(near_moved.here.x, near_apart.x, far_moved.here.x, far_apart.x, there).x,
+                    curve(near_moved.here.y, near_apart.y, far_moved.here.y, far_apart.y, there).x,
                 ) + mix(near_moved.turned, far_moved.turned, there) * aside;
                 chop = chop_at(at - drift - moved, t);
-                if round < 2 {
-                    drift = chop.yz;
+                water = height.x + turned * aside + chop.x;
+                gap = side * (eye.y + t * ray.y - grid.level - water);
+                if gap > 0.03 + 0.5 * distance(drift, chop.yz) {
+                    break;
                 }
             }
             let slope = along * (height.y / size) + beside * (turned / max(place, 0.01));
-            let water = height.x + chop.x;
-            let gap = side * (eye.y + t * ray.y - grid.level - water);
             let close = clamp(0.1 * sea.pixel * t, 0.0005, 0.01);
             if gap < -close && x > before && halvings < 14 {
                 under = x;
@@ -732,6 +743,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
                 continue;
             }
             if gap > close && steps + 1 < MOST_CHOP_STEPS {
+                drift = chop.yz;
                 if x >= 1.0 {
                     break;
                 }
@@ -860,8 +872,16 @@ fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, mo
     var t = max(stretch.x, 0.0);
     var before = t;
     for (var i = 0; i < 400; i++) {
-        var water = whole_water(eye.xz + t * ray.xz, &sideways, &drift, t);
+        // A quick look on the way, and a careful one where the ray seems to have arrived.
+        var water = real_water_in(1, eye.xz + t * ray.xz - drift, &sideways);
+        let chop = chop_at(eye.xz + t * ray.xz - drift - sideways, t);
+        drift = chop.yz;
+        water.x += chop.x;
         var gap = side * (eye.y + t * ray.y - sea.level - water.x);
+        if gap <= 0.03 || i == 0 {
+            water = whole_water(eye.xz + t * ray.xz, &sideways, &drift, t);
+            gap = side * (eye.y + t * ray.y - sea.level - water.x);
+        }
         if gap < -0.01 && i > 0 {
             // One step too far. Halves the way back.
             var under = t;
@@ -890,7 +910,8 @@ fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, mo
         }
         // The surface can't reach the ray before this.
         before = t;
-        t = min(t + max(gap / (sea.steep_shape * length(ray.xz) - side * ray.y), 0.02), stretch.y);
+        let least = max(0.7 * sqrt(sea.pixel * t), 0.02);
+        t = min(t + max(gap / (sea.steep_shape * length(ray.xz) - side * ray.y), least), stretch.y);
     }
     return hit;
 }
