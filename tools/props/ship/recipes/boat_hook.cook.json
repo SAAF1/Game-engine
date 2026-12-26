@@ -1,0 +1,14 @@
+{
+  "source": "../../../../../../../../../tmp/props-ship-raw/boat_hook.glb",
+  "name": "boat_hook",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.28,
+    0.09,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

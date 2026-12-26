@@ -1,0 +1,67 @@
+{
+  "name": "boat_on_chocks",
+  "source": {
+    "file": "boat_on_chocks.glb",
+    "bytes": 208712,
+    "unzippedBytes": 208712,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 4238,
+    "triangles": 4460,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "boat_on_chocks.glb": {
+      "bytes": 209160,
+      "sha256": "d4ea546bb3dd9570dd7afa230310fca6c8675d8b8ab6fcf9bbec5f6a1112bc36"
+    },
+    "boat_on_chocks.astc.glb": {
+      "bytes": 209172,
+      "sha256": "75c2fc3a0236612ea70afed65f220fea19d87e8b68272d31391b798129bd70a3"
+    },
+    "boat_on_chocks.model.ron": {
+      "bytes": 630,
+      "sha256": "c2d52cb139b841fce340e263853c9be6addabb58fff266236ba8de4b4a4a6603"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 4,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 4,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "painted",
+    "spar"
+  ],
+  "warnings": []
+}
