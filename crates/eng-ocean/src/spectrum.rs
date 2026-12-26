@@ -21,6 +21,8 @@ const SWELL_BETA: f64 = 5.6;
 /// JONSWAP waves stop growing where they reach the fully developed sea of Pierson and Moskowitz (1964):
 /// 22 * X^(-1/3) = 0.855, with X = g * fetch / speed².
 const LONGEST_FETCH: f64 = 17_036.0;
+/// Largest variance of the squeeze that keeps folding 7 standard deviations away.
+pub(crate) const SAFE_SQUEEZE: f64 = 1.0 / 49.0;
 
 impl WindSea {
     pub(crate) fn validate(&self) -> Result<(), OceanError> {
@@ -60,11 +62,12 @@ impl WindSea {
             }
         }
         // How much the surface is squeezed together at a point is a sum of many independent waves, so it
-        // follows the bell curve. It folds at 1. Beyond 7 standard deviations is less than once in 10^11.
+        // follows the bell curve. It folds at 1. Beyond 7 standard deviations is less than once in 10^11. The
+        // chop takes only what these waves leave of that.
         let waves = self.waves();
         let squeeze = waves.iter().map(|w| (w.wavenumber() * w.amplitude * w.steepness).powi(2) / 2.0).sum::<f64>();
         // Not as a division, because a light wind has no waves this long and squeezes nothing.
-        if squeeze * 49.0 > 1.0 {
+        if squeeze > SAFE_SQUEEZE {
             let sigmas = 1.0 / squeeze.sqrt();
             return invalid(format!(
                 "wind: these waves would fold: only {sigmas:.1} standard deviations away, must be 7. Lower `sharpness`"
@@ -220,11 +223,11 @@ impl Cell {
 }
 
 /// SplitMix64 (Steele, Lea and Flood 2014).
-struct Random(u64);
+pub(crate) struct Random(u64);
 
 impl Random {
     /// Each stream of a seed is independent, so a change to the swell never changes the wind's waves.
-    fn new(seed: u64, stream: u64) -> Self {
+    pub(crate) fn new(seed: u64, stream: u64) -> Self {
         let mut mixed = Self(seed ^ stream.wrapping_mul(0xd1b5_4a32_d192_ed03));
         mixed.bits();
         mixed
@@ -239,7 +242,7 @@ impl Random {
     }
 
     /// From 0 up to, but not including, 1.
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         (self.bits() >> 11) as f64 / (1u64 << 53) as f64
     }
 }

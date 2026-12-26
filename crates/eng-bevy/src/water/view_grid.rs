@@ -68,6 +68,10 @@ pub struct GridTerms {
     sparse: UVec4,
     /// Angle covered by one pixel of the picture that is drawn.
     pixel: f32,
+    /// 1 if the eye is above water, or else -1.
+    side: f32,
+    /// Highest the chop can add to the water between the points.
+    chop: f32,
 }
 
 impl Default for GridTerms {
@@ -84,6 +88,8 @@ impl Default for GridTerms {
             waves: 0,
             sparse: UVec4::ZERO,
             pixel: 0.0,
+            side: 1.0,
+            chop: 0.0,
         }
     }
 }
@@ -263,7 +269,8 @@ impl GridTerms {
     fn and_coarser(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> (Self, f32) {
         // What is in view: from the steepest ray to the flattest.
         let up = view.eye.y - view.sea_level;
-        let reach = swell.height * 1.3 + 0.1;
+        let chop = swell.chop.as_ref().map_or(0.0, |chop| 5.0 * chop.variances()[0].sqrt() as f32);
+        let reach = swell.height * 1.3 + chop + 0.1;
         let (mut nearest, mut furthest) = (0.0, EDGE);
         if up.abs() > reach {
             let [steepest, flattest] = view.falls(-up.signum());
@@ -331,8 +338,14 @@ impl GridTerms {
             waves: swell.real as u32,
             sparse: UVec4::from_array(sparse),
             pixel: view.pixel * 1080.0 / lines.max(1.0),
+            side: 1.0,
+            chop: 0.0,
         };
         (grid, best.coarser)
+    }
+
+    pub fn see(&mut self, above_water: bool, chop: f32) {
+        (self.side, self.chop) = (if above_water { 1.0 } else { -1.0 }, chop);
     }
 
     /// Whether there is anything to draw it from.
@@ -365,7 +378,7 @@ impl ViewGrid {
             let count = if needed { MOST_POINTS as u64 } else { 1 };
             buffers.add(ShaderBuffer::with_size(count * bytes, RenderAssetUsages::RENDER_WORLD))
         };
-        let (points, climbs, motions) = (buffer(POINT_BYTES), buffer(8), buffer(8));
+        let (points, climbs, motions) = (buffer(POINT_BYTES), buffer(8), buffer(16));
         Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs, motions }
     }
 }
