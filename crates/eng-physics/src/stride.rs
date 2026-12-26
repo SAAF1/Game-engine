@@ -12,6 +12,10 @@ const STEEPEST: f64 = 1.2;
 /// at 1.15 m/s.
 pub const STEP_LENGTH: f64 = 1.15 * 1.1 / 2.0;
 
+/// Nobody walks this far, or has a foot this far from what they stand on, metres. Beyond it a step would get lost in
+/// rounding.
+const FARTHEST: f64 = 1e9;
+
 /// Enough to choose and place a step without looking at earlier frames.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stride {
@@ -50,9 +54,8 @@ impl StrideCounter {
 
     /// False for numbers that no walk leads to, such as in a damaged file.
     pub(crate) fn is_sound(&self) -> bool {
-        self.stride.distance.is_finite()
-            && self.stride.distance >= 0.0
-            && self.feet.is_none_or(|(_, local)| local.is_finite())
+        (0.0..=FARTHEST).contains(&self.stride.distance)
+            && self.feet.is_none_or(|(_, local)| local.is_finite() && local.length() <= FARTHEST)
     }
 
     /// `walk` is what they were told, `ground` what they stand on (`None` in the air) and `pose` where a body is now.

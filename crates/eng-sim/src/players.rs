@@ -1,6 +1,5 @@
 //! The one door for what players want: live, or from a [`Recording`].
 
-use crate::sim::hash_scenario;
 use crate::*;
 use eng_input::{Command, PlayerId, Recording};
 
@@ -66,7 +65,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Changes with anything in the scenario that changes how it plays, but not with cameras or light.
     pub fn scenario_hash(&self) -> String {
-        hash_scenario(&self.scenario, &self.sea, &self.models)
+        self.hash.clone()
     }
 
     /// Turns the commands for this step into what people do.

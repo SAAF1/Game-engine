@@ -4,6 +4,7 @@ mod common;
 use common::*;
 use eng_core::*;
 use eng_input::*;
+use eng_ocean::*;
 use eng_physics::*;
 use eng_sim::*;
 use std::collections::BTreeMap;
@@ -185,7 +186,7 @@ fn any_moment_can_be_saved() {
             compare(&path, &mut game, 40);
         }
         if players {
-            assert_eq!(game.sim.frame().objects.iter().filter(|o| o.value.position.y < -100.0).count(), 1);
+            assert_eq!(game.sim.frame().objects.iter().filter(|o| o.value.position.y < -52.0).count(), 1);
             std::fs::remove_file(path).unwrap();
         }
     }
@@ -198,6 +199,12 @@ fn every_step_of_a_broadside_can_be_saved() {
     game.run(895);
     (0..130).for_each(|_| compare(&path, &mut game, 1));
     assert_eq!(game.sim.flights().iter().filter(|flight| flight.hit.is_some()).count(), 5);
+    let text = game.save();
+    for (from, to) in [("radius: 0.08", "radius: inf"), ("tick: 9", "tick: 99999")] {
+        assert!(text.contains(from), "no {from}");
+        let error = Sim::resume(&path, &mend(&text.replacen(from, to, 1))).err().unwrap().to_string();
+        assert!(error.contains("a shot makes no sense"), "{to}: {error}");
+    }
 }
 
 #[test]
@@ -252,6 +259,21 @@ fn bad_saves_are_refused() {
     let first = &text[at..at + text[at..].find(',').unwrap() + 1];
     refused(&change(first, &first.replace('1', "2")), "same body");
     refused(&change(first, &first.replace('1', "99")), "missing");
+    let list = |name: &str| {
+        let at = text.find(name).unwrap() + name.len();
+        &text[at..at + text[at..].find(']').unwrap()]
+    };
+    let people = list("characters: [").trim_end_matches([',', ' ', '\n']);
+    let last = people.rsplit(',').next().unwrap().trim();
+    let instead = |id: &str| {
+        let changed = people.strip_suffix(last).unwrap();
+        change(&format!("characters: [{people}"), &format!("characters: [{changed}{id}"))
+    };
+    refused(&instead("(99)"), "a person is missing");
+    refused(&instead(people.split(',').next().unwrap().trim()), "two people are the same");
+    refused(&change("walk: (0.0, 0.0, 0.0)", "walk: (inf, 0.0, 0.0)"), "walks nowhere");
+    refused(&change("way: (", "way: (0.0, 1.0, 0.0), wanted: None, on: None), (way: ("), "can't load");
+    refused(&change("step: 399", "step: 402"), "isn't from here");
     // The game of another scene, and a changed one.
     assert!(Sim::resume(&scenario("land.scenario.ron"), &text).err().unwrap().to_string().contains("has changed"));
     // Keys and queue that belong to another step.
@@ -304,5 +326,47 @@ fn a_leap_can_be_saved() {
     go(&mut sim);
     let mut sim = Sim::resume(&path, &sim.save(&Controls::default()).unwrap()).unwrap().sim;
     assert!((0..100).all(|_| !go(&mut sim)), "took hold again");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// A ship pushed around by other water than she was saved in is another game.
+#[test]
+fn another_ocean_or_buoyancy_is_noticed() {
+    let path = scenario("raft.scenario.ron");
+    let ocean = |sea: SeaState| Ok(Box::new(GerstnerOcean::new(sea)?) as Box<dyn WaterSurface>);
+    let weaker: Buoyancy = |water, hull, mass, pose, center, motion, t, out| {
+        eng_ocean::buoyancy(water, hull, mass, pose, center, motion, t, out);
+        out.iter_mut().for_each(|push| push.force *= 0.8);
+    };
+    let mut sim = Sim::with(&path, World::default(), ocean, weaker).unwrap();
+    (0..300).for_each(|_| sim.step().unwrap());
+    let text = sim.save(&Controls::default()).unwrap();
+    let error = Sim::resume(&path, &text).err().unwrap().to_string();
+    assert!(error.contains("another ocean or buoyancy"), "{error}");
+    let mut other = Sim::resume_with(&path, &text, ocean, weaker).unwrap().sim;
+    for _ in 0..300 {
+        sim.step().unwrap();
+        other.step().unwrap();
+    }
+    assert!(sim.save(&Controls::default()).unwrap() == other.save(&Controls::default()).unwrap());
+    let flat = |_: SeaState| Ok(Box::new(FlatWater::default()) as Box<dyn WaterSurface>);
+    assert!(Sim::resume_with(&path, &text, flat, weaker).is_err());
+}
+
+/// Whatever fell out of the world stays near enough to be saved, however long the game goes on.
+#[test]
+fn what_fell_out_of_the_world_never_blocks_a_save() {
+    let path = scene("fallen");
+    let mut game = Game::new(&path, false);
+    let mut lowest = 0.0f64;
+    let mut lost = Vec::new();
+    for _ in 0..60 * 60 {
+        game.sim.step().unwrap();
+        lost.extend(game.sim.frame().lost.clone());
+        lowest = game.sim.frame().objects.iter().map(|o| o.value.position.y).fold(lowest, f64::min);
+    }
+    assert!((-1100.0..-900.0).contains(&lowest), "{lowest}");
+    assert_eq!(lost, [Lost::Object("lost".into()), Lost::Character("fallen".into())]);
+    compare(&path, &mut game, 200);
     std::fs::remove_file(path).unwrap();
 }

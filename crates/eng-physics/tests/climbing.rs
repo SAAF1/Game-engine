@@ -536,3 +536,18 @@ fn many_random_climbs() {
     println!("4000 random climbs: {up} got to the top, {down} of them down again");
     assert!(up > 1000 && down > 200);
 }
+
+/// Whoever walks onto a ladder climbs it, and no longer walks.
+#[test]
+fn climbing_is_no_walk() {
+    let mut scene = Scene::new(&Plan::default(), DVec3::new(0.0, 0.0, 1.6));
+    scene.input(CharacterInput { walk: DVec3::NEG_Z * 1.4, ..Default::default() });
+    (0..30).for_each(|_| drop(scene.step()));
+    assert!(scene.state().stride.walking);
+    scene.input(CharacterInput { walk: DVec3::NEG_Z * 1.4, climb: Some(0.8), ..Default::default() });
+    scene.until(2.0, |s| s.ladder.is_some());
+    let walked = scene.state().stride.distance;
+    (0..60).for_each(|_| drop(scene.step()));
+    let state = scene.state();
+    assert!(state.ladder.is_some() && !state.stride.walking && state.stride.distance == walked, "{state:?}");
+}

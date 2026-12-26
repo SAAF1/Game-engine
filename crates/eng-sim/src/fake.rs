@@ -103,7 +103,7 @@ impl SimApi for FakeSim {
             ticks: 0,
             walked,
             facings: Vec::new(),
-            strides: vec![StrideCounter::default(); people],
+            strides: (0..people as u64).map(StrideCounter::new).collect(),
             shots: Vec::new(),
             frame: Frame::default(),
         };

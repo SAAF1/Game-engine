@@ -48,8 +48,9 @@ impl Facing {
 
     /// Whether it can have come from here, and not from a damaged file.
     pub fn is_fine(&self) -> bool {
+        let level = [Some(self.way), self.wanted].into_iter().flatten().all(|way| way.y.abs() < 1e-6);
         let ways = [Some(self.way), self.wanted, self.on.map(|(_, way)| way)];
-        ways.into_iter().flatten().all(|way| (way.length() - 1.0).abs() < 1e-6)
+        level && ways.into_iter().flatten().all(|way| (way.length() - 1.0).abs() < 1e-6)
     }
 
     /// What they stand on, or stood on last.

@@ -11,6 +11,8 @@ pub type Sim = Runner<World>;
 
 /// The world ends this far below calm water and below the lowest thing that can't move.
 const DEPTH: f64 = 50.0;
+/// What fell out of the world goes round below its end: from this far down it starts again at the top, metres.
+const DEEPEST: f64 = 1000.0;
 /// Without either of those. Something has to end a fall.
 const NO_GROUND: f64 = -1000.0;
 
@@ -24,6 +26,8 @@ pub struct Runner<P> {
     buoyancy: Buoyancy,
     pub(crate) physics: P,
     pub(crate) state: State,
+    /// See [`Runner::scenario_hash`]. Worked out once, because it takes long for a big map.
+    pub(crate) hash: String,
     /// In scenario order.
     floats: Vec<Option<HullFloat>>,
     /// Below this height things have fallen out of the world, see [`Frame::lost`].
@@ -66,6 +70,7 @@ pub(crate) struct Scene {
     pub bodies: Vec<BodyDesc>,
     floats: Vec<Option<HullFloat>>,
     bottom: f64,
+    pub hash: String,
 }
 
 impl Scene {
@@ -101,20 +106,13 @@ impl Scene {
             floats.push(float.filter(|_| sea.is_some()));
         }
         let bottom = lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH);
-        Ok(Self { path: path.to_owned(), scenario, sea, ocean, models, bodies, floats, bottom })
-    }
-
-    pub fn hash(&self) -> String {
-        hash_scenario(&self.scenario, &self.sea, &self.models)
+        let hash = hash_scenario(&scenario, &sea, &models);
+        Ok(Self { path: path.to_owned(), scenario, sea, ocean, models, bodies, floats, bottom, hash })
     }
 }
 
 /// See [`Runner::scenario_hash`].
-pub(crate) fn hash_scenario(
-    scenario: &Scenario,
-    sea: &Option<SeaState>,
-    models: &BTreeMap<String, AssetManifest>,
-) -> String {
+fn hash_scenario(scenario: &Scenario, sea: &Option<SeaState>, models: &BTreeMap<String, AssetManifest>) -> String {
     let Scenario { seed, objects, characters, events, .. } = scenario;
     let text = ron::to_string(&(seed, objects, characters, events, sea, models));
     save::checksum(&text.expect("a scenario that was read can be written"))
@@ -197,7 +195,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Puts a scene, physics and everything else that changes together.
     pub(crate) fn assemble(scene: Scene, buoyancy: Buoyancy, physics: P, state: State) -> Result<Self, SimError> {
-        let Scene { path, scenario, sea, ocean, models, bodies: _, floats, bottom } = scene;
+        let Scene { path, scenario, sea, ocean, models, bodies: _, floats, bottom, hash } = scene;
         let named = |name: &String| Named { name: name.clone(), value: Pose::IDENTITY };
         let frame = Frame {
             objects: scenario.objects.iter().map(|o| named(&o.name)).collect(),
@@ -207,7 +205,7 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let forces = Vec::new();
         let mut runner =
-            Self { path, scenario, sea, models, ocean, buoyancy, physics, state, floats, bottom, forces, frame };
+            Self { path, scenario, sea, models, ocean, buoyancy, physics, state, hash, floats, bottom, forces, frame };
         runner.update_frame()?;
         Ok(runner)
     }
@@ -399,6 +397,27 @@ impl<P: PhysicsApi> Runner<P> {
         self.scenario.objects.iter().position(|o| o.name == name)
     }
 
+    /// How the water pushes things, in a few made-up places. It tells one ocean or [`Buoyancy`] from another, which a
+    /// save can't hold. Rounded, because other processors have another last digit.
+    pub(crate) fn water(&self) -> String {
+        let Some(ocean) = &self.ocean else { return "none".into() };
+        let (mut text, mut forces) = (String::new(), Vec::new());
+        for (i, float) in self.floats.iter().enumerate() {
+            let Some(float) = float else { continue };
+            let mass = self.scenario.objects[i].body.mass;
+            for (deep, t) in [(0.0, 0.0), (0.5, 12.3), (2.0, 45.6)] {
+                let pose = Pose { position: DVec3::Y * -deep, rotation: DQuat::from_xyzw(0.06, 0.0, 0.08, 0.995) };
+                let motion = Motion { linear: DVec3::new(1.0, -0.5, 2.0), angular: DVec3::new(0.1, 0.05, -0.1) };
+                (self.buoyancy)(ocean.as_ref(), float, mass, &pose, pose.position, &motion, t, &mut forces);
+                // Lengths, because forces that cancel out leave nothing but rounding.
+                let sum = |part: fn(&ForceAt) -> f64| forces.iter().map(part).sum::<f64>();
+                let (all, up) = (sum(|f| f.force.length()), sum(|f| f.force.y.abs()));
+                text += &format!("{all:.4e} {up:.4e} {:.4e} ", sum(|f| f.force.cross(f.point).length()));
+            }
+        }
+        save::checksum(&text)
+    }
+
     fn update_frame(&mut self) -> Result<(), SimError> {
         let time = self.time();
         self.frame.time = time;
@@ -413,6 +432,11 @@ impl<P: PhysicsApi> Runner<P> {
             if slot.value.position.y < self.bottom && !self.state.lost_objects.contains(&i) {
                 self.state.lost_objects.push(i);
                 self.frame.lost.push(Lost::Object(slot.name.clone()));
+            }
+            // It would fall for ever, and one day be too far away for physics to save.
+            if slot.value.position.y < self.bottom - DEEPEST {
+                slot.value.position.y = self.bottom - 1.0;
+                self.physics.set_pose(*id, slot.value)?;
             }
         }
         for (i, (slot, id)) in self.frame.characters.iter_mut().zip(&self.state.characters).enumerate() {
