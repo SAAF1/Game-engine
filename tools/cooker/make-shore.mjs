@@ -5,6 +5,7 @@
 //   beach      pebbles, grass, weed, driftwood and gear near the boathouse, with the finer rocks and bushes around it
 //   boathouse  a stone boathouse with slip, winch and boat
 // Axes as the ship of that scene has them: +X towards the sea, Y up from the sea, z along the shore.
+import sharp from 'sharp';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,14 +116,15 @@ function land(m) {
 export function drawn(x, z) {
   const j = clamp(ZS.findIndex((q) => q > z) - 1, 0, ZS.length - 2), v = (z - ZS[j]) / (ZS[j + 1] - ZS[j]);
   let top = -Infinity;
-  for (const { rows, at, skip } of Object.values(NETS)) {
+  for (const net of Object.values(NETS)) {
+    const { rows, skip } = net, made = (net.made ??= []), point = (i, j) => (made[i * ZS.length + j] ??= net.at(rows[i], ZS[j]));
     // Along this z each row crosses at one place, and the places run in one direction.
-    const across = (i) => mix(at(rows[i], ZS[j])[0], at(rows[i], ZS[j + 1])[0], v), sign = Math.sign(across(1) - across(0));
+    const across = (i) => mix(point(i, j)[0], point(i, j + 1)[0], v), sign = Math.sign(across(1) - across(0));
     let i = 0, end = rows.length - 1;
     if ((x - across(0)) * sign < 0 || (x - across(end)) * sign > 0) continue;
     while (end - i > 1) { const middle = (i + end) >> 1; if ((x - across(middle)) * sign >= 0) i = middle; else end = middle; }
     if (skip(i, j)) continue;
-    const [p, q, r, s] = [at(rows[i], ZS[j]), at(rows[i], ZS[j + 1]), at(rows[i + 1], ZS[j + 1]), at(rows[i + 1], ZS[j])];
+    const [p, q, r, s] = [point(i, j), point(i, j + 1), point(i + 1, j + 1), point(i + 1, j)];
     for (const [a, b, c] of [[p, q, r], [p, r, s]]) {
       const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]), u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / area, w = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / area;
       if (u > -1e-9 && w > -1e-9 && u + w < 1 + 1e-9) top = Math.max(top, a[1] + u * (b[1] - a[1]) + w * (c[1] - a[1]));
@@ -568,16 +570,15 @@ function outermost(points, count = 200) {
   return [...found].map((k) => points[k]);
 }
 const rockSolids = (close) => solidRocks().filter((rock) => rock.close === close).map(({ k }) => ({ hull: outermost(rockCorners(k, rockDetail(k))) }));
-function landSolids() {
-  const xs = [-26, -34, -42, -48, -54, -60, -65, ...Array.from({ length: 9 }, (_, i) => -68 - i * 2), ...Array.from({ length: 12 }, (_, i) => -85.5 - i * 1.5), ...Array.from({ length: 14 }, (_, i) => -106 - i * 4), -172, -200, -270, -370], steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n), zs = [...steps(-260, -60, 8), ...steps(-60, 100, 64), ...steps(100, 260, 8), 260], list = [];
-  // The drawn ground, a hair inside its outer edge.
-  const inside = (x, z) => drawn(clamp(x, -369.99, -26.01), clamp(z, -259.99, 259.99));
-  // Blocks side by side, without holes, from the hills to 8 m under the sea.
-  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
-    const corners = [[xs[i], zs[j]], [xs[i], zs[j + 1]], [xs[i + 1], zs[j]], [xs[i + 1], zs[j + 1]]].map(([x, z]) => [x, inside(x, z), z]), low = Math.min(...corners.map((c) => c[1])) - 1;
-    list.push({ hull: [...corners, ...corners.map(([x, , z]) => [x, low, z])] });
-  }
-  return [...list, ...rockSolids(false)];
+/** The drawn ground as a picture of heights, a pixel every half metre: 16 bits of grey, columns towards +x and rows towards +z. */
+export async function groundPicture(spacing = 0.5) {
+  const [x0, x1, z0, z1] = [-370, -26, -260, 260], columns = (x1 - x0) / spacing + 1, rows = (z1 - z0) / spacing + 1, tops = [];
+  // A hair inside its outer edge, where there is ground on both sides.
+  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) tops.push(drawn(clamp(x0 + i * spacing, x0 + 0.01, x1 - 0.01), clamp(z0 + j * spacing, z0 + 0.01, z1 - 0.01)));
+  const [low, high] = [Math.floor(tops.reduce((a, b) => Math.min(a, b))), Math.ceil(tops.reduce((a, b) => Math.max(a, b)))];
+  const grey = Uint16Array.from(tops, (y) => Math.round(((y - low) / (high - low)) * 65535));
+  const png = await sharp(grey, { raw: { width: columns, height: rows, channels: 1 } }).toColourspace('grey16').png({ palette: false }).toBuffer();
+  return { png, columns, rows, ground: { file: 'shore.ground.png', spacing, low, high, at: [(x0 + x1) / 2, 0, (z0 + z1) / 2] } };
 }
 function houseSolids() {
   const [hx, hz] = HALF, d = DOOR.half, w = WALL, roofs = [1, -1].map((s) => ({ hull: [-hx - 0.28, hx + 0.28].flatMap((x) => [[x, RIDGE - 0.1, 0], [x, RIDGE + 0.12, 0], [x, EAVES - 0.35, s * (hz + 0.3)], [x, EAVES - 0.12, s * (hz + 0.3)]]) }));
@@ -605,21 +606,26 @@ export async function makeShore(library) {
     for (const level of levels) { const m = new Parts(library, level); draw(m); addParts(document, m, levels.length > 1 ? `_LOD${level}` : ''); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
     models[name] = await io.writeBinary(document);
   };
-  await build('shore', [0], (m) => { land(m); rocks(m, false); scrub(m, false); });
+  await build('shore', [0], (m) => { land(m); scrub(m, false); });
+  await build('rocks', [0], (m) => rocks(m, false));
   await build('beach', [0, 1, 2], (m) => { pebbles(m); grass(m); tideline(m); gear(m); rocks(m, true); scrub(m, true); });
   await build('boathouse', [0, 1, 2], house);
-  return { models, counts, solids: { shore: landSolids(), beach: beachSolids(), boathouse: houseSolids() } };
+  const { png, ground } = await groundPicture();
+  return { models, counts, png, ground, solids: { rocks: rockSolids(false), beach: beachSolids(), boathouse: houseSolids() } };
 }
-export const shoreRecipe = (name, solids) => ({ source: `${name}.glb`, solids, ...(name === 'beach' && { ends: ['*'] }), ...(name !== 'shore' && { lodScreenHeights: name === 'beach' ? [2.4, 0.7, 0] : [0.5, 0.2, 0] }) });
+const LEVELS = { beach: [2.4, 0.7, 0], boathouse: [0.5, 0.2, 0] };
+/** Of what `makeShore` returns. The ground is one height map; everything that lies on it has shapes of its own. */
+export const shoreRecipe = (name, { solids, ground }) => ({ source: `${name}.glb`, ...(name === 'shore' ? { ground } : { solids: solids[name] }), ...(name === 'beach' && { ends: ['*'] }), ...(LEVELS[name] && { lodScreenHeights: LEVELS[name] }) });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), { models, counts, solids } = await makeShore(join(here, 'assets/surfaces'));
+  const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), made = await makeShore(join(here, 'assets/surfaces')), { models, counts, solids, ground, png } = made;
   mkdirSync(out, { recursive: true });
   for (const [name, bytes] of Object.entries(models)) {
     writeFileSync(join(out, `${name}.glb`), bytes);
-    writeFileSync(join(out, `${name}.cook.json`), `${JSON.stringify({ ...shoreRecipe(name, solids[name]), surfaces: { from: '../../assets/surfaces', link: '../surfaces' } })}\n`);
-    console.log(`${name}.glb: ${(bytes.length / 1e6).toFixed(1)} MB, triangles: ${counts[name].join(', ')}, collision shapes: ${solids[name].length}`);
+    writeFileSync(join(out, `${name}.cook.json`), `${JSON.stringify({ ...shoreRecipe(name, made), surfaces: { from: '../../assets/surfaces', link: '../surfaces' } })}\n`);
+    console.log(`${name}.glb: ${(bytes.length / 1e6).toFixed(1)} MB, triangles: ${counts[name].join(', ')}, collision shapes: ${solids[name]?.length ?? 'a height map'}`);
   }
+  writeFileSync(join(out, ground.file), png);
   mkdirSync(join(here, 'out/shore'), { recursive: true });
   writeFileSync(join(here, 'out/shore/shore.heights.json'), JSON.stringify(heights()));
 }
