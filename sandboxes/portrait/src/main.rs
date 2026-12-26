@@ -31,7 +31,7 @@ use bevy::{
 use clap::{Parser, ValueEnum};
 use eng_bevy::{
     EnginePlugins, bevy_plugins,
-    character::{CharacterDetail, CharacterLook},
+    character::{CharacterDetail, CharacterLook, Gaze},
     models::{Model, SceneStatus},
     scene::{Eye, SceneCamera, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
@@ -73,6 +73,9 @@ struct Args {
     /// Face shapes, such as smile=0.6. May be repeated.
     #[arg(long)]
     shape: Vec<String>,
+    /// Where his eyes look: degrees to his left and up, such as -20,3.
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    look: Vec<f32>,
     /// Surface values, such as pores=0. May be repeated. A wrong name lists them all.
     #[arg(long)]
     set: Vec<String>,
@@ -115,6 +118,9 @@ impl Args {
         let mut text = vec![format!("views {}", self.views)];
         text.extend(self.clip.iter().map(|clip| format!("pose {clip} {}", self.at)));
         text.extend(self.shape.iter().map(|pair| format!("shape {pair}")));
+        if let [left, up] = self.look[..] {
+            text.push(format!("look {left} {up}"));
+        }
         text.extend(self.set.iter().map(|pair| format!("set {pair}")));
         text.extend(self.off.iter().map(|name| format!("set {name}=0")));
         text.push(format!("time {}; shoot", self.time));
@@ -468,6 +474,10 @@ fn direct(
                     Ok(())
                 }
                 Order::Pose(clip, at) => rig.pose(studio, &clip, at),
+                Order::Look(left, up) => {
+                    rig.commands.entity(studio.him).insert(Gaze::Fixed { left, up });
+                    Ok(())
+                }
                 Order::Shape(name, value) => rig.shape(&stage.meshes, studio, &name, value),
                 Order::Set(name, value) => {
                     look.set(&name, value);

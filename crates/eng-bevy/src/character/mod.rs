@@ -4,6 +4,7 @@
 //! extras what it is, and is swapped for the right one here as soon as he is spawned. Nothing depends
 //! on the light he stands in.
 
+mod gaze;
 mod kinds;
 mod mesh;
 mod mips;
@@ -19,6 +20,7 @@ use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
 };
+pub use gaze::Gaze;
 use kinds::Kind;
 pub use moves::Moves;
 pub use person::Person;
@@ -81,7 +83,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Strand>>::default(),
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
-            .add_plugins((moves::plugin, person::plugin))
+            .add_plugins((gaze::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (dress, renew, retune, forget).chain());
     }

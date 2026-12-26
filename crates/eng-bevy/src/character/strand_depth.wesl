@@ -2,7 +2,9 @@
 import bevy_pbr::{
     prepass::io::{VertexOutput},
     render::{
+        mesh_bindings::mesh,
         mesh_functions,
+        morph,
         pbr_prepass_functions::calculate_motion_vector,
         skinning,
         view_transformations::position_world_to_clip,
@@ -24,6 +26,8 @@ struct Point {
     @if(SKINNED)
     @location(6) joint_weights: vec4<f32>,
     @location(7) color: vec4<f32>,
+    @if(MORPH_TARGETS)
+    @builtin(vertex_index) index: u32,
 }
 
 struct Depth {
@@ -37,9 +41,27 @@ struct Depth {
     @builtin(frag_depth) frag_depth: f32,
 }
 
+// Lashes and brows go where the face goes.
+@if(MORPH_TARGETS)
+fn with_shapes(at: vec3<f32>, vertex: u32, instance: u32) -> vec3<f32> {
+    var moved = at;
+    let first = mesh[instance].first_vertex_index;
+    let shapes = mesh[instance].morph_descriptor_index;
+    for (var i = 0u; i < morph::layer_count(shapes); i++) {
+        let weight = morph::weight_at(i, shapes);
+        if weight != 0.0 {
+            moved += weight * morph::morph_position(vertex - first, i, shapes);
+        }
+    }
+    return moved;
+}
+
 @vertex
-fn vertex(v: Point) -> VertexOutput {
+fn vertex(point: Point) -> VertexOutput {
     var out: VertexOutput;
+    var v = point;
+    @if(MORPH_TARGETS)
+    v.position = with_shapes(v.position, v.index, v.instance_index);
     @if(SKINNED)
     let place = skinning::skin_model(v.joint_indices, v.joint_weights, v.instance_index);
     @if(!SKINNED)

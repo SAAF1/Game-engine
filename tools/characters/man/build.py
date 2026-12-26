@@ -413,7 +413,9 @@ class Man:
             oil = oil * s.get("oil", 1.0)
             lips = self.zones(sheet)["lips"]
             grown = self.zones(sheet)["scalp"] if "hair" in self.r else 0.0
-            rough = 0.62 + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
+            # shine breaks up: no two square millimetres are equally oily
+            patchy = fabric._fbm((size, size), mm * 10, rng, [0.14, 0.05], [0.7, 0.7])
+            rough = 0.62 + 0.07 * np.clip(patchy, -1.5, 1.5) + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
             ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.75 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
@@ -604,7 +606,8 @@ class Man:
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
-                                       color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"], levels=(0, 1, 2, 3) if k == "hair" else (0, 1)))
+                                       color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"],
+                                       shapes={s: d[: ict.SKIN][tree.query(h["pos"][h["first"]])[1]] for s, d in shapes.items()} if k in ("lashes", "brows") else None, levels=(0, 1, 2, 3) if k == "hair" else (0, 1)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -653,7 +656,7 @@ class Man:
                 self.mat[f"{k}_back"] = dict(self.mat[k], double=False)
                 add(f"{k}_back", f"{k}_back", p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q(back), Wc)
         # A shape costs memory for every point of a part, so each part keeps only those that move it (cm).
-        least = {"face": 0.03, "neck": 0.05, "mouth": 0.1, "lashes": 0.1, "brows": 0.1, "beard": 0.35}
+        least = {"face": 0.03, "neck": 0.05, "mouth": 0.1, "lashes": 0.1, "brows": 0.1, "beard": 0.35, "lashes_strands": 0.1, "brows_strands": 0.1}
         for p in self.parts:
             moved = {n: d for n, d in (p.pop("shapes", None) or {}).items() if np.abs(d).max() > least.get(p["name"], 1e9)}
             if moved:
@@ -678,7 +681,15 @@ class Man:
             w = d @ np.stack([a, np.cross(n, a), n])
             o = Vector(self.h[j] + n * 0.03)
             out[k] = sum(tree.ray_cast(o, Vector(q), 5.0)[0] is None for q in w) / 64
-        return np.clip(0.18 + 1.12 * out ** 1.25, 0.18, 1)
+        light = np.clip(0.18 + 1.12 * out ** 1.25, 0.18, 1)
+        # Right under the upper lid and its lashes lies a soft dark edge, finer than the rays above can tell.
+        v = self.h[: ict.SKIN]
+        for s in "rl":
+            rim = v[eyes.lid_ring(s)[:20]]
+            line = np.concatenate([a + (b - a) * np.linspace(0, 1, 8)[:, None] for a, b in zip(rim, rim[1:])])
+            d_ = cKDTree(line).query(self.h[ids])[0]
+            light = light * (1 - 0.62 * np.exp(-(d_ / 0.13) ** 1.2))
+        return light
 
     # ---- detail levels ------------------------------------------------------------------------
     def level(self, n):

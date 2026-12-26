@@ -1,6 +1,6 @@
 //! Draws the people of a scenario: on their feet, facing where they walk, standing at ease otherwise.
 
-use super::Moves;
+use super::{Gaze, Moves};
 use crate::scene::{CurrentFrame, SceneData, SceneSet};
 use bevy::prelude::*;
 use eng_core::{DVec3, Pose};
@@ -29,7 +29,9 @@ fn name_moves(mut commands: Commands, new: Query<(Entity, &Person), (Added<Perso
     for (entity, person) in &new {
         // Neighbours shouldn't breathe as one.
         let start = person.0.bytes().fold(0u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into())) % 80;
-        commands.entity(entity).insert(Moves { start: f64::from(start) * 0.1, ..Moves::new("stand") });
+        commands
+            .entity(entity)
+            .insert((Gaze::Idle(start), Moves { start: f64::from(start) * 0.1, ..Moves::new("stand") }));
     }
 }
 

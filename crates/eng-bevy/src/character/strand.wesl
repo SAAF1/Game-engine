@@ -1,10 +1,12 @@
 // Hair as single strands, for men close to the camera.
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, decompress_vertex},
+    mesh_bindings::mesh,
     mesh_functions,
     mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    morph,
     skinning,
     view_transformations::position_world_to_clip,
 };
@@ -14,10 +16,27 @@ import super::strands::card_of;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;  // full, white shine, coloured shine, from behind
 
+// Lashes and brows go where the face goes.
+@if(MORPH_TARGETS)
+fn with_shapes(at: vec3<f32>, vertex: u32, instance: u32) -> vec3<f32> {
+    var moved = at;
+    let first = mesh[instance].first_vertex_index;
+    let shapes = mesh[instance].morph_descriptor_index;
+    for (var i = 0u; i < morph::layer_count(shapes); i++) {
+        let weight = morph::weight_at(i, shapes);
+        if weight != 0.0 {
+            moved += weight * morph::morph_position(vertex - first, i, shapes);
+        }
+    }
+    return moved;
+}
+
 @vertex
 fn vertex(packed: Vertex) -> VertexOutput {
     var out: VertexOutput;
-    let v = decompress_vertex(packed, packed.instance_index);
+    var v = decompress_vertex(packed, packed.instance_index);
+    @if(MORPH_TARGETS)
+    v.position = with_shapes(v.position, v.index, packed.instance_index);
     @if(SKINNED)
     let place = skinning::skin_model(v.joint_indices, v.joint_weights, packed.instance_index);
     @if(!SKINNED)
