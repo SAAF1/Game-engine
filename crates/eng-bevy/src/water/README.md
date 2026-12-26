@@ -11,6 +11,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
 | `wake.rs` | Where each ship has been, for her bow wave, wake and foam |
 | `spray.rs` | Drops, and the sheet of foam at a moving bow. Drawn after everything see-through |
+| `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
 | `shore.rs` | How deep the water is near land and when waves arrive there |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
@@ -36,6 +37,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Triangles seen edge-on** can be thinner than a pixel, and GPUs then put that pixel metres outside the triangle. `back_into_cell` corrects it.
 - **Whitecaps on a wind's sea** cover the share measured at sea for that wind (Monahan and O'Muircheartaigh 1980): 1.8% at 12 m/s. They break where long crests, short crests and a pattern of streaks along the wind add up. `ripples.rs` and `breaking` in the shader decide where and how much; `foam` decides how it looks.
 - **Short waves have sharp crests,** because water bunches up there. The bunching is exact only for waves that all run one way.
+- **Foam** is decided in two steps: first how much of the water it covers here, then which spots. `lace.png` holds for each spot from how much foam on it is white, so the share stays right at any distance.
 - **The sheet at a bow is only foam.** It stands up to 1 m high at 4 m/s and 2.3 m at 8, but the water under it isn't raised, and nothing floats on it. Only things with an `interior_mask` have one.
 - **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
