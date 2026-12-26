@@ -30,10 +30,12 @@ function noise(x, z, k = 0) {
 }
 const layered = (x, z, k) => noise(x, z, k) * 0.6 + noise(x * 2.1, z * 2.1, k + 1) * 0.28 + noise(x * 4.3, z * 4.3, k + 2) * 0.12;
 
+const LEAST_GULLY = 3.4;
 /** 0 on open slopes to 1 along the bed of a gully. They run down to the beach and wind a little. */
 function gully(x, z) {
-  const winding = z + 9 * noise(x * 0.025, z * 0.012, 60) + 3 * noise(x * 0.09, 7, 61), at = Math.abs(noise(winding * 0.034, 3.7, 64) + 0.35 * noise(winding * 0.09, x * 0.012, 65));
-  return smooth(clamp(1 - at / 0.17));
+  const across = (q) => { const winding = q + 9 * noise(x * 0.025, q * 0.012, 60) + 3 * noise(x * 0.09, 7, 61); return noise(winding * 0.034, 3.7, 64) + 0.35 * noise(winding * 0.09, x * 0.012, 65); };
+  // At least a few metres from the bed to the edge, or the walls get steeper than the drawn triangles and the height map can follow.
+  return smooth(clamp(1 - Math.abs(across(z)) / Math.max(0.17, LEAST_GULLY * Math.abs(across(z + 0.5) - across(z - 0.5)))));
 }
 
 export function ground(x, z) {
@@ -249,6 +251,9 @@ function scrub(m, close) {
   }
 }
 
+/** Where the slip's sleepers lie. */
+const onSlip = (x, z) => x > HOUSE[0] + 4.8 && x < HOUSE[0] + 18 && Math.abs(z - HOUSE[2]) < 1.85;
+
 function pebbles(m) {
   const { level } = m, colors = ['grey', 'grey', 'tan', 'dark', 'grey', 'tan'];
   // Many small ones at the camera's feet, fewer and larger ones further on; the scan carries on below them.
@@ -262,7 +267,7 @@ function pebbles(m) {
       if (noise(x * 0.5, z * 0.35, 60) < -0.25 + random() * 0.5 - 0.25 || SHORE - x > grassFrom(z) - 1) continue;
       if (level === 1 && r < 0.055) continue;
       if (level === 2 && r < 0.09) continue;
-      if (Math.abs(x - HOUSE[0]) < 5.6 && Math.abs(z - HOUSE[2]) < 3.6) continue;
+      if ((Math.abs(x - HOUSE[0]) < 5.6 && Math.abs(z - HOUSE[2]) < 3.6) || onSlip(x, z)) continue;
       const round = [r * between(0.95, 1.5), r * between(0.5, 0.75), r * between(0.8, 1.15)];
       stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && n < 2 && r > 0.07 ? 1 : 0 });
     }
@@ -295,7 +300,7 @@ function tideline(m) {
   if (level < 2) for (let k = 0; k < (level ? 90 : 210); k++) {
     restart(`weed ${k}`);
     const z = between(17, 66), inland = 5.0 + noise(z * 0.2, 70) * 0.7 + (random() + random() - 1) * 0.55, x = SHORE - inland, part = m.part('surface:turf/weed'), id = random();
-    if (noise(z * 0.45, 71) < -0.35) continue;
+    if (noise(z * 0.45, 71) < -0.35 || Math.abs(z - HOUSE[2]) < 2.2) continue;
     for (let b = 0; b < 4; b++) {
       let [px, pz, a] = [x + between(-0.1, 0.1), z + between(-0.1, 0.1), random() * TAU]; const w = between(0.012, 0.03), first = part.p.length / 3, n = 5;
       for (let i = 0; i <= n; i++) {
@@ -595,7 +600,7 @@ function houseSolids() {
   const [hx, hz] = HALF, d = DOOR.half, w = WALL, roofs = [1, -1].map((s) => ({ hull: [-hx - 0.28, hx + 0.28].flatMap((x) => [[x, RIDGE - 0.1, 0], [x, RIDGE + 0.12, 0], [x, EAVES - 0.35, s * (hz + 0.3)], [x, EAVES - 0.12, s * (hz + 0.3)]]) }));
   return [boxOf([-hx, -1, -hz], [hx, EAVES, -hz + w]), boxOf([-hx, -1, hz - w], [hx, EAVES, hz]), boxOf([-hx, -1, -hz], [-hx + w, EAVES, hz]), boxOf([hx - w, -1, -hz], [hx, EAVES, -d]), boxOf([hx - w, -1, d], [hx, EAVES, hz]), boxOf([hx - w, DOOR.high, -d], [hx, EAVES, d]),
     boxOf([-hx, -1, -hz], [hx + 0.3, 0.02, hz]), ...roofs, ...[-hx + w / 2, hx - w / 2].map((x) => ({ hull: [x - w / 2, x + w / 2].flatMap((q) => [[q, EAVES, -hz], [q, EAVES, hz], [q, RIDGE, 0]]) })),
-    { hull: [[5, 0.02], [17, -2.44]].flatMap(([x, y]) => [-1.6, 1.6].flatMap((z) => [[x, y, z], [x, y - 0.4, z]])) }, boxOf([5.9, -0.4, -3.0], [7.0, 0.9, -1.7])];
+    { hull: [[5, 0.02], [5.3, 0.1], [17, -2.36]].flatMap(([x, y]) => [-1.6, 1.6].flatMap((z) => [[x, y, z], [x, y - 0.4, z]])) }, boxOf([5.9, -0.4, -3.0], [7.0, 0.9, -1.7])];
 }
 function beachSolids() {
   const at = (x, z, r, high) => boxOf([x - r, ground(x, z) - 0.2, z - r], [x + r, ground(x, z) + high, z + r]);

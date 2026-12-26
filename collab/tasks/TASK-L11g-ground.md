@@ -7,7 +7,7 @@
 - **Depends on:** nothing open
 
 ## Done
-- `shore` has one height map with a point every half metre instead of 3,800 blocks. 99.9% of the places are within 10 cm of the drawn ground; the worst is 72 cm straight up and down, on a steep face high in the gully. In very narrow gullies someone can hang about 30 cm above the bottom; they can walk out. Before it was 2.3 m.
+- `shore` has one height map with a point every half metre instead of 3,800 blocks. 99.9% of the places are within 10 cm of the drawn ground; the worst is 38 cm, at a gully's edge. In very narrow gullies someone can hang about 30 cm above the bottom; they can walk out. Before it was 2.3 m.
 - The rocks on the hills are a model of their own, `rocks`, as the ground's author asked.
 - Eight people stood on the hill and in the gully after a second.
 

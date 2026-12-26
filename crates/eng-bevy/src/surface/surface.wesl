@@ -255,7 +255,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);
 
-    pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
+    // Nothing real gives back more light than this, however bright the tint and the tone of a piece are together.
+    pbr.material.base_color = vec4(clamp(color, vec3(0.0), vec3(0.9)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);
 
     var out: FragmentOutput;

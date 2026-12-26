@@ -53,7 +53,7 @@ test('people stand on the ground they see, all over the shore', async () => {
   const worst = Object.fromEntries(Object.entries(off).map(([where, list]) => [where, list.reduce((a, b) => Math.max(a, b))]));
   const share = off.hill.filter((d) => d > 0.1).length / off.hill.length;
   // Sharp edges between the drawn triangles fall between the points of the map.
-  assert.ok(worst.near < 0.1 && worst.slip < 0.1 && worst.hill < 0.75 && share < 0.01, JSON.stringify({ ...worst, share }));
+  assert.ok(worst.near < 0.1 && worst.slip < 0.1 && worst.hill < 0.45 && share < 0.01, JSON.stringify({ ...worst, share }));
 });
 
 test('a rock is as solid as it is drawn', () => {

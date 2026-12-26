@@ -15,6 +15,6 @@
 - The shore is cut into four pieces, so that shadow maps leave out what they don't cover.
 
 ## Open, from the audits of 2026-12-26
-- Ship: the ladder's top step, ropes on deck that end in the air, bowsprit without bitts, mast coats, coplanar rail.
-- Shore: no collisions for the boathouse doors and the winch's cranks.
+- Ship, on branch `m2/l11i-audit`: the ladder's top step, ropes on deck that end in the air, bowsprit without bitts, mast coats, coplanar rail. After that: lines through masts, cross-trees inside the topmasts, catheads through the open rail, guns level on a cambered deck.
+- Shore: the seam where pebbles and turf cross; no collisions for the boathouse doors and the winch's cranks.
 - Budgets of 650,000 triangles and 200 draws: over on the deck, at the ship's side and at the boathouse. The wet film's second copy is the largest part and belongs to the Ocean lane.
