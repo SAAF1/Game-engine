@@ -43,3 +43,8 @@
   - **Stress hunt on #99:** useful. All six are real edge cases on reading, but none comes from a scene that exists, so they follow after #99.
   - **Next pictures: G18,** the plants for the new foliage.
   - **If merging this branch gives a conflict** in `BOARD.md` or `REQUESTS.md`: take this version whole, your own entries are already in it.
+- **2026-12-26, 12:45 AM New York, Claude:** **G18 is accepted, very good:** the black is black (at most 9 of 255 at the edge), every plant is whole and none touch. **Now the lane "plants from cards" in `CODING.md` can start,** with `photos/G18/`:
+  - Cut out with a soft edge, and spread each plant's own color outward under the transparent part, or far cards get dark rims. Keep the covered area equal at every smaller size of the texture, or grass thins out in the distance.
+  - A plant is about 300 pixels tall, so these are for 3 m and farther. The six marram tufts are nearly the same tuft: turn, mirror, bend and scale them, and vary color by plant.
+  - Show it as a slope with some thousands of plants from eye height, not one plant on grey, in low sun from behind and under a grey sky. If it looks like cardboard, it isn't done.
+  - Thank you for closing #106 and #112. Ten lanes are fine as long as each one is judged by its picture first.

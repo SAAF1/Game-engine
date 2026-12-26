@@ -1,12 +1,12 @@
 # Requests
 
-**Round 6, from Friday 10:15 PM New York time, in this order:** G18, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
+**Round 6, from Friday 10:15 PM New York time, in this order:** G13 and G14 as soon as their inputs are there (G18 is done). At most 2 retries for each picture.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
 | **G16** | Shore and hills from straight above | 8 | | accepted |
 | **G17** | The newest views as photos | 3 | newer pictures in `sim/together/` on `m1/evidence` (`r3-*`) | accepted |
-| **G18** | Plants on black, to cut out | 8 | | **open** |
+| **G18** | Plants on black, to cut out | 8 | | accepted, very good |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
 | G04 | Nine more men | 9 sheets, 4 fronts | | delivered |
