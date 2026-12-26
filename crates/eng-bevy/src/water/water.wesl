@@ -602,6 +602,12 @@ fn moved_there(water: RingWater) -> Moved {
 /// curves as in `chop.rs` of `eng-ocean`, with four reads for sixteen points (Sigg and Hadwiger 2005).
 @if(GRID)
 fn chop_at(rest: vec2<f32>, t: f32) -> vec3<f32> {
+    return chop_curves(rest, t, 0u);
+}
+
+/// `kind` is 0 for that, and 2 for how fast it changes.
+@if(GRID)
+fn chop_curves(rest: vec2<f32>, t: f32, kind: u32) -> vec3<f32> {
     var sum = vec3(0.0);
     for (var i = 0u; i < 2u; i++) {
         let share = 1.0 - smoothstep(sea.chop_ends[i], 1.3 * sea.chop_ends[i], t);
@@ -620,10 +626,10 @@ fn chop_at(rest: vec2<f32>, t: f32) -> vec3<f32> {
         let right = 1.0 - left;
         let low = (first - 0.5 + w1 / left) / 128.0;
         let high = (first + 1.5 + w3 / right) / 128.0;
-        let a = textureSampleLevel(chop_shape, chop_sampler, low, i, 0.0).xyz;
-        let b = textureSampleLevel(chop_shape, chop_sampler, vec2(high.x, low.y), i, 0.0).xyz;
-        let c = textureSampleLevel(chop_shape, chop_sampler, vec2(low.x, high.y), i, 0.0).xyz;
-        let d = textureSampleLevel(chop_shape, chop_sampler, high, i, 0.0).xyz;
+        let a = textureSampleLevel(chop_shape, chop_sampler, low, i + kind, 0.0).xyz;
+        let b = textureSampleLevel(chop_shape, chop_sampler, vec2(high.x, low.y), i + kind, 0.0).xyz;
+        let c = textureSampleLevel(chop_shape, chop_sampler, vec2(low.x, high.y), i + kind, 0.0).xyz;
+        let d = textureSampleLevel(chop_shape, chop_sampler, high, i + kind, 0.0).xyz;
         sum += share * mix(mix(d, c, left.x), mix(b, a, left.x), left.y);
     }
     return sum;
@@ -925,7 +931,9 @@ fn water_motion(hit: Hit) -> vec3<f32> {
     let near = ring_water(hit.ring, hit.turn);
     let far = ring_water(hit.ring + 1u, hit.turn);
     let start = mix(motion_of(near.a), motion_of(near.b), near.between);
-    return mix(start, mix(motion_of(far.a), motion_of(far.b), far.between), hit.between);
+    let long = mix(start, mix(motion_of(far.a), motion_of(far.b), far.between), hit.between);
+    let chop = chop_curves(hit.rest, distance(hit.world, grid.eye), 2u);
+    return long + chop.yxz;
 }
 
 @if(PREPASS_PIPELINE && GRID)

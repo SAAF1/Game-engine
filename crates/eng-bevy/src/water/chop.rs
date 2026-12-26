@@ -13,17 +13,19 @@ use bevy::{
 use eng_ocean::{CHOP_SIDE, Chop, ChopPoint, ChopTile};
 use half::f16;
 
-/// The shape of both tiles, one after the other: height, then sideways along x and z.
+/// The shape of both tiles, one after the other: height, then sideways along x and z. Then how fast those change,
+/// again for both.
 pub fn shape(chop: &Chop, t: f64) -> Vec<u8> {
     let points = chop.points(t);
-    let three = |p: &ChopPoint| [p[0], p[1], p[2], 0.0].map(f16::from_f32);
-    points.iter().flatten().flat_map(three).flat_map(f16::to_le_bytes).collect()
+    let shapes = points.iter().flatten().map(|p| [p[0], p[1], p[2], 0.0]);
+    let speeds = points.iter().flatten().map(|p| [p[4], p[3], p[5], 0.0]);
+    shapes.chain(speeds).flatten().flat_map(|v| f16::from_f32(v).to_le_bytes()).collect()
 }
 
 /// A sea without a wind never looks at it.
 pub fn shape_image(chop: Option<&Chop>) -> Image {
-    let (side, data) = chop.map_or((1, vec![0; 16]), |chop| (CHOP_SIDE as u32, shape(chop, 0.0)));
-    let size = Extent3d { width: side, height: side, depth_or_array_layers: 2 };
+    let (side, data) = chop.map_or((1, vec![0; 32]), |chop| (CHOP_SIDE as u32, shape(chop, 0.0)));
+    let size = Extent3d { width: side, height: side, depth_or_array_layers: 4 };
     let usage = RenderAssetUsages::default();
     let mut image = Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba16Float, usage);
     image.texture_view_descriptor =
