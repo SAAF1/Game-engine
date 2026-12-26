@@ -40,14 +40,14 @@ const NO_SHIP = `    center_of_mass: None,
     interior_mask: None,
     sockets: [],`;
 
-export function manifestText({ gltf, astc, lods, ship, still }) {
+export function manifestText({ gltf, astc, lods, ship, still, ground }) {
   return `#![enable(implicit_some)]
 // Written by tools/cooker. Change the recipe, not this file.
 (
     gltf_path: ${text(gltf)},
     gltf_path_astc: ${astc ? text(astc) : 'None'},
     lods: ${list(lods.map((l) => `(nodes: [${l.nodes.map(text).join(', ')}], min_screen_height: ${number(l.min_screen_height)})`), '    ')},
-${ship ? shipText(ship) : `${stillText(still)}\n${NO_SHIP}`}
+${ground ? `    ground: (file: ${text(ground.file)}, spacing: ${number(ground.spacing)}, low: ${number(ground.low)}, high: ${number(ground.high)}, pose: (position: (${ground.at.map(number).join(', ')}), rotation: (0.0, 0.0, 0.0, 1.0))),\n` : ''}${ship ? shipText(ship) : `${stillText(still)}\n${NO_SHIP}`}
 )
 `;
 }
