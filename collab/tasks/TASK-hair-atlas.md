@@ -13,7 +13,7 @@
 ## What to deliver
 - `make.py`: one command, `bpy==5.3.1` as in `tools/characters`, CPU only, no downloads.
 - Two sets, `head` and `beard`. The `beard` set has coarser, curlier hairs with uneven tips. Copy the look from the pictures in G06 and G07 on the picture branch, `claude/relaxed-mccarthy-flg182`.
-- It grows its own strands, and also accepts strands from a file: `.npz` with `points` (strands × points × 3, meters, root first) and `radius` (strands × points, meters). The public man's own strands are ready to use: `characters/bakeoff/strands/public_man_hair.npz` and `public_man_beard.npz` on branch `m1/evidence`.
+- It grows its own strands, and also accepts strands from a file: `.npz` with `points` (strands × points × 3, meters, root first) and `radius` (strands × points, meters). The public man's own strands are ready to use: `characters/bakeoff/strands/public_man_hair.npz` and `public_man_beard.npz` on branch `m1/evidence`. 81,963 hairs with 7 points and 9,725 with 4. He faces +X, y is up. They also hold a linear color for each point.
 - For each set, a **shade** picture in exactly the layout of `strand_picture()`: 2048 × 1024, eight columns from dense to a single hair, roots at the top, grey shade in RGB, cover in alpha, 4 clear pixels at each column's sides.
 - For each set, a second picture of the same layout: hair direction in red and green, darkness between roots in blue, a number per strand in alpha.
 

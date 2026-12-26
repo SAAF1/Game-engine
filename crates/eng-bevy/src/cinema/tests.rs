@@ -8,7 +8,8 @@ use bevy::{
     log::LogPlugin,
     render::{
         RenderPlugin,
-        render_resource::{TextureFormat, TextureUsages},
+        render_resource::{PollType, TextureFormat, TextureUsages},
+        renderer::RenderDevice,
         view::window::screenshot::{Screenshot, ScreenshotCaptured},
     },
     window::ExitCondition,
@@ -22,20 +23,26 @@ use std::{
 
 const SIZE: u32 = 128;
 
+/// One frame, drawn to the end. Without a window nothing else holds the app back: on a slow driver, such as Windows'
+/// software one, frames would pile up until its memory is full, and then no picture ever comes.
+fn update(app: &mut App) {
+    app.update();
+    app.world().resource::<RenderDevice>().poll(PollType::wait_indefinitely()).unwrap();
+}
+
 /// Where the light in the picture is centered, from -1 to 1 to the right and up, weighted by how bright it is.
 fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
     *app.world_mut().resource_mut::<Eye>() = Eye { position: DVec3::Y * 50.0, rotation: turn, fov_deg: 60.0 };
-    (0..4).for_each(|_| app.update());
+    (0..4).for_each(|_| update(app));
     let picture = Arc::new(Mutex::new(None));
     let into = picture.clone();
     app.world_mut().spawn(Screenshot::image(target.clone())).observe(move |captured: On<ScreenshotCaptured>| {
         *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
     });
-    // By the clock: on a slow graphics card this small scene goes through hundreds of updates before one is drawn.
     let asked = Instant::now();
     let picture = loop {
-        app.update();
+        update(app);
         if let Some(picture) = picture.lock().unwrap().take() {
             break picture;
         }

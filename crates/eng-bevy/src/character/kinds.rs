@@ -13,7 +13,11 @@ pub enum Kind {
         /// Middle and radius of the iris, in texture coordinates.
         iris: [f32; 3],
     },
+    /// Hair as cards.
     Hair,
+    /// Hair as single strands. The mesh holds their middle lines, with `TEXCOORD_0` how far along and the
+    /// radius in millimetres. Hairs with face shapes come as ready ribbons, see `mesh::make_ribbons`.
+    Strands,
     Cloth {
         /// Fuzz that catches light at the edges, 0 to 1.
         sheen: f32,
@@ -45,6 +49,7 @@ mod tests {
             Some(Kind::Cloth { sheen: 0.4, sheet_cm: 131.2, threads_per_cm: 14.0, thin: 0.0 })
         );
         assert_eq!(Kind::read(r#"{"kind":"hair"}"#), Some(Kind::Hair));
+        assert_eq!(Kind::read(r#"{"kind":"strands"}"#), Some(Kind::Strands));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 #![enable(implicit_some)]
 // m1.sea.ron with waves 0.4 times as high, for the small brig.
-// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+// Written by sandboxes/naval/tests/scenes.rs. Change it there.
 (
     waves: [
         (amplitude: 0.4, wavelength: 90.0, heading_deg: 143.0, steepness: 0.4, phase: 0.0),

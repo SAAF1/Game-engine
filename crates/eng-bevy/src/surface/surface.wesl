@@ -2,6 +2,7 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_world_from_local,
     pbr_fragment::pbr_input_from_standard_material,
+    pbr_types::PbrInput,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
 };
 
@@ -15,31 +16,35 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: vec3<f32>,
     patina: f32,
+    untile: u32,
     grain: vec2<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
 
-fn hash(p: vec3<i32>) -> f32 {
-    var h = bitcast<u32>(p.x) * 0x8da6b343u + bitcast<u32>(p.y) * 0xd8163841u + bitcast<u32>(p.z) * 0xcb1ab31fu;
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12u)) * 0x297a2d39u;
-    return f32((h ^ (h >> 15u)) >> 8u) / 16777215.0;
+/// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
+fn noise(p: vec3<f32>) -> f32 {
+@if(CONSTANT_NOISE) {
+    return 0.5;
+}
+    let cell = vec3<i32>(floor(p));
+    let f = p - vec3<f32>(cell);
+    let s = f * f * (3.0 - 2.0 * f);
+    let low = bitcast<vec3<u32>>(cell) * vec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    let high = low + vec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    let across = vec4(low.x + low.y, high.x + low.y, low.x + high.y, high.x + high.y);
+    let near = scramble(across + low.z);
+    let far = scramble(across + high.z);
+    let z = mix(vec4<f32>(near), vec4<f32>(far), s.z);
+    let y = mix(z.xy, z.zw, s.y);
+    return mix(y.x, y.y, s.x) / 16777215.0;
 }
 
-/// Smooth noise from 0 to 1, with lumps about one unit wide.
-fn noise(p: vec3<f32>) -> f32 {
-    let cell = vec3<i32>(floor(p));
-    let f = fract(p);
-    let s = f * f * (3.0 - 2.0 * f);
-    let x = vec4(
-        mix(hash(cell), hash(cell + vec3(1, 0, 0)), s.x),
-        mix(hash(cell + vec3(0, 1, 0)), hash(cell + vec3(1, 1, 0)), s.x),
-        mix(hash(cell + vec3(0, 0, 1)), hash(cell + vec3(1, 0, 1)), s.x),
-        mix(hash(cell + vec3(0, 1, 1)), hash(cell + vec3(1, 1, 1)), s.x),
-    );
-    let y = mix(x.xz, x.yw, s.y);
-    return mix(y.x, y.y, s.z);
+fn scramble(corners: vec4<u32>) -> vec4<u32> {
+    var h = corners;
+    h = (h ^ (h >> vec4(15u))) * 0x2c1b3c6du;
+    h = (h ^ (h >> vec4(12u))) * 0x297a2d39u;
+    return (h ^ (h >> vec4(15u))) >> vec4(8u);
 }
 
 /// The same with finer lumps on top. Lumps smaller than a pixel are left out, so nothing glitters.
@@ -52,6 +57,10 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
     var q = p;
     var width = pixel;
     for (var i = 0; i < 4; i++) {
+        if width >= 0.8 {
+            // This lump and all finer ones are flat: a half each.
+            return (sum + size - 0.03125) / 0.9375;
+        }
         sum += size * mix(noise(q), 0.5, smoothstep(0.3, 0.8, width));
         q = q * 2.13 + 17.3;
         width *= 2.13;
@@ -60,11 +69,16 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
     return sum / 0.9375;
 }
 
+/// Creases in cloth: sharp ridges between soft hollows, longer from top to bottom.
+fn folds(p: vec3<f32>, pixel: f32) -> f32 {
+    let bent = p + 0.35 * noise(p * 0.8);
+    let long = 1.0 - abs(2.0 * noise(bent * vec3(2.1, 0.8, 2.1)) - 1.0);
+    let short = 1.0 - abs(2.0 * noise(bent.zxy * vec3(4.7, 4.7, 2.6) + 9.0) - 1.0);
+    return long * long * (1.0 - smoothstep(0.1, 0.4, pixel)) + 0.4 * short * short * (1.0 - smoothstep(0.05, 0.2, pixel));
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
-    var pbr = pbr_input_from_standard_material(in, is_front);
-    pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
-
     // Where this is on the model, in metres, so that the marks move with it.
     let place = get_world_from_local(in.instance_index);
     let offset = in.world_position.xyz - place[3].xyz;
@@ -73,6 +87,35 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         dot(place[1].xyz, offset) / dot(place[1].xyz, place[1].xyz),
         dot(place[2].xyz, offset) / dot(place[2].xyz, place[2].xyz),
     );
+
+    var pbr: PbrInput;
+    if terms.untile == 0u {
+        pbr = pbr_input_from_standard_material(in, is_front);
+    } else {
+        // Two copies of the picture, each shifted somewhere else in every spot of ground, fade into each other.
+        // A copy only jumps to its next place while it is invisible.
+        let spot = 9.0 * rough_noise(vec3(at.xz * 0.23, 5.0).xzy, 0.0);
+        let k = floor(spot);
+        let odd = fract(k * 0.5) > 0.25;
+        let first = select(k, k + 1.0, odd);
+        let second = select(k + 1.0, k, odd);
+        var a = in;
+        var b = in;
+        a.uv += fract(vec2(0.37, 0.71) * first * 1.618);
+        b.uv += fract(vec2(0.53, 0.29) * second * 2.414);
+        pbr = pbr_input_from_standard_material(a, is_front);
+        let other = pbr_input_from_standard_material(b, is_front);
+        let part = select(fract(spot), 1.0 - fract(spot), odd);
+        // Stones stay whole: the lighter of the two copies wins a little earlier.
+        let lead = dot(other.material.base_color.rgb - pbr.material.base_color.rgb, vec3(0.5));
+        let share = smoothstep(0.3, 0.7, part + clamp(lead, -0.2, 0.2) * 4.0 * part * (1.0 - part));
+        pbr.material.base_color = mix(pbr.material.base_color, other.material.base_color, share);
+        pbr.material.perceptual_roughness = mix(pbr.material.perceptual_roughness, other.material.perceptual_roughness, share);
+        pbr.N = normalize(mix(pbr.N, other.N, share));
+        pbr.diffuse_occlusion = mix(pbr.diffuse_occlusion, other.diffuse_occlusion, share);
+    }
+    pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
+
     let up = dot(normalize(place[1].xyz), pbr.world_normal);
     let pixel = length(fwidth(at));
 
@@ -82,8 +125,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var corner = 0.0;
 @if(VERTEX_UVS_B) {
     piece = in.uv_b.x;
-    edge = saturate(in.uv_b.y * 2.0 - 1.0);
-    corner = saturate(1.0 - in.uv_b.y * 2.0);
+    // Above 1 it is the radius of a rope, see `thin.wesl`.
+    let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
+    edge = saturate(look * 2.0 - 1.0);
+    corner = saturate(1.0 - look * 2.0);
 }
 
     let broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
@@ -94,9 +139,33 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var rough = pbr.material.perceptual_roughness;
 
     // No two pieces have aged alike: brightness, then a little towards warm or cold.
+    let ground = f32(terms.untile != 0u);
     let tone = fract(piece * 7.31) - 0.5;
     color *= 1.0 + terms.variation * (2.0 * (piece - 0.5) + 0.9 * (broad - 0.5));
     color *= 1.0 + terms.variation * tone * vec3(0.35, 0.0, -0.4);
+
+    // Wood ages in its own way plank by plank: some go silver, some stay dark with old oil.
+    if terms.grain.x + terms.grain.y > 0.0 {
+        let age = fract(piece * 13.7) + (broad - 0.5) * 0.5;
+        let grey = vec3(dot(color, vec3(0.3, 0.6, 0.1)));
+        color = mix(color, grey * vec3(1.12, 1.04, 0.92), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
+        color *= mix(1.0, 0.62, (1.0 - smoothstep(0.08, 0.32, age)) * saturate(terms.variation * 1.4));
+    }
+
+    // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.
+    if terms.untile != 0u {
+        let field = rough_noise(at * 0.014 + 60.0, pixel * 0.014);
+        let other = rough_noise(at * 0.021 + 90.0, pixel * 0.021);
+        // Seen at a slant, a pixel is long but still narrow. Its long side alone would blur every clump away.
+        let slant = pixel * mix(0.25, 1.0, abs(dot(normalize(pbr.V), pbr.world_normal)));
+        let spots = rough_noise(at * 0.31 + 30.0, slant * 0.31);
+        // Olive, green and straw in broad patches. Clumps of a metre or so fray their edges and stand out themselves.
+        let clumps = (rough_noise(at * vec3(0.9, 1.6, 0.9) + 70.0, slant * 1.2) - 0.5) + 0.8 * (spots - 0.5);
+        var tint = mix(vec3(0.62, 0.64, 0.42), vec3(0.95, 1.0, 0.62), smoothstep(0.4, 0.56, field + 0.5 * clumps));
+        tint = mix(tint, vec3(1.7, 1.28, 0.78), smoothstep(0.5, 0.64, other + 0.6 * clumps));
+        color = mix(color, color * tint, saturate(terms.variation * 1.6));
+        color *= clamp(1.0 + 3.6 * terms.variation * clumps, 0.45, 1.7);
+    }
 
     // Wear follows edges, plank ends and places that hands and ropes reach. Some stretches are far gone and others
     // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
@@ -123,16 +192,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let steep = 1.0 - abs(up);
     let run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
     let runs = smoothstep(0.55, 0.8, run + (broad - 0.5) * 0.5) * steep;
-    let dirt = saturate(terms.grime * (corner * 1.3 + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
+    let dirt = saturate(terms.grime * (corner * 1.3 * (1.0 - ground) + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);
 
-    // Patina: green on copper, rust on iron, green growth on wood. It starts in corners and in the runs, on some pieces first.
+    // Patina: green on copper, rust on iron, green growth on wood, earth or sand on ground. It starts in corners and in the runs, on some pieces first.
     if terms.patina > 0.0 {
-        let grown = terms.patina * 1.1 + corner * 0.4 + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
-        let patina = smoothstep(0.0, 0.35, grown) * 0.85;
+        let grown = terms.patina * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
+        // Nothing grows in the dark inside, where everything counts as a corner. On ground it is what lies underneath.
+        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
         color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
         rough = mix(rough, 0.85, patina);
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.6 * patina * ground));
         pbr.material.metallic *= 1.0 - patina;
     }
 
@@ -141,7 +212,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
         // Flat floors have shallow hollows a metre or two wide. Edges of planks stand out of the water first.
         let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
-        let puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
+        var puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
+        // Water runs away between pebbles and into earth.
+        puddle *= f32(terms.untile == 0u);
         color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);
         rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - terms.wetness)), film * 0.95);
         rough = mix(rough, 0.04, puddle);
@@ -154,8 +227,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
     }
 
+    if pbr.material.diffuse_transmission > 0.0 && terms.untile == 0u {
+        // Cloth is never clean or flat: old stains, thin and thick places, and small folds that catch the light.
+        let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
+        let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
+        color *= mix(vec3(1.04), vec3(0.6, 0.55, 0.49), old) * mix(1.0, 0.82, damp);
+        // Two layers of cloth, sewn: thread, shadow and dirt make a seam darker from the lit side too.
+        color *= 1.0 - 0.4 * smoothstep(0.3, 0.7, corner);
+        pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
+        let h = folds(at, pixel);
+        let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
+        let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
+        pbr.N = normalize(pbr.N - 0.8 * (bend - pbr.N * dot(bend, pbr.N)));
+    }
     // Seams and reef bands are two layers of cloth.
-    pbr.material.diffuse_transmission *= 1.0 - 1.3 * corner;
+    pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);
 
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);

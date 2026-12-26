@@ -48,7 +48,7 @@ impl<S: SimApi> SimApi for Shifted<S> {
     fn model(&self, object: &str) -> Option<&AssetManifest> {
         self.sim.model(object)
     }
-    fn sea(&self) -> &SeaState {
+    fn sea(&self) -> Option<&SeaState> {
         self.sim.sea()
     }
     fn step(&mut self) -> Result<(), SimError> {

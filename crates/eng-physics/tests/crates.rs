@@ -194,3 +194,52 @@ fn crates_on_a_rolling_deck() {
 fn crates_on_a_rolling_deck_for_ten_minutes() {
     check(rolling_deck(0.0, 600.0));
 }
+
+/// Slower than Jolt turns anything.
+#[test]
+fn nothing_creeps_on_a_deck_that_is_turned_slowly() {
+    for speed in [1e-6, 1e-5, 2e-4] {
+        let mut world = World::new();
+        let turned = |tick: u32| Pose {
+            position: DVec3::ZERO,
+            rotation: DQuat::from_rotation_y(0.8 + speed * f64::from(tick) * DT),
+        };
+        let deck = world.add_body(&BodyDesc { pose: turned(0), ..test_hull(BodyKind::Kinematic) }).unwrap();
+        let place = DVec3::new(4.0, 0.4, 24.0);
+        let place = Pose { position: turned(0).point_to_world(place), rotation: turned(0).rotation };
+        let desc = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), place, 20.0);
+        let id = world.add_body(&desc).unwrap();
+        let mut on_deck = |from: f64, to: f64| {
+            for tick in ticks(from) + 1..=ticks(to) {
+                world.move_kinematic(deck, turned(tick)).unwrap();
+                world.step().unwrap();
+            }
+            let deck = world.body(deck).unwrap().pose;
+            deck.point_to_local(world.body(id).unwrap().pose.position)
+        };
+        let crept = (on_deck(0.0, 5.0) - on_deck(5.0, 65.0)).length();
+        assert!(crept < 0.001, "{} mm in a minute at {speed} rad/s", crept * 1e3);
+    }
+}
+
+/// A ship aground, and what lies on her, cost nothing once they are still.
+#[test]
+fn ships_aground_fall_asleep() {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let mut ids = Vec::new();
+    for i in 0..20 {
+        let i = f64::from(i);
+        let tilt = DQuat::from_rotation_x(0.02 * i) * DQuat::from_rotation_z(0.03 * i);
+        let place = DVec3::new((i % 5.0) * 5.0 - 10.0, 1.0 + 0.1 * i, (i / 5.0).floor() * 5.0 - 8.0);
+        let pose = Pose { position: place, rotation: tilt };
+        ids.push(world.add_body(&body(BodyKind::Dynamic, Layer::Hull, cuboid(1.5, 0.5, 2.0), pose, 5000.0)).unwrap());
+        let above = at(place.x, place.y + 1.5, place.z);
+        ids.push(world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cuboid(0.3, 0.3, 0.3), above, 20.0)).unwrap());
+    }
+    for _ in 0..ticks(20.0) {
+        world.step().unwrap();
+    }
+    let awake = ids.iter().filter(|id| !world.body(**id).unwrap().asleep).count();
+    assert_eq!(awake, 0, "of {} are still awake", ids.len());
+}

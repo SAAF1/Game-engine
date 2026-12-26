@@ -1,0 +1,24 @@
+#![enable(implicit_some)]
+// The smallest scene without a sea: a field, two crates and someone who walks past them.
+// cargo xtask shot scenarios/land.scenario.ron
+(
+    seed: 1,
+    duration: 10.0,
+    objects: [
+        (name: "field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0.0, -1.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (2.0, 0.4, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "dropped", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (2.2, 3.0, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+    ],
+    characters: [
+        (name: "walker", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 0.05, 2.0))),
+    ],
+    events: [
+        Walk(at: 1.0, character: "walker", input: (walk: (0.0, 0.0, -1.4), jump: false)),
+        Walk(at: 6.0, character: "walker", input: (walk: (0.0, 0.0, 0.0), jump: false)),
+    ],
+    cameras: [
+        (name: "field", follow: World, position: (-5.0, 2.2, 6.0), look_at: (1.0, 0.8, -3.0), fov_deg: 50.0),
+    ],
+    shots: [(at: 4.0, camera: "field")],
+    light: Morning,
+)

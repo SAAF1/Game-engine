@@ -26,7 +26,7 @@ The Milestone 1 scene running as pure simulation, passing its physics gates.
 - The test hull needs its ballast. With the centre of mass 5 m below the deck it recovered from a 20° heel to level. At 3 m below it settled at 24°, and at deck height it capsized.
 
 ## Progress and result
-`cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../crates/eng-sim/src/gates.rs) is broken. `cargo xtask check` runs most of them for half a minute to two simulated minutes. CI runs both.
+`cargo xtask sim` plays every gate scene and fails if a limit in [`gates.rs`](../../sandboxes/naval/src/lib.rs) is broken. `cargo xtask check` runs most of them for half a minute to two simulated minutes. CI runs both.
 
 Results of `--soak`, 10 simulated minutes per scene, on a cloud machine:
 

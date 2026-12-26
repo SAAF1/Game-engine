@@ -41,9 +41,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     // The white is damp, the front is a mirror.
     p.material.perceptual_roughness = mix(0.22, 0.07, clear);
-    // Lids shade the reflection too.
+    // The front mirrors mostly what lies ahead and above, where lids, lashes and brow are: they shade the
+    // reflection more than the ball itself.
     @if(VERTEX_COLORS)
-    p.specular_occlusion *= saturate(in.color.g * 1.2);
+    p.specular_occlusion *= pow(saturate(in.color.g), 2.5);
+    // What an iris mirrors is mostly the man's surroundings at eye level, darker than the sky Bevy reflects.
+    p.specular_occlusion *= mix(1.0, 0.35, clear);
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p, apply_pbr_lighting(p));

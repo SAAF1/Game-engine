@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { rigging } from '../make-detailed-ship.mjs';
+import { extents, rigging } from '../make-detailed-ship.mjs';
 
 const library = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
 const minus = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -42,4 +42,15 @@ test('no rope and no other sail goes through a sail', () => {
     for (const other of cloth) if (other.name !== name) for (const [a, b] of other.edges) for (const triangle of triangles) { const t = through(a, b, triangle); if (t !== null) say(`the ${other.name}`, name, a); }
   }
   assert.deepEqual([...new Set(found)], []);
+});
+
+test('no coarse level reaches outside the finest one', () => {
+  const [finest, ...others] = extents(library);
+  others.forEach((sections, i) => {
+    for (const [name, [low, high]] of Object.entries(sections)) for (let k = 0; k < 3; k++) {
+      // Ropes get a little stouter with distance.
+      const out = Math.max(finest[name][0][k] - low[k], high[k] - finest[name][1][k]);
+      assert.ok(out < 0.05, `level ${i + 1}: the ${name} reaches ${out.toFixed(2)} m further along ${'xyz'[k]}`);
+    }
+  });
 });

@@ -371,6 +371,25 @@ fn a_bad_listener_or_space_does_no_harm() {
 }
 
 #[test]
+fn one_bad_event_holds_back_its_whole_step() {
+    let good = [named(1, "blast", DVec3::NEG_Z * 5.0), named(2, "wood-on-wood", DVec3::X * 2.0)];
+    let bad = [good[0].clone(), named(3, "quack", DVec3::ZERO), good[1].clone()];
+    let (mut player, mut other) = (Player::record(bank()).unwrap(), Player::record(bank()).unwrap());
+    player.step(&HERE, &[], &CALM, &Open).unwrap();
+    other.step(&HERE, &[], &CALM, &Open).unwrap();
+    let before = player.recording().len();
+    assert!(player.step(&HERE, &bad, &Weather { wind: 20.0, rain_mm_h: 9.0 }, &Open).is_err());
+    assert_eq!((player.playing(), player.recording().len()), (0, before), "a refused step must do nothing");
+    for step in 0..30 {
+        let events = if step == 0 { &good[..] } else { &[] };
+        player.step(&HERE, events, &CALM, &Open).unwrap();
+        other.step(&HERE, events, &CALM, &Open).unwrap();
+    }
+    assert!(player.recording() == other.recording(), "trying again must sound as if nothing had happened");
+    assert!(level(player.recording(), 0) > 0.01);
+}
+
+#[test]
 fn faded_sounds_give_way() {
     let knock = named(1000, "wood-on-wood", DVec3::NEG_Z * 2.0);
     let mut player = Player::record(bank()).unwrap();

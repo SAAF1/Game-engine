@@ -1,6 +1,7 @@
 //! Turns what happens in a simulation into sound, placed around a listener. Knows nothing about rendering or games.
 
 mod bank;
+mod foley;
 mod limiter;
 mod mixer;
 mod player;
@@ -11,7 +12,8 @@ mod speakers;
 mod synth;
 mod weather;
 
-pub use bank::{Bank, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, WeatherSounds};
+pub use bank::{Bank, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, Steps, WeatherSounds};
+pub use foley::Foley;
 pub use player::Player;
 pub use record::write_wav;
 pub use space::{Open, Physical, Space};
@@ -33,12 +35,19 @@ pub enum AudioError {
 /// Something that happened in one simulation step and can be heard.
 #[derive(Clone, Debug)]
 pub struct Event {
-    /// Never used twice, and the same in every run: chooses the variation. Step number and place in the step do.
+    /// Never used twice, and the same in every run: chooses the variation. [`Event::id`] makes one.
     pub id: u64,
     pub position: DVec3,
     pub kind: Kind,
     /// Things that don't muffle this sound, because they make it.
     pub bodies: Vec<BodyId>,
+}
+
+impl Event {
+    /// The id of something heard in step `tick`, with room for 65,536 `place`s in each.
+    pub fn id(tick: u64, place: u64) -> u64 {
+        (tick << 16) | (place & 0xffff)
+    }
 }
 
 #[derive(Clone, Debug)]

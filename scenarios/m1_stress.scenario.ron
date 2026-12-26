@@ -1,6 +1,6 @@
 #![enable(implicit_some)]
 // The Milestone 1 scene in the full test sea, which is rough for a ship of 30 m.
-// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+// Written by sandboxes/naval/tests/scenes.rs. Change it there.
 (
     seed: 1,
     duration: 60.0,
@@ -29,12 +29,12 @@
         Walk(at: 13.0, character: "walker", input: (walk: (0.0, 0.0, 0.0), jump: false)),
         Walk(at: 25.0, character: "walker", input: (walk: (0.0, 0.0, -1.4), jump: false)),
         Walk(at: 30.0, character: "walker", input: (walk: (0.0, 0.0, 0.0), jump: false)),
-        FireAt(at: 15.0, from: "brig", offset: (3.8111, 1.9134, -8.5), target: "target", point: (-3.9, 1.9, -7.0), speed: 400.0, radius: 0.08, mass: 14.5),
-        FireAt(at: 15.4, from: "brig", offset: (4.2155, 1.8749, -5.5), target: "target", point: (-3.9, 1.9, -4.0), speed: 400.0, radius: 0.08, mass: 14.5),
-        FireAt(at: 15.8, from: "brig", offset: (4.2262, 1.8574, -2.5), target: "target", point: (-3.9, 1.9, -1.0), speed: 400.0, radius: 0.08, mass: 14.5),
-        FireAt(at: 16.2, from: "brig", offset: (4.2249, 1.8667, 1.5), target: "target", point: (-3.9, 1.9, 0.2), speed: 400.0, radius: 0.08, mass: 14.5),
-        FireAt(at: 16.6, from: "brig", offset: (4.2017, 1.8983, 4.5), target: "target", point: (-3.9, 1.9, 3.0), speed: 400.0, radius: 0.08, mass: 14.5),
-        FireAt(at: 17.0, from: "brig", offset: (4.0434, 1.9546, 7.5), target: "target", point: (-3.9, 1.9, 6.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        LaunchAt(at: 15.0, from: "brig", offset: (3.8111, 1.9134, -8.5), target: "target", point: (-3.9, 1.9, -7.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        LaunchAt(at: 15.4, from: "brig", offset: (4.2155, 1.8749, -5.5), target: "target", point: (-3.9, 1.9, -4.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        LaunchAt(at: 15.8, from: "brig", offset: (4.2262, 1.8574, -2.5), target: "target", point: (-3.9, 1.9, -1.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        LaunchAt(at: 16.2, from: "brig", offset: (4.2249, 1.8667, 1.5), target: "target", point: (-3.9, 1.9, 0.2), speed: 400.0, radius: 0.08, mass: 14.5),
+        LaunchAt(at: 16.6, from: "brig", offset: (4.2017, 1.8983, 4.5), target: "target", point: (-3.9, 1.9, 3.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        LaunchAt(at: 17.0, from: "brig", offset: (4.0434, 1.9546, 7.5), target: "target", point: (-3.9, 1.9, 6.0), speed: 400.0, radius: 0.08, mass: 14.5),
     ],
     cameras: [
         (name: "both", follow: FollowPosition("brig"), position: (8.0, 12.0, 52.0), look_at: (23.0, 3.0, 0.0), fov_deg: 48.0),

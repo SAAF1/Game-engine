@@ -1,0 +1,13 @@
+// What each object of land.scenario.ron is made of. land.sounds.ron has the sounds of each material.
+{
+    "hills": "grass",
+    "house": "stone",
+    "floor": "wood",
+    "doorstep": "stone",
+    "left crate": "wood",
+    "right crate": "wood",
+    "falling crate": "wood",
+    "crate on the hill": "wood",
+    "slab": "stone",
+    "rock": "stone",
+}

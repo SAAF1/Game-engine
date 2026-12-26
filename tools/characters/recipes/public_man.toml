@@ -1,6 +1,8 @@
-# A man made only from public parts, for tests and pictures in this repo. No photos.
+# A man made only from public parts, for tests and pictures in this repo. His skin comes from an image AI's
+# photos of a man who doesn't exist: assets/references/public_man_photos.
 name = "public_man"
 private = false
+finest = 1                       # 0 adds the level for a face that fills the picture; it doubles the file
 jpeg = true                      # smaller files; private men keep lossless pictures
 
 [head]
@@ -9,23 +11,28 @@ variety = 0.75                   # 0 is the average face
 expression = { eyeBlink_L = 0.30, eyeBlink_R = 0.30, eyeSquint_L = 0.45, eyeSquint_R = 0.45 }   # ICT-FaceKit names
 
 [skin]
+oil = 0.6
 size = 1024
 tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
-freckles = 0.1
-beard_shade = 0.15
-scalp_shade = 0.8
+freckles = 0
+beard_shade = 0.12
+scalp_shade = 0.7
 tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
 dirty_feet = 0.3
+photos = { folder = "../../../assets/references/public_man_photos", views = ["front", "left45", "right45", "chinup", "left90", "right90", "back", "forehead", "left_cheek", "right_cheek", "mouth"], hem = { below_eyes = 11.4, tilt = 2.4 } }
 
 [clips]
 made = ["stand", "walk"]          # movements made by rule, from man/moves.py
 
 [eyes]
-iris = [84, 58, 36]
-inner = [112, 78, 44]
-ring = [34, 24, 18]
-white = [164, 150, 140]
+photo = "../../../assets/references/public_man_photos/irises.jpg"
+box = [0.052, 0.052, 0.450, 0.450]
+shade = 1.15
+iris = [50, 33, 21]
+inner = [72, 47, 27]
+ring = [20, 14, 11]
+white = [158, 145, 135]
 
 [body]                           # MakeHuman's sliders, 0 to 1
 muscle = 0.62
@@ -47,29 +54,35 @@ side_back = -1.2                 # and the sides
 temple = 0
 top_density = 1.2
 streaks = 0.15
-root = 0.7                       # shade of roots and tips
-tip = 1.1
+root = 0.95                       # shade of roots and tips
+tip = 1.05
 loose = 200                      # single hairs that break the outline
-undercoat = 1500                 # short hair close to the skin
+undercoat = 2600                 # short hair close to the skin
 undercoat_length = 1.5
+strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 3.2 }
+
 
 [beard]
 colors = [[22, 16, 12], [84, 60, 44]]
-length = { cheek = 0.35, lip = 0.5, chin = 0.6, neck = 0.3 }
+length = { cheek = 0.28, lip = 0.36, chin = 0.42, neck = 0.24 }
 cards = 2000
-messy = 0.35
+messy = 0.45
+fade = 1.0
 moustache = 0.4                  # how much denser the lip is, and how bare below it and on the neck
 under_lip_gap = 0.3
 neck_gap = 0.8
+strands = { count = 9500, radius = 0.0045, loose = 0.025, steps = 1, tone = 0.3 }
 
 [brows]
-colors = [[22, 17, 14], [48, 36, 28]]
+colors = [[30, 23, 19], [88, 68, 54]]
 cards = 300
-thick = 0.45
-length = 1.2
+thick = 0.42
+length = 0.95
+strands = { count = 640, radius = 0.0036, loose = 0.09, steps = 3, tone = 0.5, vary = 0.5 }
 
 [lashes]
 colors = [[14, 11, 9], [30, 24, 20]]
+strands = { per_card = 1, radius = 0.0042, loose = 0.05, steps = 3, vary = 0.4 }
 
 [clothes.trousers]
 pitch = 1.9                      # size of the cloth's cells
@@ -79,7 +92,7 @@ thigh = 38
 hem = 31
 rise = 28
 inseam = 65
-fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 66], rough = 0.92, wear = 0.1, sheen = 0.3 }
+fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 66], rough = 0.92, wear = 0.1, sheen = 0.3, photo = "../../../assets/references/public_man_photos/canvas.jpg" }
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]
@@ -91,12 +104,12 @@ sleeve_length = 24
 neck = 15
 slit = 14
 fall = 8
-fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15 }
+fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, dirt_color = [110, 98, 82], rough = 0.93, wear = 0.10, sheen = 0.4, thin = 0.15, crumple = 1.7, photo = "../../../assets/references/public_man_photos/linen.jpg", photo_depth = 1.1 }
 
 [clothes.kerchief]
 drop = 9
 ends = 15
-fabric = { color = [120, 30, 26], size = 512, rough = 0.7, crumple = 0.5, wear = 0.2, stitch = [0.3], sheen = 0.6 }
+fabric = { color = [120, 30, 26], size = 1024, rough = 0.7, crumple = 1.2, wear = 0.2, stitch = [0.3], sheen = 0.6, photo = "../../../assets/references/public_man_photos/cotton.jpg", photo_depth = 1.2 }
 
 [shapes]
 blink_l = { eyeBlink_L = 1 }

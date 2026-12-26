@@ -12,7 +12,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 
 - The wave formula is shared with the water shader. It is in the [interfaces](../../docs/specs/M1-INTERFACES.md#eng-ocean).
 - `velocity` is that of the water itself, not of the wave shape.
-- Lift always points straight up. The water around a whole column moves as it does at the surface; real water moves less further down.
+- **Waves push along the slope of their pressure,** not only up, and less the deeper a column reaches (`WaterSurface::below`). Pushed only upwards, ships rolled about 2.5 times too far. The hull itself still doesn't disturb the waves.
 - Drag fades in over the first tenth of a column, so touching the water doesn't jerk the hull.
 - Columns are lines without width, so a hull lying at exactly 90° gets or loses each column's lift in one jump.
 - `drag_vertical` is also what damps rolling. Too little makes a hull roll hard in waves near its own rhythm.

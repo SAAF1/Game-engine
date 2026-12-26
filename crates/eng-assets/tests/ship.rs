@@ -49,7 +49,7 @@ fn stand(manifest: &AssetManifest, name: &str, place: DVec3) -> (World, Characte
 }
 
 fn walk(world: &mut World, person: CharacterId, velocity: DVec3, seconds: f64) {
-    world.set_character_input(person, CharacterInput { walk: velocity, jump: false }).unwrap();
+    world.set_character_input(person, CharacterInput { walk: velocity, ..Default::default() }).unwrap();
     for _ in 0..(seconds / DT) as usize {
         world.step().unwrap();
     }

@@ -11,7 +11,7 @@ fn person(world: &mut World, x: f64, y: f64, z: f64) -> CharacterId {
 }
 
 fn walk(world: &mut World, id: CharacterId, x: f64, z: f64) {
-    world.set_character_input(id, CharacterInput { walk: DVec3::new(x, 0.0, z), jump: false }).unwrap();
+    world.set_character_input(id, CharacterInput { walk: DVec3::new(x, 0.0, z), ..Default::default() }).unwrap();
 }
 
 /// Degrees: the rolling deck of the spec, and the most a ship might do in the test sea.
@@ -152,7 +152,7 @@ fn jumping_lands_on_the_same_spot_of_a_moving_ship() {
     let deck = world.add_body(&hull).unwrap();
     let person = person(&mut world, 0.0, 0.0, 0.0);
     world.step().unwrap();
-    world.set_character_input(person, CharacterInput { walk: DVec3::ZERO, jump: true }).unwrap();
+    world.set_character_input(person, CharacterInput { walk: DVec3::ZERO, jump: true, ..Default::default() }).unwrap();
     world.step().unwrap();
     walk(&mut world, person, 0.0, 0.0);
     let feet = |world: &World| {
@@ -357,7 +357,7 @@ fn every_jump_on_a_rocking_deck_happens_and_lands_nearby() {
                 scene.step();
             }
             let from = scene.feet();
-            let input = |jump| CharacterInput { walk: DVec3::ZERO, jump };
+            let input = |jump| CharacterInput { walk: DVec3::ZERO, jump, ..Default::default() };
             scene.world.set_character_input(scene.person, input(true)).unwrap();
             scene.step();
             scene.world.set_character_input(scene.person, input(false)).unwrap();
@@ -411,7 +411,12 @@ fn pinned(mass: f64, speed: f64, x: f64, from: DVec3, heading: f64, jumps: u32) 
     let mut highest = 0.0f64;
     for tick in 1..=ticks(3.0) {
         let walk = DVec3::new(heading.cos(), 0.0, heading.sin()) * 1.4;
-        world.set_character_input(who, CharacterInput { walk, jump: jumps > 0 && tick % jumps == 0 }).unwrap();
+        world
+            .set_character_input(
+                who,
+                CharacterInput { walk, jump: jumps > 0 && tick % jumps == 0, ..Default::default() },
+            )
+            .unwrap();
         world.step().unwrap();
         highest = highest.max(world.character(who).unwrap().position.y);
     }

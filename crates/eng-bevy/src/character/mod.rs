@@ -4,6 +4,7 @@
 //! extras what it is, and is swapped for the right one here as soon as he is spawned. Nothing depends
 //! on the light he stands in.
 
+mod gaze;
 mod kinds;
 mod mesh;
 mod mips;
@@ -19,11 +20,12 @@ use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
 };
+pub use gaze::Gaze;
 use kinds::Kind;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;
-use surface::{Cloth, Eye, Hair, Skin};
+use surface::{Cloth, Eye, Hair, Skin, Strand};
 
 pub struct CharacterPlugin;
 
@@ -49,12 +51,15 @@ struct Made {
     skin: HashMap<AssetId<StandardMaterial>, Swapped<Skin>>,
     eye: HashMap<AssetId<StandardMaterial>, Swapped<Eye>>,
     hair: HashMap<AssetId<StandardMaterial>, Swapped<Hair>>,
+    strand: HashMap<AssetId<StandardMaterial>, Swapped<Strand>>,
     cloth: HashMap<AssetId<StandardMaterial>, Swapped<Cloth>>,
     pores: Option<Handle<Image>>,
     /// Pictures that need smaller copies, and whether they are cut out.
     pictures: HashMap<AssetId<Image>, bool>,
     /// Hair, which needs to know which way it runs.
     strands: HashSet<AssetId<Mesh>>,
+    /// Single hairs, which come as lines and are drawn as ribbons.
+    lines: HashSet<AssetId<Mesh>>,
 }
 
 impl Plugin for CharacterPlugin {
@@ -63,6 +68,10 @@ impl Plugin for CharacterPlugin {
         embedded_asset!(app, "skin.wesl");
         embedded_asset!(app, "eye.wesl");
         embedded_asset!(app, "strands.wesl");
+        embedded_asset!(app, "shine.wesl");
+        embedded_asset!(app, "ribbon.wesl");
+        embedded_asset!(app, "strand.wesl");
+        embedded_asset!(app, "strand_depth.wesl");
         embedded_asset!(app, "hair.wesl");
         embedded_asset!(app, "hair_depth.wesl");
         embedded_asset!(app, "cloth.wesl");
@@ -73,9 +82,10 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Skin>>::default(),
                 MaterialPlugin::<Extended<Eye>>::default(),
                 MaterialPlugin::<Extended<Hair>>::default(),
+                MaterialPlugin::<Extended<Strand>>::default(),
                 MaterialPlugin::<Extended<Cloth>>::default(),
             ))
-            .add_plugins((moves::plugin, person::plugin))
+            .add_plugins((gaze::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (dress, renew, retune, forget).chain());
     }
@@ -99,6 +109,7 @@ fn dress(
     mut skins: ResMut<Assets<Extended<Skin>>>,
     mut eyes: ResMut<Assets<Extended<Eye>>>,
     mut hairs: ResMut<Assets<Extended<Hair>>>,
+    mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -143,6 +154,13 @@ fn dress(
                     made.hair.entry(id).or_insert_with(|| (kind, hairs.add(surface::hair(base, &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
             }
+            Kind::Strands => {
+                made.lines.insert(mesh.id());
+                prepare_lines(&mut meshes, mesh.id());
+                let (_, new) =
+                    made.strand.entry(id).or_insert_with(|| (kind, threads.add(surface::strand(base, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
+            }
             Kind::Cloth { .. } => {
                 let (_, new) =
                     made.cloth.entry(id).or_insert_with(|| (kind, cloths.add(cloth(kind, base, &look, high))));
@@ -174,6 +192,14 @@ fn prepare_strands(meshes: &mut Assets<Mesh>, id: AssetId<Mesh>) {
     }
 }
 
+fn prepare_lines(meshes: &mut Assets<Mesh>, id: AssetId<Mesh>) {
+    if meshes.get(id).is_some_and(mesh::is_lines)
+        && let Some(mut mesh) = meshes.get_mut(id)
+    {
+        mesh::make_ribbons(&mut mesh);
+    }
+}
+
 /// A file that is loaded again replaces what was prepared, without a word. Then it must be prepared again,
 /// and the materials must pick up the new pictures.
 fn renew(
@@ -197,6 +223,11 @@ fn renew(
             && made.strands.contains(id)
         {
             prepare_strands(&mut meshes, *id);
+        }
+        if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event
+            && made.lines.contains(id)
+        {
+            prepare_lines(&mut meshes, *id);
         }
     }
 }
@@ -226,6 +257,7 @@ fn retune(
     mut skins: ResMut<Assets<Extended<Skin>>>,
     mut eyes: ResMut<Assets<Extended<Eye>>>,
     mut hairs: ResMut<Assets<Extended<Hair>>>,
+    mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
 ) {
     if !(look.is_changed() || detail.is_changed()) || *detail == CharacterDetail::Plain {
@@ -249,6 +281,7 @@ fn retune(
     }
     again(&made.eye, &standard, &mut eyes, |kind, base| eye(kind, base, &look, high));
     again(&made.hair, &standard, &mut hairs, |_, base| surface::hair(base, &look, high));
+    again(&made.strand, &standard, &mut threads, |_, base| surface::strand(base, &look, high));
     again(&made.cloth, &standard, &mut cloths, |kind, base| cloth(kind, base, &look, high));
 }
 
@@ -267,6 +300,7 @@ fn forget(
     for event in gone_meshes.read() {
         if let AssetEvent::Removed { id } = event {
             made.strands.remove(id);
+            made.lines.remove(id);
         }
     }
     for event in gone.read() {
@@ -274,6 +308,7 @@ fn forget(
             made.skin.remove(id);
             made.eye.remove(id);
             made.hair.remove(id);
+            made.strand.remove(id);
             made.cloth.remove(id);
         }
     }

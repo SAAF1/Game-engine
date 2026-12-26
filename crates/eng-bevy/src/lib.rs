@@ -47,6 +47,12 @@ pub fn bevy_plugins() -> PluginGroupBuilder {
     DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Allow, ..Default::default() })
 }
 
+/// [`EnginePlugins`] for one scene. Without a sea, nothing about water is loaded.
+pub fn engine_plugins(data: &scene::SceneData) -> PluginGroupBuilder {
+    let all = EnginePlugins.build();
+    if data.sea.is_some() { all } else { all.disable::<water::WaterPlugin>() }
+}
+
 /// Everything needed to draw a scene. Add it next to [`bevy_plugins`].
 pub struct EnginePlugins;
 

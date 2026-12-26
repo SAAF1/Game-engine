@@ -23,6 +23,8 @@ pub enum Order {
     Pose(String, f32),
     Shape(String, f32),
     Set(String, f32),
+    /// Degrees his eyes look to his left and up.
+    Look(f32, f32),
     Detail(CharacterDetail),
     Samples(Samples),
     /// Degrees he turns each frame, ending where he stands still: shows what smoothing does to movement.
@@ -58,6 +60,7 @@ fn order(text: &str) -> Result<Order, String> {
             let (name, value) = pair_of(pair)?;
             Order::Shape(name, value)
         }
+        ("look", [left, up]) => Order::Look(number(left)?, number(up)?),
         ("set", [pair]) => {
             let (name, value) = pair_of(pair)?;
             if !CharacterLook::NAMES.contains(&name.as_str()) {
