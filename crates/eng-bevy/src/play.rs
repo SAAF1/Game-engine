@@ -28,14 +28,26 @@ pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrailPoint {
     pub time: f64,
-    pub position: DVec3,
+    pub pose: Pose,
+    /// Metres sailed since the trail began, less those sailed astern.
+    pub sailed: f64,
 }
 
-pub const TRAIL_STEP: f64 = 1.5;
+impl TrailPoint {
+    /// The point after this one. Going up and down or sideways isn't sailing.
+    pub fn then(&self, time: f64, pose: Pose) -> Self {
+        let way = pose.position - self.pose.position;
+        let ahead = pose.rotation * DVec3::NEG_Z;
+        let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+        Self { time, pose, sailed: self.sailed + way.dot(ahead) }
+    }
+}
+
+pub const TRAIL_STEP: f64 = 0.5;
 /// Metres per second. Nothing that leaves a wake is faster, so a longer step is a jump.
 pub const FASTEST: f64 = 50.0;
 /// Points kept for each object.
-pub const TRAIL_POINTS: usize = 24;
+pub const TRAIL_POINTS: usize = 72;
 
 impl Trails {
     /// Call this with every frame of the simulation.
@@ -50,10 +62,15 @@ impl Trails {
         for object in &frame.objects {
             let trail = self.0.entry(object.name.clone()).or_default();
             // One that was put somewhere else didn't sail there.
-            if trail.back().is_some_and(|last| last.position.distance(object.value.position) > FASTEST * TRAIL_STEP) {
+            if trail
+                .back()
+                .is_some_and(|last| last.pose.position.distance(object.value.position) > FASTEST * TRAIL_STEP)
+            {
                 trail.clear();
             }
-            trail.push_back(TrailPoint { time: frame.time, position: object.value.position });
+            let (time, pose) = (frame.time, object.value);
+            let point = trail.back().map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
+            trail.push_back(point);
             if trail.len() > TRAIL_POINTS {
                 trail.pop_front();
             }

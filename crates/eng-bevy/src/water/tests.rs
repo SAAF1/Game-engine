@@ -192,6 +192,11 @@ fn ships_in_view_come_first() {
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
+        sides: default(),
+        masks: default(),
+        ocean: Box::new(eng_ocean::FlatWater::default()),
+        floor: None,
+        ground: Vec::new(),
     };
     let lens = Projection::default();
     let view = View::new(&Transform::IDENTITY, &lens, 0.0);
@@ -220,10 +225,19 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         swell: Swell::new(&default()),
         hulls: Vec::new(),
         floating: vec![("ship".into(), corners)],
+        sides: default(),
+        masks: default(),
+        ocean: Box::new(eng_ocean::FlatWater::default()),
+        floor: None,
+        ground: Vec::new(),
     };
     // She sails towards +z at 5 m/s, past the camera and on behind it. It looks towards -z.
     let place = |time: f64| DVec3::new(0.0, 0.0, 5.0 * time - 130.0);
-    let trail = (0..24).map(|i| i as f64 * TRAIL_STEP).map(|time| TrailPoint { time, position: place(time) });
+    let trail = (0..70).map(|i| i as f64 * TRAIL_STEP).map(|time| TrailPoint {
+        time,
+        pose: Pose { position: place(time), ..Pose::IDENTITY },
+        sailed: 0.0,
+    });
     let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect());
     let mut frame = Frame { time: 34.5, ..default() };
     frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
@@ -872,6 +886,106 @@ fn no_water_inside_a_moving_hull() {
         }
     }
     assert!(leaked_without_mask > 10_000, "the test can't fail: there was no water to hide");
+}
+
+/// From the deck, down through an open hatch into the hold of a rolling ship under way. The hull isn't drawn, as if
+/// all of her deck were open.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_water_shows_through_an_open_hatch() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mask = sim.model("hull").unwrap().interior_mask.clone().unwrap();
+    let mut studio = Studio::new(&sim, false, |_| {});
+    let mut hidden_in_all = 0;
+    for (time, roll) in [(1.0, 0.0), (3.7, 0.2), (12.2, -0.24), (31.0, 0.12)] {
+        let position = DVec3::new(0.0, 4.64, -4.0 * time);
+        let ship = Pose { position, rotation: DQuat::from_rotation_y(0.7) * DQuat::from_rotation_z(roll) };
+        let mut frame = sim.frame().clone();
+        frame.objects[0].value = ship;
+        studio.app.insert_resource(CurrentFrame(frame));
+        let (eye, floor) = (ship.point_to_world(DVec3::new(0.5, 2.0, 2.0)), ship.point_to_world(DVec3::Y * -8.0));
+        studio.aim(DVec3::ZERO, eye, (floor - eye).as_vec3(), 0.9, time);
+        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+        let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
+        println!("hatch at {time} s: {hidden} water pixels hidden, {wet} inside, {missing} missing");
+        assert_eq!((wet, missing), (0, 0));
+        hidden_in_all += hidden;
+    }
+    assert!(hidden_in_all > 100_000, "the test can't fail: there was no water to hide");
+}
+
+/// A bow wave stands beside a ship under way, and doesn't show inside a hull that it runs into.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_bow_wave_stays_outside() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mask = sim.model("hull").unwrap().interior_mask.clone().unwrap();
+    let mut studio = Studio::new(&sim, false, |data| {
+        data.sea = Some(default());
+        let mut sailing = data.scenario.objects[0].clone();
+        sailing.name = "sailing".into();
+        data.models.insert("sailing".into(), data.models["hull"].clone());
+        data.scenario.objects.push(sailing);
+    });
+    let time = 20.0;
+    let bow = mask.vertices.iter().map(|v| f64::from(v.z)).fold(f64::INFINITY, f64::min);
+    let beam = mask.vertices.iter().map(|v| f64::from(v.x)).fold(0.0, f64::max);
+    // So close that her side lies 3 m inside the other hull.
+    let alongside = 3.0 - 2.0 * beam;
+    // Under way since the start, or put here just now from 300 m away, behind the camera.
+    let trail = |jump: f64| {
+        let pose = |t: f64| Pose { position: DVec3::new(alongside + jump, 4.64, -6.0 * (t - time)), ..Pose::IDENTITY };
+        let start = TrailPoint { time: 0.0, pose: pose(0.0), sailed: 0.0 };
+        let points =
+            std::iter::successors(Some(start), |p| Some(p.then(p.time + TRAIL_STEP, pose(p.time + TRAIL_STEP))));
+        Trails([("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect())
+    };
+    let ship = Pose { position: DVec3::Y * 4.64, ..Pose::IDENTITY };
+    let mut frame = sim.frame().clone();
+    frame.objects.truncate(1);
+    frame.objects[0].value = ship;
+    let value = Pose { position: DVec3::new(alongside, 4.64, 0.0), ..Pose::IDENTITY };
+    frame.objects.push(Named { name: "sailing".into(), value });
+    studio.app.insert_resource(CurrentFrame(frame));
+    // With depth instead of color, foam that only lies on the water makes no difference.
+    let changed = |studio: &mut Studio, eye: DVec3, look: DVec3, jump: f64| {
+        let mut shoot = |trails: Trails| {
+            studio.app.insert_resource(trails);
+            studio.aim(DVec3::ZERO, eye, (look - eye).as_vec3(), 0.9, time);
+            studio.app.insert_resource(WaterChecks { show_depth: true, ignore_hulls: false });
+            (0..4).for_each(|_| studio.app.update());
+            studio.photograph()
+        };
+        let (with, without) = (shoot(trail(jump)), shoot(default()));
+        let differs = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 1e-3);
+        with.iter().zip(&without).map(|(a, b)| differs(a.2, b.2)).collect::<Vec<_>>()
+    };
+    // From her far side, a little above the water.
+    let far_side = alongside - beam;
+    let (eye, look) = (DVec3::new(far_side - 25.0, 3.0, bow + 6.0), DVec3::new(far_side, 0.3, bow + 6.0));
+    let seen = changed(&mut studio, eye, look, 0.0).into_iter().filter(|c| *c).count();
+    let jumped = changed(&mut studio, eye, look, -300.0).into_iter().filter(|c| *c).count();
+    // From inside the other hull, down to where the wave runs through her.
+    let (eye, look) = (DVec3::new(0.0, 2.0, bow + 9.0), DVec3::new(3.6 - beam, 0.0, bow + 6.0));
+    let foam = changed(&mut studio, eye, look, 0.0);
+    studio.app.insert_resource(Trails::default());
+    let water = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true }).water;
+    // Drops outside fall on under water, and no planks hide them here. So the line of sight has to be still inside
+    // her 1.5 m deeper.
+    let inside = |p: &Option<DVec3>| {
+        p.is_some_and(|p| {
+            let deeper = p + (p - eye) * (1.5 / (eye.y - p.y));
+            [p, deeper].iter().all(|p| super::hulls::is_inside(&mask, ship.point_to_local(*p).as_vec3()))
+        })
+    };
+    let looked_at = water.iter().filter(|p| inside(p)).count();
+    let within = foam.iter().zip(&water).filter(|(foam, place)| **foam && inside(place)).count();
+    println!("bow wave: {seen} pixels from beside her, {jumped} after a jump, {within} of {looked_at} inside her");
+    assert!(seen > 500 && looked_at > 5000, "{seen} {looked_at}");
+    assert_eq!((jumped, within), (0, 0));
 }
 
 /// A pointed bow, raised ends, sides that lean in, and a well in the deck: nothing box-like.
