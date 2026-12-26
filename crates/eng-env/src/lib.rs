@@ -181,7 +181,9 @@ impl Moment<'_> {
     /// 0 is a point, which feels every gust, too fast for 60 steps per second in a storm.
     pub fn wind(&self, position: DVec3, surface_y: f64, size: f64) -> DVec3 {
         // The gusts are gone long before that, and infinity would leave nothing to calculate with.
-        let height = (position.y - surface_y).min(1e9);
+        let height = position.y - surface_y;
+        // Not `min`, which would turn a height that isn't a number into a believable one.
+        let height = if height > 1e9 { 1e9 } else { height };
         if height <= 0.0 {
             return DVec3::ZERO;
         }

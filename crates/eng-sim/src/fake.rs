@@ -93,7 +93,14 @@ impl FakeSim {
 impl SimApi for FakeSim {
     fn load(path: &Path) -> Result<Self, SimError> {
         let scenario = Scenario::load(path)?;
-        let sea = scenario.sea.as_ref().map(|sea| read_ron(&Scenario::beside(path, sea))).transpose()?;
+        let sea: Option<SeaState> =
+            scenario.sea.as_ref().map(|sea| read_ron(&Scenario::beside(path, sea))).transpose()?;
+        if let (Some(file), Some(sea)) = (&scenario.sea, &sea) {
+            // The real one refuses a sea that makes no sense.
+            let refuse =
+                |e: OceanError| SimError::Scenario { path: Scenario::beside(path, file), message: e.to_string() };
+            GerstnerOcean::new(sea.clone()).map_err(refuse)?;
+        }
         let models = load_models(path, &scenario)?;
         let people = scenario.characters.len();
         let walked = vec![DVec3::ZERO; people];

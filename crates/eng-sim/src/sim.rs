@@ -54,6 +54,8 @@ pub struct Flight {
     pub start: DVec3,
     /// World space, including the source's.
     pub velocity: DVec3,
+    /// Together with the source's speed it was too fast for physics, or the recoil too hard. It got as much as goes.
+    pub cut: bool,
     /// Where a path under gravity alone first meets something that isn't the source or another ball.
     pub expected: Option<Target>,
     /// What the ball itself hit first.
@@ -249,28 +251,26 @@ impl<P: PhysicsApi> Runner<P> {
                         return Err(SimError::Scenario { path: self.path.clone(), message });
                     }
                     let shot = direction * *speed;
-                    let velocity = shot + carried;
-                    let ball = self.physics.add_body(&BodyDesc {
-                        kind: BodyKind::Dynamic,
-                        layer: Layer::Projectile,
-                        shape: Shape::Sphere { radius: *radius as f32 },
-                        pose: Pose { position: start, rotation: DQuat::IDENTITY },
-                        motion: Motion { linear: velocity, angular: DVec3::ZERO },
-                        mass: *mass,
-                        center_of_mass: None,
-                        friction: 0.5,
-                        restitution: 0.1,
-                        continuous: true,
-                    })?;
+                    let velocity = (shot + carried).clamp_length_max(FASTEST);
+                    let mut cut = velocity != shot + carried;
+                    let ball = self.physics.add_body(&ball(start, velocity, *radius, *mass))?;
                     if self.scenario.objects[source].body.kind == BodyKind::Dynamic {
-                        let recoil = ForceAt { force: -shot * *mass, point: start };
-                        self.physics.add_impulse(self.bodies[source], recoil)?;
+                        let mut recoil = ForceAt { force: -shot * *mass, point: start };
+                        // Something light can't take the whole of it. Half as much until it can, at worst none.
+                        for _ in 0..64 {
+                            if self.physics.add_impulse(self.bodies[source], recoil).is_ok() {
+                                break;
+                            }
+                            cut = true;
+                            recoil.force /= 2.0;
+                        }
                     }
                     self.flights.push(Flight {
                         tick: self.tick,
                         from: from.clone(),
                         start,
                         velocity,
+                        cut,
                         expected: None,
                         hit: None,
                         radius: *radius,
@@ -452,6 +452,22 @@ fn aim(away: DVec3, moving: DVec3, speed: f64) -> Option<DVec3> {
         reach = away + moving * t + DVec3::Y * (0.5 * GRAVITY * t * t);
     }
     reach.try_normalize()
+}
+
+/// What a launch fires.
+pub(crate) fn ball(start: DVec3, velocity: DVec3, radius: f64, mass: f64) -> BodyDesc {
+    BodyDesc {
+        kind: BodyKind::Dynamic,
+        layer: Layer::Projectile,
+        shape: Shape::Sphere { radius: radius as f32 },
+        pose: Pose { position: start, rotation: DQuat::IDENTITY },
+        motion: Motion { linear: velocity, angular: DVec3::ZERO },
+        mass,
+        center_of_mass: None,
+        friction: 0.5,
+        restitution: 0.1,
+        continuous: true,
+    }
 }
 
 /// Fills in what the scenario leaves to the model.

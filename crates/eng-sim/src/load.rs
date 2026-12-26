@@ -1,5 +1,6 @@
 //! Reading scenario files. Every error names the file, the line and what was expected.
 
+use crate::sim::ball;
 use crate::*;
 use ron::value::RawValue;
 use std::collections::BTreeMap;
@@ -27,6 +28,9 @@ impl Scenario {
             say(Place::File, "duration", format!("`duration` must be more than 0 seconds, not {}", self.duration));
         }
 
+        // Physics itself decides what it takes, so nothing passes here that it refuses later. It is only asked about what
+        // looks fine so far.
+        let mut trial = World::new();
         let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
         let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
         let cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
@@ -36,7 +40,14 @@ impl Scenario {
             if objects[..i].contains(&objects[i]) {
                 say("name", format!("there is already an object called `{}`; names must differ", object.name));
             }
-            object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+            let mut fine = true;
+            object.check(&mut |field, message| {
+                fine = false;
+                say(field, format!("object `{}`: {message}", object.name));
+            });
+            if let Some((field, message)) = refused(&mut trial, &object.body).filter(|_| fine) {
+                say(field, format!("object `{}`: {message}", object.name));
+            }
             if object.float.is_some() && self.sea.is_none() {
                 let message = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
                 say("float", format!("object `{}`: {message}", object.name));
@@ -61,6 +72,8 @@ impl Scenario {
             }
             if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
                 say("height", format!("character `{name}`: `height` must be at least twice the radius"));
+            } else if let Err(error) = trial.add_character(value) {
+                say("value", format!("character `{name}`: {error}"));
             }
         }
 
@@ -94,13 +107,26 @@ impl Scenario {
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
                     }
-                    if !offset.is_finite() {
-                        say("offset", "`offset` must be finite numbers".into());
+                    if !(offset.is_finite() && offset.length() <= 1e4) {
+                        say("offset", format!("`offset` must be within 10 km of `{from}`, not {offset}"));
                     }
-                    for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
-                        if !positive(number) {
-                            say(field, format!("`{field}` must be more than 0, not {number}"));
-                        }
+                    let numbers = [("speed", *speed), ("radius", *radius), ("mass", *mass)];
+                    let mut fine = true;
+                    for (field, number) in numbers.into_iter().filter(|(_, number)| !positive(*number)) {
+                        fine = false;
+                        say(field, format!("`{field}` must be more than 0, not {number}"));
+                    }
+                    let ball = |speed, radius, mass| ball(DVec3::ZERO, DVec3::X * speed, radius, mass);
+                    // One at a time, to name the one that is wrong.
+                    let tries = [
+                        ("speed", ball(*speed, 0.1, 10.0)),
+                        ("radius", ball(1.0, *radius, 10.0)),
+                        ("mass", ball(1.0, 0.1, *mass)),
+                        ("mass", ball(*speed, *radius, *mass)),
+                    ];
+                    let wrong = tries.iter().find_map(|(field, ball)| Some((field, trial.add_body(ball).err()?)));
+                    if let Some((field, error)) = wrong.filter(|_| fine) {
+                        say(field, format!("the ball can't be launched, look at its `{field}`: {error}"));
                     }
                 }
             }
@@ -164,6 +190,36 @@ impl Scenario {
     }
 }
 
+/// Why physics won't take a body, and the field that is to blame.
+fn refused(trial: &mut World, body: &BodyDesc) -> Option<(&'static str, PhysicsError)> {
+    let stand_in = || Shape::Box { half: Vec3::splat(0.5) };
+    let mut body = body.clone();
+    // A model isn't read yet. Maps and meshes can be big, so they are only built once, when the scene is.
+    let later = |shape: &Shape| matches!(shape, Shape::FromModel | Shape::Mesh { .. } | Shape::Ground(_));
+    let parts = |shape: &Shape| matches!(shape, Shape::Compound { parts } if parts.iter().any(|(_, part)| later(part)));
+    if body.kind == BodyKind::Static && (later(&body.shape) || parts(&body.shape))
+        || matches!(body.shape, Shape::FromModel)
+    {
+        body.shape = stand_in();
+    }
+    let error = trial.add_body(&body).err()?;
+    let without: [(&str, fn(&mut BodyDesc)); 7] = [
+        ("shape", |b| b.shape = Shape::Box { half: Vec3::splat(0.5) }),
+        ("mass", |b| b.mass = 10.0),
+        ("friction", |b| b.friction = 0.5),
+        ("restitution", |b| b.restitution = 0.0),
+        ("motion", |b| b.motion = Motion::default()),
+        ("center_of_mass", |b| b.center_of_mass = None),
+        ("position", |b| b.pose.position = DVec3::ZERO),
+    ];
+    let to_blame = without.iter().find(|(_, mend)| {
+        let mut mended = body.clone();
+        mend(&mut mended);
+        trial.add_body(&mended).is_ok()
+    });
+    Some((to_blame.map_or("body", |(field, _)| field), error))
+}
+
 impl Object {
     fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
         let body = &self.body;
@@ -218,8 +274,9 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
     {
         return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
     }
-    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| *drag >= 0.0 && drag.is_finite()) {
-        return Err("float drag must be a number from 0 up".into());
+    // Drag of 60 per second takes away all the speed within a step. More would turn it round, further each time.
+    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| (0.0..=1.0 / DT).contains(drag)) {
+        return Err(format!("float drag must be a number from 0 to {:.0}", 1.0 / DT));
     }
     Ok(())
 }
@@ -436,6 +493,11 @@ mod tests {
             ("camera: \"side\"", "camera: \"top\"", "this scenario has: side, aboard"),
             ("FollowPose(\"raft\")", "FollowPose(\"boat\")", "no object called `boat`"),
             ("kind: Dynamic", "kind: Floating", "Floating"),
+            // Physics refuses these.
+            ("mass: 20.0", "mass: 1e-40", "object `crate`: "),
+            ("speed: 400.0", "speed: 600.0", "look at its `speed`"),
+            ("radius: 0.08", "radius: 1e-300", "look at its `radius`"),
+            ("mass: 14.5", "mass: 1e300", "look at its `mass`"),
         ];
         for (from, to, expected) in cases {
             let error = broken(from, to);
