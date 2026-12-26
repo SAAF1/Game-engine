@@ -1,0 +1,68 @@
+{
+  "name": "mossy_cobble_cluster",
+  "source": {
+    "file": "mossy_cobble_cluster.glb",
+    "bytes": 269944,
+    "unzippedBytes": 269944,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 3996,
+    "triangles": 6984,
+    "attributes": 15,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "mossy_cobble_cluster.glb": {
+      "bytes": 270008,
+      "sha256": "7c2da4c8c414ec62d0b0d7112c1c2782b539e46686813b93bc7dd43c1f1f286e"
+    },
+    "mossy_cobble_cluster.astc.glb": {
+      "bytes": 270008,
+      "sha256": "1dd10773f218b86cb1e724d80cd4720df1864c13082a43ee192262acd36a4d55"
+    },
+    "mossy_cobble_cluster.model.ron": {
+      "bytes": 3085,
+      "sha256": "6101b8199a1b82b14c46e330d864a1a6e69f85ce01ec9c8a7be45fe26de1ce71"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "triangles": 5400,
+      "minScreenHeight": 0.45
+    },
+    {
+      "nodes": 1,
+      "triangles": 1320,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 1,
+      "triangles": 264,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rock"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

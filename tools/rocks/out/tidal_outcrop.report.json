@@ -1,0 +1,68 @@
+{
+  "name": "tidal_outcrop",
+  "source": {
+    "file": "tidal_outcrop.glb",
+    "bytes": 269908,
+    "unzippedBytes": 269908,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 3997,
+    "triangles": 6984,
+    "attributes": 15,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "tidal_outcrop.glb": {
+      "bytes": 269972,
+      "sha256": "11f5f571b9d3d3b634e65402358b1b6271cd5a90665bc85f0f68885fa166b0c2"
+    },
+    "tidal_outcrop.astc.glb": {
+      "bytes": 269972,
+      "sha256": "bd004e9a7103e7178383a6c110851d9905ace94243af4d2491a2a2ec994d9086"
+    },
+    "tidal_outcrop.model.ron": {
+      "bytes": 3047,
+      "sha256": "8e99c7d6a59f7f3cdac37b4d8ea0092775b491051a6a4624e76cb6f0296fb82b"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "triangles": 5400,
+      "minScreenHeight": 0.45
+    },
+    {
+      "nodes": 1,
+      "triangles": 1320,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 1,
+      "triangles": 264,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rock"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

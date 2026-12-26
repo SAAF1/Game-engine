@@ -1,0 +1,68 @@
+{
+  "name": "skerry_crag",
+  "source": {
+    "file": "skerry_crag.glb",
+    "bytes": 270504,
+    "unzippedBytes": 270504,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 4008,
+    "triangles": 6984,
+    "attributes": 15,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "skerry_crag.glb": {
+      "bytes": 270564,
+      "sha256": "c75684dedb7955d5d00ffd46d5ff751ac6e63cfbcf2fa0851968c6783865259b"
+    },
+    "skerry_crag.astc.glb": {
+      "bytes": 270568,
+      "sha256": "b1c1f07b845d2c33d093f5ed28d8a954a862f2f460ed8f1cb25948678a25c816"
+    },
+    "skerry_crag.model.ron": {
+      "bytes": 3678,
+      "sha256": "f4e70c27fe23988e67fa4200e85164997898eb7e3dd72a99a91fad692c07899f"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "triangles": 5400,
+      "minScreenHeight": 0.45
+    },
+    {
+      "nodes": 1,
+      "triangles": 1320,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 1,
+      "triangles": 264,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rock"
+  ],
+  "collisionShapes": 5,
+  "warnings": []
+}

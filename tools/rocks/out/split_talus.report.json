@@ -1,0 +1,68 @@
+{
+  "name": "split_talus",
+  "source": {
+    "file": "split_talus.glb",
+    "bytes": 269332,
+    "unzippedBytes": 269332,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 3987,
+    "triangles": 6984,
+    "attributes": 15,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "split_talus.glb": {
+      "bytes": 269392,
+      "sha256": "fd294e4b4ee70eba18bbc3dab85926500b96bee4ac383d5b0a9cb56adc39fb31"
+    },
+    "split_talus.astc.glb": {
+      "bytes": 269396,
+      "sha256": "f849401aad5c1cd25d59baae1b47841b6566e61e537b0f32e11797f1c6761f5b"
+    },
+    "split_talus.model.ron": {
+      "bytes": 3046,
+      "sha256": "7b5a7519406cf677d172fb661a1da5721efe34e5181feee695df688582caedbf"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "triangles": 5400,
+      "minScreenHeight": 0.45
+    },
+    {
+      "nodes": 1,
+      "triangles": 1320,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 1,
+      "triangles": 264,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rock"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}

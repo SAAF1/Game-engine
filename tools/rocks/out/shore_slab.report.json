@@ -1,0 +1,68 @@
+{
+  "name": "shore_slab",
+  "source": {
+    "file": "shore_slab.glb",
+    "bytes": 271284,
+    "unzippedBytes": 271284,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 4022,
+    "triangles": 6984,
+    "attributes": 15,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "shore_slab.glb": {
+      "bytes": 271344,
+      "sha256": "f5499e9dd3ad99784bc8b21e56f2d1399098f55c40011dd64759f3cd121b699e"
+    },
+    "shore_slab.astc.glb": {
+      "bytes": 271344,
+      "sha256": "891aaca997f94e97e7916c9c8b4c01222929130a51c3b966fac728d85fd47490"
+    },
+    "shore_slab.model.ron": {
+      "bytes": 3033,
+      "sha256": "39339fa0ee5a83cb999c96d86f137a19a4f999a18ec685ea9e5163a35b1e6a5b"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "triangles": 5400,
+      "minScreenHeight": 0.45
+    },
+    {
+      "nodes": 1,
+      "triangles": 1320,
+      "minScreenHeight": 0.16
+    },
+    {
+      "nodes": 1,
+      "triangles": 264,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rock"
+  ],
+  "collisionShapes": 4,
+  "warnings": []
+}
