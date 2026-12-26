@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "sound-bank"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+description = "Physics-grounded ship and land sound banks, acoustic analyzer, ratio verifier, and WAV tour renderer for eng-audio"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+eng-audio = { path = "../../crates/eng-audio" }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
