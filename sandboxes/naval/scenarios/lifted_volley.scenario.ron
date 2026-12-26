@@ -1,5 +1,5 @@
 #![enable(implicit_some)]
-// With the forces of before waves pushed ships. Play it with `cargo xtask sim`.
+// Gate 7: 100 shots at the plank, with the forces of before waves pushed ships. Play it with `cargo xtask sim`.
 // Written by sandboxes/naval/tests/scenes.rs. Change it there.
 (
     seed: 1,
