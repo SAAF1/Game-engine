@@ -1,6 +1,7 @@
 //! Cooked models: loading, knowing when they are ready, and choosing a detail level.
 
 use crate::{
+    character::Person,
     look::{Look, Quality},
     scene::{SceneCamera, SceneSet},
 };
@@ -10,6 +11,7 @@ use bevy::{
         primitives::Aabb,
         visibility::{CascadesVisibleEntities, VisibilitySystems, VisibleEntities},
     },
+    ecs::entity::EntityHashMap,
     gltf::GltfLoaderSettings,
     light::{CascadeShadowConfig, SimulationLightSystems},
     prelude::*,
@@ -264,7 +266,7 @@ fn find_parts(
 fn choose_levels(
     camera: Query<(&Transform, &Projection), With<SceneCamera>>,
     places: TransformHelper,
-    mut models: Query<(Entity, &mut Model)>,
+    mut models: Query<(Entity, &mut Model, Has<Person>)>,
     mut cut: ResMut<CameraCut>,
     suns: Query<&CascadeShadowConfig>,
     look: Option<Res<Look>>,
@@ -274,7 +276,18 @@ fn choose_levels(
     let Ok((eye, projection)) = camera.single() else { return };
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
     let cut = std::mem::take(&mut cut.0);
-    for (entity, mut model) in &mut models {
+    let mut men = Vec::new();
+    for (entity, model, _) in models.iter().filter(|(.., person)| *person) {
+        let Some(parts) = &model.parts else { continue };
+        let Ok(place) = places.compute_global_transform(entity) else { continue };
+        let away = place.transform_point(parts.center) - eye.translation;
+        // One behind the camera leaves the finest level to those in the picture.
+        if away.dot(*eye.forward()) > -parts.radius * place.scale().max_element() {
+            men.push((entity, away.length(), parts.level.filter(|_| !cut)));
+        }
+    }
+    let floors = finest_for_men(men);
+    for (entity, mut model, person) in &mut models {
         let Model { lods, parts: Some(parts), .. } = &mut *model else { continue };
         let Ok(place) = places.compute_global_transform(entity) else { continue };
         let distance = place.transform_point(parts.center).distance(eye.translation);
@@ -284,6 +297,8 @@ fn choose_levels(
         let limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
         let level = choose(&limits, height, parts.level.filter(|_| !cut));
         let last = lods.len().saturating_sub(1);
+        let floor = if person { floors.get(&entity).copied().unwrap_or(COARSEST_FLOOR) } else { 0 };
+        let level = level.max(floor).min(last);
         let shadows =
             suns.iter().flat_map(|maps| &maps.bounds).map(|&reach| shadow_level(quality, reach, small, level, last));
         let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);
@@ -325,6 +340,22 @@ fn pick_levels(
             }
         }
     }
+}
+
+/// The finest level any man past the first three may have.
+const COARSEST_FLOOR: usize = 2;
+
+/// The finest level each man may have, however large he is in the picture: the nearest any, the next two the second,
+/// all others the third. Five men side by side would otherwise cost five times the finest.
+/// `men`: distance, and the level each has now. He keeps his place until another is a tenth nearer.
+fn finest_for_men(mut men: Vec<(Entity, f32, Option<usize>)>) -> EntityHashMap<usize> {
+    let rank = |&(_, distance, level): &(Entity, f32, Option<usize>)| {
+        distance * [0.81, 0.9].get(level.unwrap_or(COARSEST_FLOOR)).copied().unwrap_or(1.0)
+    };
+    // By entity as well, so that men equally far away don't take turns.
+    men.sort_by(|a, b| rank(a).total_cmp(&rank(b)).then(a.0.cmp(&b.0)));
+    let floors = [0, 1, 1].into_iter().chain(std::iter::repeat(COARSEST_FLOOR));
+    men.iter().zip(floors).map(|((man, ..), floor)| (*man, floor)).collect()
 }
 
 /// How much of the picture's height a ball covers, where 1 is all of it.
@@ -373,6 +404,21 @@ mod tests {
             assert_eq!([2.0, 20.0, 71.0, 250.0].map(level), [1, 2, 2, 2]);
         }
         assert_eq!(shadow_level(Quality::Medium, 2.0, true, 0, 0), 0, "a model without levels");
+    }
+
+    #[test]
+    fn only_the_nearest_man_gets_the_finest_level() {
+        let man = |i| Entity::from_raw_u32(i).unwrap();
+        let floors = |men: &[(f32, Option<usize>)]| {
+            let list = men.iter().enumerate().map(|(i, &(distance, level))| (man(i as u32), distance, level)).collect();
+            let floors = finest_for_men(list);
+            (0..men.len() as u32).map(|i| floors[&man(i)]).collect::<Vec<_>>()
+        };
+        assert_eq!(floors(&[(3.0, None), (1.0, None), (2.0, None), (4.0, None), (5.0, None)]), [1, 0, 1, 2, 2]);
+        assert_eq!(floors(&[(1.0, Some(0)), (0.95, Some(1))]), [0, 1], "a little nearer isn't enough");
+        assert_eq!(floors(&[(1.0, Some(0)), (0.85, Some(1))]), [1, 0]);
+        assert_eq!(floors(&[(1.0, None), (1.0, None)]), [0, 1]);
+        assert!(floors(&[]).is_empty());
     }
 
     #[test]

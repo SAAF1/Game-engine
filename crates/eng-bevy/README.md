@@ -66,7 +66,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
 - **Shadow maps draw simpler models than the camera.** For ships, the map for close-ups uses the finest detail level, those up to
   100 m the second (25 m on Low), and further ones the third, but never a finer one than the camera sees. A model needs
-  detail levels for this. People use the second level in the map for close-ups and the third in all others. `shadow_level` in `models.rs` decides.
+  detail levels for this. People use the second level in the map for close-ups and the last in all others. `shadow_level` in `models.rs` decides.
+- **Only the nearest man in the picture gets the finest level**, the next two at most the second, all others at most the third (`finest_for_men`).
 - **Shaders** are WESL files embedded in the crate. `shaders` fails if `fake.scenario.ron` leaves one of them unused,
   so add new ones to that scene.
 
