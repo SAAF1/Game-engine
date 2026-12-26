@@ -417,7 +417,8 @@ mod tests {
         assert_eq!(floors(&[(3.0, None), (1.0, None), (2.0, None), (4.0, None), (5.0, None)]), [1, 0, 1, 2, 2]);
         assert_eq!(floors(&[(1.0, Some(0)), (0.95, Some(1))]), [0, 1], "a little nearer isn't enough");
         assert_eq!(floors(&[(1.0, Some(0)), (0.85, Some(1))]), [1, 0]);
-        assert_eq!(floors(&[(1.0, None), (1.0, None)]), [0, 1]);
+        let (a, b) = ((man(1), 1.0, None), (man(2), 1.0, None));
+        assert_eq!(finest_for_men(vec![a, b]), finest_for_men(vec![b, a]), "equally far away: always the same one");
         assert!(floors(&[]).is_empty());
     }
 
