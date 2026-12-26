@@ -37,7 +37,7 @@ use eng_core::DVec3;
 use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
-use sea::{MAX_WAVES, Swell, WaveTerm};
+use sea::{MAX_REAL, MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
 use spray::{BURSTS, Bow, Burst, SprayMaterial};
 use std::collections::HashMap;
@@ -175,6 +175,8 @@ struct SeaTerms {
     /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
     top: f32,
     pixel: f32,
+    /// The real waves' phases when the last picture was drawn, for motion vectors.
+    phases_before: [Vec4; MAX_REAL / 4],
 }
 
 impl Material for WaterMaterial {
@@ -372,6 +374,7 @@ fn spawn(
             &prepared,
             &CurrentFrame::default(),
             &Origin::default(),
+            0.0,
             &Trails::default(),
             WaterChecks::default(),
             &view,
@@ -415,11 +418,13 @@ fn update(
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut sprays): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<SprayMaterial>>),
     bursts: Res<film::Bursts>,
+    mut last: Local<Option<f64>>,
 ) {
+    let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, before, &trails, *checks, &view, Some(&frustum));
     // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
     // arrives after a few pictures and needs another version of it.
     if *drawn < SPYGLASS_FIRST {
@@ -452,11 +457,13 @@ fn update(
     }
 }
 
-/// `frustum` is what the camera can see.
+/// `before` is the scene's time in the last picture, `frustum` what the camera can see.
+#[allow(clippy::too_many_arguments)]
 fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
+    before: f64,
     trails: &Trails,
     checks: WaterChecks,
     view: &View,
@@ -546,5 +553,6 @@ fn sea_terms(
         spare: 0.0,
         top: swell.height,
         pixel: if view.traced() { view.pixel } else { 0.0 },
+        phases_before: swell.real_phases(origin.0, before),
     }
 }

@@ -19,6 +19,10 @@ pub struct Scene {
     /// noon, morning, sunset or overcast, instead of the scenario's own light
     #[arg(long)]
     pub light: Option<String>,
+    /// A `*.look.ron`, instead of the scenario's own look.
+    // The programs start in another folder.
+    #[arg(long, value_parser = |look: &str| absolute(look).map(|full| full.display().to_string()))]
+    pub look: Option<String>,
     /// How wet everything is, from 0 (dry) to 1 (streaming)
     #[arg(long)]
     pub wet: Option<String>,
@@ -38,6 +42,9 @@ impl Scene {
         }
         if let Some(light) = &self.light {
             options.extend(["--light", light]);
+        }
+        if let Some(look) = &self.look {
+            options.extend(["--look", look]);
         }
         if self.mirror {
             options.push("--mirror");
