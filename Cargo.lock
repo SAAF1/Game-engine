@@ -2767,6 +2767,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-input"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "eng-physics",
+ "libm",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "eng-ocean"
 version = "0.1.0"
 dependencies = [
@@ -2782,6 +2793,7 @@ version = "0.1.0"
 dependencies = [
  "eng-core",
  "eng-ocean",
+ "libm",
  "oxijolt",
  "ron",
  "serde",
@@ -2794,6 +2806,7 @@ version = "0.1.0"
 dependencies = [
  "eng-assets",
  "eng-core",
+ "eng-input",
  "eng-ocean",
  "eng-physics",
  "ron",
@@ -6920,6 +6933,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "eng-core",
+ "eng-input",
  "eng-sim",
  "font8x8",
  "image",

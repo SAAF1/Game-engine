@@ -92,9 +92,9 @@ pub fn import(
     if characters.len() != state.characters.len() {
         return Err(bad());
     }
-    let people = state.characters.iter().map(|text| {
+    let people = characters.iter().zip(&state.characters).map(|(id, text)| {
         let bytes = unhex(text)?;
-        Reader(&bytes).character()?;
+        Reader(&bytes).character(point_out(world.character(*id).ok()?.position()))?;
         // SAFETY: `Reader` found it complete, and the version matches.
         unsafe { oxijolt::CharacterState::from_bytes(&bytes) }
     });
@@ -235,12 +235,13 @@ impl Reader<'_> {
         (self.word()? == 0 && self.0.is_empty()).then_some(touches)
     }
 
-    fn character(mut self) -> Option<()> {
+    /// `feet` is where they are.
+    fn character(mut self, feet: DVec3) -> Option<()> {
         (self.word()? <= 3).then_some(())?;
         self.words::<2>()?;
         self.point()?;
         self.floats(6)?;
-        self.point()?;
+        (self.point()?.distance(feet) < SAME_PLACE).then_some(())?;
         self.unit(4)?;
         self.floats(4)?;
         self.at_most(1)?;

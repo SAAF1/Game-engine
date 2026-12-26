@@ -45,6 +45,11 @@ impl Facing {
         }
     }
 
+    /// What they stand on, or stood on last.
+    pub fn on(&self) -> Option<BodyId> {
+        self.on.map(|(id, _)| id)
+    }
+
     pub fn rotation(&self) -> DQuat {
         // Half the angle between -Z and `way`, without its sine.
         let (sin, cos) = (-self.way.x, -self.way.z);
