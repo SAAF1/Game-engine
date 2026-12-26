@@ -87,6 +87,30 @@ impl View {
         Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0 }
     }
 
+    /// How steeply the steepest and the flattest ray in the picture fall towards the pole on this side: metres down,
+    /// or up if `pole` is 1, for each metre along the water.
+    pub fn falls(&self, pole: f32) -> [f32; 2] {
+        let fall = |ray: Vec3| pole * ray.y / ray.xz().length().max(1e-6);
+        if self.sees_pole && self.rays[0].y * pole > 0.0 {
+            return [f32::INFINITY, self.rays.into_iter().map(fall).fold(f32::MAX, f32::min)];
+        }
+        let corners = [1, 3, 5, 7].map(|i| self.rays[i]);
+        let (mut steepest, mut flattest) = (f32::MIN, f32::MAX);
+        for (i, corner) in corners.into_iter().enumerate() {
+            // Along an edge, rays are `a + s * b`, with `s` from -1 to 1. The one closest to the pole can lie
+            // anywhere between the corners, if the camera is rolled.
+            let next = corners[(i + 1) % 4];
+            let (a, b) = ((corner + next) / 2.0, (next - corner) / 2.0);
+            let (above, below) = (b.y * a.dot(a) - a.y * a.dot(b), a.y * b.dot(b) - b.y * a.dot(b));
+            let closest = if below == 0.0 { 0.0 } else { (above / below).clamp(-1.0, 1.0) };
+            for ray in [corner, a + closest * b] {
+                steepest = steepest.max(fall(ray));
+                flattest = flattest.min(fall(ray));
+            }
+        }
+        [steepest, flattest]
+    }
+
     /// Whether the lens is so narrow that the mesh can't be right to a pixel. The normal lens has 50 degrees.
     pub fn traced(&self) -> bool {
         self.pixel < 2.0 * (45f32.to_radians() / 2.0).tan() / 1080.0

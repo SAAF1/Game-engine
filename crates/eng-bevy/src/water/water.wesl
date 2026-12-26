@@ -156,7 +156,6 @@ struct Grid {
     ahead: vec2<f32>,
     first_angle: f32,
     step: f32,
-    first_ring: u32,
     rings: u32,
     spokes: u32,
     waves: u32,
@@ -639,7 +638,7 @@ fn chop_curves(rest: vec2<f32>, t: f32, kind: u32) -> vec3<f32> {
 @if(GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
-    let side = points[grid.first_ring].side;
+    let side = points[0].side;
     hit.above = side >= 0.0;
     if side == 0.0 {
         return hit;
@@ -651,7 +650,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     let row = u32(turn) * grid.rings;
     let climb = side * ray.y / flat_part;
     // The first ring where water rises to the ray.
-    var ring = grid.first_ring;
+    var ring = 0u;
     var end = grid.rings - 1u;
     while ring < end {
         let middle = (ring + end) / 2u;
