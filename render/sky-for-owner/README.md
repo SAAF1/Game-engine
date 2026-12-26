@@ -4,6 +4,7 @@ From `m2/l2c-overcast`, which contains `main` e67113a. Software rendering, 1280 
 - [Overcast: the ship](./overcast-ship.jpg)
 - [Golden evening: the ship](./golden-ship.jpg)
 - [Golden evening with the sun behind her](./golden-behind.jpg): top left the reference, top right the new ship view, below it the new deck, bottom left the ship before
+- [The same on warmer film](./golden-warm.jpg): top left the reference, top right now, bottom left before, bottom right on deck. **The newest**
 - [Both on deck](./deck.jpg): overcast left, golden right
 
 The reference pictures were made by an AI from our own ship, so they show a mood, not facts. The sea is `main`'s gentle one: the windier sea and the
