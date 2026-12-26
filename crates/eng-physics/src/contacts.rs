@@ -200,12 +200,13 @@ fn is_asleep(world: &PhysicsWorld, pair: &Pair) -> bool {
 /// How deep the two are in each other, metres. Negative if there is still a gap.
 ///
 /// Jolt's number is now and then far too large, up to a whole metre for a crate that lies flat on the floor. The points
-/// where it pushes are right even then. If those only just touch, they count.
+/// where it pushes are right even then. In real overlaps the two differ by less than half, so if Jolt claims over three
+/// times as much, the points count.
 fn depth(manifold: &ContactManifold) -> f64 {
     let normal = vec_out(manifold.normal);
     let points = manifold.points.iter().map(|p| (point_out(p.point_on1) - point_out(p.point_on2)).dot(normal));
     let (deepest, claimed) = (points.fold(f64::MIN, f64::max), f64::from(manifold.penetration_depth));
-    if claimed > TOUCH_GAP && deepest < TOUCH_GAP && !manifold.points.is_empty() { deepest } else { claimed }
+    if claimed > 3.0 * deepest.max(TOUCH_GAP) && !manifold.points.is_empty() { deepest } else { claimed }
 }
 
 fn middle(manifold: &ContactManifold) -> DVec3 {
