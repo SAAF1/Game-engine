@@ -64,7 +64,9 @@ From `m2/l2b-golden-sky`.
    Pictures: `render/sky-for-owner` on `m1/evidence`. Left: her shaded side is gray, not warm.
    `warmth` doesn't cure it: from 0.02 on it turns the sky lilac. It needs light bounced off sea and clouds. 
 3. `m2/l5-bounced-light`, next PR: `golden_warm`, a test that the turned sky follows the turned sun, drizzle that doesn't pop at the edges of ropes.
-4. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
+4. Overcast, 2026-12-26: her wood is nearly black where the plate's is orange-brown. **Not the wetness:** the hull band is 52 of 255 with wetness 0.4 and
+   with 0 (plate 66), the bowsprit 66 and 73 (plate 135). It's the dry colors, for Assets. The drizzle is finer now and starts 4 m from the eye.
+5. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
 
 ## Warmer shade on the ship: the cheapest honest first step (2026-12-26)
 Asked as a start on L5. L5 itself waits for `@saaf1` at the decision point, and it isn't what is missing here.
@@ -82,7 +84,7 @@ Asked as a start on L5. L5 itself waits for `@saaf1` at the decision point, and 
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
 - Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
 - Round two: drizzle, wet surfaces, air that stays clear near the camera, a sky as gray and as deep as the plate's on both sides.
-  Wetness makes grass shine like a mirror (`surface.wesl`), so it stays at 0.4. Also left: the lowest sky is 20 levels too bright, drizzle falls through roofs.
+  Wetness makes grass shine like a mirror (`surface.wesl`), so it stays low (0.2). Also left: the lowest sky is 20 levels too bright, drizzle falls through roofs.
 - Still pictures average their frames evenly after a cut. Render's `m2/l2-fewer-pixels` builds on the smoothing with its own pass.
 - Corner darkening is stronger in every light now. Noon and golden were looked at too, and gain from it.
 - Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.

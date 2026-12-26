@@ -87,7 +87,8 @@ fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     // Radians a pixel covers.
     let pixel = 2.0 / (view.clip_from_view[1][1] * view.viewport.w);
     var amount = 0.0;
-    var radius = 1.5;
+    // Nearer drops would be long, thick streaks, most of all through a long lens.
+    var radius = 4.0;
     for (var layer = 0u; layer < 5u; layer++) {
         let reach = radius / level;
         var free = 0.0;
@@ -112,10 +113,10 @@ fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 let thick = 0.0004;
                 let shown = max(0.0022, 0.5 * pixel * reach);
                 let across = saturate((shown - aside) / shown + 0.5) * thick / shown;
-                amount += free * across * (1.0 - smoothstep(0.015, 0.045, along));
+                amount += free * across * (1.0 - smoothstep(0.01, 0.03, along));
             }
         }
-        radius *= 1.9;
+        radius *= 1.7;
     }
     return vec4(horizon(away) * 1.15, min(amount * terms.drizzle, 0.3));
 }

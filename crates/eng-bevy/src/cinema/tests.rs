@@ -78,8 +78,8 @@ fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     sum / all
 }
 
-/// An empty world under one of our skies, turned by so many degrees, and what its camera draws to.
-fn under(light: Light, turn: f32, quality: Quality, add: fn(&mut App)) -> (App, Handle<Image>) {
+/// An empty world under one of our skies, and what its camera draws to.
+fn under(light: Light, change: impl Fn(&mut SkyChoice), quality: Quality, add: fn(&mut App)) -> (App, Handle<Image>) {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/looks/sea.look.ron");
     let mut app = App::new();
     app.add_plugins((
@@ -94,7 +94,7 @@ fn under(light: Light, turn: f32, quality: Quality, add: fn(&mut App)) -> (App, 
     ));
     add(&mut app);
     let mut cinema = Cinema::load(&file, light).unwrap();
-    cinema.choice.turn += turn;
+    change(&mut cinema.choice);
     app.insert_resource(cinema).insert_resource(Look { light, quality });
     let mut image = Image::new_target_texture(SIZE, SIZE, TextureFormat::Rgba16Float, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
@@ -120,7 +120,7 @@ fn the_sky_and_its_reflection_agree_with_the_sun() {
 }
 
 fn sky_and_sun_agree(turn: f32) {
-    let (mut app, target) = under(Light::Sunset, turn, Quality::Low, |_| {});
+    let (mut app, target) = under(Light::Sunset, |choice| choice.turn = turn, Quality::Low, |_| {});
     let world = app.world_mut();
     let sun = world.query_filtered::<&Transform, With<DirectionalLight>>().single(world).unwrap();
     let to_sun = *sun.back();
@@ -187,7 +187,7 @@ fn card(app: &mut App, ahead: f32, size: f32, color: Color, alpha_mode: AlphaMod
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn glass_nearby_has_no_haze_whatever_is_behind_it() {
     let red = |wall: bool, glass: bool| {
-        let (mut app, target) = under(Light::Noon, 0.0, Quality::Low, |_| {});
+        let (mut app, target) = under(Light::Noon, |_| {}, Quality::Low, |_| {});
         if wall {
             card(&mut app, 4000.0, 9000.0, Color::BLACK, AlphaMode::Opaque);
         }
@@ -212,7 +212,7 @@ fn glass_nearby_has_no_haze_whatever_is_behind_it() {
 fn drizzle_stands_still_with_the_time() {
     // The share of pixels that change by a tenth of a drop between pictures of the same moment, and the greatest change.
     let changes = |ropes: usize| {
-        let (mut app, target) = under(Light::Overcast, 0.0, Quality::Medium, |_| {});
+        let (mut app, target) = under(Light::Overcast, |choice| choice.drizzle = 1.0, Quality::Medium, |_| {});
         // Before anything dark, drops show.
         card(&mut app, 60.0, 200.0, Color::BLACK, AlphaMode::Opaque);
         let world = app.world_mut();
@@ -226,7 +226,7 @@ fn drizzle_stands_still_with_the_time() {
         let pictures = [(); 5].map(|_| view(&mut app, &target, Vec3::NEG_Z));
         let light: Vec<_> = pictures[0].iter().map(|p| p[1]).collect();
         let (most, least) = (light.iter().copied().fold(0.0, f32::max), light.iter().copied().fold(1.0, f32::min));
-        assert!(most > least + 0.02, "no drops to be seen: {least} to {most}");
+        assert!(most > least + 0.01, "no drops to be seen: {least} to {most}");
         let mut worst = (0.0_f32, 0.0_f32);
         for later in &pictures[1..] {
             let change = pictures[0].iter().zip(later).map(|(a, b)| (a[1] - b[1]).abs() / (most - least));
@@ -255,10 +255,15 @@ impl Material for Flicker {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn smoothing_forgets_restless_water_sooner() {
-    let (mut app, target) = under(Light::Noon, 0.0, Quality::Medium, |app| {
-        app.add_plugins(MaterialPlugin::<Flicker>::default());
-        embedded_asset!(app, "flicker.wesl");
-    });
+    let (mut app, target) = under(
+        Light::Noon,
+        |_| {},
+        Quality::Medium,
+        |app| {
+            app.add_plugins(MaterialPlugin::<Flicker>::default());
+            embedded_asset!(app, "flicker.wesl");
+        },
+    );
     let world = app.world_mut();
     let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
     world.entity_mut(camera).remove::<Finish>();
