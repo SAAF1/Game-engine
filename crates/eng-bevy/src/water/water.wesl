@@ -121,7 +121,8 @@ struct Sea {
     bursts: array<Burst, 16>,
     bows: array<Bow, 8>,
     eye: vec3<f32>,
-    spare: f32,
+    /// How sharply a wind's sea can bend, in 1 / metres.
+    bend: f32,
     /// For the spyglass: how high the real waves reach, and the angle of a pixel.
     top: f32,
     pixel: f32,
@@ -490,7 +491,14 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         // Never past the end without a look there: a ray that falls below all troughs has met water on the way.
         t = min(t + max(max(safe, 0.5 * close), least), end);
     }
-    // Out of steps or past the end of the sea. Nothing is better than water in a wrong place.
+    // Rays a hair below the horizon can run out of steps, and then the middle level is close enough. Nothing at
+    // all would leave a hole.
+    if climb < 0.0 && t < end {
+        t = clamp(height / -climb, t, end);
+        hit.found = true;
+        hit.world = eye + t * ray;
+        hit.rest = hit.world.xz;
+    }
     return hit;
 }
 
@@ -564,6 +572,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         }
     }
     let start = side * (eye.y - grid.level) * flat_part;
+    var passed = 0.0;
     for (; ring < grid.rings - 1u; ring++) {
         // It may rise to the ray only beside it, so this looks closer, and further on if there is nothing.
         if climbs[row + ring].x < climb {
@@ -586,6 +595,9 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         let height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, x);
         let turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, x).x;
         let place = r + x * size;
+        if place < passed {
+            continue;
+        }
         let along = ray.xz / flat_part;
         hit.found = true;
         hit.world = vec3(eye.xz + place * along, grid.level + height.x).xzy;
@@ -593,18 +605,25 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         hit.ring = ring;
         hit.between = x;
         hit.turn = turn;
-        // Beside a hull, water has to be right to 5 cm at any distance.
-        if place > 100.0 && near_a_hull(hit.world) {
-            var sideways = mix_points(hit).moved;
-            var t = place / flat_part;
-            for (var i = 0; i < 3; i++) {
-                let water = real_water(eye.xz + t * ray.xz, &sideways);
-                let gap = eye.y + t * ray.y - grid.level - water.x;
-                t += clamp(gap / max(dot(water.yz, ray.xz) - ray.y, 0.01), -5.0, 5.0);
-            }
-            hit.world = eye + t * ray;
-        }
         hit.rest = hit.world.xz - mix_points(hit).moved;
+        // Beside a hull, water has to be right to 5 cm at any distance. The flatter the ray, the further away the
+        // exact water can be.
+        let t = place / flat_part;
+        let closing = max(side * (dot(hit.slope, ray.xz) - ray.y), 0.002);
+        let further = min(2.0 * sea.pixel * t / closing, 100.0) + 1.0;
+        if place > 100.0 && near_a_hull(hit.world, 6.0 + further) {
+            let exact = exact_water(eye, ray, side, vec2(t - further, t + 2.0 * further), hit.world.xz - hit.rest);
+            if exact.found {
+                hit.world = exact.world;
+                hit.rest = exact.rest;
+                hit.slope = exact.slope;
+            } else {
+                // The ray only just clears this crest.
+                hit.found = false;
+                passed = place + 2.0 * further * flat_part;
+                continue;
+            }
+        }
         return hit;
     }
     return hit;
@@ -652,15 +671,63 @@ fn first_rise(a: f32, da: f32, b: f32, db: f32) -> f32 {
     return high;
 }
 
+/// Whether a hull's box is within `reach` metres.
 @if(GRID)
-fn near_a_hull(world: vec3<f32>) -> bool {
+fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
     for (var i = 0u; i < sea.hull_count; i++) {
         let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
-        if hull_distance(i, p.xz) < 6.0 {
+        let off = max(max(sea.hulls[i].low.xz - p.xz, p.xz - sea.hulls[i].high.xz), vec2(0.0));
+        if dot(off, off) < reach * reach {
             return true;
         }
     }
     return false;
+}
+
+/// Follows a ray along a short `stretch` to the exact waves. Too slow for every pixel.
+@if(GRID)
+fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, moved: vec2<f32>) -> Hit {
+    var hit = Hit(false, side > 0.0, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
+    var sideways = moved;
+    var t = max(stretch.x, 0.0);
+    var before = t;
+    for (var i = 0; i < 200; i++) {
+        var water = real_water(eye.xz + t * ray.xz, &sideways);
+        var gap = side * (eye.y + t * ray.y - sea.level - water.x);
+        if gap < -0.01 && i > 0 {
+            // One step too far. Halves the way back.
+            var under = t;
+            for (var half = 0; half < 16 && abs(gap) > 0.01; half++) {
+                t = 0.5 * (before + under);
+                water = real_water(eye.xz + t * ray.xz, &sideways);
+                gap = side * (eye.y + t * ray.y - sea.level - water.x);
+                if gap > 0.0 {
+                    before = t;
+                } else {
+                    under = t;
+                }
+            }
+            gap = 0.0;
+        }
+        if gap <= 0.01 {
+            let at = eye.xz + t * ray.xz;
+            hit.found = true;
+            hit.world = eye + t * ray;
+            hit.rest = at - sideways;
+            hit.slope = water.yz;
+            return hit;
+        }
+        if t >= stretch.y {
+            break;
+        }
+        // The surface can't reach the ray before this.
+        let closing = side * (ray.y - dot(water.yz, ray.xz));
+        let root = sqrt(closing * closing + 2.0 * sea.bend * gap);
+        let safe = select(2.0 * gap / (root - closing), (closing + root) / sea.bend, closing > 0.0);
+        before = t;
+        t = min(t + max(safe, 0.02), stretch.y);
+    }
+    return hit;
 }
 
 @if(GRID)
@@ -1304,9 +1371,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         in.world = back_into_cell(seen);
     }
     @if(!TRACED)
-    let dx = dpdx(in.rest);
+    var dx = dpdx(in.rest);
     @if(!TRACED)
-    let dy = dpdy(in.rest);
+    var dy = dpdy(in.rest);
     @if(TRACED)
     let ray = normalize(in.world - view.world_position);
     @if(TRACED)
@@ -1316,9 +1383,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(TRACED)
     let hit = trace(view.world_position, ray);
     @if(TRACED)
-    let dx = reach(hit, view.world_position, ray, turn_x);
+    var dx = reach(hit, view.world_position, ray, turn_x);
     @if(TRACED)
-    let dy = reach(hit, view.world_position, ray, turn_y);
+    var dy = reach(hit, view.world_position, ray, turn_y);
     @if(TRACED) {
         if !hit.found {
             discard;
@@ -1341,6 +1408,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
 
+    // Waves fade by the size of a pixel of the finished picture, even if fewer are drawn and joined to it later.
+    dx *= view.main_pass_viewport.z / view.viewport.z;
+    dy *= view.main_pass_viewport.w / view.viewport.w;
     var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     @if(GRID) {
         let mixed = mix_points(hit);
@@ -1352,6 +1422,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let pixel = sqrt(length(dx) * length(dy));
     let passed = wakes(in.world.xz, ships.distance, dx, dy);
     var slope = water.slope + passed.slope;
+    // Not from where the water is, because the eye can be right on it.
+    @if(TRACED)
+    let to_eye = -ray;
+    @if(!TRACED)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
     if windy {

@@ -14,7 +14,8 @@ pub const MAX_WAVES: usize = 128;
 const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
-/// Seas fold at 1. Up to here every ray towards the horizon was seen to arrive, at 0.95 many weren't.
+/// Seas fold at 1. The steeper, the more rays just below the horizon run out of steps and get flat water: hardly
+/// any up to 0.6, up to one in eleven of those at 0.8, depending on the sea.
 const STEEPEST_TRACED: f64 = 0.8;
 /// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
 const FOAM_LEFT: f64 = 0.75;

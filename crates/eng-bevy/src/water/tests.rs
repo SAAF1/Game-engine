@@ -1302,3 +1302,55 @@ fn a_ship_behind_another_is_mirrored_whole() {
     assert!(mirrored > 300, "{mirrored}");
     assert_eq!(lost, 0);
 }
+
+/// Right at the surface, nearly every length is 0, and dividing by one would spoil the whole picture.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn an_eye_exactly_on_the_water_still_sees() {
+    let _alone = alone();
+    let sim = fake_sim();
+    for (sea, fov) in [(sim.sea().unwrap().clone(), 5f64), (wind::wind_sea(1), 50.0)] {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea.clone());
+        });
+        for above in [-0.0005, 0.0, 0.0005] {
+            let eye = DVec3::Y * (ocean.sample(0.0, 0.0, 3.0).height + above);
+            studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.02, -1.0), fov.to_radians(), 3.0);
+            (0..4).for_each(|_| studio.app.update());
+            let broken = studio.photograph().iter().filter(|(.., pixel)| !pixel.iter().all(|c| c.is_finite())).count();
+            assert!(broken == 0, "{broken} pixels without a color, {above} m above the water at {fov} degrees");
+        }
+    }
+}
+
+#[test]
+fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
+    let pixel = |sum: f64| {
+        let wave = Wave {
+            amplitude: 1.0,
+            wavelength: std::f64::consts::TAU / sum,
+            heading_deg: 0.0,
+            steepness: 1.0,
+            phase: 0.0,
+        };
+        let swell = || Swell::new(&SeaState { waves: vec![wave], ..default() });
+        let prepared = Prepared {
+            radii: super::grid::radii(&swell()),
+            spacings: super::Spacings::new(&swell()),
+            swell: swell(),
+            hulls: Vec::new(),
+            floating: Vec::new(),
+            sides: default(),
+            masks: default(),
+            ocean: Box::new(eng_ocean::FlatWater::default()),
+            floor: None,
+            ground: Vec::new(),
+        };
+        let lens = Projection::Perspective(PerspectiveProjection { fov: 5f32.to_radians(), ..default() });
+        let view = View::new(&Transform::from_xyz(0.0, 10.0, 0.0), &lens, 0.0);
+        sea_terms(&prepared, &default(), &default(), &default(), default(), &view, None).pixel
+    };
+    assert!(pixel(0.79) > 0.0 && pixel(0.81) == 0.0);
+}

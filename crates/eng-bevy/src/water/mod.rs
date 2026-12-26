@@ -199,7 +199,8 @@ struct SeaTerms {
     bows: [Bow; MAX_HULLS],
     /// The camera, for spray around it.
     eye: Vec3,
-    spare: f32,
+    /// How sharply a wind's sea can bend, in 1 / metres.
+    bend: f32,
     /// For [`Traced`] water, see [`Swell`]. `pixel` is the angle one covers, or 0 if the water isn't traced.
     top: f32,
     pixel: f32,
@@ -467,12 +468,8 @@ fn update(
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
-    (mut materials, mut images, mut view_grid, mut sprays): (
-        ResMut<Assets<WaterMaterial>>,
-        ResMut<Assets<Image>>,
-        ResMut<ViewGrid>,
-        ResMut<Assets<SprayMaterial>>,
-    ),
+    (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
+    (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
     bursts: Res<film::Bursts>,
 ) {
     let Some((place, lens, camera)) = camera.iter().next() else { return };
@@ -623,7 +620,7 @@ fn sea_terms(
         bursts: [Burst::default(); BURSTS],
         bows: [Bow::default(); MAX_HULLS],
         eye: view.eye,
-        spare: 0.0,
+        bend: 1.5 * swell.bend,
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
         bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),

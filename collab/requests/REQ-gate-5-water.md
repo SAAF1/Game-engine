@@ -180,6 +180,9 @@ The rows at 100 km were measured before the last changes to #65, which only touc
   | 5° | 3 mm | 0.26 | **0.64** | 18.5 |
   | 2.5° | 3 mm | 0.40 | **0.93** | 33.6 |
 
-  Its own test: `cargo test -p eng-bevy --features dev --lib -- --nocapture open_water_in_a_wind`. Other winds are only tested within 150 m, and open water not at 100 km out.
-- [ ] Seas close to folding, where the sum of k * amplitude * steepness is above 0.8, keep the mesh through a spyglass and log a warning, because following their waves takes thousands of steps. So they miss the gate there. Our seas are at 0.07 to 0.22.
+  Its own test: `cargo test -p eng-bevy --features dev --lib -- --nocapture open_water_in_a_wind`. 100 km out it is the same: at most 0.43, 0.63 and 0.85 pixels. Beside hulls from 200 m to 6 km: at most 39 mm, at the origin and 100 km out. Other winds are only tested within 150 m.
+- [ ] Seas close to folding, where the sum of k * amplitude * steepness is above 0.8, keep the mesh through a spyglass and log a warning. A reviewer's copy of the shader on a CPU gave, at 0.81: 30 to 62 pixels off at 5 degrees, 66 to 97 at 2.5, and 2.4 to 5.9 through a normal lens. Our seas are at 0.07 to 0.22.
+- [ ] Steep seas below that limit can miss it through a spyglass too: two rounds don't quite undo the sideways motion. For one 60 m wave at steepness 1: 1.3 pixels at a sum of 0.4, 4 at 0.5, 23 at 0.8. Eight rounds give 0.2 at 0.5.
+- [ ] **The rough sea of the physics gates** (`m1_rough.sea.ron`, waves twice as high) through a normal lens: **1.92 pixels** at worst, 99% within 1.18, and 26 mm within 150 m. Through 5 and 2.5 degrees it passes with 0.21. A hand-written sea still uses the mesh through a normal lens; the grid of a wind's sea would cure that too.
+- [ ] A wind's sea in a scene with a shore keeps the mesh, because the shore's own waves are drawn on it. There it misses the gate beyond 150 m as before, by up to 1.9 pixels through a normal lens and 34 through a spyglass.
 - [ ] With the mirror on: reflections end 3 km away, where a ship is still large through a spyglass, and water far in front of a ship only looks 80 m along the reflected ray.
