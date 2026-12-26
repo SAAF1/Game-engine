@@ -1,0 +1,69 @@
+{
+  "name": "worm",
+  "source": {
+    "file": "worm.glb",
+    "bytes": 111500,
+    "unzippedBytes": 111500,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 2131,
+    "triangles": 3316,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "worm.glb": {
+      "bytes": 111832,
+      "sha256": "c725162bc7164295293ede7e16f0d5313199836e5e82ae413eaffb568597ebf9"
+    },
+    "worm.astc.glb": {
+      "bytes": 111840,
+      "sha256": "59270a68e14e2d7c2aa29f20454101009071e9b50cea0d07d89363c7f98d60bc"
+    },
+    "worm.model.ron": {
+      "bytes": 1504,
+      "sha256": "268a972be20e6d9f97b60dd97346442c506bf998a4782bcd5fee9c06c448cd8e"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "triangles": 2248,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "triangles": 792,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "triangles": 276,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}

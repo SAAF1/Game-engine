@@ -1,0 +1,19 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "handspike.glb",
+    gltf_path_astc: "handspike.astc.glb",
+    lods: [
+        (nodes: ["iron_LOD0", "spar_ash_LOD0"], min_screen_height: 0.3),
+        (nodes: ["iron_LOD1", "spar_ash_LOD1"], min_screen_height: 0.1),
+        (nodes: ["iron_LOD2", "spar_ash_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: Compound(parts: [
+        ((position: (0.0, 0.25, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.052, -0.25, -0.052), (-0.052, -0.25, 0.052), (-0.052, 0.25, -0.052), (-0.052, 0.25, 0.052), (0.052, -0.25, -0.052), (0.052, -0.25, 0.052), (0.052, 0.25, -0.052), (0.052, 0.25, 0.052)])),
+        ((position: (0.0, 1.14, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(0.044, -0.66, 0.0), (0.031113, -0.66, -0.031113), (0.0, -0.66, -0.044), (-0.031113, -0.66, -0.031113), (-0.044, -0.66, 0.0), (-0.031113, -0.66, 0.031113), (0.0, -0.66, 0.044), (0.031113, -0.66, 0.031113), (0.026, 0.66, 0.0), (0.018385, 0.66, -0.018385), (0.0, 0.66, -0.026), (-0.018385, 0.66, -0.018385), (-0.026, 0.66, 0.0), (-0.018385, 0.66, 0.018385), (0.0, 0.66, 0.026), (0.018385, 0.66, 0.018385)])),
+    ]),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

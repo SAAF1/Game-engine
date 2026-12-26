@@ -1,0 +1,69 @@
+{
+  "name": "rammer",
+  "source": {
+    "file": "rammer.glb",
+    "bytes": 76404,
+    "unzippedBytes": 76404,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 1407,
+    "triangles": 1796,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "rammer.glb": {
+      "bytes": 76572,
+      "sha256": "58089b30a1c94242b5bb118972f35fe86bdedac74f1996f6a80b8d93444327f5"
+    },
+    "rammer.astc.glb": {
+      "bytes": 76580,
+      "sha256": "ba4f10fe5686db38226bfe2170ed180ca1fdae8b3c08efa71e2cc40a34b0d14e"
+    },
+    "rammer.model.ron": {
+      "bytes": 1571,
+      "sha256": "d14c8242d1cc115d85a398c5f45fac7068831cd8c3b4e152aedc087033d9f0e3"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "triangles": 1296,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 3,
+      "triangles": 336,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 3,
+      "triangles": 164,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "spar"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}

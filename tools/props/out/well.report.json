@@ -1,0 +1,73 @@
+{
+  "name": "well",
+  "source": {
+    "file": "well.glb",
+    "bytes": 330200,
+    "unzippedBytes": 330200,
+    "nodes": 21,
+    "meshes": 21,
+    "vertices": 6736,
+    "triangles": 6600,
+    "attributes": 84,
+    "materials": 7,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "well.glb": {
+      "bytes": 330840,
+      "sha256": "78559a63a838d571b1920d90fc4853769091a45f5f3f72bb9f0397001fa7a7df"
+    },
+    "well.astc.glb": {
+      "bytes": 330860,
+      "sha256": "77f4f8c6076b16695d4c0fd828cb18ab223a78358351acad9a701df8a8e39b9b"
+    },
+    "well.model.ron": {
+      "bytes": 2665,
+      "sha256": "14539c5a9e0e6fe28f1619a427def7de9578bf597508a031fe5042fffe34ca9e"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 7,
+      "triangles": 5284,
+      "minScreenHeight": 0.4
+    },
+    {
+      "nodes": 7,
+      "triangles": 1144,
+      "minScreenHeight": 0.14
+    },
+    {
+      "nodes": 7,
+      "triangles": 172,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "rope",
+    "spar",
+    "stone",
+    "tarred"
+  ],
+  "collisionShapes": 6,
+  "warnings": []
+}

@@ -1,0 +1,71 @@
+{
+  "name": "fence",
+  "source": {
+    "file": "fence.glb",
+    "bytes": 98868,
+    "unzippedBytes": 98868,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 1901,
+    "triangles": 1876,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "fence.glb": {
+      "bytes": 99484,
+      "sha256": "6ed281b5b8d6bcc5cf7644f061c2160cbc5bf4517f643d8f070f0a4cdc93b14a"
+    },
+    "fence.astc.glb": {
+      "bytes": 99496,
+      "sha256": "c160a44e5ac64073a94081f23d148280f48126cb9697252d0ba3b8a2cf47fe29"
+    },
+    "fence.model.ron": {
+      "bytes": 1418,
+      "sha256": "a80d7369e59ce710b73f488520691b78968cfee5532861ac85081a6a3c340946"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 1336,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 4,
+      "triangles": 444,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 4,
+      "triangles": 96,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar",
+    "tarred"
+  ],
+  "collisionShapes": 3,
+  "warnings": []
+}

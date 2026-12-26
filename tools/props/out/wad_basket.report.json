@@ -1,0 +1,70 @@
+{
+  "name": "wad_basket",
+  "source": {
+    "file": "wad_basket.glb",
+    "bytes": 240112,
+    "unzippedBytes": 240112,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 4758,
+    "triangles": 6216,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "wad_basket.glb": {
+      "bytes": 240328,
+      "sha256": "239ce359cbe3a82e5f10c9959e1ac656a06bef15b0181b58d9d21acdf6cf7206"
+    },
+    "wad_basket.astc.glb": {
+      "bytes": 240336,
+      "sha256": "d490c02a4b872df8d3ad217d2a5c05aec954c479c2a45eac03b48c805846a203"
+    },
+    "wad_basket.model.ron": {
+      "bytes": 1653,
+      "sha256": "84e9a0eb0c08ecb793159266493b4d6e02d236be4023b1b23063f44ef6c04b2b"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "triangles": 4764,
+      "minScreenHeight": 0.32
+    },
+    {
+      "nodes": 4,
+      "triangles": 1168,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 4,
+      "triangles": 284,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "rope",
+    "spar"
+  ],
+  "collisionShapes": 2,
+  "warnings": []
+}
