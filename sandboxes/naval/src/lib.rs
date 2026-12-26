@@ -1,8 +1,10 @@
 //! The limits of the physics gates in `docs/specs/SPEC-M1-sea-legs-and-iron.md`, for the scenes in `scenarios/`.
 //! Loosening one needs its own pull request, approved by the owner (AGENTS.md, rule 6).
 
-use eng_sim::Report;
+use eng_sim::{Report, Sim, SimApi, SimError};
 use std::path::PathBuf;
+
+mod lifted;
 
 /// The scene of a gate.
 pub fn scene(name: &str) -> PathBuf {
@@ -20,10 +22,19 @@ pub struct Gate {
     pub known_failure: Option<&'static str>,
     /// How long the gate has to run to count, simulated seconds. `cargo xtask sim` says so when a run was shorter.
     pub needs_s: f64,
+    /// Waves only lift her, as before they also pushed: see `lifted.rs`.
+    pub only_lifted: bool,
+}
+
+impl Gate {
+    /// The scene, ready to play.
+    pub fn load(&self) -> Result<Sim, SimError> {
+        if self.only_lifted { lifted::load(&scene(self.name)) } else { Sim::load(&scene(self.name)) }
+    }
 }
 
 const fn gate(name: &'static str, check: fn(&Report) -> Vec<String>) -> Gate {
-    Gate { name, check, known_failure: None, needs_s: 0.0 }
+    Gate { name, check, known_failure: None, needs_s: 0.0, only_lifted: false }
 }
 
 /// Gate 4 asks for 10 minutes. `cargo xtask check` plays less.
@@ -31,7 +42,12 @@ const fn ten_minutes(gate: Gate) -> Gate {
     Gate { needs_s: 600.0, ..gate }
 }
 
-pub const GATES: [Gate; 14] = [
+/// The old scenes, which test what they always did: the deck moves exactly as before waves pushed ships.
+const fn lifted(gate: Gate) -> Gate {
+    Gate { only_lifted: true, ..gate }
+}
+
+pub const GATES: [Gate; 26] = [
     ten_minutes(gate("calm", calm)),
     gate("heel", heel),
     ten_minutes(gate("waves_1", waves)),
@@ -46,6 +62,18 @@ pub const GATES: [Gate; 14] = [
     gate("people_leaned_on_4", people_leaned_on),
     gate("people_knocked_1", people_knocked),
     gate("people_knocked_2", people_knocked),
+    lifted(ten_minutes(gate("lifted_waves_1", waves))),
+    lifted(ten_minutes(gate("lifted_waves_2", waves))),
+    lifted(ten_minutes(gate("lifted_waves_3", waves))),
+    lifted(ten_minutes(gate("lifted_waves_4", waves))),
+    lifted(gate("lifted_volley", volley)),
+    lifted(gate("lifted_people", people)),
+    lifted(gate("lifted_people_leaned_on_1", people_leaned_on)),
+    lifted(gate("lifted_people_leaned_on_2", people_leaned_on)),
+    lifted(gate("lifted_people_leaned_on_3", people_leaned_on)),
+    lifted(gate("lifted_people_leaned_on_4", people_leaned_on)),
+    lifted(gate("lifted_people_knocked_1", people_knocked)),
+    lifted(gate("lifted_people_knocked_2", people_knocked)),
 ];
 
 pub fn find(name: &str) -> Option<&'static Gate> {
@@ -78,14 +106,14 @@ impl Failures {
         let found: Vec<&str> = report.floats.iter().map(|hull| hull.name.as_str()).collect();
         self.require(found == names, || format!("floating hulls are {found:?}, not {names:?}"));
         for hull in &report.floats {
-            // The spec gives no numbers for "bounded". The waves add up to 1.9 m, and a hull this size
+            // The spec gives no numbers for "bounded". The waves add up to 3.8 m, and a hull this size
             // that heels past 45 degrees or leaves the water by half its draft is out of control.
             self.at_most(&format!("{}: height above or below calm, m", hull.name), hull.max_error_m, 4.0);
             self.at_most(&format!("{}: heel, degrees", hull.name), hull.max_heel_deg, 45.0);
         }
     }
 
-    /// The sea really moves the hulls. 3 degrees is our own number; the test sea rolls them to about 12.
+    /// The sea really moves the hulls. 3 degrees is our own number; the seas here roll them to about 12.
     fn rolling(&mut self, report: &Report) {
         for hull in &report.floats {
             self.require(hull.max_heel_deg.is_some_and(|heel| heel >= 3.0), || {

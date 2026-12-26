@@ -347,7 +347,7 @@ The two traits exist so tests can use fakes. The real types are `eng_physics::Wo
 
 ## Example files
 
-`m1.sea.ron`, the sea state every Milestone 1 gate uses:
+`m1.sea.ron`, the test sea. Gate 5 uses it as it is, the others also a rougher version:
 
 ```ron
 (waves: [
