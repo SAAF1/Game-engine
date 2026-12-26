@@ -8,7 +8,7 @@ const minus = (a, b) => add(a, b, -1), size = (v) => Math.hypot(...v), lerp = (a
 const DEGREES = Math.PI / 180;
 /** Where the wind she feels comes from, in degrees from the bow to starboard. The decision scene gives about 130. */
 export const WIND_FROM = 130;
-const SPAR = 'surface:spar', BLACK = 'surface:tarred', TARRED = 'surface:rope/tarred', HEMP = 'surface:rope';
+const SPAR = 'surface:spar/mast', BLACK = 'surface:tarred', TARRED = 'surface:rope/tarred', HEMP = 'surface:rope';
 
 /** `head`s are where each part of the mast ends. The masts stand where the plain ship has them, for collisions. */
 const MASTS = {
