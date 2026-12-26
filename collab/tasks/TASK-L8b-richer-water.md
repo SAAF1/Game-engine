@@ -52,3 +52,9 @@ The first one read as white paint on the planks. Now:
    - One recoil test fails, she drifts 10.4 m aside (limit 10), and wanders up to 26 degrees without a helm. For each: is the model wrong or the test, with a number from a textbook or a real ship?
    - Water work for 60 columns and 112 waves went up to 0.38 ms a step.
 4. `check --all`, `shaders` and `external` for this branch. Only this crate's tests have run (62 pass).
+
+## Left from the review of L8a
+- Done here: no `pow` of a negative number at the edges of a wake. The V fades along the line of sight, and `reach()` no longer cuts off beyond 100 times the eye's height.
+- Open: a few single blue pixels in the reflection of two ships.
+- `cargo xtask external` fails here until its scene has something afloat, because nothing in it uses `film.wesl`. The change to `tools/external-project` is with the coordinator, and it passes with that.
+- The torn bow wave, the hull's dark reflection and the less blue water are on `m2/together-l8b` so far.

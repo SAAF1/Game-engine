@@ -447,7 +447,8 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
 @if(TRACED)
 fn reach(hit: Hit, eye: vec3<f32>, ray: vec3<f32>, turn: vec3<f32>) -> vec2<f32> {
     let normal = normalize(vec3(-hit.slope.x, 1.0, -hit.slope.y));
-    let facing_us = min(dot(normal, ray), -0.01);
+    // Only so that it never divides by zero: far out the eye looks along the water at a hundredth and less.
+    let facing_us = min(dot(normal, ray), -0.0005);
     let t = distance(hit.world, eye);
     return t * (turn - ray * dot(normal, turn) / facing_us).xz;
 }
@@ -600,7 +601,12 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
 /// How much of a wave is left after averaging it over one pixel. Picking a single point instead would
 /// make distant water flicker.
 fn seen_share(w: Wave, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
-    let step = w.k * vec2(dot(w.direction, dx), dot(w.direction, dy));
+    return left_of(w.k * w.direction, dx, dy);
+}
+
+/// The same for waves of which `turn` radians pass per metre.
+fn left_of(turn: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let step = vec2(dot(turn, dx), dot(turn, dy));
     return exp(-0.7 * dot(step, step));
 }
 
@@ -767,14 +773,14 @@ struct Wake {
     slope: vec2<f32>,
 }
 
-/// What passing ships left here. `hull` is the distance to the nearest hull, `pixel` how far one reaches.
-fn wakes(place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
+/// What passing ships left here. `hull` is the distance to the nearest hull, `dx` and `dy` how far one pixel reaches.
+fn wakes(place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
     var out = Wake(0.0, 0.0, vec2(0.0));
     for (var i = 0u; i < sea.wake_count; i++) {
         if sea.wakes[i].count < 2u || distance(place, sea.wakes[i].points[0].xy) > sea.wakes[i].reach {
             continue;
         }
-        let one = wake(i, place, hull, pixel);
+        let one = wake(i, place, hull, dx, dy);
         out.foam = max(out.foam, one.foam);
         out.milky = max(out.milky, one.milky);
         out.slope += one.slope;
@@ -801,7 +807,7 @@ fn band_behind(from_stern: f32, ago: f32, speed: f32, side: f32, eddies: f32, ha
     return band * vec2(0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0), exp(-age / 11.0));
 }
 
-fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
+fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
     let half_length = sea.wakes[i].half_length;
     let beam = sea.wakes[i].half_beam;
     // The nearest point on the ship's path: metres behind her middle, metres to the side, when, how fast.
@@ -867,14 +873,14 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, pixel: f32) -> Wake {
     let first = sea.wakes[i].points[0].xy - sea.wakes[i].points[1].xy;
     let onward = smoothstep(0.2, 0.7, dot(ahead, first / max(length(first), 1e-3)));
     let fades = onward * going * exp(-from_bow / 140.0) * (1.0 - smoothstep(26.0, 34.0, ago));
-    let on_arm = fades * exp(-off_arm * off_arm) * exp(-0.7 * pow(1.5 * k * pixel, 2.0));
     let out_dir = vec2(-ahead.y, ahead.x) * sign(side);
     let arm_dir = 0.816 * ahead + 0.577 * out_dir;
+    let on_arm = fades * exp(-off_arm * off_arm) * left_of(1.5 * k * arm_dir, dx, dy);
     let arm_phase = 1.5 * k * (0.816 * -from_bow + 0.577 * abs(side));
     let between = fades * (1.0 - smoothstep(0.7 * arm, arm, abs(side))) * smoothstep(0.0, 6.0, from_stern);
     let begins = smoothstep(0.0, 5.0, from_bow);
     let slope = arm_dir * 0.34 * begins * on_arm * cos(arm_phase)
-        + ahead * 0.1 * between * exp(-0.7 * pow(k * pixel, 2.0)) * cos(-k * from_bow);
+        + ahead * 0.1 * between * left_of(k * ahead, dx, dy) * cos(-k * from_bow);
     // Close to the ship the steepest of them spill over.
     let spilling = going * on_arm * smoothstep(0.55, 1.0, sin(arm_phase)) * exp(-from_bow / 30.0) * smoothstep(3.0, 6.0, speed);
     return Wake(saturate(max(foam, 0.6 * spilling * (0.4 + torn))), saturate(milky), slope);
@@ -1016,7 +1022,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
 
     let pixel = sqrt(length(dx) * length(dy));
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
-    let passed = wakes(in.world.xz, ships.distance, pixel);
+    let passed = wakes(in.world.xz, ships.distance, dx, dy);
     var slope = water.slope + passed.slope;
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let ground = floor_at(in.rest);
