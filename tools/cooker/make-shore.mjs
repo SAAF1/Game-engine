@@ -595,7 +595,7 @@ function beachSolids() {
 /** The height of the ground on a square grid, metres above the sea, for the water's shallows. Same layout as a physics height ground. */
 export function heights(side = 261, spacing = 2) {
   const origin = [-230, 0], half = ((side - 1) * spacing) / 2, list = [];
-  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { const x = origin[0] - half + i * spacing, z = origin[1] - half + j * spacing; list.push(Math.round((x > -26 ? -8 : ground(x, z)) * 1000) / 1000); }
+  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { const x = origin[0] - half + i * spacing, z = origin[1] - half + j * spacing; list.push(Math.round((x > -26 ? -8 : drawn(clamp(x, -369.99, -26.01), clamp(z, -259.99, 259.99))) * 1000) / 1000); }
   return { side, spacing, origin, heights: list };
 }
 

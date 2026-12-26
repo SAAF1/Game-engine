@@ -1,10 +1,10 @@
 # L11g: The shore's ground as one height map
 
-- **Status:** WORKING, on branch `m2/l11g-ground`, on top of #115
-- **Next:** run all checks, a test for mistakes in a recipe's `ground`, then the PR. After that, triangles on the deck and at the boathouse
+- **Status:** IN REVIEW, on branch `m2/l11g-ground`
+- **Next:** on `m2/l11h-faults`: the sails' streaks, then the two geometry audits of 2026-12-26 (chain plates over gun ports, slipway and boat in the air), then triangles on the deck and at the boathouse
 - **Owner:** Assets lane
 - **Owns:** `tools/cooker/`
-- **Depends on:** #115
+- **Depends on:** nothing open
 
 ## Done
 - `shore` has one height map with a point every half metre instead of 3,800 blocks. 99.9% of the places are within 10 cm of the drawn ground; the worst is 40 cm, at a sharp edge high in the gully. Before it was 2.3 m.
