@@ -138,7 +138,7 @@ fn ten_minutes_of_waves_stay_bounded() {
 fn below(ocean: &GerstnerOcean, at: DVec3, t: f64, from: f64, to: f64) -> (DVec3, DVec3) {
     // Where the water above `at` rests, by trying again and again.
     let mut rest = at;
-    let waves = ocean.sea().waves.clone();
+    let waves = ocean.sea().felt_waves();
     let angle = |w: &Wave, p: DVec3| {
         let [dx, dz] = w.direction();
         w.wavenumber() * (dx * p.x + dz * p.z) - w.angular_frequency() * t + w.phase
@@ -178,6 +178,7 @@ fn below(ocean: &GerstnerOcean, at: DVec3, t: f64, from: f64, to: f64) -> (DVec3
 fn a_long_swell_does_not_roll_a_hull_that_lies_flat_on_it() {
     let sea = SeaState {
         waves: vec![Wave { amplitude: 20.0, wavelength: 4000.0, heading_deg: 90.0, steepness: 0.0, phase: 0.0 }],
+        ..Default::default()
     };
     let ocean = GerstnerOcean::new(sea).unwrap();
     let boat = Boat::test_hull();
@@ -198,8 +199,8 @@ fn a_long_swell_does_not_roll_a_hull_that_lies_flat_on_it() {
 /// Waves only move the water near the surface.
 #[test]
 fn deep_water_is_still() {
-    {
-        let ocean = m1();
+    let wind = GerstnerOcean::new(SeaState::from_ron(include_str!("../../../scenarios/m2.sea.ron")).unwrap()).unwrap();
+    for ocean in [m1(), wind] {
         let near = ocean.below(40.0, -7.0, 3.0, 0.0, 1e-9);
         let surface = ocean.sample(40.0, -7.0, 3.0);
         let slope = DVec3::new(-surface.normal.x, 0.0, -surface.normal.z) / surface.normal.y;
@@ -308,7 +309,11 @@ fn extreme_seas_and_starts_never_give_nans() {
         steepness: fold * 260.0 / TAU / amplitude,
         phase: 0.0,
     };
-    let ocean = GerstnerOcean::new(SeaState { waves: vec![wave(20.0, 10.0, 0.6), wave(10.0, 100.0, 0.39)] }).unwrap();
+    let ocean = GerstnerOcean::new(SeaState {
+        waves: vec![wave(20.0, 10.0, 0.6), wave(10.0, 100.0, 0.39)],
+        ..Default::default()
+    })
+    .unwrap();
     for height in [-500.0, 0.0, 500.0] {
         for heel in [0.0, 90.0, 180.0] {
             let mut boat = Boat::test_hull();
