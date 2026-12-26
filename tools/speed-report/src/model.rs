@@ -25,10 +25,36 @@ pub const BENCHMARK_SCENARIO_CAMERAS: [&str; 4] = ["water", "deck", "both", "sea
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ParsedDocument {
     pub runs: Vec<BenchmarkRun>,
+    /// Optional processor physics benchmark sections (`physics, on 1 of N processor cores...`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub physics: Vec<PhysicsSection>,
     pub unfinished_markers: usize,
     pub missing: Vec<MissingItem>,
     pub warnings: Vec<String>,
     pub ignored_lines: usize,
+}
+
+/// Parsed `physics, on 1 of N processor cores...` section emitted by `bench_physics.rs`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PhysicsSection {
+    pub cores_used: Option<u32>,
+    pub cores_total: Option<u32>,
+    pub step_budget_ms: Option<f64>,
+    pub steps_per_second: Option<f64>,
+    pub rows: Vec<PhysicsRow>,
+}
+
+/// One measured (or unmeasured) scenario row inside a physics benchmark section.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PhysicsRow {
+    pub name: String,
+    pub median_ms: Option<f64>,
+    pub p95_ms: Option<f64>,
+    pub worst_ms: Option<f64>,
+    pub steps: Option<u64>,
+    pub status: Option<String>,
+    pub unmeasured_reason: Option<String>,
+    pub truncated: bool,
 }
 
 /// A single `Benchmark` / `Benchmark 2` / `Benchmark 3` block (or implicit block if header was cut off).
@@ -99,6 +125,8 @@ pub struct ExtraEntry {
     pub held_back_hz: Option<f64>,
     pub skipped_reason: Option<String>,
     pub unmeasured_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_valid_reason: Option<String>,
 }
 
 /// Machine, display, and scene metadata parsed from a run's header.
@@ -185,6 +213,8 @@ pub struct CameraSample {
     pub avg_fps: Option<f64>,
     pub frame_count: Option<u64>,
     pub unmeasured_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_valid_reason: Option<String>,
     pub frame: Option<FrameStats>,
     /// True if `bench.rs` itself printed `MAYBE HELD BACK`.
     pub bench_held_back: bool,
@@ -247,9 +277,10 @@ pub struct MissingItem {
     pub detail: String,
 }
 
-/// Canonical grouping key for a render configuration (resolution + quality + light).
+/// Canonical grouping key for a render configuration (scene + resolution + quality + light).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ConfigKey {
+    pub scene: String,
     pub pixels: u64,
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -258,9 +289,16 @@ pub struct ConfigKey {
 }
 
 impl ConfigKey {
-    pub fn from_picture(pic: Option<&PictureInfo>) -> Self {
+    /// Builds a configuration key from optional `scene:` string and `picture:` metadata.
+    pub fn from_scene_and_picture(scene: Option<&str>, pic: Option<&PictureInfo>) -> Self {
+        let scene = scene
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_else(|| "unknown".to_owned());
         match pic {
             Some(p) => Self {
+                scene,
                 pixels: match (p.width, p.height) {
                     (Some(w), Some(h)) => u64::from(w) * u64::from(h),
                     _ => 0,
@@ -271,6 +309,7 @@ impl ConfigKey {
                 light: p.light.clone().unwrap_or_else(|| "unknown".to_owned()),
             },
             None => Self {
+                scene,
                 pixels: 0,
                 width: None,
                 height: None,
@@ -278,6 +317,15 @@ impl ConfigKey {
                 light: "unknown".to_owned(),
             },
         }
+    }
+
+    pub fn from_picture(pic: Option<&PictureInfo>) -> Self {
+        Self::from_scene_and_picture(None, pic)
+    }
+
+    /// Compact scene identifier (strips `, real simulation` suffix when present).
+    pub fn short_scene(&self) -> &str {
+        self.scene.strip_suffix(", real simulation").unwrap_or(&self.scene)
     }
 
     pub fn size_label(&self) -> String {
@@ -294,6 +342,12 @@ impl ConfigKey {
         if self.quality == "unknown" { size } else { format!("{size} {}", self.quality) }
     }
 
+    /// Scene + size + quality label for headings (e.g. `benchmark.scenario.ron, 1920x1080 Medium`).
+    pub fn scene_size_quality_label(&self) -> String {
+        let sq = self.size_quality_label();
+        if self.scene == "unknown" { sq } else { format!("{}, {sq}", self.short_scene()) }
+    }
+
     pub fn label(&self) -> String {
         let size = self.size_label();
         match (self.quality.as_str(), self.light.as_str()) {
@@ -302,6 +356,12 @@ impl ConfigKey {
             ("unknown", l) => format!("{size} {l}"),
             (q, l) => format!("{size} {q} {l}"),
         }
+    }
+
+    /// Full label including scene when known (e.g. `benchmark.scenario.ron | 1920x1080 Medium Noon`).
+    pub fn full_label(&self) -> String {
+        let base = self.label();
+        if self.scene == "unknown" { base } else { format!("{} | {base}", self.short_scene()) }
     }
 }
 
@@ -350,16 +410,29 @@ pub enum CostSource {
     CameraFallback,
 }
 
+/// Clock source used to measure a [`SubsystemCost`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum CostMetric {
+    /// Graphics card hardware timestamp timer (`graphics card ...`).
+    GpuCard,
+    /// Whole-frame wall-clock time (`whole frame:` / `frame ...`).
+    #[default]
+    WholeFrame,
+}
+
 /// Ranked or isolated cost of a subsystem / GPU pass / fallback camera.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubsystemCost {
     pub name: String,
+    pub config: ConfigKey,
     pub config_label: String,
     pub source: CostSource,
+    /// Clock used for `cost_ms` (`GpuCard` whenever card timing is present; `WholeFrame` fallback otherwise).
+    pub metric: CostMetric,
     pub cost_ms: f64,
     pub share_60_pct: f64,
     pub share_30_pct: f64,
-    /// Share of the matched baseline whole-frame `p50`, when known.
+    /// Share of the matched baseline GPU or whole-frame `p50`, when known.
     pub share_frame_pct: Option<f64>,
     /// Peak camera name and cost in ms across the cameras contributing to this entry.
     pub peak_camera: Option<String>,
@@ -368,11 +441,29 @@ pub struct SubsystemCost {
     pub camera_count: usize,
     /// Repeat spread in ms when derived from repeated runs.
     pub spread_ms: Option<f64>,
+    /// Measurement uncertainty magnitude `|drift|` from `"like the first again"`, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uncertainty_ms: Option<f64>,
+    /// Signed drift (`again - first`) from `"like the first again"`, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_drift_ms: Option<f64>,
+    /// True when `cost_ms <= uncertainty_ms` ("too close to tell").
+    #[serde(default)]
+    pub too_close_to_tell: bool,
     /// Optional explanatory note (e.g., `"incl. 4.20 ms sea"`).
     pub note: Option<String>,
 }
 
-/// Summary row for a single camera at a single `(resolution, quality, light)` configuration.
+/// End-of-run repeat drift (`"like the first again"` minus first line) from `bench/extra.rs`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtraDrift {
+    pub config: ConfigKey,
+    pub camera: String,
+    pub frame_drift_ms: Option<f64>,
+    pub gpu_drift_ms: Option<f64>,
+}
+
+/// Summary row for a single camera at a single `(scene, resolution, quality, light)` configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraSummary {
     pub camera: String,
@@ -389,12 +480,21 @@ pub struct CameraSummary {
     pub p99_spread_ms: Option<f64>,
     /// Ordered sequence of `p50` values across repeats (used for thermal drift analysis).
     pub repeat_p50s: Vec<f64>,
-    /// Ordered sequence of GPU total values across repeats, if measured.
+    /// Median GPU total time across repeats, if measured.
     pub gpu_total_ms: Option<f64>,
+    /// Peak-to-peak spread of GPU total time across repeats, if >= 2 repeats were GPU-timed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_spread_ms: Option<f64>,
+    /// Number of `NOT VALID` samples excluded from medians for this camera.
+    #[serde(default)]
+    pub excluded_invalid: usize,
+    /// Reason from the excluded `NOT VALID` sample(s), when any were dropped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalid_reason: Option<String>,
     pub unmeasured_reason: Option<String>,
 }
 
-/// Summary of all baseline cameras at one `(resolution, quality, light)` configuration.
+/// Summary of all baseline cameras at one `(scene, resolution, quality, light)` configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolutionSummary {
     pub config: ConfigKey,
@@ -408,18 +508,55 @@ pub struct ResolutionSummary {
     pub cameras: Vec<CameraSummary>,
 }
 
+/// Aggregated summary of the `physics, on 1 of N processor cores...` section.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PhysicsSummary {
+    pub cores_used: Option<u32>,
+    pub cores_total: Option<u32>,
+    pub step_budget_ms: Option<f64>,
+    pub steps_per_second: Option<f64>,
+    pub runs: usize,
+    pub rows: Vec<PhysicsRowSummary>,
+}
+
+/// Aggregated summary for one physics benchmark case.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PhysicsRowSummary {
+    pub name: String,
+    pub repeats: usize,
+    pub median_ms: Option<f64>,
+    pub p95_ms: Option<f64>,
+    pub worst_ms: Option<f64>,
+    pub steps: Option<u64>,
+    pub share_budget_pct: Option<f64>,
+    pub spread_ms: Option<f64>,
+    pub status: Option<String>,
+    pub unmeasured_reason: Option<String>,
+}
+
 /// Complete single-file analysis result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SingleReport {
     pub meta: RunMeta,
+    /// Distinct scenes present in the report, in first-seen document order.
+    pub scenes: Vec<String>,
     pub total_runs: usize,
     pub baseline_runs: usize,
     pub ablation_runs: usize,
+    /// Single consistent `(scene, size, quality, light)` configuration used for `top_expensive` and default display.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_config: Option<ConfigKey>,
     pub top_expensive: Vec<SubsystemCost>,
     pub top_is_camera_fallback: bool,
     pub resolutions: Vec<ResolutionSummary>,
     pub isolated_subsystems: Vec<SubsystemCost>,
     pub gpu_passes: Vec<SubsystemCost>,
+    /// Per-config `"like the first again"` repeat drifts from `bench/extra.rs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_drifts: Vec<ExtraDrift>,
+    /// Processor physics benchmark summary when present in the report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physics: Option<PhysicsSummary>,
     pub diagnostics: Vec<Diagnostic>,
     pub missing: Vec<MissingItem>,
     pub warnings: Vec<String>,
@@ -473,6 +610,8 @@ pub struct DiffReport {
     pub whole_frame_p99: Vec<DiffRow>,
     pub subsystems: Vec<DiffRow>,
     pub gpu_passes: Vec<DiffRow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub physics: Vec<DiffRow>,
     pub only_in_old: BTreeSet<String>,
     pub only_in_new: BTreeSet<String>,
     pub diagnostics: Vec<Diagnostic>,

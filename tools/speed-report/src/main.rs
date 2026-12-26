@@ -1,12 +1,12 @@
 //! CLI entry point for `speed-report`.
 //!
 //! Usage:
-//!   speed-report <run.txt> [--json]
+//!   speed-report <run.txt> [--all] [--json]
 //!   speed-report <old.txt> <new.txt> [--json]
 
 #![forbid(unsafe_code)]
 
-use speed_report::{analyze_text, diff_reports, render_diff, render_single};
+use speed_report::{RenderOptions, analyze_text, diff_reports, render_diff, render_single_with_options};
 use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
@@ -15,11 +15,12 @@ const USAGE: &str = "\
 speed-report — parse, diagnose, summarize, and diff eng-view benchmark reports
 
 USAGE:
-  speed-report <run.txt> [--json]
+  speed-report <run.txt> [--all] [--json]
   speed-report <old.txt> <new.txt> [--json]
-  speed-report - [--json]          (read a single report from stdin)
+  speed-report - [--all] [--json]          (read a single report from stdin)
 
 OPTIONS:
+  --all        Show all scenes, sizes, and quality levels (default shows the primary scene/size on one page)
   --json       Emit structured JSON instead of the one-page text table
   -h, --help   Print this help text
   -V, --version Print version
@@ -37,6 +38,7 @@ fn main() -> ExitCode {
 
 fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut json = false;
+    let mut show_all = false;
     let mut files: Vec<String> = Vec::new();
     let mut after_double_dash = false;
 
@@ -53,6 +55,10 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                 }
                 "--json" => {
                     json = true;
+                    continue;
+                }
+                "--all" => {
+                    show_all = true;
                     continue;
                 }
                 "--" => {
@@ -77,7 +83,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                 let out = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
                 println!("{out}");
             } else {
-                print!("{}", render_single(&label, &report));
+                print!("{}", render_single_with_options(&label, &report, RenderOptions { show_all }));
             }
             Ok(())
         }

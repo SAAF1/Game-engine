@@ -1,8 +1,8 @@
 //! Noise-gated diff engine comparing `old.txt` vs `new.txt` against between-repeat spread.
 
 use crate::model::{
-    CameraSummary, ConfigKey, CostSource, Diagnostic, DiagnosticKind, DiffReport, DiffRow, DiffVerdict, Severity,
-    SingleReport, SubsystemCost,
+    CameraSummary, ConfigKey, CostMetric, CostSource, Diagnostic, DiagnosticKind, DiffReport, DiffRow, DiffVerdict,
+    PhysicsSummary, Severity, SingleReport, SubsystemCost,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,17 +22,28 @@ pub fn diff_reports(
     let old_label = old_label.into();
     let new_label = new_label.into();
 
-    let mut old_cams: BTreeMap<(ConfigKey, String), (&str, &CameraSummary)> = BTreeMap::new();
+    let mut all_scenes: BTreeSet<&str> = BTreeSet::new();
+    for s in &old.scenes {
+        all_scenes.insert(s.as_str());
+    }
+    for s in &new.scenes {
+        all_scenes.insert(s.as_str());
+    }
+    let multi_scene = all_scenes.len() > 1;
+
+    let mut old_cams: BTreeMap<(ConfigKey, String), (String, &CameraSummary)> = BTreeMap::new();
     for res in &old.resolutions {
+        let grp = if multi_scene { res.config.full_label() } else { res.config.label() };
         for cam in &res.cameras {
-            old_cams.insert((res.config.clone(), cam.camera.clone()), (res.label.as_str(), cam));
+            old_cams.insert((res.config.clone(), cam.camera.clone()), (grp.clone(), cam));
         }
     }
 
-    let mut new_cams: BTreeMap<(ConfigKey, String), (&str, &CameraSummary)> = BTreeMap::new();
+    let mut new_cams: BTreeMap<(ConfigKey, String), (String, &CameraSummary)> = BTreeMap::new();
     for res in &new.resolutions {
+        let grp = if multi_scene { res.config.full_label() } else { res.config.label() };
         for cam in &res.cameras {
-            new_cams.insert((res.config.clone(), cam.camera.clone()), (res.label.as_str(), cam));
+            new_cams.insert((res.config.clone(), cam.camera.clone()), (grp.clone(), cam));
         }
     }
 
@@ -48,7 +59,7 @@ pub fn diff_reports(
 
     for key in all_keys {
         match (old_cams.get(&key), new_cams.get(&key)) {
-            (Some(&(group, o)), Some(&(_, n))) => {
+            (Some((group, o)), Some((_, n))) => {
                 if o.repeats >= 2 || n.repeats >= 2 {
                     any_repeats = true;
                 }
@@ -79,18 +90,19 @@ pub fn diff_reports(
                     ));
                 }
             }
-            (Some(&(group, o)), None) => {
+            (Some((group, o)), None) => {
                 only_in_old.insert(format!("{group} / camera {}", o.camera));
             }
-            (None, Some(&(group, n))) => {
+            (None, Some((group, n))) => {
                 only_in_new.insert(format!("{group} / camera {}", n.camera));
             }
             (None, None) => {}
         }
     }
 
-    let subsystems = diff_subsystem_lists(&old.isolated_subsystems, &new.isolated_subsystems);
-    let gpu_passes = diff_subsystem_lists(&old.gpu_passes, &new.gpu_passes);
+    let subsystems = diff_subsystem_lists(&old.isolated_subsystems, &new.isolated_subsystems, multi_scene);
+    let gpu_passes = diff_subsystem_lists(&old.gpu_passes, &new.gpu_passes, multi_scene);
+    let physics = diff_physics(old.physics.as_ref(), new.physics.as_ref(), &mut only_in_old, &mut only_in_new);
 
     let mut diagnostics = Vec::new();
     check_env_compatibility(&old_label, old, &new_label, new, &mut diagnostics);
@@ -135,6 +147,7 @@ pub fn diff_reports(
         whole_frame_p99,
         subsystems,
         gpu_passes,
+        physics,
         only_in_old,
         only_in_new,
         diagnostics,
@@ -186,34 +199,98 @@ fn make_diff_row(
     }
 }
 
-fn diff_subsystem_lists(old_list: &[SubsystemCost], new_list: &[SubsystemCost]) -> Vec<DiffRow> {
-    let mut old_map: BTreeMap<(String, CostSource, String), &SubsystemCost> = BTreeMap::new();
+fn diff_subsystem_lists(old_list: &[SubsystemCost], new_list: &[SubsystemCost], multi_scene: bool) -> Vec<DiffRow> {
+    let mut old_map: BTreeMap<(ConfigKey, CostSource, String), &SubsystemCost> = BTreeMap::new();
     for item in old_list {
-        old_map.insert((item.config_label.clone(), item.source, item.name.clone()), item);
+        old_map.insert((item.config.clone(), item.source, item.name.clone()), item);
     }
-    let mut new_map: BTreeMap<(String, CostSource, String), &SubsystemCost> = BTreeMap::new();
+    let mut new_map: BTreeMap<(ConfigKey, CostSource, String), &SubsystemCost> = BTreeMap::new();
     for item in new_list {
-        new_map.insert((item.config_label.clone(), item.source, item.name.clone()), item);
+        new_map.insert((item.config.clone(), item.source, item.name.clone()), item);
     }
 
     let mut rows = Vec::new();
     for (key, o) in &old_map {
         if let Some(n) = new_map.get(key) {
-            let floor = match o.source {
-                CostSource::Ablation | CostSource::CameraFallback => WHOLE_FRAME_PRECISION_MS,
-                CostSource::GpuPass | CostSource::SeaOff => GPU_PART_PRECISION_MS,
+            let floor = match o.metric {
+                CostMetric::GpuCard => GPU_PART_PRECISION_MS,
+                CostMetric::WholeFrame => WHOLE_FRAME_PRECISION_MS,
             };
+            let o_noise = combine_noise(o.spread_ms, o.uncertainty_ms);
+            let n_noise = combine_noise(n.spread_ms, n.uncertainty_ms);
+            let group = if multi_scene { o.config.scene_size_quality_label() } else { o.config.size_quality_label() };
             rows.push(make_diff_row(
-                &o.config_label,
+                &group,
                 &o.name,
                 o.cost_ms,
                 n.cost_ms,
-                o.spread_ms,
-                n.spread_ms,
+                o_noise,
+                n_noise,
                 o.camera_count,
                 n.camera_count,
                 floor,
             ));
+        }
+    }
+    rows
+}
+
+fn combine_noise(spread: Option<f64>, uncertainty: Option<f64>) -> Option<f64> {
+    match (spread, uncertainty) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (Some(a), None) | (None, Some(a)) => Some(a),
+        (None, None) => None,
+    }
+}
+
+fn diff_physics(
+    old_phys: Option<&PhysicsSummary>,
+    new_phys: Option<&PhysicsSummary>,
+    only_in_old: &mut BTreeSet<String>,
+    only_in_new: &mut BTreeSet<String>,
+) -> Vec<DiffRow> {
+    let mut old_map: BTreeMap<&str, &crate::model::PhysicsRowSummary> = BTreeMap::new();
+    if let Some(op) = old_phys {
+        for r in &op.rows {
+            old_map.insert(r.name.as_str(), r);
+        }
+    }
+    let mut new_map: BTreeMap<&str, &crate::model::PhysicsRowSummary> = BTreeMap::new();
+    if let Some(np) = new_phys {
+        for r in &np.rows {
+            new_map.insert(r.name.as_str(), r);
+        }
+    }
+
+    let mut all_names: BTreeSet<&str> = BTreeSet::new();
+    all_names.extend(old_map.keys().copied());
+    all_names.extend(new_map.keys().copied());
+
+    let mut rows = Vec::new();
+    for name in all_names {
+        match (old_map.get(name), new_map.get(name)) {
+            (Some(o), Some(n)) => {
+                if let (Some(om), Some(nm)) = (o.median_ms, n.median_ms) {
+                    rows.push(make_diff_row(
+                        "physics",
+                        name,
+                        om,
+                        nm,
+                        o.spread_ms,
+                        n.spread_ms,
+                        o.repeats,
+                        n.repeats,
+                        GPU_PART_PRECISION_MS,
+                    ));
+                }
+            }
+            (Some(_), None) => {
+                only_in_old.insert(format!("physics / {name}"));
+            }
+            (None, Some(_)) => {
+                only_in_new.insert(format!("physics / {name}"));
+            }
+            (None, None) => {}
         }
     }
     rows
@@ -237,10 +314,12 @@ fn check_env_compatibility(
     {
         diffs.push(format!("chip `{a}` vs `{b}`"));
     }
-    if let (Some(a), Some(b)) = (&old.meta.scene, &new.meta.scene)
-        && a != b
-    {
-        diffs.push(format!("scene `{a}` vs `{b}`"));
+    let old_scenes: BTreeSet<&str> = old.scenes.iter().map(String::as_str).filter(|s| *s != "unknown").collect();
+    let new_scenes: BTreeSet<&str> = new.scenes.iter().map(String::as_str).filter(|s| *s != "unknown").collect();
+    if !old_scenes.is_empty() && !new_scenes.is_empty() && old_scenes != new_scenes {
+        let a: Vec<&str> = old_scenes.into_iter().collect();
+        let b: Vec<&str> = new_scenes.into_iter().collect();
+        diffs.push(format!("scenes `{}` vs `{}`", a.join(", "), b.join(", ")));
     }
     if let (Some(a), Some(b)) = (&old.meta.power, &new.meta.power)
         && a != b

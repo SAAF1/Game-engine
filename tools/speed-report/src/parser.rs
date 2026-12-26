@@ -6,8 +6,8 @@
 
 use crate::model::{
     BENCHMARK_SCENARIO_CAMERAS, BenchmarkRun, BudgetVerdict, CameraSample, ExtraEntry, ExtraEntryKind, ExtraSection,
-    FrameStats, GpuBreakdown, KNOWN_GPU_PARTS, MissingItem, ParsedDocument, PictureInfo, RunMeta, SceneStats,
-    ScreenInfo,
+    FrameStats, GpuBreakdown, KNOWN_GPU_PARTS, MissingItem, ParsedDocument, PhysicsRow, PhysicsSection, PictureInfo,
+    RunMeta, SceneStats, ScreenInfo,
 };
 use std::collections::BTreeSet;
 
@@ -17,8 +17,8 @@ pub fn parse_document(input: &str) -> ParsedDocument {
     let mut current_run: Option<BenchmarkRun> = None;
     let mut current_camera: Option<CameraSample> = None;
     let mut current_extra: Option<ExtraSection> = None;
+    let mut current_physics: Option<PhysicsSection> = None;
     let mut in_gpu_section = false;
-    let mut in_physics_section = false;
     let mut pending_repeat: Option<usize> = None;
     let mut pending_off: Vec<String> = Vec::new();
     let mut pending_picture_hint: Option<(u32, u32)> = None;
@@ -48,8 +48,8 @@ pub fn parse_document(input: &str) -> ParsedDocument {
         // Start of a new `Benchmark` / `Benchmark 2` / `Benchmark 3` block.
         if let Some(version) = parse_benchmark_header(trimmed) {
             flush_run(&mut doc, &mut current_run, &mut current_camera, &mut current_extra);
+            flush_physics(&mut doc, &mut current_physics);
             in_gpu_section = false;
-            in_physics_section = false;
             let run_index = doc.runs.len() + 1;
             let mut run = BenchmarkRun {
                 run_index,
@@ -68,7 +68,7 @@ pub fn parse_document(input: &str) -> ParsedDocument {
             continue;
         }
 
-        // Start of `bench_physics.rs` processor section (gracefully skip so combined reports parse cleanly).
+        // Start of `bench_physics.rs` processor section (`physics, on 1 of N processor cores...`).
         if trimmed.to_ascii_lowercase().starts_with("physics, on ") {
             if let Some(extra) = current_extra.take() {
                 ensure_run(
@@ -80,15 +80,16 @@ pub fn parse_document(input: &str) -> ParsedDocument {
                 );
                 current_run.as_mut().unwrap().extra = Some(extra);
             }
+            flush_physics(&mut doc, &mut current_physics);
             in_gpu_section = false;
-            in_physics_section = true;
-            doc.ignored_lines += 1;
+            current_physics = Some(parse_physics_header(trimmed));
             continue;
         }
 
         // Start of `bench/extra.rs` section (`camera deck again, in Medium. Each line changes one thing...`).
         // Must be checked BEFORE `parse_camera_header` because it starts with `camera ` and ends with `:`.
         if let Some(extra_hdr) = parse_extra_header(trimmed) {
+            flush_physics(&mut doc, &mut current_physics);
             ensure_run(&mut current_run, &mut doc, &mut pending_repeat, &mut pending_off, &mut pending_picture_hint);
             if let Some(prev) = current_camera.take() {
                 current_run.as_mut().unwrap().cameras.push(prev);
@@ -97,7 +98,6 @@ pub fn parse_document(input: &str) -> ParsedDocument {
                 current_run.as_mut().unwrap().extra = Some(prev_extra);
             }
             in_gpu_section = false;
-            in_physics_section = false;
             current_extra = Some(extra_hdr);
             continue;
         }
@@ -117,14 +117,30 @@ pub fn parse_document(input: &str) -> ParsedDocument {
             }
         }
 
-        if in_physics_section {
-            if is_framed_divider(trimmed)
+        // Inside `bench_physics.rs`: parse scenario rows (`<name>: median ...` or `NOT MEASURED, ...`).
+        if let Some(phys) = current_physics.as_mut() {
+            let ends_physics = is_framed_divider(trimmed)
                 || is_run_header_key(trimmed)
-                || trimmed.to_ascii_lowercase().starts_with("camera ")
-            {
-                in_physics_section = false;
+                || trimmed.to_ascii_lowercase().starts_with("camera ");
+            if ends_physics {
+                flush_physics(&mut doc, &mut current_physics);
             } else {
-                doc.ignored_lines += 1;
+                let lower = trimmed.to_ascii_lowercase();
+                if lower.starts_with("each step right after the last") {
+                    continue;
+                }
+                if let Some(row) = parse_physics_row(trimmed, line_no, &mut doc.missing) {
+                    phys.rows.push(row);
+                    continue;
+                }
+                if trimmed.contains(':') {
+                    doc.missing.push(MissingItem {
+                        scope: format!("physics line {line_no}"),
+                        detail: format!("unreadable or truncated physics line: \"{}\"", truncate_snippet(trimmed, 60)),
+                    });
+                } else {
+                    doc.ignored_lines += 1;
+                }
                 continue;
             }
         }
@@ -227,6 +243,7 @@ pub fn parse_document(input: &str) -> ParsedDocument {
     }
 
     flush_run(&mut doc, &mut current_run, &mut current_camera, &mut current_extra);
+    flush_physics(&mut doc, &mut current_physics);
     audit_missing(&mut doc);
     doc
 }
@@ -271,6 +288,12 @@ fn flush_run(
             run.extra = Some(extra);
         }
         doc.runs.push(run);
+    }
+}
+
+fn flush_physics(doc: &mut ParsedDocument, current_physics: &mut Option<PhysicsSection>) {
+    if let Some(phys) = current_physics.take() {
+        doc.physics.push(phys);
     }
 }
 
@@ -784,6 +807,13 @@ fn parse_camera_header(trimmed: &str, line_no: usize, missing: &mut Vec<MissingI
         cam.unmeasured_reason = Some(body.to_owned());
         return Some(cam);
     }
+    if body_upper.contains("NOT VALID") {
+        cam.not_valid_reason = Some(body.to_owned());
+        cam.notes.push(body.to_owned());
+        if parse_leading_f64(body).is_none() {
+            return Some(cam);
+        }
+    }
 
     if let Some(fps) = parse_leading_f64(body).filter(|&v| v >= 0.0) {
         cam.avg_fps = Some(fps);
@@ -916,10 +946,22 @@ fn parse_camera_body_line(
         return true;
     }
 
-    // `note: ...`
+    // `note: ...` (including `note: NOT VALID, parts of the picture are missing: their shaders weren't ready`)
     if let Some(rest) = strip_prefix_ci(trimmed, "note:") {
         *in_gpu_section = false;
-        cam.notes.push(rest.trim().to_owned());
+        let note_text = rest.trim().to_owned();
+        if note_text.to_ascii_uppercase().contains("NOT VALID") {
+            cam.not_valid_reason = Some(note_text.clone());
+        }
+        cam.notes.push(note_text);
+        return true;
+    }
+
+    // Standalone `NOT VALID...` line inside a camera block.
+    if lower.starts_with("not valid") {
+        *in_gpu_section = false;
+        cam.not_valid_reason = Some(trimmed.to_owned());
+        cam.notes.push(trimmed.to_owned());
         return true;
     }
 
@@ -1255,9 +1297,9 @@ fn truncate_snippet(s: &str, max_chars: usize) -> String {
     out
 }
 
-/// Audits parsed runs to explicitly record every missing header, GPU breakdown, sea isolation, or camera section.
+/// Audits parsed runs to explicitly record every missing header, GPU breakdown, sea isolation, physics, or camera section.
 fn audit_missing(doc: &mut ParsedDocument) {
-    if doc.runs.is_empty() {
+    if doc.runs.is_empty() && doc.physics.is_empty() {
         doc.missing.push(MissingItem {
             scope: "document".to_owned(),
             detail: "no readable benchmark runs or cameras found".to_owned(),
@@ -1330,6 +1372,12 @@ fn audit_missing(doc: &mut ParsedDocument) {
                     doc.missing.push(MissingItem { scope: cam_scope, detail: reason.clone() });
                     continue;
                 }
+                if let Some(reason) = &cam.not_valid_reason {
+                    doc.missing.push(MissingItem {
+                        scope: cam_scope.clone(),
+                        detail: format!("excluded from medians: {reason}"),
+                    });
+                }
                 if cam.frame.is_none() {
                     doc.missing.push(MissingItem {
                         scope: cam_scope.clone(),
@@ -1398,9 +1446,34 @@ fn audit_missing(doc: &mut ParsedDocument) {
                     doc.missing.push(MissingItem { scope: extra_scope, detail: reason.clone() });
                 } else if let Some(reason) = &entry.unmeasured_reason {
                     doc.missing.push(MissingItem { scope: extra_scope, detail: reason.clone() });
+                } else if let Some(reason) = &entry.not_valid_reason {
+                    doc.missing
+                        .push(MissingItem { scope: extra_scope, detail: format!("excluded from medians: {reason}") });
                 } else if entry.gpu_not_measured {
                     doc.missing
                         .push(MissingItem { scope: extra_scope, detail: "graphics card NOT MEASURED".to_owned() });
+                }
+            }
+        }
+    }
+
+    // Audit processor physics section (`physics, on 1 of N processor cores...`).
+    if doc.physics.is_empty() && !doc.runs.is_empty() {
+        doc.missing.push(MissingItem {
+            scope: "physics".to_owned(),
+            detail: "physics section absent (no `physics, on ...` benchmark lines)".to_owned(),
+        });
+    } else {
+        for phys in &doc.physics {
+            if phys.rows.is_empty() {
+                doc.missing.push(MissingItem {
+                    scope: "physics".to_owned(),
+                    detail: "physics header found with no measured scenarios".to_owned(),
+                });
+            }
+            for row in &phys.rows {
+                if let Some(reason) = &row.unmeasured_reason {
+                    doc.missing.push(MissingItem { scope: format!("physics ({})", row.name), detail: reason.clone() });
                 }
             }
         }
@@ -1463,6 +1536,14 @@ fn parse_extra_entry(trimmed: &str, extra: &mut ExtraSection, line_no: usize, mi
         entry.unmeasured_reason = Some(body.to_owned());
         extra.entries.push(entry);
         return true;
+    }
+
+    if body_lower.contains("not valid") {
+        entry.not_valid_reason = Some(body.to_owned());
+        if !body_lower.starts_with("frame ") {
+            extra.entries.push(entry);
+            return true;
+        }
     }
 
     if !body_lower.starts_with("frame ") {
@@ -1640,4 +1721,86 @@ fn split_before_sentence_boundary(s: &str) -> &str {
         }
     }
     s
+}
+
+/// Parses `physics, on 1 of 3 processor cores. A step has 16.7 ms at 60 steps per second`.
+fn parse_physics_header(trimmed: &str) -> PhysicsSection {
+    let lower = trimmed.to_ascii_lowercase();
+    let mut phys = PhysicsSection::default();
+
+    if let Some(pos) = lower.find("on ") {
+        let after_on = trimmed[pos + 3..].trim_start();
+        phys.cores_used = parse_leading_u32(after_on);
+        if let Some(of_pos) = after_on.to_ascii_lowercase().find(" of ") {
+            let after_of = after_on[of_pos + 4..].trim_start();
+            phys.cores_total = parse_leading_u32(after_of);
+        }
+    }
+    if let Some(pos) = lower.find("has ") {
+        phys.step_budget_ms = parse_leading_f64(&trimmed[pos + 4..]).filter(|&v| v > 0.0);
+    }
+    if let Some(pos) = lower.find("at ") {
+        phys.steps_per_second = parse_leading_f64(&trimmed[pos + 3..]).filter(|&v| v > 0.0);
+    }
+
+    phys
+}
+
+/// Parses one scenario row in `bench_physics.rs`:
+/// `  ship at sea, 10 crates: median 0.28 ms, 95% 0.57, worst 72.48, 15476 steps, 10 crates still aboard`
+/// or `  ship at sea, 100 crates: NOT MEASURED, <reason>`.
+fn parse_physics_row(trimmed: &str, line_no: usize, missing: &mut Vec<MissingItem>) -> Option<PhysicsRow> {
+    let (raw_name, raw_body) = trimmed.split_once(':')?;
+    let name = collapse_spaces(raw_name.trim());
+    let body = raw_body.trim();
+    if name.is_empty() || body.is_empty() {
+        return None;
+    }
+
+    let body_lower = body.to_ascii_lowercase();
+    if body_lower.contains("not measured") {
+        return Some(PhysicsRow { name, unmeasured_reason: Some(body.to_owned()), ..PhysicsRow::default() });
+    }
+
+    if !body_lower.contains("median") {
+        return None;
+    }
+
+    let median_ms = extract_labeled_number(body, &body_lower, "median");
+    let p95_ms = extract_labeled_number(body, &body_lower, "95%");
+    let worst_ms = extract_labeled_number(body, &body_lower, "worst");
+
+    let (steps, status) = if let Some(steps_pos) = body_lower.find(" steps") {
+        let before = body[..steps_pos].trim_end();
+        let steps_val = before.rsplit([',', ' ']).next().and_then(|t| t.parse::<u64>().ok());
+        let after = body[steps_pos + " steps".len()..].trim_start_matches(|c: char| c == ',' || c.is_whitespace());
+        let status_opt = (!after.is_empty()).then(|| collapse_spaces(after));
+        (steps_val, status_opt)
+    } else {
+        (None, None)
+    };
+
+    let mut missing_fields = Vec::new();
+    if median_ms.is_none() {
+        missing_fields.push("median");
+    }
+    if p95_ms.is_none() {
+        missing_fields.push("95%");
+    }
+    if worst_ms.is_none() {
+        missing_fields.push("worst");
+    }
+    if steps.is_none() {
+        missing_fields.push("steps");
+    }
+
+    let truncated = !missing_fields.is_empty();
+    if truncated {
+        missing.push(MissingItem {
+            scope: format!("physics ({name})"),
+            detail: format!("physics row truncated on line {line_no} (missing: {})", missing_fields.join(", ")),
+        });
+    }
+
+    Some(PhysicsRow { name, median_ms, p95_ms, worst_ms, steps, status, unmeasured_reason: None, truncated })
 }

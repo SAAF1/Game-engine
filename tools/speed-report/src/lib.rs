@@ -11,13 +11,14 @@ pub mod render;
 pub use analysis::{analyze, median, ols_slope_and_r, repeat_spread, share_30_pct, share_60_pct};
 pub use diff::diff_reports;
 pub use model::{
-    BUDGET_30_MS, BUDGET_60_MS, BenchmarkRun, BudgetVerdict, CameraSample, CameraSummary, ConfigKey, CostSource,
-    Diagnostic, DiagnosticKind, DiffReport, DiffRow, DiffVerdict, ExtraEntry, ExtraEntryKind, ExtraSection, FrameStats,
-    GpuBreakdown, MissingItem, ParsedDocument, PictureInfo, ResolutionSummary, RunMeta, SceneStats, ScreenInfo,
-    Severity, SingleReport, SubsystemCost,
+    BUDGET_30_MS, BUDGET_60_MS, BenchmarkRun, BudgetVerdict, CameraSample, CameraSummary, ConfigKey, CostMetric,
+    CostSource, Diagnostic, DiagnosticKind, DiffReport, DiffRow, DiffVerdict, ExtraDrift, ExtraEntry, ExtraEntryKind,
+    ExtraSection, FrameStats, GpuBreakdown, MissingItem, ParsedDocument, PhysicsRow, PhysicsRowSummary, PhysicsSection,
+    PhysicsSummary, PictureInfo, ResolutionSummary, RunMeta, SceneStats, ScreenInfo, Severity, SingleReport,
+    SubsystemCost,
 };
 pub use parser::parse_document;
-pub use render::{render_diff, render_single};
+pub use render::{RenderOptions, render_diff, render_single, render_single_with_options};
 
 /// Convenience entry point: parse and analyze a single benchmark text blob.
 pub fn analyze_text(input: &str) -> SingleReport {

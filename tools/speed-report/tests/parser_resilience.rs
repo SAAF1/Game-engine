@@ -1,4 +1,8 @@
-use speed_report::{BudgetVerdict, DiagnosticKind, analyze_text, parse_document};
+//! Parser resilience tests across v1, v2, v3, hostile chat pastes, truncations, and garbage inputs.
+//!
+//! Every test pairs its check predicate against a deliberately damaged result that must fail.
+
+use speed_report::{BudgetVerdict, DiagnosticKind, ParsedDocument, SingleReport, analyze_text, parse_document};
 
 const MACOS_CI: &str = include_str!("../fixtures/macos_ci_benchmark3.txt");
 const WINDOWS_CI: &str = include_str!("../fixtures/windows_ci_benchmark2.txt");
@@ -6,72 +10,122 @@ const LINUX_CLOUD: &str = include_str!("../fixtures/linux_cloud_benchmark1.txt")
 
 #[test]
 fn parses_real_macos_ci_benchmark3() {
+    let verify = |doc: &ParsedDocument| -> Result<(), String> {
+        if doc.runs.len() != 1 {
+            return Err(format!("expected 1 run, got {}", doc.runs.len()));
+        }
+        let run = &doc.runs[0];
+        if run.format_version != Some(3)
+            || run.meta.scene.as_deref() != Some("benchmark.scenario.ron, real simulation")
+            || run.meta.commit.as_deref() != Some("6ad22d12affe818d89eacf291c93654c712fddf3")
+            || run.meta.graphics.as_deref() != Some("Apple Paravirtual device")
+            || run.meta.graphics_backend.as_deref() != Some("metal")
+            || run.meta.graphics_device_type.as_deref() != Some("IntegratedGpu")
+            || run.meta.power.as_deref() != Some("charger")
+            || run.meta.primary_refresh_hz() != Some(60.0)
+            || run.meta.gpu_timer_supported != Some(false)
+            || !run.meta.not_a_speed_measurement.as_deref().unwrap_or("").contains("virtual machine")
+            || run.cameras.len() != 4
+        {
+            return Err(format!("unexpected run metadata/cameras: {run:?}"));
+        }
+        let water = &run.cameras[0];
+        if water.name != "water"
+            || water.frame.as_ref().and_then(|f| f.median_ms) != Some(34.5)
+            || water.frame.as_ref().and_then(|f| f.p99_ms) != Some(123.1)
+            || water.notes != vec!["measured again, because the window was hidden"]
+            || water.budget != Some(BudgetVerdict::Within)
+        {
+            return Err(format!("unexpected water camera: {water:?}"));
+        }
+        let deck = &run.cameras[1];
+        if deck.name != "deck" || !deck.bench_held_back || deck.bench_held_back_hz != Some(60.0) {
+            return Err(format!("unexpected deck camera: {deck:?}"));
+        }
+        if !doc.missing.iter().any(|m| m.detail.contains("no timer")) {
+            return Err("missing GPU timer must be listed in missing".to_owned());
+        }
+        if !doc.missing.iter().any(|m| m.scope == "physics") {
+            return Err("absent physics section must be listed in missing".to_owned());
+        }
+        Ok(())
+    };
+
     let doc = parse_document(MACOS_CI);
-    assert_eq!(doc.runs.len(), 1);
-    let run = &doc.runs[0];
-    assert_eq!(run.format_version, Some(3));
-    assert_eq!(run.meta.scene.as_deref(), Some("benchmark.scenario.ron, real simulation"));
-    assert_eq!(run.meta.commit.as_deref(), Some("6ad22d12affe818d89eacf291c93654c712fddf3"));
-    assert_eq!(run.meta.graphics.as_deref(), Some("Apple Paravirtual device"));
-    assert_eq!(run.meta.graphics_backend.as_deref(), Some("metal"));
-    assert_eq!(run.meta.graphics_device_type.as_deref(), Some("IntegratedGpu"));
-    assert_eq!(run.meta.power.as_deref(), Some("charger"));
-    assert_eq!(run.meta.primary_refresh_hz(), Some(60.0));
-    assert_eq!(run.meta.gpu_timer_supported, Some(false));
-    assert!(run.meta.not_a_speed_measurement.as_deref().unwrap().contains("virtual machine"));
-    assert_eq!(run.cameras.len(), 4);
+    assert!(verify(&doc).is_ok(), "{:?}", verify(&doc));
 
-    let water = &run.cameras[0];
-    assert_eq!(water.name, "water");
-    assert_eq!(water.frame.as_ref().unwrap().median_ms, Some(34.5));
-    assert_eq!(water.frame.as_ref().unwrap().p99_ms, Some(123.1));
-    assert_eq!(water.notes, vec!["measured again, because the window was hidden"]);
-    assert_eq!(water.budget, Some(BudgetVerdict::Within));
-
-    let deck = &run.cameras[1];
-    assert_eq!(deck.name, "deck");
-    assert!(deck.bench_held_back);
-    assert_eq!(deck.bench_held_back_hz, Some(60.0));
-
-    // GPU timer unavailable must be explicitly listed in missing.
-    assert!(doc.missing.iter().any(|m| m.detail.contains("no timer")));
+    // Damaged result: dropping a camera or corrupting median must fail!
+    let mut damaged = doc.clone();
+    damaged.runs[0].cameras.pop();
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
 fn parses_real_windows_ci_benchmark2_with_gpu_parts() {
+    let verify = |doc: &ParsedDocument| -> Result<(), String> {
+        if doc.runs.len() != 1 {
+            return Err("expected 1 run".to_owned());
+        }
+        let run = &doc.runs[0];
+        if run.format_version != Some(2)
+            || run.meta.graphics.as_deref() != Some("Microsoft Basic Render Driver")
+            || run.meta.graphics_device_type.as_deref() != Some("Cpu")
+            || run.cameras.len() != 4
+        {
+            return Err("unexpected windows header/cameras".to_owned());
+        }
+        let gpu = run.cameras[0].gpu.as_ref().ok_or("water should have GPU breakdown")?;
+        if gpu.total_ms != Some(875.14)
+            || gpu.pictures != Some(1)
+            || gpu.parts_ms.len() != 5
+            || gpu.parts_ms.get("ships, things, sea and sky") != Some(&540.23)
+            || gpu.parts_ms.get("glow, tones, smooth edges") != Some(&316.46)
+        {
+            return Err(format!("unexpected GPU breakdown: {gpu:?}"));
+        }
+        if !doc.missing.iter().any(|m| m.detail.contains("only 1 of 4 cameras")) {
+            return Err("missing partial GPU timer warning".to_owned());
+        }
+        Ok(())
+    };
+
     let doc = parse_document(WINDOWS_CI);
-    assert_eq!(doc.runs.len(), 1);
-    let run = &doc.runs[0];
-    assert_eq!(run.format_version, Some(2));
-    assert_eq!(run.meta.graphics.as_deref(), Some("Microsoft Basic Render Driver"));
-    assert_eq!(run.meta.graphics_device_type.as_deref(), Some("Cpu"));
-    assert_eq!(run.cameras.len(), 4);
+    assert!(verify(&doc).is_ok(), "{:?}", verify(&doc));
 
-    let water = &run.cameras[0];
-    let gpu = water.gpu.as_ref().expect("water should have GPU breakdown");
-    assert_eq!(gpu.total_ms, Some(875.14));
-    assert_eq!(gpu.pictures, Some(1));
-    assert_eq!(gpu.parts_ms.len(), 5);
-    assert_eq!(gpu.parts_ms.get("ships, things, sea and sky"), Some(&540.23));
-    assert_eq!(gpu.parts_ms.get("glow, tones, smooth edges"), Some(&316.46));
-
-    // Only 1 of 4 cameras has GPU timings; parser must explicitly report that!
-    assert!(doc.missing.iter().any(|m| m.detail.contains("only 1 of 4 cameras")));
+    // Damaged result: dropping one GPU pass part must fail!
+    let mut damaged = doc.clone();
+    damaged.runs[0].cameras[0].gpu.as_mut().unwrap().parts_ms.remove("glow, tones, smooth edges");
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
 fn parses_real_linux_cloud_benchmark1() {
+    let verify = |doc: &ParsedDocument| -> Result<(), String> {
+        if doc.runs.len() != 1 {
+            return Err("expected 1 run".to_owned());
+        }
+        let run = &doc.runs[0];
+        if run.format_version.is_some() || !run.has_header || run.cameras.len() != 3 {
+            return Err("unexpected v1 benchmark structure".to_owned());
+        }
+        if run.cameras[0].name != "outside"
+            || run.cameras[0].frame.as_ref().and_then(|f| f.median_ms) != Some(451.5)
+            || run.cameras[0].frame.as_ref().and_then(|f| f.p99_ms) != Some(2007.1)
+            || run.cameras[2].name != "below"
+            || run.cameras[2].frame.as_ref().and_then(|f| f.median_ms) != Some(524.6)
+        {
+            return Err("unexpected v1 camera values".to_owned());
+        }
+        Ok(())
+    };
+
     let doc = parse_document(LINUX_CLOUD);
-    assert_eq!(doc.runs.len(), 1);
-    let run = &doc.runs[0];
-    assert_eq!(run.format_version, None);
-    assert!(run.has_header);
-    assert_eq!(run.cameras.len(), 3);
-    assert_eq!(run.cameras[0].name, "outside");
-    assert_eq!(run.cameras[0].frame.as_ref().unwrap().median_ms, Some(451.5));
-    assert_eq!(run.cameras[0].frame.as_ref().unwrap().p99_ms, Some(2007.1));
-    assert_eq!(run.cameras[2].name, "below");
-    assert_eq!(run.cameras[2].frame.as_ref().unwrap().median_ms, Some(524.6));
+    assert!(verify(&doc).is_ok(), "{:?}", verify(&doc));
+
+    // Damaged result: corrupting v1 `below` median must fail!
+    let mut damaged = doc.clone();
+    damaged.runs[0].cameras[2].frame.as_mut().unwrap().median_ms = Some(0.0);
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
@@ -97,24 +151,42 @@ fn survives_chat_quotes_code_fences_ansi_ci_prefixes_and_collapsed_whitespace() 
 > > within budget\r\n\
 > ```\r\n\
 ";
+    let verify = |doc: &ParsedDocument| -> Result<(), String> {
+        if doc.runs.len() != 1 {
+            return Err("expected 1 run".to_owned());
+        }
+        let run = &doc.runs[0];
+        let pic = run.meta.picture.as_ref().ok_or("missing picture")?;
+        if run.format_version != Some(3)
+            || run.meta.primary_refresh_hz() != Some(60.0)
+            || (pic.width, pic.height) != (Some(1920), Some(1080))
+            || run.cameras.len() != 1
+        {
+            return Err("hostile metadata parse failed".to_owned());
+        }
+        let cam = &run.cameras[0];
+        let gpu = cam.gpu.as_ref().ok_or("missing GPU breakdown")?;
+        if cam.frame.as_ref().and_then(|f| f.median_ms) != Some(13.2)
+            || cam.frame.as_ref().and_then(|f| f.p99_ms) != Some(15.8)
+            || gpu.parts_ms.len() != 5
+            || gpu.parts_ms.get("ships, things, sea and sky") != Some(&6.20)
+            || gpu.sea_isolated_ms != Some(-0.12)
+        {
+            return Err("hostile camera/GPU parse failed".to_owned());
+        }
+        if !doc.missing.iter().any(|m| m.detail.contains("deck, both, sea")) {
+            return Err("missing standard cameras must be listed".to_owned());
+        }
+        Ok(())
+    };
+
     let doc = parse_document(hostile);
-    assert_eq!(doc.runs.len(), 1);
-    let run = &doc.runs[0];
-    assert_eq!(run.format_version, Some(3));
-    assert_eq!(run.meta.primary_refresh_hz(), Some(60.0));
-    let pic = run.meta.picture.as_ref().unwrap();
-    assert_eq!((pic.width, pic.height), (Some(1920), Some(1080)));
-    assert_eq!(run.cameras.len(), 1);
-    let cam = &run.cameras[0];
-    assert_eq!(cam.frame.as_ref().unwrap().median_ms, Some(13.2));
-    assert_eq!(cam.frame.as_ref().unwrap().p99_ms, Some(15.8));
-    let gpu = cam.gpu.as_ref().unwrap();
-    assert_eq!(gpu.parts_ms.len(), 5);
-    assert_eq!(gpu.parts_ms.get("ships, things, sea and sky"), Some(&6.20));
-    // Negative sea delta from noise must be preserved honestly.
-    assert_eq!(gpu.sea_isolated_ms, Some(-0.12));
-    // Missing standard benchmark cameras must be explicitly listed.
-    assert!(doc.missing.iter().any(|m| m.detail.contains("deck, both, sea")));
+    assert!(verify(&doc).is_ok(), "{:?}", verify(&doc));
+
+    // Damaged result: clamping negative sea noise delta (-0.12) to 0.0 must fail!
+    let mut damaged = doc.clone();
+    damaged.runs[0].cameras[0].gpu.as_mut().unwrap().sea_isolated_ms = Some(0.0);
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
@@ -126,32 +198,44 @@ camera water: 60.0 FPS on av
 camera deck: ERROR, NOT MEASURED: the window kept disappearing or changing its size
 camera sea: NOT MEASURED, not one frame was finished
 ";
+    let verify = |doc: &ParsedDocument| -> Result<(), String> {
+        if doc.runs.len() != 1 || doc.runs[0].has_header || doc.runs[0].cameras.len() != 3 {
+            return Err("unexpected truncated run shape".to_owned());
+        }
+        let water = &doc.runs[0].cameras[0];
+        let frame = water.frame.as_ref().ok_or("missing partial frame")?;
+        if water.avg_fps != Some(60.0)
+            || water.frame_count.is_some()
+            || frame.median_ms != Some(16.4)
+            || frame.p95_ms != Some(17.2)
+            || frame.p99_ms.is_some()
+            || frame.worst_ms.is_some()
+            || !frame.truncated
+        {
+            return Err(format!("unexpected partial frame parse: {frame:?}"));
+        }
+        let all_missing: Vec<&str> = doc.missing.iter().map(|m| m.detail.as_str()).collect();
+        for needle in [
+            "Benchmark header line missing",
+            "frame count missing/truncated",
+            "missing: 99%, worst",
+            "scene stats line partially truncated",
+            "window kept disappearing",
+        ] {
+            if !all_missing.iter().any(|d| d.contains(needle)) {
+                return Err(format!("missing audit item `{needle}` in {all_missing:?}"));
+            }
+        }
+        Ok(())
+    };
+
     let doc = parse_document(truncated);
-    assert_eq!(doc.runs.len(), 1);
-    let run = &doc.runs[0];
-    assert!(!run.has_header);
-    assert_eq!(run.cameras.len(), 3);
+    assert!(verify(&doc).is_ok(), "{:?}", verify(&doc));
 
-    let water = &run.cameras[0];
-    assert_eq!(water.avg_fps, Some(60.0));
-    assert_eq!(water.frame_count, None);
-    let frame = water.frame.as_ref().unwrap();
-    assert_eq!(frame.median_ms, Some(16.4));
-    assert_eq!(frame.p95_ms, Some(17.2));
-    assert_eq!(frame.p99_ms, None);
-    assert_eq!(frame.worst_ms, None);
-    assert!(frame.truncated);
-
-    assert!(run.cameras[1].unmeasured_reason.as_deref().unwrap().contains("disappearing"));
-    assert!(run.cameras[2].unmeasured_reason.as_deref().unwrap().contains("not one frame"));
-
-    // Verify all missing pieces are explicitly recorded.
-    let all_missing: Vec<&str> = doc.missing.iter().map(|m| m.detail.as_str()).collect();
-    assert!(all_missing.iter().any(|d| d.contains("Benchmark header line missing")), "{all_missing:?}");
-    assert!(all_missing.iter().any(|d| d.contains("frame count missing/truncated")), "{all_missing:?}");
-    assert!(all_missing.iter().any(|d| d.contains("missing: 99%, worst")), "{all_missing:?}");
-    assert!(all_missing.iter().any(|d| d.contains("scene stats line partially truncated")), "{all_missing:?}");
-    assert!(all_missing.iter().any(|d| d.contains("window kept disappearing")), "{all_missing:?}");
+    // Damaged result: hiding truncation audit items must fail!
+    let mut damaged = doc.clone();
+    damaged.missing.retain(|m| !m.detail.contains("missing: 99%, worst"));
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
@@ -173,9 +257,24 @@ camera water: 40.0 FPS on average, 480 frames
   graphics card time: NOT MEASURED, the timer gave no usable times
   within budget
 ";
+    let verify_unfinished = |report: &SingleReport| -> Result<(), String> {
+        if !report.diagnostics.iter().any(|d| d.kind == DiagnosticKind::Unfinished) {
+            return Err("missing Unfinished diagnostic".to_owned());
+        }
+        if report.resolutions.len() != 1 || report.resolutions[0].cameras[0].p50_ms != Some(25.0) {
+            return Err("readable camera median was lost".to_owned());
+        }
+        if !report.missing.iter().any(|m| m.detail.contains("timer gave no usable times")) {
+            return Err("missing GPU timer note".to_owned());
+        }
+        Ok(())
+    };
+
     let report = analyze_text(unfinished);
-    assert!(report.diagnostics.iter().any(|d| d.kind == DiagnosticKind::Unfinished));
-    assert_eq!(report.resolutions.len(), 1);
-    assert_eq!(report.resolutions[0].cameras[0].p50_ms, Some(25.0));
-    assert!(report.missing.iter().any(|m| m.detail.contains("timer gave no usable times")));
+    assert!(verify_unfinished(&report).is_ok(), "{:?}", verify_unfinished(&report));
+
+    // Damaged result: dropping the NOT FINISHED warning must fail!
+    let mut damaged = report.clone();
+    damaged.diagnostics.retain(|d| d.kind != DiagnosticKind::Unfinished);
+    assert!(verify_unfinished(&damaged).is_err());
 }

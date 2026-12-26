@@ -1,5 +1,11 @@
+//! Tests for `bench/extra.rs` Medium one-change-at-a-time sections, GPU-first ranking,
+//! repeat drift uncertainty, SSAO+depth-pass canonicalization, and CLI rendering.
+//!
+//! Every test pairs its check predicate against a deliberately damaged result that must fail.
+
 use speed_report::{
-    CostSource, DiagnosticKind, ExtraEntryKind, Severity, analyze_text, diff_texts, parse_document, render_single,
+    CostMetric, CostSource, DiagnosticKind, ExtraEntryKind, RenderOptions, Severity, SingleReport, analyze_text,
+    diff_texts, parse_document, render_single, render_single_with_options,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -15,7 +21,6 @@ fn parses_and_analyzes_full_benchmark3_extra_8cd302a() {
     assert_eq!(extra.quality, "Medium");
     assert_eq!(extra.entries.len(), 8);
 
-    // Check baseline, resolution (`Really 2560 x 1500`), ablations, and `like the first again`.
     assert_eq!(extra.entries[0].kind, ExtraEntryKind::Baseline);
     assert_eq!(extra.entries[0].frame_ms, Some(15.8));
     assert_eq!(extra.entries[0].gpu_ms, Some(14.50));
@@ -35,42 +40,71 @@ fn parses_and_analyzes_full_benchmark3_extra_8cd302a() {
     assert_eq!(extra.entries[6].subsystem.as_deref(), Some("sea discard"));
     assert_eq!(extra.entries[7].kind, ExtraEntryKind::RepeatBaseline);
 
-    let report = analyze_text(BENCH3_EXTRA);
-    // Whole frame table must contain 1920x1080 Low, 1920x1080 Medium (2 repeats: first + like the first again),
-    // and 2560x1500 Medium (actual window size because 2560x1600 didn't fit!).
-    assert_eq!(report.resolutions.len(), 3);
-    assert_eq!(report.resolutions[0].label, "1920x1080 Low Noon");
-    assert_eq!(report.resolutions[1].label, "1920x1080 Medium Noon");
-    assert_eq!(report.resolutions[2].label, "2560x1500 Medium Noon");
+    let verify = |report: &SingleReport| -> Result<(), String> {
+        if report.resolutions.len() != 3
+            || report.resolutions[0].label != "1920x1080 Low Noon"
+            || report.resolutions[1].label != "1920x1080 Medium Noon"
+            || report.resolutions[2].label != "2560x1500 Medium Noon"
+        {
+            return Err(format!("unexpected resolutions: {:?}", report.resolutions));
+        }
 
-    let med_1080_deck = &report.resolutions[1].cameras[0];
-    assert_eq!(med_1080_deck.camera, "deck");
-    assert_eq!(med_1080_deck.repeats, 2);
-    assert!((med_1080_deck.p50_ms.unwrap() - 15.9).abs() < 1e-9);
-    assert!((med_1080_deck.p50_spread_ms.unwrap() - 0.2).abs() < 1e-9);
+        let med_1080_deck = &report.resolutions[1].cameras[0];
+        if med_1080_deck.camera != "deck"
+            || med_1080_deck.repeats != 2
+            || (med_1080_deck.p50_ms.unwrap_or(0.0) - 15.9).abs() > 1e-9
+            || (med_1080_deck.p50_spread_ms.unwrap_or(0.0) - 0.2).abs() > 1e-9
+        {
+            return Err("unexpected Medium 1080p deck summary".to_owned());
+        }
 
-    // Every extra ablation must appear in isolated_subsystems with exact positive cost = first - off.
-    let sub = |name: &str| {
-        report
-            .isolated_subsystems
+        let sub = |name: &str| {
+            report
+                .isolated_subsystems
+                .iter()
+                .find(|s| s.name == name && s.source == CostSource::Ablation)
+                .ok_or_else(|| format!("missing `{name}`"))
+        };
+        for (name, expected) in [
+            ("shadows", 2.9),
+            ("corner shading (SSAO) + depth pass", 2.2),
+            ("sky light", 1.1),
+            ("smooth edges (SMAA)", 0.9),
+            ("sea discard", 0.8),
+        ] {
+            let s = sub(name)?;
+            if s.metric != CostMetric::GpuCard || (s.cost_ms - expected).abs() > 1e-9 {
+                return Err(format!("expected {name}={expected} (GpuCard), got {:?}", s));
+            }
+            if s.too_close_to_tell {
+                return Err(format!("{name} ({expected} ms) > 0.15 ms GPU drift must not be too_close_to_tell"));
+            }
+        }
+
+        if !report
+            .diagnostics
             .iter()
-            .find(|s| s.name == name && s.source == CostSource::Ablation)
-            .unwrap_or_else(|| panic!("missing isolated subsystem `{name}`: {:?}", report.isolated_subsystems))
+            .any(|d| d.kind == DiagnosticKind::WindowDisturbed && d.detail.contains("2560x1500"))
+        {
+            return Err("missing window-didn't-fit note".to_owned());
+        }
+        if report.diagnostics.iter().any(|d| d.kind == DiagnosticKind::ThermalThrottling) {
+            return Err("small +0.2 ms drift must not trigger thermal throttling".to_owned());
+        }
+        Ok(())
     };
-    assert!((sub("shadows").cost_ms - 2.9).abs() < 1e-9);
-    assert!((sub("corner shading (SSAO) + depth pass").cost_ms - 2.2).abs() < 1e-9);
-    assert!((sub("sky light").cost_ms - 1.1).abs() < 1e-9);
-    assert!((sub("smooth edges (SMAA)").cost_ms - 0.9).abs() < 1e-9);
-    assert!((sub("sea discard").cost_ms - 0.8).abs() < 1e-9);
 
-    // Window didn't fit must be flagged in diagnostics.
-    assert!(
-        report.diagnostics.iter().any(|d| d.kind == DiagnosticKind::WindowDisturbed && d.detail.contains("2560x1500")),
-        "expected window-didn't-fit note, got: {:?}",
-        report.diagnostics
-    );
-    // Small +0.2 ms (+1.3%) drift in `like the first again` must NOT trigger thermal throttling.
-    assert!(!report.diagnostics.iter().any(|d| d.kind == DiagnosticKind::ThermalThrottling));
+    let report = analyze_text(BENCH3_EXTRA);
+    assert!(verify(&report).is_ok(), "{:?}", verify(&report));
+
+    // Damaged result: corrupting GPU metric to WholeFrame or changing shadows cost must fail!
+    let mut damaged = report.clone();
+    for s in &mut damaged.isolated_subsystems {
+        if s.name == "shadows" {
+            s.metric = CostMetric::WholeFrame;
+        }
+    }
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
@@ -101,39 +135,58 @@ physics, on 1 of 8 processor cores. A step has 16.7 ms at 60 steps per second
   each step right after the last. In a game the processor rests in between, and may be slower
   ship at sea, 10 crates: median 0.42 ms, 95% 0.55, worst 0.80, 1000 steps, 10 crates still
 ";
-    let report = analyze_text(text);
-    // Because `extra.rs` provided ablations, TOP 3 must NOT fall back to cameras!
-    assert!(!report.top_is_camera_fallback);
-    assert_eq!(report.top_expensive.len(), 3);
-    assert_eq!(report.top_expensive[0].name, "surfaces noise");
-    assert!((report.top_expensive[0].cost_ms - 5.5).abs() < 1e-9);
-    assert_eq!(report.top_expensive[1].name, "shadows");
-    assert!((report.top_expensive[1].cost_ms - 4.0).abs() < 1e-9);
-    assert_eq!(report.top_expensive[2].name, "corner shading (SSAO) + depth pass");
-    assert!((report.top_expensive[2].cost_ms - 1.8).abs() < 1e-9);
-
-    // `like the first again` jumped +4.0 ms (+10.5%) -> thermal throttling warning!
-    assert!(
-        report
+    let verify = |report: &SingleReport| -> Result<(), String> {
+        if report.top_is_camera_fallback || report.top_expensive.len() != 3 {
+            return Err("TOP 3 must come from ablations directly".to_owned());
+        }
+        if report.top_expensive[0].name != "surfaces noise"
+            || (report.top_expensive[0].cost_ms - 5.5).abs() > 1e-9
+            || report.top_expensive[0].too_close_to_tell
+        {
+            return Err("surfaces noise (5.5 > 4.0 drift) should be #1 and measurable".to_owned());
+        }
+        // `shadows` == 4.0 ms == |+4.0 ms drift| and `SSAO` == 1.8 ms <= 4.0 ms -> both MUST be too_close_to_tell!
+        if report.top_expensive[1].name != "shadows" || !report.top_expensive[1].too_close_to_tell {
+            return Err("shadows (4.0 == 4.0 drift) must be tagged too_close_to_tell".to_owned());
+        }
+        if report.top_expensive[2].name != "corner shading (SSAO) + depth pass"
+            || !report.top_expensive[2].too_close_to_tell
+        {
+            return Err("SSAO (1.8 <= 4.0 drift) must be tagged too_close_to_tell".to_owned());
+        }
+        if !report
             .diagnostics
             .iter()
-            .any(|d| d.kind == DiagnosticKind::ThermalThrottling && d.detail.contains("like the first again")),
-        "expected thermal drift from `like the first again`, got: {:?}",
-        report.diagnostics
-    );
+            .any(|d| d.kind == DiagnosticKind::ThermalThrottling && d.detail.contains("like the first again"))
+        {
+            return Err("expected thermal drift warning".to_owned());
+        }
+        let win_diag = report
+            .diagnostics
+            .iter()
+            .find(|d| d.kind == DiagnosticKind::WindowDisturbed)
+            .ok_or("expected window/settle diagnostic")?;
+        if !win_diag.detail.contains("never got steady") || !win_diag.detail.contains("1024x768") {
+            return Err(format!("missing settle/window detail: {}", win_diag.detail));
+        }
+        if !report.missing.iter().any(|m| m.detail.contains("SKIPPED, to keep this short"))
+            || !report.missing.iter().any(|m| m.detail.contains("shaders weren't ready"))
+        {
+            return Err("SKIPPED and NOT MEASURED must be in missing".to_owned());
+        }
+        if report.physics.as_ref().map(|p| p.rows.len()) != Some(1) {
+            return Err("physics row must be parsed".to_owned());
+        }
+        Ok(())
+    };
 
-    // `Never got steady`, `window didn't fit`, and `shaders weren't ready` all captured.
-    let win_diag = report
-        .diagnostics
-        .iter()
-        .find(|d| d.kind == DiagnosticKind::WindowDisturbed)
-        .expect("expected window/settle diagnostic");
-    assert!(win_diag.detail.contains("never got steady"), "{}", win_diag.detail);
-    assert!(win_diag.detail.contains("1024x768"), "{}", win_diag.detail);
+    let report = analyze_text(text);
+    assert!(verify(&report).is_ok(), "{:?}", verify(&report));
 
-    // `SKIPPED` and `NOT MEASURED` explicitly listed in `missing`!
-    assert!(report.missing.iter().any(|m| m.detail.contains("SKIPPED, to keep this short")));
-    assert!(report.missing.iter().any(|m| m.detail.contains("shaders weren't ready")));
+    // Damaged result: forgetting to flag shadows (4.0 <= 4.0) as too_close_to_tell must fail!
+    let mut damaged = report.clone();
+    damaged.top_expensive[1].too_close_to_tell = false;
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
@@ -153,14 +206,34 @@ camera deck again, in Medium. Each line changes one thing against the first:
   without shadows: frame 16.7 ms (+0.0), graphics card 8.80 ms (-2.40), its parts 0.30 1.20 1.50 3.80 2.00. Maybe held back by the screen's 60 Hz
   like the first again: frame 16.7 ms (+0.0), graphics card 11.20 ms (+0.00), its parts 2.00 1.20 1.50 4.50 2.00
 ";
+    let verify = |report: &SingleReport| -> Result<(), String> {
+        let vsync = report
+            .diagnostics
+            .iter()
+            .find(|d| d.kind == DiagnosticKind::VsyncCapped && d.severity == Severity::Warning)
+            .ok_or("expected VSync warning")?;
+        if !vsync.detail.contains("did not lower frame time") || !vsync.detail.contains("GPU time dropped") {
+            return Err(format!("missing invariance detail: {}", vsync.detail));
+        }
+        // Under VSync cap, shadows must be ranked by GPU time (2.40 ms), NOT whole frame 0.00 ms!
+        let shadows = report.isolated_subsystems.iter().find(|s| s.name == "shadows").ok_or("missing shadows")?;
+        if (shadows.cost_ms - 2.40).abs() > 1e-6 || shadows.metric != CostMetric::GpuCard {
+            return Err(format!("expected shadows=2.40ms GpuCard, got {shadows:?}"));
+        }
+        Ok(())
+    };
+
     let report = analyze_text(capped);
-    let vsync = report
-        .diagnostics
-        .iter()
-        .find(|d| d.kind == DiagnosticKind::VsyncCapped && d.severity == Severity::Warning)
-        .expect("expected VSync warning");
-    assert!(vsync.detail.contains("did not lower frame time"), "detail: {}", vsync.detail);
-    assert!(vsync.detail.contains("GPU time dropped"), "detail: {}", vsync.detail);
+    assert!(verify(&report).is_ok(), "{:?}", verify(&report));
+
+    // Damaged result: resetting shadows to 0.00 ms whole-frame must fail.
+    let mut damaged = report.clone();
+    for s in &mut damaged.isolated_subsystems {
+        if s.name == "shadows" {
+            s.cost_ms = 0.0;
+        }
+    }
+    assert!(verify(&damaged).is_err());
 }
 
 #[test]
@@ -172,15 +245,31 @@ fn extra_section_survives_quotes_truncation_and_gpu_not_measured() {
 > without shadows: frame 13.0 ms (-2.8), graphics card 11.10 ms, its parts 0.30 1.40
 > ```
 ";
+    let verify = |report: &SingleReport| -> Result<(), String> {
+        if !report.missing.iter().any(|m| m.detail.contains("graphics card NOT MEASURED")) {
+            return Err("missing graphics card NOT MEASURED note".to_owned());
+        }
+        if !report.missing.iter().any(|m| m.detail.contains("GPU parts truncated")) {
+            return Err("missing GPU parts truncated note".to_owned());
+        }
+        let shadows = report
+            .isolated_subsystems
+            .iter()
+            .find(|s| s.name == "shadows" && s.source == CostSource::Ablation)
+            .ok_or("missing shadows")?;
+        if (shadows.cost_ms - 2.8).abs() > 1e-9 {
+            return Err(format!("expected shadows=2.8, got {}", shadows.cost_ms));
+        }
+        Ok(())
+    };
+
     let report = analyze_text(hostile);
-    assert!(report.missing.iter().any(|m| m.detail.contains("graphics card NOT MEASURED")));
-    assert!(report.missing.iter().any(|m| m.detail.contains("GPU parts truncated")));
-    let shadows = report
-        .isolated_subsystems
-        .iter()
-        .find(|s| s.name == "shadows" && s.source == CostSource::Ablation)
-        .expect("shadows should still be parsed despite truncated GPU parts");
-    assert!((shadows.cost_ms - 2.8).abs() < 1e-9);
+    assert!(verify(&report).is_ok(), "{:?}", verify(&report));
+
+    // Damaged result: losing the missing-GPU warning must fail.
+    let mut damaged = report.clone();
+    damaged.missing.clear();
+    assert!(verify(&damaged).is_err());
 
     // Diffing the fixture against itself must report "no difference" on all Medium + Low + subsystem rows.
     let diff = diff_texts("a.txt", BENCH3_EXTRA, "b.txt", BENCH3_EXTRA);
@@ -223,20 +312,31 @@ fn parses_both_old_and_new_ssao_depth_pass_labels_and_matches_across_diff() {
         .expect("old and new SSAO labels must match in diff");
     assert_eq!(ssao_row.verdict.as_str(), "no difference");
 
-    // Also verify a real cost change across the label rename is detected cleanly.
+    // Verify a real GPU + frame cost change across the label rename is detected cleanly as `faster`.
     let faster_new_text = new_report_text.replace(
-        "without corner shading (SSAO) and without the depth pass it needs: frame 13.6 ms (-2.2)",
-        "without corner shading (SSAO) and without the depth pass it needs: frame 14.4 ms (-1.4)",
+        "without corner shading (SSAO) and without the depth pass it needs: frame 13.6 ms (-2.2), graphics card 12.30 ms (-2.20)",
+        "without corner shading (SSAO) and without the depth pass it needs: frame 14.4 ms (-1.4), graphics card 13.10 ms (-1.40)",
     );
+    let verify_changed = |diff: &speed_report::DiffReport| -> Result<(), String> {
+        let row = diff
+            .subsystems
+            .iter()
+            .find(|r| r.name == "corner shading (SSAO) + depth pass")
+            .ok_or("old and new SSAO labels did not match in diff")?;
+        if (row.old_ms - 2.2).abs() > 1e-9 || (row.new_ms - 1.4).abs() > 1e-9 || row.verdict.as_str() != "faster" {
+            return Err(format!("expected 2.2 -> 1.4 faster, got {row:?}"));
+        }
+        Ok(())
+    };
     let changed_diff = diff_texts("old.txt", BENCH3_EXTRA, "faster.txt", &faster_new_text);
-    let changed_row = changed_diff
-        .subsystems
-        .iter()
-        .find(|r| r.name == "corner shading (SSAO) + depth pass")
-        .expect("old and new SSAO labels must match when cost changes");
-    assert!((changed_row.old_ms - 2.2).abs() < 1e-9);
-    assert!((changed_row.new_ms - 1.4).abs() < 1e-9);
-    assert_eq!(changed_row.verdict.as_str(), "faster");
+    assert!(verify_changed(&changed_diff).is_ok(), "{:?}", verify_changed(&changed_diff));
+
+    // Damaged result: renaming SSAO to an unmapped label breaks matching and MUST fail verify_changed!
+    let mismatched_text = faster_new_text.replace(
+        "without corner shading (SSAO) and without the depth pass it needs:",
+        "without totally unknown occlusion:",
+    );
+    assert!(verify_changed(&diff_texts("old.txt", BENCH3_EXTRA, "bad.txt", &mismatched_text)).is_err());
 }
 
 #[test]
@@ -245,11 +345,39 @@ fn cli_renders_benchmark3_extra_cleanly() {
     let out = Command::new(env!("CARGO_BIN_EXE_speed-report")).arg(&fixture).output().unwrap();
     assert!(out.status.success());
     let stdout = String::from_utf8(out.stdout).unwrap();
-    let rendered = render_single("benchmark3_extra_8cd302a.txt", &analyze_text(BENCH3_EXTRA));
-    assert_eq!(stdout, rendered);
-    assert!(stdout.contains("TOP 3 MOST EXPENSIVE PARTS"));
-    assert!(stdout.contains("1920x1080 Medium Noon"));
-    assert!(stdout.contains("2560x1500 Medium Noon"));
-    assert!(stdout.contains("corner shading (SSAO) + depth pass"));
-    assert!(stdout.contains("sea discard"));
+    let report = analyze_text(BENCH3_EXTRA);
+    let rendered = render_single("benchmark3_extra_8cd302a.txt", &report);
+
+    let verify = |def: &str, all: &str| -> Result<(), String> {
+        if def != rendered {
+            return Err("CLI default output differs from render_single".to_owned());
+        }
+        if def.lines().count() > 45 {
+            return Err(format!("default output exceeded one page ({} lines)", def.lines().count()));
+        }
+        if !def.contains("TOP 3 MOST EXPENSIVE PARTS (benchmark.scenario.ron, 1920x1080 Medium)")
+            || !def.contains("1920x1080 Medium Noon")
+            || !def.contains("corner shading (SSAO) + depth pass")
+            || !def.contains("sea discard")
+            || !def.contains("Pass --all to show all.")
+        {
+            return Err(format!("default output missing expected content:\n{def}"));
+        }
+        if !all.contains("1920x1080 Low Noon") || !all.contains("2560x1500 Medium Noon") {
+            return Err(format!("--all output missing extra configs:\n{all}"));
+        }
+        Ok(())
+    };
+
+    let all_out = Command::new(env!("CARGO_BIN_EXE_speed-report")).args(["--all"]).arg(&fixture).output().unwrap();
+    assert!(all_out.status.success());
+    let all_stdout = String::from_utf8(all_out.stdout).unwrap();
+    assert_eq!(
+        all_stdout,
+        render_single_with_options("benchmark3_extra_8cd302a.txt", &report, RenderOptions { show_all: true })
+    );
+    assert!(verify(&stdout, &all_stdout).is_ok(), "{:?}", verify(&stdout, &all_stdout));
+
+    // Damaged result: passing truncated output without TOP 3 must fail!
+    assert!(verify("empty", &all_stdout).is_err());
 }
