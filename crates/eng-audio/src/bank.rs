@@ -220,10 +220,10 @@ impl Bank {
         if let Some(name) = self.impacts.iter().map(|i| &i.sound).chain([&self.other_impacts]).find(missing) {
             return refuse(format!("impacts: there is no sound called `{name}`"));
         }
-        if let Some(steps) = &self.steps {
-            if let Some(name) = steps.on.values().chain([&steps.other]).find(missing) {
-                return refuse(format!("steps: there is no sound called `{name}`"));
-            }
+        if let Some(steps) = &self.steps
+            && let Some(name) = steps.on.values().chain([&steps.other]).find(missing)
+        {
+            return refuse(format!("steps: there is no sound called `{name}`"));
         }
         Ok(())
     }
