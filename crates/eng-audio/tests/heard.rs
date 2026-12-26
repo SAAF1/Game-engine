@@ -600,3 +600,45 @@ fn files_work_like_recipes_and_mistakes_are_explained() {
         assert!(player.step(&HERE, &[impact(9, "wood", "wood", wrong)], &CALM, &Open).is_err(), "{wrong}");
     }
 }
+
+/// A creak is a row of small slips. The ear hears how fast they come.
+#[test]
+fn slips_come_as_often_as_the_recipe_says() {
+    let hear = |slips: &str| {
+        let text = include_str!("../banks/plain.sounds.ron").replace(
+            "    \"splash\": (",
+            &format!(
+                "    \"creak\": (loudness_db: 0.0, samples: Made(variants: 1, recipe: (seconds: 2.0, slips: {slips}, \
+                 modes: [(hz: 900.0, fade: 0.03, level: 1.0)]))),\n    \"splash\": ("
+            ),
+        );
+        let mut player = Player::record(Bank::from_ron(&text)?)?;
+        for step in 0..130 {
+            let creak = [named(1, "creak", DVec3::NEG_Z)];
+            player.step(&HERE, if step == 0 { &creak } else { &[] }, &CALM, &Open)?;
+        }
+        Ok::<_, AudioError>(player.recording().to_vec())
+    };
+    // Strikes between two times: places at least three times as loud as 4 ms before.
+    let strikes = |sound: &[f32], from: f64, to: f64| {
+        let part = &sound[(from * 96_000.0) as usize..(to * 96_000.0) as usize];
+        let levels: Vec<f64> = part.chunks(2 * 192).map(|c| level(c, 0)).collect();
+        let loudest = levels.iter().copied().fold(0.0, f64::max);
+        (1..levels.len()).filter(|i| levels[*i] > 0.02 * loudest && levels[*i] > 3.0 * levels[*i - 1]).count()
+    };
+    let steady = hear("(per_second: (12.0, 12.0))").unwrap();
+    let gliding = hear("(per_second: (24.0, 6.0))").unwrap();
+    let [first, last] = [(0.1, 0.6), (1.4, 1.9)].map(|(from, to)| strikes(&gliding, from, to));
+    println!("{} strikes in a second, {first} and {last} in half a second", strikes(&steady, 0.5, 1.5));
+    assert!((11..=13).contains(&strikes(&steady, 0.5, 1.5)));
+    assert!((9..=12).contains(&first) && (3..=6).contains(&last));
+    // It swells from silence and ends in it.
+    assert!(level(&steady[..1920], 0) < 0.3 * level(&steady[48_000..96_000], 0));
+    assert!(steady[steady.len() - 9600..].iter().all(|v| *v == 0.0));
+    // Uneven ones differ from a machine, and are the same in every run.
+    let uneven = hear("(per_second: (12.0, 12.0), uneven: 0.6)").unwrap();
+    assert!(uneven != steady && uneven == hear("(per_second: (12.0, 12.0), uneven: 0.6)").unwrap());
+    for wrong in ["(per_second: (0.0, 9.0))", "(per_second: (9.0, 1e9))", "(per_second: (9.0, 9.0), uneven: 2.0)"] {
+        assert!(hear(wrong).unwrap_err().to_string().contains("sound `creak`"), "{wrong}");
+    }
+}

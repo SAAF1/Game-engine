@@ -105,6 +105,20 @@ pub struct Recipe {
     pub modes: Vec<Mode>,
     #[serde(default)]
     pub noise: Vec<Noise>,
+    /// Strikes again and again instead of once, as things that stick and slip do: a creak, a squeak, gravel.
+    #[serde(default)]
+    pub slips: Option<Slips>,
+}
+
+/// A row of strikes that swells and dies away over the whole sound.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slips {
+    /// Strikes per second at the beginning and at the end. Above about 20 one hears a tone that glides.
+    pub per_second: (f64, f64),
+    /// How uneven they are, in time and strength: 0 is a machine, 1 is gravel.
+    #[serde(default)]
+    pub uneven: f64,
 }
 
 /// One tone of a struck thing.
@@ -228,6 +242,11 @@ impl Bank {
                     within(&place, "seconds", recipe.seconds, 0.01, 20.0)?;
                     if recipe.modes.is_empty() && recipe.noise.is_empty() {
                         return refuse(format!("{place}: a recipe needs modes or noise"));
+                    }
+                    if let Some(Slips { per_second: (from, to), uneven }) = recipe.slips {
+                        within(&place, "the first of per_second", from, 0.5, 2000.0)?;
+                        within(&place, "the second of per_second", to, 0.5, 2000.0)?;
+                        within(&place, "uneven", uneven, 0.0, 1.0)?;
                     }
                     for mode in &recipe.modes {
                         within(&place, "a mode's hz", mode.hz, 10.0, 15_000.0)?;

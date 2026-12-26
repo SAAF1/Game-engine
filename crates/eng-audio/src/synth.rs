@@ -1,6 +1,6 @@
 //! Makes sounds from recipes, and reads them from files. Every sound ends up with a peak of 1.
 
-use crate::bank::{Recipe, Samples};
+use crate::bank::{Recipe, Samples, Slips};
 use crate::{AudioError, RATE, mixer::Sample};
 use std::f64::consts::TAU;
 use std::path::Path;
@@ -78,8 +78,34 @@ fn make(recipe: &Recipe, seed: u64) -> Sample {
             *out += noise.level * raw / size * (fading(noise.fade) * t).exp();
         }
     }
+    if let Some(slips) = recipe.slips {
+        sound = strike_again(&sound, slips, recipe.seconds, seed);
+    }
     fade_out(&mut sound, length / 10);
     normalised(RATE, sound)
+}
+
+/// One strike becomes a row of them.
+fn strike_again(strike: &[f64], slips: Slips, seconds: f64, seed: u64) -> Vec<f64> {
+    let mut sound = vec![0.0; strike.len()];
+    // What is 60 dB softer than the loudest isn't worth adding up again.
+    let peak = strike.iter().fold(0.0f64, |p, v| p.max(v.abs()));
+    let length = strike.iter().rposition(|v| v.abs() > peak / 1000.0).map_or(0, |last| last + 1);
+    let (from, to) = slips.per_second;
+    let (mut at, mut n) = (0.0, 0);
+    while at < seconds {
+        let share = at / seconds;
+        let [time, level] = [0, 1].map(|i| slips.uneven * random(mix(seed ^ 0x51f), 2 * n + i));
+        // Swells quickly and dies away slowly.
+        let swell = (std::f64::consts::PI * share.sqrt()).sin();
+        let first = (at * f64::from(RATE)) as usize;
+        for (out, value) in sound[first..].iter_mut().zip(&strike[..length]) {
+            *out += value * swell * (1.0 + level);
+        }
+        at += (1.0 + 0.9 * time) / (from + (to - from) * share);
+        n += 1;
+    }
+    sound
 }
 
 /// Ends in silence instead of a click.

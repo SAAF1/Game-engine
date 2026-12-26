@@ -13,7 +13,7 @@ mod speakers;
 mod synth;
 mod weather;
 
-pub use bank::{Bank, FlowSound, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, Steps, WeatherSounds};
+pub use bank::{Bank, FlowSound, Impact, Mode, Muffling, Noise, Recipe, Samples, Slips, Sound, Steps, WeatherSounds};
 pub use foley::Foley;
 pub use player::Player;
 pub use record::write_wav;
