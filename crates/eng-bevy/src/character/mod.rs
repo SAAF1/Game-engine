@@ -23,7 +23,7 @@ use bevy::{
 pub use gaze::Gaze;
 use kinds::Kind;
 pub use moves::Moves;
-pub use person::Person;
+pub use person::{AtRest, Person};
 pub use surface::CharacterLook;
 use surface::{Cloth, Eye, Hair, Skin, Strand};
 

@@ -11,6 +11,11 @@ use eng_physics::{STEP_LENGTH, Stride};
 #[require(Transform)]
 pub struct Person(pub String);
 
+/// Beside a [`Person`]: the clip that plays while he isn't walking, instead of `stand`. If the model has no such clip,
+/// loading fails and lists those it has.
+#[derive(Component, Clone, Debug)]
+pub struct AtRest(pub String);
+
 /// Seconds from one footfall to the next in the clip `walk`. The left foot comes down as it begins.
 const STEP: f64 = 0.55;
 
@@ -19,11 +24,15 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Everything comes from this frame alone, so a moment looks the same whatever was drawn before it.
-fn lead(mut commands: Commands, frame: Res<CurrentFrame>, mut people: Query<(Entity, &Person, Option<&mut Moves>)>) {
-    for (entity, person, old) in &mut people {
+fn lead(
+    mut commands: Commands,
+    frame: Res<CurrentFrame>,
+    mut people: Query<(Entity, &Person, Option<&AtRest>, Option<&mut Moves>)>,
+) {
+    for (entity, person, rest, old) in &mut people {
         let who = frame.0.characters.iter().position(|c| c.name == person.0);
         let stride = who.and_then(|i| frame.0.strides.get(i)).copied().unwrap_or_default();
-        let new = moves(&person.0, stride);
+        let new = moves(&person.0, stride, rest.map_or("stand", |rest| &rest.0));
         match old {
             Some(mut old) => drop(old.set_if_neq(new)),
             None => drop(commands.entity(entity).insert((Gaze::Idle(seed(&person.0)), new))),
@@ -36,14 +45,14 @@ fn seed(name: &str) -> u32 {
     name.bytes().fold(0, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into()))
 }
 
-fn moves(name: &str, stride: Stride) -> Moves {
+fn moves(name: &str, stride: Stride, rest: &str) -> Moves {
     if stride.walking {
         // The distance moves the clip on, not the clock, so feet don't slide and come down when they are heard.
         // In the air it stands still, until there is a clip for jumping (G5).
         Moves { start: stride.distance / STEP_LENGTH * STEP, speed: 0.0, ..Moves::new("walk") }
     } else {
         // Neighbours shouldn't breathe as one.
-        Moves { start: f64::from(seed(name) % 80) * 0.1, ..Moves::new("stand") }
+        Moves { start: f64::from(seed(name) % 80) * 0.1, ..Moves::new(rest) }
     }
 }
 
@@ -69,6 +78,13 @@ mod tests {
             app.update();
         }
         app.world().get::<Moves>(man).unwrap().clone()
+    }
+
+    #[test]
+    fn he_does_what_the_scenario_says_until_he_walks() {
+        let still = Stride::default();
+        assert_eq!(moves("man", still, "rail").clip, "rail");
+        assert_eq!(moves("man", Stride { walking: true, ..still }, "rail").clip, "walk");
     }
 
     #[test]

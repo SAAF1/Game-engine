@@ -1,6 +1,7 @@
 //! Cooked models: loading, knowing when they are ready, and choosing a detail level.
 
 use crate::{
+    character::AtRest,
     look::{Look, Quality},
     scene::{SceneCamera, SceneSet},
 };
@@ -163,8 +164,9 @@ fn add_scenes(
 }
 
 pub(crate) fn check_status(
-    models: Query<&Model>,
+    models: Query<(&Model, Option<&AtRest>)>,
     assets: Res<AssetServer>,
+    files: Res<Assets<Gltf>>,
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
     mut status: ResMut<SceneStatus>,
 ) {
@@ -177,7 +179,7 @@ pub(crate) fn check_status(
         return;
     }
     let mut now = SceneStatus::Ready;
-    for model in &models {
+    for (model, rest) in &models {
         match assets.get_recursive_dependency_load_state(&model.file) {
             Some(RecursiveDependencyLoadState::Failed(error)) => {
                 now = SceneStatus::Failed(error.to_string());
@@ -192,8 +194,21 @@ pub(crate) fn check_status(
         if model.parts.is_none() || !assets.is_loaded_with_dependencies(&model.file) {
             now = SceneStatus::Loading;
         }
+        if let (Some(AtRest(clip)), Some(file)) = (rest, files.get(&model.file))
+            && !file.named_animations.contains_key(clip.as_str())
+        {
+            let path = assets.get_path(&model.file).map(|p| p.to_string()).unwrap_or_default();
+            now = SceneStatus::Failed(no_clip(&path, clip, file.named_animations.keys().map(|name| &**name).collect()));
+            break;
+        }
     }
     status.set_if_neq(now);
+}
+
+fn no_clip(file: &str, clip: &str, mut has: Vec<&str>) -> String {
+    has.sort_unstable();
+    let has = if has.is_empty() { "none".into() } else { format!("`{}`", has.join("`, `")) };
+    format!("{file} has no clip called `{clip}`, which a character's `at_rest` asks for. Its clips: {has}")
 }
 
 /// Runs once per model, when its entities exist.
@@ -373,6 +388,13 @@ mod tests {
             assert_eq!([2.0, 20.0, 71.0, 250.0].map(level), [1, 2, 2, 2]);
         }
         assert_eq!(shadow_level(Quality::Medium, 2.0, true, 0, 0), 0, "a model without levels");
+    }
+
+    #[test]
+    fn a_wrong_clip_is_answered_with_the_right_ones() {
+        let text = no_clip("man.glb", "sleep", vec!["walk", "stand"]);
+        assert!(text.contains("`sleep`") && text.ends_with("Its clips: `stand`, `walk`"), "{text}");
+        assert!(no_clip("man.glb", "sleep", Vec::new()).ends_with("none"));
     }
 
     #[test]

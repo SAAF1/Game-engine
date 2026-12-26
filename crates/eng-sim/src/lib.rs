@@ -79,6 +79,9 @@ pub struct Person {
     /// a capsule. Only changes the pictures, never the simulation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The clip of `model` that plays while they aren't walking. `None` plays `stand`. Only changes the pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_rest: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -43,7 +43,7 @@ impl Scenario {
             }
         }
 
-        for (i, Person { name, value, speed, .. }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, speed, model, at_rest }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -58,6 +58,9 @@ impl Scenario {
             }
             if !(0.0..=100.0).contains(speed) {
                 say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
+            }
+            if at_rest.is_some() && model.is_none() {
+                say("at_rest", format!("character `{name}`: `at_rest` names a clip of its `model`, which is missing"));
             }
             if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
                 say("height", format!("character `{name}`: `height` must be at least twice the radius"));
@@ -452,6 +455,27 @@ mod tests {
         assert!(error.contains("unknown field `objects.1.body.centre_of_mass`"), "{error}");
         assert!(error.contains(&line_of("mass: 20.0")), "{error}");
         assert!(broken("float: (", "flaot: (").contains(&line_of("float: (")));
+    }
+
+    #[test]
+    fn a_clip_needs_a_model() {
+        let man = r#"characters: [(name: "man", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 2.0, 0.0)), at_rest: "rail")]"#;
+        let error = broken("characters: []", man);
+        assert!(error.contains("`at_rest`") && error.contains("`model`"), "{error}");
+    }
+
+    #[test]
+    fn who_names_no_clip_is_written_as_before() {
+        let man = |more: &str| {
+            let text = format!(
+                r#"(name:"man",value:(height:1.8,radius:0.3,mass:80.0,position:(0.0,2.0,0.0)),model:"man"{more})"#
+            );
+            let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+            let man: Person = options.from_str(&text).unwrap();
+            ron::to_string(&man).unwrap()
+        };
+        assert!(!man("").contains("at_rest"));
+        assert!(man(r#",at_rest:"rail""#).contains(r#"at_rest:Some("rail")"#));
     }
 
     #[test]

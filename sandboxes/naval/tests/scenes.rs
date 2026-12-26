@@ -189,7 +189,7 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
 /// Someone 1.8 m tall. The position is where they stand on the deck.
 fn person(name: &str, x: f64, z: f64) -> Person {
     let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
-    Person { name: name.into(), value, speed: 1.4, model: None }
+    Person { name: name.into(), value, speed: 1.4, model: None, at_rest: None }
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
@@ -230,7 +230,8 @@ fn final_scene(sea: &str) -> Scenario {
 
     let man = |name: &str, x, y, z| {
         let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
-        Person { name: name.into(), value, speed: 1.4, model: Some("../assets/cooked/public_man/public_man".into()) }
+        let model = Some("../assets/cooked/public_man/public_man".into());
+        Person { name: name.into(), value, speed: 1.4, model, at_rest: None }
     };
     scene.characters = vec![
         man("walker", 1.0, 1.7, -4.0),

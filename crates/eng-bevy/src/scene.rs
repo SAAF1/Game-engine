@@ -1,7 +1,7 @@
 //! Turns a scenario and its [`Frame`]s into Bevy entities: models, or collision shapes without one.
 
 use crate::{
-    character::Person,
+    character::{AtRest, Person},
     models::{Model, SceneStatus},
     shapes,
 };
@@ -233,11 +233,14 @@ fn spawn_scene(
                 .id();
             let manifest = &data.models[&character.name];
             let model = Scenario::beside(file, manifest.gltf_for(bc));
-            commands.spawn((
+            let mut man = commands.spawn((
                 Model::load_person(&assets, &model, manifest.lods.clone()),
                 Person(character.name.clone()),
                 ChildOf(thing),
             ));
+            if let Some(clip) = &character.at_rest {
+                man.insert(AtRest(clip.clone()));
+            }
             continue;
         }
         let body = character.value;

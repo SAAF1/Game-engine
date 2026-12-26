@@ -14,4 +14,6 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `look-motion.scenario.ron` | A panning camera, thin ropes, walking people and foam: what smoothing over frames can smear |
 | `fake.scenario.ron`, `fake-hull.model.ron` | A stand-in ship, crates, sailor and cannon for work on pictures. Play it with `--fake` |
 
+A character with a model stands at ease. `at_rest: "rail"` names another of the model's clips to play while they aren't walking.
+
 The `m1` scenes and the gentle sea are written by the tests of [`sandboxes/naval`](../sandboxes/naval/README.md), so don't edit them by hand. The scenes of the physics gates are there too.
