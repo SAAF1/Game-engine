@@ -5,12 +5,14 @@ mod facing;
 pub mod fake;
 mod load;
 mod metrics;
+mod players;
 mod sim;
 
 pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
     ShotsReport, StepTime, play,
 };
+pub use players::replay;
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
 pub(crate) use load::{load_models, read_ron};
@@ -55,10 +57,21 @@ pub struct Named<T> {
     pub value: T,
 }
 
+fn walking() -> f64 {
+    1.4
+}
+
+fn is_walking(speed: &f64) -> bool {
+    *speed == walking()
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub name: String,
     pub value: CharacterDesc,
+    /// How fast a player makes them walk, m/s. Events say their own speed.
+    #[serde(default = "walking", skip_serializing_if = "is_walking")]
+    pub speed: f64,
     /// Name of a cooked model, loaded as `<name>.model.ron`, with its origin at the feet and facing -Z. `None` draws
     /// a capsule. Only changes the pictures, never the simulation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,6 +86,9 @@ pub struct Object {
     pub float: Option<HullFloat>,
     /// Name of a cooked model, loaded as `<name>.model.ron`. `None` draws the collision shape.
     pub model: Option<String>,
+    /// Where people can climb it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ladders: Vec<LadderDesc>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -200,6 +216,9 @@ pub enum SimError {
     /// Something went to NaN or infinity. Stopping here keeps the cause close to the symptom.
     #[error("`{name}` has a position or rotation that isn't a number, {time:.3} s into the run")]
     Broken { name: String, time: f64 },
+    /// About players, their commands or a recording.
+    #[error("{0}")]
+    Input(String),
 }
 
 pub trait SimApi: Sized {

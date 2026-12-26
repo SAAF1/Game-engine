@@ -43,7 +43,7 @@ impl Scenario {
             }
         }
 
-        for (i, Person { name, value, .. }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, speed, .. }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -55,6 +55,9 @@ impl Scenario {
                 if !positive(number) {
                     say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
                 }
+            }
+            if !(0.0..=100.0).contains(speed) {
+                say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
             }
             if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
                 say("height", format!("character `{name}`: `height` must be at least twice the radius"));
