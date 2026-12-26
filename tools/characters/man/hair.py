@@ -235,7 +235,7 @@ def threads(head, strands, side, up, width, kind, color_root, color_tip):
     if getattr(head, "style", None):
         # the first centimetre behind the hairline: finer, paler, sparser hair
         edge = np.clip(hairline(head.v0[head.tree.query(p[:, 0])[1]], head.style), 0, 1)
-        soft = _step(edge, 0.15, 0.95)
+        soft = _step(edge, 0.05, 0.6)
         r = r * (0.42 + 0.58 * soft)[:, None]
         tone = tone * (1.7 - 0.7 * soft)[:, None, None]
     col = (color_root[c][:, None] * (1 - t ** 0.7) + color_tip[c][:, None] * t ** 0.7) * tone
@@ -321,7 +321,9 @@ def scalp(head, style, rng):
     head.style = style
     dens = lambda p: hairline(p, style)
     clumps = style["clumps"]
-    thick = lambda p: dens(p) * (1 + style.get("top_density", 0) * _step(p[:, 1], 6.0, 9.5))
+    # over the forehead too, where nothing from farther back covers the skin
+    front = lambda p: _step(p[:, 2], 4.0, 7.0)
+    thick = lambda p: dens(p) * (1 + style.get("top_density", 0) * np.maximum(_step(p[:, 1], 6.0, 9.5), 1.4 * front(p)))
     root, nor, q0 = head.roots(thick, clumps, rng)
     offset = head.v[np.argmin(np.linalg.norm(head.v0 - whorl, axis=1))]
     part = np.array(style.get("sweep", [0, 0, 0]))
@@ -374,7 +376,7 @@ def scalp(head, style, rng):
     own = head.hairs
     # undercoat: short, dense, close to the skin, so that hair and not paint covers the scalp
     un = style["undercoat"]
-    ur, unn, uq = head.roots(lambda p: np.clip(dens(p) - 0.3, 0, 1) ** 0.7, un, rng)
+    ur, unn, uq = head.roots(lambda p: np.clip(1.6 * dens(p) - 0.15, 0, 1) ** 0.7 * (1 + 2 * front(p)), un, rng)
     ux, uy, uz = np.abs(uq[:, 0]), uq[:, 1], uq[:, 2]
     inside = np.clip(hairline(uq, style), 0, 1)
     ul = style["undercoat_length"] * (0.45 + 0.55 * inside) * np.exp(rng.normal(0, 0.2, len(uq)))

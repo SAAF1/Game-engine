@@ -801,7 +801,7 @@ class Man:
                 idx = np.ascontiguousarray(p["tri"].reshape(-1), np.uint32)
                 att = np.ascontiguousarray(np.c_[p["normal"], p["uv"] * 4], np.float32)
                 dst = np.zeros(len(idx), np.uint32)
-                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share * NEVER_FULL.get(p["name"], 1) / 3) * 3, target_error=0.05 * max(n, 0.2))
+                k = mo.simplify_with_attributes(dst, idx, pos, att, np.float32([0.5, 0.5, 0.5, 1, 1]), target_index_count=int(len(idx) * share * self.full(p["name"]) / 3) * 3, target_error=0.05 * max(n, 0.2))
                 q["tri"] = dst[:k].reshape(-1, 3).astype(np.int64)
                 if n >= 2:
                     q.pop("shapes", None)
@@ -816,6 +816,13 @@ class Man:
             q["tri"] = inv.reshape(-1, 3)
             out.append(q)
         return out
+
+    def full(self, name):
+        """The share of its triangles a part keeps on the finest level. Finer cells are for draping, not for drawing."""
+        kept = NEVER_FULL.get(name, 1)
+        if name.startswith("shirt"):
+            kept *= min(1, self.r["clothes"]["shirt"]["pitch"] / 1.65) ** 1.4
+        return kept
 
     def write(self):
         name = self.r["name"]
@@ -882,7 +889,7 @@ SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62,
 # Head hair is thinned out more than the rest, and this much wider for it: every level covers the same area.
 HEAD_WIDER = (1.0, 1.35, 1.73, 2.47, 1.0)
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
-NEVER_FULL = {"mouth": 0.25, "shirt": 0.28, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.35, "trousers_back": 0.5, "kerchief_back": 0.6}
+NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 
 # What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
 DEFAULT_SHAPES = {

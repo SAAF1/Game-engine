@@ -24,7 +24,8 @@
 ## Clothes
 The shirt is draped with cells of 0.95 cm instead of 1.65, and the solver remembers which side of each other two layers lie on (`Sides` in `drape.py`), so sleeve and body no longer cut into each other. The mesh is thinned out afterwards. Open: three tiny holes at the hem on his right, frayed bits in the scarf's ends, a small bump on his right shoulder.
 
-**Restart note:** next are something to do with his hands, then "only the nearest man gets the finest level" in the engine, then more men and a blind review on deck.
+**Restart note (paused 2026-12-26 22:45 UTC, waiting for the coordinator):** #130 (`m1/fuller-hair`) got FIX FIRST. The fixes are on `m1/hairline`, unfinished, and his built files there are still the old ones: rebuild with `./build recipes/public_man.toml`. Done there: the flap on his right shoulder (shirt cut 58 cm wide instead of 74), hair right up to the hairline, triangle share by cell size so other men keep theirs, tucked-in end cut off.
+Left for #130: one small hole at the hem on his right; fit the `rope` grip to a drawn rope of stated thickness; hands sink 1 to 2.5 cm into a round rail; correct the PR text ("small bump", "no longer cut into each other"). Also open: #138 (`at_rest`), and `m1/nearest-man`, which has no PR yet.
 
 ## Fourth blind review
 Four of our pictures, all "computer picture" (90 to 98% sure); the photo-like target passed (90%). Best: the close-up, skin 7 of 10. Worst everywhere: hair (speckled, painted scalp), eyes (whites too bright, no lid shadow, dry), speckled brows and stubble. Waxy: yes on the dark-skinned man and the public man from farther off. The blank backdrop and flat light count against all of them.

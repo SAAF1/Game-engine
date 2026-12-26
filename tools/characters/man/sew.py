@@ -37,6 +37,14 @@ class Piece:
         self.sleeve = np.concatenate([self.sleeve, o.sleeve])
         return self
 
+    def keep(self, faces):
+        """Only these faces, and the points they need."""
+        used, q = np.unique(self.q[faces], return_inverse=True)
+        self.q = q.reshape(-1, 4)
+        self.uv, self.part, self.inner = self.uv[faces], self.part[faces], self.inner[faces]
+        self.p, self.edge, self.sleeve = self.p[used], self.edge[used], self.sleeve[used]
+        return self
+
 
 def _unit(a):
     return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)

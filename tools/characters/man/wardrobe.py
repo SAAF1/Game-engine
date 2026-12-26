@@ -96,6 +96,15 @@ def dress(body, body_tri, torso, joints, cut, log=print):
     x, y = sh.flat[:, 0], sh.flat[:, 1]
     ends = np.abs(x) >= (sh.W + sh.A) * sh.h - 0.01
     whole = sew.thicken(shirt, 0.2, 2.6, only=~(ends | (y >= sh.L * sh.h - 0.01)))
+    # the end tucked in behind the fold at the waist: nobody sees it, and it would poke through in front
+    column = np.unique(np.c_[np.round(x / sh.h), sh.layer], axis=0, return_inverse=True)[1].ravel()
+    lowest = np.full(column.max() + 1, -1)
+    for i in np.argsort(-r[:, 1]):
+        lowest[column[i]] = i
+    tucked = y > y[lowest[column]] + cs.get("tuck", 1.5)
+    tucked &= (np.abs(x) <= sh.W * sh.h + 0.01) & (y > 0.6 * sh.L * sh.h)
+    inside = np.r_[tucked, np.zeros(len(whole.p) - len(r), bool)]
+    whole.keep(~inside[whole.q].any(1))
     whole.add(neck)
     for side, sg in (("l", 1), ("r", -1)):
         i, K = sg * (sh.W + sh.A), sh.K
