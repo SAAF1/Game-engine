@@ -6,6 +6,7 @@ pub mod fake;
 mod load;
 mod metrics;
 mod players;
+mod save;
 mod sim;
 
 pub use metrics::{
@@ -13,8 +14,10 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use players::replay;
+pub use save::{Controls, Resumed};
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
+pub(crate) use facing::Facing;
 pub(crate) use load::{load_models, read_ron};
 
 use eng_assets::*;
@@ -222,6 +225,9 @@ pub enum SimError {
     /// About players, their commands or a recording.
     #[error("{0}")]
     Input(String),
+    /// About a saved game.
+    #[error("{0}")]
+    Save(String),
 }
 
 pub trait SimApi: Sized {

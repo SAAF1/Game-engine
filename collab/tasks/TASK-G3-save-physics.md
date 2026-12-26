@@ -41,7 +41,6 @@ For the next speed test: 10 and 100 crates with merged contacts on and off, in `
 - Nothing for big ground: it hands `World::load` the mesh or height map of a body from the scene file.
 - The ids that `add_body`, `add_character` and `add_ladder` gave, beside the names of things. They stay the same after loading.
 - Whatever decides the next inputs, such as the place in a list of events or a random number. Inputs that were already set are in the physics save.
-- For each person `facings` (`way`, `wanted`, `on`). The body ids in it keep their meaning after loading. The steps they took belong in the physics save (`m3/steps`).
-- `lost_objects` and `lost_people` of #91.
+- Where everybody looks (`facings`), and what it already reported as lost (`lost_objects`, `lost_people`). How far they walked is in the physics save.
 - For each player `ahead`, `leapt` and the last command, and what `Mapper` and `CommandQueue` of `eng-input` remember (G2).
 - What its fingerprint has hashed so far, or start a new hash at the save in both runs.

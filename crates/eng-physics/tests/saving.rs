@@ -602,6 +602,20 @@ fn silly_numbers_are_refused() {
         assert!(text.contains(from), "no {from} in the save");
         assert!(World::load(&mend(&text.replacen(from, to, 1)), &|_| None).is_err(), "loaded one with {to}");
     }
+    let mut walker = World::new();
+    walker.add_body(&floor()).unwrap();
+    let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+    let who = walker.add_character(&desc).unwrap();
+    walker.set_character_input(who, CharacterInput { walk: DVec3::X, ..Default::default() }).unwrap();
+    (0..60).for_each(|_| walker.step().unwrap());
+    let (text, stride) = (walker.save().unwrap(), walker.character(who).unwrap().stride);
+    let loaded = World::load(&text, &|_| None).unwrap().world;
+    assert_eq!(loaded.character(who).unwrap().stride, stride);
+    let distance = format!("distance: {:?}", stride.distance);
+    assert!(stride.walking && text.contains(&distance), "no {distance} in the save");
+    for to in ["distance: 1e999", "distance: -1.0"] {
+        assert!(World::load(&mend(&text.replacen(&distance, to, 1)), &|_| None).is_err(), "loaded {to}");
+    }
     // What couldn't be read back isn't let in.
     let nest = |shape| Shape::Compound { parts: vec![(Pose::IDENTITY, shape)] };
     let deep = |levels: u32| (0..levels).fold(cuboid(0.5, 0.5, 0.5), |shape, _| nest(shape));

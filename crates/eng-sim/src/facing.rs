@@ -9,7 +9,8 @@ const TURN: (f64, f64) = (0.08715574274765817, 0.9961946980917455);
 
 /// Someone walking looks where they walk. Someone standing keeps looking at the same spot of what they stand on, so a
 /// turning ship takes them along. Someone who hasn't walked yet looks ahead (-Z) as seen from there.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Facing {
     /// Level and of length 1.
     way: DVec3,
@@ -43,6 +44,12 @@ impl Facing {
             Some((on, local)) if on == id => self.way = level(turned * local).unwrap_or(self.way),
             _ => self.on = Some((id, turned.inverse() * self.way)),
         }
+    }
+
+    /// Whether it can have come from here, and not from a damaged file.
+    pub fn is_fine(&self) -> bool {
+        let ways = [Some(self.way), self.wanted, self.on.map(|(_, way)| way)];
+        ways.into_iter().flatten().all(|way| (way.length() - 1.0).abs() < 1e-6)
     }
 
     /// What they stand on, or stood on last.
