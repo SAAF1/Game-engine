@@ -183,7 +183,50 @@ def walk(sk, speed=115.0, cycle=1.1):
     return out
 
 
-MOVES = {"stand": stand, "walk": walk}
+def _reach_for(b, s, wrist, elbow):
+    """Which way the halves of an arm point, for `arm`, to get the wrist to a place. `elbow`: which way it goes out."""
+    b.put(f"clavicle_{s}", b.R["spine_03"] @ _deg(z=-3 if s == "l" else 3))
+    b.put(f"upperarm_{s}")
+    shoulder, flip = b.at[f"upperarm_{s}"], np.array([1 if s == "l" else -1, 1, 1])
+    rest = [b.rest[f"{n}_{s}"] for n in ("upperarm", "lowerarm", "hand")]
+    a, c = np.linalg.norm(rest[1] - rest[0]), np.linalg.norm(rest[2] - rest[1])
+    way = wrist - shoulder
+    d = min(np.linalg.norm(way), (a + c) * 0.999)
+    way = _unit(way)
+    out = _unit(np.asarray(elbow, float) * flip - way * (np.asarray(elbow, float) * flip @ way))
+    k = (a * a + d * d - c * c) / (2 * a * d)
+    upper = way * k + out * np.sqrt(max(1 - k * k, 0))
+    return upper * flip, _unit(way * d - upper * a) * flip
+
+
+def rail(sk, seconds=8.0, high=108.0, away=46.0):
+    """Left hand flat on a rail beside him, `high` over the ground and `away` from his middle. He looks out over it."""
+    out = []
+    for t in np.arange(0, seconds, 1 / FPS) / seconds * 2 * np.pi:
+        b = Body(sk)
+        breath, sway = np.sin(2 * t), np.sin(t)
+        _trunk(b, np.array([4.6 + 0.4 * sway, -1.9 + 0.1 * breath, 0.5 * np.cos(t)]), _deg(y=6, z=2.4), 4.0 - 0.5 * breath, 2.0 + 0.3 * sway,
+               _deg(3, 24 + 5 * np.sin(t + 1), -2))
+        for s, x, z, o in (("l", 12.0, -2.0, 12), ("r", 13.5, 10.0, 24)):
+            b.leg(s, *_flat(b, s, x, z, o))
+        # the wrist stays where it is while he breathes; it is above the palm
+        b.arm("l", *_reach_for(b, "l", np.array([away - 7.0, high + 4.0, 9.0]), (0.4, -0.3, -1.0)), 10)
+        hand = {n: b.rest[f"{n}_l"] for n in ("hand", "middle_01", "index_01", "pinky_01")}
+        along, across = _unit(hand["middle_01"] - hand["hand"]), hand["index_01"] - hand["pinky_01"]
+        palm = -np.cross(_unit(across - along * (across @ along)), along)
+        to, down = _unit(np.array([0.85, 0, 0.55])), np.array([0, -1.0, 0])
+        b.put("hand_l", np.stack([to, down, np.cross(to, down)], 1) @ np.stack([along, palm, np.cross(along, palm)], 1).T)
+        for f in FINGERS:
+            name, joint = f.split("_")
+            bend = _unit(np.cross(along, palm)) * np.radians({"01": 3.0, "02": 4.0, "03": 4.0}[joint] * (0.5 if name == "thumb" else 1))
+            b.put(f"{f}_l", b.R[b.up[f"{f}_l"]] @ rodrigues(bend))
+        w = 0.01 * breath
+        b.arm("r", (0.20 + w, -1, -0.09), (0.02, -1, 0.34), 20)
+        out.append(b.rows())
+    return out
+
+
+MOVES = {"stand": stand, "walk": walk, "rail": rail}
 
 
 def _quat(R):

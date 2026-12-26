@@ -1,7 +1,7 @@
 //! Draws the people of a scenario: on their feet, walking or standing at ease. The simulation says where they look.
 
 use super::{Gaze, Moves};
-use crate::scene::{CurrentFrame, SceneSet};
+use crate::scene::{CurrentFrame, SceneData, SceneSet};
 use bevy::prelude::*;
 use eng_physics::{STEP_LENGTH, Stride};
 
@@ -19,11 +19,18 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Everything comes from this frame alone, so a moment looks the same whatever was drawn before it.
-fn lead(mut commands: Commands, frame: Res<CurrentFrame>, mut people: Query<(Entity, &Person, Option<&mut Moves>)>) {
+fn lead(
+    mut commands: Commands,
+    frame: Res<CurrentFrame>,
+    data: Option<Res<SceneData>>,
+    mut people: Query<(Entity, &Person, Option<&mut Moves>)>,
+) {
     for (entity, person, old) in &mut people {
         let who = frame.0.characters.iter().position(|c| c.name == person.0);
         let stride = who.and_then(|i| frame.0.strides.get(i)).copied().unwrap_or_default();
-        let new = moves(&person.0, stride);
+        let who = data.as_ref().and_then(|data| data.scenario.characters.iter().find(|c| c.name == person.0));
+        let stands = who.and_then(|who| who.stands.as_deref()).unwrap_or("stand");
+        let new = moves(&person.0, stride, stands);
         match old {
             Some(mut old) => drop(old.set_if_neq(new)),
             None => drop(commands.entity(entity).insert((Gaze::Idle(seed(&person.0)), new))),
@@ -36,14 +43,15 @@ fn seed(name: &str) -> u32 {
     name.bytes().fold(0, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into()))
 }
 
-fn moves(name: &str, stride: Stride) -> Moves {
+/// `stands` is the clip for standing still.
+fn moves(name: &str, stride: Stride, stands: &str) -> Moves {
     if stride.walking {
         // The distance moves the clip on, not the clock, so feet don't slide and come down when they are heard.
         // In the air it stands still, until there is a clip for jumping (G5).
         Moves { start: stride.distance / STEP_LENGTH * STEP, speed: 0.0, ..Moves::new("walk") }
     } else {
         // Neighbours shouldn't breathe as one.
-        Moves { start: f64::from(seed(name) % 80) * 0.1, ..Moves::new("stand") }
+        Moves { start: f64::from(seed(name) % 80) * 0.1, ..Moves::new(stands) }
     }
 }
 

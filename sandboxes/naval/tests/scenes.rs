@@ -189,7 +189,7 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
 /// Someone 1.8 m tall. The position is where they stand on the deck.
 fn person(name: &str, x: f64, z: f64) -> Person {
     let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
-    Person { name: name.into(), value, speed: 1.4, model: None }
+    Person { name: name.into(), value, speed: 1.4, model: None, stands: None }
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {

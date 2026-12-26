@@ -79,6 +79,9 @@ pub struct Person {
     /// a capsule. Only changes the pictures, never the simulation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The model's clip for standing still, such as leaning on a rail. `None` is `stand`. Only for pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
