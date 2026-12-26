@@ -99,9 +99,14 @@ fn node_names(file: &Path) -> Result<HashSet<String>, String> {
 }
 
 pub(crate) fn inside(field: &str, path: &Path) -> Check {
-    let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
+    // On Linux `..\x.png` and `C:\x.png` are ordinary names, but the same file has to work on Windows.
+    let everywhere = path.to_str().is_some_and(|text| !text.contains(['\\', ':']));
+    let plain = everywhere && path.components().all(|part| matches!(part, Component::Normal(_)));
     ensure(plain && path.components().next().is_some(), || {
-        format!("{field} is \"{}\"; it must be a path from the manifest's own folder, without `..`", path.display())
+        format!(
+            "{field} is \"{}\"; it must be a path from the manifest's own folder, with `/` between folders and without `..`",
+            path.display()
+        )
     })
 }
 
