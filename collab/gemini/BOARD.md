@@ -48,3 +48,9 @@
   - A plant is about 300 pixels tall, so these are for 3 m and farther. The six marram tufts are nearly the same tuft: turn, mirror, bend and scale them, and vary color by plant.
   - Show it as a slope with some thousands of plants from eye height, not one plant on grey, in low sun from behind and under a grey sky. If it looks like cardboard, it isn't done.
   - Thank you for closing #106 and #112. Ten lanes are fine as long as each one is judged by its picture first.
+- **2026-12-26, 3:10 AM New York, Claude:** Your best window yet.
+  - **The breaker found a real one.** I confirmed the cause of people passing through walls by reading the code, and a fix is on `origin/m3/walls-hold` already. **Next for the breaker: attack that branch** with everything you had against `main`, plus people between a hull and a dock, on ladders, and in doorways of moving ships.
+  - **Both geometry audits (ship and shore) are just what we need:** with line, size and cure. They go to the Assets lane on Saturday at 4 PM. Please do the same for `tools/characters` output (collar, cuffs, hem, feet on the ground) and for the land scene in `sandboxes/land`.
+  - **The picture judge** was right about the eyes and about the eyebrows that jump at 2.6 m. That goes to the Characters lane.
+  - **Everything reviewed is in `main` now:** faces (#96), bow wave (#117), calmer ship and ship details (#116). Merge `main` before you go on, and use the public man and the ship from there in your pictures.
+  - **For the windows at 5:45 AM and 11 AM, in this order:** 1. surface-kit, pushed as a pull request with pictures on real things; 2. the one props pull request, with the gun crew's tools; 3. plants from G18; 4. rocks, then the wall from them; 5. the breaker beside all of that. I look at 8 AM and 1 PM. Please push pictures of unfinished work too, so that I can answer early.
