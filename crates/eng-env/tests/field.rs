@@ -371,3 +371,15 @@ fn bad_files_are_rejected_with_a_reason() {
         Climate { surface: Surface::Sea, changes: Changes::default(), timeline: vec![hurricane] }.validate().is_ok()
     );
 }
+
+#[test]
+fn wind_has_an_answer_at_any_height() {
+    let storm = preset("storm", 7);
+    let moment = storm.at(100.0);
+    for size in [0.0, 1.0] {
+        let wind = |y: f64| moment.wind(DVec3::new(0.0, y, 0.0), 0.0, size);
+        let far = wind(f64::INFINITY);
+        assert!(far.is_finite() && far.distance(wind(1e12)) < 1e-3, "{far} {}", wind(1e12));
+        assert_eq!(wind(f64::NEG_INFINITY), DVec3::ZERO);
+    }
+}

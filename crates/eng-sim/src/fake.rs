@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 /// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides
 /// the first hull stiffly, characters walk, and launched balls fly. Nothing collides.
 pub struct FakeSim {
+    path: PathBuf,
     scenario: Scenario,
     sea: Option<SeaState>,
     models: BTreeMap<String, AssetManifest>,
@@ -97,6 +98,7 @@ impl SimApi for FakeSim {
         let people = scenario.characters.len();
         let walked = vec![DVec3::ZERO; people];
         let mut sim = Self {
+            path: path.to_owned(),
             scenario,
             sea,
             models,
@@ -127,25 +129,27 @@ impl SimApi for FakeSim {
     }
 
     fn step(&mut self) -> Result<(), SimError> {
-        let now = self.ticks as f64 * DT;
         for (position, velocity) in self.shots.iter_mut().map(|(p, v)| (&mut p.position, v)) {
             velocity.y -= GRAVITY * DT;
             *position += *velocity * DT;
         }
         let hull = self.floor();
         for (i, character) in self.scenario.characters.iter().enumerate() {
-            let input = self.scenario.events.iter().rev().find_map(|e| match e {
-                Event::Walk { at, character: who, input } if *at <= now && *who == character.name => Some(input),
+            // The latest, wherever it stands in the file. Of two at once, the lower one.
+            let told = self.scenario.events.iter().filter_map(|e| match e {
+                Event::Walk { at, character: who, input } if *who == character.name => {
+                    Some(((at / DT).round() as u64, input.walk)).filter(|(tick, _)| *tick <= self.ticks)
+                }
                 _ => None,
             });
-            let walk = input.map_or(DVec3::ZERO, |i| i.walk);
+            let walk = told.max_by_key(|(tick, _)| *tick).map_or(DVec3::ZERO, |(_, walk)| walk);
             self.walked[i] += walk * DT;
             self.facings[i].step(walk, hull.map(|(id, pose)| (id, pose.rotation)));
             let feet = self.frame.characters[i].value.position;
             self.strides[i].step(walk, feet, hull.map(|(id, _)| id), |_| hull.map(|(_, pose)| pose));
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
-        for event in &self.scenario.events {
+        for (number, event) in self.scenario.events.iter().enumerate() {
             let (at, from, offset, speed, radius) = match event {
                 Event::Walk { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, .. }
@@ -162,7 +166,11 @@ impl SimApi for FakeSim {
                     }
                     Event::Walk { .. } => continue,
                 };
-                let velocity = aim.normalize() * *speed;
+                let direction = aim.try_normalize().ok_or_else(|| match event {
+                    Event::LaunchAt { target, .. } => load::no_aim(&self.path, number, *at, target),
+                    _ => PhysicsError::Invalid("a launch needs a direction".into()).into(),
+                })?;
+                let velocity = direction * *speed;
                 let id = self.shots.len() as u64;
                 self.shots.push((Projectile { id, position, radius: *radius }, velocity));
             }

@@ -161,3 +161,24 @@ fn bad_seas_are_rejected_with_a_reason() {
     }
     assert!(SeaState::from_ron("(waves: [(amplitude: 1.0)])").is_err());
 }
+
+/// The strangest waves that are let in still give numbers and a normal of length 1.
+#[test]
+fn whatever_is_let_in_gives_numbers() {
+    let sea = |amplitude: f64, wavelength: f64| SeaState {
+        waves: vec![Wave { amplitude, wavelength, heading_deg: 45.0, steepness: 0.0, phase: 0.0 }],
+    };
+    for wavelength in [1e-200, 1e-4, 1e10, 0.0, -1.0] {
+        let error = sea(1.0, wavelength).validate().unwrap_err().to_string();
+        assert!(error.contains("wave 0: wavelength"), "{error}");
+    }
+    assert!(sea(1e200, 10.0).validate().unwrap_err().to_string().contains("amplitude"));
+    for (amplitude, wavelength) in [(1000.0, 0.001), (1000.0, 1e9), (0.0, 0.001)] {
+        let ocean = GerstnerOcean::new(sea(amplitude, wavelength)).unwrap();
+        for i in 0..50 {
+            let water = ocean.sample(f64::from(i) * 0.37, f64::from(i) * 1.13, f64::from(i) * 0.1);
+            let fine = water.height.is_finite() && water.velocity.is_finite();
+            assert!(fine && (water.normal.length() - 1.0).abs() < 1e-9, "{amplitude}, {wavelength}: {water:?}");
+        }
+    }
+}

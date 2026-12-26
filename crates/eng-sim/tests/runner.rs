@@ -530,3 +530,54 @@ fn a_walk_is_one_walk_and_as_long_as_told() {
         );
     }
 }
+
+#[test]
+fn numbers_that_physics_would_refuse_are_refused_with_their_line() {
+    for (from, to, field) in [
+        ("friction: 0.8", "friction: inf", "`friction`"),
+        ("drag_vertical: 0.8", "drag_vertical: inf", "drag"),
+        ("restitution: 0.0", "restitution: inf", "restitution"),
+        ("restitution: 0.0", "restitution: 5.0", "restitution"),
+        ("restitution: 0.0", "restitution: -0.1", "restitution"),
+    ] {
+        let error = Scenario::load(&edited(&[(from, to)])).unwrap_err().to_string();
+        assert!(error.contains(field) && error.contains("line"), "{error}");
+    }
+}
+
+/// A ball at the spot it should hit has no direction. Both simulations say so.
+#[test]
+fn launching_at_the_spot_where_it_starts_is_an_error() {
+    let aim =
+        "at: 0.0, from: \"raft\", offset: (0.0, 9.0, 0.0), speed: 50.0, radius: 0.1, mass: 5.0, target: \"crate\"";
+    let raft = Scenario::load(&scenario("raft.scenario.ron")).unwrap();
+    let place = |name: &str| raft.objects.iter().find(|o| o.name == name).unwrap().body.pose;
+    let point = place("crate").point_to_local(place("raft").point_to_world(DVec3::Y * 9.0));
+    let event = format!("events: [LaunchAt({aim}, point: ({:?}, {:?}, {:?})),", point.x, point.y, point.z);
+    let path = edited(&[("events: [", &event)]);
+    let errors = [
+        Sim::load(&path).unwrap().step().unwrap_err().to_string(),
+        FakeSim::load(&path).unwrap().step().unwrap_err().to_string(),
+    ];
+    assert!(errors.iter().all(|e| e.contains("event 0") && e.contains("no direction to `crate`")), "{errors:?}");
+}
+
+#[test]
+fn the_latest_walk_counts_wherever_it_stands_in_the_file() {
+    let text = std::fs::read_to_string(scenario("land.scenario.ron")).unwrap();
+    let start = text.find("    events: [").unwrap();
+    let end = start + text[start..].find("\n    ],").unwrap();
+    let walk = |at: f64, x: f64| {
+        format!("Walk(at: {at:?}, character: \"walker\", input: (walk: ({x:?}, 0.0, 0.0), jump: false)),")
+    };
+    let events = format!("    events: [{}{}", walk(0.5, 0.0), walk(0.2, 2.0));
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("order.scenario.ron");
+    std::fs::write(&path, format!("{}{events}{}", &text[..start], &text[end..])).unwrap();
+    let (mut real, mut fake) = (Sim::load(&path).unwrap(), FakeSim::load(&path).unwrap());
+    for _ in 0..60 {
+        real.step().unwrap();
+        fake.step().unwrap();
+    }
+    let [real, fake] = [real.frame(), fake.frame()].map(|frame| frame.characters[0].value.position.x);
+    assert!((real - 0.6).abs() < 0.02 && (fake - 0.6).abs() < 0.02, "{real} and {fake}, not 0.6");
+}
