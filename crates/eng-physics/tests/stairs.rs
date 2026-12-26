@@ -1,4 +1,4 @@
-//! Walking down ordinary stairs, with every foot on the ground.
+//! Walking down stairs of up to 50 degrees, with every foot on the ground.
 
 mod common;
 use common::*;
@@ -41,7 +41,8 @@ fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, 
         let state = world.character(who).unwrap();
         let feet = world.body(deck).unwrap().pose.point_to_local(state.position);
         if jump {
-            wait = 60 + dice.between(0.0, 30.0) as i32;
+            // Down steep stairs a jump lasts for more than a second.
+            wait = 90 + dice.between(0.0, 30.0) as i32;
             lost += u32::from(!grounded || feet.y < last.y + 0.03);
         } else if !jumps {
             off += u32::from(!state.grounded);
@@ -56,7 +57,9 @@ fn down(rise: f64, tread: f64, roll: f64, jumps: bool, case: u64) -> (u32, u32, 
 
 #[test]
 fn walking_down_stairs() {
-    for (rise, tread) in [(0.15, 0.30), (0.18, 0.28), (0.20, 0.30)] {
+    let ordinary = [(0.15, 0.30), (0.18, 0.28), (0.20, 0.30)];
+    let steep = [(0.22, 0.22), (0.25, 0.25), (0.28, 0.30), (0.30, 0.30), (0.30, 0.25)];
+    for (rise, tread) in ordinary.into_iter().chain(steep) {
         for roll in [0.0, 15.0] {
             let runs = many(60, |case| {
                 let (off, _, aside, deep) = down(rise, tread, roll, false, case);
@@ -71,8 +74,35 @@ fn walking_down_stairs() {
                 "{rise}/{tread} m, roll {roll}: {off} steps off the ground, {lost} jumps lost, {aside:.2} m aside, {deep:.3} m deep"
             );
             assert!(off == 0 && deep < 0.07 && aside < 0.2);
-            // Off the edge of a high step on a deck that rolls, a jump may fail now and then.
-            assert!(lost <= u32::from(rise > 0.19 && roll > 0.0));
+            assert_eq!(lost, 0);
+        }
+    }
+}
+
+/// Ledges higher than a step are fallen from, not stepped off with a jerk.
+#[test]
+fn high_ledges() {
+    let v = DVec3::new;
+    for speed in [0.5, 1.4] {
+        for high in [0.3, 0.35, 0.4, 0.45, 0.6] {
+            let mut world = World::new();
+            let solid = [(v(-3.0, -2.0, -4.0), v(3.0, 0.0, 0.0)), (v(-3.0, -2.0, 0.0), v(3.0, -high, 9.0))];
+            world.add_body(&boxes(BodyKind::Static, Layer::World, &solid)).unwrap();
+            let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: v(0.0, 0.0, -0.5) };
+            let who = world.add_character(&desc).unwrap();
+            let input = CharacterInput { walk: DVec3::Z * speed, ..Default::default() };
+            world.set_character_input(who, input).unwrap();
+            let (mut last, mut most, mut off) = (0.0, 0.0f64, 0);
+            for _ in 0..200 {
+                world.step().unwrap();
+                let state = world.character(who).unwrap();
+                most = most.max(last - state.position.y);
+                off += u32::from(!state.grounded);
+                last = state.position.y;
+            }
+            println!("{high} m at {speed} m/s: {most:.3} m at most in a step, {off} steps off the ground");
+            assert!((last + high).abs() < 0.01, "still at {last}");
+            assert!(most < 0.13 && (high > 0.3 || off == 0) && (high < 0.4 || (off > 5 && most < 0.06)));
         }
     }
 }

@@ -15,7 +15,8 @@ use crate::units::*;
 use crate::*;
 use oxijolt::{
     AllowedDofs, BodySettings, BodyVelocity, CharacterContact, CharacterContactListener, CharacterContactSettings,
-    CharacterSettings, ExtendedUpdateSettings, GroundState, MotionType, PhysicsWorld, Quat, QueryFilter, ShapeCast,
+    CharacterSettings, ExtendedUpdateSettings, GroundState, MotionType, PhysicsWorld, Quat, QueryFilter, RayCast,
+    ShapeCast,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -60,6 +61,8 @@ const ANKLE: f64 = 0.05;
 const TIGHT: f32 = 0.005;
 /// Someone who walks down stairs may get this deep into the edge of the step they leave, metres.
 const EDGE: f32 = 0.03;
+/// Stairs with steps of exactly [`STEP`] shouldn't fail by a hair, metres.
+const TOLERANCE: f64 = 0.01;
 /// People only stand up if that leaves this much room above them, metres.
 const HEADROOM: f32 = 0.01;
 /// Friction of feet on ground that is too steep to stand on.
@@ -802,6 +805,10 @@ impl Character {
         let above = point_out(world.character(self.jolt).map_err(invalid)?.position());
         self.glide(world, -up * STEP / DT, &settings.walk_stairs_step_up(vec_in(DVec3::ZERO)))?;
         self.footing = self.find_footing(world)?;
+        if self.footing.is_none() {
+            // Along the edge of a high step that takes them too far or not far enough.
+            self.footing = self.straight_below(world, above, up)?;
+        }
         // Jolt slides on along a slope after it lands, so go straight down to that slope instead.
         let below = self.footing.as_mut().and_then(|footing| {
             let ground = pose(&world.body(footing.body).ok()?);
@@ -835,6 +842,41 @@ impl Character {
             footing.home = footing.point;
         }
         Ok(())
+    }
+
+    /// The ground right under these feet, if it is flat enough to stand on and at most a step below the edge that
+    /// they are on. The feet hang below that edge already, so counting from them would make a jerk of a higher one.
+    fn straight_below(
+        &self,
+        world: &mut PhysicsWorld,
+        feet: DVec3,
+        up: DVec3,
+    ) -> Result<Option<Footing>, PhysicsError> {
+        world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(feet)).map_err(invalid)?;
+        self.refresh(world)?;
+        let contacts = world.character(self.jolt).map_err(invalid)?.active_contacts();
+        // Walls beside them are no edge.
+        let edges = contacts.iter().filter(|c| vec_out(c.contact_normal).dot(up) > 0.1);
+        let edge = edges.map(|c| (point_out(c.position) - feet).dot(up)).fold(0.0, f64::max);
+        let far = STEP + TOLERANCE - edge;
+        if far <= 0.0 {
+            return Ok(None);
+        }
+        let ray = RayCast::new(point_in(feet), vec_in(-up * far));
+        // All of them come in a fixed order, so that a tie ends the same after loading a save.
+        let hits = world.cast_ray_all(&ray, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
+        let steepest = f64::from(world.character(self.jolt).map_err(invalid)?.cos_max_slope_angle());
+        let Some(hit) = hits.first().filter(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest) else {
+            return Ok(None);
+        };
+        let ground = pose(&world.body(hit.body).map_err(invalid)?);
+        let point = ground.point_to_local(feet - up * far * f64::from(hit.fraction));
+        Ok(Some(Footing {
+            body: hit.body,
+            point,
+            normal: ground.rotation.inverse() * vec_out(hit.normal),
+            home: point,
+        }))
     }
 
     /// How deep they are inside the ground or a ship, metres. Finds out what they touch first.
