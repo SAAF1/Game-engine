@@ -1,6 +1,6 @@
 # L11f: The ship and the hill against the photos, for fewer triangles
 
-- **Status:** IN REVIEW, on branch `m2/l11f-lighter`
+- **Status:** DONE, #115
 - **Next:** the ground's collisions as one height map (#76), with the rocks in a body of their own
 - **Owner:** Assets lane
 - **Owns:** `tools/cooker/`, `assets/surfaces/`, `crates/eng-bevy/src/surface/`
@@ -15,7 +15,7 @@
 - Surface noise as in #81 (`vec_hash_skip`), with the same picture.
 
 ## Open
-- From the deck: 715,000 triangles for ship, coast and sea, budget 650,000. The crew comes on top.
+- From the deck: 731,000 triangles, and at the boathouse 814,000, for ship, coast and sea, budget 650,000. The crew comes on top.
 - A thin rope is drawn at full strength, where it should fade with its true width. That waits for frame smoothing.
 - The gully behind the boathouse: collisions up to 1.9 m off. Keep people off the hills until the height map is in.
 - Speed is unmeasured.

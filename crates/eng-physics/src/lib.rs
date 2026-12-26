@@ -17,7 +17,7 @@ mod world;
 
 pub use ground::HeightGround;
 pub use save::Loaded;
-pub use stride::{Stride, StrideCounter};
+pub use stride::{STEP_LENGTH, Stride, StrideCounter};
 pub use world::World;
 
 use eng_core::*;
@@ -183,6 +183,8 @@ pub struct CharacterState {
     /// How far what they stand on is through their feet, metres, because something overhead that doesn't give way
     /// keeps them down: a lift under a ceiling. 0 for everyone else. What that does to them is up to the game.
     pub squeezed: f64,
+    /// How they walk. Pictures and footsteps both follow it.
+    pub stride: Stride,
 }
 
 #[derive(Debug, thiserror::Error)]

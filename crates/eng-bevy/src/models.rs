@@ -65,7 +65,7 @@ struct Detail {
 const SMALL: f32 = 2.0;
 
 /// The detail level for a shadow map that covers `reach` metres. Never finer than what is `seen`: that would only cost.
-/// The map for close-ups has to match the outline exactly. Further away the coarsest does.
+/// For ships, the map for close-ups has to match the outline exactly. Further away the coarsest does.
 fn shadow_level(quality: Quality, reach: f32, small: bool, seen: usize, last: usize) -> usize {
     if small {
         // Each person counts in every map, and looks the same: compared at arm's length and at 3 m.

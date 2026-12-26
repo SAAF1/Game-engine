@@ -144,8 +144,33 @@ fn measure(path: &Path, soak: bool, recording: Option<&Path>) -> Result<Output, 
     })
 }
 
+/// What to say before anything but `cargo xtask sim` plays this scene.
+pub(crate) fn other_forces(path: &Path) -> Option<String> {
+    gate(path).filter(|gate| gate.only_lifted).map(|gate| {
+        format!(
+            "warning: `{}` belongs with the forces from before waves pushed ships. Pictures use the new ones, so the \
+             ship moves differently here than in `cargo xtask sim`",
+            gate.name
+        )
+    })
+}
+
 /// The limits for a scene, if it is one of the gate scenes.
 fn gate(path: &Path) -> Option<&'static Gate> {
     let name = path.file_name()?.to_str()?.strip_suffix(".scenario.ron")?;
     (path.canonicalize().ok()? == naval::scene(name).canonicalize().ok()?).then(|| naval::find(name))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_old_scenes_have_other_forces() {
+        for gate in &GATES {
+            let warning = other_forces(&naval::scene(gate.name));
+            assert_eq!(warning.is_some(), gate.name.starts_with("lifted_"), "{}", gate.name);
+        }
+        assert!(other_forces(Path::new("lifted_waves_1.scenario.ron")).is_none());
+    }
 }
