@@ -46,7 +46,7 @@ Fewer pull requests, each one finished. Every pull request first gets a hostile 
 5. **Dry-stone wall:** no two stones alike, from the rocks of number 3, no even rows.
 6. **[Breaker](../tasks/TASK-breaker.md),** all the time in the background, on `m2/train-1`, and on `main` once #99 is in. One request file for each real fault, with the smallest scene that shows it. Same cause, same file.
 7. **[Second reader](../tasks/TASK-second-reader.md):** #96 (faces) first, then #87 (land and sound), #98, #69.
-8. A **cannon** on its carriage with rope and tackle, circa 1800, with the props' rules and a muzzle one can look into: a broadside still comes out of nothing.
+8. **What a gun crew needs,** into the props pull request: rammer, sponge, worm, powder box, wad basket, shot rack with balls, match tub, handspike, and the tackles with loose rope ends. The guns themselves are in `tools/cooker/make-detailed-ship.mjs` already.
 
 Everything else waits. If all of this is done and read twice, take the picture judge's worst faults one by one and try cures in Blender.
 

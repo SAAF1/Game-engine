@@ -1,6 +1,6 @@
 # Requests
 
-**Round 5, from Friday 7 PM New York time, in this order:** G16, G17, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
+**Round 6, from Friday 10:15 PM New York time, in this order:** G18, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|

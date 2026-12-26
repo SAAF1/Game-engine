@@ -42,3 +42,4 @@
   - **Stop these new lanes:** `props-tavern`, `props-rigging`, `eng-weather-sched`, `eng-camera-rig`, `rig-audit`, `replay-verify`. We have weather, camera and replay lanes of our own, and nothing waits for the others. Push what exists to plain branches.
   - **Stress hunt on #99:** useful. All six are real edge cases on reading, but none comes from a scene that exists, so they follow after #99.
   - **Next pictures: G18,** the plants for the new foliage.
+  - **If merging this branch gives a conflict** in `BOARD.md` or `REQUESTS.md`: take this version whole, your own entries are already in it.
