@@ -268,7 +268,7 @@ fn soak(
         let hull = prepared.masks.contains_key(name);
         thrown.extend(past.bursts(sides, now.time, &origin).filter(|_| hull).map(|burst| (far + burst.ago, burst)));
         let current = reached(&*prepared.ocean, sides, &now);
-        let speed = speed_ahead(&*prepared.ocean, trail.iter(), &now) as f32;
+        let speed = speed_ahead(trail.iter(), &now) as f32;
         if let Some(mut material) = films.0.get(name).and_then(|film| materials.get_mut(film)) {
             let inverse = object.value.rotation.inverse();
             let offset = inverse * (origin.0 - object.value.position);
@@ -301,24 +301,20 @@ fn soak(
     bursts.bows = std::array::from_fn(|i| bows.get(i).map(|(_, bow)| *bow).unwrap_or_default());
 }
 
-/// Metres per second that she moves ahead through the water, over the last half second or so. Going astern, up and
-/// down, or along with the waves counts for nothing, and neither does a jump.
-fn speed_ahead<'a>(
-    ocean: &dyn WaterSurface,
-    trail: impl DoubleEndedIterator<Item = &'a TrailPoint>,
-    now: &TrailPoint,
-) -> f64 {
-    let Some(before) = trail.rev().find(|p| p.time < now.time - 0.4) else { return 0.0 };
+/// Metres per second that she sails ahead, over about the time of one wave. So waves that carry a moored ship to and
+/// fro count for nothing, nor does going astern, up and down, or a jump.
+fn speed_ahead<'a>(trail: impl DoubleEndedIterator<Item = &'a TrailPoint>, now: &TrailPoint) -> f64 {
+    const ONE_WAVE: f64 = 5.5;
+    let Some(before) =
+        trail.rev().filter(|p| p.time < now.time - 0.4).take_while(|p| p.time > now.time - ONE_WAVE).last()
+    else {
+        return 0.0;
+    };
     let seconds = now.time - before.time;
-    let way = now.pose.position - before.pose.position;
-    if way.length() > FASTEST * seconds {
+    if now.pose.position.distance(before.pose.position) > FASTEST * seconds {
         return 0.0;
     }
-    let ahead = now.pose.rotation * DVec3::NEG_Z;
-    let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
-    let middle = 0.5 * (now.pose.position + before.pose.position);
-    let water = ocean.sample(middle.x, middle.z, 0.5 * (now.time + before.time)).velocity;
-    ((way / seconds - water).dot(ahead)).max(0.0)
+    ((now.sailed - before.sailed) / seconds).max(0.0)
 }
 
 /// Height of the water at each place, in the ship's own space.
@@ -426,8 +422,37 @@ impl Past {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_ocean::FlatWater;
+    use eng_core::DQuat;
     use eng_ocean::{GerstnerOcean, SeaState};
+
+    /// The bow wave starts at 1.2 m/s, see `curl` in the shader.
+    #[test]
+    fn a_ship_that_goes_nowhere_makes_no_bow_wave() {
+        let sea = SeaState::from_ron(include_str!("../../../../scenarios/m1.sea.ron")).unwrap();
+        let ocean = GerstnerOcean::new(sea).unwrap();
+        for turn in 0..8 {
+            let rotation = DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_4);
+            // One is held fast, the other is carried by the waves like a cork.
+            for (carried, limit) in [(0.0, 0.0), (1.0, 1.2)] {
+                let mut pose = Pose { rotation, ..Pose::IDENTITY };
+                let mut trail = vec![TrailPoint { time: 0.0, pose, sailed: 0.0 }];
+                let mut fastest: f64 = 0.0;
+                for step in 1..=600 {
+                    let time = f64::from(step) * 0.1;
+                    let water = ocean.sample(pose.position.x, pose.position.z, time).velocity;
+                    pose.position += carried * water * 0.1;
+                    let now = trail.last().unwrap().then(time, pose);
+                    if step > 50 {
+                        fastest = fastest.max(speed_ahead(trail.iter(), &now));
+                    }
+                    if step % 5 == 0 {
+                        trail.push(now);
+                    }
+                }
+                assert!(fastest <= limit, "{fastest:.2} m/s, carried {carried}, turned {turn}");
+            }
+        }
+    }
 
     #[test]
     fn only_sailing_ahead_makes_a_bow_wave() {
@@ -439,7 +464,7 @@ mod tests {
                 .collect();
             let mut now = trail[8].then(4.25, pose(4.25));
             now.pose.position += jump;
-            (speed_ahead(&FlatWater::default(), trail.iter(), &now), trail[8].sailed)
+            (speed_ahead(trail.iter(), &now), trail[8].sailed)
         };
         let (ahead, sailed) = speed(DVec3::new(0.0, 0.0, -4.0), DVec3::ZERO);
         assert!((ahead - 4.0).abs() < 1e-9 && (sailed - 16.0).abs() < 1e-9, "{ahead} {sailed}");

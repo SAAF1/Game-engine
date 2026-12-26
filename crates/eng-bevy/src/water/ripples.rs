@@ -7,7 +7,10 @@
 use super::chop;
 use bevy::{
     asset::RenderAssetUsages,
-    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    image::{
+        CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
+    },
+    math::DVec2,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     tasks::ComputeTaskPool,
@@ -109,6 +112,35 @@ impl Ripples {
 /// For a sea without a wind, which never looks at it.
 pub fn no_image() -> Image {
     image(1, vec![0; 8])
+}
+
+/// Points along a side of the foam's pattern, and its side in metres. `lace/make.py` made it.
+const LACE: (usize, f32) = (512, 2.0);
+
+/// The pattern of foam: when a spot turns white, that squared, and how the foam's top slopes there.
+pub fn lace() -> Image {
+    let file = include_bytes!("lace/lace.png");
+    let formats = CompressedImageFormats::NONE;
+    let kind = ImageType::Extension("png");
+    let picture = Image::from_buffer(file, kind, formats, false, ImageSampler::Default, RenderAssetUsages::default());
+    let bytes = picture.ok().and_then(|p| p.data).filter(|bytes| bytes.len().is_multiple_of(LACE.0 * LACE.0));
+    let Some(bytes) = bytes else {
+        error!("the foam's pattern can't be read, so there is no foam");
+        return no_image();
+    };
+    // Bevy turns gray into four equal channels.
+    let channels = bytes.len() / (LACE.0 * LACE.0);
+    let at = |x: usize, z: usize| f32::from(bytes[((z % LACE.0) * LACE.0 + x % LACE.0) * channels]) / 255.0;
+    // Foam a few centimetres thick, with rounded edges.
+    const APART: usize = 3;
+    let slope = |low: f32, high: f32| 0.02 * (high - low) / (2.0 * APART as f32 * LACE.1 / LACE.0 as f32);
+    let points = (0..LACE.0 * LACE.0).map(|i| {
+        let (x, z) = (i % LACE.0 + LACE.0, i / LACE.0 + LACE.0);
+        let share = at(x, z);
+        let across = slope(at(x - APART, z), at(x + APART, z));
+        [share, share * share, across, slope(at(x, z - APART), at(x, z + APART))]
+    });
+    image(LACE.0, with_smaller_copies(points.collect(), LACE.0))
 }
 
 /// Bytes hold the full tile first, then each half as large copy.
@@ -414,6 +446,21 @@ mod tests {
             let got = (0..count).filter(|n| value(*n).to_f64() > from).count() as f64 / count as f64;
             println!("{speed} m/s: {got:.4} of the streaks lie above {from:.2}, wanted {share:.4}");
             assert!((got / share - 1.0).abs() < 0.35);
+        }
+    }
+
+    /// With 30% foam, 30% of the pattern is white, in every quarter of it.
+    #[test]
+    fn lace_covers_what_it_should() {
+        let data = lace().data.unwrap();
+        let value = |i: usize| f16::from_le_bytes([data[8 * i], data[8 * i + 1]]).to_f64();
+        assert!(data.len() > LACE.0 * LACE.0 * 8, "the picture can't be read");
+        let half = LACE.0 / 2;
+        for (quarter, share) in (0..4).flat_map(|q| [0.1, 0.3, 0.6, 0.9].map(|share| (q, share))) {
+            let spots =
+                (0..half * half).map(|i| (i / half + quarter / 2 * half) * LACE.0 + i % half + quarter % 2 * half);
+            let white = spots.filter(|i| value(*i) > 1.0 - share).count() as f64 / (half * half) as f64;
+            assert!((white - share).abs() < 0.04, "quarter {quarter}: {white:.3} instead of {share}");
         }
     }
 

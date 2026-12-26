@@ -133,7 +133,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // Thin water is wavy.
     let lens = (vec3(streaks, drips, threads) - 0.5) * 0.12 * film_of_water;
     pbr.N = normalize(world_normal + lens);
-    pbr.material.base_color = vec4(vec3(0.78, 0.82, 0.83) * foam, 1.0);
+    pbr.material.base_color = vec4(vec3(0.72, 0.75, 0.75) * foam, 1.0);
     pbr.material.perceptual_roughness = mix(mix(0.5, 0.14, film_of_water), 0.95, foam);
     pbr.material.reflectance = vec3(0.354);
     let shine = max(max(0.35 * soaked, film_of_water), foam);

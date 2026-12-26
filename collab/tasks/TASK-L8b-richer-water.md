@@ -57,13 +57,12 @@ The first one read as white paint on the planks. Now:
 - Done here: no `pow` of a negative number at the edges of a wake. The V fades along the line of sight, and `reach()` no longer cuts off beyond 100 times the eye's height.
 - Open: a few single blue pixels in the reflection of two ships.
 
-## Left after the PR, worst first
-1. The bow's foam is one flat pure white, also in shade: give it its own normals and shade, color 0.7 to 0.8.
-2. The sheet's top still has straight cut edges. The tall spike is gone.
-3. A hard line between foam and water, where the plate has lace and drops (mask: `G16/foam_lace.jpg` on `gemini/photos`).
-4. Overcast spray looks like grey smoke, apart from the foam.
-5. Whitecaps are flat patches (L7).
-6. The teal band at the waterline is too green.
-7. The first 2 m at the stem have hardly any foam.
-8. Water vanishes under a jetty: `shore.rs` takes the highest fixed triangle as the ground.
-9. From the review of #117, later: fog without alpha on see-through water in overcast; the 10 m grid of crest spray doesn't fit the 1,024 m after which noise repeats; the spray mesh of about 56,000 triangles is always drawn, also with no ship near.
+## L8c: foam that looks like foam (`m2/l8c-foam`, on top of L7's #29)
+Restart note: read this, then the branch's last commit. Pictures: `ocean/l8c-*` on `m1/evidence`.
+- Done: lace from a picture for whitecaps, wake, shore and bow; foam is shaded and sends back 75% of the light; shallow water is dull green instead of teal; no bow wave for a ship that is held or drifts.
+- Next, in this order:
+  1. Hardly any foam in the first 2 m at the stem.
+  2. No water under a jetty: `shore.rs` takes the highest fixed triangle as the ground.
+  3. A few single blue pixels in the reflection of two ships.
+  4. Overcast spray looks like grey smoke, apart from the foam.
+  5. Later, from the review of #117: fog without alpha on see-through water in overcast; the 10 m grid of crest spray doesn't fit the 1,024 m after which noise repeats; the spray mesh of about 56,000 triangles is always drawn, also with no ship near.

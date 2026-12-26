@@ -147,6 +147,7 @@ struct Sea {
 @group(constants::MATERIAL_BIND_GROUP) @binding(12) var streaks: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(13) var chop_shape: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(14) var chop_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(17) var lace: texture_2d<f32>;
 
 /// Filled in by `view_grid.rs`.
 struct Grid {
@@ -1202,29 +1203,41 @@ fn breaks(rest: vec2<f32>, crest: f32) -> f32 {
     return smoothstep(1.02, 1.4, 0.45 * crest + 1.35 * patches) * sea.whitecaps;
 }
 
-/// How much of the water is covered in bubbles, from 0 to 1. Thin foam is torn into lines.
-fn foam(rest: vec2<f32>, amount: f32, pixel: f32) -> f32 {
-    if amount <= 0.003 {
-        return 0.0;
-    }
-    let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 1.6 + vec2(0.13, 0.07) * sea.time;
-    let at = rest + drift;
-    // Far away, larger and larger tears take over from the ones too small to see. Noise needs a power
-    // of two, so this blends between the two nearest.
-    let level = clamp(log2(8.0 * pixel), 0.0, 5.0);
-    let scale = exp2(-floor(level));
-    let pattern = mix(torn(at, scale, pixel), torn(at, scale * 0.5, pixel), fract(level));
-    let edge = 1.0 - 0.8 * amount;
-    let near = smoothstep(edge - 0.15, edge + 0.25, pattern) * (0.45 + 0.55 * amount);
-    // Beyond that, show how much of the water the tears cover.
-    return mix(near, amount * amount * 0.4, smoothstep(3.0, 8.0, pixel));
+/// Thick foam sends back about three quarters of the light. Thin foam lets some of the water through.
+fn foam_color(thick: f32) -> vec3<f32> {
+    return mix(vec3(0.46, 0.54, 0.55), vec3(0.75, 0.77, 0.77), thick);
 }
 
-fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
-    let lines = 1.0 - abs(noise(at, scale) - 0.5) * 2.0;
-    let fine = 1.0 - abs(noise(at + 11.0, scale * 4.0) - 0.5) * 2.0;
-    let bubbles = mix(noise(at + 23.0, scale * 16.0), 0.5, smoothstep(0.03, 0.1, pixel * scale));
-    return lines * 0.55 + fine * 0.3 + bubbles * 0.15;
+struct Foam {
+    /// How much of this pixel is foam, from 0 to 1.
+    cover: f32,
+    /// 0 at the edge of a strand, 1 where foam is thickest.
+    thick: f32,
+    /// Of the foam's top, on that of the water.
+    slope: vec2<f32>,
+}
+
+const LACE_TILE: f32 = 2.0;
+
+/// Foam where `amount` of the water is covered: thin strands around holes at first, then ever smaller holes. In the
+/// pattern each spot knows from how much foam on it is white. So the share is right however small the pattern gets.
+fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
+    if amount <= 0.003 {
+        return Foam(0.0, 0.0, vec2(0.0));
+    }
+    let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 0.5 + vec2(0.13, 0.07) * sea.time;
+    let at = rest + drift + sea.noise_origin;
+    // Also four times as large, and turned, so that no one sees the pattern repeat.
+    let wide = textureSampleGrad(lace, ripple_sampler, at.yx / (4.0 * LACE_TILE), dx.yx / (4.0 * LACE_TILE), dy.yx / (4.0 * LACE_TILE));
+    let near = textureSampleGrad(lace, ripple_sampler, at / LACE_TILE, dx / LACE_TILE, dy / LACE_TILE);
+    // It never closes quite.
+    let much = 0.94 * saturate(amount);
+    let local = saturate(much + 2.6 * much * (1.0 - much) * (wide.x - 0.5));
+    // Where a pixel holds many strands, how many of them are white.
+    let soft = 0.05 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
+    let over = near.x - (1.0 - local);
+    let cover = smoothstep(-soft, soft, over) * smoothstep(0.0, 0.05, local);
+    return Foam(cover, saturate(over / 0.5), near.zw * cover);
 }
 
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
@@ -1666,7 +1679,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
     let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
     let open_sea = max(breaking * (1.0 - ground.share), churned);
-    let bubbles = foam(in.rest + carried, saturate(max(max(open_sea, surf), passed.foam)), pixel);
+    let froth = foam(in.rest + carried, max(max(open_sea, surf), passed.foam), dx, dy);
+    let bubbles = froth.cover;
+    // Its lumps have a bright and a dark side.
+    normal = normalize(normal - vec3(froth.slope.x, 0.0, froth.slope.y));
 
     // Light that entered the water and came back out: dark blue from the deep, and green where it
     // only passed through the thin top of a wave.
@@ -1675,8 +1691,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let lit = mix(0.35, 1.0, smoothstep(0.0, 6.0, ships.distance));
     let clear = lit * mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
-    let shoal = mix(clear, vec3(0.03, 0.15, 0.13), ground.share * exp(-0.25 * max(depth, 0.0)));
-    let body = mix(shoal, vec3(0.06, 0.2, 0.2), 0.75 * max(passed.milky, 0.5 * bubbles));
+    // Northern water is murky, so it is a dull green and not a bright one.
+    let shoal = mix(clear, vec3(0.022, 0.06, 0.05), ground.share * exp(-0.25 * max(depth, 0.0)));
+    let body = mix(shoal, vec3(0.08, 0.15, 0.145), 0.75 * max(passed.milky, 0.5 * bubbles));
 
     // How much the water hides of what lies under it. Light goes down to the ground at a steep angle, because
     // water bends it.
@@ -1700,7 +1717,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         pbr.N = -normal;
     }
     let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
-    pbr.material.base_color = vec4(mix(body * hides, mix(vec3(0.5, 0.58, 0.6), vec3(0.8, 0.83, 0.84), bubbles), bubbles), 1.0);
+    pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
     pbr.material.reflectance = vec3(0.354);
@@ -2018,18 +2035,18 @@ fn vertex(in: Vertex) -> Card {
 /// Broken water: solid low down, torn into strands along its top. It has holes and is never half see-through, because
 /// that looks like smoke in front of a dark hull.
 @if(SPRAY)
-fn shade_curl(in: Card) -> vec4<f32> {
+fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let along = in.corner.x;
     let across = in.corner.y;
-    // Strands run up the sheet.
-    let strand = in.sheet * vec2(1.0, 0.45);
-    let streaks = own_noise(strand, 2.0) * 0.25 + own_noise(strand + 5.0, 8.0) * 0.4 + own_noise(in.sheet, 32.0) * 0.35;
+    // The strands are finer than on flat water, and run up the sheet.
+    let finer = vec2(0.8, 0.5);
+    let pattern = textureSampleGrad(lace, ripple_sampler, in.sheet * finer, dx * finer, dy * finer);
     let ridge = 1.0 - abs(across);
-    let thins = 0.3 * ridge * ridge + 0.28 * along + 0.25 * smoothstep(0.6, 1.0, abs(across)) + 0.3 * (1.0 - smoothstep(0.0, 0.05, along));
-    let alpha = saturate(in.state.x * smoothstep(0.0, 0.1, streaks - 0.12 - thins) * (1.0 - smoothstep(0.85, 1.0, along)));
-    // Thick foam is white. Where it is thin, the water shows green.
-    let white = smoothstep(0.02, 0.2, streaks - 0.12 - thins);
-    let place = in.sheet;
+    let ends = 0.3 * smoothstep(0.6, 1.0, abs(across)) + 0.4 * (1.0 - smoothstep(0.0, 0.05, along)) + 0.5 * smoothstep(0.8, 1.0, along);
+    let much = 0.95 - 0.5 * ridge * ridge - 0.35 * along - ends;
+    let soft = 0.06 + 1.7 * sqrt(max(pattern.y - pattern.x * pattern.x, 0.0));
+    let over = pattern.x - (1.0 - much);
+    let alpha = saturate(in.state.x * smoothstep(-soft, soft, over) * smoothstep(0.0, 0.1, much));
     if alpha < 0.004 {
         discard;
     }
@@ -2039,13 +2056,15 @@ fn shade_curl(in: Card) -> vec4<f32> {
     pbr.world_position = vec4(in.world, 1.0);
     pbr.V = to_eye;
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
-    let bumps = (vec3(own_noise(place, 8.0), own_noise(place + 3.0, 8.0), own_noise(place + 7.0, 8.0)) - 0.5) * 1.6;
-    let normal = normalize(0.6 * in.normal + vec3(0.0, 1.0, 0.0) + bumps);
+    // Lumps, each with a bright and a dark side.
+    let place = in.sheet;
+    let lumps_here = (vec3(own_noise(place, 4.0), own_noise(place + 3.0, 4.0), own_noise(place + 7.0, 4.0)) - 0.5) * 1.2;
+    let normal = normalize(in.normal + vec3(0.0, 0.5, 0.0) + lumps_here - vec3(pattern.z, 0.0, pattern.w));
     pbr.world_normal = normal;
     pbr.N = facing(normal, to_eye);
     // Hollows between the strands are darker, because little light gets into them.
-    let hollow = (1.0 - smoothstep(0.38, 0.62, streaks)) * (0.4 + 0.6 * ridge);
-    pbr.material.base_color = vec4(mix(vec3(0.45, 0.58, 0.58), vec3(0.86, 0.9, 0.91), white) * (1.0 - 0.6 * hollow), 1.0);
+    let thick = saturate(over / 0.5);
+    pbr.material.base_color = vec4(foam_color(thick) * mix(0.6, 1.0, smoothstep(0.0, 0.5, thick)), 1.0);
     pbr.material.perceptual_roughness = 0.95;
     pbr.material.reflectance = vec3(0.354);
     let light = apply_pbr_lighting(pbr).rgb;
@@ -2055,12 +2074,14 @@ fn shade_curl(in: Card) -> vec4<f32> {
 @if(SPRAY)
 @fragment
 fn fragment(in: Card) -> @location(0) vec4<f32> {
+    let dx = dpdx(in.sheet);
+    let dy = dpdy(in.sheet);
     // Ships stay dry inside, also from spray.
     if check_ships(in.world).inside {
         discard;
     }
     if in.state.y < 0.0 {
-        return shade_curl(in);
+        return shade_curl(in, dx, dy);
     }
     // No two are the same shape, and none is round.
     let from_middle = length(in.corner) + 0.9 * (noise(in.corner * 1.5 + in.seed, 1.0) - 0.35);
@@ -2089,7 +2110,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     // Drops scatter light all around, so they are lit from above whichever way they are seen.
     pbr.world_normal = vec3(0.0, 1.0, 0.0);
     pbr.N = normalize(vec3(0.0, 1.0, 0.0) + 0.6 * to_eye);
-    pbr.material.base_color = vec4(0.85, 0.88, 0.89, 1.0);
+    pbr.material.base_color = vec4(0.75, 0.77, 0.78, 1.0);
     pbr.material.perceptual_roughness = 1.0;
     pbr.material.reflectance = vec3(0.0);
     var light = apply_pbr_lighting(pbr).rgb;
