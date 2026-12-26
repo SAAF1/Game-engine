@@ -45,6 +45,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // reflection more than the ball itself.
     @if(VERTEX_COLORS)
     p.specular_occlusion *= saturate(pow(in.color.g, 2.5));
+    // What an iris mirrors is mostly the man's surroundings at eye level, darker than the sky Bevy reflects.
+    p.specular_occlusion *= mix(1.0, 0.35, clear);
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p, apply_pbr_lighting(p));

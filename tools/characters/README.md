@@ -1,5 +1,5 @@
 # Character workshop
-Builds a man from a text recipe: head, body, skin, hair, clothes, joints and four detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
+Builds a man from a text recipe: head, body, skin, hair, clothes, joints and five detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
 
 ```sh
 tools/characters/setup.sh                                  # once: Blender as a Python module, public data
@@ -18,7 +18,7 @@ cargo run -p portrait -- out/characters/public_man/public_man.glb --light noon -
 | Skin | `skin.py` | The studio's light is fitted on the head and divided out. Hair is taken off and the gaps filled with his own skin |
 | Hair | `hair.py` | Strands grown on the head, carried by narrow cards. Beard, brows and lashes the same way. Under them the skin is tinted a little towards the hair's colour, as roots do |
 | Clothes | `tailor.py`, `drape.py`, `sew.py` | Cut flat in straight pieces, put round the man, draped by a small cloth solver, then hemmed, rolled, collared and knotted |
-| Cloth | `fabric.py` | Colour, checks, wear, dirt and seams, laid along the threads |
+| Cloth | `fabric.py` | Colour, checks, wear, dirt and seams, laid along the threads. `photo` in `fabric` adds the uneven threads of a real cloth |
 | File | `build.py`, `gltf.py` | Joint weights, face shapes, detail levels, report |
 
 ## Recipe
@@ -63,12 +63,12 @@ photos = { folder = "photos", views = ["front", "left45", "right45", "chinup"], 
 Light left in the photos is taken out. Pores become pits where the photo has small dark dots; how deep is a rule per region, because a photo doesn't tell. `oil` (0 to 1) sets how much nose and forehead shine. `[eyes] photo` and `box` take the iris from a picture.
 
 ### Single hairs
-`strands` in `[hair]`, `[beard]`, `[brows]` or `[lashes]` adds single hairs for the closest level; farther off he keeps cards. `per_card` splits each card into that many; `count` grows them from roots of their own, which suits beards and brows. `radius` is in centimetres. They don't follow face shapes yet.
+`strands` in `[hair]`, `[beard]`, `[brows]` or `[lashes]` adds single hairs; farther off he keeps cards. `per_card` splits each card into that many; `count` grows them from roots of their own, which suits beards and brows. `radius` is in centimetres. Each level has fewer and thicker ones. Lashes and brows follow face shapes, a beard doesn't.
 
 Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **The code holds no values that describe a man.** What a recipe leaves out has no effect, comes from those landmarks, or stops the build.
 
 ## The file
-`<name>.glb` holds all four detail levels, in nodes that end in `_LOD0` to `_LOD3`, with one set of pictures and joints. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
+`<name>.glb` holds all five detail levels, in nodes that end in `_LOD0` to `_LOD4`. `finest` in a recipe leaves out levels finer than that, with one set of pictures and joints. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
 
 ## Face shapes
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.

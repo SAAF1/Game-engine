@@ -382,7 +382,7 @@ def scalp(head, style, rng):
     c = tint(len(uq), style["colors"], rng, 0.2) * 0.62
     ukind = np.where(rng.random(len(uq)) < inside * inside, rng.integers(0, 3, len(uq)), rng.integers(4, 7, len(uq)))
     if head.hairs:  # close up it is an even coat, not tufts
-        head.hairs = dict(head.hairs, steps=2, spread=3.5, loose=0.12, per_card=head.hairs["per_card"] * head.hairs.get("under", 1.0))
+        head.hairs = dict(head.hairs, steps=1, spread=3.5, loose=0.12, per_card=head.hairs["per_card"] * head.hairs.get("under", 1.0))
     under_ = cards(head, us, rng.uniform(0.34, 0.60, len(uq)), ukind, c * 0.8, c * 1.1, rng, 0.12)
     head.hairs = own
     # loose single hairs that break the outline

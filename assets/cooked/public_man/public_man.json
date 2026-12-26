@@ -24,58 +24,61 @@
   "../../../assets/references/public_man_photos/right_cheek.jpg": "43a61ffe7ae7ae014c7e1bad3814a845d70ca53442ce5ac7180980831f50457b",
   "../../../assets/references/public_man_photos/mouth.json": "abc3cdba23a40f23e4bed23872f9c6bcdb007158cb358f23ea9bfa58fb06ed9b",
   "../../../assets/references/public_man_photos/mouth.jpg": "34c700c50ddcc5d3b03fd2615238af7d60bab89d4d0ebb0f186abe3c564410fb",
-  "../../../assets/references/public_man_photos/irises.jpg": "5da3d20b57379445b19ef773d9fbd1d8f8f97f619a9055637320c4036156dc04"
+  "../../../assets/references/public_man_photos/irises.jpg": "5da3d20b57379445b19ef773d9fbd1d8f8f97f619a9055637320c4036156dc04",
+  "../../../assets/references/public_man_photos/cotton.jpg": "7bf7640c08d8903391e5e082695d9dc2f6fbd973c28c2f7aa9faf0bc07a02434",
+  "../../../assets/references/public_man_photos/linen.jpg": "c65051f8ba89aeab39e5b20b51c96004ea2400d4473b89d5da70bb70d45577ac",
+  "../../../assets/references/public_man_photos/canvas.jpg": "b4fa4914f7a71b2d753b1ac3b5c40f136847e1dc4c725b24ca37ee6f98e4afb0"
  },
  "levels": [
   {
    "triangles": {
-    "face": 18072,
-    "neck": 2874,
-    "eye_r": 1536,
-    "eye_l": 1536,
-    "tears": 652,
-    "mouth": 5103,
-    "body": 8054,
-    "hair": 34784,
-    "beard_strands": 38000,
-    "brows_strands": 7680,
-    "lashes_strands": 1800,
-    "kerchief": 4944,
-    "kerchief_back": 619,
-    "shirt": 11502,
-    "shirt_back": 966,
-    "trousers": 4511,
-    "trousers_back": 732,
-    "buttons": 960
+    "face": 13554,
+    "neck": 2155,
+    "eye_r": 1152,
+    "eye_l": 1152,
+    "tears": 489,
+    "mouth": 3802,
+    "body": 6041,
+    "hair_strands": 39904,
+    "beard_strands": 18240,
+    "brows_strands": 3684,
+    "lashes_strands": 864,
+    "kerchief": 3707,
+    "kerchief_back": 460,
+    "shirt": 8627,
+    "shirt_back": 723,
+    "trousers": 3384,
+    "trousers_back": 549,
+    "buttons": 720
    },
-   "total_triangles": 144325,
-   "vertices": 149840,
-   "shapes_mb": 2.6
+   "total_triangles": 109207,
+   "vertices": 128012,
+   "shapes_mb": 2.1
   },
   {
    "triangles": {
-    "face": 9035,
-    "neck": 1436,
-    "eye_r": 768,
-    "eye_l": 768,
-    "tears": 326,
-    "mouth": 2535,
-    "body": 4027,
-    "hair": 21560,
+    "face": 8492,
+    "neck": 1349,
+    "eye_r": 720,
+    "eye_l": 720,
+    "tears": 306,
+    "mouth": 2382,
+    "body": 3786,
+    "hair_strands": 21612,
     "beard": 4960,
     "brows": 2976,
     "lashes": 1488,
-    "kerchief": 2472,
-    "kerchief_back": 306,
-    "shirt": 5751,
-    "shirt_back": 483,
-    "trousers": 2256,
-    "trousers_back": 365,
-    "buttons": 479
+    "kerchief": 2323,
+    "kerchief_back": 288,
+    "shirt": 5405,
+    "shirt_back": 454,
+    "trousers": 2120,
+    "trousers_back": 344,
+    "buttons": 450
    },
-   "total_triangles": 61991,
-   "vertices": 59124,
-   "shapes_mb": 1.3
+   "total_triangles": 60175,
+   "vertices": 66809,
+   "shapes_mb": 0.0
   },
   {
    "triangles": {
@@ -86,7 +89,7 @@
     "tears": 194,
     "mouth": 1520,
     "body": 2416,
-    "hair": 10412,
+    "hair_strands": 10756,
     "beard": 2400,
     "brows": 1440,
     "lashes": 720,
@@ -98,8 +101,8 @@
     "trousers_back": 219,
     "buttons": 288
    },
-   "total_triangles": 33566,
-   "vertices": 31003,
+   "total_triangles": 33910,
+   "vertices": 35779,
    "shapes_mb": 0.0
   },
   {
@@ -109,24 +112,24 @@
     "eye_r": 122,
     "eye_l": 122,
     "tears": 52,
-    "mouth": 542,
+    "mouth": 447,
     "body": 644,
     "hair": 3528,
     "beard": 800,
     "brows": 480,
     "kerchief": 394,
-    "kerchief_back": 48,
+    "kerchief_back": 49,
     "shirt": 920,
     "shirt_back": 77,
     "trousers": 359,
-    "trousers_back": 63,
+    "trousers_back": 57,
     "buttons": 76
    },
-   "total_triangles": 9901,
-   "vertices": 9906,
+   "total_triangles": 9801,
+   "vertices": 9818,
    "shapes_mb": 0.0
   }
  ],
- "bytes": 15918920,
- "textures_mb_bc7": 20.1
+ "bytes": 16908308,
+ "textures_mb_bc7": 22.4
 }

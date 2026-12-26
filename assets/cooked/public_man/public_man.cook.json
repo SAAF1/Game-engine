@@ -2,9 +2,9 @@
   "source": "public_man.glb",
   "forward": "-Z",
   "lodScreenHeights": [
-    0.8,
-    0.4,
-    0.12,
+    1.5,
+    0.9,
+    0.25,
     0.0
   ],
   "maxTextureSize": 2048,

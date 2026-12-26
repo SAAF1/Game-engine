@@ -1,14 +1,16 @@
-// Single strands in the depth pass and in shadows. Must place and fill them exactly as `strand.wesl` does.
+// Single strands in shadows. A shadow map can't be half dark, so a faint strand fills some of its pixels.
 import bevy_pbr::{
     prepass::io::{VertexOutput},
     render::{
+        mesh_bindings::mesh,
         mesh_functions,
+        morph,
         pbr_prepass_functions::calculate_motion_vector,
         skinning,
         view_transformations::position_world_to_clip,
     },
 };
-import super::ribbon::ribbon;
+import super::ribbon::{covered, ribbon};
 import super::strands::{card_of, fill, noise};
 
 // Bevy leaves out normals and directions where only depth is wanted, but a ribbon can't be drawn without
@@ -24,6 +26,8 @@ struct Point {
     @if(SKINNED)
     @location(6) joint_weights: vec4<f32>,
     @location(7) color: vec4<f32>,
+    @if(MORPH_TARGETS)
+    @builtin(vertex_index) index: u32,
 }
 
 struct Depth {
@@ -37,9 +41,27 @@ struct Depth {
     @builtin(frag_depth) frag_depth: f32,
 }
 
+// Lashes and brows go where the face goes.
+@if(MORPH_TARGETS)
+fn with_shapes(at: vec3<f32>, vertex: u32, instance: u32) -> vec3<f32> {
+    var moved = at;
+    let first = mesh[instance].first_vertex_index;
+    let shapes = mesh[instance].morph_descriptor_index;
+    for (var i = 0u; i < morph::layer_count(shapes); i++) {
+        let weight = morph::weight_at(i, shapes);
+        if weight != 0.0 {
+            moved += weight * morph::morph_position(vertex - first, i, shapes);
+        }
+    }
+    return moved;
+}
+
 @vertex
-fn vertex(v: Point) -> VertexOutput {
+fn vertex(point: Point) -> VertexOutput {
     var out: VertexOutput;
+    var v = point;
+    @if(MORPH_TARGETS)
+    v.position = with_shapes(v.position, v.index, v.instance_index);
     @if(SKINNED)
     let place = skinning::skin_model(v.joint_indices, v.joint_weights, v.instance_index);
     @if(!SKINNED)
@@ -53,7 +75,8 @@ fn vertex(v: Point) -> VertexOutput {
         out.unclipped_depth = out.position.z;
         out.position.z = min(out.position.z, 1.0);
     }
-    out.uv = vec2(v.uv.x, edge.share);
+    out.uv = vec2(edge.half, edge.share);
+    // Shadows have no directions to pass on; the soft edge doesn't matter there, only the strand's middle.
     out.color = v.color;
     @if(NORMAL_PREPASS_OR_DEFERRED_PREPASS) {
         @if(SKINNED)
@@ -79,7 +102,7 @@ fn vertex(v: Point) -> VertexOutput {
 }
 
 fn hair_here(in: VertexOutput) -> u32 {
-    return fill(in.uv.y, noise(in.position.xy, card_of(in.color)));
+    return fill(covered(0.0, in.uv.x, in.uv.y) * 0.5, noise(in.position.xy, card_of(in.color)));
 }
 
 @if(NORMAL_PREPASS || MOTION_VECTOR_PREPASS || UNCLIPPED_DEPTH_ORTHO_EMULATION || MULTISAMPLED)

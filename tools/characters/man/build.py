@@ -42,6 +42,8 @@ class Man:
         checked_name(self.r.get("name"))
         guard(self.private, self.path, self.out)
         self.fast = fast
+        # levels finer than this are left out, for a smaller file
+        self.finest = self.r.get("finest", 0)
         self.inputs = {}
         self.out.mkdir(parents=True, exist_ok=True)
         self.cache = self.out / "cache"
@@ -413,7 +415,9 @@ class Man:
             oil = oil * s.get("oil", 1.0)
             lips = self.zones(sheet)["lips"]
             grown = self.zones(sheet)["scalp"] if "hair" in self.r else 0.0
-            rough = 0.62 + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
+            # shine breaks up: no two square millimetres are equally oily
+            patchy = fabric._fbm((size, size), mm * 10, rng, [0.14, 0.05], [0.7, 0.7])
+            rough = 0.62 + 0.07 * np.clip(patchy, -1.5, 1.5) + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
             ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.75 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
@@ -600,11 +604,12 @@ class Man:
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
                 if "keep" not in self.r[k]["strands"]:
-                    self.parts[-1]["levels"] = range(1, len(LEVELS))
+                    self.parts[-1]["levels"] = range(4 if k == "hair" else 2, len(LEVELS))
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
-                                       color=h["color"], own=h["own"], joints=j, weights=w, levels=(0,)))
+                                       color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"],
+                                       shapes={s: d[: ict.SKIN][tree.query(h["pos"][h["first"]])[1]] for s, d in shapes.items()} if k in ("lashes", "brows") else None, levels=(0, 1, 2, 3) if k == "hair" else (0, 1)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -640,7 +645,9 @@ class Man:
                     Wc = np.clip(Wc - 0.6 * (L @ Wc), 0, None)
                     Wc = 0.5 * Wc + 0.5 * Wc[dbl].mean(1)
                 Wc /= Wc.sum(1, keepdims=True)
-            fc = cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"]
+            fc = dict(cfg[k]["fabric"] if k in cfg else cfg["trousers"]["buttons"])
+            if "photo" in fc:
+                fc["photo"] = self.file(fc["photo"])
             uv, s = fabric.sheets(p, fc, fc.get("size", 1024), self.ao[k], p.p[:, 1], 40 + i)
             self.mat[k] = self.pictures(s["color"], s["normal"], s["orm"], (False, fc.get("size", 1024) >= 2048 and k == "trousers"), extras=dict(kind="cloth", sheen=fc.get("sheen", 0), sheet_cm=round(float(s["sheet_cm"]), 2), threads_per_cm=fc.get("threads", 14), thin=fc.get("thin", 0.0)))
             q = lambda of: np.concatenate([np.stack([np.where(of)[0] * 4 + a for a in tt], 1) for tt in ((0, 1, 2), (0, 2, 3))])
@@ -651,7 +658,7 @@ class Man:
                 self.mat[f"{k}_back"] = dict(self.mat[k], double=False)
                 add(f"{k}_back", f"{k}_back", p.p, p.normals(), p.q.reshape(-1), uv.reshape(-1, 2), q(back), Wc)
         # A shape costs memory for every point of a part, so each part keeps only those that move it (cm).
-        least = {"face": 0.03, "neck": 0.05, "mouth": 0.1, "lashes": 0.1, "brows": 0.1, "beard": 0.35}
+        least = {"face": 0.03, "neck": 0.05, "mouth": 0.1, "lashes": 0.1, "brows": 0.1, "beard": 0.35, "lashes_strands": 0.1, "brows_strands": 0.1}
         for p in self.parts:
             moved = {n: d for n, d in (p.pop("shapes", None) or {}).items() if np.abs(d).max() > least.get(p["name"], 1e9)}
             if moved:
@@ -676,7 +683,15 @@ class Man:
             w = d @ np.stack([a, np.cross(n, a), n])
             o = Vector(self.h[j] + n * 0.03)
             out[k] = sum(tree.ray_cast(o, Vector(q), 5.0)[0] is None for q in w) / 64
-        return np.clip(0.18 + 1.12 * out ** 1.25, 0.18, 1)
+        light = np.clip(0.18 + 1.12 * out ** 1.25, 0.18, 1)
+        # Right under the upper lid and its lashes lies a soft dark edge, finer than the rays above can tell.
+        v = self.h[: ict.SKIN]
+        for s in "rl":
+            rim = v[eyes.lid_ring(s)[:20]]
+            line = np.concatenate([a + (b - a) * np.linspace(0, 1, 8)[:, None] for a, b in zip(rim, rim[1:])])
+            d_ = cKDTree(line).query(self.h[ids])[0]
+            light = light * (1 - 0.62 * np.exp(-(d_ / 0.13) ** 1.2))
+        return light
 
     # ---- detail levels ------------------------------------------------------------------------
     def level(self, n):
@@ -689,13 +704,20 @@ class Man:
         fn.argtypes = [ptr(ctypes.c_uint), ptr(ctypes.c_uint), size, ptr(flt), size, size, ptr(flt), size, ptr(flt), size,
                        ptr(ctypes.c_ubyte), size, flt, ctypes.c_uint, ptr(flt)]
         out = []
-        share, keep_share, g = SHARES[n]
+        share, keep_share, g, hairs, thicker = SHARES[n]
         for p in self.parts:
             if n not in p.get("levels", range(len(LEVELS))):
                 continue
             q = dict(p)
             if "way" in p:
-                pass
+                if n:
+                    # fewer single hairs, each thicker
+                    first = p["first"][p["tri"][:, 0]]
+                    ids = np.unique(first)
+                    some, wide = (hairs * 0.55, thicker * 1.35) if p["name"] == "hair_strands" else (hairs, thicker)
+                    ids = np.random.default_rng(7).permutation(ids)[: int(len(ids) * some)]
+                    q["tri"] = p["tri"][np.isin(first, ids)]
+                    q["uv"] = p["uv"] * np.float32([1, wide])
             elif n and "strip" in p:
                 if n == len(LEVELS) - 1 and p["name"] == "lashes":
                     continue
@@ -742,9 +764,9 @@ class Man:
             clips = gltf.read_clips(self.file(c["file"], c.get("sha256")), c["names"]) if "file" in c else []
             clips += [moves.clip(self.sk, n) for n in c.get("made", [])]
         parts = []
-        for n in range(len(LEVELS)):
+        for n in range(self.finest, len(LEVELS)):
             level = self.level(n)
-            parts += [dict(p, node=f"{p['name']}_LOD{n}") for p in level]
+            parts += [dict(p, node=f"{p['name']}_LOD{n - self.finest}") for p in level]
             rep["levels"].append(dict(triangles={p["name"]: len(p["tri"]) for p in level}, total_triangles=sum(len(p["tri"]) for p in level),
                                       vertices=sum(len(p["pos"]) for p in level),
                                       shapes_mb=round(sum(len(p["pos"]) * len(p.get("shapes") or []) * 48 for p in level) / 1e6, 1)))
@@ -757,9 +779,9 @@ class Man:
         # what tools/cooker needs to know. Hair keeps few mipmaps, or neighbouring strands run together
         side = max(x[t].shape[1] for x in self.mat.values() for t in ("color", "normal", "orm") if t in x)
         (self.out / f"{name}.cook.json").write_text(json.dumps(dict(
-            source=f.name, forward="-Z", lodScreenHeights=LEVELS, maxTextureSize=side, textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
+            source=f.name, forward="-Z", lodScreenHeights=LEVELS[self.finest :], maxTextureSize=side, textures=dict(hair=dict(mipLevels=5))), indent=2) + "\n")
         # lets the engine draw him as he is, uncooked
-        lods = "".join(f"        (nodes: {json.dumps([p['node'] for p in parts if p['node'].endswith(f'_LOD{n}')])}, min_screen_height: {h}),\n" for n, h in enumerate(LEVELS))
+        lods = "".join(f"        (nodes: {json.dumps([p['node'] for p in parts if p['node'].endswith(f'_LOD{n}')])}, min_screen_height: {h}),\n" for n, h in enumerate(LEVELS[self.finest :]))
         (self.out / f"{name}.model.ron").write_text(f"""#![enable(implicit_some)]
 // Written by tools/characters. The raw file: tools/cooker makes a smaller, faster one from {name}.cook.json.
 (
@@ -787,9 +809,11 @@ class Man:
         self.write()
 
 
-LEVELS = [0.8, 0.4, 0.12, 0.0]  # share of the picture's height at which each detail level takes over
-# of each level: share of the triangles, share of the hair cards, and how much wider those are, so he doesn't go bald
-SHARES = [(1.0, 1.0, 1.0), (0.5, 0.62, 1.25), (0.3, 0.30, 1.8), (0.08, 0.10, 2.8)]
+LEVELS = [3.5, 1.5, 0.9, 0.25, 0.0]  # share of the picture's height at which each detail level takes over
+# One face filling half the picture; the nearest man; a few metres away; across the deck; far off.
+# Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
+# same for single hairs.
+SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.48, 1.4), (0.47, 0.62, 1.25, 0.26, 2.0), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
 NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 

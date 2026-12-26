@@ -1,29 +1,42 @@
 // Hair as single strands, for men close to the camera.
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, decompress_vertex},
+    mesh_bindings::mesh,
     mesh_functions,
     mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    morph,
     skinning,
     view_transformations::position_world_to_clip,
 };
-import super::ribbon::ribbon;
+import super::ribbon::{covered, ribbon};
 import super::shine::shine;
-import super::strands::{card_of, fill, noise};
+import super::strands::card_of;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;  // full, white shine, coloured shine, from behind
 
-struct Drawn {
-    @location(0) color: vec4<f32>,
-    @if(MULTISAMPLED)
-    @builtin(sample_mask) mask: u32,
+// Lashes and brows go where the face goes.
+@if(MORPH_TARGETS)
+fn with_shapes(at: vec3<f32>, vertex: u32, instance: u32) -> vec3<f32> {
+    var moved = at;
+    let first = mesh[instance].first_vertex_index;
+    let shapes = mesh[instance].morph_descriptor_index;
+    for (var i = 0u; i < morph::layer_count(shapes); i++) {
+        let weight = morph::weight_at(i, shapes);
+        if weight != 0.0 {
+            moved += weight * morph::morph_position(vertex - first, i, shapes);
+        }
+    }
+    return moved;
 }
 
 @vertex
 fn vertex(packed: Vertex) -> VertexOutput {
     var out: VertexOutput;
-    let v = decompress_vertex(packed, packed.instance_index);
+    var v = decompress_vertex(packed, packed.instance_index);
+    @if(MORPH_TARGETS)
+    v.position = with_shapes(v.position, v.index, packed.instance_index);
     @if(SKINNED)
     let place = skinning::skin_model(v.joint_indices, v.joint_weights, packed.instance_index);
     @if(!SKINNED)
@@ -38,7 +51,7 @@ fn vertex(packed: Vertex) -> VertexOutput {
     out.world_position = vec4(middle.xyz + edge.aside, 1.0);
     out.position = position_world_to_clip(out.world_position.xyz);
     out.world_tangent = vec4(along, v.tangent.w);
-    out.uv = vec2(v.uv.x, edge.share);
+    out.uv = vec2(edge.half, edge.share);
     out.color = v.color;
     @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = packed.instance_index;
@@ -49,14 +62,14 @@ fn vertex(packed: Vertex) -> VertexOutput {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     let card = card_of(in.color);
-    let mask = fill(in.uv.y, noise(in.position.xy, card));
-    if mask == 0u {
+    let cover = covered(in.world_tangent.w, in.uv.x, in.uv.y);
+    if cover < 0.004 {
         discard;
     }
     var p = pbr_input_from_standard_material(in, is_front);
-    p.material.base_color.a = 1.0;
+    p.material.base_color.a = cover;
     let along = normalize(in.world_tangent.xyz);
     // The ribbon stands for a round thread, and the thread for one of many that cover a round head.
     let facing = normalize(p.V - along * dot(p.V, along));
@@ -71,9 +84,5 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
         let clearer = settings * vec4(1.0, 2.4, 1.4, 1.0);
         color = vec4(color.rgb + shine(p, along, (card - 0.5) * 0.2, tone, clearer) * view.exposure, color.a);
     }
-    var out: Drawn;
-    @if(MULTISAMPLED)
-    out.mask = mask;
-    out.color = main_pass_post_lighting_processing(p, color);
-    return out;
+    return main_pass_post_lighting_processing(p, color);
 }
