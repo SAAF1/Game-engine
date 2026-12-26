@@ -50,3 +50,19 @@ All 40 were built again and drawn at all three levels. **8 keep, 20 mend, 12 dro
 | **Drop** | rope coil (`coil()` and `rope()` in `tools/cooker/src/detail.mjs` lay real strands), sack, net, boat on chocks (`boat()` in `make-shore.mjs` is better), shelving rack, hearth, and all six of #103: fence, gate, trough, cart, well, beach boat |
 
 **The new pull request:** one `tools/props/` with one `kit.py`, then `deck.py`, `quay.py`, `ship.py`, `interior.py`, `make.py`, `render.py`, `verify.py` and one README. No cooked files, only the command that cooks them: under 1 MB instead of 13.8. New checks for stretched pictures, bent normals, loose parts and missing colliders, because all today's tests pass with the faults above in place. Gun crew's tools go in once the kit is mended.
+
+## #105 breaker: FIX FIRST, then it stays as a tool
+The most useful of all your tools: 9,771 scenes in 54 seconds, and it found all five faults that were planted. Of its 22 kinds of hits on `main` 5 matter, 16 are harmless and 1 is false.
+1. Bring `Cargo.lock` up to date (`--locked` fails) and add a `.gitignore` for `target/`.
+2. The shrinker lies: for `characters 7` it takes the ceiling away and still says "pushed through ceiling", because the check uses a remembered height instead of the body.
+3. `real_fault_reproducers_stay_reproducible` demands that faults still exist, so it breaks when we mend them. Turn it round: a mended fault stays mended.
+4. A clear error message isn't a fault (`ron_scenario 10`).
+5. A crash inside Jolt or an endless loop ends the whole run without naming the seed: print the seed first and give each scene a time limit. Leave with an error code when faults were found.
+6. Tickets: keep pushed-through-ceiling and sim-fire-crashes. Close env-wind and sea-ron (mended by #125, once it is in) and character-input (ignored on purpose, `character.rs:315` and `:424`). Shorten buoyancy-drag and scenario-load to what #125 leaves.
+7. It misses quiet faults: buoyancy 30% too strong, no friction. Add checks against known answers: how deep a box floats, how far a crate slides.
+
+## #110 determinism audit: please close
+Of 55 findings 10 are true, and those are the known risk between different processors, which we don't promise away. All 15 about HashMap are false, and it missed 2 of 5 planted faults.
+
+## #111 scene lint: please close, two rules move into `cargo xtask check`
+Of 32 warnings 2 are true. Good and worth having: `smoothstep` with edges the wrong way round, and every asset needs its row in `CREDITS.md`. Claude's Render lane builds both in.
