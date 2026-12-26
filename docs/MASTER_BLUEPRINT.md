@@ -23,6 +23,7 @@ Game-engine/
 │   ├── eng-ocean/        # OceanField (Gerstner first, FFT later), multi-point buoyancy
 │   ├── eng-sim/          # Runs text scenarios: ocean + physics together, no Bevy
 │   ├── eng-env/          # Wind field, weather, wetness and shelter
+│   ├── eng-input/        # What players want: commands, keys to commands, recording and replay
 │   ├── eng-aero/         # Lift/drag for sails and wings
 │   ├── eng-cloth/        # XPBD sails and rigging
 │   ├── eng-destruction/  # Fracture graphs, debris
