@@ -92,7 +92,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     var squares = vec3(0.0);
     var nearest = -1.0;
     var nearest_at = vec2<i32>(0);
-    var own = 0.0;
+    var farthest = 1.0;
     var own_at = vec2<i32>(0);
     var own_far = 1e9;
     for (var y = -1; y <= 1; y++) {
@@ -113,9 +113,9 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             let depth = textureLoad(depths, texel, 0);
             if far < own_far {
                 own_far = far;
-                own = depth;
                 own_at = texel;
             }
+            farthest = min(farthest, depth);
             if depth > nearest && far <= join.more.x * join.more.x * scale.x * scale.x {
                 nearest = depth;
                 nearest_at = texel;
@@ -125,21 +125,19 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let soft = soft_sum / soft_all;
     var motion = textureLoad(motions, nearest_at, 0).rg;
 
-    // The history only holds the same thing if it was as far away. Everything around a rope counts as the rope, so that a
-    // rope thinner than a small pixel isn't lost between them.
-    var trusted = false;
+    // The history only holds the same thing if it was as far away. At an edge each small picture sees now one side and now
+    // the other, so there it is enough if this lies between the nearest and the farthest around it then.
+    var trust = 0;
     if join.fresh == 0.0 {
         let then = nearest_then((in.uv - motion) * join.full);
-        trusted = same_place(then.x, nearest);
-        if !trusted && join.more.y > 0.0 {
-            // Next to an edge that moved on: what lies behind it was here too, if this very spot was as far away.
-            let own_motion = textureLoad(motions, own_at, 0).rg;
-            if same_place(nearest_then((in.uv - own_motion) * join.full).w, own) {
-                motion = own_motion;
-                trusted = true;
-            }
+        if same_place(then.x, nearest) {
+            trust = 2;
+        } else if nearest <= then.x * 1.04 && nearest >= then.y * 0.96 {
+            trust = 1;
         }
     }
+    // Ripples run over the water on their own, and motion vectors can't follow them. Water says so with this alpha.
+    let restless = textureLoad(picture, own_at, 0).a > 1.5 && textureLoad(picture, nearest_at, 0).a > 1.5;
 
     var out: Output;
     let from_uv = in.uv - motion;
@@ -147,14 +145,19 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     if join.fresh != 0.0 || !inside {
         out.picture = vec4(undim(from_tones(soft)), 1.0);
         out.history = vec4(from_tones(soft), 0.3);
-        out.nearest = vec4(nearest, motion, own);
+        out.nearest = vec4(nearest, farthest, 0.0, 0.0);
         return out;
     }
 
     let old = before(from_uv);
     var so_far = old.a;
-    if !trusted {
-        so_far = min(so_far, 1.0);
+    if trust == 1 {
+        so_far = min(so_far, join.more.w);
+    } else if trust == 0 {
+        so_far = min(so_far, 0.3);
+    }
+    if restless {
+        so_far = min(so_far, join.more.y);
     }
     let speed = length(motion * join.full);
     so_far = min(so_far, mix(MOST, join.knobs.z, saturate(speed)));
@@ -162,7 +165,13 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     // The old color may not be far from the colors around it now, or it has nothing to do with them.
     mean /= 9.0;
     let spread = sqrt(max(squares / 9.0 - mean * mean, vec3(0.0)));
-    let reach = max(spread * select(0.75, join.knobs.y, trusted), vec3(0.004));
+    var times = join.knobs.y;
+    if restless {
+        times = join.more.z;
+    } else if trust < 2 {
+        times = select(0.0, join.knobs.x, trust == 1);
+    }
+    let reach = max(spread * times, vec3(0.004));
     let was = to_tones(old.rgb);
     let from_mean = was - mean;
     let over = abs(from_mean) / reach;
@@ -171,12 +180,15 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     if most > 1.0 {
         held = mean + from_mean / most;
     }
+    if trust == 0 {
+        held = soft;
+    }
 
     let color = select(soft, sum / max(total, 1e-6), total > 1e-3);
     let share = min(total, 1.0);
     let joined = mix(held, color, share / (so_far + share));
     out.history = vec4(max(from_tones(joined), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
-    out.nearest = vec4(nearest, motion, own);
+    out.nearest = vec4(nearest, farthest, 0.0, 0.0);
     return out;
 }
