@@ -121,8 +121,12 @@ fn known_parts(
     }
     let (body, other) = (world.body(id).map_err(invalid)?, (sizes(other).1, world.body(other).map_err(invalid)?));
     let off_center = point_out(other.1.center_of_mass_position()).distance(point_out(other.1.position()));
-    let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(other.0 + off_center + 1.0))).map_err(invalid)?;
-    let middle = point_out(body.center_of_mass_position()) + pose(&body).rotation * place;
+    let near = (other.0 + off_center + 1.0, point_out(body.center_of_mass_position()) + pose(&body).rotation * place);
+    // The ground can be wider than any box that Jolt makes. Then look around all of this body instead.
+    let all = (sizes(id).1 + 1.0, point_out(body.position()));
+    let (half, middle) = if all.0 < near.0 { all } else { near };
+    let half = half.min(oxijolt::limits::MAX_SHAPE_EXTENT.into());
+    let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(half))).map_err(invalid)?;
     let query = CollideShape::new(&near, point_in(middle), oxijolt::Quat::IDENTITY).collide_with_back_faces(true);
     let only = |found: oxijolt::BodyId| found == id;
     let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
