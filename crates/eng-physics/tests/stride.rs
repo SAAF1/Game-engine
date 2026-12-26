@@ -117,3 +117,29 @@ fn slides_falls_and_jumps_are_not_walked() {
     let steps = end.stride.footfalls() - start.footfalls();
     assert!((7..=8).contains(&steps), "{steps} for 5 m in steps of 63 cm");
 }
+
+/// They get stopped, and slide along a wall they walk into at an angle. Only the way they really go counts.
+#[test]
+fn a_wall_stops_the_steps_and_a_slanting_way_goes_on_along_it() {
+    for (degrees, still) in [(0.0, true), (40.0, false)] {
+        let mut world = World::new();
+        fixed(&mut world, cuboid(20.0, 0.5, 20.0), at(0.0, -0.5, 0.0));
+        let rotation = DQuat::from_rotation_y(f64::to_radians(degrees));
+        fixed(&mut world, cuboid(0.2, 1.5, 15.0), Pose { position: DVec3::new(2.0, 1.5, 0.0), rotation });
+        let who = person(&mut world, DVec3::ZERO, 1.5);
+        (0..ticks(3.0)).for_each(|_| world.step().unwrap());
+        let start = world.character(who).unwrap();
+        let (mut went, mut last, mut changes) = (0.0, start, 0);
+        for _ in 0..ticks(3.0) {
+            world.step().unwrap();
+            let now = world.character(who).unwrap();
+            went += now.position.distance(last.position);
+            changes += u32::from(now.stride.walking != last.stride.walking);
+            last = now;
+        }
+        let walked = last.stride.distance - start.stride.distance;
+        println!("wall at {degrees} degrees: went {went:.3} m, {walked:.3} m walked, {changes} changes");
+        assert!(changes == 0 && last.stride.walking != still, "{last:?}");
+        assert!(if still { walked == 0.0 } else { walked > 1.0 && (walked - went).abs() < 0.02 }, "{walked}");
+    }
+}

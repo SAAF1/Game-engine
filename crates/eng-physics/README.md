@@ -28,9 +28,12 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Known flaw:** someone in the air who is pressed against a wall that leans falls slowly. On a deck rolling 22 degrees the deck can sink 1 m below them meanwhile.
 - A deck that `move_kinematic` moves, and what lies on it, is kept awake. Jolt would let anything slower than 3 cm/s sleep, which stops it for one step every two seconds. A deck that keeps the same target may sleep, and so may its cargo.
 - Our copy of `oxijolt` lets us stop Jolt from merging the contacts with neighbouring parts of a `Shape::Compound`, or crates would rock for ever where the parts of a deck meet at an angle. That costs time with many crates on such bodies, not on meshes or height maps, and `World::with_merged_contacts` leaves it out. See [ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md).
+- Walls and ships keep people out, but not at any speed: the review saw people get through mesh walls from about 18.5 m/s and through moving hulls from 20. Doors that the game moves hold up to 1 m/s ([ticket](../../collab/requests/REQ-moving-props-go-through-people.md)).
+- A wall that is suddenly deep in someone lets them out by at most 0.15 m in a step. `CharacterState::velocity` doesn't show such pushes.
 - People can be told to walk at up to 100 m/s; more is cut to that.
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
+- `World::cast_ray` finds all hits and gives the first in a fixed order, so equal distances end the same after loading. That has a price on long rays: 2.5 to 12 µs over 400 m, 1.6 to 41 µs over 1 km through hills (measured in the review, on a cloud machine).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Saving

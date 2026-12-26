@@ -22,26 +22,29 @@ struct SurfaceTerms {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
 
-fn hash(p: vec3<i32>) -> f32 {
-    var h = bitcast<u32>(p.x) * 0x8da6b343u + bitcast<u32>(p.y) * 0xd8163841u + bitcast<u32>(p.z) * 0xcb1ab31fu;
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12u)) * 0x297a2d39u;
-    return f32((h ^ (h >> 15u)) >> 8u) / 16777215.0;
+/// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
+fn noise(p: vec3<f32>) -> f32 {
+@if(CONSTANT_NOISE) {
+    return 0.5;
+}
+    let cell = vec3<i32>(floor(p));
+    let f = p - vec3<f32>(cell);
+    let s = f * f * (3.0 - 2.0 * f);
+    let low = bitcast<vec3<u32>>(cell) * vec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    let high = low + vec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    let across = vec4(low.x + low.y, high.x + low.y, low.x + high.y, high.x + high.y);
+    let near = scramble(across + low.z);
+    let far = scramble(across + high.z);
+    let z = mix(vec4<f32>(near), vec4<f32>(far), s.z);
+    let y = mix(z.xy, z.zw, s.y);
+    return mix(y.x, y.y, s.x) / 16777215.0;
 }
 
-/// Smooth noise from 0 to 1, with lumps about one unit wide.
-fn noise(p: vec3<f32>) -> f32 {
-    let cell = vec3<i32>(floor(p));
-    let f = fract(p);
-    let s = f * f * (3.0 - 2.0 * f);
-    let x = vec4(
-        mix(hash(cell), hash(cell + vec3(1, 0, 0)), s.x),
-        mix(hash(cell + vec3(0, 1, 0)), hash(cell + vec3(1, 1, 0)), s.x),
-        mix(hash(cell + vec3(0, 0, 1)), hash(cell + vec3(1, 0, 1)), s.x),
-        mix(hash(cell + vec3(0, 1, 1)), hash(cell + vec3(1, 1, 1)), s.x),
-    );
-    let y = mix(x.xz, x.yw, s.y);
-    return mix(y.x, y.y, s.z);
+fn scramble(corners: vec4<u32>) -> vec4<u32> {
+    var h = corners;
+    h = (h ^ (h >> vec4(15u))) * 0x2c1b3c6du;
+    h = (h ^ (h >> vec4(12u))) * 0x297a2d39u;
+    return (h ^ (h >> vec4(15u))) >> vec4(8u);
 }
 
 /// The same with finer lumps on top. Lumps smaller than a pixel are left out, so nothing glitters.
@@ -54,6 +57,10 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
     var q = p;
     var width = pixel;
     for (var i = 0; i < 4; i++) {
+        if width >= 0.8 {
+            // This lump and all finer ones are flat: a half each.
+            return (sum + size - 0.03125) / 0.9375;
+        }
         sum += size * mix(noise(q), 0.5, smoothstep(0.3, 0.8, width));
         q = q * 2.13 + 17.3;
         width *= 2.13;
@@ -118,8 +125,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var corner = 0.0;
 @if(VERTEX_UVS_B) {
     piece = in.uv_b.x;
-    edge = saturate(in.uv_b.y * 2.0 - 1.0);
-    corner = saturate(1.0 - in.uv_b.y * 2.0);
+    // Above 1 it is the radius of a rope, see `thin.wesl`.
+    let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
+    edge = saturate(look * 2.0 - 1.0);
+    corner = saturate(1.0 - look * 2.0);
 }
 
     let broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
@@ -147,13 +156,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if terms.untile != 0u {
         let field = rough_noise(at * 0.014 + 60.0, pixel * 0.014);
         let other = rough_noise(at * 0.021 + 90.0, pixel * 0.021);
-        let spots = rough_noise(at * 0.31 + 30.0, pixel * 0.31);
-        // Three tones in broad patches with frayed edges: deep, fresh, and dry.
-        let fray = (spots - 0.5) * 0.35;
-        var tint = mix(vec3(0.5, 0.62, 0.55), vec3(0.95, 1.05, 0.7), smoothstep(0.42, 0.52, field + fray));
-        tint = mix(tint, vec3(1.75, 1.3, 0.85), smoothstep(0.53, 0.62, other + fray));
+        // Seen at a slant, a pixel is long but still narrow. Its long side alone would blur every clump away.
+        let slant = pixel * mix(0.25, 1.0, abs(dot(normalize(pbr.V), pbr.world_normal)));
+        let spots = rough_noise(at * 0.31 + 30.0, slant * 0.31);
+        // Olive, green and straw in broad patches. Clumps of a metre or so fray their edges and stand out themselves.
+        let clumps = (rough_noise(at * vec3(0.9, 1.6, 0.9) + 70.0, slant * 1.2) - 0.5) + 0.8 * (spots - 0.5);
+        var tint = mix(vec3(0.62, 0.64, 0.42), vec3(0.95, 1.0, 0.62), smoothstep(0.4, 0.56, field + 0.5 * clumps));
+        tint = mix(tint, vec3(1.7, 1.28, 0.78), smoothstep(0.5, 0.64, other + 0.6 * clumps));
         color = mix(color, color * tint, saturate(terms.variation * 1.6));
-        color *= 0.72 + 0.56 * spots;
+        color *= clamp(1.0 + 3.6 * terms.variation * clumps, 0.45, 1.7);
     }
 
     // Wear follows edges, plank ends and places that hands and ropes reach. Some stretches are far gone and others
@@ -221,6 +232,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
         let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
         color *= mix(vec3(1.04), vec3(0.6, 0.55, 0.49), old) * mix(1.0, 0.82, damp);
+        // Two layers of cloth, sewn: thread, shadow and dirt make a seam darker from the lit side too.
+        color *= 1.0 - 0.4 * smoothstep(0.3, 0.7, corner);
         pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
         let h = folds(at, pixel);
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;

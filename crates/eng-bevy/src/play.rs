@@ -17,6 +17,9 @@ use std::{
 pub struct Player<S> {
     sim: S,
     previous: Frame,
+    /// Older frames, oldest first, for [`Player::play_to`].
+    past: VecDeque<Frame>,
+    remember: usize,
     trails: Trails,
 }
 
@@ -28,14 +31,26 @@ pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrailPoint {
     pub time: f64,
-    pub position: DVec3,
+    pub pose: Pose,
+    /// Metres sailed since the trail began, less those sailed astern.
+    pub sailed: f64,
 }
 
-pub const TRAIL_STEP: f64 = 1.5;
+impl TrailPoint {
+    /// The point after this one. Going up and down or sideways isn't sailing.
+    pub fn then(&self, time: f64, pose: Pose) -> Self {
+        let way = pose.position - self.pose.position;
+        let ahead = pose.rotation * DVec3::NEG_Z;
+        let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+        Self { time, pose, sailed: self.sailed + way.dot(ahead) }
+    }
+}
+
+pub const TRAIL_STEP: f64 = 0.5;
 /// Metres per second. Nothing that leaves a wake is faster, so a longer step is a jump.
 pub const FASTEST: f64 = 50.0;
 /// Points kept for each object.
-pub const TRAIL_POINTS: usize = 24;
+pub const TRAIL_POINTS: usize = 72;
 
 impl Trails {
     /// Call this with every frame of the simulation.
@@ -50,10 +65,15 @@ impl Trails {
         for object in &frame.objects {
             let trail = self.0.entry(object.name.clone()).or_default();
             // One that was put somewhere else didn't sail there.
-            if trail.back().is_some_and(|last| last.position.distance(object.value.position) > FASTEST * TRAIL_STEP) {
+            if trail
+                .back()
+                .is_some_and(|last| last.pose.position.distance(object.value.position) > FASTEST * TRAIL_STEP)
+            {
                 trail.clear();
             }
-            trail.push_back(TrailPoint { time: frame.time, position: object.value.position });
+            let (time, pose) = (frame.time, object.value);
+            let point = trail.back().map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
+            trail.push_back(point);
             if trail.len() > TRAIL_POINTS {
                 trail.pop_front();
             }
@@ -65,7 +85,12 @@ impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
         let mut trails = Trails::default();
         trails.record(sim.frame());
-        Self { previous: sim.frame().clone(), sim, trails }
+        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails }
+    }
+
+    /// Keeps this many steps, so that `play_to` can also go back to them. It must be asked for before they are played.
+    pub fn remembering(sim: S, steps: usize) -> Self {
+        Self { remember: steps, ..Self::new(sim) }
     }
 
     pub fn sim(&self) -> &S {
@@ -78,18 +103,35 @@ impl<S: SimApi> Player<S> {
 
     /// One fixed step. Everything that was hit during it is added to `hits`.
     pub fn step(&mut self, hits: &mut Hits) -> Result<(), SimError> {
-        self.previous = self.sim.frame().clone();
+        let previous = std::mem::replace(&mut self.previous, self.sim.frame().clone());
+        if self.remember > 0 {
+            self.past.push_back(previous);
+            if self.past.len() > self.remember {
+                self.past.pop_front();
+            }
+        }
         self.sim.step()?;
         hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         self.trails.record(self.sim.frame());
         Ok(())
     }
 
-    /// Plays until `time` and returns that moment, blended if it falls between two steps.
+    /// Plays until `time` and returns that moment, blended if it falls between two steps. A moment before the newest
+    /// step comes from what is remembered, or is the oldest there is.
     pub fn play_to(&mut self, time: f64, hits: &mut Hits) -> Result<Frame, SimError> {
         const ROUNDING: f64 = 1e-6;
         while self.sim.frame().time < time - ROUNDING {
             self.step(hits)?;
+        }
+        if time < self.previous.time - ROUNDING {
+            let after = self.past.iter().position(|frame| frame.time >= time - ROUNDING);
+            let (a, b) = match after {
+                Some(0) => return Ok(self.past[0].clone()),
+                Some(i) => (&self.past[i - 1], &self.past[i]),
+                None => (self.past.back().unwrap_or(&self.previous), &self.previous),
+            };
+            let part = if b.time > a.time { (time - a.time) / (b.time - a.time) } else { 1.0 };
+            return Ok(interpolate(a, b, part.clamp(0.0, 1.0)));
         }
         let left = self.sim.frame().time - time;
         Ok(self.between(if left < ROUNDING { 1.0 } else { 1.0 - left / DT }))
@@ -297,6 +339,29 @@ mod tests {
         assert!(hit.point.distance(DVec3::new(3.0, 2.0, 0.0)) < 1e-9, "{:?}", hit.point);
         assert!(hit.normal.distance(DVec3::X) < 1e-9);
         assert_eq!(hit.radius, 0.08);
+    }
+
+    #[test]
+    fn the_past_can_be_drawn_again() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
+        let sim = || eng_sim::fake::FakeSim::load(std::path::Path::new(path)).unwrap();
+        let hits = &mut Hits::default();
+        let at = |player: &mut Player<_>, time: f64, hits: &mut Hits| player.play_to(time, hits).unwrap();
+        let mut fresh = Player::new(sim());
+        let times = [2.0, 2.0 + DT / 3.0, 2.0 + 7.0 * DT, 2.0 + 30.5 * DT];
+        let first = times.map(|time| at(&mut fresh, time, hits));
+        let mut player = Player::remembering(sim(), 34);
+        at(&mut player, 2.0 + 32.0 * DT, hits);
+        for (time, first) in times.iter().zip(&first) {
+            let again = at(&mut player, *time, hits);
+            assert!((again.time - first.time).abs() < 1e-6);
+            assert_eq!(again.objects.len(), first.objects.len());
+            for (a, b) in again.objects.iter().zip(&first.objects) {
+                assert!(a.value.position.distance(b.value.position) < 1e-6, "{} at {time}", a.name);
+            }
+        }
+        // Before anything it remembers, it gives the oldest there is, and never guesses.
+        assert!(at(&mut player, 0.0, hits).time >= 2.0 - 4.0 * DT);
     }
 
     #[test]

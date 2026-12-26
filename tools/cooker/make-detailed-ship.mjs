@@ -12,7 +12,7 @@ import { buildRig } from './src/rig.mjs';
 import { newIO } from './src/read.mjs';
 import { lookOf, readSurface } from './src/surfaces.mjs';
 
-const { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
+const { STATIONS, ROWS, WALL, MAIN, LOWER, HATCH, LADDER, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
 const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:spar/side' };
 const PLANK = 0.035, STEP = [2, 2, 2], BUTT = 7.2;
 /** The openings are narrower than the holes in the plain hull, to suit the guns. Stations from the port's first. */
@@ -56,20 +56,20 @@ const near = (z, reach) => Math.abs(z - FINE_Z) < reach;
 function planking(m, side) {
   const { level } = m;
   for (let j = 0; j < ROWS; j++) for (const [from, to, paint] of stretches(j)) {
-    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 && copper ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
+    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level && copper ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
-      const gap = level === 2 ? 0 : copper ? -0.012 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
+      const gap = level === 2 ? 0 : copper ? -0.012 : level ? 0.014 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
       const place = (u) => {
         const { p, up, out, width } = strake(u, j, side);
         // Each copper plate lies over the one below it, so its lower edge stands out.
-        const tilted = copper && level < 2 ? unit(add(out, up, -0.018)) : out;
+        const tilted = copper && !level ? unit(add(out, up, -0.018)) : out;
         return { p: add(p, out, copper ? 0.003 + (k % 2) * 0.0015 : wale + shift - PLANK / 2), side: unit(cross(tilted, cross(up, tilted))), up: tilted, width: width - gap };
       };
-      const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper && level < 2 ? 1.2 : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
+      const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper && !level ? 1.2 : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
       m.sweep(MATERIAL[paint], frames, copper ? 0.003 : PLANK, copper ? { laid: true, sheet: true, wear: 0.6 } : { laid: true, round: 0.005, wear: wale ? 0.9 : 0.7 });
       if (level) continue;
-      if (copper && side === FINE.side && near(zAt(list[k]), 7) && at(list[k], j)[1] > -0.6) {
+      if (copper && side === FINE.side && near(zAt(list[k]), 2.5) && at(list[k], j)[1] > -0.6) {
         for (let u = list[k] + 0.1; u < list[k + 1]; u += 0.2) { const f = place(u); m.lathe('surface:copper', add(add(f.p, f.side, (f.width / 2 - 0.018) * Math.sign(f.side[1])), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
         for (const q of [-0.3, 0, 0.3]) { const f = place(list[k] + 0.04); m.lathe('surface:copper', add(add(f.p, f.side, f.width * q), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
       } else if (!copper && near(zAt(list[k]), 9)) {
@@ -137,7 +137,7 @@ function deck(m) {
 
 function ports(m) {
   // Away from the finished one, guns never need more than the second level.
-  const simple = Object.assign(new Parts(m.library, Math.max(1, m.level)), { parts: m.parts });
+  const simple = Object.assign(new Parts(m.library, Math.max(1, m.level)), { parts: m.parts, far: m.far });
   for (const i of PORTS) for (const side of [-1, 1]) {
     const fine = i === FINE.port && side === FINE.side, own = fine ? m : simple, u = i + 1;
     const corner = (v, j) => mirror(at(v, j), side), [a, b] = OPENING.map((v) => i + v), [low, high] = [PORT_ROWS[0], PORT_ROWS[1] + 1];
@@ -274,9 +274,24 @@ function deckhouse(m) {
   const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = HATCH.x + 0.05, [z0, z1] = [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05];
   for (const side of [1, -1]) m.board('surface:spar', [side * w, y, z0], [side * w, y, z1], X, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
   m.board('surface:spar', [-w, y, z1], [w, y, z1], Z, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
-  // No sky reaches the space below, so it is painted dark there and under the grating.
-  m.board('surface:tarred', [-1.75, y - 0.045, -2.4], [-1.75, y - 0.045, -1.4], X, Y, 1.0, 0.01, { round: 0.001, wear: 0 });
-  if (m.level < 2) for (let k = 0; k <= 9; k++) { const o = [-1.75, y - 0.01, -1.9], t = (k / 9 - 0.5) * 1.1; m.board('surface:spar', add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, -0.55][i]), add(o, [t, 0, 0], 1).map((v, i) => v + [0, 0, 0.55][i]), X, Y, 0.045, 0.05, { round: 0.004 }); m.board('surface:spar', add(o, [0, 0.02, t]).map((v, i) => v + [-0.55, 0, 0][i]), add(o, [0, 0.02, t]).map((v, i) => v + [0.55, 0, 0][i]), Z, Y, 0.045, 0.02, { round: 0.004 }); }
+  // The deck's own thickness shows all round the opening.
+  const [below, thick] = [y - 0.36, 0.045];
+  for (const side of [1, -1]) m.board('surface:spar', [side * (HATCH.x - thick / 2), y - 0.21, z0 + 0.05], [side * (HATCH.x - thick / 2), y - 0.21, z1 - 0.05], Y, [-side, 0, 0], 0.3, thick, { round: 0.006, wear: 0.6 });
+  for (const [z, way] of [[HATCH.z[0] + thick / 2, 1], [HATCH.z[1] - thick / 2, -1]]) m.board('surface:spar', [-HATCH.x + thick, y - 0.21, z], [HATCH.x - thick, y - 0.21, z], Y, [0, 0, way], 0.3, thick, { round: 0.006, wear: 0.6 });
+  // The plain ship has the steps. Two sides carry them, from the lower deck to the head of the hatch.
+  const foot2 = [0, deckHeight(LOWER, ((LADDER.foot + 15) / 30) * STATIONS, 0), LADDER.foot + 0.12], head = [0, below + 0.2, 0], rise = (MAIN - LOWER) / (LADDER.foot - LADDER.head), way = unit([0, rise, -1]), long = (head[1] - foot2[1]) / way[1], end = add(foot2, way, long);
+  for (const side of [1, -1]) m.board('surface:spar', add(foot2, X, side * 0.475), add(end, X, side * 0.475), [0, -way[2], way[1]], [side, 0, 0], 0.24, 0.05, { round: 0.008, wear: 0.9, handled: 0.3 });
+  // The grating has been lifted off. One edge rests on the coaming, the other on the deck.
+  const across = 1.3, near2 = [-(w + 0.03), y + 0.07, -1.75], low = -2.0, far = [low, deckHeight(MAIN, ((-1.75 + 15) / 30) * STATIONS, -low), -1.75], lean = unit(add(far, near2, -1)), flat = cross(Z, lean).map((c, _, n) => c * Math.sign(n[1])), on = (a, b, up = 0) => add(add(add(near2, lean, a), Z, b), flat, up + 0.035);
+  const half = across / 2, bar = 0.09;
+  for (const b of [-half, half]) m.board('surface:spar', on(0, b), on(across, b), Z, flat, bar, 0.07, { round: 0.008, wear: 1 });
+  for (const a of [bar / 2, across - bar / 2]) m.board('surface:spar', on(a, -half), on(a, half), lean, flat, bar, 0.07, { round: 0.008, wear: 1 });
+  if (m.level === 2) return;
+  for (let k = 1; k < 12; k++) {
+    const t = (k / 12) * across;
+    m.board('surface:spar', on(t, -half), on(t, half), lean, flat, 0.045, 0.045, { round: 0.004, wear: 0.9 });
+    m.board('surface:spar', on(0.05, t - half, 0.012), on(across - 0.05, t - half, 0.012), Z, flat, 0.045, 0.03, { round: 0.004, wear: 0.9 });
+  }
 }
 
 /** The plain ship's own surfaces, for what the planks don't cover. Hull and deck go below the planks, dark as the pitch in the seams. */
@@ -304,7 +319,7 @@ const SECTIONS = { starboard: (m) => planking(m, 1), port: (m) => planking(m, -1
 export function extents(library) {
   const settled = new Map();
   return [0, 1, 2].map((level) => Object.fromEntries(Object.entries(SECTIONS).map(([name, build]) => {
-    const m = Object.assign(new Parts(library, level), { ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
+    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
     build(m);
     for (const { p } of m.parts.values()) p.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
     return [name, [low, high]];
@@ -325,12 +340,14 @@ export async function makeDetailedShip(library, plainBytes) {
   const triangles = [], settled = new Map();
   for (const level of [0, 1, 2]) {
     const m = Object.assign(new Parts(library, level), {
+      far: level > 0,
       ship: { rail },
       // Every level draws the same settled sail.
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
     });
     for (const build of Object.values(SECTIONS)) build(m);
-    addParts(document, m, `_LOD${level}`);
+    // From the deck only a part of her is in sight.
+    addParts(document, m, `_LOD${level}`, level ? null : (x, y, z) => (y > 4.6 ? 'aloft' : z < -5 ? 'fore' : z < 4 ? 'waist' : 'aft'));
     triangles.push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0) + [...plain.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0));
   }
   return { bytes: await (await newIO()).writeBinary(document), triangles };
@@ -351,7 +368,7 @@ export async function makePlank(library) {
   return (await newIO()).writeBinary(document);
 }
 
-export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', lodScreenHeights: [0.9, 0.5, 0] });
+export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), library = join(here, 'assets/surfaces');

@@ -40,7 +40,8 @@ impl PhysicsApi for FakeWorld {
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         let (desc, _) = self.bodies.get(&id).ok_or(PhysicsError::NotFound)?;
         let center = desc.pose.point_to_world(desc.center_of_mass.unwrap_or_default());
-        Ok(BodyState { pose: desc.pose, motion: desc.motion, center_of_mass: center, asleep: false })
+        let mass = (desc.kind == BodyKind::Dynamic).then_some(desc.mass);
+        Ok(BodyState { pose: desc.pose, motion: desc.motion, center_of_mass: center, mass, asleep: false })
     }
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         self.get(id)?.0.pose = pose;

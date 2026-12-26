@@ -92,9 +92,9 @@ pub fn import(
     if characters.len() != state.characters.len() {
         return Err(bad());
     }
-    let people = state.characters.iter().map(|text| {
+    let people = characters.iter().zip(&state.characters).map(|(id, text)| {
         let bytes = unhex(text)?;
-        Reader(&bytes).character()?;
+        Reader(&bytes).character(point_out(world.character(*id).ok()?.position()))?;
         // SAFETY: `Reader` found it complete, and the version matches.
         unsafe { oxijolt::CharacterState::from_bytes(&bytes) }
     });
@@ -121,8 +121,12 @@ fn known_parts(
     }
     let (body, other) = (world.body(id).map_err(invalid)?, (sizes(other).1, world.body(other).map_err(invalid)?));
     let off_center = point_out(other.1.center_of_mass_position()).distance(point_out(other.1.position()));
-    let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(other.0 + off_center + 1.0))).map_err(invalid)?;
-    let middle = point_out(body.center_of_mass_position()) + pose(&body).rotation * place;
+    let near = (other.0 + off_center + 1.0, point_out(body.center_of_mass_position()) + pose(&body).rotation * place);
+    // The ground can be wider than any box that Jolt makes. Then look around all of this body instead.
+    let all = (sizes(id).1 + 1.0, point_out(body.position()));
+    let (half, middle) = if all.0 < near.0 { all } else { near };
+    let half = half.min(oxijolt::limits::MAX_SHAPE_EXTENT.into());
+    let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(half))).map_err(invalid)?;
     let query = CollideShape::new(&near, point_in(middle), oxijolt::Quat::IDENTITY).collide_with_back_faces(true);
     let only = |found: oxijolt::BodyId| found == id;
     let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
@@ -235,12 +239,13 @@ impl Reader<'_> {
         (self.word()? == 0 && self.0.is_empty()).then_some(touches)
     }
 
-    fn character(mut self) -> Option<()> {
+    /// `feet` is where they are.
+    fn character(mut self, feet: DVec3) -> Option<()> {
         (self.word()? <= 3).then_some(())?;
         self.words::<2>()?;
         self.point()?;
         self.floats(6)?;
-        self.point()?;
+        (self.point()?.distance(feet) < SAME_PLACE).then_some(())?;
         self.unit(4)?;
         self.floats(4)?;
         self.at_most(1)?;

@@ -1,4 +1,4 @@
-//! Four lights to judge a man in. The same files go through all of them; nothing about him changes.
+//! The lights to judge a man in. The same files go through all of them; nothing about him changes.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -13,6 +13,8 @@ use clap::ValueEnum;
 pub enum Rig {
     /// Low sun from the side.
     Morning,
+    /// Low sun on his face, a little from his right.
+    Evening,
     /// High, hard sun.
     Noon,
     /// No sun, bright grey sky.
@@ -50,6 +52,16 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
             },
             11.8,
             towards(52., 14.),
+        ),
+        Rig::Evening => (
+            Sky {
+                zenith: Vec3::new(1160., 1640., 2550.),
+                horizon: Vec3::new(2900., 2600., 2250.),
+                ground: Vec3::new(1000., 820., 640.),
+                glow: Vec3::ZERO,
+            },
+            11.8,
+            towards(22., 14.),
         ),
         Rig::Noon => (
             Sky {
@@ -119,6 +131,7 @@ pub fn spawn(rig: Rig, commands: &mut Commands, images: &mut Assets<Image>, came
     };
     Some(match rig {
         Rig::Morning => commands.spawn(sun(26_000., Color::linear_rgb(1.0, 0.72, 0.44))).id(),
+        Rig::Evening => commands.spawn(sun(26_000., Color::linear_rgb(1.0, 0.85, 0.68))).id(),
         Rig::Noon => commands.spawn(sun(95_000., Color::linear_rgb(1.0, 0.95, 0.87))).id(),
         Rig::Overcast | Rig::Flat => return None,
         Rig::Lantern => commands

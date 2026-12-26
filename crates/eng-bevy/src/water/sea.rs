@@ -11,6 +11,8 @@ use std::{f64::consts::TAU, ops::Range};
 pub const MAX_WAVES: usize = 80;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
+/// How many of the simulation's own waves fit. The shader's `phases_before` holds as many.
+pub const MAX_REAL: usize = MAX_WAVES - RIPPLES - DISTANT;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -43,17 +45,21 @@ pub struct Swell {
     pub roughness: f32,
     /// How readily crests break, from 0 to 1.
     pub whitecaps: f32,
+    /// Height of the highest third of the real waves, from trough to crest.
+    pub significant: f32,
+    /// Stands for all the real waves together where they run ashore: their mean rhythm and direction.
+    pub main: Wave,
 }
 
 impl Swell {
     pub fn new(sea: &SeaState) -> Self {
         let mut waves = sea.waves.clone();
-        let most = MAX_WAVES - RIPPLES - DISTANT;
-        if waves.len() > most {
-            error!("the sea has {} waves, but only the first {most} can be drawn", waves.len());
-            waves.truncate(most);
+        if waves.len() > MAX_REAL {
+            error!("the sea has {} waves, but only the first {MAX_REAL} can be drawn", waves.len());
+            waves.truncate(MAX_REAL);
         }
         let real = waves.len();
+        let main = together(&waves);
         let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
         let highest = waves.iter().map(|w| w.amplitude).sum::<f64>() as f32;
         // The wind that would raise waves of this height, from the Pierson-Moskowitz spectrum.
@@ -76,6 +82,8 @@ impl Swell {
             bend,
             height: highest,
             roughness: (slopes * 0.05) as f32,
+            significant: height as f32,
+            main,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
         }
     }
@@ -88,7 +96,7 @@ impl Swell {
             let [dx, dz] = w.direction();
             let k = w.wavenumber();
             let omega = w.angular_frequency();
-            let phase = w.phase + k * (dx * origin.x + dz * origin.z) - omega * t;
+            let phase = phase(w, origin, t);
             // Groups of waves travel at half the speed of the waves in them.
             let groups = DVec2::from(GROUPS.map(|[along, across]| {
                 let (x, z) = (along * dx - across * dz, along * dz + across * dx);
@@ -106,9 +114,34 @@ impl Swell {
         terms
     }
 
+    /// Phases of the real waves alone, as in [`Swell::terms`].
+    pub fn real_phases(&self, origin: DVec3, t: f64) -> [Vec4; MAX_REAL / 4] {
+        let mut phases = [Vec4::ZERO; MAX_REAL / 4];
+        for (i, w) in self.waves[..self.real].iter().enumerate() {
+            phases[i / 4][i % 4] = phase(w, origin, t).rem_euclid(TAU) as f32;
+        }
+        phases
+    }
+
     pub fn count(&self) -> usize {
         self.waves.len()
     }
+}
+
+fn phase(w: &Wave, origin: DVec3, t: f64) -> f64 {
+    let [dx, dz] = w.direction();
+    w.phase + w.wavenumber() * (dx * origin.x + dz * origin.z) - w.angular_frequency() * t
+}
+
+/// One wave with the mean frequency and direction of all of them, counted by their energy.
+fn together(waves: &[Wave]) -> Wave {
+    let energy = waves.iter().map(|w| w.amplitude * w.amplitude).sum::<f64>();
+    let mean =
+        |of: fn(&Wave) -> f64| waves.iter().map(|w| w.amplitude * w.amplitude * of(w)).sum::<f64>() / energy.max(1e-12);
+    let omega = mean(|w| w.angular_frequency());
+    let wavelength = if omega > 0.0 { TAU * GRAVITY / (omega * omega) } else { 12.0 };
+    let heading_deg = f64::atan2(mean(|w| w.direction()[0]), -mean(|w| w.direction()[1])).to_degrees();
+    Wave { amplitude: energy.sqrt(), wavelength, heading_deg, steepness: 0.0, phase: 0.0 }
 }
 
 fn wind_direction(sea: &[Wave]) -> f64 {

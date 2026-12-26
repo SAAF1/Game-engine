@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 clap.workspace = true
 eng-core.workspace = true
+eng-input.workspace = true
 eng-sim.workspace = true
 naval = { path = "../sandboxes/naval" }
 # Labels in pictures. A font in code, so they look the same everywhere.

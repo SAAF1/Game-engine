@@ -189,12 +189,20 @@ const ROCKS = (() => {
   }
   // A few loose ones on the beach.
   for (let k = 0; k < 16; k++) { const z = between(-110, 200), x = between(-73, -64); if (clear(x, z)) for (let i = 0; i < 3; i++) list.push([x + between(-2, 2), z + between(-2, 2), between(0.35, 1.3) / (i + 1), random() * TAU]); }
+  // Big ones that the ice left behind stand on the grass, alone or two and three together.
+  for (let k = 0, made = 0; k < 200 && made < 14; k++) {
+    const x = -95 - 95 * random(), z = between(-150, 215);
+    if (!clear(x, z) || normalAt(x, z, 1.5)[1] < 0.93) continue;
+    made++;
+    for (let i = 0, big = between(1.5, 2.7); i < 1 + Math.floor(random() * 2.6); i++) list.push([x + i * between(-1, 1) * big, z + i * big * 1.9, big / (1 + 0.45 * i), random() * TAU, true]);
+  }
   return list;
 })();
-/** Where a rock lies, how big it is and how it is turned. More than half of each is in the ground. */
+/** Where a rock lies, how big it is and how it is turned. More than half of most is in the ground, and a third of those that stand. */
 function rockAt(k) {
-  const [x, z, r, turn] = ROCKS[k];
+  const [x, z, r, turn, stands] = ROCKS[k];
   restart(`rock ${k}`);
+  if (stands) return { at: [x, drawn(x, z) + r * between(0.2, 0.35), z], half: [r * between(1.0, 1.3), r * between(0.75, 0.95), r * between(0.8, 1.0)], options: { turn: -turn, tip: between(-0.15, 0.15), rough: 1 } };
   return { at: [x, drawn(x, z) - r * between(0.02, 0.2), z], half: [r * between(1.0, 1.5), r * between(0.5, 0.8), r * between(0.7, 1.0)], options: { turn: -turn, tip: 0.18 + between(-0.08, 0.08), rough: 1 } };
 }
 /** The corners of a rock as it is drawn at `detail`, in the model's axes. The collision shape is the hull of these. */
@@ -602,7 +610,7 @@ export async function makeShore(library) {
   await build('boathouse', [0, 1, 2], house);
   return { models, counts, solids: { shore: landSolids(), beach: beachSolids(), boathouse: houseSolids() } };
 }
-export const shoreRecipe = (name, solids) => ({ source: `${name}.glb`, solids, ...(name === 'beach' && { ends: ['*'] }), ...(name !== 'shore' && { lodScreenHeights: name === 'beach' ? [0.9, 0.4, 0] : [0.5, 0.2, 0] }) });
+export const shoreRecipe = (name, solids) => ({ source: `${name}.glb`, solids, ...(name === 'beach' && { ends: ['*'] }), ...(name !== 'shore' && { lodScreenHeights: name === 'beach' ? [2.4, 0.7, 0] : [0.5, 0.2, 0] }) });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), { models, counts, solids } = await makeShore(join(here, 'assets/surfaces'));

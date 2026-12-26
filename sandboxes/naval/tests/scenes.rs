@@ -103,7 +103,7 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None }
+    Object { name, body, float: None, model: None, ladders: Vec::new() }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {
@@ -120,6 +120,17 @@ fn crates(deck: f64, x: f64, z: f64) -> impl Iterator<Item = Object> {
     })
 }
 
+/// The test sea with waves twice as high that come more from the side, from `start` seconds into its life. The test sea
+/// alone hardly slides a crate on the test hull.
+fn rough_from(start: f64) -> SeaState {
+    let mut sea = sea_from(start);
+    for wave in &mut sea.waves {
+        wave.amplitude *= 2.0;
+        wave.heading_deg -= 40.0;
+    }
+    sea
+}
+
 /// The test sea as it is `start` seconds into its life.
 fn sea_from(start: f64) -> SeaState {
     let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
@@ -128,6 +139,13 @@ fn sea_from(start: f64) -> SeaState {
         wave.phase = (wave.phase - frequency * start) % std::f64::consts::TAU;
     }
     sea
+}
+
+/// Starting here, it moves the test hull at least as much as the test sea did while waves only pushed her up. Compared
+/// were tilt, roll, pitch, height, and sideways and upward acceleration on deck, over 1, 2, 5 and 10 minutes. Not
+/// everything is harder: she pitches less fast. The `lifted_*` scenes still test that.
+fn rough() -> SeaState {
+    rough_from(96.0)
 }
 
 fn camera(name: &str, follow: Follow, position: [f64; 3], look_at: [f64; 3], fov_deg: f64) -> Camera {
@@ -150,6 +168,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         ],
         shots: ["outside", "deck"].map(|camera| Shot { at: 5.0, camera: camera.into() }).into(),
         light: Light::Noon,
+        look: None,
     }
 }
 
@@ -170,7 +189,7 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
 /// Someone 1.8 m tall. The position is where they stand on the deck.
 fn person(name: &str, x: f64, z: f64) -> Person {
     let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
-    Person { name: name.into(), value, model: None }
+    Person { name: name.into(), value, speed: 1.4, model: None }
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
@@ -182,7 +201,7 @@ const FINAL: &str = "The Milestone 1 scene: two brigs, crates, a broadside and p
 // `film` is the camera for the short video: cargo xtask video scenarios/m1.scenario.ron --camera film --seconds 25";
 const STRESS: &str = "The Milestone 1 scene in the full test sea, which is rough for a ship of 30 m.";
 
-/// The test sea is made for the 56 m hull and rolls the brig to 32 degrees. In this one it is 16.
+/// The test sea is made for the 56 m hull and rolls the brig to 12 degrees. In this one it is 6.
 fn gentle() -> SeaState {
     let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
     // Divided last, to keep the numbers in the file short.
@@ -211,7 +230,7 @@ fn final_scene(sea: &str) -> Scenario {
 
     let man = |name: &str, x, y, z| {
         let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
-        Person { name: name.into(), value, model: Some("../assets/cooked/public_man/public_man".into()) }
+        Person { name: name.into(), value, speed: 1.4, model: Some("../assets/cooked/public_man/public_man".into()) }
     };
     scene.characters = vec![
         man("walker", 1.0, 1.7, -4.0),
@@ -313,11 +332,12 @@ fn files() -> Vec<(String, String)> {
     let heel = scene("../../../scenarios/calm.sea.ron", 90.0, vec![ship("test-hull", tilted)]);
 
     // Where the stacks stand decides how they topple, and one lucky topple proves nothing. So there are four.
-    let waves = |z| scene("../../../scenarios/m1.sea.ron", 60.0, with_crates(ship("test-hull", level), DECK, z));
+    // A crate may not go overboard here, and in three of four places forward of the middle one does, or does after a tiny
+    // nudge. These four keep all of them, and so do the places next to them. See `gates.rs`, which nudges them.
+    let waves_in = |sea: &str, z| scene(sea, 60.0, with_crates(ship("test-hull", level), DECK, z));
 
     let target = |model: &str| hull("target", model, at(TARGET_X, DECK, 0.0));
-    let mut volley =
-        scene("../../../scenarios/m1.sea.ron", 110.0, vec![ship("test-hull", level), target("target-hull")]);
+    let mut volley = scene("m1_rough.sea.ron", 110.0, vec![ship("test-hull", level), target("target-hull")]);
     // Ten rows of ten, spread over the plank. The times drift through the wave periods and the steps.
     volley.events = (0..100u8)
         .map(|i| {
@@ -328,7 +348,7 @@ fn files() -> Vec<(String, String)> {
         .collect();
 
     // One walks about and stops in different places, one stands against the side, one between the crate stacks.
-    let mut people = scene("../../../scenarios/m1.sea.ron", 300.0, with_crates(ship("test-hull", level), DECK, -8.0));
+    let mut people = scene("m1_rough.sea.ron", 300.0, with_crates(ship("test-hull", level), DECK, -8.0));
     people.characters =
         vec![person("sailor", 0.0, 6.0), person("by_the_side", 6.35, 12.0), person("by_the_crates", 0.0, -8.0)];
     // 6 s of walking each, then 34 s of standing. The directions are the world's, and the ship turns under them.
@@ -342,21 +362,27 @@ fn files() -> Vec<(String, String)> {
         .collect();
 
     // Falling crates hit these people, and some stay there. Each scene starts at another moment of the sea, which
-    // decides where the stacks fall. One person each, because they would shield each other.
-    let beside_crates = [
-        ("leaned_on_1", 39.0, 0.0, 0.0),
-        ("leaned_on_2", 65.0, 2.75, 0.3),
-        ("leaned_on_3", 52.0, 3.0, 0.0),
-        ("leaned_on_4", 0.0, 4.5, -0.3),
-        ("knocked_1", 52.0, 5.5, 0.0),
-        ("knocked_2", 0.0, 3.0, 0.0),
+    // decides where the stacks fall. One person each, because they would shield each other. Of 507 such scenes these are
+    // among the hardest for their place: two by the sides, four further in. Crates get 2 to 5 cm into people.
+    // A nudged crate changes none of that.
+    let rough_places = [
+        ("leaned_on_1", 14.0, -2.75, -0.3),
+        ("leaned_on_2", 28.0, -4.5, -0.3),
+        ("leaned_on_3", 49.0, -5.5, 0.0),
+        ("leaned_on_4", 91.0, 2.75, 0.3),
+        ("knocked_1", 14.0, -5.5, -0.3),
+        ("knocked_2", 28.0, -3.75, 0.3),
     ];
-    let beside_crates = beside_crates.map(|(name, start, x, z)| {
-        let sea = format!("m1_from_{start}s.sea.ron");
+    let beside_crates = |sea: &str, x, z| {
         let objects = std::iter::once(ship("test-hull", level)).chain(crates(DECK, 2.0, 0.0)).collect();
-        let mut scene = scene(&sea, 300.0, objects);
+        let mut scene = scene(sea, 300.0, objects);
         scene.characters = vec![person("sailor", x, z)];
-        (name, sea, sea_from(start), scene)
+        scene
+    };
+    let rough_places = rough_places.map(|(name, start, x, z)| {
+        let sea = format!("m1_rough_from_{start}s.sea.ron");
+        let scene = beside_crates(&sea, x, z);
+        (name, sea, rough_from(start), scene)
     });
 
     // Paths from the root of the repo.
@@ -368,6 +394,10 @@ fn files() -> Vec<(String, String)> {
         (
             "sandboxes/naval/scenarios/target-hull.model.ron".into(),
             text("The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.", 3, &target_model()),
+        ),
+        (
+            "sandboxes/naval/scenarios/m1_rough.sea.ron".into(),
+            text("m1.sea.ron with waves twice as high, from another side. For gates 4 and 6 to 8.", 2, &rough()),
         ),
         (
             "scenarios/m1_gentle.sea.ron".into(),
@@ -389,15 +419,15 @@ fn files() -> Vec<(String, String)> {
         ),
         (
             "sandboxes/naval/scenarios/people.scenario.ron".into(),
-            text("Gate 8: standing and walking for 5 minutes in the test sea.", 2, &people),
+            text("Gate 8: standing and walking for 5 minutes in a rough sea.", 2, &people),
         ),
     ];
-    let waves = [("1", -18.0), ("2", -6.0), ("3", 6.0), ("4", 18.0)].map(|(n, z)| (n, waves(z)));
-    let about = "Gates 4 and 6: hull and crates in the test sea. The four differ in where the crates stand.";
-    for (name, sea_file, sea, scene) in beside_crates {
+    let waves = [("1", -21.0), ("2", 8.0), ("3", 14.0), ("4", 20.0)].map(|(n, z)| (n, waves_in("m1_rough.sea.ron", z)));
+    let about = "Gates 4 and 6: hull and crates in a rough sea. The four differ in where the crates stand.";
+    for (name, sea_file, sea, scene) in rough_places {
         files.push((
             ["sandboxes/naval/scenarios/", &sea_file].concat(),
-            text("m1.sea.ron, but it starts later.", 2, &sea),
+            text("m1_rough.sea.ron, but it starts at another time.", 2, &sea),
         ));
         let name = format!("sandboxes/naval/scenarios/people_{name}.scenario.ron");
         files.push((name, text("Gate 8: crates fall against someone.", 2, &scene)));
@@ -407,6 +437,40 @@ fn files() -> Vec<(String, String)> {
             (["sandboxes/naval/scenarios/waves_", n, ".scenario.ron"].concat(), text(about, 2, &scene))
         }),
     );
+
+    // The scenes from before waves pushed ships, played with those forces: see `src/lifted.rs`.
+    let test_sea = "../../../scenarios/m1.sea.ron";
+    let mut lifted = |name: &str, scene: Scenario| {
+        let gates = match name {
+            "volley" => "Gate 7: 100 shots at the plank",
+            _ if name.starts_with("waves") => "Gates 4 and 6: hull and crates",
+            "people" => "Gate 8: standing and walking",
+            _ => "Gate 8: crates fall against someone",
+        };
+        let about = "with the forces of before waves pushed ships. Play it with `cargo xtask sim`.";
+        let text = text(&format!("{gates}, {about}"), 2, &scene);
+        files.push((format!("sandboxes/naval/scenarios/lifted_{name}.scenario.ron"), text));
+    };
+    for (name, z) in [("waves_1", -18.0), ("waves_2", -6.0), ("waves_3", 6.0), ("waves_4", 18.0)] {
+        lifted(name, waves_in(test_sea, z));
+    }
+    lifted("volley", Scenario { sea: Some(test_sea.into()), ..volley });
+    lifted("people", Scenario { sea: Some(test_sea.into()), ..people });
+    let places = [
+        ("leaned_on_1", 39.0, 0.0, 0.0),
+        ("leaned_on_2", 65.0, 2.75, 0.3),
+        ("leaned_on_3", 52.0, 3.0, 0.0),
+        ("leaned_on_4", 0.0, 4.5, -0.3),
+        ("knocked_1", 52.0, 5.5, 0.0),
+        ("knocked_2", 0.0, 3.0, 0.0),
+    ];
+    for (name, start, x, z) in places {
+        lifted(&format!("people_{name}"), beside_crates(&format!("m1_from_{start}s.sea.ron"), x, z));
+    }
+    for start in [0.0, 39.0, 52.0, 65.0] {
+        let sea = text("m1.sea.ron, but it starts later.", 2, &sea_from(start));
+        files.push((format!("sandboxes/naval/scenarios/m1_from_{start}s.sea.ron"), sea));
+    }
     files
 }
 
