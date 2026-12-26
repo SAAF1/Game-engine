@@ -132,8 +132,8 @@ export class Parts {
 
   /** A round bar bent along points. */
   tube(material, points, radius, { sides = 8, closed = false, look = 0.5, id = random(), twist = 0, stretch = 1 } = {}) {
-    // A rope tells the shader how thick it is, so that it never gets thinner than a pixel.
-    if (material.startsWith('surface:rope') && typeof radius === 'number' && radius < 0.06) look = 1 + radius * (this.place?.scale ?? 1);
+    // A rope tells the shader how thick it is, so that it never gets thinner than a pixel. A net would turn solid.
+    if (material.startsWith('surface:rope') && material !== 'surface:rope/net' && typeof radius === 'number' && radius < 0.06) look = 1 + radius * (this.place?.scale ?? 1);
     const part = this.part(material), s = this.surface(material), count = points.length, first = part.p.length / 3, shift = [random(), random()];
     let up = null, far = 0;
     for (let i = 0; i < count; i++) {
