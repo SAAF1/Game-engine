@@ -96,7 +96,7 @@ fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]
-pitch = 1.65
+pitch = 0.95
 width = 74
 length = 66
 sleeve_width = 27

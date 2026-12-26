@@ -12,14 +12,19 @@
 
 ## Open
 - **Not good enough yet.** The third blind review said "computer picture" for all three views (93 to 98% sure). Skin is the strongest part: 7 of 10 close up, 5 from farther off. Worst: cloth 1 to 2 (holes and facets in the collar), brows 2 to 3, eyes 3 (cloudy, plain whites), hair 2 to 3 (noisy outline, scalp showing), stubble 3.
-- Head hair covers the same area on the first three levels, but close up the painted scalp still shows through. An undercoat comes next.
+- The scalp under the hair is dark and shaded now. At the forehead the soft painted edge still shows close up.
 - `CharacterDetail::Low` doesn't make single hairs cheaper: about 21 lit see-through layers at 2.5 m. Let Low draw cards from the start, before the second Mac test.
 - `cargo xtask shaders` can't see a `vertex_index` or `instance_index` read from a copied struct, which goes wrong on DirectX (naga #2416). For Render.
 - Speed on an M1 isn't measured.
 - **Many men work.** Four men (man01, man03, man05, man07) were built from Gemini's G04 sheets in 52 to 73 seconds each, plus one sheet of pictures per man. Picture, recipes and scripts: branch `m1/evidence`, `characters/bakeoff/crew/` (the paths in them are from the cloud machine). Not reviewed blind.
 
 ## Detail levels
-96,000 triangles for the nearest man; 58,000 a little farther; 34,000 across the deck; 10,000 far off and in far shadows. The first three have single hairs on the head, fewer and thicker each time. They are stored as lines, and the engine makes ribbons of them, which keeps his file at 9.8 MB. The 259,000 version for a face that fills the picture isn't in the file: the engine's levels end at 1, a man from head to foot. An M1 hasn't drawn any of this.
+97,000 triangles for the nearest man; 60,000 a little farther; 33,000 across the deck; 10,000 far off and in far shadows. The first three have single hairs on the head, fewer and thicker each time. They are stored as lines, and the engine makes ribbons of them, which keeps his file at 9.8 MB. The 259,000 version for a face that fills the picture isn't in the file: the engine's levels end at 1, a man from head to foot. An M1 hasn't drawn any of this.
+
+## Clothes
+The shirt is draped with cells of 0.95 cm instead of 1.65, and the solver remembers which side of each other two layers lie on (`Sides` in `drape.py`), so sleeve and body no longer cut into each other. The mesh is thinned out afterwards. Open: three tiny holes at the hem on his right, frayed bits in the scarf's ends, a small bump on his right shoulder.
+
+**Restart note:** next are something to do with his hands, then "only the nearest man gets the finest level" in the engine, then more men and a blind review on deck.
 
 ## Fourth blind review
 Four of our pictures, all "computer picture" (90 to 98% sure); the photo-like target passed (90%). Best: the close-up, skin 7 of 10. Worst everywhere: hair (speckled, painted scalp), eyes (whites too bright, no lid shadow, dry), speckled brows and stubble. Waxy: yes on the dark-skinned man and the public man from farther off. The blank backdrop and flat light count against all of them.

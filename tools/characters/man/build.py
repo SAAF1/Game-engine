@@ -200,12 +200,16 @@ class Man:
             step = np.where(bad, (gap - off * side) * side * 0.55, 0)
             p.p = p.p + (0.5 * step + 0.5 * (mean @ step))[:, None] * nor
             moved = max(moved, int(bad.sum()))
-        self.lift_collar(p, A, mean)
         return moved
 
-    def lift_collar(self, p, near, mean, gap=0.3):
+    def lift_collar(self, p, gap=0.3):
         """The turned-down half of a collar is finer cloth than the shoulder under it, whose flat faces can poke
         through between the points that were kept apart. Lifts it clear of those faces."""
+        from scipy.sparse import coo_matrix, identity
+        n, e = len(p.p), np.concatenate([p.q[:, [i, (i + 1) % 4]] for i in range(4)] + [p.q[:, [0, 2]]])
+        near = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)).tocsr()
+        near = ((near + near.T + identity(n)) > 0).astype(np.float32).tocsr()
+        mean = near.multiply(1 / np.asarray(near.sum(1))).tocsr()
         _, piece = connected_components(near, directed=False)
         shirt = piece == np.bincount(piece).argmax()
         collar = ~shirt & (p.sleeve == 0)
@@ -232,7 +236,9 @@ class Man:
         from mathutils.bvhtree import BVHTree
         vs, ts, k = [self.skin_v], [self.skin_t], len(self.skin_v)
         for name, p in self.wear.items():
-            if name in ("shirt", "kerchief"):
+            if name == "shirt":  # its layers are kept apart while it is draped
+                self.lift_collar(p)
+            if name == "kerchief":
                 log(f"{name}: {self.part_layers(p)} points lay on the wrong side of another layer")
             vs.append(p.p)
             ts.append(ict.triangles(p.q) + k)
@@ -739,8 +745,8 @@ class Man:
                     first = p["first"][p["tri"][:, 0]]
                     ids = np.unique(first)
                     if p["name"] == "brows_strands":
-                        # so few that they stay the same from the second level on: thinner ones jump
-                        _, _, _, hairs, thicker = SHARES[1]
+                        # so few that thinning them like the rest shows
+                        hairs, thicker = (0.44, 1.46) if n < 3 else (0.24, 2.68)
                     some, wide = (hairs * 0.55, thicker * HEAD_WIDER[n]) if p["name"] == "hair_strands" else (hairs, thicker)
                     ids = np.random.default_rng(7).permutation(ids)[: int(len(ids) * some)]
                     q["tri"] = p["tri"][np.isin(first, ids)]
@@ -842,11 +848,11 @@ LEVELS = [1.0, 0.9, 0.65, 0.25, 0.0]
 # One face filling the picture; the nearest man; a few metres away; across the deck; far off.
 # Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
 # same for single hairs.
-SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62, 1.25, 0.24, 2.1), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
+SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62, 1.25, 0.24, 2.1), (0.3, 0.30, 1.8, 0.11, 3.19), (0.08, 0.10, 2.8, 0, 0)]
 # Head hair is thinned out more than the rest, and this much wider for it: every level covers the same area.
 HEAD_WIDER = (1.0, 1.35, 1.73, 2.47, 1.0)
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
-NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
+NEVER_FULL = {"mouth": 0.25, "shirt": 0.28, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.35, "trousers_back": 0.5, "kerchief_back": 0.6}
 
 # What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
 DEFAULT_SHAPES = {
