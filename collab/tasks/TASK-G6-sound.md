@@ -27,5 +27,5 @@ Numbers and limits are in the [crate README](../../crates/eng-audio/README.md).
 - First review: a listener that isn't a number no longer silences the game, faded sounds give up their voices, and recordings above 48 kHz or cut off hard play cleanly. Main is merged and the PR is open.
 - After G1: the land scene with an optional sea, then its sounds. That scene is in #34.
 - **Restart here:** `m3/sea-sound` holds three steps in one pull request: footsteps from the footfalls that physics counts (and rungs of ladders), sounds that go on and move (`Player::flows`), and the brig's sound of the sea (`sandboxes/naval/src/sound.rs`).
-- Next: a creaking hull and flapping canvas, driven by the roll and the wind, made from numbers. When the sea file names its wind (#29), take it instead of `wind_of`.
+- `m3/creaks`, on top of it, adds creaks that follow the roll and canvas that follows the wind. Its PR comes once #135 is in. Then: when the sea file names its wind (#29), take it instead of `wind_of`.
 - Two clips are with `@saaf1`, no answer yet: `assets/g8/walk-deck-and-land.mp4` and `assets/g8/sail-with-sound.mp4` on `m1/evidence`.

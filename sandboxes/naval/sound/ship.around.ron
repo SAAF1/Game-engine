@@ -30,4 +30,12 @@
             ((-4.0, 0.0, 6.0), (-1.0, 0.0, 0.0)),
         ],
     ),
+    creaks: [
+        // The frames and planks below, and the masts where they come through the deck.
+        (sound: "hull creak", every_deg: 9.0, places: [(2.8, 0.6, -9.0), (-3.0, 0.4, -2.0), (3.0, 0.5, 4.0), (-2.8, 0.6, 9.0)]),
+        (sound: "mast creak", every_deg: 13.0, places: [(0.0, 1.8, -6.0), (0.0, 1.8, 5.0)]),
+    ],
+    flaps: [
+        (sound: "canvas", length_m: 2.5, swings: 0.15, from_mps: 4.0, places: [(1.0, 9.0, -6.0), (-1.0, 10.0, 5.0)]),
+    ],
 )

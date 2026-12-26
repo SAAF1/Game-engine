@@ -154,6 +154,8 @@ fn wrong_names_are_found_while_loading() {
     for (i, (from, to, says)) in [
         ("sound: \"wash\"", "sound: \"wasch\"", "`wasch`"),
         ("sound: \"slap\"", "sound: \"slab\"", "`slab`"),
+        ("sound: \"canvas\"", "sound: \"canvass\"", "`canvass`"),
+        ("sound: \"mast creak\"", "sound: \"mast creek\"", "`mast creek`"),
         ("object: \"brig\"", "object: \"brick\"", "`brick`"),
     ]
     .into_iter()
@@ -163,5 +165,46 @@ fn wrong_names_are_found_while_loading() {
         let problem = Voyage::load(&copy).err().map(|e| e.to_string()).unwrap_or_default();
         std::fs::remove_dir_all(copy).unwrap();
         assert!(problem.contains(says), "{to}: {problem}");
+    }
+}
+
+impl Heard {
+    /// How many sounds there are, counted as the times it gets loud after a quarter of a second of quiet.
+    fn sounds(&self) -> usize {
+        let loud = |i: usize| self.levels[i] > AUDIBLE;
+        (15..self.levels.len()).filter(|i| loud(*i) && (i - 15..*i).all(|before| !loud(before))).count()
+    }
+}
+
+/// The more the sea moves her, the more she creaks, and canvas follows the wind that raises it.
+#[test]
+fn she_creaks_as_she_rolls_and_canvas_flaps_in_the_wind() {
+    const SEA: &str = "m1_gentle.sea.ron";
+    let calm = changed("calm", "sail.scenario.ron", SEA, "calm.sea.ron");
+    let rough = changed("rough", "sail.scenario.ron", SEA, "m1.sea.ron");
+    for name in ["hull creak", "mast creak", "canvas"] {
+        let [still, gentle, wild] = [&calm, &folder(), &rough].map(|scene| hear(scene, &[name], false));
+        // At first she still rocks from her start.
+        let end = still.levels.len() as f64 * DT;
+        let [a, b, c] = [&still, &gentle, &wild].map(|heard| heard.between(14.0, end));
+        println!("{name}: calm {a:.0} dB, gentle {b:.0} dB and {} sounds, rough {c:.0} dB", gentle.sounds());
+        assert!(a < b - 30.0, "something moves in a calm");
+        assert!(b > AUDIBLE + 10.0 && gentle.sounds() >= 4, "hardly anybody hears it");
+        assert!(c > b + 3.0, "a rough sea is no louder");
+    }
+    for folder in [calm, rough] {
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn numbers_that_make_no_sense_are_refused() {
+    for (i, (from, to)) in
+        [("every_deg: 9.0", "every_deg: 0.0"), ("length_m: 2.5", "length_m: -1.0")].into_iter().enumerate()
+    {
+        let copy = changed(&format!("numbers-{i}"), "ship.around.ron", from, to);
+        let problem = Voyage::load(&copy).err().map(|e| e.to_string()).unwrap_or_default();
+        std::fs::remove_dir_all(copy).unwrap();
+        assert!(problem.contains("above 0"), "{to}: {problem}");
     }
 }

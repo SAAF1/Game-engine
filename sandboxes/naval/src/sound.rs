@@ -14,8 +14,10 @@ pub type Problem = Box<dyn std::error::Error>;
 
 /// From the ears down to the feet, as a share of someone's height.
 const EARS: f64 = 0.94;
-/// Our own ids for slaps begin here, far above what `Foley` uses in a step.
-const SLAPS: u64 = 40_000;
+/// Our own ids begin here, far above what `Foley` uses in a step.
+const OURS: u64 = 40_000;
+/// A creak is as loud as its sound says when she leans over this fast, degrees per second.
+const LEANS: f64 = 2.0;
 
 /// `*.around.ron`: where a hull meets the water and the wind, in her own space.
 #[derive(Clone, Debug, Deserialize)]
@@ -25,6 +27,35 @@ pub struct Around {
     pub object: String,
     pub flows: Vec<Spot>,
     pub slaps: Slaps,
+    #[serde(default)]
+    pub creaks: Vec<Creaks>,
+    #[serde(default)]
+    pub flaps: Vec<Flaps>,
+}
+
+/// Joints that stick, and slip once she has leaned over enough since the last time. So they fall silent when she lies
+/// still, and all complain when she rolls.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Creaks {
+    pub sound: String,
+    pub places: Vec<DVec3>,
+    /// Degrees from one slip of a joint to its next, on average.
+    pub every_deg: f64,
+}
+
+/// Loose cloth in the wind.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Flaps {
+    pub sound: String,
+    pub places: Vec<DVec3>,
+    /// How far the loose part reaches with the wind. It swings `swings` times while the wind passes this length, so
+    /// more often in a stronger wind.
+    pub length_m: f64,
+    pub swings: f64,
+    /// In less wind it hangs still, m/s. The blow of the cloth grows with the square of the wind.
+    pub from_mps: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -75,6 +106,30 @@ pub struct Voyage {
     ship: usize,
     /// How fast the water came at each of `slaps.places` in the last step.
     came: Vec<f64>,
+    /// Which way was up in her own space in the last step.
+    up: DVec3,
+    /// For each joint and each piece of cloth, in the order of the file: the share of the way to its next sound, and
+    /// how many it has made.
+    joints: Vec<(f64, u64)>,
+    cloths: Vec<(f64, u64)>,
+}
+
+/// From 0 to 1, always the same for the same two numbers.
+fn chance(a: u64, b: u64) -> f64 {
+    let mut h = (a << 32 | b).wrapping_add(0x9e37_79b9_7f4a_7c15);
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Moves on by `share` of the way to the next sound, and says whether it is there. The ways differ by up to a third.
+fn due(state: &mut (f64, u64), number: u64, share: f64) -> bool {
+    state.0 += share / (2.0 / 3.0 + 2.0 / 3.0 * chance(number, state.1));
+    if state.0 < 1.0 {
+        return false;
+    }
+    *state = (state.0.fract(), state.1 + 1);
+    true
 }
 
 /// The files of the scene.
@@ -108,8 +163,16 @@ impl Voyage {
         if let Some(spot) = around.flows.iter().find(|spot| !bank.flows.contains_key(&spot.sound)) {
             return Err(format!("ship.around.ron: there is no flow called `{}`", spot.sound).into());
         }
-        if !bank.sounds.contains_key(&around.slaps.sound) {
-            return Err(format!("ship.around.ron: there is no sound called `{}`", around.slaps.sound).into());
+        let creaks = around.creaks.iter().map(|c| &c.sound);
+        let named = creaks.chain(around.flaps.iter().map(|f| &f.sound)).chain([&around.slaps.sound]);
+        if let Some(name) = named.into_iter().find(|name| !bank.sounds.contains_key(*name)) {
+            return Err(format!("ship.around.ron: there is no sound called `{name}`").into());
+        }
+        let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
+        if !around.creaks.iter().all(|c| positive(&[c.every_deg]))
+            || !around.flaps.iter().all(|f| positive(&[f.length_m, f.swings, f.from_mps]))
+        {
+            return Err("ship.around.ron: every_deg, length_m, swings and from_mps must be above 0".into());
         }
         let mut foley = Foley::new(&bank);
         for body in sim.bodies() {
@@ -135,7 +198,13 @@ impl Voyage {
         let environment = Environment::new(climate, sim.scenario().seed)?;
         // Nothing slaps in the very first step.
         let came = vec![f64::INFINITY; around.slaps.places.len()];
-        Ok(Self { player: Player::record(bank)?, sim, foley, environment, wind_10m, around, ship, came })
+        // Not all at once at the start.
+        let begin = |count: usize, first: u64| (0..count as u64).map(|i| (chance(first + i, 0), 1)).collect();
+        let joints = begin(around.creaks.iter().map(|c| c.places.len()).sum(), 0);
+        let cloths = begin(around.flaps.iter().map(|f| f.places.len()).sum(), 1000);
+        let up = sim.physics().body(sim.bodies()[ship])?.pose.rotation.inverse() * DVec3::Y;
+        let player = Player::record(bank)?;
+        Ok(Self { player, sim, foley, environment, wind_10m, around, ship, came, up, joints, cloths })
     }
 
     pub fn steps(&self) -> u64 {
@@ -173,10 +242,32 @@ impl Voyage {
             if now >= from && *came < from {
                 let kind = Kind::Named { sound: self.around.slaps.sound.clone(), strength: now / from };
                 let position = at.with_y(surface.height + self.around.slaps.up);
-                let id = Event::id(self.sim.tick(), SLAPS + i as u64);
+                let id = Event::id(self.sim.tick(), OURS + i as u64);
                 events.push(Event { id, position, kind, bodies: vec![] });
             }
             *came = now;
+        }
+
+        let up = hull.pose.rotation.inverse() * DVec3::Y;
+        let leaned = up.angle_between(std::mem::replace(&mut self.up, up)).to_degrees();
+        let mut say = |n: usize, sound: &str, position: DVec3, strength: f64| {
+            let kind = Kind::Named { sound: sound.into(), strength };
+            events.push(Event { id: Event::id(self.sim.tick(), OURS + n as u64), position, kind, bodies: vec![] });
+        };
+        let joints = self.around.creaks.iter().flat_map(|c| c.places.iter().map(move |place| (c, place)));
+        for (i, ((creaks, place), state)) in joints.zip(&mut self.joints).enumerate() {
+            if due(state, i as u64, leaned / creaks.every_deg) {
+                let strength = (leaned / DT / LEANS).clamp(0.2, 3.0);
+                say(1000 + i, &creaks.sound, hull.pose.point_to_world(*place), strength);
+            }
+        }
+        let cloths = self.around.flaps.iter().flat_map(|f| f.places.iter().map(move |place| (f, place)));
+        for (i, ((flaps, place), state)) in cloths.zip(&mut self.cloths).enumerate() {
+            let at = hull.pose.point_to_world(*place);
+            let wind = (moment.wind(at, water.sample(at.x, at.z, time).height, flaps.length_m) - moves(at)).length();
+            if wind >= flaps.from_mps && due(state, 1000 + i as u64, wind * flaps.swings / flaps.length_m * DT) {
+                say(2000 + i, &flaps.sound, at, (wind / 10.0).powi(2));
+            }
         }
 
         let me = world.character(self.sim.characters()[0])?;
