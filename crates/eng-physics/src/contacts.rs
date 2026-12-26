@@ -25,6 +25,8 @@ const SAME_PLACE: f64 = 0.05;
 const NO_HIT: f64 = 1.05 * GRAVITY * DT;
 /// After this many the number no longer changes much.
 const BLOW_ROUNDS: u32 = 20;
+/// The same for blows that go on through a row or a pile. A row of ten needs about this many.
+const ROW_ROUNDS: u32 = 100;
 
 /// How the bodies that can move were about to move before the step. Kept from step to step: the list is as long as the
 /// highest place in use, and a coast can have thousands of rocks.
@@ -43,6 +45,12 @@ impl Before {
         }
         self.moving.push((id, approach));
         self.places[place] = self.moving.len() as u32;
+    }
+
+    /// Where a body that collisions can move is in `moving`.
+    fn slot(&self, id: oxijolt::BodyId) -> Option<usize> {
+        self.get(id)?.mass?;
+        Some(self.places[id.index() as usize] as usize - 1)
     }
 
     pub fn clear(&mut self) {
@@ -124,6 +132,15 @@ impl From<SubShapeIdPair> for Pair {
 }
 
 impl Approach {
+    /// The speed it got in the step, apart from gravity.
+    fn gain(&self) -> DVec3 {
+        self.after.linear - self.motion.linear
+    }
+
+    fn is_kicked(&self) -> bool {
+        self.gain().length() > HIT
+    }
+
     /// A hit comes at any moment of the step, and until then the body went on as it was. Afterwards it moved
     /// as it does now, so the place where it ended up tells when that was.
     fn center_at_the_hit(&self, body: &oxijolt::BodyRef<'_>) -> DVec3 {
@@ -153,6 +170,7 @@ impl Contacts {
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before) {
         let mut found: Vec<Contact> = Vec::new();
         let mut seen: Vec<Pair> = Vec::new();
+        let mut passing: Vec<(Pair, Contact)> = Vec::new();
         // Sorted by pair, so all of one pair come together: first what was added, then what went on, then what ended.
         let events = world.take_events().contacts;
         for events in events.chunk_by(|a, b| a.pair() == b.pair()) {
@@ -188,6 +206,13 @@ impl Contacts {
                     gap <= 0.0 || (closing * ROUND >= gap && (gap < TOUCH_GAP || is_pushed(manifold, before)));
                 if !reaches && !hit && !(touches && gap < TOUCH_GAP) {
                     touches &= place.is_some();
+                    // A blow may have gone through here all the same: between two that got faster together, or where the
+                    // hit was over before the end of the step. It counts if nothing else explains what they got.
+                    let maybe = place.is_none()
+                        && pair.bodies.iter().any(|id| before.get(*id).is_some_and(Approach::is_kicked));
+                    if maybe && passing.last().is_none_or(|(last, _): &(Pair, Contact)| *last != pair) {
+                        passing.extend(contact(world, manifold, 0.0, false).map(|contact| (pair, contact)));
+                    }
                     continue;
                 }
                 // Something that rests on one corner may come down hard on another.
@@ -234,6 +259,21 @@ impl Contacts {
                 self.touching.remove(&pair);
             }
         }
+        let sure = found.len();
+        passing.retain(|(pair, _)| seen.binary_search_by_key(&order(pair), order).is_err());
+        for (pair, contact) in passing {
+            seen.push(pair);
+            found.push(contact);
+        }
+        self.pass_on(world, &seen, &mut found, sure, before);
+        for i in (sure..found.len()).rev() {
+            if found[i].started {
+                self.touching.insert(seen[i]);
+            } else {
+                found.remove(i);
+            }
+        }
+        seen.truncate(sure);
         let seen = |pair: &Pair| seen.binary_search_by_key(&order(pair), order).is_ok();
         let touching = &mut self.touching;
         self.sleeping.retain(|pair| {
@@ -247,6 +287,116 @@ impl Contacts {
         // stable, so contacts of one pair keep Jolt's order, which doesn't depend on threads.
         self.list = found;
         self.list.sort_by_key(|c| (c.a, c.b));
+    }
+
+    /// A blow goes on through things that touch, all in one step: the second crate of a row hits the third without ever
+    /// moving towards it. `blow` is right for two bodies alone. Where a third is involved, the blows are shared out so
+    /// that together they give each body the speed it got.
+    ///
+    /// `found[i]` is the contact of `pairs[i]`. Only the first `sure` of them are known to touch.
+    fn pass_on(&self, world: &PhysicsWorld, pairs: &[Pair], found: &mut [Contact], sure: usize, before: &Before) {
+        let kicked: Vec<bool> = before.moving.iter().map(|(_, one)| one.is_kicked()).collect();
+        if !kicked.contains(&true) {
+            return;
+        }
+        // Which movable bodies each contact is between.
+        let sides: Vec<[Option<usize>; 2]> = pairs.iter().map(|pair| pair.bodies.map(|id| before.slot(id))).collect();
+        let (mut partner, mut crowded) = (vec![None; kicked.len()], vec![false; kicked.len()]);
+        for side in &sides {
+            let &[Some(a), Some(b)] = side else { continue };
+            for (one, other) in [(a, b), (b, a)] {
+                let first = *partner[one].get_or_insert(other);
+                crowded[one] |= first != other;
+            }
+        }
+        // Something light in the middle passes a blow on without getting faster itself.
+        let mut chain: Vec<bool> = crowded.iter().zip(&kicked).map(|(crowded, kicked)| *crowded && *kicked).collect();
+        for side in &sides {
+            let &[Some(a), Some(b)] = side else { continue };
+            chain[a] |= crowded[a] && kicked[b];
+            chain[b] |= crowded[b] && kicked[a];
+        }
+        // And someone hit by nothing that is known.
+        let mut alone = kicked.clone();
+        for (side, contact) in sides.iter().zip(found.iter()).take(sure) {
+            side.iter().flatten().filter(|_| contact.started).for_each(|one| alone[*one] = false);
+        }
+        chain.iter_mut().zip(alone).for_each(|(chain, alone)| *chain |= alone);
+        if !chain.contains(&true) {
+            return;
+        }
+        // All that were kicked and hang together with one in the middle.
+        loop {
+            let mut more = false;
+            for side in &sides {
+                let &[Some(a), Some(b)] = side else { continue };
+                for (one, other) in [(a, b), (b, a)] {
+                    if chain[one] && kicked[other] && !chain[other] {
+                        chain[other] = true;
+                        more = true;
+                    }
+                }
+            }
+            if !more {
+                break;
+            }
+        }
+        struct Link {
+            contact: usize,
+            sides: [Option<usize>; 2],
+            /// From the first to the second.
+            normal: DVec3,
+            blow: f64,
+        }
+        let mut links = Vec::new();
+        for (i, side) in sides.into_iter().enumerate().filter(|(_, s)| s.iter().flatten().any(|one| chain[*one])) {
+            let [Ok(first), Ok(second)] = pairs[i].bodies.map(|id| world.body(id)) else { continue };
+            if first.is_sensor() || second.is_sensor() {
+                continue;
+            }
+            let normal = if first.user_data() == found[i].a.0 { found[i].normal } else { -found[i].normal };
+            links.push(Link { contact: i, sides: side, normal, blow: found[i].impulse });
+        }
+        let mass = |one: usize| before.moving[one].1.mass.unwrap_or(f64::INFINITY);
+        // What each got that no blow explains yet, m/s.
+        let mut rest: Vec<DVec3> = before.moving.iter().map(|(_, one)| one.gain()).collect();
+        let give = |rest: &mut Vec<DVec3>, link: &Link, blow: f64| {
+            for (one, way) in link.sides.iter().zip([1.0, -1.0]) {
+                if let Some(one) = *one {
+                    rest[one] += link.normal * (way * blow / mass(one));
+                }
+            }
+        };
+        for link in &links {
+            give(&mut rest, link, link.blow);
+        }
+        for _ in 0..ROW_ROUNDS {
+            let mut most = 0.0f64;
+            for link in &mut links {
+                let [first, second] = link.sides;
+                let missing = second.map_or(DVec3::ZERO, |one| rest[one]) - first.map_or(DVec3::ZERO, |one| rest[one]);
+                let ease: f64 = link.sides.iter().flatten().map(|one| 1.0 / mass(*one)).sum();
+                let blow = (link.blow + missing.dot(link.normal) / ease).max(0.0);
+                let change = blow - link.blow;
+                give(&mut rest, link, change);
+                link.blow = blow;
+                most = most.max(change.abs() * ease);
+            }
+            if most < 1e-3 {
+                break;
+            }
+        }
+        for link in links {
+            let hard = link.sides.iter().flatten().any(|one| chain[*one] && link.blow / mass(*one) > HIT);
+            let contact = &mut found[link.contact];
+            let first = self.list.partition_point(|last| (last.a, last.b) < (contact.a, contact.b));
+            let mut last = self.list[first..].iter().take_while(|last| (last.a, last.b) == (contact.a, contact.b));
+            // Hit through something it touches already, unless that is the rest of the last step's blow.
+            contact.started |= hard && !last.any(|last| last.started);
+            if contact.started {
+                contact.impulse = link.blow;
+            }
+        }
     }
 
     /// Whether this is the rest of a hit from the last step: Jolt may first only slow things down until they just get
