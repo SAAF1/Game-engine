@@ -125,12 +125,13 @@ struct WaterMaterial {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct WaterMirror(pub bool);
 
-/// The mirror's picture, half as wide and high as the camera's, or tiny while there is no mirror.
+/// The mirror's picture, or a tiny one while there is no mirror.
 #[derive(Resource)]
 struct MirrorImage(Handle<Image>);
 
 fn mirror_image(size: UVec2) -> Image {
-    let half = (size / 2).max(UVec2::ONE);
+    // Half as wide as the camera's, and with the same detail for twice its height, see `mirror.wesl`.
+    let half = UVec2::new(size.x / 2, size.y).max(UVec2::ONE);
     let mut image = Image::new_target_texture(half.x, half.y, mirror::MIRROR_FORMAT, None);
     image.sampler = bevy::image::ImageSampler::linear();
     // The tests read it back.
