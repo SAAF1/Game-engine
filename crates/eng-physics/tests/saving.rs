@@ -410,6 +410,54 @@ fn worlds_with_hills_are_saved_too() {
     }
 }
 
+/// The widest and highest ground there can be, with things of several parts on it.
+#[test]
+fn worlds_with_huge_ground_are_saved_too() {
+    let map = |side: u32, peak: f64| {
+        // Flat in the middle and at one edge, peaks between.
+        let height = |x: f64, _| if x.abs() > 400.0 && x < 900.0 { peak } else { 0.0 };
+        Shape::Ground(HeightGround::from_fn(side, 10.0, height))
+    };
+    let square = |half: f32| {
+        let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let vertices = corners.map(|(x, z)| Vec3::new(x * half, 0.0, z * half)).into();
+        Shape::Mesh { vertices, triangles: vec![[0, 2, 1], [0, 3, 2]] }
+    };
+    let cases = [
+        ("a map of 1980 m", map(199, 0.0), 0.0),
+        ("a map of 1990 m", map(200, 0.0), 0.0),
+        ("a map of 1000 m with peaks", map(101, 1000.0), 0.0),
+        ("the widest map", map(391, 0.0), 0.0),
+        ("the widest map, at its edge", map(391, 0.0), 1900.0),
+        ("the widest map with the highest peaks", map(391, 1900.0), 1900.0),
+        ("a square of 3 km", square(1500.0), 0.0),
+        ("a square of 3 km, near its corner", square(1500.0), 1400.0),
+    ];
+    for (name, ground, from) in cases {
+        let mut world = World::new();
+        world.add_body(&body(BodyKind::Static, Layer::World, ground.clone(), Pose::IDENTITY, 0.0)).unwrap();
+        let parts = [-0.5, 0.5].map(|x| (at(x, 0.0, 0.0), cuboid(0.4, 0.4, 0.4)));
+        for (i, x) in (0..3u8).zip([0.0, 2.0, 0.5]) {
+            let place = at(from + x, 0.5 + if i == 2 { 0.9 } else { 0.0 }, from);
+            let cart = Shape::Compound { parts: parts.to_vec() };
+            world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cart, place, 50.0)).unwrap();
+        }
+        for _ in 0..15 {
+            world.step().unwrap();
+        }
+        assert!(world.contacts().len() >= 3, "{name}: nothing touches");
+        let text = world.save().unwrap();
+        let loaded = World::load(&text, &|_| Some(ground.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (mut a, mut b) =
+            (Scene { world, ship: false, tick: 0 }, Scene { world: loaded.world, ship: false, tick: 0 });
+        for _ in 0..120 {
+            a.world.step().unwrap();
+            b.world.step().unwrap();
+        }
+        assert!(loaded.exact && a.all() == b.all(), "{name}: not the same");
+    }
+}
+
 /// Jolt cuts speeds to its limits, but rounding may leave them a hair above. Such a world must load as well.
 #[test]
 fn things_at_the_speed_limit_are_saved_too() {
