@@ -153,7 +153,7 @@ function ports(m) {
     own.at(origin, out, GUN_SCALE, () => {
       buildGun(own, { out: 0.4, fine: fine && m.level === 0 });
       if (!fine) return;
-      const ahead = cross(out, Y), to = minus([0, 13, 3.5], origin), dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      const ahead = cross(out, Y), to = minus([side * 0.35, 9.6, 3.6], origin), dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       buildFittings(own, [dot(to, out), dot(to, Y), dot(to, ahead)].map((c) => c / GUN_SCALE));
     });
   }
@@ -164,6 +164,9 @@ function rail(z, side) {
   const u = Math.max(0.05, Math.min(STATIONS - 0.05, ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS)), [a, b] = [at(u - 0.05, ROWS), at(u + 0.05, ROWS)];
   return { p: add(mirror(at(u, ROWS), side), Y, 0.06), out: mirror(unit([b[2] - a[2], 0, a[0] - b[0]]), side) };
 }
+
+/** Height of the main deck. */
+const deckAt = (x, z) => deckHeight(MAIN, ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS, x);
 
 /** The planks' outer face at height `y`, and the way outboard there. */
 function skin(z, y, side) {
@@ -305,18 +308,20 @@ function deckhouse(m) {
 
 /** The plain ship's own surfaces, for what the planks don't cover. Hull and deck go below the planks, dark as the pitch in the seams. */
 function plainParts(m, plain) {
-  const under = { 'hull': ['surface:tarred', 0.06], 'hull_inner': ['surface:painted/below', 0], 'deck_main': ['surface:tarred', PLANK], 'deck_lower': ['surface:deck/below', 0], 'fittings': ['surface:spar', 0] };
-  const inHouse = (p) => Math.abs(p[0]) < 0.81 && p[1] > 1.4 && Math.abs(p[2] - HOUSE.z) < HOUSE.half[2] + 0.01;
+  const under = { 'hull': ['surface:tarred', 0.06], 'hull_inner': ['surface:painted/below', 0], 'deck_main': ['surface:tarred', PLANK + 0.008], 'deck_lower': ['surface:deck/below', 0], 'fittings': ['surface:spar', 0] };
   for (const node of plain.getRoot().listNodes().filter((n) => under[n.getName()])) for (const primitive of node.getMesh().listPrimitives()) {
     const [material, sink] = under[node.getName()], index = primitive.getIndices().getArray(), [P, N] = ['POSITION', 'NORMAL'].map((k) => primitive.getAttribute(k));
     for (let i = 0; i < index.length; i += 3) {
       const three = [0, 1, 2].map((k) => index[i + k]), n = three.map((k) => N.getElement(k, [])), below = node.getName() === 'deck_main' && n[0][1] < 0;
-      if (node.getName() === 'fittings' && three.every((k) => inHouse(P.getElement(k, [])))) continue;
-      const dark = node.getName() === 'fittings' && three.every((k) => P.getElement(k, [])[1] < 0.95);
+      // Of the plain ship's fittings only the ladder's steps are drawn. The top one is the edge of the deck itself.
+      const step = node.getName() === 'fittings';
+      if (step && !three.every((k) => { const [x, y, z] = P.getElement(k, []); return Math.abs(x) < 0.46 && y < 1.5 && z > -3.1 && z < -0.5; })) continue;
+      // Less and less sky reaches them on the way down.
+      const dark = step && three.every((k) => P.getElement(k, [])[1] < 0.3);
       const use = below || dark ? 'surface:spar/below' : material, part = m.part(use), s = m.surface(use), main = [0, 1, 2].sort((a, b) => Math.abs(n[0][b]) - Math.abs(n[0][a]))[0];
       // Pictures are laid on from the side a face looks to most, boards along the ship or up a mast.
       const uv = ([x, y, z]) => { const [across, along] = main === 1 ? [x, z] : main === 0 ? [y, z] : [y, x]; return s.grain === 'u' ? [along / s.size, across / s.size] : [across / s.size, along / s.size]; };
-      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.1 : 0.5]); }));
+      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.1 : step ? 0.5 * Math.max(0, Math.min(1, (p[1] - 0.2) / 1.1)) : 0.5]); }));
     }
   }
 }
@@ -328,7 +333,7 @@ const SECTIONS = { starboard: (m) => planking(m, 1), port: (m) => planking(m, -1
 export function extents(library) {
   const settled = new Map();
   return [0, 1, 2].map((level) => Object.fromEntries(Object.entries(SECTIONS).map(([name, build]) => {
-    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail, skin }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
+    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail, skin, deck: deckAt }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
     build(m);
     for (const { p } of m.parts.values()) p.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
     return [name, [low, high]];
@@ -337,7 +342,7 @@ export function extents(library) {
 
 /** Every line and sail of the finest level, as points, with the corners of the rig's iron and where the gun ports begin and end. */
 export function rigging(library) {
-  const m = Object.assign(new Parts(library, 0), { ship: { rail, skin }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
+  const m = Object.assign(new Parts(library, 0), { ship: { rail, skin, deck: deckAt }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
   buildRig(m);
   return { ...m.drawn, iron: m.parts.get('surface:iron').p, ports: PORTS.map((i) => OPENING.map((v) => zAt(i + v))) };
 }
@@ -350,7 +355,7 @@ export async function makeDetailedShip(library, plainBytes) {
   for (const level of [0, 1, 2]) {
     const m = Object.assign(new Parts(library, level), {
       far: level > 0,
-      ship: { rail, skin },
+      ship: { rail, skin, deck: deckAt },
       // Every level draws the same settled sail.
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
     });

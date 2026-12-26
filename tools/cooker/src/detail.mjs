@@ -326,7 +326,7 @@ export function buildFittings(m, mast) {
       m.rope([[x - 0.03 - k * 0.012, y + 0.05, z], [x - 0.05 - k * 0.013, y - 0.1, z - w], [x - 0.052 - k * 0.012, y - drop * 0.7, z - w * 1.1], [x - 0.05 - k * 0.012, y - drop, z], [x - 0.052 - k * 0.012, y - drop * 0.7, z + w * 1.1], [x - 0.05 - k * 0.013, y - 0.1, z + w], [x - 0.03 - k * 0.012, y + 0.052, z + 0.004]], 0.0085);
     }
   }
-  for (let i = 0; i < 5; i++) if (i !== 3) m.tube('surface:rope', [[x, y + 0.05, 1.25 + i * 0.235], add(mast, [0, i * 0.3, 0])], 0.013, { sides: 5, look: 0.47 });
+  for (let i = 0; i < 5; i++) if (i !== 3) m.tube('surface:rope', [[x, y + 0.05, 1.25 + i * 0.235], add(mast, [0, -i * 0.3, 0])], 0.013, { sides: 5, look: 0.47 });
   for (const s of [-1.75]) {
     m.board('surface:spar', [-0.42, 0.05, s - 0.62], [-0.42, 0.05, s + 0.62], X, Y, 0.15, 0.1, { round: 0.012, wear: 1 });
     for (let i = 0; i < 9; i++) m.lathe('surface:iron', [-0.42, 0.075, s - 0.52 + i * 0.13], Y, Array.from({ length: 9 }, (_, k) => [0.053 - Math.cos((Math.PI * k) / 8) * 0.053, Math.max(0.0001, Math.sin((Math.PI * k) / 8) * 0.053)]), { sides: 14, wear: 0.2, look: 0.52 + 0.1 * random() });

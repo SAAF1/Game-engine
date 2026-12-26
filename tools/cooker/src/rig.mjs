@@ -41,6 +41,9 @@ function spar(m, material, from, to, r, { heel = false, sides = 16 } = {}) {
   m.lathe(material, from, minus(to, from), shape, { sides, wear: 0.4, look: 0.5 });
 }
 
+/** The middle of the pin rail at a mast, on the side without a sail that reaches down there. */
+const pinsAt = (m, name) => { const z = MASTS[name].z + (name === 'main' ? -0.62 : 0.62); return [0, m.ship.deck(0, z) + 0.92, z]; };
+
 function mast(m, name) {
   const { z, r, heads, foot } = MASTS[name], ahead = [0, 0, -1];
   restart(`mast ${name}`);
@@ -51,9 +54,21 @@ function mast(m, name) {
   if (m.level < 2) {
     // Bands, the cap, the coat where she goes through the deck, and the truck on top.
     for (let y = 3; y < heads[0] - DOUBLING; y += 1.5) m.lathe('surface:iron', [0, y, z], Y, [[0, r * 1.0], [0, r * 1.06], [0.07, r * 1.05], [0.07, r * 1.0]], { sides: 24, wear: 0.4 });
-    m.lathe('surface:painted/lime', [0, foot + 0.1, z], Y, [[0, r * 1.9], [0.12, r * 1.75], [0.24, r * 1.15], [0.24, r]], { sides: 20, look: 0.4 });
+    m.lathe('surface:painted/lime', [0, m.ship.deck(0, z) - 0.02, z], Y, [[0, r * 1.9], [0.12, r * 1.75], [0.24, r * 1.15], [0.24, r]], { sides: 20, look: 0.4 });
     for (const [y, back, w] of [[heads[0], step, r * 2.4], [heads[1], step * 1.4, r * 1.6]]) m.board(BLACK, [0, y, z - back * 1.4], [0, y, z + r * 0.9], X, Y, w, 0.14, { round: 0.015, wear: 0.6 });
     m.lathe('surface:painted/ochre', [0, heads[2], z - step * 1.75], Y, [[0, 0.06], [0.02, 0.1], [0.05, 0.1], [0.08, 0.0001]], { sides: 12 });
+  }
+  // A rail with pins at the mast, where the ropes from aloft are made fast, and their coils.
+  const [pin, wide] = [pinsAt(m, name), 0.62];
+  for (const side of [1, -1]) m.board('surface:spar', [side * wide, m.ship.deck(wide, pin[2]) - 0.05, pin[2]], [side * wide, pin[1] + 0.16, pin[2]], X, Z, 0.11, 0.11, { round: 0.015, wear: 1 });
+  m.board('surface:spar', [-wide - 0.09, pin[1], pin[2]], [wide + 0.09, pin[1], pin[2]], Z, Y, 0.13, 0.07, { round: 0.012, wear: 1, handled: 0.4 });
+  if (m.level < 2) for (let k = 0; k < 7; k++) {
+    const x = (k - 3) * 0.15, at = [x, pin[1], pin[2]];
+    restart(`pin ${name} ${k}`);
+    m.lathe('surface:spar', add(at, Y, -0.17), Y, [[0, 0.0001], [0.01, 0.012], [0.2, 0.013], [0.21, 0.02], [0.32, 0.016], [0.34, 0.0001]], { sides: 8, wear: 0.9 });
+    if (k % 2) continue;
+    const drop = between(0.42, 0.58), full = between(0.07, 0.1);
+    for (let c = 0; c < 3; c++) m.tube(HEMP, Array.from({ length: 11 }, (_, i) => { const t = (i / 10) * Math.PI * 2; return [x + Math.sin(t) * full * (1 - 0.25 * c), pin[1] + 0.06 - ((1 - Math.cos(t)) / 2) * (drop - 0.05 * c), pin[2] + 0.085 + 0.018 * c]; }), 0.012, { sides: m.level ? 3 : 5, look: 0.47 });
   }
   // The top: a planked half-round platform on its cross-trees.
   const y = heads[0] - DOUBLING, half = name === 'main' ? 1.15 : 1.0;
@@ -144,6 +159,10 @@ export function buildRig(m) {
   restart('bowsprit');
   spar(m, SPAR, BOWSPRIT.heel, BOWSPRIT.cap, 0.19, { heel: true, sides: 20 });
   const along = unit(minus(BOWSPRIT.cap, BOWSPRIT.heel));
+  // Two posts and a beam hold her heel.
+  const [, heelY, heelZ] = BOWSPRIT.heel, bitts = m.ship.deck(0.3, heelZ);
+  for (const side of [1, -1]) m.board(BLACK, [side * 0.3, bitts - 0.05, heelZ + 0.05], [side * 0.3, heelY + 0.42, heelZ + 0.05], X, Z, 0.17, 0.2, { round: 0.02, wear: 0.9 });
+  m.board(BLACK, [-0.52, heelY - 0.02, heelZ + 0.2], [0.52, heelY - 0.02, heelZ + 0.2], Y, Z, 0.2, 0.12, { round: 0.015, wear: 0.9 });
   spar(m, SPAR, add(add(BOWSPRIT.cap, along, -2.2), Y, 0.24), BOWSPRIT.boom, 0.095, { heel: true, sides: 14 });
   if (m.level < 2) m.board(BLACK, add(BOWSPRIT.cap, Y, -0.22), add(BOWSPRIT.cap, Y, 0.42), X, along, 0.36, 0.12, { round: 0.015 });
   if (m.level < 2) for (let k = 1; k < 4; k++) m.lathe(TARRED, add(BOWSPRIT.heel, along, 1.9 + k * 0.9), along, [[0, 0.17], [0, 0.205], [0.16, 0.2], [0.16, 0.16]], { sides: 14, look: 0.45 });
@@ -154,7 +173,7 @@ export function buildRig(m) {
   if (m.level < 2) spar(m, BLACK, add(BOWSPRIT.cap, Y, -0.2), striker, 0.045, { heel: true, sides: 10 });
   line(m, 'standing', tip, striker); line(m, 'standing', striker, [0, 1.7, -16.0]); line(m, 'heavy', add(BOWSPRIT.cap, along, -0.3), [0, 0.5, -15.55]);
   for (const side of [1, -1]) { const at = m.ship.rail(-12.2, side); line(m, 'standing', add(BOWSPRIT.cap, along, -0.3), at.p); line(m, 'standing', tip, add(at.p, Y, 0.1)); }
-  line(m, 'heavy', headOf(main, 0, 0.9), [0, 2.0, fore.z + 0.6]);
+  line(m, 'heavy', headOf(main, 0, 0.9), [0, m.ship.deck(0, fore.z + 0.75), fore.z + 0.75]);
   line(m, 'standing', headOf(main, 1, 0.8), [0, fore.heads[0] - 0.3, fore.z + 0.3]); line(m, 'standing', headOf(main, 2, 0.6), [0, fore.heads[1] - 0.4, fore.z]);
 
   const spars = { fore: yards(m, 'fore'), main: yards(m, 'main') };
@@ -174,7 +193,7 @@ export function buildRig(m) {
       block(m, clew, 0.06);
       line(m, 'running', clew, add(head.middle, head.arm, side * head.long * 0.12), { sag: 0.1 }); // clewline, up behind the sail
       const at = m.ship.rail(name === 'fore course' ? mastOf.z + 4.5 : mastOf.z + 1, side);
-      if (foot.clews) { line(m, 'running', clew, at.p, { sag: 0.12 }); const front = m.ship.rail(mastOf.z - 4, side); line(m, 'running', clew, front.p); } else line(m, 'running', add(foot.middle, Y, -0.15), [side * 0.45, 2.6, mastOf.z + 0.3]);
+      if (foot.clews) { line(m, 'running', clew, at.p, { sag: 0.12 }); const front = m.ship.rail(mastOf.z - 4, side); line(m, 'running', clew, front.p); } else line(m, 'running', add(add(foot.middle, foot.arm, side * 0.5), Y, -0.15), add(pinsAt(m, mastOf === fore ? 'fore' : 'main'), [side * (head === spars.fore[2] || head === spars.main[2] ? 0.3 : 0.45), 0.05, 0]));
     }
     if (m.level === 0) for (const u of [0.3, 0.7]) line(m, 'small', shape(u, 1), shape(u, 0.02), {}); // buntlines
   }
@@ -190,7 +209,7 @@ export function buildRig(m) {
   if (m.level === 0) for (let k = 1; k < 9; k++) m.ring([0, shape(0, k / 9)[1], main.z], Y, main.r * 1.35, 0.014, SPAR);
   line(m, 'running', lerp(...gaff, 0.9), [0, main.heads[0] - 0.2, main.z]); line(m, 'running', lerp(...gaff, 0.45), [0, main.heads[0] - 0.4, main.z]);
   const topping = [0, main.heads[0] - 0.6, main.z + 0.15]; line(m, 'running', boom[1], topping);
-  const sheet = [-0.6, 2.75, 14.2]; for (const q of [0, 0.12]) line(m, 'running', add(lerp(...boom, 0.82), X, q), add(sheet, X, q)); block(m, lerp(...boom, 0.82), 0.09); block(m, sheet, 0.09);
+  const sheet = [-0.6, m.ship.deck(0.6, 14.2) + 0.1, 14.2]; for (const q of [0, 0.12]) line(m, 'running', add(lerp(...boom, 0.82), X, q), add(sheet, X, q)); block(m, lerp(...boom, 0.82), 0.09); block(m, sheet, 0.09);
   for (const side of [1, -1]) line(m, 'running', lerp(...gaff, 0.95), m.ship.rail(13.6, side).p, { sag: 0.3 }); // vangs
 
   // Headsails on their stays.
@@ -205,7 +224,7 @@ export function buildRig(m) {
   }
 
   // Flag halyard to the gaff's end and a long pennant at the main truck, streaming down the wind.
-  if (m.level < 2) { line(m, 'running', lerp(...gaff, 0.98), [0.4, 2.7, 14.6], { sag: 0.15 }); }
+  if (m.level < 2) { line(m, 'running', lerp(...gaff, 0.98), [0.4, m.ship.deck(0.4, 14.4), 14.4], { sag: 0.15 }); }
   restart('pennant');
   const staff = [0, main.heads[2] + 0.05, main.z - main.r * 1.5 * 1.75], cloth = m.part('surface:canvas/red'), first = cloth.p.length / 3, n = [28, 14, 6][m.level], sideways = cross(wind, Y);
   for (const face of [1, -1]) for (let i = 0; i <= n; i++) {
