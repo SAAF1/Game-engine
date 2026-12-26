@@ -13,6 +13,8 @@ import bevy_pbr::render::{
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
 import bevy_pbr::render::forward_io::Vertex;
+@if(!PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+import bevy_pbr::prepass::utils::prepass_motion_vector;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
@@ -1438,6 +1440,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         @if(!KEEP_EVERY_PIXEL)
         discard;
     }
+    @if(MOTION_VECTOR_PREPASS)
+    if sea.show_depth == 2u {
+        picture.color = vec4(prepass_motion_vector(vec4(seen.position.xy, 0.0, 0.0), 0u), 0.0, 101.0);
+        return picture;
+    }
     if sea.show_depth != 0u {
         // `water_depth` in `mod.rs` puts these together again.
         let depth = -(view.view_from_world * vec4(in.world, 1.0)).z / 32.0;
@@ -1606,7 +1613,8 @@ fn fragment(seen: Varyings) -> PrepassOutput {
         }
         in.world = hit.world;
         @if(MOTION_VECTOR_PREPASS && !GRID)
-        in.before = raise(hit.rest, 0.0, true);
+        // The ray stops a hair above the water, so only the difference is exact.
+        in.before = hit.world + raise(hit.rest, 0.0, true) - raise(hit.rest, 0.0, false);
         @if(MOTION_VECTOR_PREPASS && GRID)
         in.before = hit.world - sea.since * water_motion(hit);
         in.rest = hit.rest;
