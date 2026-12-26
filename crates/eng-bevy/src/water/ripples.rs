@@ -1,25 +1,24 @@
-//! The waves of a wind too short to move a ship, from 10 m down to 8 cm. They only tilt the light.
+//! The waves of a wind too short to move anything, from 2.2 m down to 8 cm. They only tilt the light.
 //!
-//! Three square tiles of slopes, each for its own range of lengths, repeat over the sea. Each holds thousands
+//! Two square tiles of slopes, each for its own range of lengths, repeat over the sea. Each holds thousands
 //! of waves, added up by a Fourier transform every frame. The tiles lie at different angles and their sizes
 //! share no small multiple, and the long waves never repeat, so the pattern as a whole doesn't either.
 
+use super::chop;
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
-    math::DVec2,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     tasks::ComputeTaskPool,
 };
 use eng_core::{DVec3, GRAVITY};
-use eng_ocean::{SHORTEST_FELT, WindSea};
+use eng_ocean::{CHOP_SIDE, Chop, SHORTEST_CHOP, SHORTEST_FELT, WindSea};
 use half::f16;
 use std::f64::consts::TAU;
 
 /// Points along a side, side in metres, longest and shortest wave, and how far the tile is turned, degrees.
-const TILES: [(usize, f64, f64, f64, f64); 3] =
-    [(256, 157.0, SHORTEST_FELT, 2.3, 0.0), (128, 14.3, 2.3, 0.45, 37.0), (128, 2.9, 0.45, 0.08, 71.0)];
+const TILES: [(usize, f64, f64, f64, f64); 2] = [(128, 14.3, SHORTEST_CHOP, 0.45, 53.0), (128, 2.9, 0.45, 0.08, 71.0)];
 /// The share of the measured steepness that is in waves shorter than the last tile's.
 const TOO_SHORT: f64 = 0.2;
 /// Foam lies in streaks along the wind. Points along a side of their tile, and its side in metres.
@@ -29,9 +28,6 @@ pub struct Ripples {
     tiles: Vec<Tile>,
     /// Slope variance of what no tile shows.
     pub roughness: f32,
-    /// Standard deviation of the squeeze of the first tile, which decides with the long waves where crests
-    /// break. The other tiles change so fast that foam would flicker.
-    pub bunching: f32,
     streaks: Vec<u8>,
 }
 
@@ -57,7 +53,7 @@ struct Ripple {
 type Complex = [f32; 2];
 
 impl Ripples {
-    /// `felt` is the slope variance of the waves that move ships.
+    /// `felt` is the slope variance of the waves that move ships, chop included.
     pub fn new(wind: &WindSea, felt: f64) -> Self {
         // Slope variance measured at sea (Cox and Munk 1954). The spectrum explains all of it but the smallest
         // ripples, so waves are raised, the shortest most, until it adds up.
@@ -78,8 +74,7 @@ impl Ripples {
             let factor = (less * (1.0 + more * short(w))).sqrt() as f32;
             w.slope = w.slope.map(|s| s * factor);
         }
-        let bunching = tiles[..1].iter().flat_map(|tile| &tile.waves).map(slope).sum::<f64>().sqrt() as f32;
-        Self { tiles, roughness: (measured * TOO_SHORT) as f32, bunching, streaks: streaks(wind) }
+        Self { tiles, roughness: (measured * TOO_SHORT) as f32, streaks: streaks(wind) }
     }
 
     /// Every tile at time `t`, with smaller copies for the distance.
@@ -92,27 +87,22 @@ impl Ripples {
     }
 
     /// Where each tile lies as seen from the render origin: its offset, and its sine and cosine per metre.
-    pub fn places(&self, origin: DVec3) -> [Vec4; 4] {
-        std::array::from_fn(|i| {
-            let Some(tile) = self.tiles.get(i) else {
-                let at = |v: f64| (v / STREAKS.1).rem_euclid(1.0) as f32;
-                return Vec4::new(at(origin.x), at(origin.z), 0.0, (1.0 / STREAKS.1) as f32);
-            };
-            let offset = tile.to_tile(origin.x, origin.z);
-            let (sin, cos) = tile.turn;
-            Vec4::new(
-                offset.x.rem_euclid(1.0) as f32,
-                offset.y.rem_euclid(1.0) as f32,
-                (sin / tile.metres) as f32,
-                (cos / tile.metres) as f32,
-            )
+    /// The chop's two come first, then these, then the streaks.
+    pub fn places(&self, chop: &Chop, origin: DVec3) -> [Vec4; 5] {
+        let [a, b] = [0, 1].map(|i| (chop.tiles[i].metres, chop.tiles[i].turn));
+        let [c, d] = [0, 1].map(|i| (self.tiles[i].metres, self.tiles[i].turn));
+        [a, b, c, d, (STREAKS.1, (0.0, 1.0))].map(|(metres, (sin, cos))| {
+            let (x, z) = (cos * origin.x + sin * origin.z, cos * origin.z - sin * origin.x);
+            let at = |v: f64| (v / metres).rem_euclid(1.0) as f32;
+            Vec4::new(at(x), at(z), (sin / metres) as f32, (cos / metres) as f32)
         })
     }
 
-    /// The tiles, then the streaks of foam, which stay the same.
-    pub fn images(&self) -> Vec<Image> {
+    /// In the order of [`Ripples::places`]. The streaks of foam stay the same.
+    pub fn images(&self, chop: &Chop) -> Vec<Image> {
+        let chop = chop::slopes(chop, 0.0).into_iter().map(|data| image(CHOP_SIDE, data));
         let tiles = self.tiles.iter().zip(self.pictures(0.0)).map(|(tile, data)| image(tile.side, data));
-        tiles.chain([image(STREAKS.0, self.streaks.clone())]).collect()
+        chop.chain(tiles).chain([image(STREAKS.0, self.streaks.clone())]).collect()
     }
 }
 
@@ -177,9 +167,10 @@ impl Tile {
     }
 
     /// Position in the tile, counted in whole tiles.
-    fn to_tile(&self, x: f64, z: f64) -> DVec2 {
+    #[cfg(test)]
+    fn to_tile(&self, x: f64, z: f64) -> bevy::math::DVec2 {
         let (sin, cos) = self.turn;
-        DVec2::new(cos * x + sin * z, cos * z - sin * x) / self.metres
+        bevy::math::DVec2::new(cos * x + sin * z, cos * z - sin * x) / self.metres
     }
 
     /// World slopes along x and z at every point. They are the real and the imaginary part of one transform.
@@ -247,7 +238,7 @@ impl Tile {
     }
 }
 
-fn with_smaller_copies(mut level: Vec<[f32; 4]>, mut side: usize) -> Vec<u8> {
+pub fn with_smaller_copies(mut level: Vec<[f32; 4]>, mut side: usize) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(level.len() * 8 * 4 / 3 + 8);
     loop {
         for value in level.iter().flatten() {
@@ -345,11 +336,12 @@ impl Random {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::math::DVec2;
     use eng_ocean::SeaState;
 
     fn ripples() -> Ripples {
         let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();
-        Ripples::new(&sea.wind.unwrap(), 0.01)
+        Ripples::new(&sea.wind.unwrap(), 0.02)
     }
 
     /// The transform against the plain sum it stands for.
@@ -397,7 +389,8 @@ mod tests {
         for (wind_speed_10m, fetch) in [(1.0, 1000.0), (3.0, 8000.0), (8.0, 60e3), (20.0, 300e3)] {
             let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();
             let wind = WindSea { wind_speed_10m, fetch, swell: Vec::new(), ..sea.wind.unwrap() };
-            let felt = wind.waves().iter().map(|w| (w.amplitude * w.wavenumber()).powi(2) / 2.0).sum::<f64>();
+            let felt = wind.waves().iter().map(|w| (w.amplitude * w.wavenumber()).powi(2) / 2.0).sum::<f64>()
+                + Chop::new(&wind).variances()[1];
             let ripples = Ripples::new(&wind, felt);
             let shown: f64 = (ripples.tiles.iter().flat_map(|tile| &tile.waves))
                 .map(|w| f64::from(w.slope[0].powi(2) + w.slope[1].powi(2)) / 2.0)
@@ -433,7 +426,7 @@ mod tests {
         // The last bytes are the smallest copy: the average of the whole tile.
         let squares: Vec<f64> =
             (pictures.iter()).map(|p| f16::from_le_bytes([p[p.len() - 4], p[p.len() - 3]]).to_f64()).collect();
-        let total = squares.iter().sum::<f64>() + 0.01 + f64::from(ripples.roughness);
+        let total = squares.iter().sum::<f64>() + 0.02 + f64::from(ripples.roughness);
         let waves: Vec<usize> = ripples.tiles.iter().map(|t| t.waves.len()).collect();
         println!("{waves:?} waves, slope variances {squares:.4?}, {took:.2} ms per frame");
         assert!((total / (0.003 + 0.00512 * 12.0) - 1.0).abs() < 0.1, "{total}");

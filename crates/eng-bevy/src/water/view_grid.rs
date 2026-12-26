@@ -66,6 +66,10 @@ pub struct GridTerms {
     sparse: UVec4,
     /// Angle covered by one pixel of the picture that is drawn.
     pixel: f32,
+    /// 1 if the eye is above water, or else -1.
+    side: f32,
+    /// Highest the chop can add to the water between the points.
+    chop: f32,
 }
 
 impl Default for GridTerms {
@@ -83,6 +87,8 @@ impl Default for GridTerms {
             waves: 0,
             sparse: UVec4::ZERO,
             pixel: 0.0,
+            side: 1.0,
+            chop: 0.0,
         }
     }
 }
@@ -158,7 +164,8 @@ impl GridTerms {
     fn with_error(view: &View, swell: &Swell, spacings: &Spacings, lines: f32, coarser: f32) -> Option<Self> {
         // What is in view: from the steepest ray to the flattest.
         let up = view.eye.y - view.sea_level;
-        let reach = swell.height * 1.3 + 0.1;
+        let chop = swell.chop.as_ref().map_or(0.0, |chop| 5.0 * chop.variances()[0].sqrt() as f32);
+        let reach = swell.height * 1.3 + chop + 0.1;
         let (mut nearest, mut furthest) = (0.0, EDGE);
         if up.abs() > reach {
             let falls = |ray: &Vec3| -ray.y * up.signum() / ray.xz().length().max(1e-6);
@@ -228,6 +235,8 @@ impl GridTerms {
             waves: swell.real as u32,
             sparse,
             pixel: view.pixel * 1080.0 / lines.max(1.0),
+            side: 1.0,
+            chop: 0.0,
         })
     }
 
@@ -237,6 +246,10 @@ impl GridTerms {
         let fits =
             |stride: &f32| r * step * stride < 2.0 + r / 80.0 && spacings.error(r * step * stride) <= 0.3 * error;
         (1..=HALVINGS as i32).rev().map(|i| 2f32.powi(i)).find(fits).unwrap_or(1.0)
+    }
+
+    pub fn see(&mut self, above_water: bool, chop: f32) {
+        (self.side, self.chop) = (if above_water { 1.0 } else { -1.0 }, chop);
     }
 
     /// Whether there is anything to draw it from.
@@ -259,6 +272,7 @@ pub struct ViewGrid {
     pub waves: [WaveTerm; MAX_WAVES],
     pub points: Handle<ShaderBuffer>,
     pub climbs: Handle<ShaderBuffer>,
+    pub moves: Handle<ShaderBuffer>,
 }
 
 impl ViewGrid {
@@ -268,8 +282,8 @@ impl ViewGrid {
             let count = if needed { MOST_POINTS as u64 } else { 1 };
             buffers.add(ShaderBuffer::with_size(count * bytes, RenderAssetUsages::RENDER_WORLD))
         };
-        let (points, climbs) = (buffer(POINT_BYTES), buffer(8));
-        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs }
+        let (points, climbs, moves) = (buffer(POINT_BYTES), buffer(8), buffer(8));
+        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs, moves }
     }
 }
 
@@ -301,6 +315,7 @@ fn start(mut commands: Commands, assets: Res<AssetServer>, pipelines: Res<Pipeli
                 uniform_buffer::<[WaveTerm; MAX_WAVES]>(false),
                 storage_buffer_sized(false, None),
                 storage_buffer_sized(false, None),
+                storage_buffer_sized(false, None),
             ),
         ),
     );
@@ -327,7 +342,11 @@ fn work_out(
     queue: Res<RenderQueue>,
 ) {
     let Some(grid) = grid.filter(|grid| grid.place.exists()) else { return };
-    let (Some(points), Some(climbs)) = (buffers.get(&grid.points), buffers.get(&grid.climbs)) else { return };
+    let (Some(points), Some(climbs), Some(moves)) =
+        (buffers.get(&grid.points), buffers.get(&grid.climbs), buffers.get(&grid.moves))
+    else {
+        return;
+    };
     let (Some(first), Some(second)) =
         (pipelines.get_compute_pipeline(steps.points), pipelines.get_compute_pipeline(steps.climbs))
     else {
@@ -345,6 +364,7 @@ fn work_out(
             &waves,
             points.buffer.as_entire_buffer_binding(),
             climbs.buffer.as_entire_buffer_binding(),
+            moves.buffer.as_entire_buffer_binding(),
         )),
     );
     let mut pass =

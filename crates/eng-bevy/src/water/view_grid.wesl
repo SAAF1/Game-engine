@@ -23,6 +23,8 @@ struct Grid {
     waves: u32,
     sparse: vec4<u32>,
     pixel: f32,
+    side: f32,
+    chop: f32,
 }
 
 /// The same as in `water.wesl`. The middle three are two small numbers each.
@@ -46,6 +48,8 @@ struct Point {
 /// For each cell, the steepest that a line from the eye to any of its water can climb. Then the steepest of all
 /// cells up to there.
 @group(0) @binding(3) var<storage, read_write> climbs: array<vec2<f32>>;
+/// How `moved` changes along the spoke, and per radian across the spokes. Two small numbers each.
+@group(0) @binding(4) var<storage, read_write> moves: array<vec2<u32>>;
 
 fn radius(ring: u32) -> f32 {
     return grid.radii[ring / 4u][ring % 4u];
@@ -168,6 +172,8 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     out.looks = pack2x16float(vec2(hidden, crest));
     out.side = 0.0;
     points[id.y * grid.rings + ring] = out;
+    moves[id.y * grid.rings + ring] =
+        vec2(pack2x16float(along - solve(stretch, along)), pack2x16float(r * (across - solve(stretch, across))));
 }
 
 /// Undoes a stretch: solves (1 + stretch) x = v.
@@ -204,7 +210,7 @@ fn work_out_climbs(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let above = grid.eye.y - grid.level;
-    let side = select(-1.0, 1.0, above >= eye_level());
+    let side = grid.side;
     points[id.x * grid.rings + grid.first_ring].side = side;
     var most = -1e30;
     for (var ring = grid.first_ring; ring + 1u < grid.rings; ring++) {
@@ -214,28 +220,10 @@ fn work_out_climbs(@builtin(global_invocation_id) id: vec3<u32>) {
         let near = eight_heights(ring, id.x, length);
         let far = eight_heights(ring + 1u, id.x, -length);
         let here = max(
-            max(largest(side * (near[0] - above)) / places.x, largest(side * (near[1] - above)) / places.y),
-            max(largest(side * (far[1] - above)) / places.z, largest(side * (far[0] - above)) / places.w),
+            max(largest(side * (near[0] - above) + grid.chop) / places.x, largest(side * (near[1] - above) + grid.chop) / places.y),
+            max(largest(side * (far[1] - above) + grid.chop) / places.z, largest(side * (far[0] - above) + grid.chop) / places.w),
         );
         most = max(most, here);
         climbs[id.x * grid.rings + ring] = vec2(here, most);
     }
-}
-
-/// Height of the water above or below the eye.
-fn eye_level() -> f32 {
-    var rest = grid.eye.xz;
-    var height = 0.0;
-    for (var round = 0; round < 4; round++) {
-        var moved = vec2(0.0);
-        height = 0.0;
-        for (var i = 0u; i < grid.waves; i++) {
-            let w = waves[i];
-            let angle = w.k * dot(w.direction, rest) + w.phase;
-            height += w.amplitude * sin(angle);
-            moved += w.direction * (w.sideways * cos(angle));
-        }
-        rest = grid.eye.xz - moved;
-    }
-    return height;
 }

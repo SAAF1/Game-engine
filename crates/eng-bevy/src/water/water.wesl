@@ -100,7 +100,7 @@ struct Sea {
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
-    tiles: array<vec4<f32>, 4>,
+    tiles: array<vec4<f32>, 5>,
     noise_origin: vec2<f32>,
     level: f32,
     real_end: u32,
@@ -121,12 +121,13 @@ struct Sea {
     bursts: array<Burst, 16>,
     bows: array<Bow, 8>,
     eye: vec3<f32>,
-    /// How sharply a wind's sea can bend, in 1 / metres.
-    bend: f32,
+    /// How steep long waves and chop are together, at most.
+    steep_shape: f32,
     /// For the spyglass: how high the real waves reach, and the angle of a pixel.
     top: f32,
     pixel: f32,
     bunching: f32,
+    chop_ends: vec2<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -137,7 +138,10 @@ struct Sea {
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripple_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var ripples_1: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(7) var ripples_2: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(8) var streaks: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var ripples_3: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(12) var streaks: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(13) var chop_shape: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(14) var chop_sampler: sampler;
 
 /// Filled in by `view_grid.rs`.
 struct Grid {
@@ -153,6 +157,8 @@ struct Grid {
     waves: u32,
     sparse: vec4<u32>,
     pixel: f32,
+    side: f32,
+    chop: f32,
 }
 
 /// `view_grid.wesl` says what is in them.
@@ -170,6 +176,8 @@ struct Point {
 @group(constants::MATERIAL_BIND_GROUP) @binding(10) var<storage, read> points: array<Point>;
 @if(GRID)
 @group(constants::MATERIAL_BIND_GROUP) @binding(11) var<storage, read> climbs: array<vec2<f32>>;
+@if(GRID)
+@group(constants::MATERIAL_BIND_GROUP) @binding(15) var<storage, read> moves: array<vec2<u32>>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -545,6 +553,63 @@ fn curve(a: f32, da: f32, b: f32, db: f32, x: f32) -> vec2<f32> {
     return vec2(a + x * (da + x * (sag + x * bow)), da + x * (2.0 * sag + x * 3.0 * bow));
 }
 
+/// Rays along the horizon stay in the layer of the chop for kilometres.
+@if(GRID)
+const MOST_CHOP_STEPS: i32 = 600;
+
+/// How far the long waves carry the water at one ring sideways, and how that changes along the spoke and per radian
+/// across the spokes.
+@if(GRID)
+struct Moved {
+    here: vec2<f32>,
+    rise: vec2<f32>,
+    turned: vec2<f32>,
+}
+
+@if(GRID)
+fn moved_there(water: RingWater) -> Moved {
+    let angle = f32((water.b - water.a) / grid.rings) * grid.step;
+    let a = unpack2x16float(points[water.a].moved);
+    let b = unpack2x16float(points[water.b].moved);
+    let da = unpack2x16float(moves[water.a].y) * angle;
+    let db = unpack2x16float(moves[water.b].y) * angle;
+    let x = curve(a.x, da.x, b.x, db.x, water.between);
+    let y = curve(a.y, da.y, b.y, db.y, water.between);
+    let rise = mix(unpack2x16float(moves[water.a].x), unpack2x16float(moves[water.b].x), water.between);
+    return Moved(vec2(x.x, y.x), rise, vec2(x.y, y.y) / angle);
+}
+
+/// The chop's height and how far it carries the water that rests here along x and z, `t` metres away. The same
+/// curves as in `chop.rs` of `eng-ocean`, with four reads for sixteen points (Sigg and Hadwiger 2005).
+@if(GRID)
+fn chop_at(rest: vec2<f32>, t: f32) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var i = 0u; i < 2u; i++) {
+        let share = 1.0 - smoothstep(sea.chop_ends[i], 1.3 * sea.chop_ends[i], t);
+        if share == 0.0 {
+            continue;
+        }
+        let tile = sea.tiles[i];
+        let place = 128.0 * (mat2x2(vec2(tile.w, -tile.z), vec2(tile.z, tile.w)) * rest + tile.xy);
+        let first = floor(place);
+        let f = place - first;
+        let g = 1.0 - f;
+        let w0 = g * g * g / 6.0;
+        let w1 = (4.0 + f * f * (3.0 * f - 6.0)) / 6.0;
+        let w3 = f * f * f / 6.0;
+        let left = w0 + w1;
+        let right = 1.0 - left;
+        let low = (first - 0.5 + w1 / left) / 128.0;
+        let high = (first + 1.5 + w3 / right) / 128.0;
+        let a = textureSampleLevel(chop_shape, chop_sampler, low, i, 0.0).xyz;
+        let b = textureSampleLevel(chop_shape, chop_sampler, vec2(high.x, low.y), i, 0.0).xyz;
+        let c = textureSampleLevel(chop_shape, chop_sampler, vec2(low.x, high.y), i, 0.0).xyz;
+        let d = textureSampleLevel(chop_shape, chop_sampler, high, i, 0.0).xyz;
+        sum += share * mix(mix(d, c, left.x), mix(b, a, left.x), left.y);
+    }
+    return sum;
+}
+
 /// Finds the first water a ray meets, between the points that `view_grid.wesl` worked out for this picture.
 @if(GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
@@ -573,6 +638,8 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     }
     let start = side * (eye.y - grid.level) * flat_part;
     var passed = 0.0;
+    var drift = vec2(0.0);
+    var steps = 0;
     for (; ring < grid.rings - 1u; ring++) {
         // It may rise to the ray only beside it, so this looks closer, and further on if there is nothing.
         if climbs[row + ring].x < climb {
@@ -588,24 +655,86 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         let gap_b = scale * far.height.x - start - side * ray.y * (r + size);
         let gap_da = scale * near.rise.x * size - side * ray.y * size;
         let gap_db = scale * far.rise.x * size - side * ray.y * size;
-        let x = first_rise(gap_a, gap_da, gap_b, gap_db);
+        // Nothing but chop reaches this high, and it reaches no higher.
+        let top = grid.chop * flat_part;
+        var x = first_rise(gap_a + top, gap_da, gap_b + top, gap_db);
         if x > 1.0 {
             continue;
         }
-        let height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, x);
-        let turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, x).x;
-        let place = r + x * size;
-        if place < passed {
+        x = max(x, (passed - r) / size);
+        let along = ray.xz / flat_part;
+        let beside = vec2(-along.y, along.x);
+        let near_moved = moved_there(near);
+        let far_moved = moved_there(far);
+        var before = x;
+        var under = 2.0;
+        var halvings = 0;
+        // From there, step by step through the chop. No step is so long that the water could climb to the ray.
+        for (; steps < MOST_CHOP_STEPS && x <= 1.0; steps++) {
+            let place = r + x * size;
+            let t = place / flat_part;
+            let at = eye.xz + place * along;
+            // The chop carries water sideways too. So what is here lies on another part of the long waves, and rests
+            // somewhere else again. The last step's answer is a good first guess.
+            var chop = vec3(0.0);
+            var height = vec2(0.0);
+            var turned = 0.0;
+            var moved = vec2(0.0);
+            for (var round = 0; round < 3; round++) {
+                let there = x - dot(drift, along) / size;
+                let aside = -dot(drift, beside) / max(place, 0.01);
+                height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, there);
+                turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, there).x;
+                height.x += turned * aside;
+                let ring_apart = near_moved.rise * size;
+                let far_apart = far_moved.rise * size;
+                moved = vec2(
+                    curve(near_moved.here.x, ring_apart.x, far_moved.here.x, far_apart.x, there).x,
+                    curve(near_moved.here.y, ring_apart.y, far_moved.here.y, far_apart.y, there).x,
+                ) + mix(near_moved.turned, far_moved.turned, there) * aside;
+                chop = chop_at(at - drift - moved, t);
+                if round < 2 {
+                    drift = chop.yz;
+                }
+            }
+            let slope = along * (height.y / size) + beside * (turned / max(place, 0.01));
+            let water = height.x + chop.x;
+            let gap = side * (eye.y + t * ray.y - grid.level - water);
+            let close = clamp(0.1 * sea.pixel * t, 0.0005, 0.01);
+            if gap < -close && x > before && halvings < 14 {
+                under = x;
+                x = 0.5 * (before + under);
+                halvings += 1;
+                continue;
+            }
+            if gap > close && steps + 1 < MOST_CHOP_STEPS {
+                if x >= 1.0 {
+                    break;
+                }
+                before = x;
+                if under <= 1.0 && halvings < 14 {
+                    x = 0.5 * (before + under);
+                    halvings += 1;
+                } else {
+                    let least = 0.7 * sqrt(sea.pixel * t);
+                    // Always with a look at the end, because the next piece begins there.
+                    x = min(x + max(max(gap / (sea.steep_shape - climb), least), 0.005) / size, 1.0);
+                }
+                continue;
+            }
+            hit.found = true;
+            hit.world = vec3(at.x, grid.level + water, at.y);
+            hit.slope = slope;
+            hit.ring = ring;
+            hit.between = x;
+            hit.turn = turn;
+            hit.rest = at - moved - drift;
+            break;
+        }
+        if !hit.found {
             continue;
         }
-        let along = ray.xz / flat_part;
-        hit.found = true;
-        hit.world = vec3(eye.xz + place * along, grid.level + height.x).xzy;
-        hit.slope = along * (height.y / size) + vec2(-along.y, along.x) * (turned / max(place, 0.01));
-        hit.ring = ring;
-        hit.between = x;
-        hit.turn = turn;
-        hit.rest = hit.world.xz - mix_points(hit).moved;
+        let place = r + x * size;
         // Beside a hull, water has to be right to 5 cm at any distance. The flatter the ray, the further away the
         // exact water can be.
         let t = place / flat_part;
@@ -684,22 +813,37 @@ fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
     return false;
 }
 
+/// As `real_water`, with chop. `drift` is how far the chop carries this water sideways.
+@if(GRID)
+fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<function, vec2<f32>>, t: f32) -> vec3<f32> {
+    var water = real_water(at - *drift, sideways);
+    var chop = chop_at(at - *drift - *sideways, t);
+    for (var round = 0; round < 2; round++) {
+        *drift = chop.yz;
+        water = real_water(at - *drift, sideways);
+        chop = chop_at(at - *drift - *sideways, t);
+    }
+    water.x += chop.x;
+    return water;
+}
+
 /// Follows a ray along a short `stretch` to the exact waves. Too slow for every pixel.
 @if(GRID)
 fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, moved: vec2<f32>) -> Hit {
     var hit = Hit(false, side > 0.0, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     var sideways = moved;
+    var drift = vec2(0.0);
     var t = max(stretch.x, 0.0);
     var before = t;
-    for (var i = 0; i < 200; i++) {
-        var water = real_water(eye.xz + t * ray.xz, &sideways);
+    for (var i = 0; i < 400; i++) {
+        var water = whole_water(eye.xz + t * ray.xz, &sideways, &drift, t);
         var gap = side * (eye.y + t * ray.y - sea.level - water.x);
         if gap < -0.01 && i > 0 {
             // One step too far. Halves the way back.
             var under = t;
             for (var half = 0; half < 16 && abs(gap) > 0.01; half++) {
                 t = 0.5 * (before + under);
-                water = real_water(eye.xz + t * ray.xz, &sideways);
+                water = whole_water(eye.xz + t * ray.xz, &sideways, &drift, t);
                 gap = side * (eye.y + t * ray.y - sea.level - water.x);
                 if gap > 0.0 {
                     before = t;
@@ -713,7 +857,7 @@ fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, mo
             let at = eye.xz + t * ray.xz;
             hit.found = true;
             hit.world = eye + t * ray;
-            hit.rest = at - sideways;
+            hit.rest = at - drift - sideways;
             hit.slope = water.yz;
             return hit;
         }
@@ -721,11 +865,8 @@ fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, mo
             break;
         }
         // The surface can't reach the ray before this.
-        let closing = side * (ray.y - dot(water.yz, ray.xz));
-        let root = sqrt(closing * closing + 2.0 * sea.bend * gap);
-        let safe = select(2.0 * gap / (root - closing), (closing + root) / sea.bend, closing > 0.0);
         before = t;
-        t = min(t + max(safe, 0.02), stretch.y);
+        t = min(t + max(gap / (sea.steep_shape * length(ray.xz) - side * ray.y), 0.02), stretch.y);
     }
     return hit;
 }
@@ -939,13 +1080,13 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
     if windy {
         var ripples = vec2(0.0);
         var bunched = 0.0;
-        for (var i = 0u; i < 3u; i++) {
+        for (var i = 0u; i < 4u; i++) {
             let ripple = tile(i, rest, dx, dy);
             ripples += gusts * ripple.xy;
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
             out.hidden += gusts * gusts * lost;
-            if i == 0u {
+            if i < 2u {
                 out.bunched += ripple.w / sea.bunching;
                 out.unseen += lost / (sea.bunching * sea.bunching);
             }
@@ -966,7 +1107,8 @@ fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     switch i {
         case 0u: { return textureSampleGrad(ripples_0, ripple_sampler, at, turn * dx, turn * dy); }
         case 1u: { return textureSampleGrad(ripples_1, ripple_sampler, at, turn * dx, turn * dy); }
-        case 3u: { return textureSampleGrad(streaks, ripple_sampler, at, turn * dx, turn * dy); }
+        case 3u: { return textureSampleGrad(ripples_3, ripple_sampler, at, turn * dx, turn * dy); }
+        case 4u: { return textureSampleGrad(streaks, ripple_sampler, at, turn * dx, turn * dy); }
         default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
     }
 }
@@ -1464,7 +1606,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if windy {
         // Three parts, each with a standard deviation of 1, mixed so that the sum has one too. `sea.rs` picks
         // the threshold.
-        let streak = tile(3u, in.rest, dx, dy);
+        let streak = tile(4u, in.rest, dx, dy);
         let mixed = 0.65 * 3.5 * water.crest + 0.6 * water.bunched + 0.466 * streak.x;
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);

@@ -7,7 +7,7 @@ mod many;
 mod spectrum;
 
 pub use buoyancy::buoyancy;
-pub use chop::{CHOP_SIDE, Chop, ChopPoint, ChopTile};
+pub use chop::{CHOP_SIDE, Chop, ChopPoint, ChopTile, SHORTEST_CHOP};
 pub use gerstner::GerstnerOcean;
 pub use spectrum::SHORTEST_FELT;
 

@@ -5,8 +5,8 @@ use super::ripples::{Ripples, exceeded_by, whitecap_coverage};
 use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
-use eng_ocean::{SeaState, Wave, WindSea};
-use std::{f64::consts::TAU, ops::Range};
+use eng_ocean::{Chop, SeaState, Wave, WindSea};
+use std::{f64::consts::TAU, ops::Range, sync::Arc};
 
 /// The shader's array size: the waves of a wind with two swells.
 pub const MAX_WAVES: usize = 128;
@@ -59,6 +59,8 @@ pub struct Swell {
     pub steepest: f32,
     /// Only for a wind's sea. Other seas have ripples among their waves.
     pub ripples: Option<Ripples>,
+    /// The wind's waves between the real ones and the ripples. Theirs is a real shape too.
+    pub chop: Option<Arc<Chop>>,
     /// Height of the highest third of the real waves, from trough to crest.
     pub significant: f32,
     /// Stands for all the real waves together where they run ashore: their mean rhythm and direction.
@@ -115,6 +117,7 @@ impl Swell {
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: 0.0,
             ripples: None,
+            chop: None,
         }
     }
 
@@ -129,7 +132,8 @@ impl Swell {
         let height = 3.5 * deviation(|w| w.amplitude);
         let steep = deviation(|w| w.amplitude * w.wavenumber());
 
-        let ripples = Ripples::new(wind, steep * steep);
+        let chop = Chop::new(wind);
+        let ripples = Ripples::new(wind, steep * steep + chop.variances()[1]);
         Self {
             significant: 4.0 * deviation(|w| w.amplitude) as f32,
             main: together(&waves),
@@ -144,6 +148,7 @@ impl Swell {
             whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
             steepest: (3.5 * steep) as f32,
             ripples: Some(ripples),
+            chop: Some(Arc::new(chop)),
         }
     }
 

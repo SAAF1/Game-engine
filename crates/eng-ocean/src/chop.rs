@@ -22,8 +22,10 @@ use std::{
 
 /// Points along a side.
 pub const CHOP_SIDE: usize = 128;
+/// The shortest waves with a shape, in metres. Shorter ones only tilt the light.
+pub const SHORTEST_CHOP: f64 = 2.2;
 /// Side in metres, longest and shortest wave, and how far the tile is turned, in degrees.
-const TILES: [(f64, f64, f64, f64); 2] = [(157.0, SHORTEST_FELT, 4.6, 0.0), (71.0, 4.6, 2.2, 37.0)];
+const TILES: [(f64, f64, f64, f64); 2] = [(157.0, SHORTEST_FELT, 4.6, 0.0), (71.0, 4.6, SHORTEST_CHOP, 37.0)];
 
 type Complex = [f32; 2];
 /// A time and all tiles' points then.
@@ -69,7 +71,7 @@ struct TileWave {
 }
 
 impl Chop {
-    pub(crate) fn new(wind: &WindSea) -> Self {
+    pub fn new(wind: &WindSea) -> Self {
         let mut random = Random::new(wind.seed, 9);
         let mut tiles: Vec<_> = TILES.iter().map(|tile| ChopTile::new(wind, *tile, &mut random)).collect();
         let twiddles = (0..CHOP_SIDE / 2)
@@ -90,9 +92,8 @@ impl Chop {
 
     /// Variance of the height, of the slope, and of how much the water is squeezed together.
     pub fn variances(&self) -> [f64; 3] {
-        let all = || self.tiles.iter().flat_map(|tile| &tile.waves);
-        let sum = |size: fn(&TileWave) -> f32| all().map(|w| f64::from(size(w)).powi(2) / 2.0).sum();
-        [sum(|w| w.amplitude), sum(|w| w.k * w.amplitude), sum(|w| w.k * w.sideways)]
+        let tiles = self.tiles.iter().map(ChopTile::variances);
+        tiles.fold([0.0; 3], |sum, tile| std::array::from_fn(|i| sum[i] + tile[i]))
     }
 
     /// Furthest that both tiles together ever carry water sideways, except once in 10^11.
@@ -189,6 +190,12 @@ impl ChopTile {
             }
         }
         Self { metres, turn, k: TAU / (longest * shortest).sqrt(), waves }
+    }
+
+    /// As [`Chop::variances`].
+    pub fn variances(&self) -> [f64; 3] {
+        let sum = |size: fn(&TileWave) -> f32| self.waves.iter().map(|w| f64::from(size(w)).powi(2) / 2.0).sum();
+        [sum(|w| w.amplitude), sum(|w| w.k * w.amplitude), sum(|w| w.k * w.sideways)]
     }
 
     fn points(&self, t: f64, twiddles: &[Complex]) -> Vec<ChopPoint> {
