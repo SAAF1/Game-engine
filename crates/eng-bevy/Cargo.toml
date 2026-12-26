@@ -30,6 +30,8 @@ eng-ocean.workspace = true
 eng-physics.workspace = true
 eng-assets.workspace = true
 eng-sim.workspace = true
+# Half floats, which every GPU can blend between.
+half = "2"
 # Only for `bench_physics`, which drives bodies that `eng-physics` has no interface for yet.
 oxijolt.workspace = true
 ron.workspace = true

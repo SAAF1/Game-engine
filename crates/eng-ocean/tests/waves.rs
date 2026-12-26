@@ -17,7 +17,10 @@ fn steep() -> SeaState {
         steepness: 1.0,
         phase: 0.4,
     };
-    SeaState { waves: vec![wave(60.0, 30.0, 0.5), wave(25.0, 75.0, 0.3), wave(11.0, 300.0, 0.15)] }
+    SeaState {
+        waves: vec![wave(60.0, 30.0, 0.5), wave(25.0, 75.0, 0.3), wave(11.0, 300.0, 0.15)],
+        ..Default::default()
+    }
 }
 
 /// The formula from the interfaces: where the water resting at (x, z) is now.
@@ -101,7 +104,7 @@ fn seas_on_the_edge_of_folding_still_solve() {
     for fold in [0.99, 0.9999, 0.999_999_9] {
         let wave =
             Wave { amplitude: fold * 200.0 / TAU, wavelength: 200.0, heading_deg: 0.0, steepness: 1.0, phase: 0.0 };
-        let sea = SeaState { waves: vec![wave] };
+        let sea = SeaState { waves: vec![wave], ..Default::default() };
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
         for i in 0..2000 {
             let expected = displaced(&sea, 0.0, i as f64 * 0.1, 0.0);
@@ -125,7 +128,7 @@ fn meeting_crests_on_the_edge_of_folding_still_solve() {
     };
     for turn in [0.0, 40.0] {
         let waves = vec![wave(90.0, 0.0, 0.4), wave(31.0, turn, 0.35), wave(7.0, -turn, 0.2499)];
-        let sea = SeaState { waves };
+        let sea = SeaState { waves, ..Default::default() };
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
         for i in -150..150 {
             for j in -150..150 {
@@ -156,7 +159,8 @@ fn bad_seas_are_rejected_with_a_reason() {
         (Wave { amplitude: 9.0, steepness: 1.0, ..good }, "fold"),
     ];
     for (wave, reason) in cases {
-        let error = GerstnerOcean::new(SeaState { waves: vec![good, wave] }).unwrap_err().to_string();
+        let error =
+            GerstnerOcean::new(SeaState { waves: vec![good, wave], ..Default::default() }).unwrap_err().to_string();
         assert!(error.contains(reason), "{wave:?} gave: {error}");
     }
     assert!(SeaState::from_ron("(waves: [(amplitude: 1.0)])").is_err());

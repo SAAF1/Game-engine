@@ -17,7 +17,7 @@ use bevy::{
 };
 use std::f32::consts::{PI, TAU};
 
-/// The same numbers are in the shader. `RINGS` must be a multiple of 4.
+/// `RINGS` must be a multiple of 8, and the length of the radii in the shader is a quarter of it.
 pub const RINGS: usize = 320;
 pub const SECTORS: u32 = 176;
 /// The share of the sectors that lies inside the view.
@@ -46,6 +46,8 @@ pub struct Rings {
     pub middle: f32,
     /// How far the view reaches to either side of `middle`.
     pub half_width: f32,
+    pub rings: u32,
+    pub sectors: u32,
 }
 
 /// What the camera sees, as far as the water cares.
@@ -105,7 +107,7 @@ impl Rings {
         // A little more than the view, because waves move the water sideways.
         let half_width = (widest * 1.05 + 0.01).min(IN_VIEW * PI);
 
-        Self { radii: *radii, center: view.eye.xz(), middle, half_width }
+        Self { radii: *radii, center: view.eye.xz(), middle, half_width, rings: RINGS as u32, sectors: SECTORS }
     }
 }
 
@@ -145,7 +147,7 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     let steps = steps(coarse);
     let mut at = 0;
     let radii: [f32; RINGS] = std::array::from_fn(|ring| {
-        let wanted = steps[SAMPLES] * ring as f32 / (RINGS - 1) as f32;
+        let wanted = steps[SAMPLES] * ring.min(RINGS - 1) as f32 / (RINGS - 1) as f32;
         while at + 1 < SAMPLES && steps[at + 1] < wanted {
             at += 1;
         }
@@ -157,12 +159,12 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
 
 /// Vertices are (sector, 0, ring).
 pub fn sea_mesh() -> Mesh {
-    let rings = RINGS as u32;
-    let corners = (0..rings).flat_map(|ring| (0..SECTORS).map(move |s| [s as f32, 0.0, ring as f32]));
-    let vertex = |ring: u32, sector: u32| ring * SECTORS + sector % SECTORS;
+    let (rings, sectors) = (RINGS as u32, SECTORS);
+    let corners = (0..rings).flat_map(|ring| (0..sectors).map(move |s| [s as f32, 0.0, ring as f32]));
+    let vertex = |ring: u32, sector: u32| ring * sectors + sector % sectors;
     let mut indices = Vec::new();
     for ring in 0..rings - 1 {
-        for s in 0..SECTORS {
+        for s in 0..sectors {
             // The shader splits cells the same way in `sea_surface`.
             let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
             let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));

@@ -5,13 +5,23 @@ use eng_ocean::*;
 use std::{hint::black_box, time::Instant};
 
 fn main() {
-    let sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
-    let ocean = GerstnerOcean::new(sea).unwrap();
+    run("m1.sea.ron, 3 waves", include_str!("../../../scenarios/m1.sea.ron"));
+    run("m2.sea.ron, 112 waves", include_str!("../../../scenarios/m2.sea.ron"));
+}
+
+fn run(name: &str, sea: &str) {
+    println!("{name}");
+    let ocean = GerstnerOcean::new(SeaState::from_ron(sea).unwrap()).unwrap();
     let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 5, 12);
     let hull = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 };
     let pose = Pose { position: DVec3::Y * 4.6, rotation: DQuat::from_rotation_z(0.1) };
     let mut out = Vec::new();
 
+    time("600 samples, all over the place", |t| {
+        for i in 0..600 {
+            black_box(ocean.sample(f64::from(i) * 7.3, f64::from(i % 23) * -31.0, t));
+        }
+    });
     time("60 samples", |t| {
         for c in &hull.columns {
             black_box(ocean.sample(c.bottom.x, c.bottom.z, t));
@@ -25,7 +35,7 @@ fn main() {
 
 /// Prints the median, which other programs on the machine disturb least.
 fn time(name: &str, mut work: impl FnMut(f64)) {
-    const RUNS: usize = 20_000;
+    const RUNS: usize = 4_000;
     let mut micros: Vec<f64> = (0..RUNS)
         .map(|i| {
             let started = Instant::now();

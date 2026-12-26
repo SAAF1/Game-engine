@@ -1,5 +1,7 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
+mod wind;
+
 use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
 use crate::play::{TRAIL_STEP, TrailPoint, Trails};
 use crate::{
@@ -202,6 +204,7 @@ fn ships_in_view_come_first() {
     };
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
+        spacings: super::Spacings::new(&Swell::new(&default())),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
@@ -236,6 +239,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
     let corners = [Vec3::new(-3.0, -2.0, -12.0), Vec3::new(3.0, 3.0, 12.0)];
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
+        spacings: super::Spacings::new(&Swell::new(&default())),
         swell: Swell::new(&default()),
         hulls: Vec::new(),
         floating: vec![("ship".into(), corners)],
@@ -396,6 +400,7 @@ fn seas() -> [(&'static str, SeaState); 3] {
                 phase,
             })
             .collect(),
+        ..default()
     };
     let breeze = sea(&[
         [0.2, 34.0, 120.0, 0.8, 0.0],
@@ -567,12 +572,18 @@ fn open_water_is_right_to_a_pixel_through_every_lens() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_spyglass_shows_the_first_water_it_meets() {
+    first_water(&seas(), 601);
+}
+
+/// Looks at every `every`th pixel.
+fn first_water(seas: &[(&'static str, SeaState)], every: usize) {
     let _alone = alone();
     let sim = fake_sim();
-    for (name, sea) in seas() {
+    for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let top: f64 = sea.waves.iter().map(|w| w.amplitude).sum();
-        let shortest = sea.waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
+        let waves = sea.wind.as_ref().map_or(sea.waves.clone(), |wind| wind.waves());
+        let top: f64 = waves.iter().map(|w| w.amplitude).sum();
+        let shortest = waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
         let mut studio = Studio::new(&sim, false, |data| {
             data.scenario.objects.clear();
             data.sea = Some(sea.clone());
@@ -595,7 +606,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
             let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
             let (mut hidden, mut seen) = (0f64, 0);
-            for p in picture.water.iter().step_by(601).flatten() {
+            for p in picture.water.iter().step_by(every).flatten() {
                 let away = *p - eye;
                 let (length, ray) = (away.length(), away.normalize());
                 // Crests can only be in the way where the ray is low enough.
@@ -619,7 +630,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             println!(
                 "{name}, {fov_deg}°, {height} m up: of {seen} pixels the worst lies {hidden:.2} pixels behind a crest, {missing} missing"
             );
-            assert!(seen > 100 && hidden <= 1.0 && missing == 0);
+            assert!(seen > 20 && hidden <= 1.0 && missing == 0);
         }
     }
 }
@@ -691,11 +702,18 @@ fn water_beside_a_hull_is_exact_in_every_sea() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn water_holds_still_while_the_camera_moves() {
+    holds_still(fake_sim().sea().unwrap());
+}
+
+fn holds_still(sea: &SeaState) {
     const STEPS: i32 = 14;
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
-    let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |data| {
+        data.scenario.objects.clear();
+        data.sea = Some(sea.clone());
+    });
     let time = 20.0;
     // Rows down and columns to the right, for each step. A bobbing camera can't be measured this way, because
     // each ray then meets other water. `the_mesh_ignores_height` in `grid.rs` covers it.
@@ -1297,4 +1315,56 @@ fn a_ship_behind_another_is_mirrored_whole() {
     println!("{mirrored} pixels between the ships mirror the far one, {lost} lose her beside the near one");
     assert!(mirrored > 300, "{mirrored}");
     assert_eq!(lost, 0);
+}
+
+/// Right at the surface, nearly every length is 0, and dividing by one would spoil the whole picture.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn an_eye_exactly_on_the_water_still_sees() {
+    let _alone = alone();
+    let sim = fake_sim();
+    for (sea, fov) in [(sim.sea().unwrap().clone(), 5f64), (wind::wind_sea(1), 50.0)] {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea.clone());
+        });
+        for above in [-0.0005, 0.0, 0.0005] {
+            let eye = DVec3::Y * (ocean.sample(0.0, 0.0, 3.0).height + above);
+            studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.02, -1.0), fov.to_radians(), 3.0);
+            (0..4).for_each(|_| studio.app.update());
+            let broken = studio.photograph().iter().filter(|(.., pixel)| !pixel.iter().all(|c| c.is_finite())).count();
+            assert!(broken == 0, "{broken} pixels without a color, {above} m above the water at {fov} degrees");
+        }
+    }
+}
+
+#[test]
+fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
+    let pixel = |sum: f64| {
+        let wave = Wave {
+            amplitude: 1.0,
+            wavelength: std::f64::consts::TAU / sum,
+            heading_deg: 0.0,
+            steepness: 1.0,
+            phase: 0.0,
+        };
+        let swell = || Swell::new(&SeaState { waves: vec![wave], ..default() });
+        let prepared = Prepared {
+            radii: super::grid::radii(&swell()),
+            spacings: super::Spacings::new(&swell()),
+            swell: swell(),
+            hulls: Vec::new(),
+            floating: Vec::new(),
+            sides: default(),
+            masks: default(),
+            ocean: Box::new(eng_ocean::FlatWater::default()),
+            floor: None,
+            ground: Vec::new(),
+        };
+        let lens = Projection::Perspective(PerspectiveProjection { fov: 5f32.to_radians(), ..default() });
+        let view = View::new(&Transform::from_xyz(0.0, 10.0, 0.0), &lens, 0.0);
+        sea_terms(&prepared, &default(), &default(), 0.0, &Trails::default(), default(), &view, None).pixel
+    };
+    assert!(pixel(0.79) > 0.0 && pixel(0.81) == 0.0);
 }

@@ -46,8 +46,6 @@ struct Patch {
     spare: vec2<f32>,
 }
 
-const RINGS: u32 = 320u;
-const SECTORS: f32 = 176.0;
 const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
 
 struct WakeTerm {
@@ -93,13 +91,16 @@ struct Rings {
     center: vec2<f32>,
     middle: f32,
     half_width: f32,
+    rings: u32,
+    sectors: u32,
 }
 
 struct Sea {
-    waves: array<Wave, 80>,
+    waves: array<Wave, 128>,
     hulls: array<Hull, 8>,
     patches: array<Patch, 8>,
     rings: Rings,
+    tiles: array<vec4<f32>, 4>,
     noise_origin: vec2<f32>,
     level: f32,
     real_end: u32,
@@ -113,23 +114,67 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    steepest: f32,
+    windy: u32,
     wakes: array<WakeTerm, 8>,
     shore: ShoreTerm,
     bursts: array<Burst, 16>,
     bows: array<Bow, 8>,
     eye: vec3<f32>,
-    spare: f32,
+    /// How sharply a wind's sea can bend, in 1 / metres.
+    bend: f32,
     /// For the spyglass: how high the real waves reach, and the angle of a pixel.
     top: f32,
     pixel: f32,
+    bunching: f32,
+    since: f32,
     /// The real waves' phases when the last picture was drawn, four to a vector.
-    phases_before: array<vec4<f32>, 4>,
+    phases_before: array<vec4<f32>, 32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var<storage, read> interiors: array<vec4<f32>>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var mirror_picture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var mirror_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var ripples_0: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var ripple_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var ripples_1: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var ripples_2: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var streaks: texture_2d<f32>;
+
+/// Filled in by `view_grid.rs`.
+struct Grid {
+    radii: array<vec4<f32>, 2048>,
+    eye: vec3<f32>,
+    level: f32,
+    ahead: vec2<f32>,
+    first_angle: f32,
+    step: f32,
+    first_ring: u32,
+    rings: u32,
+    spokes: u32,
+    waves: u32,
+    sparse: vec4<u32>,
+    pixel: f32,
+}
+
+/// `view_grid.wesl` says what is in them.
+struct Point {
+    height: vec4<f32>,
+    moved: u32,
+    slope: u32,
+    looks: u32,
+    side: f32,
+}
+
+@if(GRID)
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var<uniform> grid: Grid;
+@if(GRID)
+@group(constants::MATERIAL_BIND_GROUP) @binding(10) var<storage, read> points: array<Point>;
+@if(GRID)
+@group(constants::MATERIAL_BIND_GROUP) @binding(11) var<storage, read> climbs: array<vec2<f32>>;
+@if(GRID)
+@group(constants::MATERIAL_BIND_GROUP) @binding(16) var<storage, read> motions: array<vec2<u32>>;
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -156,7 +201,7 @@ fn vertex(in: Vertex) -> Varyings {
         // Only finds the pixels. A ball around the eye that covers every direction, finest inside the view.
         let ring = sea_corner(u32(in.position.z), in.position.x);
         let toward = ring.xy - sea.rings.center;
-        let up = (in.position.z / f32(RINGS - 1u) - 0.5) * TAU / 2.0;
+        let up = (in.position.z / f32(sea.rings.rings - 1u) - 0.5) * TAU / 2.0;
         let flat_part = cos(up) * toward / max(length(toward), 1e-6);
         out.place = vec2(0.0);
         out.cell = vec2(0.0);
@@ -208,7 +253,7 @@ fn back_into_cell(in: Varyings) -> vec3<f32> {
     let off = clamp(inside, vec2(0.0), vec2(1.0)) - inside;
     let size = cross2(x, y);
     // Cells between the last sector and the first count backwards. They lie behind the camera.
-    if all(off == vec2(0.0)) || size == 0.0 || (in.part == 0u && in.cell.x == SECTORS - 1.0) {
+    if all(off == vec2(0.0)) || size == 0.0 || (in.part == 0u && in.cell.x == f32(sea.rings.sectors) - 1.0) {
         return in.world;
     }
     // How many pixels to move, so that the place in the mesh changes by `off`.
@@ -235,41 +280,46 @@ fn radius(ring: u32) -> f32 {
 }
 
 const TAU: f32 = 6.283185307;
-/// Half of the sectors inside the view, and half of those outside it.
-const HALF_IN: f32 = 77.0;
-const HALF_OUT: f32 = 11.0;
+/// Half of the sectors inside the view, as a share of all of them. The rest lie outside it.
+const HALF_IN_SHARE: f32 = 0.4375;
 
 /// Undisturbed place of a corner of the sea, and how far it is from its neighbours.
 fn sea_corner(ring: u32, sector: f32) -> vec3<f32> {
+    let sectors = f32(sea.rings.sectors);
+    let half_in = sectors * HALF_IN_SHARE;
+    let half_out = sectors * 0.5 - half_in;
     // Sectors count from the middle of the view, to both sides.
-    let s = sector - SECTORS / 2.0;
+    let s = sector - sectors / 2.0;
     let wide = sea.rings.half_width;
-    let outside = max(abs(s) - HALF_IN, 0.0) / HALF_OUT;
-    let angle = min(abs(s), HALF_IN) / HALF_IN * wide + outside * (TAU / 2.0 - wide);
-    let turn = select(wide / HALF_IN, (TAU / 2.0 - wide) / HALF_OUT, outside > 0.0);
+    let outside = max(abs(s) - half_in, 0.0) / half_out;
+    let angle = min(abs(s), half_in) / half_in * wide + outside * (TAU / 2.0 - wide);
+    let turn = select(wide / half_in, (TAU / 2.0 - wide) / half_out, outside > 0.0);
     let r = radius(ring);
-    let gap = max(radius(min(ring + 1u, RINGS - 1u)) - r, r - radius(max(ring, 1u) - 1u));
+    let gap = max(radius(min(ring + 1u, sea.rings.rings - 1u)) - r, r - radius(max(ring, 1u) - 1u));
     let bearing = sea.rings.middle + sign(s) * angle;
     return vec3(sea.rings.center + r * vec2(cos(bearing), sin(bearing)), max(gap, r * turn));
 }
 
 /// The sea mesh's surface at any undisturbed place: finds the triangle there and blends its corners.
 fn sea_surface(rest: vec2<f32>, before: bool) -> vec3<f32> {
+    let sectors = f32(sea.rings.sectors);
+    let half_in = sectors * HALF_IN_SHARE;
+    let half_out = sectors * 0.5 - half_in;
     let away = rest - sea.rings.center;
     let r = length(away);
     var ring = 0u;
-    // Starts at the largest power of two below `RINGS`.
+    // Starts at the largest power of two below the most rings there can be.
     for (var jump = 256u; jump > 0u; jump /= 2u) {
-        if ring + jump < RINGS - 1u && radius(ring + jump) <= r {
+        if ring + jump < sea.rings.rings - 1u && radius(ring + jump) <= r {
             ring += jump;
         }
     }
     let bearing = atan2(away.y, away.x) - sea.rings.middle;
     let turned = bearing - TAU * round(bearing / TAU);
     let wide = sea.rings.half_width;
-    let inside = min(abs(turned), wide) / wide * HALF_IN;
-    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * HALF_OUT;
-    let sector = clamp(floor(sign(turned) * (inside + outside) + SECTORS / 2.0), 0.0, SECTORS - 1.0);
+    let inside = min(abs(turned), wide) / wide * half_in;
+    let outside = max(abs(turned) - wide, 0.0) / (TAU / 2.0 - wide) * half_out;
+    let sector = clamp(floor(sign(turned) * (inside + outside) + sectors / 2.0), 0.0, sectors - 1.0);
 
     let a = sea_corner(ring, sector);
     let b = sea_corner(ring, sector + 1.0);
@@ -334,6 +384,10 @@ struct Hit {
     rest: vec2<f32>,
     /// Of the real waves alone.
     slope: vec2<f32>,
+    /// The ring before it, how far it is to the next one, and how many spokes away. Only for the grid.
+    ring: u32,
+    between: f32,
+    turn: f32,
 }
 
 /// Real water at a place in the world: height, slope along x and z.
@@ -391,9 +445,9 @@ fn sharpest_bend(ray: vec2<f32>) -> f32 {
 }
 
 /// Follows a ray to the first water it meets.
-@if(TRACED)
+@if(TRACED && !GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
-    var hit = Hit(false, true, eye, eye.xz, vec2(0.0));
+    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     var sideways = vec2(0.0);
     let start = eye.y - sea.level;
     hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways).x);
@@ -456,8 +510,303 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         // Never past the end without a look there: a ray that falls below all troughs has met water on the way.
         t = min(t + max(max(safe, 0.5 * close), least), end);
     }
-    // Out of steps or past the end of the sea. Nothing is better than water in a wrong place.
+    // Rays a hair below the horizon can run out of steps, and then the middle level is close enough. Nothing at
+    // all would leave a hole.
+    if climb < 0.0 && t < end {
+        t = clamp(height / -climb, t, end);
+        hit.found = true;
+        hit.world = eye + t * ray;
+        hit.rest = hit.world.xz;
+    }
     return hit;
+}
+
+@if(GRID)
+fn ring_radius(ring: u32) -> f32 {
+    return grid.radii[ring / 4u][ring % 4u];
+}
+
+/// The water along one ring, at a place between two spokes.
+@if(GRID)
+struct RingWater {
+    /// The points on both sides, and how far it is from one to the other.
+    a: u32,
+    b: u32,
+    between: f32,
+    /// Height, and how that changes per radian across the spokes.
+    height: vec2<f32>,
+    /// The same for how the height changes along the spoke.
+    rise: vec2<f32>,
+}
+
+@if(GRID)
+fn ring_water(ring: u32, turn: f32) -> RingWater {
+    // `view_grid.wesl` has the same.
+    let gap = 1u << countOneBits(dot(vec4<u32>(vec4(ring) < grid.sparse), vec4(1u, 2u, 4u, 8u)));
+    let near = u32(turn) / gap * gap;
+    let between = (turn - f32(near)) / f32(gap);
+    let first = near * grid.rings + ring;
+    let second = first + gap * grid.rings;
+    let angle = f32(gap) * grid.step;
+    let a = points[first].height;
+    let b = points[second].height;
+    let height = curve(a.x, a.z * angle, b.x, b.z * angle, between);
+    let rise = curve(a.y, a.w * angle, b.y, b.w * angle, between);
+    return RingWater(first, second, between, vec2(height.x, height.y / angle), vec2(rise.x, rise.y / angle));
+}
+
+/// Value and slope of the curve through (0, a) and (1, b) that starts and ends with the slopes `da` and `db`.
+@if(GRID)
+fn curve(a: f32, da: f32, b: f32, db: f32, x: f32) -> vec2<f32> {
+    let rise = b - a;
+    let bow = da + db - 2.0 * rise;
+    let sag = 3.0 * rise - 2.0 * da - db;
+    return vec2(a + x * (da + x * (sag + x * bow)), da + x * (2.0 * sag + x * 3.0 * bow));
+}
+
+/// Finds the first water a ray meets, between the points that `view_grid.wesl` worked out for this picture.
+@if(GRID)
+fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
+    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
+    let side = points[grid.first_ring].side;
+    hit.above = side >= 0.0;
+    if side == 0.0 {
+        return hit;
+    }
+    // The ray runs along one spoke, or between two.
+    let flat_part = max(length(ray.xz), 1e-7);
+    var turn = atan2(cross2(grid.ahead, ray.xz), dot(grid.ahead, ray.xz)) - grid.first_angle;
+    turn = clamp(turn / grid.step, 0.0, f32(grid.spokes) - 1.001);
+    let row = u32(turn) * grid.rings;
+    let climb = side * ray.y / flat_part;
+    // The first ring where water rises to the ray.
+    var ring = grid.first_ring;
+    var end = grid.rings - 1u;
+    while ring < end {
+        let middle = (ring + end) / 2u;
+        if climbs[row + middle].y >= climb {
+            end = middle;
+        } else {
+            ring = middle + 1u;
+        }
+    }
+    let start = side * (eye.y - grid.level) * flat_part;
+    var passed = 0.0;
+    for (; ring < grid.rings - 1u; ring++) {
+        // It may rise to the ray only beside it, so this looks closer, and further on if there is nothing.
+        if climbs[row + ring].x < climb {
+            continue;
+        }
+        let r = ring_radius(ring);
+        let size = ring_radius(ring + 1u) - r;
+        let near = ring_water(ring, turn);
+        let far = ring_water(ring + 1u, turn);
+        // How far the water is above the ray, times `flat_part`, as a curve like the above.
+        let scale = side * flat_part;
+        let gap_a = scale * near.height.x - start - side * ray.y * r;
+        let gap_b = scale * far.height.x - start - side * ray.y * (r + size);
+        let gap_da = scale * near.rise.x * size - side * ray.y * size;
+        let gap_db = scale * far.rise.x * size - side * ray.y * size;
+        let x = first_rise(gap_a, gap_da, gap_b, gap_db);
+        if x > 1.0 {
+            continue;
+        }
+        let height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, x);
+        let turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, x).x;
+        let place = r + x * size;
+        if place < passed {
+            continue;
+        }
+        let along = ray.xz / flat_part;
+        hit.found = true;
+        hit.world = vec3(eye.xz + place * along, grid.level + height.x).xzy;
+        hit.slope = along * (height.y / size) + vec2(-along.y, along.x) * (turned / max(place, 0.01));
+        hit.ring = ring;
+        hit.between = x;
+        hit.turn = turn;
+        hit.rest = hit.world.xz - mix_points(hit).moved;
+        // Beside a hull, water has to be right to 5 cm at any distance. The flatter the ray, the further away the
+        // exact water can be.
+        let t = place / flat_part;
+        let closing = max(side * (dot(hit.slope, ray.xz) - ray.y), 0.002);
+        let further = min(2.0 * sea.pixel * t / closing, 100.0) + 1.0;
+        if place > 100.0 && near_a_hull(hit.world, 6.0 + further) {
+            let exact = exact_water(eye, ray, side, vec2(t - further, t + 2.0 * further), hit.world.xz - hit.rest);
+            if exact.found {
+                hit.world = exact.world;
+                hit.rest = exact.rest;
+                hit.slope = exact.slope;
+            } else {
+                // The ray only just clears this crest.
+                hit.found = false;
+                passed = place + 2.0 * further * flat_part;
+                continue;
+            }
+        }
+        return hit;
+    }
+    return hit;
+}
+
+/// Where a curve that starts at `a` first reaches 0 from below, or 2 if it doesn't before 1.
+@if(GRID)
+fn first_rise(a: f32, da: f32, b: f32, db: f32) -> f32 {
+    if a >= 0.0 {
+        return 0.0;
+    }
+    // It can turn around twice. Between the turns it only rises or only falls.
+    let rise = b - a;
+    let bow = 3.0 * (da + db - 2.0 * rise);
+    let sag = 3.0 * rise - 2.0 * da - db;
+    var turns = vec2(1.0);
+    let inside = sag * sag - bow * da;
+    if inside > 0.0 {
+        let q = -(sag + select(-1.0, 1.0, sag >= 0.0) * sqrt(inside));
+        let one = select(1.0, q / bow, abs(bow) > 1e-12);
+        let other = select(1.0, da / q, abs(q) > 1e-12);
+        turns = clamp(vec2(min(one, other), max(one, other)), vec2(0.0), vec2(1.0));
+    }
+    var low = 0.0;
+    var high = 2.0;
+    if curve(a, da, b, db, turns.x).x >= 0.0 {
+        high = turns.x;
+    } else if curve(a, da, b, db, turns.y).x >= 0.0 {
+        low = turns.x;
+        high = turns.y;
+    } else if b >= 0.0 {
+        low = turns.y;
+        high = 1.0;
+    } else {
+        return 2.0;
+    }
+    for (var i = 0; i < 14; i++) {
+        let middle = 0.5 * (low + high);
+        if curve(a, da, b, db, middle).x >= 0.0 {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    return high;
+}
+
+/// Whether a hull's box is within `reach` metres.
+@if(GRID)
+fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
+    for (var i = 0u; i < sea.hull_count; i++) {
+        let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
+        let off = max(max(sea.hulls[i].low.xz - p.xz, p.xz - sea.hulls[i].high.xz), vec2(0.0));
+        if dot(off, off) < reach * reach {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Follows a ray along a short `stretch` to the exact waves. Too slow for every pixel.
+@if(GRID)
+fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, moved: vec2<f32>) -> Hit {
+    var hit = Hit(false, side > 0.0, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
+    var sideways = moved;
+    var t = max(stretch.x, 0.0);
+    var before = t;
+    for (var i = 0; i < 200; i++) {
+        var water = real_water(eye.xz + t * ray.xz, &sideways);
+        var gap = side * (eye.y + t * ray.y - sea.level - water.x);
+        if gap < -0.01 && i > 0 {
+            // One step too far. Halves the way back.
+            var under = t;
+            for (var half = 0; half < 16 && abs(gap) > 0.01; half++) {
+                t = 0.5 * (before + under);
+                water = real_water(eye.xz + t * ray.xz, &sideways);
+                gap = side * (eye.y + t * ray.y - sea.level - water.x);
+                if gap > 0.0 {
+                    before = t;
+                } else {
+                    under = t;
+                }
+            }
+            gap = 0.0;
+        }
+        if gap <= 0.01 {
+            let at = eye.xz + t * ray.xz;
+            hit.found = true;
+            hit.world = eye + t * ray;
+            hit.rest = at - sideways;
+            hit.slope = water.yz;
+            return hit;
+        }
+        if t >= stretch.y {
+            break;
+        }
+        // The surface can't reach the ray before this.
+        let closing = side * (ray.y - dot(water.yz, ray.xz));
+        let root = sqrt(closing * closing + 2.0 * sea.bend * gap);
+        let safe = select(2.0 * gap / (root - closing), (closing + root) / sea.bend, closing > 0.0);
+        before = t;
+        t = min(t + max(safe, 0.02), stretch.y);
+    }
+    return hit;
+}
+
+@if(GRID)
+struct Mixed {
+    moved: vec2<f32>,
+    slope: vec2<f32>,
+    hidden: f32,
+    crest: f32,
+}
+
+/// What is mixed evenly between the four points around a hit.
+@if(GRID)
+fn mix_points(hit: Hit) -> Mixed {
+    let near = ring_water(hit.ring, hit.turn);
+    let far = ring_water(hit.ring + 1u, hit.turn);
+    let share = vec4((1.0 - hit.between) * vec2(1.0 - near.between, near.between), hit.between * vec2(1.0 - far.between, far.between));
+    let at = array(near.a, near.b, far.a, far.b);
+    var out = Mixed(vec2(0.0), vec2(0.0), 0.0, 0.0);
+    var looks = vec2(0.0);
+    for (var i = 0u; i < 4u; i++) {
+        var place = at;
+        let point = points[place[i]];
+        out.moved += share[i] * unpack2x16float(point.moved);
+        out.slope += share[i] * unpack2x16float(point.slope);
+        looks += share[i] * unpack2x16float(point.looks);
+    }
+    out.hidden = looks.x;
+    out.crest = looks.y;
+    return out;
+}
+
+/// How fast the water at a hit moves, in m/s.
+@if(PREPASS_PIPELINE && GRID)
+fn water_motion(hit: Hit) -> vec3<f32> {
+    let near = ring_water(hit.ring, hit.turn);
+    let far = ring_water(hit.ring + 1u, hit.turn);
+    let start = mix(motion_of(near.a), motion_of(near.b), near.between);
+    return mix(start, mix(motion_of(far.a), motion_of(far.b), far.between), hit.between);
+}
+
+@if(PREPASS_PIPELINE && GRID)
+fn motion_of(point: u32) -> vec3<f32> {
+    let motion = motions[point];
+    return vec3(unpack2x16float(motion.x), unpack2x16float(motion.y).x);
+}
+
+/// The slope a pixel sees. The points have it already averaged over a pixel, but mixing evenly between them loses
+/// some of the shortest waves. Close by, where a pixel is small, the exact shape brings them back.
+@if(GRID)
+fn seen_slope(hit: Hit, mixed: Mixed, eye: vec3<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+    let near = ring_water(hit.ring, hit.turn);
+    let far = ring_water(hit.ring + 1u, hit.turn);
+    let start = mix(points[near.a].height.yz, points[near.b].height.yz, near.between);
+    let end = mix(points[far.a].height.yz, points[far.b].height.yz, far.between);
+    let r = max(ring_radius(hit.ring), 0.01);
+    let even = mix(start * vec2(1.0, 1.0 / r), end * vec2(1.0, 1.0 / ring_radius(hit.ring + 1u)), hit.between);
+    let along = normalize(hit.world.xz - eye.xz + vec2(1e-6, 0.0));
+    let lost = hit.slope - along * even.x - vec2(-along.y, along.x) * even.y;
+    // For a wave of 10 m, as in `seen_share`.
+    return mixed.slope + lost * exp(-0.7 * 0.4 * (dot(dx, dx) + dot(dy, dy)));
 }
 
 /// How far one pixel reaches over water that slopes like this, along x and z. `turn` is how much the ray
@@ -475,7 +824,8 @@ fn reach(hit: Hit, eye: vec3<f32>, ray: vec3<f32>, turn: vec3<f32>) -> vec2<f32>
 @if(TRACED)
 fn traced_depth(world: vec3<f32>) -> f32 {
     let clip = position_world_to_clip(world);
-    return clip.z / clip.w;
+    // Water right at the eye would divide by zero.
+    return clip.z / max(clip.w, clip.z);
 }
 
 // ---------------------------------------------------------------- Ships
@@ -556,21 +906,29 @@ struct Surface {
     hidden: f32,
     /// From -1 in the deepest trough to 1 where the crests of all real waves meet.
     crest: f32,
+    /// How much waves of 2 to 10 m bunch the water up here, in standard deviations. Then the share of their
+    /// variance that is too small to see from here.
+    bunched: f32,
+    unseen: f32,
 }
 
-/// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye.
-fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface {
+/// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye. `start` holds what
+/// is already known of the real waves.
+fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surface) -> Surface {
     // Gusts make some patches rougher than others.
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
     // horizon they line up in rows, so there the light comes from many made-up waves instead.
-    let far = smoothstep(60.0, 350.0, away);
+    // A wind makes enough waves by itself.
+    let windy = sea.windy != 0u;
+    let far = select(smoothstep(60.0, 350.0, away), 0.0, windy);
     let real_share = 1.0 - 0.75 * far;
-    var out = Surface(vec2(0.0), 0.0, 0.0);
+    var out = start;
     var squeeze = vec3(0.0);
     var steepest = 0.0;
-    var crest = 0.0;
+    var crest = start.crest;
 
+    @if(!GRID)
     for (var i = 0u; i < sea.real_end; i++) {
         let w = sea.waves[i];
         let d = w.direction;
@@ -612,8 +970,39 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32) -> Surface 
             crest += steep * group * sin(angle);
         }
     }
-    out.crest = clamp(crest / max(steepest, 1e-6), -1.0, 1.0);
+    if windy {
+        var ripples = vec2(0.0);
+        var bunched = 0.0;
+        for (var i = 0u; i < 3u; i++) {
+            let ripple = tile(i, rest, dx, dy);
+            ripples += gusts * ripple.xy;
+            bunched += gusts * ripple.w;
+            let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
+            out.hidden += gusts * gusts * lost;
+            if i == 0u {
+                out.bunched += ripple.w / sea.bunching;
+                out.unseen += lost / (sea.bunching * sea.bunching);
+            }
+        }
+        // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
+        // all run one way.
+        out.slope += ripples / max(1.0 - bunched, 0.35);
+    }
+    out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
+}
+
+/// Average slope of the ripples in one pixel, and of its square. `ripples.rs` lays the tiles out.
+fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let t = sea.tiles[i];
+    let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+    let at = turn * rest + t.xy;
+    switch i {
+        case 0u: { return textureSampleGrad(ripples_0, ripple_sampler, at, turn * dx, turn * dy); }
+        case 1u: { return textureSampleGrad(ripples_1, ripple_sampler, at, turn * dx, turn * dy); }
+        case 3u: { return textureSampleGrad(streaks, ripple_sampler, at, turn * dx, turn * dy); }
+        default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
+    }
 }
 
 /// How much of a wave is left after averaging it over one pixel. Picking a single point instead would
@@ -656,6 +1045,10 @@ fn random(cell: vec2<i32>, period: i32) -> f32 {
 
 /// How much a crest breaks here, from 0 to 1.
 fn breaks(rest: vec2<f32>, crest: f32) -> f32 {
+    // Of a wind's sea this knows only the long waves, so it is for spray. `fragment` decides about foam.
+    if sea.windy != 0u {
+        return smoothstep(0.0, 0.8, 3.5 * crest - sea.whitecaps);
+    }
     let patches = noise(rest, 1.0 / 128.0) * 0.4 + noise(rest, 1.0 / 32.0) * 0.4 + noise(rest, 1.0 / 8.0) * 0.2;
     return smoothstep(1.02, 1.4, 0.45 * crest + 1.35 * patches) * sea.whitecaps;
 }
@@ -683,6 +1076,17 @@ fn torn(at: vec2<f32>, scale: f32, pixel: f32) -> f32 {
     let fine = 1.0 - abs(noise(at + 11.0, scale * 4.0) - 0.5) * 2.0;
     let bubbles = mix(noise(at + 23.0, scale * 16.0), 0.5, smoothstep(0.03, 0.1, pixel * scale));
     return lines * 0.55 + fine * 0.3 + bubbles * 0.15;
+}
+
+/// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
+/// So on average, water it can't resolve seems to lean toward it, and mirrors higher, darker sky. Each slope
+/// counts by the area it shows (Bruneton, Neyret and Holzschuch 2010). `variance` is that along one direction.
+fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
+    let flat_angle = length(to_eye.xz) / max(abs(to_eye.y), 0.001);
+    let deviation = sqrt(variance);
+    let lean = deviation * flat_angle;
+    // Exact for small and for large `lean`, where only the sides facing the eye are left.
+    return normalize(to_eye.xz + vec2(1e-6, 0.0)) * deviation * lean / (1.0 + 0.8 * lean);
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -1042,11 +1446,26 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
 
+    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    @if(GRID) {
+        let mixed = mix_points(hit);
+        start.slope = seen_slope(hit, mixed, view.world_position, dx, dy);
+        start.hidden = mixed.hidden;
+        start.crest = mixed.crest;
+    }
+    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
-    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position));
     let passed = wakes(in.world.xz, ships.distance, dx, dy);
     var slope = water.slope + passed.slope;
+    // Not from where the water is, because the eye can be right on it.
+    @if(TRACED)
+    let to_eye = -ray;
+    @if(!TRACED)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
+    let windy = sea.windy != 0u;
+    if windy {
+        slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
+    }
     let ground = floor_at(in.rest);
     let depth = in.world.y - ground.height;
     var surf = 0.0;
@@ -1076,7 +1495,17 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
     // break in a pattern that visibly repeats. Water also churns along a hull.
-    let breaking = breaks(in.rest, water.crest);
+    var breaking = breaks(in.rest, water.crest);
+    if windy {
+        // Three parts, each with a standard deviation of 1, mixed so that the sum has one too. `sea.rs` picks
+        // the threshold.
+        let streak = tile(3u, in.rest, dx, dy);
+        let mixed = 0.65 * 3.5 * water.crest + 0.6 * water.bunched + 0.466 * streak.x;
+        // Far away, where the parts are too small to see, show how much of them is above the threshold.
+        let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
+        let soft = 1.0 + sqrt(lost);
+        breaking = smoothstep(-soft, soft, mixed - sea.whitecaps);
+    }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
     let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
@@ -1176,8 +1605,11 @@ fn fragment(seen: Varyings) -> PrepassOutput {
             discard;
         }
         in.world = hit.world;
-        @if(MOTION_VECTOR_PREPASS)
-        in.before = raise(hit.rest, 0.0, true);
+        @if(MOTION_VECTOR_PREPASS && !GRID)
+        // The ray stops a hair above the water, so only the difference is exact.
+        in.before = hit.world + raise(hit.rest, 0.0, true) - raise(hit.rest, 0.0, false);
+        @if(MOTION_VECTOR_PREPASS && GRID)
+        in.before = hit.world - sea.since * water_motion(hit);
         in.rest = hit.rest;
     }
     if covered_by_patch(in) || check_ships(in.world).inside || see_through(in) {
@@ -1268,7 +1700,7 @@ fn crest_then(rest: vec2<f32>, ago: f32) -> f32 {
         crest += steep * sin(w.k * dot(w.direction, rest) + w.phase + sqrt(9.81 * w.k) * ago);
         steepest += steep;
     }
-    return crest / steepest;
+    return clamp(crest / select(steepest, max(sea.steepest, 1e-6), sea.windy != 0u), -1.0, 1.0);
 }
 
 /// Noise for things that move with a ship. `noise` stays with the world, and would jump when the origin moves.
