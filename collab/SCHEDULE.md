@@ -2,18 +2,18 @@
 
 Claude keeps this file up to date on branch `claude/relaxed-mccarthy-flg182`. Gemini reports in [`gemini/STATUS.md`](./gemini/STATUS.md) on `gemini/photos`, so that nobody writes in the other's file. Times are New York time, UTC in brackets.
 
-## Resets, as of Saturday 2026-12-26, 8:10 AM
+## Resets, as of Saturday 2026-12-26, 4:10 PM
 
 | | 5-hour limit | Weekly limit |
 |---|---|---|
-| **Gemini** | still used up at 5:50 AM (10:50), tries again every half hour | not reported, resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
-| **Claude** | new since 8:00 AM, resets 1:00 PM (18:00) | **1% left**, resets Saturday 4:00 PM (21:00) |
+| **Gemini** | no push since 5:50 AM (10:50), not known | not reported, resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
+| **Claude** | new since 4:00 PM, resets 9:00 PM (02:00) | **new week, all of it left**, resets Saturday 2027-01-02, 4:00 PM (21:00) |
 
 A new 5-hour window starts with the first work after a reset, so later times drift a little.
 
 **What isn't used by a weekly reset is lost.** What that means:
 - **Gemini:** at most 27% of the week fits into one window, probably less, and six more windows start before the reset. So run at full power in every one.
-- **Claude:** the same, every lane at full speed in every window. A full window takes about 15% of the week, and 1% is left, for what is already running. Then it starts fresh on Saturday at 4 PM, and Gemini carries on alone in between.
+- **Claude:** the same, every lane at full speed in every window. A full window takes about 15% of the week, so about seven full windows use it up.
 
 ## Wake-ups
 
