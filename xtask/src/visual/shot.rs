@@ -115,6 +115,9 @@ pub fn shoot_from(code: &Path, scenario: &Path, out: &Path, extra: &[&str]) -> O
     // Not `cargo run`, which might build once more. The paths are absolute, because the program starts in the
     // folder of its code.
     let mut run = Command::new(&program.file);
+    if let Some(warning) = crate::sim::other_forces(scenario) {
+        eprintln!("{warning}");
+    }
     run.current_dir(code).arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra);
     crate::run(&mut run)?;
     if extra.contains(&"--studio") {

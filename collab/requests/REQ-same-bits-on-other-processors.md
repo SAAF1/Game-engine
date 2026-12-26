@@ -31,3 +31,5 @@ CI's Linux machines give two sets of fingerprints for the same gates. This is no
 
 ## Result
 *(PR link)*
+
+**Saves too:** a saved game knows its ocean and buoyancy by a checksum of numbers rounded to 5 digits (`Runner::water` in `eng-sim`). On another kind of processor a number on the edge of rounding could refuse a good save, wrongly but safely. When saves are to travel between machines, compare those numbers with a tolerance instead.
