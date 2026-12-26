@@ -1061,9 +1061,36 @@ struct Surface {
     unseen: f32,
 }
 
+/// The tile whose waves are too short for the mesh and still hide each other, what stands for their wavenumber, and
+/// how high the highest is, over what `tile` gives as their squeeze.
+const HIDING_TILE: u32 = 2u;
+const HIDING_K: f32 = 9.0;
+const HIDING_MOST: f32 = 0.22;
+
+/// Where the line of sight that would reach the water at `rest` first meets those waves. `back` leads to the eye and
+/// `climb` is how fast the line rises that way, over the water's own slope.
+fn first_face(rest: vec2<f32>, back: vec2<f32>, climb: f32, tall: f32, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+    // Further than two waves ahead it would only find another crest like this one.
+    let reach = min(HIDING_MOST * tall / climb, 10.0 / HIDING_K);
+    let stride = reach / 4.0;
+    var ahead = reach;
+    var gap = max(reach * climb, 1e-5);
+    for (var n = 0u; n < 8u; n++) {
+        let at = ahead - stride;
+        let over = at * climb - tall * tile(HIDING_TILE, rest + back * at, dx, dy).w;
+        if over <= 0.0 {
+            ahead -= stride * gap / max(gap - over, 1e-6);
+            break;
+        }
+        ahead = at;
+        gap = over;
+    }
+    return rest + back * ahead;
+}
+
 /// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye. `start` holds what
 /// is already known of the real waves.
-fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surface) -> Surface {
+fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, to_eye: vec3<f32>, start: Surface) -> Surface {
     // Gusts make some patches rougher than others.
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
@@ -1122,8 +1149,29 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
     if windy {
         var ripples = vec2(0.0);
         var bunched = 0.0;
+        var place = rest;
+        var dx1 = dx;
+        var dy1 = dy;
+        // From low down only the faces of waves that turn to the eye show, and each fills more of the picture than
+        // flat water would.
+        let level = max(length(to_eye.xz), 1e-4);
+        let back = to_eye.xz / level;
+        let close = 1.0 - smoothstep(60.0, 150.0, away);
+        let climb = max(to_eye.y / level - dot(out.slope, back), 0.03);
+        if close > 0.0 && to_eye.y > 0.0 && climb < 0.6 {
+            // About as much of a face as one pixel shows.
+            let left = mix(1.0, clamp(climb / (climb + 0.15), 0.1, 1.0), close);
+            dx1 += back * dot(dx, back) * (left - 1.0);
+            dy1 += back * dot(dy, back) * (left - 1.0);
+            place = first_face(rest, back, climb, close * gusts / HIDING_K, dx1, dy1);
+        }
         for (var i = 0u; i < 4u; i++) {
-            let ripple = tile(i, rest, dx, dy);
+            var ripple: vec4<f32>;
+            if i < HIDING_TILE {
+                ripple = tile(i, rest, dx, dy);
+            } else {
+                ripple = tile(i, place, dx1, dy1);
+            }
             ripples += gusts * ripple.xy;
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
@@ -1620,15 +1668,15 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         start.hidden = mixed.hidden;
         start.crest = mixed.crest;
     }
-    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
-    let pixel = sqrt(length(dx) * length(dy));
-    let passed = wakes(in.world.xz, ships.distance, dx, dy);
-    var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
     @if(TRACED)
     let to_eye = -ray;
     @if(!TRACED)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
+    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), to_eye, start);
+    let pixel = sqrt(length(dx) * length(dy));
+    let passed = wakes(in.world.xz, ships.distance, dx, dy);
+    var slope = water.slope + passed.slope;
     let windy = sea.windy != 0u;
     if windy {
         slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
