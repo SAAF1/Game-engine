@@ -58,6 +58,9 @@ From `m2/l2b-golden-sky`.
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
 ## Restart note, 2026-12-26
+**Paused on 2026-12-26 at 22:42 UTC, `@saaf1` reviews first.** State: `m2/l5-bounced-light` holds `golden_warm`, finer drizzle, the bow's spray in stills and
+two tests. `check --all` passed on 41cfa39e; `shaders` was stopped halfway. Next: merge `main`, `shaders`, open the PR. Sim still has to say if smoothing smears their sea.
+
 1. PRs #69 and #120 are done (#120 approved, the coordinator merges it).
 2. In #120: `turn` now also turns a sky with a sun and its light. In `golden-behind.look.ron` the sun
    stands behind her on the left. `golden.look.ron` stays as it was, with the sunset seen from the deck. `@saaf1` chooses.
