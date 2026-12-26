@@ -78,8 +78,8 @@ fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     sum / all
 }
 
-/// An empty world under one of our skies, and what its camera draws to.
-fn under(light: Light, quality: Quality, add: fn(&mut App)) -> (App, Handle<Image>) {
+/// An empty world under one of our skies, turned by so many degrees, and what its camera draws to.
+fn under(light: Light, turn: f32, quality: Quality, add: fn(&mut App)) -> (App, Handle<Image>) {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/looks/sea.look.ron");
     let mut app = App::new();
     app.add_plugins((
@@ -93,7 +93,9 @@ fn under(light: Light, quality: Quality, add: fn(&mut App)) -> (App, Handle<Imag
         (ScenePlugin, ModelPlugin, CinemaPlugin),
     ));
     add(&mut app);
-    app.insert_resource(Cinema::load(&file, light).unwrap()).insert_resource(Look { light, quality });
+    let mut cinema = Cinema::load(&file, light).unwrap();
+    cinema.choice.turn += turn;
+    app.insert_resource(cinema).insert_resource(Look { light, quality });
     let mut image = Image::new_target_texture(SIZE, SIZE, TextureFormat::Rgba16Float, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
@@ -114,10 +116,18 @@ fn under(light: Light, quality: Quality, add: fn(&mut App)) -> (App, Handle<Imag
 
 #[test]
 fn the_sky_and_its_reflection_agree_with_the_sun() {
-    let (mut app, target) = under(Light::Sunset, Quality::Low, |_| {});
-    let to_sun = -sun_direction(Light::Sunset).normalize();
+    [0.0, 90.0].into_iter().for_each(sky_and_sun_agree);
+}
+
+fn sky_and_sun_agree(turn: f32) {
+    let (mut app, target) = under(Light::Sunset, turn, Quality::Low, |_| {});
+    let world = app.world_mut();
+    let sun = world.query_filtered::<&Transform, With<DirectionalLight>>().single(world).unwrap();
+    let to_sun = *sun.back();
+    let expected = Quat::from_rotation_y(turn.to_radians()) * -sun_direction(Light::Sunset).normalize();
+    assert!(to_sun.distance(expected) < 1e-4, "turned by {turn}, sunlight comes from {to_sun}, not {expected}");
     let found = brightest(&mut app, &target, to_sun);
-    assert!(found.length() < 0.1, "the sun should be in the middle, but is at {found}");
+    assert!(found.length() < 0.1, "turned by {turn}, the sun should be in the middle, but is at {found}");
 
     // Now a mirror in front of a camera that turns its back on the sun. The light itself would shine in it too.
     let world = app.world_mut();
@@ -135,7 +145,10 @@ fn the_sky_and_its_reflection_agree_with_the_sun() {
     let at = Transform::from_translation(Vec3::Y * 50.0 - to_sun * 10.0).looking_to(to_sun, Vec3::Y);
     world.spawn((Mesh3d(mesh), MeshMaterial3d(material), at));
     let found = brightest(&mut app, &target, -to_sun);
-    assert!(found.length() < 0.25, "the sun's glow should be mirrored in the middle, but is at {found}");
+    assert!(
+        found.length() < 0.25,
+        "turned by {turn}, the sun's glow should be mirrored in the middle, but is at {found}"
+    );
 }
 
 #[test]
@@ -174,7 +187,7 @@ fn card(app: &mut App, ahead: f32, size: f32, color: Color, alpha_mode: AlphaMod
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn glass_nearby_has_no_haze_whatever_is_behind_it() {
     let red = |wall: bool, glass: bool| {
-        let (mut app, target) = under(Light::Noon, Quality::Low, |_| {});
+        let (mut app, target) = under(Light::Noon, 0.0, Quality::Low, |_| {});
         if wall {
             card(&mut app, 4000.0, 9000.0, Color::BLACK, AlphaMode::Opaque);
         }
@@ -197,18 +210,36 @@ fn glass_nearby_has_no_haze_whatever_is_behind_it() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn drizzle_stands_still_with_the_time() {
-    let (mut app, target) = under(Light::Overcast, Quality::Medium, |_| {});
-    // Before anything dark, drops show.
-    card(&mut app, 60.0, 200.0, Color::BLACK, AlphaMode::Opaque);
-    let pictures = [(); 3].map(|_| view(&mut app, &target, Vec3::NEG_Z));
-    let light: Vec<_> = pictures[0].iter().map(|p| p[1]).collect();
-    let (most, least) = (light.iter().copied().fold(0.0, f32::max), light.iter().copied().fold(1.0, f32::min));
-    assert!(most > least + 0.02, "no drops to be seen: {least} to {most}");
-    for later in &pictures[1..] {
-        let moved = pictures[0].iter().zip(later).filter(|(a, b)| (a[1] - b[1]).abs() > 0.1 * (most - least));
-        let moved = moved.count() as f32 / light.len() as f32;
-        assert!(moved < 0.005, "{:.1}% of the pixels changed", moved * 100.0);
-    }
+    // The share of pixels that change by a tenth of a drop between pictures of the same moment, and the greatest change.
+    let changes = |ropes: usize| {
+        let (mut app, target) = under(Light::Overcast, 0.0, Quality::Medium, |_| {});
+        // Before anything dark, drops show.
+        card(&mut app, 60.0, 200.0, Color::BLACK, AlphaMode::Opaque);
+        let world = app.world_mut();
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(0.02, 4.0, 0.02));
+        let look = StandardMaterial { base_color: Color::BLACK, unlit: true, ..default() };
+        let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+        for i in 0..ropes {
+            let at = Transform::from_xyz(0.09 * (i as f32 - 7.5), 50.0, -1.3).with_rotation(Quat::from_rotation_z(0.1));
+            world.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at));
+        }
+        let pictures = [(); 5].map(|_| view(&mut app, &target, Vec3::NEG_Z));
+        let light: Vec<_> = pictures[0].iter().map(|p| p[1]).collect();
+        let (most, least) = (light.iter().copied().fold(0.0, f32::max), light.iter().copied().fold(1.0, f32::min));
+        assert!(most > least + 0.02, "no drops to be seen: {least} to {most}");
+        let mut worst = (0.0_f32, 0.0_f32);
+        for later in &pictures[1..] {
+            let change = pictures[0].iter().zip(later).map(|(a, b)| (a[1] - b[1]).abs() / (most - least));
+            let share = change.clone().filter(|c| *c > 0.1).count() as f32 / light.len() as f32;
+            worst = (worst.0.max(share), worst.1.max(change.fold(0.0, f32::max)));
+        }
+        worst
+    };
+    let (share, _) = changes(0);
+    assert!(share < 0.005, "{:.1}% of the pixels changed", share * 100.0);
+    // Smoothing's shake moves the edges of thin things nearby. Drops may fade a little there, but not come and go.
+    let (_, greatest) = changes(16);
+    assert!(greatest < 0.5, "beside ropes a pixel changed by {greatest:.2} of a drop");
 }
 
 /// See `flicker.wesl`.
@@ -224,7 +255,7 @@ impl Material for Flicker {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn smoothing_forgets_restless_water_sooner() {
-    let (mut app, target) = under(Light::Noon, Quality::Medium, |app| {
+    let (mut app, target) = under(Light::Noon, 0.0, Quality::Medium, |app| {
         app.add_plugins(MaterialPlugin::<Flicker>::default());
         embedded_asset!(app, "flicker.wesl");
     });

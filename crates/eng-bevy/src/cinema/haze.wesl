@@ -67,11 +67,21 @@ fn random(at: vec2<i32>, seed: u32) -> f32 {
 /// open, a little brighter than what is behind it.
 @fragment
 fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
-    // For the sky any point on the ray will do, because it is never in front of rain.
     // Drawn after smoothing, so nothing would smooth the shake.
-    let away = from_eye(steady(spot(in.uv)), max(distance_code, 1e-6));
-    let seen = select(length(away), 1e9, distance_code == 0.0);
+    let still = steady(spot(in.uv));
+    let away = from_eye(still, 0.001);
+    // How far one sees around the spot in the shaken depth, and how much each pixel there counts. One pixel alone would make
+    // drops flicker at the edges of near things. The code is one over the distance.
+    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
+    let middle = vec2<i32>(floor(place));
+    var seen: array<f32, 9>;
+    var counts: array<f32, 9>;
+    for (var i = 0; i < 9; i++) {
+        let at = middle + vec2(i % 3 - 1, i / 3 - 1);
+        let weight = saturate(1.5 - abs(vec2<f32>(at) + 0.5 - place)) * 0.5;
+        seen[i] = length(away) * 0.001 / max(textureLoad(depth, at, 0), 1e-9);
+        counts[i] = weight.x * weight.y;
+    }
     let ray = normalize(away);
     let level = max(length(ray.xz), 0.05);
     // Radians a pixel covers.
@@ -80,7 +90,11 @@ fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var radius = 1.5;
     for (var layer = 0u; layer < 5u; layer++) {
         let reach = radius / level;
-        if reach < seen {
+        var free = 0.0;
+        for (var i = 0; i < 9; i++) {
+            free += select(0.0, counts[i], reach < seen[i]);
+        }
+        if free > 0.0 {
             let height = view.world_position.y + reach * ray.y;
             // Wind leans it.
             let around = atan2(ray.x, ray.z) * radius + 0.12 * height;
@@ -98,7 +112,7 @@ fn drizzle(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 let thick = 0.0004;
                 let shown = max(0.0022, 0.5 * pixel * reach);
                 let across = saturate((shown - aside) / shown + 0.5) * thick / shown;
-                amount += across * (1.0 - smoothstep(0.015, 0.045, along));
+                amount += free * across * (1.0 - smoothstep(0.015, 0.045, along));
             }
         }
         radius *= 1.9;
