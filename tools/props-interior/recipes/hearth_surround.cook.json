@@ -1,0 +1,14 @@
+{
+  "source": "../../../out/props-interior/interior/hearth_surround.glb",
+  "name": "hearth_surround",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.38,
+    0.14,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

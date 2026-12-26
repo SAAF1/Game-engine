@@ -1,0 +1,14 @@
+{
+  "source": "../../../out/props-interior/interior/timber_bench.glb",
+  "name": "timber_bench",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.3,
+    0.1,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}
