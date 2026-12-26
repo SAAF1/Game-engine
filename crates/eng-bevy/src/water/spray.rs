@@ -67,6 +67,9 @@ pub struct SprayMaterial {
     pub sea: SeaTerms,
     #[storage(1, read_only)]
     pub interiors: Handle<ShaderBuffer>,
+    #[texture(17)]
+    #[sampler(5)]
+    pub lace: Handle<Image>,
 }
 
 impl Material for SprayMaterial {
@@ -111,6 +114,7 @@ pub fn spray(
     materials: &mut Assets<SprayMaterial>,
     sea: SeaTerms,
     interiors: Handle<ShaderBuffer>,
+    lace: Handle<Image>,
 ) -> impl Bundle {
     let cards = BURSTS as u32 * CARDS_PER_BURST + CREST_CARDS;
     let corners = (0..cards).flat_map(|card| {
@@ -143,7 +147,7 @@ pub fn spray(
         .with_inserted_indices(Indices::U32(indices));
     (
         Mesh3d(mesh.add(cards)),
-        MeshMaterial3d(materials.add(SprayMaterial { sea, interiors })),
+        MeshMaterial3d(materials.add(SprayMaterial { sea, interiors, lace })),
         NoFrustumCulling,
         NotShadowCaster,
     )

@@ -96,6 +96,9 @@ struct WaterMaterial {
     ripples_2: Handle<Image>,
     #[texture(8)]
     streaks: Handle<Image>,
+    /// The pattern of foam, see [`ripples::lace`].
+    #[texture(17)]
+    lace: Handle<Image>,
     /// A wind's sea, worked out for this view, see [`view_grid`].
     #[uniform(9)]
     grid: GridTerms,
@@ -402,6 +405,7 @@ fn spawn(
     };
     let view = View::new(&Transform::default(), &Projection::default(), 0.0);
     let mut tiles = prepared.swell.ripples.as_ref().map(|r| r.images()).unwrap_or_default().into_iter();
+    let lace = images.add(ripples::lace());
     let [ripples_0, ripples_1, ripples_2, streaks] =
         std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let mirror = images.add(mirror_image(UVec2::splat(2)));
@@ -420,6 +424,7 @@ fn spawn(
         ripples_1,
         ripples_2,
         streaks,
+        lace: lace.clone(),
         interiors: interiors.clone(),
         sea: sea_terms(
             &prepared,
@@ -433,7 +438,7 @@ fn spawn(
         ),
     });
     let sea = materials.get(&material).expect("just added").sea.clone();
-    commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors));
+    commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
     for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
         commands.spawn((
