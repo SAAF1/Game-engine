@@ -159,7 +159,7 @@ export class Parts {
     // Laid strands only show on rope thicker than a finger. Thin lines on a small gun are made a little stouter.
     const real = r * (this.place?.scale ?? 1);
     if (real < 0.0065) r *= 1.4;
-    if (level || plain || real < 0.0065) return void this.tube(material, resample(points, r * [5, 14, 30][level]), r, { sides: [5, 4, 3][level], id, look: 0.47 });
+    if (level || plain || real < 0.009) return void this.tube(material, resample(points, r * [5, 14, 30][level]), r, { sides: [5, 4, 3][level], id, look: 0.47 });
     const line = resample(points, r * 2.4), pitch = r * 7.5;
     let up = null, far = 0;
     const frames = line.map((p, i) => {

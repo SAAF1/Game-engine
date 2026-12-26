@@ -66,14 +66,14 @@ function planking(m, side) {
         const tilted = copper && !level ? unit(add(out, up, -0.018)) : out;
         return { p: add(p, out, copper ? 0.003 + (k % 2) * 0.0015 : wale + shift - PLANK / 2), side: unit(cross(tilted, cross(up, tilted))), up: tilted, width: width - gap };
       };
-      const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper && !level ? 1.2 : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
+      const frames = between2(list[k] + end, list[k + 1] - end + (copper ? 0.03 : 0), copper ? [1.2, 5, 5][level] : STEP[level]).map((u) => place(Math.min(STATIONS, u)));
       m.sweep(MATERIAL[paint], frames, copper ? 0.003 : PLANK, copper ? { laid: true, sheet: true, wear: 0.6 } : { laid: true, round: 0.005, wear: wale ? 0.9 : 0.7 });
       if (level) continue;
       if (copper && side === FINE.side && near(zAt(list[k]), 2.5) && at(list[k], j)[1] > -0.6) {
         for (let u = list[k] + 0.1; u < list[k + 1]; u += 0.2) { const f = place(u); m.lathe('surface:copper', add(add(f.p, f.side, (f.width / 2 - 0.018) * Math.sign(f.side[1])), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
         for (const q of [-0.3, 0, 0.3]) { const f = place(list[k] + 0.04); m.lathe('surface:copper', add(add(f.p, f.side, f.width * q), f.up, 0.0015), f.up, [[0, 0.0055], [0.002, 0.0001]], { sides: 5, look: 0.85 }); }
       } else if (!copper && near(zAt(list[k]), 9)) {
-        for (let u = Math.ceil(list[k] + 0.3); u < list[k + 1] - 0.2; u++) for (const q of [-0.27, 0.27]) { const f = place(u + q * 0.3); if (near(f.p[2], 5)) m.bolt(add(add(f.p, f.side, f.width * q), f.up, PLANK / 2), f.up, 0.009, MATERIAL[paint]); }
+        for (let u = Math.ceil(list[k] + 0.3); u < list[k + 1] - 0.2; u++) for (const q of [-0.27, 0.27]) { const f = place(u + q * 0.3); if (near(f.p[2], 4) && f.p[1] > 0.3) m.bolt(add(add(f.p, f.side, f.width * q), f.up, PLANK / 2), f.up, 0.009, MATERIAL[paint]); }
       }
     }
   }

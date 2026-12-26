@@ -279,6 +279,7 @@ function grass(m) {
   const { level } = m, tufts = [880, 420, 0][level];
   for (let k = 0; k < tufts; k++) {
     restart(`tuft ${k}`);
+    if (level === 0 && k % 3 === 0 && k > 420) continue;
     const near = k % 3 !== 0, z = near ? between(19, 60) : between(-10, 95), inland = grassFrom(z) - 0.9 + Math.abs(random() + random() - 0.6) * (near ? 7 : 15), x = SHORE - inland, dry = random() < 0.35;
     if (Math.abs(x - HOUSE[0]) < 5.7 && Math.abs(z - HOUSE[2]) < 3.7) continue;
     const part = m.part(dry ? 'surface:turf/dry' : 'surface:turf/blade'), blades = level ? 6 : 7, tall = between(0.16, 0.42) * (dry ? 1.25 : 1), id = random();
@@ -630,7 +631,7 @@ export async function makeShore(library) {
   const { png, ground } = await groundPicture();
   return { models, counts, png, ground, solids: { rocks: rockSolids(false), beach: beachSolids(), boathouse: houseSolids() } };
 }
-const LEVELS = { beach: [2.4, 0.7, 0], boathouse: [0.5, 0.2, 0] };
+const LEVELS = { beach: [2.4, 0.7, 0], boathouse: [1.2, 0.2, 0] };
 /** Of what `makeShore` returns. The ground is one height map; everything that lies on it has shapes of its own. */
 export const shoreRecipe = (name, { solids, ground }) => ({ source: `${name}.glb`, ...(name === 'shore' ? { ground } : { solids: solids[name] }), ...(name === 'beach' && { ends: ['*'] }), ...(LEVELS[name] && { lodScreenHeights: LEVELS[name] }) });
 
