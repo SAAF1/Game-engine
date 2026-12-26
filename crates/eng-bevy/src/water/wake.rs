@@ -81,6 +81,7 @@ mod tests {
         let at = |time: f64| TrailPoint {
             time,
             pose: Pose { position: DVec3::new(0.0, 0.0, -4.0 * time), ..Pose::IDENTITY },
+            sailed: 4.0 * time,
         };
         let trail = VecDeque::from([at(0.0), at(0.5), at(1.0), at(1.5), at(3.0), at(4.5)]);
         let now = at(4.0).pose;

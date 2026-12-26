@@ -59,9 +59,11 @@ The first one read as white paint on the planks. Now:
 
 ## Left after the PR, worst first
 1. The bow's foam is one flat pure white, also in shade: give it its own normals and shade, color 0.7 to 0.8.
-2. One spike in the sheet is twice as high as the rest, with a straight cut edge.
+2. The sheet's top still has straight cut edges. The tall spike is gone.
 3. A hard line between foam and water, where the plate has lace and drops (mask: `G16/foam_lace.jpg` on `gemini/photos`).
 4. Overcast spray looks like grey smoke, apart from the foam.
 5. Whitecaps are flat patches (L7).
 6. The teal band at the waterline is too green.
 7. The first 2 m at the stem have hardly any foam.
+8. Water vanishes under a jetty: `shore.rs` takes the highest fixed triangle as the ground.
+9. From the review of #117, later: fog without alpha on see-through water in overcast; the 10 m grid of crest spray doesn't fit the 1,024 m after which noise repeats; the spray mesh of about 56,000 triangles is always drawn, also with no ship near.

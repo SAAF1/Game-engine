@@ -5,7 +5,7 @@ use crate::{
     scene::{CurrentFrame, Hit, Hits, SceneSet},
 };
 use bevy::prelude::*;
-use eng_core::{DT, Pose};
+use eng_core::{DT, DVec3, Pose};
 use eng_physics::Stride;
 use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
 use std::{
@@ -29,6 +29,18 @@ pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
 pub struct TrailPoint {
     pub time: f64,
     pub pose: Pose,
+    /// Metres sailed since the trail began, less those sailed astern.
+    pub sailed: f64,
+}
+
+impl TrailPoint {
+    /// The point after this one. Going up and down or sideways isn't sailing.
+    pub fn then(&self, time: f64, pose: Pose) -> Self {
+        let way = pose.position - self.pose.position;
+        let ahead = pose.rotation * DVec3::NEG_Z;
+        let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+        Self { time, pose, sailed: self.sailed + way.dot(ahead) }
+    }
 }
 
 pub const TRAIL_STEP: f64 = 0.5;
@@ -56,7 +68,9 @@ impl Trails {
             {
                 trail.clear();
             }
-            trail.push_back(TrailPoint { time: frame.time, pose: object.value });
+            let (time, pose) = (frame.time, object.value);
+            let point = trail.back().map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
+            trail.push_back(point);
             if trail.len() > TRAIL_POINTS {
                 trail.pop_front();
             }

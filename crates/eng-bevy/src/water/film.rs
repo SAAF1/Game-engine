@@ -9,7 +9,7 @@ use super::{
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
-    play::{TRAIL_POINTS, TrailPoint, Trails},
+    play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
 };
 use bevy::{
@@ -250,37 +250,48 @@ fn soak(
         material.terms.time = (frame.0.time % 3600.0) as f32;
     }
     for (name, corners) in &prepared.floating {
-        let Some(film) = films.0.get(name) else { continue };
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let trail = trails.0.get(name).cloned().unwrap_or_default();
         if to_render(object.value.position, &origin).distance(eye.translation) > REACH + corners[1].length() {
             continue;
         }
-        let now = TrailPoint { time: frame.0.time, pose: object.value };
+        let (time, pose) = (frame.0.time, object.value);
+        // Not one that she jumped away from.
+        let last = trail.iter().rev().find(|p| p.time < time);
+        let last = last.filter(|p| p.pose.position.distance(pose.position) <= FASTEST * TRAIL_STEP);
+        let now = last.map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
         let past = pasts.entry(name.clone()).or_default();
         let sides = &prepared.sides[name];
         past.learn(&*prepared.ocean, sides, trail.iter().filter(|p| p.time < now.time));
         let far = to_render(object.value.position, &origin).distance(eye.translation);
-        thrown.extend(past.bursts(sides, now.time, &origin).map(|burst| (far + burst.ago, burst)));
+        // Crates and rafts float too, but only a hull has a bow.
+        let hull = prepared.masks.contains_key(name);
+        thrown.extend(past.bursts(sides, now.time, &origin).filter(|_| hull).map(|burst| (far + burst.ago, burst)));
         let current = reached(&*prepared.ocean, sides, &now);
-        let Some(mut material) = materials.get_mut(film) else { continue };
-        let inverse = object.value.rotation.inverse();
-        let offset = inverse * (origin.0 - object.value.position);
-        let terms = &mut material.terms;
-        terms.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
-        terms.lines = past.lines(now.time, &current);
-        terms.time = (now.time % 3600.0) as f32;
-        terms.speed = trail.iter().rev().find(|p| p.time < now.time - 0.4).map_or(0.0, |before| {
-            ((now.pose.position - before.pose.position).length() / (now.time - before.time)) as f32
-        });
+        let speed = speed_ahead(&*prepared.ocean, trail.iter(), &now) as f32;
+        if let Some(mut material) = films.0.get(name).and_then(|film| materials.get_mut(film)) {
+            let inverse = object.value.rotation.inverse();
+            let offset = inverse * (origin.0 - object.value.position);
+            let terms = &mut material.terms;
+            terms.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
+            terms.lines = past.lines(now.time, &current);
+            terms.time = (now.time % 3600.0) as f32;
+            terms.speed = speed;
+        }
+        if !hull {
+            continue;
+        }
         let stem = now.pose.point_to_world(DVec3::new(0.0, current[0], sides[0].z));
         let ahead = (now.pose.rotation * DVec3::NEG_Z).as_vec3().xz().normalize_or(Vec2::NEG_Y);
+        let length = (0.48 * (sides[STATIONS - 1].z - sides[0].z)).min(13.0);
         let bow = Bow {
             place: to_render(stem, &origin),
-            speed: terms.speed,
-            half_width: Vec4::from_array([0.0, 3.0, 6.0, 9.0].map(|metres| half_width(sides, metres))),
+            speed,
+            half_width: Vec4::from_array([0.0, 1.0, 2.0, 3.0].map(|part| half_width(sides, part / 3.0 * length))),
             ahead,
-            spare: Vec2::ZERO,
+            // The pattern repeats after as many metres.
+            sailed: now.sailed.rem_euclid(1024.0) as f32,
+            length: length as f32,
         };
         bows.push((far, bow));
     }
@@ -288,6 +299,26 @@ fn soak(
     thrown.sort_by(|a, b| a.0.total_cmp(&b.0));
     bursts.bursts = std::array::from_fn(|i| thrown.get(i).map(|(_, burst)| *burst).unwrap_or_default());
     bursts.bows = std::array::from_fn(|i| bows.get(i).map(|(_, bow)| *bow).unwrap_or_default());
+}
+
+/// Metres per second that she moves ahead through the water, over the last half second or so. Going astern, up and
+/// down, or along with the waves counts for nothing, and neither does a jump.
+fn speed_ahead<'a>(
+    ocean: &dyn WaterSurface,
+    trail: impl DoubleEndedIterator<Item = &'a TrailPoint>,
+    now: &TrailPoint,
+) -> f64 {
+    let Some(before) = trail.rev().find(|p| p.time < now.time - 0.4) else { return 0.0 };
+    let seconds = now.time - before.time;
+    let way = now.pose.position - before.pose.position;
+    if way.length() > FASTEST * seconds {
+        return 0.0;
+    }
+    let ahead = now.pose.rotation * DVec3::NEG_Z;
+    let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+    let middle = 0.5 * (now.pose.position + before.pose.position);
+    let water = ocean.sample(middle.x, middle.z, 0.5 * (now.time + before.time)).velocity;
+    ((way / seconds - water).dot(ahead)).max(0.0)
 }
 
 /// Height of the water at each place, in the ship's own space.
@@ -351,7 +382,7 @@ impl Past {
             let [(before, low), (point, high)] = pair else { return None };
             let seconds = point.time - before.time;
             let velocity = (point.pose.position - before.pose.position) / seconds;
-            let speed = velocity.length();
+            let speed = ((point.sailed - before.sailed) / seconds).max(0.0);
             let sinking = ((high[0] - low[0]) / seconds).max(0.0);
             // A bow that is out of the water, or deep under it, throws nothing.
             let blow = 0.2 * speed + 0.4 * sinking * (speed / 3.0).min(1.0) - 0.3;
@@ -395,7 +426,27 @@ impl Past {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eng_ocean::FlatWater;
     use eng_ocean::{GerstnerOcean, SeaState};
+
+    #[test]
+    fn only_sailing_ahead_makes_a_bow_wave() {
+        let speed = |velocity: DVec3, jump: DVec3| {
+            let pose = |t: f64| Pose { position: velocity * t, ..Pose::IDENTITY };
+            let start = TrailPoint { time: 0.0, pose: pose(0.0), sailed: 0.0 };
+            let trail: Vec<_> = std::iter::successors(Some(start), |p| Some(p.then(p.time + 0.5, pose(p.time + 0.5))))
+                .take(9)
+                .collect();
+            let mut now = trail[8].then(4.25, pose(4.25));
+            now.pose.position += jump;
+            (speed_ahead(&FlatWater::default(), trail.iter(), &now), trail[8].sailed)
+        };
+        let (ahead, sailed) = speed(DVec3::new(0.0, 0.0, -4.0), DVec3::ZERO);
+        assert!((ahead - 4.0).abs() < 1e-9 && (sailed - 16.0).abs() < 1e-9, "{ahead} {sailed}");
+        assert_eq!(speed(DVec3::new(0.0, 0.0, 4.0), DVec3::ZERO).0, 0.0, "astern");
+        assert_eq!(speed(DVec3::new(0.0, -4.0, 0.0), DVec3::ZERO).0, 0.0, "falling");
+        assert_eq!(speed(DVec3::new(0.0, 0.0, -4.0), DVec3::new(0.0, 0.0, -300.0)).0, 0.0, "a jump");
+    }
 
     #[test]
     fn planks_stay_wet_where_a_wave_has_been() {
@@ -403,9 +454,10 @@ mod tests {
         let ocean = GerstnerOcean::new(sea).unwrap();
         let sides = sides(&[], 0.0, [Vec3::new(-3.0, -2.0, -12.0), Vec3::new(3.0, 3.0, 12.0)]);
         assert_eq!((sides[0], sides[STATIONS]), (DVec3::new(3.0, 0.0, -12.0), DVec3::new(-3.0, 0.0, -12.0)));
-        let trail: Vec<_> = (0..60).map(|i| TrailPoint { time: i as f64 / 2.0, pose: Pose::IDENTITY }).collect();
+        let trail: Vec<_> =
+            (0..60).map(|i| TrailPoint { time: i as f64 / 2.0, pose: Pose::IDENTITY, sailed: 0.0 }).collect();
         let mut past = Past::default();
-        let now = TrailPoint { time: 29.9, pose: Pose::IDENTITY };
+        let now = TrailPoint { time: 29.9, pose: Pose::IDENTITY, sailed: 0.0 };
         past.learn(&ocean, &sides, trail.iter());
         let current = reached(&ocean, &sides, &now);
         let lines = past.lines(now.time, &current);

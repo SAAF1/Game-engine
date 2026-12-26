@@ -51,11 +51,14 @@ pub struct Bow {
     pub place: Vec3,
     /// Metres per second.
     pub speed: f32,
-    /// Half the hull's width at the waterline, 0, 3, 6 and 9 m behind the stem.
+    /// Half the hull's width at the waterline, at the start of the wave, a third and two thirds along, and at its end.
     pub half_width: Vec4,
     /// As (x, z).
     pub ahead: Vec2,
-    pub spare: Vec2,
+    /// Metres she has sailed, so that the foam's pattern stays with the water.
+    pub sailed: f32,
+    /// How far aft the wave reaches along the hull.
+    pub length: f32,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]

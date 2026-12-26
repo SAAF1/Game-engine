@@ -75,7 +75,8 @@ struct Bow {
     speed: f32,
     half_width: vec4<f32>,
     ahead: vec2<f32>,
-    spare: vec2<f32>,
+    sailed: f32,
+    length: f32,
 }
 
 struct Burst {
@@ -743,7 +744,7 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let height = min(grown, most);
     let broken = smoothstep(0.55, 1.05, grown / max(0.75 * depth, 0.01)) * smoothstep(0.02, 0.1, sea.shore.height);
     // The front gets ever steeper. On the beach the water rushes up and takes its time to run back.
-    let front = mix(mix(0.42, 0.16, smoothstep(3.0, 0.8, depth)), 0.3, smoothstep(0.4, 0.0, depth));
+    let front = mix(mix(0.42, 0.16, 1.0 - smoothstep(0.8, 3.0, depth)), 0.3, 1.0 - smoothstep(0.0, 0.4, depth));
     let bent = select(0.5 * part / (1.0 - front), 0.5 + 0.5 * (part - 1.0 + front) / front, part > 1.0 - front);
     let peaked = mix(1.2, 2.2, broken);
     let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), peaked);
@@ -1041,7 +1042,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         // White from where the front falls over, thinning out behind it until the next wave comes.
         let front = smoothstep(0.86, 0.97, here.since);
         let trail = exp(-here.since * 4.5) * (0.35 + 0.9 * noise(in.rest, 0.25));
-        let edge = (1.0 - smoothstep(0.02, 0.16, depth)) * (0.45 + 0.4 * smoothstep(0.5, 0.1, here.since) + 0.4 * front);
+        let edge = (1.0 - smoothstep(0.02, 0.16, depth)) * (0.45 + 0.4 * (1.0 - smoothstep(0.1, 0.5, here.since)) + 0.4 * front);
         surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.24 + 0.6 * trail), 0.9 * edge);
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // The water carries its foam up the beach and back.
@@ -1249,26 +1250,34 @@ fn crest_then(rest: vec2<f32>, ago: f32) -> f32 {
     return crest / steepest;
 }
 
-const CURL_LENGTH: f32 = 13.0;
+/// Noise for things that move with a ship. `noise` stays with the world, and would jump when the origin moves.
+@if(SPRAY)
+fn own_noise(at: vec2<f32>, scale: f32) -> f32 {
+    return noise(at - sea.noise_origin, scale);
+}
 
 /// A place on the curl: `along` from 0 at the stem to 1, `across` from -1 at the hull to 1 outside.
 @if(SPRAY)
 fn curl_at(b: Bow, side: f32, along: f32, across: f32) -> vec3<f32> {
-    let behind = CURL_LENGTH * along;
-    let third = min(u32(behind / 3.0), 2u);
-    let hull = mix(b.half_width[third], b.half_width[third + 1u], min(behind / 3.0 - f32(third), 1.0));
+    let behind = b.length * along;
+    let third = min(u32(3.0 * along), 2u);
+    let hull = mix(b.half_width[third], b.half_width[third + 1u], min(3.0 * along - f32(third), 1.0));
     let out_dir = side * vec2(-b.ahead.y, b.ahead.x);
     let at_stem = b.place.xz - b.ahead * behind;
-    let lumps_here = lumps(at_stem * 1.5 + b.ahead * b.speed * sea.time * 1.5) - 0.2;
+    // The pattern stays with the water while she moves on.
+    let passed = vec2(b.sailed - behind, 16.0 * side);
+    let lumps_here = lumps(passed - sea.noise_origin) - 0.2;
     // It peels off the hull as it runs aft, and gets wider and lower.
     let wide = 0.4 + 0.09 * behind;
     let middle = hull + 0.2 + 0.09 * behind + 0.3 * lumps_here;
-    // A bow throws water up about as high as it would fall from to be this fast, and the thin top goes higher.
-    let high = 1.25 * b.speed * b.speed / 19.62 * smoothstep(0.0, 0.05, along) * exp(-behind / (1.0 + 1.1 * b.speed))
-        * (0.55 + 2.2 * lumps_here) * smoothstep(1.0, 0.7, along);
-    // Torn along its top into tongues, which stay with the water while she moves on.
-    let tongue = noise(at_stem + 5.0, 2.0) * 0.6 + noise(at_stem + 9.0, 4.0) * 0.6;
-    let torn = tongue * tongue * 2.2 - 0.5;
+    // A bow throws water up about as high as it would fall from to be this fast, up to a limit, because it breaks up.
+    // The highest tongue is about 1 m at 4 m/s and 2.3 m at 8.
+    let head = 2.0 * (1.0 - exp(-b.speed * b.speed / 39.24));
+    let high = 0.9 * head * smoothstep(0.0, 0.05, along) * exp(-behind / (1.0 + 1.1 * b.speed))
+        * (0.7 + 0.8 * lumps_here) * (1.0 - smoothstep(0.7, 1.0, along));
+    // Torn along its top into tongues.
+    let tongue = own_noise(passed + 5.0, 2.0) * 0.6 + own_noise(passed + 9.0, 4.0) * 0.6;
+    let torn = min(1.6 * tongue * tongue - 0.5, 0.8);
     let round = (1.0 - across * across) * (1.0 + torn);
     // The top leans outward.
     let aside = middle + wide * across + 0.35 * high * round;
@@ -1295,8 +1304,8 @@ fn curl(number: u32, at: vec2<f32>) -> Card {
     out.normal = normal * sign(normal.y + 1e-6);
     out.position = position_world_to_clip(out.world);
     out.corner = at;
-    // The foam's pattern stays with the water while she moves on.
-    out.sheet = vec2(dot(out.world.xz, b.ahead), dot(out.world.xz, side * vec2(-b.ahead.y, b.ahead.x)) + 1.2 * out.world.y);
+    let from_stem = out.world - b.place;
+    out.sheet = vec2(b.sailed + dot(from_stem.xz, b.ahead), dot(from_stem.xz, side * vec2(-b.ahead.y, b.ahead.x)) + 1.2 * from_stem.y);
     out.state = vec2(going, -1.0);
     return out;
 }
@@ -1407,9 +1416,9 @@ fn shade_curl(in: Card) -> vec4<f32> {
     let across = in.corner.y;
     // Strands run up the sheet.
     let strand = in.sheet * vec2(1.0, 0.45);
-    let streaks = noise(strand, 2.0) * 0.25 + noise(strand + 5.0, 8.0) * 0.4 + noise(in.sheet, 32.0) * 0.35;
+    let streaks = own_noise(strand, 2.0) * 0.25 + own_noise(strand + 5.0, 8.0) * 0.4 + own_noise(in.sheet, 32.0) * 0.35;
     let ridge = 1.0 - abs(across);
-    let thins = 0.3 * ridge * ridge + 0.28 * along + 0.25 * smoothstep(0.6, 1.0, abs(across)) + 0.3 * smoothstep(0.05, 0.0, along);
+    let thins = 0.3 * ridge * ridge + 0.28 * along + 0.25 * smoothstep(0.6, 1.0, abs(across)) + 0.3 * (1.0 - smoothstep(0.0, 0.05, along));
     let alpha = saturate(in.state.x * smoothstep(0.0, 0.1, streaks - 0.12 - thins) * (1.0 - smoothstep(0.85, 1.0, along)));
     // Thick foam is white. Where it is thin, the water shows green.
     let white = smoothstep(0.02, 0.2, streaks - 0.12 - thins);
@@ -1423,12 +1432,12 @@ fn shade_curl(in: Card) -> vec4<f32> {
     pbr.world_position = vec4(in.world, 1.0);
     pbr.V = to_eye;
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
-    let bumps = (vec3(noise(place, 8.0), noise(place + 3.0, 8.0), noise(place + 7.0, 8.0)) - 0.5) * 1.6;
+    let bumps = (vec3(own_noise(place, 8.0), own_noise(place + 3.0, 8.0), own_noise(place + 7.0, 8.0)) - 0.5) * 1.6;
     let normal = normalize(0.6 * in.normal + vec3(0.0, 1.0, 0.0) + bumps);
     pbr.world_normal = normal;
     pbr.N = facing(normal, to_eye);
     // Hollows between the strands are darker, because little light gets into them.
-    let hollow = smoothstep(0.62, 0.38, streaks) * (0.4 + 0.6 * ridge);
+    let hollow = (1.0 - smoothstep(0.38, 0.62, streaks)) * (0.4 + 0.6 * ridge);
     pbr.material.base_color = vec4(mix(vec3(0.45, 0.58, 0.58), vec3(0.86, 0.9, 0.91), white) * (1.0 - 0.6 * hollow), 1.0);
     pbr.material.perceptual_roughness = 0.95;
     pbr.material.reflectance = vec3(0.354);
@@ -1439,6 +1448,10 @@ fn shade_curl(in: Card) -> vec4<f32> {
 @if(SPRAY)
 @fragment
 fn fragment(in: Card) -> @location(0) vec4<f32> {
+    // Ships stay dry inside, also from spray.
+    if check_ships(in.world).inside {
+        discard;
+    }
     if in.state.y < 0.0 {
         return shade_curl(in);
     }
