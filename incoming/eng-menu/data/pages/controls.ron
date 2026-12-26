@@ -1,0 +1,64 @@
+(
+    id: "controls",
+    title_key: "page.controls.title",
+    subtitle_key: Some("page.controls.subtitle"),
+    tab_group: Some("settings"),
+    allow_back: true,
+    require_valid_bindings_to_leave: true,
+    rows: [
+        (controls: [
+            (id: "bind_menu_up", label_key: "binding.menu.up", kind: KeyBind(action_id: "menu.up")),
+        ]),
+        (controls: [
+            (id: "bind_menu_down", label_key: "binding.menu.down", kind: KeyBind(action_id: "menu.down")),
+        ]),
+        (controls: [
+            (id: "bind_menu_left", label_key: "binding.menu.left", kind: KeyBind(action_id: "menu.left")),
+        ]),
+        (controls: [
+            (id: "bind_menu_right", label_key: "binding.menu.right", kind: KeyBind(action_id: "menu.right")),
+        ]),
+        (controls: [
+            (id: "bind_menu_accept", label_key: "binding.menu.accept", kind: KeyBind(action_id: "menu.accept")),
+        ]),
+        (controls: [
+            (id: "bind_menu_back", label_key: "binding.menu.back", kind: KeyBind(action_id: "menu.back")),
+        ]),
+        (controls: [
+            (id: "bind_menu_next_page", label_key: "binding.menu.next_page", kind: KeyBind(action_id: "menu.next_page")),
+        ]),
+        (controls: [
+            (id: "bind_menu_prev_page", label_key: "binding.menu.prev_page", kind: KeyBind(action_id: "menu.prev_page")),
+        ]),
+        (controls: [
+            (id: "bind_move_forward", label_key: "binding.action.move_forward", kind: KeyBind(action_id: "action.move_forward")),
+        ]),
+        (controls: [
+            (id: "bind_move_back", label_key: "binding.action.move_back", kind: KeyBind(action_id: "action.move_back")),
+        ]),
+        (controls: [
+            (id: "bind_move_left", label_key: "binding.action.move_left", kind: KeyBind(action_id: "action.move_left")),
+        ]),
+        (controls: [
+            (id: "bind_move_right", label_key: "binding.action.move_right", kind: KeyBind(action_id: "action.move_right")),
+        ]),
+        (controls: [
+            (id: "bind_interact", label_key: "binding.action.interact", kind: KeyBind(action_id: "action.interact")),
+        ]),
+        (controls: [
+            (id: "bind_pause", label_key: "binding.action.pause", kind: KeyBind(action_id: "action.pause")),
+        ]),
+        (controls: [
+            (
+                id: "restore_defaults",
+                label_key: "control.controls.restore_defaults",
+                kind: Button(action: ResetBindings),
+            ),
+            (
+                id: "back",
+                label_key: "control.common.back",
+                kind: Button(action: Back),
+            ),
+        ]),
+    ],
+)

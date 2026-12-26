@@ -1,0 +1,142 @@
+(
+    version: 1,
+    settings: [
+        (
+            id: "graphics.display_mode",
+            label_key: "setting.graphics.display_mode",
+            kind: Choice(
+                default: "borderless",
+                options: [
+                    (id: "windowed", label_key: "choice.display_mode.windowed"),
+                    (id: "borderless", label_key: "choice.display_mode.borderless"),
+                    (id: "fullscreen", label_key: "choice.display_mode.fullscreen"),
+                ],
+            ),
+        ),
+        (
+            id: "graphics.quality",
+            label_key: "setting.graphics.quality",
+            kind: Choice(
+                default: "high",
+                options: [
+                    (id: "low", label_key: "choice.quality.low"),
+                    (id: "medium", label_key: "choice.quality.medium"),
+                    (id: "high", label_key: "choice.quality.high"),
+                    (id: "ultra", label_key: "choice.quality.ultra"),
+                ],
+            ),
+        ),
+        (
+            id: "graphics.resolution_scale",
+            label_key: "setting.graphics.resolution_scale",
+            kind: Float(
+                default: 1.0,
+                min: 0.5,
+                max: 2.0,
+                step: 0.1,
+                decimals: 2,
+                unit_suffix: Some("x"),
+            ),
+        ),
+        (
+            id: "graphics.fov_deg",
+            label_key: "setting.graphics.fov_deg",
+            kind: Int(
+                default: 90,
+                min: 60,
+                max: 110,
+                step: 5,
+                unit_suffix: Some(" deg"),
+            ),
+        ),
+        (
+            id: "graphics.frame_limit",
+            label_key: "setting.graphics.frame_limit",
+            kind: Int(
+                default: 60,
+                min: 30,
+                max: 240,
+                step: 15,
+                unit_suffix: Some(" fps"),
+            ),
+        ),
+        (
+            id: "graphics.text_scale",
+            label_key: "setting.graphics.text_scale",
+            kind: Float(
+                default: 1.0,
+                min: 1.0,
+                max: 2.0,
+                step: 0.25,
+                decimals: 2,
+                unit_suffix: Some("x"),
+            ),
+        ),
+        (
+            id: "graphics.vsync",
+            label_key: "setting.graphics.vsync",
+            kind: Bool(default: true),
+        ),
+        (
+            id: "sound.master_volume",
+            label_key: "setting.sound.master_volume",
+            kind: Int(
+                default: 85,
+                min: 0,
+                max: 100,
+                step: 5,
+                unit_suffix: Some("%"),
+            ),
+        ),
+        (
+            id: "sound.effects_volume",
+            label_key: "setting.sound.effects_volume",
+            kind: Int(
+                default: 80,
+                min: 0,
+                max: 100,
+                step: 5,
+                unit_suffix: Some("%"),
+            ),
+        ),
+        (
+            id: "sound.music_volume",
+            label_key: "setting.sound.music_volume",
+            kind: Int(
+                default: 70,
+                min: 0,
+                max: 100,
+                step: 5,
+                unit_suffix: Some("%"),
+            ),
+        ),
+        (
+            id: "sound.voice_volume",
+            label_key: "setting.sound.voice_volume",
+            kind: Int(
+                default: 100,
+                min: 0,
+                max: 100,
+                step: 5,
+                unit_suffix: Some("%"),
+            ),
+        ),
+        (
+            id: "sound.output_mode",
+            label_key: "setting.sound.output_mode",
+            kind: Choice(
+                default: "stereo",
+                options: [
+                    (id: "stereo", label_key: "choice.output_mode.stereo"),
+                    (id: "headphones", label_key: "choice.output_mode.headphones"),
+                    (id: "surround", label_key: "choice.output_mode.surround"),
+                ],
+            ),
+        ),
+        (
+            id: "sound.mute_unfocused",
+            label_key: "setting.sound.mute_unfocused",
+            kind: Bool(default: false),
+        ),
+    ],
+)

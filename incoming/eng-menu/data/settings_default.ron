@@ -1,0 +1,18 @@
+(
+    version: 1,
+    values: {
+        "graphics.display_mode": "borderless",
+        "graphics.fov_deg": 90,
+        "graphics.frame_limit": 60,
+        "graphics.quality": "high",
+        "graphics.resolution_scale": 1.0,
+        "graphics.text_scale": 1.0,
+        "graphics.vsync": true,
+        "sound.effects_volume": 80,
+        "sound.master_volume": 85,
+        "sound.music_volume": 70,
+        "sound.mute_unfocused": false,
+        "sound.output_mode": "stereo",
+        "sound.voice_volume": 100,
+    },
+)
