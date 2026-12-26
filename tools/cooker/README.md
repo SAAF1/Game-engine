@@ -72,8 +72,8 @@ cargo xtask shot tools/cooker/detailed-ship.scenario.ron --light morning --wet 0
 
 | Level | Triangles | Used up to, in a 45° picture |
 |---|---|---|
-| 0 | 279,000 | 59 m coming closer, 65 m going away |
-| 1 | 103,000 | 106 m coming closer, 116 m going away |
+| 0 | 274,000 | 29 m coming closer, 36 m going away |
+| 1 | 89,000 | 106 m coming closer, 128 m going away |
 | 2 | 36,000 | any distance |
 
 A level is kept until she is 10% past its limit, which is why the two differ.
@@ -86,9 +86,9 @@ A level is kept until she is 10% past its limit, which is why the two differ.
 | | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
 | shore | 33,000 | | |
-| rocks | 12,500 | | |
-| beach | 153,000 | 37,000 | 4,300 |
-| boathouse | 61,000 | 6,900 | 3,200 |
+| rocks | 13,400 | | |
+| beach | 124,000 | 32,000 | 3,200 |
+| boathouse | 55,000 | 6,900 | 3,200 |
 
 For things that stand still, `solids` beside `source` gives collisions, in the same form as a ship's. `ground` gives them a height map instead: `{ "file", "spacing", "low", "high", "at" }`, a PNG with 16 bits of grey beside the recipe (see [`eng-assets`](../../crates/eng-assets/README.md)). `at` is the middle of the map. Rocks belong in a model of their own.
 
