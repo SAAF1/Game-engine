@@ -15,12 +15,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked -p eng-bevy --lib --features dev --no-run
-      - name: Compiling in the background
-        continue-on-error: true
-        shell: bash
-        env: { ASYNC: 1, RUST_BACKTRACE: 1 }
-        run: cargo test --locked -p eng-bevy --lib --features dev the_sky_and_its -- --nocapture
-      - name: As it is
+      - name: Five times
         shell: bash
         env: { RUST_BACKTRACE: 1 }
-        run: cargo test --locked -p eng-bevy --lib --features dev the_sky_and_its -- --nocapture
+        run: for i in 1 2 3 4 5; do cargo test --locked -p eng-bevy --lib --features dev the_sky_and_its -- --nocapture || exit 1; done

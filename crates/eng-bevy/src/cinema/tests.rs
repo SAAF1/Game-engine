@@ -7,8 +7,8 @@ use bevy::{
     camera::RenderTarget,
     render::{
         Render, RenderApp, RenderPlugin, RenderSystems,
-        render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor, TextureFormat, TextureUsages},
-        renderer::RenderAdapterInfo,
+        render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor, PollType, TextureFormat, TextureUsages},
+        renderer::{RenderAdapterInfo, RenderDevice},
         view::window::screenshot::{Screenshot, ScreenshotCaptured},
     },
     window::ExitCondition,
@@ -66,12 +66,19 @@ fn report(
     }
 }
 
+/// One frame, drawn to the end. Without a window nothing else holds the app back: on a slow driver, such as Windows'
+/// software one, frames would pile up until its memory is full, and then no picture ever comes.
+fn update(app: &mut App) {
+    app.update();
+    app.world().resource::<RenderDevice>().poll(PollType::wait_indefinitely()).unwrap();
+}
+
 /// Where the light in the picture is centered, from -1 to 1 to the right and up, weighted by how bright it is.
 fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     say("first four updates");
     let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
     *app.world_mut().resource_mut::<Eye>() = Eye { position: DVec3::Y * 50.0, rotation: turn, fov_deg: 60.0 };
-    (0..4).for_each(|_| app.update());
+    (0..4).for_each(|_| update(app));
     let picture = Arc::new(Mutex::new(None));
     let into = picture.clone();
     app.world_mut().spawn(Screenshot::image(target.clone())).observe(move |captured: On<ScreenshotCaptured>| {
@@ -82,7 +89,7 @@ fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
     let mut updates = 0;
     let picture = loop {
         let before = Instant::now();
-        app.update();
+        update(app);
         updates += 1;
         if before.elapsed().as_secs_f32() > 0.5 {
             say(&format!("update {updates} took {:.1} s", before.elapsed().as_secs_f32()));
@@ -91,7 +98,7 @@ fn brightest(app: &mut App, target: &Handle<Image>, look: Vec3) -> Vec2 {
             say(&format!("picture after {updates} updates, {:.1} s", asked.elapsed().as_secs_f32()));
             break picture;
         }
-        assert!(asked.elapsed() < Duration::from_secs(900), "no picture arrived");
+        assert!(asked.elapsed() < Duration::from_secs(120), "no picture arrived");
         std::thread::sleep(Duration::from_millis(1));
     };
     let problems = app.world().resource::<ShaderProblems>().list();
