@@ -42,7 +42,8 @@ pub struct SkyChoice {
     /// How wet everything is at least, from 0 to 1. `--wet` can only add to it.
     #[serde(default)]
     pub wetness: f32,
-    /// Degrees to turn a sky without a sun by, to the left. One with a sun is turned to where our sun is.
+    /// Degrees to turn the sky by, to the left. One with a sun starts from where the engine has the sun in this light,
+    /// and the sunlight turns with it.
     #[serde(default)]
     pub turn: f32,
     /// In place of the film's own.

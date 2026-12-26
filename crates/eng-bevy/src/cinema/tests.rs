@@ -126,3 +126,16 @@ fn the_sky_turns_to_the_sun() {
         assert!((turn_to_sun(-to_sun) * in_sky).distance(to_sun) < 1e-5, "{light:?}");
     }
 }
+
+#[test]
+fn a_look_turns_the_sun_but_never_lifts_it() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/looks/golden.look.ron");
+    let mut choice = Cinema::load(&file, Light::Sunset).unwrap().choice;
+    let ways = [0.0, 90.0].map(|turn| {
+        choice.turn = turn;
+        light_direction(Light::Sunset, &choice).normalize()
+    });
+    assert!((ways[0].y - ways[1].y).abs() < 1e-6);
+    // To the left: what came from ahead (-z) then comes from the left (-x).
+    assert!((ways[1].x - ways[0].z).abs() < 1e-6 && (ways[1].z + ways[0].x).abs() < 1e-6);
+}

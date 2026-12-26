@@ -190,7 +190,7 @@ fn light_the_world(
     let shadows = cinema.file.step(look.quality).shadows;
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.size });
     let (direction, lux, color) = match cinema.sky.sun {
-        Some(sun) => (sun_direction(look.light), sun.lux, sun.color),
+        Some(sun) => (light_direction(look.light, &cinema.choice), sun.lux, sun.color),
         None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
     };
     if lux == 0.0 {
@@ -255,6 +255,11 @@ fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Quer
     }
 }
 
+/// Where sunlight goes. The look may turn the sun's direction, but not its height.
+fn light_direction(light: Light, choice: &SkyChoice) -> Vec3 {
+    Quat::from_rotation_y(choice.turn.to_radians()) * sun_direction(light)
+}
+
 /// Turns the sky, whose sun is at -z, so that its sun is where `direction` comes from.
 fn turn_to_sun(direction: Vec3) -> Quat {
     Quat::from_rotation_y(direction.x.atan2(direction.z))
@@ -278,7 +283,7 @@ fn dress_cameras(
     }
     step.glare &= !without.glow;
     let rotation = match scan.sun {
-        Some(_) => turn_to_sun(sun_direction(look.light)),
+        Some(_) => turn_to_sun(light_direction(look.light, choice)),
         None => Quat::from_rotation_y(choice.turn.to_radians()),
     };
     let grade = choice.grade.as_ref().unwrap_or(&film.grade);
