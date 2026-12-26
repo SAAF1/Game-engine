@@ -2707,6 +2707,7 @@ dependencies = [
  "eng-core",
  "eng-ocean",
  "eng-physics",
+ "image",
  "ron",
  "serde",
  "serde_json",
@@ -2782,6 +2783,7 @@ dependencies = [
  "eng-core",
  "eng-ocean",
  "oxijolt",
+ "ron",
  "serde",
  "thiserror 2.0.24",
 ]
@@ -3779,12 +3781,12 @@ dependencies = [
 name = "land"
 version = "0.1.0"
 dependencies = [
- "bevy",
- "clap",
- "eng-bevy",
+ "eng-audio",
  "eng-core",
+ "eng-env",
  "eng-physics",
  "eng-sim",
+ "ron",
 ]
 
 [[package]]
@@ -4086,6 +4088,19 @@ dependencies = [
  "rustc-hash 1.1.0",
  "serde",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "naval"
+version = "0.1.0"
+dependencies = [
+ "eng-assets",
+ "eng-core",
+ "eng-ocean",
+ "eng-physics",
+ "eng-sim",
+ "ron",
+ "serde",
 ]
 
 [[package]]
@@ -6908,8 +6923,11 @@ dependencies = [
  "eng-sim",
  "font8x8",
  "image",
+ "naval",
+ "proc-macro2",
  "serde",
  "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]

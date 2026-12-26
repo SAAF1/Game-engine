@@ -6,7 +6,7 @@ It is built almost entirely by AI agents. `@saaf1` plays the game and gives feed
 
 ## Status
 
-**Ready to build.** No engine code exists yet. `@saaf1` approved the plan on 2026-12-24. The first build target is [Milestone 1, "Sea Legs & Iron"](./docs/specs/SPEC-M1-sea-legs-and-iron.md).
+**[Milestone 1, "Sea Legs & Iron"](./docs/specs/SPEC-M1-sea-legs-and-iron.md), is built.** Its [gate table](./docs/specs/M1-GATE-TABLE.md) shows ten gates passed. The eleventh, real speed on an M1, is not measured yet and doesn't block it. Next is [Milestone 2, one breathtaking scene](./docs/specs/SPEC-M2-one-breathtaking-scene.md), with Milestone 3 beside it: [the plan](./docs/specs/LOOK-PLAN.md).
 
 ## Where to look
 

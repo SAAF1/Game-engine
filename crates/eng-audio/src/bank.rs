@@ -20,6 +20,21 @@ pub struct Bank {
     pub impact_least: f64,
     pub walls: Muffling,
     pub weather: WeatherSounds,
+    /// Footsteps. Without it nobody makes any.
+    #[serde(default)]
+    pub steps: Option<Steps>,
+}
+
+/// What people's feet sound like, for [`Foley`](crate::Foley).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Steps {
+    /// Metres from one footstep to the next at 1.5 m/s. Faster people take longer ones.
+    pub stride_m: f64,
+    /// The sound for each material under the feet. As loud as the sound says at 1.5 m/s.
+    pub on: BTreeMap<String, String>,
+    /// For materials that aren't listed.
+    pub other: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -131,7 +146,8 @@ impl Bank {
     }
 
     pub fn from_ron(text: &str) -> Result<Self, AudioError> {
-        let bank: Self = ron::from_str(text).map_err(|e| AudioError::Invalid(e.to_string()))?;
+        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+        let bank: Self = options.from_str(text).map_err(|e| AudioError::Invalid(e.to_string()))?;
         bank.validate()?;
         Ok(bank)
     }
@@ -202,9 +218,14 @@ impl Bank {
                 return refuse(format!("impacts: `{a}` and `{b}` are listed twice"));
             }
         }
-        for name in self.impacts.iter().map(|i| &i.sound).chain([&self.other_impacts]) {
-            if !self.sounds.contains_key(name) {
-                return refuse(format!("impacts: there is no sound called `{name}`"));
+        let missing = |name: &&String| !self.sounds.contains_key(*name);
+        if let Some(name) = self.impacts.iter().map(|i| &i.sound).chain([&self.other_impacts]).find(missing) {
+            return refuse(format!("impacts: there is no sound called `{name}`"));
+        }
+        if let Some(steps) = &self.steps {
+            within("steps", "stride_m", steps.stride_m, 0.1, 10.0)?;
+            if let Some(name) = steps.on.values().chain([&steps.other]).find(missing) {
+                return refuse(format!("steps: there is no sound called `{name}`"));
             }
         }
         Ok(())

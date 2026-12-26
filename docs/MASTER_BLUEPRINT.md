@@ -1,6 +1,6 @@
 # Master blueprint
 
-> **Phase:** plan approved by `@saaf1` on 2026-12-24. Next: Milestone 1, starting with Foundation. No engine code yet.
+> **Phase:** plan approved by `@saaf1` on 2026-12-24. Milestone 1 is built: see its [gate table](./specs/M1-GATE-TABLE.md).
 
 ## Summary
 - **Pinned Bevy 0.20.1** handles rendering, animation, UI, input and windowing. We don't rebuild what it already does.

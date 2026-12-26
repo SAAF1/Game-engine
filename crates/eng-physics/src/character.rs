@@ -10,6 +10,7 @@
 //! to the renderer.
 
 use crate::climbing::{Hold, Ladder};
+use crate::save::Places;
 use crate::units::*;
 use crate::*;
 use oxijolt::{
@@ -71,44 +72,44 @@ const SETTLED: f64 = 0.01;
 pub struct Character {
     pub jolt: oxijolt::CharacterId,
     /// What loose things bump into. Put back on the person after every step.
-    solid: oxijolt::BodyId,
+    pub solid: oxijolt::BodyId,
     /// How tall they are, and how tall they can be.
     pub height: f64,
-    full_height: f64,
+    pub full_height: f64,
     pub radius: f64,
-    mass: f64,
+    pub mass: f64,
     pub input: CharacterInput,
     pub footing: Option<Footing>,
     pub hold: Option<Hold>,
     /// They lost a ladder, and don't try again until they are told to let go.
     pub gave_up: bool,
     /// Steep ground they slide over: the body and the normal in its space.
-    slope: Option<(oxijolt::BodyId, DVec3)>,
+    pub slope: Option<(oxijolt::BodyId, DVec3)>,
     /// Level, away from walls that lean away from someone in the air who touches them.
-    walls: Vec<DVec3>,
+    pub walls: Vec<DVec3>,
     /// What holds them up although it has no place to stand, such as two steep slopes that meet.
-    wedge: Option<oxijolt::BodyId>,
+    pub wedge: Option<oxijolt::BodyId>,
     /// Their feet still have to get used to the speed of new ground.
-    skids: bool,
+    pub skids: bool,
     /// They touch ground that is too much faster than they are to stand on.
-    slipping: bool,
+    pub slipping: bool,
     /// What they stood on last.
-    last_ground: Option<oxijolt::BodyId>,
+    pub last_ground: Option<oxijolt::BodyId>,
     pub velocity: DVec3,
     /// Velocity someone has from the ground, without their own walking. It follows the ground as fast
     /// as their feet can grip, and takes them along when they jump off a moving ship. `None` at first.
     pub carried: Option<DVec3>,
-    /// The ship they are on, or were on last.
-    ship: Option<oxijolt::BodyId>,
+    /// The hull they are on, or were on last. They lean with it.
+    pub hull: Option<oxijolt::BodyId>,
 }
 
 /// Where someone stands, in the space of the body under them.
 pub struct Footing {
-    body: oxijolt::BodyId,
-    point: DVec3,
-    normal: DVec3,
+    pub body: oxijolt::BodyId,
+    pub point: DVec3,
+    pub normal: DVec3,
     /// The spot they chose to stand on.
-    home: DVec3,
+    pub home: DVec3,
 }
 
 /// Jolt refuses speeds above 500 m/s, and one refusal would stop the world for everybody.
@@ -143,6 +144,12 @@ fn solid_shape(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError>
     oxijolt::Shape::new_compound(&[child]).map_err(invalid)
 }
 
+/// What finds walls and floors. Jolt keeps the padding free around it.
+fn capsule(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError> {
+    let (height, radius) = ((height - 2.0 * PADDING) as f32, (radius - PADDING) as f32);
+    oxijolt::Shape::new_capsule(height / 2.0 - radius, radius).map_err(invalid)
+}
+
 /// Jolt lifts the capsule by the padding once more.
 fn shape_offset(height: f64) -> oxijolt::Vec3 {
     vec_in(DVec3::Y * (height / 2.0 - PADDING))
@@ -161,54 +168,21 @@ impl Footing {
 }
 
 impl Character {
-    pub fn new(world: &mut PhysicsWorld, desc: &CharacterDesc) -> Result<Self, PhysicsError> {
-        let CharacterDesc { height, radius, mass, position } = *desc;
-        if !(radius > PADDING && height > 2.0 * radius) {
-            return Err(invalid(format!("a character can't be {height} m high with a radius of {radius} m")));
-        }
-        let solid_body = solid_shape(height, radius)?;
-        let settings = CharacterSettings::humanoid((height - 2.0 * PADDING) as f32, (radius - PADDING) as f32)
-            .map_err(invalid)?
-            .shape_offset(shape_offset(height))
-            .character_padding(PADDING as f32)
-            .mass(mass_in(mass));
-        let jolt = world.create_character(&settings, point_in(position), Quat::IDENTITY).map_err(invalid)?;
-        let solid = BodySettings::new_dynamic()
-            .mass(mass_in(mass))
-            .allowed_dofs(AllowedDofs::TRANSLATION_X | AllowedDofs::TRANSLATION_Y | AllowedDofs::TRANSLATION_Z)
-            .gravity_factor(0.0)
-            .linear_damping(0.0)
-            .object_layer(layers::person())
-            .position(point_in(position + DVec3::Y * height / 2.0));
-        let solid = match world.create_body(&solid_body, &solid) {
-            Ok(solid) => solid,
+    pub fn new(world: &mut PhysicsWorld, places: &mut Places, desc: &CharacterDesc) -> Result<Self, PhysicsError> {
+        Self::check(desc, desc.height)?;
+        let solid = Self::create_solid(world, desc, desc.height)?;
+        // Also if they are refused below: Jolt counts how often it used a place.
+        places.taken(solid);
+        let mut character = match Self::create(world, solid, desc, desc.height, DVec3::Y) {
+            Ok(character) => character,
             Err(error) => {
-                world.remove_character(jolt).map_err(invalid)?;
-                return Err(invalid(error));
+                places.left(solid);
+                world.remove_body(solid).map_err(invalid)?;
+                return Err(error);
             }
         };
-        let mut character = Self {
-            jolt,
-            solid,
-            height,
-            full_height: height,
-            radius,
-            mass,
-            input: CharacterInput::default(),
-            footing: None,
-            hold: None,
-            gave_up: false,
-            slope: None,
-            walls: Vec::new(),
-            wedge: None,
-            skids: false,
-            slipping: false,
-            last_ground: None,
-            velocity: DVec3::ZERO,
-            carried: None,
-            ship: None,
-        };
         if let Err(error) = character.land(world) {
+            places.left(solid);
             character.remove(world)?;
             return Err(error);
         }
@@ -227,7 +201,74 @@ impl Character {
         Ok(())
     }
 
-    fn refresh(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+    /// Whether anyone can have this shape, now `height` tall.
+    pub fn check(desc: &CharacterDesc, height: f64) -> Result<(), PhysicsError> {
+        let radius = desc.radius;
+        if !(radius > PADDING && height > 2.0 * radius && height <= desc.height) {
+            return Err(invalid(format!("a character can't be {height} m high with a radius of {radius} m")));
+        }
+        Ok(())
+    }
+
+    pub fn create_solid(
+        world: &mut PhysicsWorld,
+        desc: &CharacterDesc,
+        height: f64,
+    ) -> Result<oxijolt::BodyId, PhysicsError> {
+        let settings = BodySettings::new_dynamic()
+            .mass(mass_in(desc.mass))
+            .allowed_dofs(AllowedDofs::TRANSLATION_X | AllowedDofs::TRANSLATION_Y | AllowedDofs::TRANSLATION_Z)
+            .gravity_factor(0.0)
+            .linear_damping(0.0)
+            .object_layer(layers::person())
+            .position(point_in(desc.position + DVec3::Y * height / 2.0));
+        world.create_body(&solid_shape(height, desc.radius)?, &settings).map_err(invalid)
+    }
+
+    /// Someone who stands on nothing yet, with their head pointing `up`.
+    pub fn create(
+        world: &mut PhysicsWorld,
+        solid: oxijolt::BodyId,
+        desc: &CharacterDesc,
+        height: f64,
+        up: DVec3,
+    ) -> Result<Self, PhysicsError> {
+        let CharacterDesc { height: full_height, radius, mass, position } = *desc;
+        let capsule = capsule(height, radius)?;
+        let settings = CharacterSettings::new(&capsule)
+            .shape_offset(shape_offset(height))
+            .character_padding(PADDING as f32)
+            .mass(mass_in(mass));
+        let jolt = world.create_character(&settings, point_in(position), Quat::IDENTITY).map_err(invalid)?;
+        let character = Self {
+            jolt,
+            solid,
+            height,
+            full_height,
+            radius,
+            mass,
+            input: CharacterInput::default(),
+            footing: None,
+            hold: None,
+            gave_up: false,
+            slope: None,
+            walls: Vec::new(),
+            wedge: None,
+            skids: false,
+            slipping: false,
+            last_ground: None,
+            velocity: DVec3::ZERO,
+            carried: None,
+            hull: None,
+        };
+        if let Err(error) = character.point_head(world, up) {
+            world.remove_character(jolt).map_err(invalid)?;
+            return Err(error);
+        }
+        Ok(character)
+    }
+
+    pub fn refresh(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
         world.refresh_character_contacts(self.jolt, &QueryFilter::new().object_layers(&solid())).map_err(invalid)
     }
 
@@ -235,16 +276,16 @@ impl Character {
     pub fn board(&mut self, world: &PhysicsWorld, ground: oxijolt::BodyId) {
         let layer = world.body(ground).map(|b| b.object_layer()).ok();
         if layer == Some(layers::object_layer(Layer::Hull)) {
-            self.ship = Some(ground);
+            self.hull = Some(ground);
         } else if layer == Some(layers::object_layer(Layer::World)) {
-            self.ship = None;
+            self.hull = None;
         }
     }
 
     /// Which way the head points.
     fn up(&self, world: &PhysicsWorld) -> DVec3 {
-        let Some(ship) = self.ship.and_then(|id| world.body(id).ok()) else { return DVec3::Y };
-        let mast = pose(&ship).rotation * DVec3::Y;
+        let Some(hull) = self.hull.and_then(|id| world.body(id).ok()) else { return DVec3::Y };
+        let mast = pose(&hull).rotation * DVec3::Y;
         let lean = mast.angle_between(DVec3::Y);
         if lean <= MAX_LEAN {
             return mast;
@@ -256,33 +297,58 @@ impl Character {
     /// Turns the capsule to point `up`, and returns that.
     pub fn stand_up(&self, world: &mut PhysicsWorld) -> Result<DVec3, PhysicsError> {
         let up = self.up(world);
+        self.point_head(world, up)?;
+        Ok(up)
+    }
+
+    fn point_head(&self, world: &mut PhysicsWorld, up: DVec3) -> Result<(), PhysicsError> {
         let mut me = world.character_mut(self.jolt).map_err(invalid)?;
         me.set_up(vec_in(up)).map_err(invalid)?;
-        me.set_rotation(rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?).map_err(invalid)?;
-        Ok(up)
+        me.set_rotation(rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?).map_err(invalid)
+    }
+
+    /// How tall they would be if there were room.
+    pub fn wanted_height(&self) -> f64 {
+        let least = 2.0 * self.radius + 0.02;
+        let wanted = self.input.height.filter(|h| h.is_finite()).unwrap_or(self.full_height);
+        wanted.max(least).min(self.full_height)
+    }
+
+    /// Whether they could go straight from one place for their feet to another, and be this tall there.
+    pub fn fits(
+        &self,
+        world: &PhysicsWorld,
+        from: DVec3,
+        to: DVec3,
+        up: DVec3,
+        height: f64,
+    ) -> Result<bool, PhysicsError> {
+        let filter = solid();
+        let filter = QueryFilter::new().object_layers(&filter);
+        let turned = rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?;
+        let (now, then) = (capsule(self.height, self.radius)?, capsule(height, self.radius)?);
+        let start = point_in(from + up * self.height / 2.0);
+        let way = oxijolt::ShapeCast::new(&now, start, turned, vec_in(to - from));
+        let there = oxijolt::CollideShape::new(&then, point_in(to + up * height / 2.0), turned);
+        let free = from.distance(to) < 1e-6 || world.cast_shape(&way, &filter).map_err(invalid)?.is_none();
+        Ok(free && world.collide_shape(&there, &filter).map_err(invalid)?.is_empty())
     }
 
     /// Makes someone as tall as they want to be, the feet where they are. They only get taller if that
     /// touches nothing, so a ceiling keeps them down.
     pub fn change_height(&mut self, world: &mut PhysicsWorld, up: DVec3) -> Result<(), PhysicsError> {
-        let least = 2.0 * self.radius + 0.02;
-        let wanted = self.input.height.filter(|h| h.is_finite()).unwrap_or(self.full_height);
-        let wanted = wanted.max(least).min(self.full_height);
+        let wanted = self.wanted_height();
         if (wanted - self.height).abs() < 1e-6 {
             return Ok(());
         }
-        let capsule = |height: f64| {
-            let half = (height / 2.0 - self.radius) as f32;
-            oxijolt::Shape::new_capsule(half, (self.radius - PADDING) as f32).map_err(invalid)
-        };
         let filter = solid();
         let filter = QueryFilter::new().object_layers(&filter);
         let taller = wanted > self.height;
-        let old = capsule(self.height)?;
+        let old = capsule(self.height, self.radius)?;
         let mut me = world.character_mut(self.jolt).map_err(invalid)?;
         me.set_shape_offset(shape_offset(wanted)).map_err(invalid)?;
         let limit = if taller { TIGHT } else { f32::MAX };
-        let mut fits = me.set_shape(&capsule(wanted)?, limit, &filter).map_err(invalid)?;
+        let mut fits = me.set_shape(&capsule(wanted, self.radius)?, limit, &filter).map_err(invalid)?;
         if fits && taller {
             let above = |c: &CharacterContact| vec_out(c.contact_normal).dot(up) < -0.1 && !c.is_sensor;
             let contacts = world.character(self.jolt).map_err(invalid)?.active_contacts();

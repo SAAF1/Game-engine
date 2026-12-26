@@ -39,11 +39,11 @@ pub struct Hold {
     pub ladder: LadderId,
     pub body: oxijolt::BodyId,
     /// The middle of the round end of the capsule, in the space of the ladder's body.
-    point: DVec3,
+    pub point: DVec3,
     /// They have been at the ladder, not only on the way to it.
-    reached: bool,
+    pub reached: bool,
     /// For how many steps something has been in the way to it.
-    stuck: u32,
+    pub stuck: u32,
 }
 
 impl Character {
@@ -104,7 +104,16 @@ impl Character {
         let ground = Ground::of(&body);
         let start = ground.pose.point_to_world(hold.point) - up * self.radius;
         let now = ground.motion.at(start, ground.center);
-        let rail = Rail::new(&ladder.desc, &ground.pose, up, self.radius, self.height);
+        let rail_at = |height| Rail::new(&ladder.desc, &ground.pose, up, self.radius, height);
+        let mut rail = rail_at(self.height);
+        // Where the ladder leans over them, they have to hold on further out before they can get up.
+        let wanted = self.wanted_height();
+        if let Some(further) = rail_at(wanted).filter(|_| wanted > self.height) {
+            let to = start + further.back(further.spot(start));
+            if self.fits(world, start, to, up, wanted)? {
+                rail = Some(further);
+            }
+        }
         let Some(rail) = rail.filter(|_| !self.slips(now)) else {
             self.gave_up = true;
             return Ok(false);

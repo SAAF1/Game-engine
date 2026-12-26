@@ -5,7 +5,7 @@ exclude = ["vendor"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
   "crates/eng-core", "crates/eng-audio", "crates/eng-env", "crates/eng-ocean", "crates/eng-physics", "crates/eng-assets",
-  "crates/eng-sim",
+  "crates/eng-sim", "sandboxes/land", "sandboxes/naval",
   "tools/shader-check", "xtask",
 ]
 

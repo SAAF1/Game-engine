@@ -5,6 +5,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Everything in and out is in real units. Jolt counts mass in 10 kg units (`units.rs`), because it refuses more than 1,000,000 of them.
 
 ## Good to know
+- **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - A sleeping body reports no contacts. Waking up doesn't count as a new contact.
 - Projectiles and debris ignore each other. Sensors notice hulls, props and projectiles, but a fast ball can skip through a thin sensor: Jolt doesn't sweep against them.
@@ -18,7 +19,8 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People climb steps of 0.3 m, shove loose things with 300 N, and keep the ship's speed when they jump.
 - `CharacterInput::height` makes people stoop or crouch, the feet where they are. They only get up with 1 cm to spare above their head. Until then they stay as low as they are and keep trying.
 - A ladder is a line on a body (`add_ladder`), not something physics finds in the shape. `CharacterInput::climb` takes hold of one within 0.6 m, climbs and gets off at the ends; `None` lets go, and jumping in the same step leaps off. Someone who lost a ladder has to let go before they can grab one again. A tight hatch needs a stoop: people don't duck by themselves.
-- People get off at the top onto a floor in front of them that belongs to the world or a ship and isn't steeper than 50 degrees. A loose crate or raft (`Layer::Prop`) is no floor. Ladders may lean over the climber by up to 20 degrees.
+- People get off at the top onto a floor in front of them that belongs to the world or a ship and isn't steeper than 50 degrees. A loose crate or raft (`Layer::Prop`) is no floor. Ladders may lean over the climber by up to 20 degrees. To get up from a crouch on one of those, people first move further out, if there is room.
+- `StrideCounter` turns feet and ground into whether someone walks and how far. Pictures place their steps by it, and footsteps should sound by it.
 - Two ladders end to end don't connect: people stop 1 m below the top of the first, even if they overlap a little. Use one ladder, or a floor between them.
 - Cargo of 2 t and more can push climbers through a wall or floor: 7 of 3,000 in the review. None with 20 or 200 kg.
 - Ground steeper than 50 degrees makes people slide, with a friction of 0.6. Only `World` and `Hull` bodies do that, not loose things.
@@ -31,11 +33,24 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
+## Saving
+`World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
+
+- **A loaded world goes on exactly**, bit for bit, on the same system, a processor of the same kind and maker, and with the same version of Jolt. `oxijolt` as published can't do that: its state only goes back into the world object that made it. Our patched copy gives out Jolt's bytes ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)), and `exact.rs` checks them before Jolt reads them, because Jolt doesn't. 170,000 randomly changed files with the checksum put right either loaded or were refused, and none crashed.
+- Elsewhere those bytes are left out and the world goes on **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is.
+- Save between two steps. Every step of 300 wild scenes with glancing shots, slow bending and bodies put elsewhere loads exactly.
+- 100 crates and 10 people take 191 kB, and about 4 to 5 ms each to save and to load. Loading also takes time for bodies that are long gone: 80 ms after 250,000 cannonballs.
+- **Static meshes and height maps aren't in the save**, only a checksum. `World::load` asks for each by the id of its body, and refuses if it is missing or has changed. A world on a map of 1 km at 1 m makes 45 kB and loads in 55 ms.
+
 ## Ground from a height map
-`Shape::Ground(HeightGround)`: heights on a square grid, for static bodies. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
+`Shape::Ground(HeightGround)`: heights on a grid of square cells, for static bodies. The grid may be a rectangle, and can sit anywhere in a `Compound` beside other shapes. [`eng-assets`](../eng-assets/README.md) reads it from a picture. A long, narrow one takes as much memory as the square around it. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
 
 - **It is a surface.** Nothing holds up what gets below it or past its border. A ball from beyond the border can slip in underneath, so end the playable area before the map does.
 - **Starting under it:** a person up to 0.4 m under comes up. From about 1 m they fall for ever. In between they may come up, fall, or hang there and count as grounded; on hills that was seen down to 1.2 m. So place people by `HeightGround::height`, never by guess.
+- **Rocks in the same shape** have two limits. Past either, `add_body` refuses and says so; then make the rocks a body of their own.
+  - Their number falls as the ground's longer side grows. With 500 crossings 3,000 rocks fit, with 1,000 to 2,000 crossings 500, with 4,000 crossings 100, and with 8,000 crossings 30.
+  - Rocks move the shape's centre of mass, and nothing may be further than 2 km from that. A ground of 2.8 km with one rock 700 m from the middle is refused.
+- **Crates on rocks** in the same shape as a ground may rock for ever where two parts meet at an angle. Rocks in a body of their own don't have that.
 - **Maps side by side** need no special care: where four meet, with gaps of up to 20 mm, nobody fell or left the ground and none of 120 balls went through.
 - **People** stand without drifting on slopes up to 45 degrees and can't climb 60. On hills of up to 35 degrees with 1 m cells they never leave the ground and lose at most 0.6 % of their way. Where two triangles meet, a single step can be up to a fifth longer or shorter, and the feet up to 2 cm off the ground.
 - **Landing** ends at the surface, also after a fall of 200 m, on height maps, meshes and decks that roll and heave.
