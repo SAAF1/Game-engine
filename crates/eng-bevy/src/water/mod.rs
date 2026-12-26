@@ -55,6 +55,9 @@ pub struct WaterChecks {
     /// Instead of a color, each water pixel holds its distance along the view direction, for
     /// [`water_depth`]. Needs an `Hdr` camera without tone mapping, bloom or anti-aliasing.
     pub show_depth: bool,
+    /// Or how far its water has moved over the picture since the last one, as a share of the picture's size. Needs
+    /// Bevy's `MotionVectorPrepass`.
+    pub show_motion: bool,
     /// Also draws the water inside ships.
     pub ignore_hulls: bool,
 }
@@ -644,7 +647,7 @@ fn sea_terms(
         hull_count: ships.len() as u32,
         patch_count: patches.len() as u32,
         wake_count: trailing.len() as u32,
-        show_depth: checks.show_depth as u32,
+        show_depth: if checks.show_motion { 2 } else { checks.show_depth as u32 },
         show_mirror: 0,
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,

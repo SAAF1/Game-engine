@@ -9,6 +9,7 @@ use crate::{
     models::{ModelPlugin, SceneStatus},
     scene::*,
 };
+use bevy::math::DVec2;
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::{Hdr, RenderTarget},
@@ -126,6 +127,16 @@ impl Studio {
     }
 
     /// Reads the target back from the GPU.
+    fn draws(&mut self, on: bool) {
+        let world = self.app.world_mut();
+        world.query_filtered::<&mut Camera, With<SceneCamera>>().single_mut(world).unwrap().is_active = on;
+    }
+
+    /// One picture before the one that counts, because a new lens can need another version of the shader.
+    fn settle(&mut self) {
+        self.app.update();
+    }
+
     fn photograph(&mut self) -> Vec<(u32, u32, [f32; 4])> {
         let picture = Arc::new(Mutex::new(None));
         let into = picture.clone();
@@ -134,20 +145,20 @@ impl Studio {
                 *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
             },
         );
-        (0..200)
-            .find_map(|_| {
-                self.app.update();
-                picture.lock().unwrap().take()
-            })
-            .expect("no picture arrived")
-            .enumerate_pixels()
-            .map(|(x, y, pixel)| (x, y, pixel.0))
-            .collect()
+        self.app.update();
+        // It is drawn now, but takes a few more updates to arrive. Those shouldn't draw it again.
+        self.draws(false);
+        let picture = (0..200).find_map(|_| {
+            self.app.update();
+            picture.lock().unwrap().take()
+        });
+        self.draws(true);
+        picture.expect("no picture arrived").enumerate_pixels().map(|(x, y, pixel)| (x, y, pixel.0)).collect()
     }
 
     fn shoot(&mut self, checks: WaterChecks) -> Picture {
         self.app.insert_resource(checks);
-        (0..4).for_each(|_| self.app.update());
+        self.settle();
         let picture = self.photograph();
         let problems = self.app.world().resource::<crate::shaders::ShaderProblems>().list();
         assert!(problems.is_empty(), "{problems:?}");
@@ -808,7 +819,7 @@ fn patches_leave_no_gaps() {
             let look = (DVec3::new(10.0, 0.0, 5.0) - eye).as_vec3();
             let fov = f64::to_radians(fov_deg);
             studio.aim(DVec3::ZERO, eye, look, fov, time);
-            let picture = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+            let picture = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
             let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
             let half = (fov / 2.0).tan();
             let gaps = (picture.empty.iter().enumerate())
@@ -904,8 +915,8 @@ fn no_water_inside_a_moving_hull() {
         studio.app.insert_resource(CurrentFrame(sim.frame().clone()));
         for camera in ["outside", "deck", "below"] {
             studio.app.insert_resource(ActiveCamera(camera.into()));
-            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
-            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
+            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
             let Count { wet, missing, hidden, drawn, holes } = count(&mask, ship, &with, &without);
             println!(
                 "{camera} at {time} s: {drawn} water pixels, {hidden} hidden, {wet} inside, {missing} missing, {holes} holes"
@@ -938,8 +949,8 @@ fn no_water_shows_through_an_open_hatch() {
         studio.app.insert_resource(CurrentFrame(frame));
         let (eye, floor) = (ship.point_to_world(DVec3::new(0.5, 2.0, 2.0)), ship.point_to_world(DVec3::Y * -8.0));
         studio.aim(DVec3::ZERO, eye, (floor - eye).as_vec3(), 0.9, time);
-        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
-        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
+        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
         let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
         println!("hatch at {time} s: {hidden} water pixels hidden, {wet} inside, {missing} missing");
         assert_eq!((wet, missing), (0, 0));
@@ -987,8 +998,8 @@ fn a_bow_wave_stays_outside() {
         let mut shoot = |trails: Trails| {
             studio.app.insert_resource(trails);
             studio.aim(DVec3::ZERO, eye, (look - eye).as_vec3(), 0.9, time);
-            studio.app.insert_resource(WaterChecks { show_depth: true, ignore_hulls: false });
-            (0..4).for_each(|_| studio.app.update());
+            studio.app.insert_resource(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
+            studio.settle();
             studio.photograph()
         };
         let (with, without) = (shoot(trail(jump)), shoot(default()));
@@ -1004,7 +1015,7 @@ fn a_bow_wave_stays_outside() {
     let (eye, look) = (DVec3::new(0.0, 2.0, bow + 9.0), DVec3::new(3.6 - beam, 0.0, bow + 6.0));
     let foam = changed(&mut studio, eye, look, 0.0);
     studio.app.insert_resource(Trails::default());
-    let water = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true }).water;
+    let water = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() }).water;
     // Drops outside fall on under water, and no planks hide them here. So the line of sight has to be still inside
     // her 1.5 m deeper.
     let inside = |p: &Option<DVec3>| {
@@ -1106,8 +1117,8 @@ fn cut_out_exactly(mask: MaskMesh) {
             world.resource_mut::<CurrentFrame>().0.objects[0].value = ship;
             let mut camera = world.query_filtered::<&mut Transform, With<SceneCamera>>().single_mut(world).unwrap();
             *camera = Transform::from_translation(eye.as_vec3()).looking_to(look.as_vec3(), Vec3::Y);
-            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
-            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
+            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
             let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
             println!("roll {roll}, eye {eye:.1}: {hidden} hidden, {wet} inside, {missing} missing");
             assert_eq!((wet, missing), (0, 0));
@@ -1152,6 +1163,7 @@ fn the_mirror_is_no_second_camera() {
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
     studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
+    // The new camera has to arrive in the renderer, and its count back here.
     (0..4).for_each(|_| studio.app.update());
     assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
 }
@@ -1235,7 +1247,7 @@ fn only_water_in_front_of_a_ship_mirrors_her() {
         let mut colors = [false, true].map(|on| {
             studio.app.insert_resource(WaterMirror(on));
             studio.app.insert_resource(WaterChecks::default());
-            (0..4).for_each(|_| studio.app.update());
+            studio.settle();
             studio.photograph()
         });
         let [without, with] = &mut colors;
@@ -1293,7 +1305,7 @@ fn a_ship_behind_another_is_mirrored_whole() {
         studio.app.insert_resource(CurrentFrame(now));
         let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
         studio.app.insert_resource(WaterChecks::default());
-        (0..4).for_each(|_| studio.app.update());
+        studio.settle();
         (water, studio.photograph())
     };
     let x = 20.0;
@@ -1332,7 +1344,7 @@ fn an_eye_exactly_on_the_water_still_sees() {
         for above in [-0.0005, 0.0, 0.0005] {
             let eye = DVec3::Y * (ocean.sample(0.0, 0.0, 3.0).height + above);
             studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.02, -1.0), fov.to_radians(), 3.0);
-            (0..4).for_each(|_| studio.app.update());
+            studio.settle();
             let broken = studio.photograph().iter().filter(|(.., pixel)| !pixel.iter().all(|c| c.is_finite())).count();
             assert!(broken == 0, "{broken} pixels without a color, {above} m above the water at {fov} degrees");
         }
@@ -1367,4 +1379,75 @@ fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
         sea_terms(&prepared, &default(), &default(), 0.0, &Trails::default(), default(), &view, None).pixel
     };
     assert!(pixel(0.79) > 0.0 && pixel(0.81) == 0.0);
+}
+
+/// The same water at two moments, as the simulation has it, against the motion vectors that the picture is made with.
+/// The camera stands still, then turns and moves.
+fn motion_is_true(studio: &mut Studio, sea: &SeaState, fov_deg: f64, eye: DVec3, look: Vec3) {
+    const STEP: f64 = 1.0 / 60.0;
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let (fov, size) = (fov_deg.to_radians(), studio.size.as_dvec2());
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(bevy::core_pipeline::prepass::MotionVectorPrepass);
+    for (moved, turned) in [(DVec3::ZERO, 0.0), (DVec3::new(0.1, 0.03, -0.2), 0.004)] {
+        let time = 21.0;
+        let (eye_before, look_before) = (eye - moved, Quat::from_rotation_y(turned) * look);
+        studio.app.insert_resource(WaterChecks { show_motion: true, ..default() });
+        studio.aim(DVec3::ZERO, eye_before, look_before, fov, time - STEP);
+        (0..3).for_each(|_| studio.app.update());
+        studio.aim(DVec3::ZERO, eye, look, fov, time);
+        let motions = studio.photograph();
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+
+        let on_picture = |eye: DVec3, look: Vec3, p: DVec3| {
+            let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
+            let seen = turn.inverse() * (p - eye);
+            let half = (fov / 2.0).tan();
+            DVec2::new(seen.x / -seen.z / half * size.y / size.x, seen.y / -seen.z / half)
+                * DVec2::new(0.5, -0.5)
+                * size
+        };
+        let mut errors = Vec::new();
+        let mut largest = 0f64;
+        for ((.., pixel), p) in motions.iter().zip(&water) {
+            let (Some(p), true) = (p, pixel[3] == 101.0) else { continue };
+            // In a sixtieth of a second, speeding up shifts water by a tenth of a millimetre.
+            let before = *p - ocean.sample(p.x, p.z, time).velocity * STEP;
+            let expected = on_picture(eye, look, *p) - on_picture(eye_before, look_before, before);
+            errors.push((DVec2::new(pixel[0].into(), pixel[1].into()) * size - expected).length());
+            largest = largest.max(expected.length());
+        }
+        let [most, worst] = [0.99, 0.999].map(|part| share(&errors, part));
+        println!(
+            "{fov_deg} degrees, camera moved {moved}: {} pixels move up to {largest:.2} pixels, 99% right to {most:.3}, 99.9% to {worst:.3}",
+            errors.len()
+        );
+        assert!(errors.len() > 10_000 && largest > 0.3, "the test can't fail: hardly anything moves");
+        assert!(most < 0.05 && worst < 0.1, "wrong motion vectors smear the sea: {most}, {worst}");
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn motion_vectors_follow_the_water() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let look = Vec3::new(0.3, -0.25, -1.0);
+    // The mesh, then rays through a spyglass, then the patch around a ship, then the grid of a wind's sea.
+    let open = |sea: &SeaState| {
+        let sea = sea.clone();
+        Studio::new(&sim, false, move |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea);
+        })
+    };
+    let by_hand = sim.sea().unwrap().clone();
+    motion_is_true(&mut open(&by_hand), &by_hand, 50.0, DVec3::Y * 12.0, look);
+    motion_is_true(&mut open(&by_hand), &by_hand, 5.0, DVec3::Y * 12.0, Vec3::new(0.3, -0.06, -1.0));
+    let mut beside = Studio::new(&sim, false, |_| {});
+    let ship = sim.frame().objects[0].value.position;
+    motion_is_true(&mut beside, &by_hand, 50.0, ship + DVec3::new(14.0, 8.0, 0.0), Vec3::new(-0.5, -0.8, -0.4));
+    let wind = wind::wind_sea(1);
+    motion_is_true(&mut open(&wind), &wind, 50.0, DVec3::Y * 12.0, look);
 }
