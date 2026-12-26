@@ -1,8 +1,15 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    bench::Benchmark, bevy_plugins, engine_plugins, look::Look, models::CameraCut, options::SceneOptions,
-    play::PlayPlugin, scene::*, surface::Wetness, water::WaterMirror,
+    bench::Benchmark,
+    bevy_plugins, engine_plugins,
+    look::Look,
+    models::CameraCut,
+    options::{SceneOptions, cinema},
+    play::PlayPlugin,
+    scene::*,
+    surface::Wetness,
+    water::WaterMirror,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -37,7 +44,11 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         window.present_mode = PresentMode::AutoNoVsync;
         window.resizable = false;
     }
+    let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
+    if let Some(cinema) = cinema {
+        app.insert_resource(cinema);
+    }
     app.add_plugins((
         bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
         engine_plugins(&data),

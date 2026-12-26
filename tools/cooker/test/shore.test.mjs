@@ -119,3 +119,16 @@ test('things that stand still get collisions but don\'t float', async (t) => {
   assert.match(text, /float: None/);
   await assert.rejects(cook({ ...recipe, ship: { hull: ['x'] } }, join(at, 'out2')), /`solids` beside `ship`/);
 });
+
+test('a height map that the engine would refuse is refused here', async (t) => {
+  const at = folder(t), { ground, png } = made;
+  writeFileSync(join(at, 'shore.glb'), made.models.shore);
+  writeFileSync(join(at, ground.file), png);
+  await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } }).png().toFile(join(at, 'color.png'));
+  const recipe = (change, more) => ({ ...shoreRecipe('shore', made), ground: { ...ground, ...change }, source: join(at, 'shore.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' }, ...more });
+  const { outputs } = await cook(recipe(), join(at, 'out'));
+  assert.ok(Buffer.from(outputs.get(ground.file)).equals(png));
+  assert.match(new TextDecoder().decode(outputs.get('shore.model.ron')), /ground: \(file: "shore\.ground\.png", spacing: 0\.5, /);
+  for (const [change, reason] of [[{ file: 'color.png' }, /16 bits/], [{ file: 'gone.png' }, /gone\.png/], [{ file: '../a.png' }, /beside the recipe/], [{ spacing: 0 }, /spacing/], [{ low: 99 }, /low below high/], [{ at: [0, 0] }, /middle/], [{ size: 3 }, /unknown setting size/]]) await assert.rejects(cook(recipe(change), join(at, 'out2')), reason);
+  await assert.rejects(cook(recipe({}, { ship: { hull: ['x'] } }), join(at, 'out2')), /stand still/);
+});

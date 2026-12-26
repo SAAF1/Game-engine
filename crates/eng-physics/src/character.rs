@@ -291,7 +291,9 @@ impl Character {
             return mast;
         }
         let axis = DVec3::Y.cross(mast).normalize_or(DVec3::X);
-        DQuat::from_axis_angle(axis, MAX_LEAN) * DVec3::Y
+        // Not the system's own sine, which gives other bits on another processor.
+        let (sin, cos) = libm::sincos(MAX_LEAN / 2.0);
+        DQuat::from_xyzw(axis.x * sin, axis.y * sin, axis.z * sin, cos) * DVec3::Y
     }
 
     /// Turns the capsule to point `up`, and returns that.
@@ -547,7 +549,7 @@ impl Character {
                 self.footing = found;
             }
         }
-        if self.limit_shove(world, seen, start + velocity * DT, up, walk != DVec3::ZERO)? {
+        if self.limit_shove(world, seen, (start, velocity * DT), up, walk != DVec3::ZERO)? {
             self.footing = self.find_footing(world)?;
         }
         seen.set_ground(None);
@@ -561,8 +563,9 @@ impl Character {
         {
             footing.home = home;
         }
-        let moved = (after - before) / DT;
+        let mut moved = (after - before) / DT;
         if on_ground {
+            moved = self.shown(world, moved, self.carried.unwrap_or_default() + velocity)?;
             // Being squeezed upwards, or lifted onto a step, isn't a speed to fly off with.
             let own = self.carried.unwrap_or_default().y + velocity.y;
             self.velocity = DVec3 { y: moved.y.min(own.max(0.0)), ..moved };
@@ -592,12 +595,15 @@ impl Character {
     }
 
     /// Nobody is thrown aside, however deep something got into them. The rest follows next step. True
-    /// if there was too much of it.
+    /// if there was too much of it. They were at `start`, and `by` is where they wanted to go from there.
+    ///
+    /// What stops someone doesn't throw them, and walls and ships keep them out, as fast as those come. A wall that
+    /// is suddenly deep in someone lets them out by at most `SHOVE` in a step.
     pub fn limit_shove(
         &self,
         world: &mut PhysicsWorld,
         seen: &SeenFrom,
-        wanted: DVec3,
+        (start, by): (DVec3, DVec3),
         up: DVec3,
         moving: bool,
     ) -> Result<bool, PhysicsError> {
@@ -607,14 +613,75 @@ impl Character {
             true => STRIDE.into(),
         };
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
-        let shoved = (after - wanted).reject_from(up);
+        // Taking away what goes into a wall, whichever way it faces, ends on the sphere that has `by` as its diameter
+        // (Thales). Less than all of it, or a second wall, ends inside.
+        let half = by.reject_from(up) / 2.0;
+        let moved = (after - start).reject_from(up);
+        let stopped = half + (moved - half).clamp_length_max(half.length());
+        let shoved = moved - stopped;
         if shoved.length() <= limit {
             return Ok(false);
         }
-        let less = point_in(after - shoved + shoved.clamp_length_max(limit));
-        world.character_mut(self.jolt).map_err(invalid)?.set_position(less).map_err(invalid)?;
+        // Not back into a wall, but still along it.
+        self.refresh(world)?;
+        let mut back = shoved.clamp_length_max(limit) - shoved;
+        for _ in 0..3 {
+            for (away, gap, _) in self.beside(world)? {
+                back -= away * (back.dot(away) + gap.max(0.0)).min(0.0);
+            }
+        }
+        world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(after + back)).map_err(invalid)?;
+        self.refresh(world)?;
+        let mut fastest = 0.0f64;
+        for (away, gap, speed) in self.beside(world)? {
+            back -= away * (gap + f64::from(TIGHT)).min(0.0);
+            fastest = fastest.max(speed);
+        }
+        // Something that is suddenly deep in them doesn't throw them either. But what comes at them pushes them along.
+        let less = after - shoved + (shoved + back).clamp_length_max(SHOVE + fastest * DT);
+        world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(less)).map_err(invalid)?;
         self.refresh(world)?;
         Ok(true)
+    }
+
+    /// The ground, walls and ships beside them, except what they can stand on: the way out across the deck, how far off it is
+    /// (negative inside), and how fast it comes at them.
+    fn beside(&self, world: &PhysicsWorld) -> Result<Vec<(DVec3, f64, f64)>, PhysicsError> {
+        let me = world.character(self.jolt).map_err(invalid)?;
+        let steepest = f64::from(me.cos_max_slope_angle());
+        let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
+        let carried = self.carried.unwrap_or_default();
+        let up = vec_out(me.up());
+        let contacts = me.active_contacts();
+        let found = contacts.iter().filter_map(|c| {
+            let body = world.body(c.body?).ok().filter(|body| fixed.contains(&body.object_layer()))?;
+            let normal = vec_out(c.contact_normal);
+            let level = normal.reject_from(up);
+            if c.is_sensor || normal.y >= steepest || level.length() < 0.1 {
+                return None;
+            }
+            let away = level.normalize();
+            let speed = motion(&body).at(point_out(c.position), point_out(body.center_of_mass_position()));
+            Some((away, f64::from(c.distance) / level.length(), (speed - carried).dot(away).max(0.0)))
+        });
+        Ok(found.collect())
+    }
+
+    /// The speed to show for someone who moved at `speed` and wanted to move at `own`. Being pushed out of something, or
+    /// put onto a step, is no speed beyond that of the thing itself.
+    pub fn shown(&self, world: &PhysicsWorld, speed: DVec3, own: DVec3) -> Result<DVec3, PhysicsError> {
+        let level = DVec3::new(1.0, 0.0, 1.0);
+        let (sideways, own) = (speed * level, (own * level).length());
+        if sideways.length() <= own {
+            return Ok(speed);
+        }
+        let contacts = world.character(self.jolt).map_err(invalid)?.active_contacts();
+        let speeds = contacts.iter().filter_map(|c| {
+            let body = world.body(c.body?).ok()?;
+            let speed = motion(&body).at(point_out(c.position), point_out(body.center_of_mass_position()));
+            Some((speed * level).length())
+        });
+        Ok(DVec3 { y: speed.y, ..sideways.clamp_length_max(speeds.fold(own, f64::max)) })
     }
 
     /// The speed of someone who slides down ground that is too steep to stand on. They can steer, but
@@ -705,7 +772,9 @@ impl Character {
         let rotation = rotation_in(DQuat::from_rotation_arc(DVec3::Y, up))?;
         let look = |shape: oxijolt::Shape, middle: f64| {
             let cast = ShapeCast::new(&shape, point_in(start + up * middle), rotation, vec_in(by));
-            world.cast_shape(&cast, &QueryFilter::new().object_layers(&solid())).map_err(invalid)
+            // In a fixed order, so that a tie ends the same after loading a save.
+            let hits = world.cast_shape_all(&cast, &QueryFilter::new().object_layers(&solid())).map_err(invalid)?;
+            Ok::<_, PhysicsError>(hits.into_iter().next())
         };
         let length = (self.height / 2.0 - self.radius).max(0.01);
         let body = oxijolt::Shape::new_capsule(length as f32, self.radius as f32).map_err(invalid)?;
@@ -960,6 +1029,13 @@ impl CharacterContactListener for SeenFrom {
     ) {
         let seen = self.lock();
         let (Some((ground, center)), Some(at)) = (seen.ground, seen.centers.get(&body)) else { return };
+        if !seen.loose.contains(&body) {
+            // Ships and the person on their deck have moved already. Moving again would throw them ahead of a ship
+            // that pushes them, and make them shake against a wall.
+            let _ = velocity.set_linear_velocity(oxijolt::Vec3::ZERO);
+            let _ = velocity.set_angular_velocity(oxijolt::Vec3::ZERO);
+            return;
+        }
         let linear = vec_out(velocity.linear_velocity()) - ground.at(*at, center);
         let angular = vec_out(velocity.angular_velocity()) - ground.angular;
         // Refused only beyond 500 m/s, for something far off the end of a spinning ship.

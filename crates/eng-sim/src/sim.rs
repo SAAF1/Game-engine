@@ -1,5 +1,6 @@
 use crate::facing::Facing;
 use crate::metrics::outline;
+use crate::players::Player;
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -17,21 +18,23 @@ const NO_GROUND: f64 = -1000.0;
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
     path: PathBuf,
-    scenario: Scenario,
-    sea: Option<SeaState>,
-    models: BTreeMap<String, AssetManifest>,
+    pub(crate) scenario: Scenario,
+    pub(crate) sea: Option<SeaState>,
+    pub(crate) models: BTreeMap<String, AssetManifest>,
     ocean: Option<Box<dyn WaterSurface>>,
     buoyancy: Buoyancy,
-    physics: P,
+    pub(crate) physics: P,
     /// Steps taken. Events are compared with this, never with the time, which is rounded.
-    tick: u64,
+    pub(crate) tick: u64,
     /// In scenario order, like the next three.
     bodies: Vec<BodyId>,
     floats: Vec<Option<HullFloat>>,
-    characters: Vec<CharacterId>,
-    inputs: Vec<CharacterInput>,
-    facings: Vec<Facing>,
+    pub(crate) characters: Vec<CharacterId>,
+    pub(crate) inputs: Vec<CharacterInput>,
+    pub(crate) facings: Vec<Facing>,
     strides: Vec<StrideCounter>,
+    /// By player number.
+    pub(crate) players: Vec<Player>,
     /// Everything launched so far, by projectile id.
     flights: Vec<Flight>,
     /// Below this height things have fallen out of the world, see [`Frame::lost`].
@@ -106,7 +109,11 @@ impl<P: PhysicsApi> Runner<P> {
             {
                 lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
-            bodies.push(physics.add_body(&body).map_err(|e| fail(e.to_string()))?);
+            let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
+            for ladder in &object.ladders {
+                physics.add_ladder(body, ladder).map_err(|e| fail(e.to_string()))?;
+            }
+            bodies.push(body);
             floats.push(float);
         }
         let mut characters = Vec::new();
@@ -148,6 +155,7 @@ impl<P: PhysicsApi> Runner<P> {
             inputs,
             strides: vec![StrideCounter::default(); facings.len()],
             facings,
+            players: Vec::new(),
             flights: Vec::new(),
             bottom: lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH),
             lost_objects: Vec::new(),
@@ -478,6 +486,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn step(&mut self) -> Result<(), SimError> {
         self.start_events()?;
+        self.obey()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();
@@ -488,13 +497,14 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.physics.step()?;
         self.tick += 1;
-        for (i, id) in self.characters.iter().enumerate() {
-            let person = self.physics.character(*id)?;
+        for i in 0..self.characters.len() {
+            let person = self.physics.character(self.characters[i])?;
             let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
             let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
             let walk = self.inputs[i].walk;
             self.facings[i].step(walk, ground);
             self.strides[i].step(walk, person.position, person.ground, pose);
+            self.turn_along(i, ground);
         }
         self.update_frame()?;
         self.find_impacts(&balls);

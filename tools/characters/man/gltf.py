@@ -13,6 +13,7 @@ FLOAT, U16, U32, U8 = 5126, 5123, 5125, 5121
 
 class Glb:
     def __init__(self):
+        self.pictures = {}
         self.g = dict(asset=dict(version="2.0", generator="game-engine character workshop"), buffers=[], bufferViews=[],
                       accessors=[], nodes=[], meshes=[], materials=[], textures=[], images=[], skins=[], animations=[],
                       samplers=[dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)], scenes=[dict(nodes=[0])], scene=0)
@@ -59,9 +60,12 @@ class Glb:
         """img: uint8 rgb(a), top row first."""
         a = img[..., ::-1] if img.shape[2] == 3 else img[..., [2, 1, 0, 3]]
         ok, data = cv2.imencode(".jpg", a, [cv2.IMWRITE_JPEG_QUALITY, 90]) if jpeg else cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 4])
-        self.g["images"].append(dict(bufferView=self.view(data.tobytes()), mimeType="image/jpeg" if jpeg else "image/png"))
-        self.g["textures"].append(dict(sampler=0, source=len(self.g["images"]) - 1))
-        return len(self.g["textures"]) - 1
+        data = data.tobytes()
+        if data not in self.pictures:  # two materials may share one
+            self.g["images"].append(dict(bufferView=self.view(data), mimeType="image/jpeg" if jpeg else "image/png"))
+            self.g["textures"].append(dict(sampler=0, source=len(self.g["images"]) - 1))
+            self.pictures[data] = len(self.g["textures"]) - 1
+        return self.pictures[data]
 
     def save(self, path):
         while self.b.tell() % 4:
@@ -129,15 +133,26 @@ def write(path, parts, skeleton, materials, clips=None, root="sailor", extras=No
         index[name] = len(g["materials"])
         g["materials"].append(d)
     for p in parts:
+        lines = None
+        if "way" in p and not p.get("shapes"):
+            # single hairs go in as lines, each point once: a third of the bytes. The engine makes ribbons of them
+            first = p["tri"][:, 1] == p["tri"][:, 0] + 1
+            lines = p["tri"][first][:, [0, 2]] // 2
+            p = {k: v[::2] if k in ("pos", "normal", "uv", "color", "own", "joints", "weights") else v for k, v in p.items() if k != "way"}
         a = dict(POSITION=w.acc(workshop_to_game(p["pos"]), "VEC3", bounds=True),
                  NORMAL=w.acc(workshop_to_game(p["normal"]) * 100, "VEC3"), TEXCOORD_0=w.uv(p["uv"]),
                  JOINTS_0=w.acc(p["joints"], "VEC4", U8), WEIGHTS_0=w.acc(bytes4(p["weights"]), "VEC4", U8, norm=True))
+        if "way" in p:
+            # single hairs: which way each runs, and which edge of the ribbon this is
+            a["TANGENT"] = w.acc(np.c_[workshop_to_game(p["way"][:, :3]) * 100, p["way"][:, 3]], "VEC4")
         if "color" in p:
             # hair cards carry a number of their own, 0 to 1, in the top tenth of alpha
             alpha = 1 - 0.1 * p["own"] if "own" in p else np.ones(len(p["pos"]))
             a["COLOR_0"] = w.acc(np.c_[np.clip(p["color"], 0, 1), alpha] * 65535 + 0.5, "VEC4", U16, norm=True)
         prim = dict(attributes=a, material=index[p["material"]],
-                    indices=w.acc(p["tri"].reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
+                    indices=w.acc((p["tri"] if lines is None else lines).reshape(-1), "SCALAR", U32 if len(p["pos"]) > 65535 else U16, 34963))
+        if lines is not None:
+            prim["mode"] = 1
         mesh = dict(name=p["name"], primitives=[prim])
         if p.get("shapes"):
             prim["targets"] = [dict(POSITION=w.sparse(workshop_to_game(d))) for d in p["shapes"].values()]

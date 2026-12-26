@@ -1,0 +1,26 @@
+// Skies from Poly Haven, CC0. The elevations are those of the lights in `eng-bevy`'s `look.rs`.
+[
+    (
+        name: "low_sun",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_2_puresky_8k.hdr",
+        sun_elevation: 6.71,
+        sun_lux: 25000,
+        sky_lux: 6000,
+        size: 1024,
+    ),
+    (
+        name: "noon",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloofendal_48d_partly_cloudy_puresky_8k.hdr",
+        sun_elevation: 63.43,
+        sun_lux: 95000,
+        sky_lux: 28000,
+        size: 1024,
+    ),
+    (
+        name: "overcast",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/overcast_soil_puresky_8k.hdr",
+        sun_elevation: None,
+        sky_lux: 9000,
+        size: 1024,
+    ),
+]

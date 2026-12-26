@@ -1,7 +1,8 @@
 //! Commands that run the simulation without pictures. Owned by the Sim lane.
 
 use crate::Outcome;
-use eng_sim::{PropReport, Report, Sim, SimApi, SimError, StepTime, play};
+use eng_input::Recording;
+use eng_sim::{PropReport, Report, Sim, SimApi, SimError, StepTime, play, replay};
 use naval::{GATES, Gate};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,9 @@ pub enum Task {
         /// Run 10 minutes of simulated time, whatever the scenario's `duration` says.
         #[arg(long)]
         soak: bool,
+        /// Play this recording of the scenario, and fail if it doesn't end the same.
+        #[arg(long, requires = "scenario", conflicts_with = "soak")]
+        replay: Option<PathBuf>,
     },
 }
 
@@ -37,14 +41,15 @@ struct Output {
 }
 
 pub fn run(task: Task) -> Outcome {
-    let Task::Sim { scenario, soak } = task;
+    let Task::Sim { scenario, soak, replay } = task;
+    let replay = replay.as_deref();
     let scenarios = match scenario {
         Some(path) => vec![path],
         None => GATES.iter().map(|gate| naval::scene(gate.name)).collect(),
     };
     // Scenes don't share anything, so they can run side by side. Reports still come out in order.
     let outputs: Vec<_> = std::thread::scope(|scope| {
-        let runs: Vec<_> = scenarios.iter().map(|path| scope.spawn(move || measure(path, soak))).collect();
+        let runs: Vec<_> = scenarios.iter().map(|path| scope.spawn(move || measure(path, soak, replay))).collect();
         runs.into_iter().map(|run| run.join().expect("a simulation thread panicked")).collect()
     });
     let mut problems = Vec::new();
@@ -114,11 +119,22 @@ fn lost(props: &[PropReport]) -> String {
     if list.is_empty() { "none lost".into() } else { format!("lost {}", list.join(", ")) }
 }
 
-fn measure(path: &Path, soak: bool) -> Result<Output, SimError> {
-    let mut sim = Sim::load(path)?;
-    let seconds = if soak { SOAK_SECONDS } else { sim.scenario().duration };
-    let (report, step_ms) = play(&mut sim, seconds)?;
+fn measure(path: &Path, soak: bool, recording: Option<&Path>) -> Result<Output, SimError> {
     let gate = gate(path);
+    let mut sim = gate.map_or_else(|| Sim::load(path), Gate::load)?;
+    let seconds = if soak { SOAK_SECONDS } else { sim.scenario().duration };
+    let (report, step_ms) = match recording {
+        Some(file) => {
+            let fail = |message: String| SimError::Scenario { path: file.to_owned(), message };
+            let text = std::fs::read_to_string(file).map_err(|e| fail(e.to_string()))?;
+            let recording = Recording::from_ron(&text).map_err(|e| fail(e.to_string()))?;
+            if recording.fingerprint().is_none() {
+                return Err(fail("it has no fingerprint, so there is nothing to compare the replay with".into()));
+            }
+            replay(&mut sim, &recording)?
+        }
+        None => play(&mut sim, seconds)?,
+    };
     Ok(Output {
         scenario: path.to_owned(),
         failures: gate.map(|gate| (gate.check)(&report)),

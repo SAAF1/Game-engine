@@ -1,6 +1,6 @@
 //! Draws the people of a scenario: on their feet, walking or standing at ease. The simulation says where they look.
 
-use super::Moves;
+use super::{Gaze, Moves};
 use crate::scene::{CurrentFrame, SceneSet};
 use bevy::prelude::*;
 use eng_physics::Stride;
@@ -26,15 +26,18 @@ fn lead(mut commands: Commands, frame: Res<CurrentFrame>, mut people: Query<(Ent
         let new = moves(&person.0, stride);
         match old {
             Some(mut old) => drop(old.set_if_neq(new)),
-            None => drop(commands.entity(entity).insert(new)),
+            None => drop(commands.entity(entity).insert((Gaze::Idle(seed(&person.0)), new))),
         }
     }
 }
 
+/// A number of his own: neighbours shouldn't breathe or blink as one, nor walk in step.
+fn seed(name: &str) -> u32 {
+    name.bytes().fold(0, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into()))
+}
+
 fn moves(name: &str, stride: Stride) -> Moves {
-    // Neighbours shouldn't breathe as one, nor walk in step.
-    let start = name.bytes().fold(0u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into())) % 80;
-    let start = f64::from(start) * 0.1;
+    let start = f64::from(seed(name) % 80) * 0.1;
     if stride.walking {
         // The distance moves the clip on, not the clock, so feet don't slide.
         // In the air it stands still, until there is a clip for jumping (G5).

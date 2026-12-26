@@ -5,6 +5,7 @@
 //! | `scene`, `play`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `bench_physics` | Physics |
 //! | `water` | Ocean |
+//! | `cinema` | Sky and camera |
 //! | `character` | Characters |
 //! | `surface` | Assets |
 
@@ -12,6 +13,7 @@ pub mod bench;
 pub mod bench_physics;
 pub mod capture;
 pub mod character;
+pub mod cinema;
 pub mod gputime;
 pub mod look;
 mod marks;
@@ -59,6 +61,7 @@ impl PluginGroup for EnginePlugins {
         PluginGroupBuilder::start::<Self>()
             .add(scene::ScenePlugin)
             .add(look::LookPlugin)
+            .add(cinema::CinemaPlugin)
             .add(models::ModelPlugin)
             .add(marks::MarkPlugin)
             .add(surface::SurfacePlugin)

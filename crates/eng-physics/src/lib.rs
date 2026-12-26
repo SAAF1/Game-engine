@@ -98,6 +98,8 @@ pub struct BodyState {
     pub motion: Motion,
     /// World space, unlike [`BodyDesc::center_of_mass`].
     pub center_of_mass: DVec3,
+    /// Kilograms. `None` if nothing can push it: static and kinematic bodies.
+    pub mass: Option<f64>,
     pub asleep: bool,
 }
 
