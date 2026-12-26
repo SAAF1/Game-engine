@@ -19,7 +19,7 @@ Beyond 1,024 undrained notices they are only counted (`unkept`).
 **Saved games:** store `Mapper::state()` and the whole `CommandQueue`, both with `serde`. `Mapper::rebind` changes keys and keeps the view.
 
 ## Recording format (version 1)
-Canonical RON with `version`, `dt`, `scenario`, `scenario_hash` (stored and compared verbatim, never computed here), `players`, interned `actions`, delta entries `(dstep, player, [Op...])` one per line, `steps` (its length: a replay ends there), and optional trailing `fingerprint`.
+Canonical RON with `version`, `dt`, `scenario`, `scenario_hash` (stored and compared verbatim, never computed here), `players`, interned `actions`, delta entries `(dstep, player, [Op...])` one per line, `steps` (its length: a replay ends there, one step after the last command. Record what comes out of a `CommandQueue`, which gives a command in every step, or whatever happens after the last one is lost), and optional trailing `fingerprint`.
 - Ops: `W(right,ahead)`, `L(yaw,pitch)`, `J`, `H(Some(m)|None)`, `C(Some(v)|None)`, `A(idx,v)` (hold), `R(idx)` (release hold), `P(idx,v)` (pulse).
 - Only changed fields are written; `dstep` is the offset from the previous delta's step.
 - `Recording::from_ron` enforces canonical order (including rejecting `[P, R]` on the same action), finite bounds, valid indices, and a recursion depth limit (16), and restores final held state so `record()` can continue with the step after the last one. There is no size limit: whatever was written can be read; every error carries a 1-based `line`.

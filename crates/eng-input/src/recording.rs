@@ -1,6 +1,6 @@
 //! Versioned delta-only command recordings with byte-for-byte RON round-tripping and seekable replay.
 
-use crate::{Action, Command, FORMAT_VERSION, InputError, Look, PlayerId, key_lines, parse_ron, walk_ok};
+use crate::{Action, Command, FORMAT_VERSION, InputError, Look, MAX_STEPS, PlayerId, key_lines, parse_ron, walk_ok};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -107,7 +107,7 @@ impl Recording {
         }
         c.validate()?;
         let same = c.step.checked_add(1) == Some(self.steps) && self.last_player.is_some_and(|l| c.player.0 > l);
-        if c.step == u64::MAX || (c.step < self.steps && !same) {
+        if c.step >= MAX_STEPS || (c.step < self.steps && !same) {
             return Err(InputError::new("expected strictly increasing (step, player)"));
         }
         let (prev, l) = (&self.state[p], (c.look.yaw.to_bits(), c.look.pitch.to_bits()));
@@ -177,6 +177,9 @@ impl Recording {
             validate_ops(ops, actions.len()).map_err(|m| InputError::at_line(ln, m))?;
             apply_ops(&mut state[*pl as usize], &actions, ops, false);
             last = Some((step, *pl));
+        }
+        if steps > MAX_STEPS {
+            return Err(InputError::at_line(key_lines(text, "steps").0, format!("more than {MAX_STEPS} steps")));
         }
         if last.is_some_and(|(s, _)| s >= steps) {
             return Err(InputError::at_line(key_lines(text, "steps").0, "steps ends before the last change"));

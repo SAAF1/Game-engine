@@ -21,6 +21,8 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const DEFAULT_DT: f64 = 1.0 / 60.0;
 /// The longest text a [`Mapping`] may be. Recordings have no limit: whatever was written can be read.
 pub const MAX_MAPPING_BYTES: usize = 64 * 1024;
+/// The longest recording, over two years at 60 steps a second. A damaged file could ask for an endless replay.
+pub const MAX_STEPS: u64 = 1 << 32;
 const MAX_NESTING: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

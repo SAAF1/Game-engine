@@ -126,7 +126,11 @@ fn measure(path: &Path, soak: bool, recording: Option<&Path>) -> Result<Output, 
         Some(file) => {
             let fail = |message: String| SimError::Scenario { path: file.to_owned(), message };
             let text = std::fs::read_to_string(file).map_err(|e| fail(e.to_string()))?;
-            replay(&mut sim, &Recording::from_ron(&text).map_err(|e| fail(e.to_string()))?)?
+            let recording = Recording::from_ron(&text).map_err(|e| fail(e.to_string()))?;
+            if recording.fingerprint().is_none() {
+                return Err(fail("it has no fingerprint, so there is nothing to compare the replay with".into()));
+            }
+            replay(&mut sim, &recording)?
         }
         None => play(&mut sim, seconds)?,
     };

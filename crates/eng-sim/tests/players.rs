@@ -167,6 +167,26 @@ fn ahead_turns_along_with_the_ground() {
     assert!(sim.ahead(PlayerId(1)).is_none());
 }
 
+/// On a platform that turns by 17 degrees a second, also when jumping.
+#[test]
+fn the_view_never_jumps() {
+    let path = scene("view");
+    let mut sim = Sim::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    sim.set_players(&["ben".into()]).unwrap();
+    let (mut last, mut in_the_air) = (sim.ahead(PlayerId(0)).unwrap(), 0);
+    for step in 0..600 {
+        sim.command(&[Command { jump: step % 100 == 50, ..Command::idle(step, PlayerId(0)) }]).unwrap();
+        sim.step().unwrap();
+        let ahead = sim.ahead(PlayerId(0)).unwrap();
+        let turned = ahead.angle_between(last);
+        assert!(turned < 1.2 * 0.3 * DT, "{} degrees in step {step}", turned.to_degrees());
+        last = ahead;
+        in_the_air += u32::from(!sim.physics().character(sim.characters()[2]).unwrap().grounded);
+    }
+    assert!(in_the_air > 100, "{in_the_air}");
+}
+
 #[test]
 fn a_leap_off_a_ladder_with_the_climbing_key_down() {
     let path = scene("leap");

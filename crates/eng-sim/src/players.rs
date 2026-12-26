@@ -97,16 +97,19 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
-    /// After a step: `ground` is what each person stands on.
+    /// After a step: `ground` is what each person stands on. In the air they keep turning with what they stood on last,
+    /// or the view would jump when they come down on it again.
     pub(crate) fn turn_along(&mut self, who: usize, ground: Option<(BodyId, DQuat)>) {
         for player in self.players.iter_mut().filter(|p| p.who == who) {
-            player.ahead.step(DVec3::ZERO, ground);
+            let last = player.ahead.on().and_then(|id| Some((id, self.physics.body(id).ok()?.pose.rotation)));
+            player.ahead.step(DVec3::ZERO, ground.or(last));
         }
     }
 }
 
 /// Plays a recording from the first step to its last and measures it. `sim` must be new. If the recording has a
-/// fingerprint, the run must end with the same.
+/// fingerprint, the run must end with the same. Without one this proves nothing, so whoever wants proof has to ask for
+/// one first, as `cargo xtask sim --replay` does.
 pub fn replay<P: PhysicsApi + Default>(
     sim: &mut Runner<P>,
     recording: &Recording,

@@ -3794,12 +3794,12 @@ dependencies = [
 name = "land"
 version = "0.1.0"
 dependencies = [
- "bevy",
- "clap",
- "eng-bevy",
+ "eng-audio",
  "eng-core",
+ "eng-env",
  "eng-physics",
  "eng-sim",
+ "ron",
 ]
 
 [[package]]

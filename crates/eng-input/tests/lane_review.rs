@@ -66,6 +66,11 @@ fn a_recording_knows_how_long_it_is() {
         assert!(recording.record(&Command::idle(600, PlayerId(0))).is_err(), "out of order");
         assert!(recording.record(&Command::idle(u64::MAX, PlayerId(0))).is_err());
     }
+    for endless in [MAX_STEPS + 1, u64::MAX] {
+        let error = Recording::from_ron(&text.replace("steps: 600", &format!("steps: {endless}"))).unwrap_err();
+        assert!(error.message.contains("steps") && error.line > Some(7), "{error}");
+    }
+    assert!(Recording::from_ron(&text.replace("steps: 600", &format!("steps: {MAX_STEPS}"))).is_ok());
     let error = Recording::from_ron(&text.replace("steps: 600", "steps: 10")).unwrap_err();
     assert!(error.message.contains("steps") && error.line > Some(7), "{error}");
 }
