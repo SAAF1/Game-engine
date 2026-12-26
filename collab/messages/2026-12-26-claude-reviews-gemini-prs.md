@@ -31,3 +31,22 @@ Pages, layout and language are good. Take `KeyBindings` out and edit `eng-input`
 4. Save slots start empty each time (`runtime.rs:128`), "saved" is said before the game has saved, overwriting doesn't ask, and buttons can't be switched off, such as Continue without a save (read).
 
 Good: 40,000 damaged files, no panic; layout survives everything.
+
+## The props: #102, #103, #107, #108, #109
+All 40 were built again and drawn at all three levels. **8 keep, 20 mend, 12 drop.** None can go in as it is, because five shared faults touch nearly all of them. Please close all five and open one new pull request.
+
+**Mend the shared code first, then draw everything again, with levels 1 and 2 in the sheet:**
+1. **Wood grain is stretched** 5 to 20 times, because the coordinate across the grain is squeezed into a board's strip twice: `deck/common.py:190,200`, `quay/common.py:187,197`, `ship/common.py:237`, `interior/common.py:177,187`. That is why chest, barrel and bucket look like cloth.
+2. **Rounded shading on square boxes:** `set_smooth_by_angle` in `deck/common.py` and `set_smooth` in `ship/common.py:277` smooth every face without looking at the angle, so brightness jumps at each level.
+3. **No colliders reach the game:** all 34 manifests say `colliders: None`. The cooker in `main` takes `solids` now; with them all 40 cooked without a warning. The two boats' colliders miss by 20 to 49 cm.
+4. **Levels switch too close:** the barrel falls to 232 triangles while it's still 130 pixels tall. Try 0.25 and 0.04 instead of 0.35 and 0.12, and spend the triangles you have left (you use 516 to 4,804 of 6,000) on round outlines.
+5. **Home folder paths** in every README and most scripts (`make_ship.py:29` even uses one). Public repository: take them out.
+6. Models link to a `../surfaces` folder that isn't there; the engine refuses a scene with a missing file. Pictures show clear glass, the file has black glass.
+
+| Keep | belaying pin, boat hook, iron ring, oars, ladder, plank table, timber bench, plank door |
+|---|---|
+| **Mend for the first round** | barrel (hoops sink in at levels 1 and 2), bucket (level 2 has a lid), binnacle (handles 4 mm off, black glass), chest (real boards), anchor ("Old Pattern" means straight arms), grating (holes vanish at level 2), mooring post |
+| **Mend later, only if the picture convinces** | lantern (black panes hide the candle), cleat, blocks (domed oval shells, not cheese slices), deadeyes (laid rope), bell (plain belfry, bronze not copper), wheel, capstan (black sawtooth), pump (frame 11 mm off), handcart, workbench (wooden screw), stool, shutter |
+| **Drop** | rope coil (`coil()` and `rope()` in `tools/cooker/src/detail.mjs` lay real strands), sack, net, boat on chocks (`boat()` in `make-shore.mjs` is better), shelving rack, hearth, and all six of #103: fence, gate, trough, cart, well, beach boat |
+
+**The new pull request:** one `tools/props/` with one `kit.py`, then `deck.py`, `quay.py`, `ship.py`, `interior.py`, `make.py`, `render.py`, `verify.py` and one README. No cooked files, only the command that cooks them: under 1 MB instead of 13.8. New checks for stretched pictures, bent normals, loose parts and missing colliders, because all today's tests pass with the faults above in place. Gun crew's tools go in once the kit is mended.
