@@ -66,6 +66,16 @@ From `m2/l2b-golden-sky`.
    `warmth` doesn't cure it: from 0.02 on it turns the sky lilac. It needs light bounced off sea and clouds. 
 3. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
 
+## Warmer shade on the ship: the cheapest honest first step (2026-12-26)
+Asked as a start on L5. L5 itself waits for `@saaf1` at the decision point, and it isn't what is missing here.
+- **The sea can't warm her shaded side.** Worked out for the golden sky, on an upright wall: the sun's glitter gives a wall that faces the sun about
+  8,000 lux of warm light, and one turned 120 degrees or more away nothing. The sea there mirrors the blue half of the sky.
+- **What is missing is lit clouds opposite the sun.** The shade gets 73% as much red as green and 142% as much blue. On the plate big lit clouds stand there.
+- **Step 1, no new pass and no cost:** a sky with lit clouds all round. Of 51 sky-only scans at Poly Haven, `table_mountain_2` fits best (sun at 7 degrees,
+  88% red, 119% blue in the shade). `low_sun` is already made from it, but not warm. Cook it warm as another golden sky.
+- **Step 2, if wanted:** the glitter's light on the sunny side. It is missing today, because the sun is left out of the sky that lights things.
+- **L5, later:** light from the sunlit deck and sails onto rails and people.
+
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
 - Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.

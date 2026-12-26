@@ -19,6 +19,17 @@
         size: 1024,
     ),
     (
+        // Lit clouds all round, so shaded sides aren't blue. The scan is balanced for white clouds. This is a film for evening light.
+        name: "golden_clouds",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_2_puresky_8k.hdr",
+        sun_elevation: 6.71,
+        sun_lux: 22000,
+        sun_color: (1.5, 0.92, 0.35),
+        sky_lux: 6500,
+        tint: (1.2, 1.0, 0.72),
+        size: 1024,
+    ),
+    (
         name: "morning",
         source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_1_puresky_8k.hdr",
         sun_elevation: 18.94,
