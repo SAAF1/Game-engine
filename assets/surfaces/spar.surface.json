@@ -41,5 +41,11 @@
     ],
     "translucent": 0,
     "untile": false
+  },
+  "variants": {
+    "side": {
+      "variation": 0.26,
+      "grime": 0.4
+    }
   }
 }
