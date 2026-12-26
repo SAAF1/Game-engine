@@ -1,0 +1,81 @@
+// Default M1/M2/M3 Asset & Scenario Budget Rules (aligned with docs/MASTER_BLUEPRINT.md & TASK-props.md).
+(
+    // Default target tier checked by `--check` unless overridden via `--tier`.
+    default_tier: LowM1,
+
+    // Per-prop GLB geometry & draw-call ceilings (TASK-props.md).
+    // Applied to GLB files matching `prop_path_prefixes`.
+    prop_budget: (
+        lod0_max_tris: 6000,
+        lod1_max_tris: 1500,
+        lod2_max_tris: 300,
+        max_draw_calls_per_lod: 12,
+        forbid_embedded_textures: true,
+        require_three_lods: true,
+    ),
+
+    // Global GLB hardware limits (Bevy 0.20.1 / tools/cooker).
+    glb_limits: (
+        max_skin_joints: 256,
+        max_morph_targets: 256,
+        forbid_embedded_textures_when_surface_linked: true,
+    ),
+
+    // Texture & VRAM hygiene rules.
+    texture_budget: (
+        max_single_texture_vram_bytes: 33554432, // 32 MiB per texture
+        flag_uncompressed_min_dim: 4096,         // Flag uncompressed >= 4K textures
+        require_mipmaps_min_dim: 256,            // KTX2 >= 256 px must have mip chain (levelCount > 1)
+    ),
+
+    // Path prefixes treated as prop kits (strict prop LOD + zero embedded texture enforcement).
+    prop_path_prefixes: [
+        "tools/props",
+        "assets/props",
+        "assets/cooked/props",
+    ],
+
+    // Quality tier budgets from docs/MASTER_BLUEPRINT.md (+ ADR-009 M1 384 MiB texture cap).
+    tiers: [
+        (
+            name: LowM1,
+            label: "Low (M1 / Smooth)",
+            max_triangles: 400000,
+            max_draw_calls: 150,
+            max_texture_vram_bytes: 402653184, // 384 MiB
+        ),
+        (
+            name: MediumM1,
+            label: "Medium (M1 / Beautiful)",
+            max_triangles: 650000,
+            max_draw_calls: 200,
+            max_texture_vram_bytes: 402653184, // 384 MiB (ADR-009)
+        ),
+        (
+            name: HighRtx4070,
+            label: "High (RTX 4070, 1440p)",
+            max_triangles: 2000000,
+            max_draw_calls: 400,
+            max_texture_vram_bytes: 1073741824, // 1 GiB
+        ),
+        (
+            name: UltraRtx4080,
+            label: "Ultra (RTX 4080, 4K)",
+            max_triangles: 4000000,
+            max_draw_calls: 800,
+            max_texture_vram_bytes: 2147483648, // 2 GiB
+        ),
+    ],
+
+    // Committed folder byte caps (evaluated for any listed path that exists under --root).
+    folder_caps: [
+        (path: "tools/props", max_bytes: 3145728),         // 3 MiB
+        (path: "tools/props-land", max_bytes: 3145728),    // 3 MiB
+        (path: "tools/props-coastal", max_bytes: 3145728), // 3 MiB
+        (path: "tools/props-foliage", max_bytes: 3145728), // 3 MiB
+        (path: "tools/props-interior", max_bytes: 3145728),// 3 MiB
+        (path: "tools/props-ordnance", max_bytes: 3145728),// 3 MiB
+        (path: "assets/surfaces", max_bytes: 12582912),    // 12 MiB
+        (path: "assets/cooked/test_ship", max_bytes: 3145728), // 3 MiB
+    ],
+)

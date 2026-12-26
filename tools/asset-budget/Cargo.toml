@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "asset-budget"
+version = "0.1.0"
+edition = "2024"
+description = "Standalone deterministic asset, texture/VRAM, folder-cap, and scenario budget enforcer CLI."
+publish = false
+
+[dependencies]
+ron = "0.12.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.24"
+
+[lints.rust]
+unsafe_code = "forbid"
+warnings = "deny"
+
+[lints.clippy]
+all = "deny"
