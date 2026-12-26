@@ -40,8 +40,26 @@ struct Recipe {
     #[serde(default)]
     sun_lux: f32,
     sky_lux: f32,
+    /// Instead of the scan's own, when a cloud hides the sun.
+    sun_color: Option<[f32; 3]>,
+    /// For what a camera made flat or tinted. Above 1 makes dark clouds darker and bright ones brighter.
+    #[serde(default = "one")]
+    cloud_contrast: f32,
+    /// 0 is gray, 1 the scan's own colors.
+    #[serde(default = "one")]
+    color: f32,
+    #[serde(default = "white")]
+    tint: [f32; 3],
     /// Pixels along one side of the background's six faces.
     size: usize,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn white() -> [f32; 3] {
+    [1.0; 3]
 }
 
 struct Scan {
@@ -71,6 +89,21 @@ impl Scan {
             self.pixels[((y0 + dy) as usize).min(self.height - 1) * self.width + column]
         };
         pixel(0.0, 0.0).lerp(pixel(1.0, 0.0), x - x0).lerp(pixel(0.0, 1.0).lerp(pixel(1.0, 1.0), x - x0), y - y0)
+    }
+
+    fn develop(&mut self, recipe: &Recipe) {
+        if (recipe.cloud_contrast, recipe.color, recipe.tint) == (1.0, 1.0, white()) {
+            return;
+        }
+        let above = &self.pixels[..self.pixels.len() / 2];
+        // The middle in steps of light, which the few brightest pixels don't pull up.
+        let middle = (above.iter().map(|c| lum(*c).max(1e-6).ln()).sum::<f32>() / above.len() as f32).exp();
+        let tint = Vec3::from_array(recipe.tint);
+        for pixel in &mut self.pixels {
+            let light = lum(*pixel).max(1e-6);
+            let gray = Vec3::splat(light);
+            *pixel = gray.lerp(*pixel, recipe.color) * tint * (light / middle).powf(recipe.cloud_contrast - 1.0);
+        }
     }
 
     /// Bearing and elevation of the brightest spot.
@@ -106,9 +139,10 @@ const MOST_STRETCH: f32 = 16.0;
 fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     let file = recipe.source.rsplit('/').next().unwrap_or_default();
     let path = args.from.join(file);
-    let scan = Scan::load(&path)
+    let mut scan = Scan::load(&path)
         .map_err(|e| format!("{e}\ndownload it with: curl --create-dirs -o {} {}", path.display(), recipe.source))?;
     let (turn, scan_sun) = scan.sun();
+    scan.develop(recipe);
     let wanted = recipe.sun_elevation.map(f32::to_radians);
     if let Some(wanted) = wanted
         && (wanted - scan_sun).abs().to_degrees() > MOST_STRETCH
@@ -162,6 +196,7 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     // Candelas per square metre for a 1 in the scan.
     let nits = recipe.sky_lux / lum(skylight);
     // The scan says which color the sun has, the recipe how strong it is.
+    let sunlight = recipe.sun_color.map_or(sunlight, Vec3::from_array);
     let sunlight = sunlight * (recipe.sun_lux / nits / lum(sunlight).max(1e-9));
     // Files hold brightness compared with the average sky.
     let average = lum(skylight) / PI;
@@ -197,13 +232,6 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     let reflected = reflections(&levels);
     let diffuse = levels[2].diffuse(32);
 
-    // Haze has the color of the sky just above the horizon.
-    let horizon = |toward: bool| {
-        let near = levels[1].pixels().filter(|(d, ..)| (0.01..0.08).contains(&d.y));
-        let side = near.filter(|(d, ..)| (d.z < -0.9) == toward && (toward || d.z > -0.5));
-        let (sum, area) = side.fold((Vec3::ZERO, 0.0), |(sum, all), (_, area, c)| (sum + c * area, all + area));
-        sum / area * average * nits
-    };
     let numbers = |v: Vec3| format!("({:.4}, {:.4}, {:.4})", v.x, v.y, v.z);
     let sun_color = sunlight / lum(sunlight).max(1e-9);
     let sun = recipe.sun_elevation.map_or("None".to_string(), |elevation| {
@@ -215,16 +243,12 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
          // Lux on flat ground from the sky alone: {:.0}. The scan's brightest spot was at {:.1} degrees.\n    \
          sun: {sun},\n    \
          // cd/m2 for a 1 in the files.\n    nits: {:.1},\n    \
-         // Color and brightness just above the horizon, in cd/m2: away from the sun, and toward it.\n    \
-         horizon: {},\n    horizon_at_sun: {},\n    \
          background: \"{name}.background.ktx2\",\n    reflections: \"{name}.reflections.ktx2\",\n    \
          diffuse: \"{name}.diffuse.ktx2\",\n)\n",
         recipe.source,
         recipe.sky_lux,
         scan_sun.to_degrees(),
         average * nits,
-        numbers(horizon(false)),
-        numbers(horizon(true)),
         name = recipe.name,
     );
     let save = |kind: &str, bytes: &[u8]| {

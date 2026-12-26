@@ -1,0 +1,11 @@
+// Written by `cargo run --release -p sky-cooker`. Change tools/sky-cooker/skies.ron instead.
+(
+    source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloppenheim_06_puresky_8k.hdr",
+    // Lux on flat ground from the sky alone: 5000. The scan's brightest spot was at 4.6 degrees.
+    sun: Some((elevation: 6.71, lux: 22000, color: (1.6459, 0.8878, 0.2095))),
+    // cd/m2 for a 1 in the files.
+    nits: 1591.5,
+    background: "golden.background.ktx2",
+    reflections: "golden.reflections.ktx2",
+    diffuse: "golden.diffuse.ktx2",
+)
