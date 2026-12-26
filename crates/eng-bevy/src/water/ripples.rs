@@ -10,7 +10,6 @@ use bevy::{
     image::{
         CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
     },
-    math::DVec2,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     tasks::ComputeTaskPool,
