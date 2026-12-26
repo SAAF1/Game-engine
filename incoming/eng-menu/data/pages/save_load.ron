@@ -1,0 +1,66 @@
+(
+    id: "save_load",
+    title_key: "page.save_load.title",
+    subtitle_key: Some("page.save_load.subtitle"),
+    allow_back: true,
+    rows: [
+        (controls: [
+            (
+                id: "slot_1_load",
+                label_key: "control.save.slot_1_load",
+                kind: Button(action: LoadSlot("slot_1")),
+            ),
+            (
+                id: "slot_1_save",
+                label_key: "control.save.slot_1_save",
+                kind: Button(action: SaveSlot("slot_1")),
+            ),
+            (
+                id: "slot_1_delete",
+                label_key: "control.save.slot_1_delete",
+                kind: Button(action: DeleteSlot("slot_1"), confirm_key: Some("confirm.delete_slot")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "slot_2_load",
+                label_key: "control.save.slot_2_load",
+                kind: Button(action: LoadSlot("slot_2")),
+            ),
+            (
+                id: "slot_2_save",
+                label_key: "control.save.slot_2_save",
+                kind: Button(action: SaveSlot("slot_2")),
+            ),
+            (
+                id: "slot_2_delete",
+                label_key: "control.save.slot_2_delete",
+                kind: Button(action: DeleteSlot("slot_2"), confirm_key: Some("confirm.delete_slot")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "slot_3_load",
+                label_key: "control.save.slot_3_load",
+                kind: Button(action: LoadSlot("slot_3")),
+            ),
+            (
+                id: "slot_3_save",
+                label_key: "control.save.slot_3_save",
+                kind: Button(action: SaveSlot("slot_3")),
+            ),
+            (
+                id: "slot_3_delete",
+                label_key: "control.save.slot_3_delete",
+                kind: Button(action: DeleteSlot("slot_3"), confirm_key: Some("confirm.delete_slot")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "back",
+                label_key: "control.common.back",
+                kind: Button(action: Back),
+            ),
+        ]),
+    ],
+)
