@@ -227,3 +227,39 @@ fn a_leaning_wall_stops_people() {
         }
     }
 }
+
+/// Walls keep people out at once, but a heavy crate still shoves them bit by bit, on a slope too.
+#[test]
+fn a_heavy_crate_throws_nobody_downhill() {
+    let mut worst = Vec::new();
+    for degrees in [0.0f64, 5.0, 10.0, 20.0] {
+        for (mass, away, speed) in [(2_000.0, 0.35, 0.0), (2_000.0, 0.5, 0.0), (1_000.0, 2.0, 10.0)] {
+            // The slope falls towards +x.
+            let rotation = DQuat::from_rotation_z(-degrees.to_radians());
+            let on_slope = |along: f64, up: f64| rotation * DVec3::new(along, up, 0.0);
+            let slope = Pose { position: on_slope(0.0, -0.5), rotation };
+            let mut world = World::new();
+            world.add_body(&body(BodyKind::Static, Layer::World, cuboid(50.0, 0.5, 50.0), slope, 0.0)).unwrap();
+            // The round end of the capsule touches the slope, so the feet hang a little above it.
+            let lift = RADIUS * (1.0 / degrees.to_radians().cos() - 1.0);
+            let id = person(&mut world, 0.0, lift, 0.0);
+            (0..30).for_each(|_| world.step().unwrap());
+            let pose = Pose { position: on_slope(-away, 0.81), rotation };
+            let mut heavy = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.8, 0.8), pose, mass);
+            heavy.motion.linear = on_slope(speed, 0.0);
+            world.add_body(&heavy).unwrap();
+            let (mut before, mut most) = (world.character(id).unwrap().position, 0.0f64);
+            for _ in 0..120 {
+                world.step().unwrap();
+                let now = world.character(id).unwrap().position;
+                most = most.max((now - before).length());
+                before = now;
+            }
+            println!("{degrees} degrees, {mass} kg from {away} m at {speed} m/s: {most:.3} m in a step");
+            worst.push((most, degrees, mass, away));
+        }
+    }
+    // 0.15 m sideways is the limit. Then they go down to the slope, further the steeper it is.
+    let bad: Vec<_> = worst.into_iter().filter(|(most, degrees, ..)| *most > 0.155 + 0.008 * degrees).collect();
+    assert!(bad.is_empty(), "{bad:?}");
+}

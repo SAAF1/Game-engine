@@ -621,9 +621,9 @@ impl Character {
             return Ok(false);
         }
         let less = after - shoved + shoved.clamp_length_max(limit);
-        let deep = self.sunk(world)?;
+        let deep = self.sunk_beside(world)?;
         world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(less)).map_err(invalid)?;
-        if self.sunk(world)? > deep.max(TIGHT) {
+        if self.sunk_beside(world)? > deep.max(TIGHT) {
             world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(after)).map_err(invalid)?;
             self.refresh(world)?;
         }
@@ -783,11 +783,23 @@ impl Character {
 
     /// How deep they are inside the ground or a ship, metres. Finds out what they touch first.
     fn sunk(&self, world: &mut PhysicsWorld) -> Result<f32, PhysicsError> {
+        self.deepest(world, f64::INFINITY)
+    }
+
+    /// The same, but without what they can stand on. Downhill of them, that is deeper than a wall ever gets.
+    fn sunk_beside(&self, world: &mut PhysicsWorld) -> Result<f32, PhysicsError> {
+        let steepest = world.character(self.jolt).map_err(invalid)?.cos_max_slope_angle();
+        self.deepest(world, steepest.into())
+    }
+
+    /// Looks only at what pushes them less upwards than this: 1 is straight up.
+    fn deepest(&self, world: &mut PhysicsWorld, upwards: f64) -> Result<f32, PhysicsError> {
         self.refresh(world)?;
         let me = world.character(self.jolt).map_err(invalid)?;
         let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
         let contacts = me.active_contacts();
         let fixed = contacts.iter().filter(|c| me.contact_object_layer(c).is_some_and(|layer| fixed.contains(&layer)));
+        let fixed = fixed.filter(|c| vec_out(c.contact_normal).y < upwards);
         Ok(fixed.map(|c| -c.distance).fold(0.0, f32::max))
     }
 

@@ -10,4 +10,6 @@
 
 Now what only takes motion away is no shove, and nobody is put deeper into a wall or ship than Jolt left them. The tests are in `tests/walls.rs`.
 
-Next: `REQ-world-load-large-ground-compound.md`, on its own branch.
+What people can walk on doesn't count for that, or a heavy crate throws them downhill.
+
+Left over: [doors and lifts that the game moves](../requests/REQ-moving-props-go-through-people.md).
