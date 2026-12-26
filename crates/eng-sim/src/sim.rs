@@ -399,6 +399,16 @@ impl<P: PhysicsApi> Runner<P> {
         self.scenario.objects.iter().position(|o| o.name == name)
     }
 
+    /// What each person stands on, and where in its space. `None` in the air and on a ladder.
+    fn feet(&self) -> Result<Vec<Option<(BodyId, DVec3)>>, SimError> {
+        let feet = |id: &CharacterId| {
+            let person = self.physics.character(*id)?;
+            let Some(ground) = person.ground.filter(|_| person.ladder.is_none()) else { return Ok(None) };
+            Ok(Some((ground, self.physics.body(ground)?.pose.point_to_local(person.position))))
+        };
+        self.state.characters.iter().map(feet).collect()
+    }
+
     fn update_frame(&mut self) -> Result<(), SimError> {
         let time = self.time();
         self.frame.time = time;
@@ -541,14 +551,21 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
                 balls.push((body, i, self.physics.body(body)?.motion.linear));
             }
         }
+        let before = self.feet()?;
         self.physics.step()?;
         self.state.tick += 1;
+        self.frame.hops.clear();
         for i in 0..self.state.characters.len() {
             let person = self.physics.character(self.state.characters[i])?;
             let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
             let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
             let walk = self.state.inputs[i].walk;
             self.state.facings[i].step(walk, ground);
+            let wanted = walk.with_y(0.0).length() * DT;
+            // As seen from what they stood on, so a ship that rolls adds nothing.
+            let was = before[i].filter(|_| person.ground.is_some() && person.ladder.is_none());
+            let was = was.and_then(|(body, feet)| Some(pose(body)?.point_to_world(feet)));
+            self.frame.hops.push(was.map_or(DVec3::ZERO, |was| lifts::hop(person.position - was, wanted)));
             self.turn_along(i, ground);
         }
         self.update_frame()?;

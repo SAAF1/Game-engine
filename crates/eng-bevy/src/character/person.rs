@@ -19,10 +19,21 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Everything comes from this frame alone, so a moment looks the same whatever was drawn before it.
-fn lead(mut commands: Commands, frame: Res<CurrentFrame>, mut people: Query<(Entity, &Person, Option<&mut Moves>)>) {
-    for (entity, person, old) in &mut people {
+fn lead(
+    mut commands: Commands,
+    frame: Res<CurrentFrame>,
+    mut people: Query<(Entity, &Person, &mut Transform, Option<&mut Moves>)>,
+) {
+    for (entity, person, mut place, old) in &mut people {
         let who = frame.0.characters.iter().position(|c| c.name == person.0);
         let stride = who.and_then(|i| frame.0.strides.get(i)).copied().unwrap_or_default();
+        // On stairs the body glides, while the simulation goes from one to the next at once.
+        let lift = who.and_then(|i| Some((frame.0.characters[i].value.rotation, frame.0.lifts.get(i)?)));
+        // The entity above this one is turned already.
+        let lift = lift.map_or(Vec3::ZERO, |(turned, lift)| (turned.inverse() * *lift).as_vec3());
+        if place.translation != lift {
+            place.translation = lift;
+        }
         let new = moves(&person.0, stride);
         match old {
             Some(mut old) => drop(old.set_if_neq(new)),

@@ -7,16 +7,19 @@ use crate::{
 use bevy::prelude::*;
 use eng_core::{DT, DVec3, Pose};
 use eng_physics::Stride;
-use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
+use eng_sim::{Frame, Lifts, Named, Projectile, SimApi, SimError};
 use std::{
     collections::{HashMap, VecDeque},
     sync::Mutex,
 };
 
-/// A running simulation and the frame before the newest one.
+/// A running simulation and its last two frames.
 pub struct Player<S> {
     sim: S,
+    /// The newest frame, with its lifts.
+    newest: Frame,
     previous: Frame,
+    lifts: Lifts,
     /// Older frames, oldest first, for [`Player::play_to`].
     past: VecDeque<Frame>,
     remember: usize,
@@ -85,7 +88,9 @@ impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
         let mut trails = Trails::default();
         trails.record(sim.frame());
-        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails }
+        let (mut newest, mut lifts) = (sim.frame().clone(), Lifts::default());
+        lifts.record(&mut newest);
+        Self { previous: newest.clone(), newest, lifts, sim, past: VecDeque::new(), remember: 0, trails }
     }
 
     /// Keeps this many steps, so that `play_to` can also go back to them. It must be asked for before they are played.
@@ -103,14 +108,16 @@ impl<S: SimApi> Player<S> {
 
     /// One fixed step. Everything that was hit during it is added to `hits`.
     pub fn step(&mut self, hits: &mut Hits) -> Result<(), SimError> {
-        let previous = std::mem::replace(&mut self.previous, self.sim.frame().clone());
+        self.sim.step()?;
+        let mut newest = self.sim.frame().clone();
+        self.lifts.record(&mut newest);
+        let previous = std::mem::replace(&mut self.previous, std::mem::replace(&mut self.newest, newest));
         if self.remember > 0 {
             self.past.push_back(previous);
             if self.past.len() > self.remember {
                 self.past.pop_front();
             }
         }
-        self.sim.step()?;
         hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         self.trails.record(self.sim.frame());
         Ok(())
@@ -139,7 +146,7 @@ impl<S: SimApi> Player<S> {
 
     /// The moment `part` (0 to 1) of the way from the previous frame to the newest.
     pub fn between(&self, part: f64) -> Frame {
-        interpolate(&self.previous, self.sim.frame(), part)
+        interpolate(&self.previous, &self.newest, part)
     }
 }
 
@@ -168,6 +175,11 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         Stride { distance: old.distance + (new.distance - old.distance) * part, ..*new }
     });
     let strides = strides.collect();
+    let lifts = b.lifts.iter().enumerate().map(|(i, new)| {
+        let old = a.lifts.get(i).unwrap_or(new);
+        old.lerp(*new, part)
+    });
+    let lifts = lifts.collect();
     let projectiles = b
         .projectiles
         .iter()
@@ -181,8 +193,10 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         objects: poses(&a.objects, &b.objects),
         characters: poses(&a.characters, &b.characters),
         strides,
+        lifts,
         projectiles,
         // Events, not motion: `Hits` collects them once per step.
+        hops: Vec::new(),
         impacts: Vec::new(),
         lost: Vec::new(),
     }

@@ -3,12 +3,14 @@
 mod camera;
 mod facing;
 pub mod fake;
+mod lifts;
 mod load;
 mod metrics;
 mod players;
 mod save;
 mod sim;
 
+pub use lifts::Lifts;
 pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
     ShotsReport, StepTime, play,
@@ -206,6 +208,12 @@ pub struct Frame {
     pub characters: Vec<Named<Pose>>,
     /// How they walk, in the same order.
     pub strides: Vec<Stride>,
+    /// How far each went within this one step to get onto another stair, metres: up or down, and forward. Zero on
+    /// slopes, on ladders, in the air and on landing.
+    pub hops: Vec<DVec3>,
+    /// Draw the body, or an eye, this much beside where the simulation has it, metres, so that it glides over stairs.
+    /// The simulation leaves it empty; [`Lifts`] fills it in.
+    pub lifts: Vec<DVec3>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,

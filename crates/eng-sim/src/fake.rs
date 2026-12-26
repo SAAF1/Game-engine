@@ -84,8 +84,7 @@ impl FakeSim {
             .collect();
         let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
         let strides = self.strides.iter().map(|counter| counter.stride).collect();
-        self.frame =
-            Frame { time: t, objects, characters, strides, projectiles, impacts: Vec::new(), lost: Vec::new() };
+        self.frame = Frame { time: t, objects, characters, strides, projectiles, ..Frame::default() };
     }
 }
 
