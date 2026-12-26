@@ -1103,6 +1103,13 @@ fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
     return normalize(to_eye.xz + vec2(1e-6, 0.0)) * deviation * lean / (1.0 + 0.8 * lean);
 }
 
+/// How much of the light water mirrors, seen at this cosine, when ripples too small to see tilt it by `variance`
+/// along one direction (Bruneton, Neyret and Holzschuch 2010).
+fn water_mirrors(cosine: f32, variance: f32) -> f32 {
+    let deviation = sqrt(variance);
+    return 0.02 + 0.98 * pow(1.0 - saturate(cosine), 5.0 * exp(-2.69 * deviation)) / (1.0 + 22.7 * pow(deviation, 1.5));
+}
+
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
 /// are rounded off, because a hard one draws dark blobs with sharp edges.
 fn facing(normal: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
@@ -1372,7 +1379,9 @@ fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughne
     for (var i = -2; i <= 2; i++) {
         let bent = normalize(ray + vec3(0.0, f32(i) * 0.5 * roughness * roughness, 0.0));
         let hit = world + bent * reach;
-        let clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        var clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        // See `mirror.wesl`.
+        clip.y = 0.5 * (clip.y + clip.w);
         let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
         if clip.w > 0.0 && all(uv >= vec2(0.0)) && all(uv <= vec2(1.0)) {
             sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
@@ -1577,14 +1586,18 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var ship = vec4(0.0);
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
         ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
-        // The ship hides the sky behind it.
-        pbr.specular_occlusion = 1.0 - ship.a;
     }
+    let square = max(dot(pbr.N, to_eye), 0.0001);
+    // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
+    // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
+    let usual_share = F_AB(pbr.material.perceptual_roughness, square);
+    let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
+    let corrected = mix(share / (0.02 * usual_share.x + usual_share.y), 1.0, bubbles);
+    // The ship hides the sky behind it.
+    pbr.specular_occlusion = corrected * (1.0 - ship.a);
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
-    // The same share as of the sky she hides. With more, her dark side would not darken the water.
-    let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
-    light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
+    light += vec4(ship.rgb * share, 0.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if hides >= 0.995 {
         picture.color = main_pass_post_lighting_processing(pbr, light);

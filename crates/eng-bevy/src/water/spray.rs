@@ -12,7 +12,10 @@ use bevy::{
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
-        render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
+        render_resource::{
+            AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, RenderPipelineDescriptor, ShaderType,
+            SpecializedMeshPipelineError,
+        },
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
@@ -103,6 +106,16 @@ impl Material for SprayMaterial {
         descriptor.vertex.shader_defs.push("SPRAY".into());
         if let Some(fragment) = &mut descriptor.fragment {
             fragment.shader_defs.push("SPRAY".into());
+            // Alpha above 1 tells smoothing over frames to keep less history. Without that, spray that flies past
+            // melts into what is behind it. See `specialize` in `mod.rs`.
+            if let Some(Some(target)) = fragment.targets.first_mut() {
+                let alpha = BlendComponent {
+                    src_factor: BlendFactor::One,
+                    dst_factor: BlendFactor::One,
+                    operation: BlendOperation::Add,
+                };
+                target.blend = Some(BlendState { alpha, ..BlendState::PREMULTIPLIED_ALPHA_BLENDING });
+            }
         }
         Ok(())
     }
