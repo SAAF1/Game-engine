@@ -32,7 +32,7 @@
         (name: "c_shore", follow: World, position: (52.588457268119896, 2.5, 55.08587988004845), look_at: (77.58716857408417, 2.7, 42.38491798572511), fov_deg: 50.0),
     ],
     shots: [
-        (at: 10.0, camera: "c_shore"),
+        (at: 5.0, camera: "c_shore"),
     ],
     light: Sunset,
     look: "../assets/looks/golden.look.ron",
