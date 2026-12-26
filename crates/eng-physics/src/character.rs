@@ -558,6 +558,10 @@ impl Character {
         }
         if self.limit_shove(world, seen, (start, velocity * DT), up, walk != DVec3::ZERO)? {
             self.footing = self.find_footing(world)?;
+            if on_ground && self.footing.is_none() {
+                // Let out of the edge of a stair, they may be on its steep side.
+                self.step_down(world, up, &settings)?;
+            }
         }
         seen.set_ground(None);
         seen.set_planted(None);

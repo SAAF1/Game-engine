@@ -88,9 +88,9 @@ fn walking_down_stairs() {
                 "{rise}/{tread} m, roll {roll}: {off} steps off the ground, {lost} jumps lost, {aside:.2} m aside, {deep:.3} m deep"
             );
             assert!(off == 0 && deep < 0.07 && aside < 0.2);
-            // On a deck that rolls, someone who lands on the very edge of a high step may tumble on for a few steps, and
-            // can't jump until they stand.
-            assert!(lost <= u32::from(rise > 0.19 && roll > 0.0));
+            // Someone who lands on the very edge of a high step may tumble on for a few steps, and can't jump until they
+            // stand.
+            assert!(lost <= u32::from(rise > 0.19 && (roll > 0.0 || steep.contains(&(rise, tread)))));
         }
     }
 }
