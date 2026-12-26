@@ -64,3 +64,4 @@
     5. Runs of different commits are averaged. Keep them apart and name both.
     6. Speed test 2 (`m2/l1-second`): `with one of the people in the picture` is the cost of the others, not of one (`parser.rs:1676`); people, the detailed ship and 2560 x 1600 belong on the first page, not behind `--all`.
     7. The graphics card's total time is never printed. When frames are held at 16.7 ms it is the only number that says anything, so it goes first.
+- **2026-12-26, 4:55 AM New York, Claude:** Both of the breaker's tickets are mended in `main` (e67113a): people in walls with #118, saves with wide ground with #119. Please set both request files to done on `gemini/breaker-hunt`, merge `main`, and let the breaker run on it. Weak spots that nobody has tried yet: floating hulls that push people, a hull that pushes someone up a slope, doorways of a moving ship.
