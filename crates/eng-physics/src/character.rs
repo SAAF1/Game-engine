@@ -644,18 +644,19 @@ impl Character {
         Ok(true)
     }
 
-    /// The ground, walls and ships beside them, except what they can stand on: the level way out, how far off it is
+    /// The ground, walls and ships beside them, except what they can stand on: the way out across the deck, how far off it is
     /// (negative inside), and how fast it comes at them.
     fn beside(&self, world: &PhysicsWorld) -> Result<Vec<(DVec3, f64, f64)>, PhysicsError> {
         let me = world.character(self.jolt).map_err(invalid)?;
         let steepest = f64::from(me.cos_max_slope_angle());
         let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
         let carried = self.carried.unwrap_or_default();
+        let up = vec_out(me.up());
         let contacts = me.active_contacts();
         let found = contacts.iter().filter_map(|c| {
             let body = world.body(c.body?).ok().filter(|body| fixed.contains(&body.object_layer()))?;
             let normal = vec_out(c.contact_normal);
-            let level = normal * DVec3::new(1.0, 0.0, 1.0);
+            let level = normal.reject_from(up);
             if c.is_sensor || normal.y >= steepest || level.length() < 0.1 {
                 return None;
             }

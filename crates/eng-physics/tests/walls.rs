@@ -370,3 +370,39 @@ fn people_do_not_shake_against_what_pushes_them() {
         }
     }
 }
+
+/// The same on a deck that pitches and rolls, with something as big as a hull that slides over it.
+#[test]
+fn people_do_not_shake_on_a_rocking_deck() {
+    for roll in [0.0, 5.0, 10.0] {
+        for speed in [1.5, 2.0, 5.0] {
+            let mut world = World::new();
+            let deck = body(BodyKind::Kinematic, Layer::Hull, cuboid(10.0, 0.5, 40.0), Pose::IDENTITY, 1e5);
+            let on_deck = |time: f64, place: DVec3| {
+                let deck = rocking(time, roll);
+                Pose { position: deck.point_to_world(place), ..deck }
+            };
+            let under = DVec3::new(0.0, -0.5, 0.0);
+            let deck = world.add_body(&BodyDesc { pose: on_deck(0.0, under), ..deck }).unwrap();
+            let start = DVec3::new(0.0, 1.05, -21.0);
+            let hull = body(BodyKind::Kinematic, Layer::Hull, cuboid(3.0, 1.0, 0.25), on_deck(0.0, start), 1e5);
+            let hull = world.add_body(&hull).unwrap();
+            let feet = on_deck(0.0, DVec3::new(0.0, 0.0, -20.0)).position;
+            let id = person(&mut world, feet.x, feet.y, feet.z);
+            for tick in 1..=420 {
+                let time = f64::from(tick) * DT;
+                let place = start + DVec3::Z * speed * time;
+                world.move_kinematic(deck, on_deck(time, under)).unwrap();
+                world.move_kinematic(hull, on_deck(time, place)).unwrap();
+                world.step().unwrap();
+                let state = world.character(id).unwrap();
+                let what = format!("roll {roll}, {speed} m/s, step {tick}");
+                assert!(state.grounded, "{what}: in the air");
+                if f64::from(tick) * DT * speed > 1.0 {
+                    let gap = rocking(time, roll).point_to_local(state.position).z - place.z - 0.25 - RADIUS;
+                    assert!(gap.abs() < 0.005, "{what}: {gap} m off");
+                }
+            }
+        }
+    }
+}
