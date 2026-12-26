@@ -142,3 +142,51 @@ fn a_real_overlap_is_not_hidden() {
         }
     }
 }
+
+/// The first of a row is hit, and the blow goes through all of them in one step.
+#[test]
+fn a_blow_goes_on_through_a_row() {
+    let rows: [&[f64]; 5] = [&[20.0; 4], &[20.0, 200.0, 2.0, 20.0], &[50.0, 2.0, 2.0], &[20.0; 10], &[5.0, 50.0, 50.0]];
+    for masses in rows {
+        for gap in [0.0005, 0.005] {
+            let mut world = World::new();
+            world.add_body(&ground(false)).unwrap();
+            let row = masses.iter().enumerate().map(|(i, mass)| {
+                let place = at(i as f64 * (0.8 + gap), 0.4, 0.0);
+                world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), place, *mass)).unwrap()
+            });
+            let row: Vec<_> = row.collect();
+            // They lie there for a while first.
+            for step in 0..60 {
+                world.step().unwrap();
+                let started = world.contacts().iter().any(|c| c.started && c.impulse > 0.0);
+                assert!(step < 5 || !started, "{masses:?}: a hit in step {step}, but nothing moves");
+            }
+            let mut first = world.body(row[0]).unwrap().pose;
+            first.position.x -= 1.0;
+            world.set_pose(row[0], first).unwrap();
+            world.set_motion(row[0], Motion { linear: DVec3::X * 20.0, angular: DVec3::ZERO }).unwrap();
+            let speeds =
+                |world: &World| row.iter().map(|id| world.body(*id).unwrap().motion.linear.x).collect::<Vec<_>>();
+            let mut hit = false;
+            for _ in 0..12 {
+                let before = speeds(&world);
+                world.step().unwrap();
+                let after = speeds(&world);
+                if hit || after.last().unwrap() - before.last().unwrap() < 0.1 {
+                    continue;
+                }
+                hit = true;
+                // Each pair passes on what all behind it got together.
+                for pair in 1..row.len() {
+                    let real: f64 = (pair..row.len()).map(|i| masses[i] * (after[i] - before[i])).sum();
+                    let of_pair = |c: &&Contact| c.started && (c.a, c.b) == (row[pair - 1], row[pair]);
+                    let told: f64 = world.contacts().iter().filter(of_pair).map(|c| c.impulse).sum();
+                    let what = format!("{masses:?}, {gap} m apart, pair {pair}");
+                    assert!((told / real - 1.0).abs() < 0.15, "{what}: {told} N s reported, {real} passed on");
+                }
+            }
+            assert!(hit, "{masses:?}, {gap} m apart: nothing got through");
+        }
+    }
+}
