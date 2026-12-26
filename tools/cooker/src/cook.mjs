@@ -133,10 +133,15 @@ async function readGround({ ground, folder, forward = '-Z', ship }) {
   const unknown = Object.keys(ground).filter((k) => !['file', 'spacing', 'low', 'high', 'at'].includes(k));
   if (unknown.length) wrong(`unknown setting ${unknown}. Use file, spacing, low, high, at`);
   if (!/^[\w.-]+\.png$/.test(ground.file ?? '')) wrong('file must be the name of a .png beside the recipe');
-  if (!(ground.spacing > 0) || !(ground.high > ground.low) || ![ground.low, ground.high, ...(ground.at?.length === 3 ? ground.at : [NaN])].every(Number.isFinite)) wrong('needs a spacing above 0, low below high, and at: [x, y, z], its middle');
+  if (!(ground.spacing >= 0.01) || !(ground.high > ground.low) || ![ground.low, ground.high, ...(ground.at?.length === 3 ? ground.at : [NaN])].every(Number.isFinite)) wrong('needs a spacing of at least 0.01 m, low below high, and at: [x, y, z], its middle');
   let bytes, picture;
   try { bytes = readFileSync(resolve(folder, ground.file)); picture = await sharp(bytes).metadata(); } catch (error) { wrong(`${ground.file}: ${error.message}`); }
   if (picture.format !== 'png' || picture.depth !== 'ushort' || picture.channels !== 1) wrong(`${ground.file} must have 16 bits of grey`);
+  const sides = [picture.width, picture.height];
+  if (sides.some((n) => n < 4 || n > 8192)) wrong(`${ground.file} has ${sides.join(' x ')} points; it needs 4 to 8192 each way`);
+  if (sides.some((n) => (n - 1) * ground.spacing > 3900)) wrong(`${sides.join(' x ')} points ${ground.spacing} m apart are too wide; 3.9 km is the most`);
+  // The first bytes say all of that, also in a file that was cut off.
+  try { await sharp(bytes, { failOn: 'warning' }).raw().toBuffer(); } catch (error) { wrong(`${ground.file} is damaged: ${error.message}`); }
   return new Uint8Array(bytes);
 }
 
