@@ -17,7 +17,6 @@ struct Grid {
     ahead: vec2<f32>,
     first_angle: f32,
     step: f32,
-    first_ring: u32,
     rings: u32,
     spokes: u32,
     waves: u32,
@@ -72,7 +71,7 @@ fn drawn_share(k: f32, spacing: f32) -> f32 {
 
 @compute @workgroup_size(8, 8)
 fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
-    let ring = grid.first_ring + id.x;
+    let ring = id.x;
     if ring >= grid.rings || id.y >= grid.spokes || id.y % stride(ring) != 0u {
         return;
     }
@@ -211,9 +210,9 @@ fn work_out_climbs(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let above = grid.eye.y - grid.level;
     let side = select(-1.0, 1.0, above >= eye_level());
-    points[id.x * grid.rings + grid.first_ring].side = side;
+    points[id.x * grid.rings].side = side;
     var most = -1e30;
-    for (var ring = grid.first_ring; ring + 1u < grid.rings; ring++) {
+    for (var ring = 0u; ring + 1u < grid.rings; ring++) {
         let r = radius(ring);
         let length = radius(ring + 1u) - r;
         let places = max(r + length * vec4(0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0), vec4(1e-4));

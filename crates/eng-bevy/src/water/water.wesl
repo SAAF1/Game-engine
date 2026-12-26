@@ -13,6 +13,8 @@ import bevy_pbr::render::{
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
 import bevy_pbr::render::forward_io::Vertex;
+@if(!PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+import bevy_pbr::prepass::utils::prepass_motion_vector;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
@@ -151,7 +153,6 @@ struct Grid {
     ahead: vec2<f32>,
     first_angle: f32,
     step: f32,
-    first_ring: u32,
     rings: u32,
     spokes: u32,
     waves: u32,
@@ -569,7 +570,7 @@ fn curve(a: f32, da: f32, b: f32, db: f32, x: f32) -> vec2<f32> {
 @if(GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
-    let side = points[grid.first_ring].side;
+    let side = points[0].side;
     hit.above = side >= 0.0;
     if side == 0.0 {
         return hit;
@@ -581,7 +582,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     let row = u32(turn) * grid.rings;
     let climb = side * ray.y / flat_part;
     // The first ring where water rises to the ray.
-    var ring = grid.first_ring;
+    var ring = 0u;
     var end = grid.rings - 1u;
     while ring < end {
         let middle = (ring + end) / 2u;
@@ -1450,6 +1451,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if ships.inside || covered_by_patch(in) {
         @if(!KEEP_EVERY_PIXEL)
         discard;
+    }
+    @if(MOTION_VECTOR_PREPASS)
+    if sea.show_depth == 2u {
+        picture.color = vec4(prepass_motion_vector(vec4(seen.position.xy, 0.0, 0.0), 0u), 0.0, 101.0);
+        return picture;
     }
     if sea.show_depth != 0u {
         // `water_depth` in `mod.rs` puts these together again.

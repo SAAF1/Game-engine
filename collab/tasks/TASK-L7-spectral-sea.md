@@ -17,8 +17,8 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
-- **Now:** PR #29 (`m2/l7-spectral-sea`) holds everything on top of `main`: the wind's sea with its review fixes, whitecaps by wind, the grid in view (how it works is at the top of `view_grid.rs`), and #88, which can close. Built on `m2/l7d-view-grid`. Next is a fresh reviewer.
-- **After it:** water tests that take less time with every test still run, then the short waves. A physics half of those is on `m2/l7e-chop`, from before `main` had `WaterSurface::below`.
+- **Now:** PR #29 (`m2/l7-spectral-sea`) holds everything on top of `main`: the wind's sea, whitecaps by wind, the grid in view (how it works is at the top of `view_grid.rs`), quicker water tests (#121), and #88. Its first review is answered; the same reviewer reads the fixes next.
+- **After it:** the short waves on `m2/l7e-chop`: they work in physics and pictures. Still to do there: merge #29's last fixes, the full check, pictures, notes.
 - **Not done:** a wind's sea with a shore keeps the mesh. The grid could also draw hand-written seas, which would cure the rough test sea in [REQ-gate-5-water](../requests/REQ-gate-5-water.md). The Render lane asks for true motion of the water in the motion vectors.
 - **Then short waves of 2 to 10 m with real shape:** one repeating tile of heights, worked out once on the CPU and read by physics and pictures. Rerun the physics gates.
   The grid can carry them: near rings are at most 2 to 4 m apart now and need to be closer for this.
