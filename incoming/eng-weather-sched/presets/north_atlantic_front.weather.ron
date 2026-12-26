@@ -1,0 +1,40 @@
+// Scripted North Atlantic cold-front passage: Clear morning -> DenseSeaFog -> Squall -> Thunderstorm -> Gale -> Clearing.
+(
+    seed: 18051021,
+    location: (
+        latitude_deg: 50.8,
+        day_of_year: 172.0,
+        start_solar_hour: 7.5,
+        initial_lunar_phase: 0.48,
+    ),
+    sea_lag: (
+        rise_tau_s: 600.0,
+        decay_tau_s: 1800.0,
+        heading_tau_s: 900.0,
+    ),
+    lightning: (
+        peak_rate_hz: 0.08,
+        min_distance_m: 180.0,
+        max_distance_m: 4500.0,
+        min_cloud_height_m: 650.0,
+        max_cloud_height_m: 1450.0,
+        sound_speed_m_s: 343.0,
+    ),
+    evaporation: (
+        wind_evap_mm_h: 0.35,
+        solar_evap_mm_h: 1.25,
+        spray_coeff_mm_h: 0.45,
+        spray_wind_threshold_m_s: 6.0,
+    ),
+    initial_wetness: 0.0,
+    schedule: Scripted([
+        (time_s: 0.0,     regime: Clear,           wind_heading_deg: 210.0),
+        (time_s: 900.0,   regime: DenseSeaFog,     wind_heading_deg: 225.0),
+        (time_s: 1800.0,  regime: OvercastDrizzle, wind_heading_deg: 240.0),
+        (time_s: 2700.0,  regime: Squall,          wind_heading_deg: 265.0),
+        (time_s: 3600.0,  regime: Thunderstorm,    wind_heading_deg: 285.0),
+        (time_s: 4800.0,  regime: Gale,            wind_heading_deg: 305.0),
+        (time_s: 6600.0,  regime: TradeWinds,      wind_heading_deg: 320.0),
+        (time_s: 8400.0,  regime: Clear,           wind_heading_deg: 335.0),
+    ]),
+)

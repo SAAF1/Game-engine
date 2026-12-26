@@ -1,0 +1,38 @@
+// Procedural subtropical trade-winds ocean passage (deterministic Markov regime chain).
+(
+    seed: 17940601,
+    location: (
+        latitude_deg: 24.5,
+        day_of_year: 140.0,
+        start_solar_hour: 10.0,
+        initial_lunar_phase: 0.25,
+    ),
+    sea_lag: (
+        rise_tau_s: 540.0,
+        decay_tau_s: 1500.0,
+        heading_tau_s: 800.0,
+    ),
+    lightning: (
+        peak_rate_hz: 0.07,
+        min_distance_m: 200.0,
+        max_distance_m: 4200.0,
+        min_cloud_height_m: 750.0,
+        max_cloud_height_m: 1500.0,
+        sound_speed_m_s: 343.0,
+    ),
+    evaporation: (
+        wind_evap_mm_h: 0.40,
+        solar_evap_mm_h: 1.40,
+        spray_coeff_mm_h: 0.45,
+        spray_wind_threshold_m_s: 6.0,
+    ),
+    initial_wetness: 0.0,
+    schedule: Procedural((
+        initial_regime: TradeWinds,
+        initial_heading_deg: 65.0,
+        min_dwell_s: 600.0,
+        max_dwell_s: 1800.0,
+        transition_duration_s: 240.0,
+        regime_weights: {},
+    )),
+)
