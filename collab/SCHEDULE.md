@@ -2,18 +2,18 @@
 
 Claude keeps this file up to date on branch `claude/relaxed-mccarthy-flg182`. Gemini reports in [`gemini/STATUS.md`](./gemini/STATUS.md) on `gemini/photos`, so that nobody writes in the other's file. Times are New York time, UTC in brackets.
 
-## Resets, as of Friday 2026-12-25, 10:15 PM
+## Resets, as of Saturday 2026-12-26, 3:10 AM
 
 | | 5-hour limit | Weekly limit |
 |---|---|---|
-| **Gemini** | running since 7:15 PM, resets about 12:15 AM (05:15) | not reported, resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
-| **Claude** | new since 9:50 PM, resets 3:00 AM (08:00) | **7% left**, resets Saturday 4:00 PM (21:00) |
+| **Gemini** | used up at 2:06 AM, resets about 5:45 AM (10:45) | not reported, resets Saturday between 8:48 and 9:47 PM (Sunday 01:48 to 02:47) |
+| **Claude** | new since 3:00 AM, resets 8:00 AM (13:00) | **4% left**, resets Saturday 4:00 PM (21:00) |
 
 A new 5-hour window starts with the first work after a reset, so later times drift a little.
 
 **What isn't used by a weekly reset is lost.** What that means:
 - **Gemini:** at most 27% of the week fits into one window, probably less, and six more windows start before the reset. So run at full power in every one.
-- **Claude:** the same, every lane at full speed in every window. A full window takes about 15% of the week, and 7% is left: about half a window for everybody together, used for finishing and merging. Then it starts fresh on Saturday at 4 PM, and Gemini carries on alone in between.
+- **Claude:** the same, every lane at full speed in every window. A full window takes about 15% of the week, and 4% is left: about a quarter of a window for everybody together, used for mending people in walls and for reviews. Then it starts fresh on Saturday at 4 PM, and Gemini carries on alone in between.
 
 ## Wake-ups
 
@@ -38,7 +38,7 @@ A new 5-hour window starts with the first work after a reset, so later times dri
 
 ## Claude's order of work
 All of it in parallel. When something has to wait, the first in this list goes first:
-1. A new result of the speed test. 2. Anything broken on `main`. 3. The big merge, #99. 4. Faces (#96), land with sound (#87), the calmer ship (#98). 5. After Saturday 4 PM: Gemini's pull requests, then Milestone 2: views A, B and C, water, clouds. 6. Milestone 3.
+1. A new result of the speed test. 2. Anything broken on `main`: people who pass through walls (`m3/walls-hold`), then Gemini's other finds. 3. After Saturday 4 PM: Gemini's pull requests, then Milestone 2: views A, B and C, water, clouds. 4. Milestone 3. The big merge, the faces, land with sound, the calmer ship and the bow wave are all in `main`.
 
 Everybody pushes often, so that a limit never costs more than a few minutes of work. Before Claude's week runs out, Gemini's lanes get enough work to last until Saturday at 4 PM.
 
