@@ -17,5 +17,5 @@
 ## Open
 - From the deck: 715,000 triangles for ship, coast and sea, budget 650,000. The crew comes on top.
 - A thin rope is drawn at full strength, where it should fade with its true width. That waits for frame smoothing.
-- The gully behind the boathouse: collisions up to 2.3 m off. Keep people off the hills until the height map is in.
+- The gully behind the boathouse: collisions up to 1.9 m off. Keep people off the hills until the height map is in.
 - Speed is unmeasured.

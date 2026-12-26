@@ -130,7 +130,7 @@ function squareSail(m, name, head, foot, wind, { reefs, roach, drop = 0, hang = 
   const shape = m.settled(name, () => settle(corners, wind, { held: (u, v) => v === 0, roach, slack: [1.075, 1.035] }));
   const [wide, high] = [size(minus(corners[2], corners[3])), size(minus(corners[3], corners[0]))];
   drawSail(m, name, shape, { wide, high, reefs });
-  if (m.level === 0) for (let k = 0; k <= wide / 0.61; k++) { const p = shape((k * 0.61) / wide, 0); m.ring(add(p, Y, head.thick), head.arm, head.thick + 0.012, 0.007, HEMP, 8); }
+  if (m.level < 2) for (let k = 0; k <= wide / 0.61; k++) { const p = shape((k * 0.61) / wide, 0); m.ring(add(p, Y, head.thick), head.arm, head.thick + 0.012, 0.007, HEMP, 8); }
   return { shape, corners, wide, high };
 }
 
