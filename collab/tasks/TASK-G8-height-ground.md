@@ -30,5 +30,5 @@ Numbers and limits are in the [eng-physics README](../../crates/eng-physics/READ
 - Approved in review, which also measured seams and starts under the surface. Tests for both are in now.
 
 ## Restart here
-- `m3/land-scene` (PR #87) holds the scene, on top of #76 (ground from a picture) and `m3/footsteps` (hits and footsteps in `eng-audio`). Its text files are the source since the review.
-- When both are in main: merge main, run `cargo xtask check --all`, put the result into the PR and take it out of draft.
+- The scene and the ground from a picture are merged. `m3/ground-followups` holds the leftovers of that review: less memory at 8192 x 8192, the pixel type checked before unpacking, `draw --colliders` shows ground and meshes, and names that lead elsewhere only on Windows are refused. Next: `cargo test -p cooker-load-check`, a picture from `draw --colliders only`, `cargo xtask check --all`, then its PR.
+- Not done: comparing a model's drawn ground with its height picture.

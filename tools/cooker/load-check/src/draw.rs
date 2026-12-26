@@ -15,7 +15,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use eng_assets::AssetManifest;
-use eng_physics::Shape;
+use eng_physics::{HeightGround, Shape};
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
 #[derive(clap::Args, Resource, Clone)]
@@ -250,8 +250,46 @@ fn outlines(shape: &Shape, at: Transform) -> Vec<(Transform, Mesh)> {
             };
             parts.iter().flat_map(|(pose, part)| outlines(part, place(pose))).collect()
         }
-        Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => Vec::new(),
+        Shape::Ground(ground) => vec![(at, surface(ground))],
+        Shape::Mesh { vertices, triangles } => {
+            let corners: Vec<Vec3> = triangles.iter().flatten().map(|i| vertices[*i as usize]).collect();
+            vec![(at, faceted(corners))]
+        }
+        // `AssetManifest::load` refuses it.
+        Shape::FromModel => Vec::new(),
     }
+}
+
+/// The most cells of ground to draw each way. Larger ground is drawn coarser than it is.
+const CELLS: u32 = 512;
+
+/// Ground as triangles, cut the same way as for collisions.
+fn surface(ground: &HeightGround) -> Mesh {
+    let [half_x, half_z] = ground.half();
+    let step = (ground.columns.max(ground.rows) - 1).div_ceil(CELLS);
+    // The last row and column too, or the border would be missing.
+    let places = |count: u32| (0..count - 1).step_by(step as usize).chain([count - 1]).collect::<Vec<_>>();
+    let (columns, rows) = (places(ground.columns), places(ground.rows));
+    let at = |column: u32, row: u32| {
+        let height = ground.heights[(row * ground.columns + column) as usize];
+        let along = |i: u32, half: f64| (f64::from(i) * f64::from(ground.spacing) - half) as f32;
+        Vec3::new(along(column, half_x), height, along(row, half_z))
+    };
+    let mut corners = Vec::new();
+    for z in rows.windows(2) {
+        for x in columns.windows(2) {
+            let (near, far) = (at(x[0], z[0]), at(x[1], z[1]));
+            corners.extend([near, at(x[0], z[1]), far, near, far, at(x[1], z[0])]);
+        }
+    }
+    faceted(corners)
+}
+
+/// Three corners for each triangle, each lit as flat.
+fn faceted(corners: Vec<Vec3>) -> Mesh {
+    Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
+        .with_computed_flat_normals()
 }
 
 /// The skin around a few points: every triangle that has all other points behind it.
@@ -275,4 +313,31 @@ fn solid(points: &[Vec3]) -> Mesh {
     Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ground_is_drawn_where_it_is_up_to_its_border() {
+        let hill = |x: f64, z: f64| 3.0 * (x / 9.0).sin() + 0.1 * z;
+        // The second is too fine to draw every cell.
+        for (columns, rows, spacing) in [(30, 20, 1.0), (1500, 700, 0.1)] {
+            let ground = HeightGround::rectangle(columns, rows, spacing, hill);
+            let shape = Shape::Compound { parts: vec![(eng_core::Pose::IDENTITY, Shape::Ground(ground.clone()))] };
+            let drawn = outlines(&shape, Transform::IDENTITY);
+            let mesh = &drawn[0].1;
+            let vectors = |of| mesh.attribute(of).unwrap().as_float3().unwrap().to_vec();
+            let (corners, normals) = (vectors(Mesh::ATTRIBUTE_POSITION), vectors(Mesh::ATTRIBUTE_NORMAL));
+            assert!(corners.len() < 6 * 520 * 520);
+            assert!(normals.iter().all(|n| n[1] > 0.5), "seen from below");
+            let [half_x, half_z] = ground.half();
+            let reach = corners.iter().fold([0.0f32; 2], |r, c| [r[0].max(c[0]), r[1].max(c[2])]);
+            assert!((f64::from(reach[0]) - half_x).abs() < 1e-3 && (f64::from(reach[1]) - half_z).abs() < 1e-3);
+            for [x, y, z] in corners {
+                assert!((f64::from(y) - hill(x.into(), z.into())).abs() < 1e-3, "{y} at {x}, {z}");
+            }
+        }
+    }
 }

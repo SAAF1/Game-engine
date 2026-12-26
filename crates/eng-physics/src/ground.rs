@@ -117,6 +117,10 @@ impl HeightGround {
             .scale(Vec3::new(self.spacing, 1.0, self.spacing).into())
             // With Jolt's default of 8 a steep place can be 1 cm off.
             .bits_per_sample(16);
+        if self.columns == self.rows {
+            // Without a copy: the largest square is 256 MB.
+            return oxijolt::Shape::new_height_field(side, &self.heights, &settings).map_err(units::invalid);
+        }
         let mut square = vec![f32::MAX; side as usize * side as usize];
         for (z, row) in self.heights.chunks(self.columns as usize).enumerate() {
             let first = (z + before[1] as usize) * side as usize + before[0] as usize;
