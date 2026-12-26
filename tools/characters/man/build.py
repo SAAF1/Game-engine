@@ -200,12 +200,16 @@ class Man:
             step = np.where(bad, (gap - off * side) * side * 0.55, 0)
             p.p = p.p + (0.5 * step + 0.5 * (mean @ step))[:, None] * nor
             moved = max(moved, int(bad.sum()))
-        self.lift_collar(p, A, mean)
         return moved
 
-    def lift_collar(self, p, near, mean, gap=0.3):
+    def lift_collar(self, p, gap=0.3):
         """The turned-down half of a collar is finer cloth than the shoulder under it, whose flat faces can poke
         through between the points that were kept apart. Lifts it clear of those faces."""
+        from scipy.sparse import coo_matrix, identity
+        n, e = len(p.p), np.concatenate([p.q[:, [i, (i + 1) % 4]] for i in range(4)] + [p.q[:, [0, 2]]])
+        near = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)).tocsr()
+        near = ((near + near.T + identity(n)) > 0).astype(np.float32).tocsr()
+        mean = near.multiply(1 / np.asarray(near.sum(1))).tocsr()
         _, piece = connected_components(near, directed=False)
         shirt = piece == np.bincount(piece).argmax()
         collar = ~shirt & (p.sleeve == 0)
@@ -232,7 +236,9 @@ class Man:
         from mathutils.bvhtree import BVHTree
         vs, ts, k = [self.skin_v], [self.skin_t], len(self.skin_v)
         for name, p in self.wear.items():
-            if name in ("shirt", "kerchief"):
+            if name == "shirt":  # its layers are kept apart while it is draped
+                self.lift_collar(p)
+            if name == "kerchief":
                 log(f"{name}: {self.part_layers(p)} points lay on the wrong side of another layer")
             vs.append(p.p)
             ts.append(ict.triangles(p.q) + k)
@@ -442,7 +448,7 @@ class Man:
             # shine breaks up: no two square millimetres are equally oily
             patchy = fabric._fbm((size, size), mm * 10, rng, [0.14, 0.05], [0.7, 0.7])
             rough = 0.62 + 0.07 * np.clip(patchy, -1.5, 1.5) + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
-            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.75 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
+            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - (0.92 if single else 0.75) * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
         # body sheet
@@ -628,12 +634,12 @@ class Man:
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
                 if "keep" not in self.r[k]["strands"]:
-                    self.parts[-1]["levels"] = range(4 if k == "hair" else 2, len(LEVELS))
+                    self.parts[-1]["levels"] = range(4 if k in ("hair", "brows") else 2, len(LEVELS))
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
                                        color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"],
-                                       shapes={s: d[: ict.SKIN][tree.query(h["pos"][h["first"]])[1]] for s, d in shapes.items()} if k in ("lashes", "brows") else None, levels=(0, 1, 2, 3) if k == "hair" else (0, 1)))
+                                       shapes={s: d[: ict.SKIN][tree.query(h["pos"][h["first"]])[1]] for s, d in shapes.items()} if k in ("lashes", "brows") else None, levels=(0, 1, 2, 3) if k in ("hair", "brows") else (0, 1)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -738,6 +744,9 @@ class Man:
                     # fewer single hairs, each thicker
                     first = p["first"][p["tri"][:, 0]]
                     ids = np.unique(first)
+                    if p["name"] == "brows_strands":
+                        # so few that thinning them like the rest shows
+                        hairs, thicker = (0.44, 1.46) if n < 3 else (0.24, 2.68)
                     some, wide = (hairs * 0.55, thicker * HEAD_WIDER[n]) if p["name"] == "hair_strands" else (hairs, thicker)
                     ids = np.random.default_rng(7).permutation(ids)[: int(len(ids) * some)]
                     q["tri"] = p["tri"][np.isin(first, ids)]
@@ -839,11 +848,11 @@ LEVELS = [1.0, 0.9, 0.65, 0.25, 0.0]
 # One face filling the picture; the nearest man; a few metres away; across the deck; far off.
 # Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
 # same for single hairs.
-SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62, 1.25, 0.24, 2.1), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
+SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62, 1.25, 0.24, 2.1), (0.3, 0.30, 1.8, 0.11, 3.19), (0.08, 0.10, 2.8, 0, 0)]
 # Head hair is thinned out more than the rest, and this much wider for it: every level covers the same area.
 HEAD_WIDER = (1.0, 1.35, 1.73, 2.47, 1.0)
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
-NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
+NEVER_FULL = {"mouth": 0.25, "shirt": 0.28, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.35, "trousers_back": 0.5, "kerchief_back": 0.6}
 
 # What a face can do in the game. Each is a mix of ICT-FaceKit's 53 expressions; a recipe may name its own.
 DEFAULT_SHAPES = {

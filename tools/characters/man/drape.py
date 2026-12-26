@@ -31,6 +31,68 @@ def _solve(p, q, w, edges, rest, soft, iters):
 
 
 @njit(cache=True)
+def _layers(p, w, pairs, side, n, thick, reach):
+    """Keeps each point on the side of the other layer where it was first seen."""
+    for k in range(len(pairs)):
+        if side[k] == 0:
+            continue
+        a, b = pairs[k, 0], pairs[k, 1]
+        d0, d1, d2 = p[a, 0] - p[b, 0], p[a, 1] - p[b, 1], p[a, 2] - p[b, 2]
+        off = d0 * n[b, 0] + d1 * n[b, 1] + d2 * n[b, 2]
+        if d0 * d0 + d1 * d1 + d2 * d2 - off * off > reach * reach:
+            continue
+        lack = thick - off * side[k]
+        s = w[a] + w[b]
+        if lack <= 0 or s == 0:
+            continue
+        g = 0.4 * min(lack, thick) * side[k] / s
+        for i in range(3):
+            p[a, i] += w[a] * g * n[b, i]
+            p[b, i] -= w[b] * g * n[b, i]
+
+
+class Sides:
+    """Which side of each other two layers of the same cloth lie on. Pushing points apart can't tell once they have
+    passed through each other; this remembers how they came near."""
+
+    def __init__(self, quads, count, cell):
+        from scipy.sparse import coo_matrix, identity
+        self.q, self.n, self.reach = quads, count, 0.8 * cell
+        self.see = max(1.7 * cell, 1.2)
+        e = np.concatenate([quads[:, [i, (i + 1) % 4]] for i in range(4)] + [quads[:, [0, 2]], quads[:, [1, 3]]])
+        A = coo_matrix((np.ones(len(e), np.float32), (e[:, 0], e[:, 1])), (count, count)).tocsr()
+        A = (A + A.T + identity(count, np.float32, "csr")).tocsr()
+        near = (A @ A @ A).tocoo()
+        self.near = np.sort(near.row.astype(np.int64) * count + near.col)
+        self.known, self.side = np.zeros(0, np.int64), np.zeros(0)
+
+    def look(self, p):
+        """Both ways round each pair of close points that aren't neighbours on the cloth, the side, and the normals."""
+        a, b, c, d = (p[self.q[:, i]] for i in range(4))
+        f = np.cross(c - a, d - b)
+        n = np.zeros_like(p)
+        for i in range(4):
+            np.add.at(n, self.q[:, i], f)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        k = cKDTree(p).query_pairs(self.see, output_type="ndarray").astype(np.int64)
+        k = np.concatenate([k, k[:, ::-1]])
+        code = k[:, 0] * self.n + k[:, 1]
+        at = np.minimum(np.searchsorted(self.near, code), len(self.near) - 1)
+        k, code = k[self.near[at] != code], code[self.near[at] != code]
+        order = np.argsort(code)
+        k, code = k[order], code[order]
+        v = p[k[:, 0]] - p[k[:, 1]]
+        off = (v * n[k[:, 1]]).sum(1)
+        side = np.where(np.abs(off) > 0.5 * np.linalg.norm(v, axis=1), np.sign(off), 0.0)
+        if len(self.known) and len(code):
+            at = np.minimum(np.searchsorted(self.known, code), len(self.known) - 1)
+            old = np.where(self.known[at] == code, self.side[at], 0.0)
+            side = np.where(old != 0, old, side)
+        self.known, self.side = code, side
+        return k, side, n
+
+
+@njit(cache=True)
 def _planes(p, q, w, near, nn, pt, gap, friction):
     """Keep every point outside the planes of its nearest body points, with friction."""
     for i in range(len(p)):
@@ -117,8 +179,10 @@ def cloth_springs(quads, flat, stretch=2e-4, shear=2e-2, bend=0.6):
 
 
 def drape(p, edges, rest, soft, collider, pins=None, steps=160, sub=6, gap=0.25, gravity=981.0, thick=0.35, self_every=2,
-          damping=0.985, friction=0.6, dt=1 / 60, moving=None, wind=None, seed=0, exclude=None):
-    """p: start. pins: {index: position or f(t)} as (ids, start, end). collider: Collider or f(t) -> Collider."""
+          damping=0.985, friction=0.6, dt=1 / 60, moving=None, wind=None, seed=0, exclude=None, passes=3, layers=None):
+    """p: start. pins: {index: position or f(t)} as (ids, start, end). collider: Collider or f(t) -> Collider.
+    passes: how often the threads are pulled back to their length each time; smaller cells need more, or they stretch.
+    layers: Sides of this cloth, so that its layers never pass through each other."""
     p = p.astype(np.float64).copy()
     v = np.zeros_like(p)
     w = np.ones(len(p))
@@ -141,7 +205,9 @@ def drape(p, edges, rest, soft, collider, pins=None, steps=160, sub=6, gap=0.25,
         t = (s + 1) / steps
         col = collider(t) if callable(collider) else collider
         near, pt, nn = col.query(p)
-        if thick and s % self_every == 0:
+        if layers:
+            seen = layers.look(p)
+        elif thick and s % self_every == 0:
             pairs = cKDTree(p).query_pairs(thick, output_type="ndarray").astype(np.int64)
             if len(pairs):
                 k = pairs[:, 0] * 10 ** 7 + pairs[:, 1]
@@ -156,13 +222,15 @@ def drape(p, edges, rest, soft, collider, pins=None, steps=160, sub=6, gap=0.25,
                 v += wind(p, t) * h
             v *= damping ** (1.0 if s < steps * 0.8 else 2.0)
             sp = np.linalg.norm(v, axis=1, keepdims=True)
-            v *= np.minimum(1, 160 / np.maximum(sp, 1e-9))
+            v *= np.minimum(1, (60 if layers else 160) / np.maximum(sp, 1e-9))
             p = p + v * h * w[:, None]
             if pins:
                 g = np.clip((s + (k + 1) / sub) / (steps * 0.45), 0, 1)
                 g = g * g * (3 - 2 * g)
                 p[ids] = a * (1 - g) + b * g
-            _solve(p, q, w, E, R, S, 3)
+            _solve(p, q, w, E, R, S, passes)
+            if layers:
+                _layers(p, w, *seen, thick, layers.reach)
             _planes(p, q, w, near, nn, pt, gap + 0.9 * max(0.0, 1 - 2.2 * t), friction if t > 0.55 else 0.0)
             v = (p - q) / h
     return p
