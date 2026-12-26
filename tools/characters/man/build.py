@@ -442,7 +442,7 @@ class Man:
             # shine breaks up: no two square millimetres are equally oily
             patchy = fabric._fbm((size, size), mm * 10, rng, [0.14, 0.05], [0.7, 0.7])
             rough = 0.62 + 0.07 * np.clip(patchy, -1.5, 1.5) + 0.10 * (1 - s.get("oil", 1.0)) + 0.3 * grown + (0.14 * self.zones(sheet)["beard"] if "beard" in self.r else 0.0) - 0.11 * np.clip(oil, 0, 1) - 0.12 * lips - np.clip(h * 9, -0.10, 0.10) + 0.05 * fabric._fbm((size, size), mm * 10, rng, [0.5, 0.12], [0.8, 0.6])
-            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - 0.75 * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
+            ao = sheet.bake(self.ao["skin"][B.BODY:] * (1 - (0.92 if single else 0.75) * np.clip(roots[:, 3], 0, 1))).astype(np.float32)  # hair shades its roots
             orm = skin.pad(np.float32(np.stack([np.clip(ao, 0, 1), np.clip(rough, 0.2, 0.9), sheet.bake(self.thin[B.BODY:]).astype(np.float32)], -1)), sheet.mask)
             self.mat[("skin_face", "skin_neck")[t]] = self.pictures(c, skin.normal_map(np.float32(h), mm), orm, (t == 1, t == 1), metallic=0.0, extras=dict(kind="skin", sheet_mm=size / mm))
         # body sheet
@@ -628,12 +628,12 @@ class Man:
             if c.get("threads"):
                 # close up he has single hairs, farther off the cards they came from
                 if "keep" not in self.r[k]["strands"]:
-                    self.parts[-1]["levels"] = range(4 if k == "hair" else 2, len(LEVELS))
+                    self.parts[-1]["levels"] = range(4 if k in ("hair", "brows") else 2, len(LEVELS))
                 h = c["threads"]
                 j, w = weights4(self.hw[tree.query(h["pos"][h["first"]])[1]])
                 self.parts.append(dict(name=f"{k}_strands", material="strands", pos=h["pos"] + self.off, normal=h["normal"], way=h["way"], uv=h["uv"], tri=h["tri"],
                                        color=h["color"], own=h["own"], joints=j, weights=w, first=h["first"],
-                                       shapes={s: d[: ict.SKIN][tree.query(h["pos"][h["first"]])[1]] for s, d in shapes.items()} if k in ("lashes", "brows") else None, levels=(0, 1, 2, 3) if k == "hair" else (0, 1)))
+                                       shapes={s: d[: ict.SKIN][tree.query(h["pos"][h["first"]])[1]] for s, d in shapes.items()} if k in ("lashes", "brows") else None, levels=(0, 1, 2, 3) if k in ("hair", "brows") else (0, 1)))
         # clothes
         from .refine import laplacian
         cfg = self.r.get("clothes", {})
@@ -738,6 +738,9 @@ class Man:
                     # fewer single hairs, each thicker
                     first = p["first"][p["tri"][:, 0]]
                     ids = np.unique(first)
+                    if p["name"] == "brows_strands":
+                        # so few that they stay the same from the second level on: thinner ones jump
+                        _, _, _, hairs, thicker = SHARES[1]
                     some, wide = (hairs * 0.55, thicker * HEAD_WIDER[n]) if p["name"] == "hair_strands" else (hairs, thicker)
                     ids = np.random.default_rng(7).permutation(ids)[: int(len(ids) * some)]
                     q["tri"] = p["tri"][np.isin(first, ids)]

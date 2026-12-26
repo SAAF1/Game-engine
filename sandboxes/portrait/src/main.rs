@@ -135,7 +135,7 @@ impl Args {
 
 /// Camera: degrees round him from the front towards his left, what it looks at, distance, opening in degrees.
 /// Heights are for a man of 1.75 m. `-46@2` looks at his head from 46 degrees to his right, 2 m away, with the
-/// game's opening of 50 degrees; `-46@2@24` with 24.
+/// game's opening of 50 degrees; `-46@2@24` with 24, and `-46@2@24@1.3` at the height of his chest.
 fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
     Some(match name {
         "full" => (18., Vec3::new(0.02, 0.88, 0.), 5.4, 21.),
@@ -155,7 +155,7 @@ fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
             let (&[round, distance], opening) = (numbers.get(..2)?, numbers.get(2).copied().unwrap_or(50.)) else {
                 return None;
             };
-            (round, Vec3::new(0.05, 1.62, 0.), distance, opening)
+            (round, Vec3::new(0.05, numbers.get(3).copied().unwrap_or(1.62), 0.), distance, opening)
         }
     })
 }
