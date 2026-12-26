@@ -34,6 +34,12 @@ export function readRecipe(path) {
   return { ...recipe, source: resolve(folder, recipe.source), folder };
 }
 
+/** Single hairs come as lines, and the engine makes a ribbon of two triangles from each. */
+const LINES = 1, TRIANGLES = 4;
+const corners = (p) => (p.getIndices() ?? p.getAttribute('POSITION')).getCount();
+const trianglesIn = (p) => (p.getMode() === TRIANGLES ? corners(p) / 3 : 0);
+const linesIn = (p) => (p.getMode() === LINES ? corners(p) / 2 : 0);
+
 function count(document) {
   const root = document.getRoot(), meshes = root.listMeshes(), primitives = meshes.flatMap((m) => m.listPrimitives());
   const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
@@ -41,7 +47,8 @@ function count(document) {
     nodes: root.listNodes().length,
     meshes: meshes.length,
     vertices: sum(primitives, (p) => p.getAttribute('POSITION').getCount()),
-    triangles: sum(primitives, (p) => (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3),
+    triangles: sum(primitives, trianglesIn),
+    lines: sum(primitives, linesIn),
     attributes: sum(primitives, (p) => p.listSemantics().length),
     materials: root.listMaterials().length,
     textures: root.listTextures().length,
@@ -56,7 +63,7 @@ function count(document) {
 /** What a level really draws, counted in the finished file. */
 function trianglesOf(document, names) {
   const drawn = new Set(names);
-  return document.getRoot().listNodes().filter((n) => n.getMesh() && drawn.has(n.getName())).flatMap((n) => n.getMesh().listPrimitives()).reduce((sum, p) => sum + (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3, 0);
+  return document.getRoot().listNodes().filter((n) => n.getMesh() && drawn.has(n.getName())).flatMap((n) => n.getMesh().listPrimitives()).reduce((sum, p) => sum + trianglesIn(p) + 2 * linesIn(p), 0);
 }
 
 const rounded = (value) => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
@@ -69,7 +76,7 @@ function checkLimits(document) {
   for (const mesh of document.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
     const shapes = p.listTargets().length;
     if (shapes > 256) throw new CookError(`mesh "${mesh.getName()}" has ${shapes} face shapes; Bevy draws at most 256`);
-    if (p.getMode() !== 4) throw new CookError(`mesh "${mesh.getName()}" isn't made of plain triangles`);
+    if (![TRIANGLES, LINES].includes(p.getMode())) throw new CookError(`mesh "${mesh.getName()}" isn't made of plain triangles or lines`);
     if (p.getAttribute('JOINTS_1')) throw new CookError(`mesh "${mesh.getName()}" has more than 4 joints per vertex; Bevy uses only 4`);
   }
 }
@@ -107,7 +114,7 @@ function partsAtRest(document, poser) {
     const primitive = poser.nodes[part.node].getMesh().listPrimitives()[part.primitive];
     const index = primitive.getIndices()?.getArray() ?? Uint32Array.from({ length: posed[i].length / 3 }, (_, v) => v);
     const corner = (v) => Array.from(posed[i].subarray(v * 3, v * 3 + 3));
-    return { name: part.name, material: primitive.getMaterial()?.getName() ?? '', triangles: Array.from({ length: index.length / 3 }, (_, t) => [corner(index[t * 3]), corner(index[t * 3 + 1]), corner(index[t * 3 + 2])]) };
+    return { name: part.name, material: primitive.getMaterial()?.getName() ?? '', triangles: Array.from({ length: primitive.getMode() === TRIANGLES ? index.length / 3 : 0 }, (_, t) => [corner(index[t * 3]), corner(index[t * 3 + 1]), corner(index[t * 3 + 2])]) };
   });
 }
 
@@ -215,7 +222,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   const sum = (key) => textures.reduce((total, t) => total + t[key], 0);
   const report = {
     name,
-    source: { file: basename(recipe.source), bytes: fileSize, unzippedBytes: unzippedSize, ...before },
+    source: { file: basename(recipe.source), bytes: fileSize, unzippedBytes: unzippedSize, ...before, lines: before.lines || undefined },
     cooked: Object.fromEntries([...outputs].map(([file, bytes]) => [file, { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }])),
     kept: 'every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape',
     largestMove: { millimetres: +poses.millimetres.toFixed(6), where: poses.where, posesCompared: poses.poses, allowed: TOLERANCE_MM },

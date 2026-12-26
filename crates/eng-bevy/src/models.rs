@@ -69,7 +69,7 @@ const SMALL: f32 = 2.0;
 fn shadow_level(quality: Quality, reach: f32, small: bool, seen: usize, last: usize) -> usize {
     if small {
         // Each person counts in every map, and looks the same: compared at arm's length and at 3 m.
-        return (if reach <= 3.0 { 1 } else { 2 }).max(seen).min(last);
+        return (if reach <= 3.0 { 1 } else { last }).max(seen).min(last);
     }
     let near = if quality == Quality::Low { 25.0 } else { 100.0 };
     let wanted = match reach {
