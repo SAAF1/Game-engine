@@ -202,6 +202,33 @@ class Man:
             moved = max(moved, int(bad.sum()))
         return moved
 
+    def tuck_scarf(self, scarf, shirt, gap=0.75):
+        """Where the collar covers the scarf, the scarf lies this much deeper than it was draped: nobody sees it there,
+        and as he moves the two bend a little differently, so that it would cut through the collar."""
+        from .refine import laplacian
+        over = drape.Collider(shirt.p, ict.triangles(shirt.q[~shirt.inner]))
+        L = laplacian(ict.triangles(scarf.q), len(scarf.p))
+        for _ in range(3):
+            _, at, up = over.query(scarf.p, 2.5)
+            off = scarf.p - at
+            deep = (off * up).sum(1)
+            aside = np.linalg.norm(off - up * deep[:, None], axis=1)
+            push = np.where((aside < 0.5) & (deep > -gap) & (deep < 0.25), gap + deep, 0) * self.collar_near(shirt, scarf.p)
+            for _ in range(2):
+                push = np.maximum(push - 0.5 * (L @ push), 0)
+            scarf.p = scarf.p - up * push[:, None]
+
+    def collar_near(self, shirt, at):
+        """1 for points whose nearest cloth is the turned-down collar, else 0: elsewhere the scarf lies on the shirt."""
+        piece, collar = self.collar_of(shirt)
+        return collar[cKDTree(shirt.p).query(at)[1]].astype(float)
+
+    def collar_of(self, p):
+        from scipy.sparse import coo_matrix
+        e = np.concatenate([p.q[:, [i, (i + 1) % 4]] for i in range(4)])
+        _, piece = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(p.p),) * 2), directed=False)
+        return piece, (piece != np.bincount(piece).argmax()) & (p.sleeve == 0)
+
     def lift_collar(self, p, gap=0.3):
         """The turned-down half of a collar is finer cloth than the shoulder under it, whose flat faces can poke
         through between the points that were kept apart. Lifts it clear of those faces."""
@@ -235,11 +262,14 @@ class Man:
         from mathutils import Vector
         from mathutils.bvhtree import BVHTree
         vs, ts, k = [self.skin_v], [self.skin_t], len(self.skin_v)
-        for name, p in self.wear.items():
+        for name, p in sorted(self.wear.items(), key=lambda x: x[0] != "shirt"):  # the scarf goes by the finished collar
             if name == "shirt":  # its layers are kept apart while it is draped
                 self.lift_collar(p)
             if name == "kerchief":
                 log(f"{name}: {self.part_layers(p)} points lay on the wrong side of another layer")
+                if "shirt" in self.wear:
+                    self.tuck_scarf(p, self.wear["shirt"])
+        for p in self.wear.values():
             vs.append(p.p)
             ts.append(ict.triangles(p.q) + k)
             k += len(p.p)
