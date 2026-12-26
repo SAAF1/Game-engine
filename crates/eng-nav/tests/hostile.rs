@@ -15,6 +15,7 @@ use eng_nav::{
 /// Start is at `(0.5, 0, 5.0)` and Goal is at `(19.5, 0, 2.0)`:
 /// - Entering `G` immediately at `x = 0` gives low entry `g_score` (~1.0), then 19 m of 5x mud -> total cost ~96!
 /// - Walking along the stone walkway to `x = 20` and entering `G` next to the goal costs ~20 + 2*5 = 30!
+///
 /// Naive A* that tracks only `g_score` to enter `G` locks in the far-left portal and rejects the 3x cheaper route.
 #[test]
 fn hostile_astar_optimal_portal_into_long_goal_polygon() {
@@ -59,6 +60,7 @@ fn hostile_astar_optimal_portal_into_long_goal_polygon() {
 /// Two parallel routes between start and goal:
 /// - Short route crosses a 20 m high-cost swamp (`cost_multiplier = 20.0`, true cost ~400).
 /// - Clean detour crosses 26 m of normal stone (`cost_multiplier = 1.0`, true cost ~26).
+///
 /// A* MUST charge the cost of the polygon being traversed (`current`), NOT only the destination polygon!
 #[test]
 fn hostile_astar_charges_traversed_polygon_cost_multiplier() {
