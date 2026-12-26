@@ -110,3 +110,35 @@ fn things_that_fall_down_stairs_are_heard() {
         assert!(hits >= 30, "{name}: only {hits} hits");
     }
 }
+
+/// Things with many corners that sink in are seen as deep as they are, or nobody would notice them sinking.
+#[test]
+fn a_real_overlap_is_not_hidden() {
+    for corners in [8, 15, 16, 24, 32] {
+        for (radius, tilt) in [(3.0f64, 35.0f64), (1.0, 35.0), (3.0, 10.0), (3.0, 80.0)] {
+            let around = (0..corners).map(|i| std::f64::consts::TAU * f64::from(i) / f64::from(corners));
+            let points: Vec<_> = around
+                .flat_map(|a| {
+                    [-1.0, 1.0].map(|side| DVec3::new(a.cos() * radius, side * 2.0 * radius, a.sin() * radius))
+                })
+                .collect();
+            let turn = 180.0 / f64::from(corners);
+            let rotation = DQuat::from_rotation_x(tilt.to_radians()) * DQuat::from_rotation_y(f64::to_radians(turn));
+            let lowest = |pose: &Pose| points.iter().map(|p| pose.point_to_world(*p).y).fold(f64::MAX, f64::min);
+            let mut pose = Pose { position: DVec3::ZERO, rotation };
+            pose.position.y = 0.05 - lowest(&pose);
+            let shape = Shape::Hull { points: points.iter().map(|p| p.as_vec3()).collect() };
+            let mut world = World::new();
+            world.add_body(&ground(false)).unwrap();
+            let id = world.add_body(&body(BodyKind::Dynamic, Layer::Prop, shape, pose, 50_000.0)).unwrap();
+            for step in 0..120 {
+                world.step().unwrap();
+                let real = -lowest(&world.body(id).unwrap().pose);
+                let seen = world.contacts().iter().map(|c| c.depth).fold(0.0, f64::max);
+                let what = format!("{corners} corners, {radius} m, {tilt} degrees, step {step}");
+                // Jolt itself says up to 2 cm too little for these.
+                assert!(seen > real - 0.025, "{what}: {real} m deep, but {seen} is reported");
+            }
+        }
+    }
+}
