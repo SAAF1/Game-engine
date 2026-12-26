@@ -5,6 +5,8 @@
  objects: [
    (name: "shore", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.000, 0.000, -0.000), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
      mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../out/shore/shore"),
+   (name: "rocks", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.000, 0.000, -0.000), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+     mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../out/rocks/rocks"),
    (name: "beach", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.000, 0.000, -0.000), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
      mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../out/beach/beach"),
    (name: "boathouse", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (81.337, 1.600, 48.880), rotation: (0.0, 0.8660254, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),

@@ -1,4 +1,5 @@
 // The whole job: read, change, write, read back, compare.
+import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -20,7 +21,7 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'surfaces'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'ground', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -125,6 +126,20 @@ function withSolids({ ship, folder }) {
   try { return { ...ship, solids: JSON.parse(readFileSync(path, 'utf8')) }; } catch (error) { throw new CookError(`ship: solids: ${path}: ${error.message}`); }
 }
 
+/** Reads the picture of heights that a recipe's `ground` names, and checks what the engine would refuse. */
+async function readGround({ ground, folder, forward = '-Z', ship }) {
+  const wrong = (message) => { throw new CookError(`ground: ${message}`); };
+  if (ship || forward !== '-Z') wrong('is for things that stand still and already look along -Z');
+  const unknown = Object.keys(ground).filter((k) => !['file', 'spacing', 'low', 'high', 'at'].includes(k));
+  if (unknown.length) wrong(`unknown setting ${unknown}. Use file, spacing, low, high, at`);
+  if (!/^[\w.-]+\.png$/.test(ground.file ?? '')) wrong('file must be the name of a .png beside the recipe');
+  if (!(ground.spacing > 0) || !(ground.high > ground.low) || ![ground.low, ground.high, ...(ground.at?.length === 3 ? ground.at : [NaN])].every(Number.isFinite)) wrong('needs a spacing above 0, low below high, and at: [x, y, z], its middle');
+  let bytes, picture;
+  try { bytes = readFileSync(resolve(folder, ground.file)); picture = await sharp(bytes).metadata(); } catch (error) { wrong(`${ground.file}: ${error.message}`); }
+  if (picture.format !== 'png' || picture.depth !== 'ushort' || picture.channels !== 1) wrong(`${ground.file} must have 16 bits of grey`);
+  return new Uint8Array(bytes);
+}
+
 /** Turns a recipe's point or direction, given in the source's axes. */
 const turner = (forward) => ([x, y, z]) => ({ '-Z': [x, y, z], '+Z': [-x, y, -z], '+X': [z, y, -x], '-X': [-z, y, x] })[forward];
 
@@ -148,6 +163,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     throw new CookError(`forward must be one of ${Object.keys(TURNS).join(', ')}`);
   }
   if (recipe.solids && recipe.ship) throw new CookError('`solids` beside `ship` is for things that stand still; put them inside `ship`');
+  const ground = recipe.ground && (await readGround(recipe));
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
   const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
@@ -200,7 +216,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
-  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still })));
+  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still, ground: recipe.ground })));
+  if (ground) outputs.set(recipe.ground.file, ground);
 
   // From here on, only what was written counts.
   const written = await io.readBinary(outputs.get(gltf));
@@ -232,6 +249,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     ...(surfaces && { surfaces: surfaces.used }),
     ...(ship && { ship: rounded(ship.report) }),
     ...(still && { collisionShapes: still.length }),
+    ...(ground && { ground: recipe.ground }),
     warnings,
   };
   if (writePoses) {

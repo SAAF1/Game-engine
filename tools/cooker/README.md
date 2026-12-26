@@ -81,15 +81,16 @@ A level is kept until she is 10% past its limit, which is why the two differ.
 - `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
 
 ### The shore
-`make-shore.mjs` generates the shore of the ship-and-shore scene: `shore` (ground above and under water, rocks, scrub), `beach` (pebbles, grass, weed, driftwood, gear, and the finer rocks and scrub near the house) and `boathouse`. `npm run shore` makes and cooks them, and `shore.scenario.ron` shows them without the ship. One function, `ground(x, z)`, gives the picture, the collisions and `out/shore/shore.heights.json`.
+`make-shore.mjs` generates the shore of the ship-and-shore scene: `shore` (ground above and under water, scrub), `rocks` (the rocks on the hills), `beach` (pebbles, grass, weed, driftwood, gear, and the finer rocks and scrub near the house) and `boathouse`. `npm run shore` makes and cooks them, and `shore.scenario.ron` shows them without the ship. One function, `ground(x, z)`, gives the picture, the collisions and `out/shore/shore.heights.json`.
 
 | | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| shore | 43,000 | | |
+| shore | 33,000 | | |
+| rocks | 12,500 | | |
 | beach | 153,000 | 37,000 | 4,300 |
 | boathouse | 61,000 | 6,900 | 3,200 |
 
-For things that stand still, `solids` beside `source` gives collisions, in the same form as a ship's.
+For things that stand still, `solids` beside `source` gives collisions, in the same form as a ship's. `ground` gives them a height map instead: `{ "file", "spacing", "low", "high", "at" }`, a PNG with 16 bits of grey beside the recipe (see [`eng-assets`](../../crates/eng-assets/README.md)). `at` is the middle of the map. Rocks belong in a model of their own.
 
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.
