@@ -222,7 +222,7 @@ const byTheHouse = (x, z) => x > -112 && z > -12 && z < 88;
 export function rockDetail(k) {
   const [x, z, r] = ROCKS[k];
   if (!byTheHouse(x, z)) return r > 1.2 ? 1 : 0;
-  return Math.hypot(x - EYE[0], z - EYE[1]) < 22 ? 3 : r > 0.6 ? 2 : 1;
+  return Math.hypot(x - EYE[0], z - EYE[1]) < 13 ? 3 : r > 0.6 ? 2 : 1;
 }
 function rocks(m, close) {
   ROCKS.forEach(([x, z], k) => {
@@ -264,7 +264,7 @@ function pebbles(m) {
       if (level === 2 && r < 0.09) continue;
       if (Math.abs(x - HOUSE[0]) < 5.6 && Math.abs(z - HOUSE[2]) < 3.6) continue;
       const round = [r * between(0.95, 1.5), r * between(0.5, 0.75), r * between(0.8, 1.15)];
-      stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && n < 2 && r > 0.052 ? 1 : 0 });
+      stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && n < 2 && r > 0.07 ? 1 : 0 });
     }
   });
 }
@@ -562,7 +562,7 @@ function slip(m) {
   }
   m.lathe('surface:spar', add(middle, [0, 0, -0.5]), Z, [[0, 0.0001], [0, 0.22], [0.04, 0.22], [0.05, 0.12], [0.95, 0.12], [0.96, 0.22], [1.0, 0.22], [1.0, 0.0001]], { sides: 22, wear: 0.9 });
   const turns = []; for (let i = 0; i <= 8 * 14; i++) { const a = (i / 14) * TAU; turns.push(add(middle, [Math.cos(a) * 0.14, Math.sin(a) * 0.14, -0.42 + i * 0.0056])); }
-  if (level === 0) m.rope(turns, 0.026); else m.lathe('surface:rope', add(middle, [0, 0, -0.44]), Z, [[0, 0.12], [0, 0.155], [0.6, 0.155], [0.6, 0.12]], { sides: 14 });
+  if (level === 0) m.rope(turns, 0.026, { plain: true }); else m.lathe('surface:rope', add(middle, [0, 0, -0.44]), Z, [[0, 0.12], [0, 0.155], [0.6, 0.155], [0.6, 0.12]], { sides: 14 });
   m.rope([turns.at(-1), add(middle, [0.9, -0.5, 0.5]), [8.0, -0.42, -1.2], [9.4, -0.78, -0.5], [11.0, -1.15, -0.1]], 0.018);
 }
 
@@ -614,7 +614,8 @@ export async function makeShore(library) {
   const io = await newIO(), models = {}, counts = {};
   const build = async (name, levels, draw) => {
     const document = new Document(); counts[name] = [];
-    for (const level of levels) { const m = new Parts(library, level); draw(m); addParts(document, m, levels.length > 1 ? `_LOD${level}` : ''); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
+    for (const level of levels) { const m = new Parts(library, level); draw(m); // The land is large. In pieces, a shadow map or a picture only gets those it covers.
+      addParts(document, m, levels.length > 1 ? `_LOD${level}` : '', levels.length > 1 ? null : (x, y, z) => (z < -45 ? 'south' : z > 115 ? 'north' : x > -120 ? 'near' : 'inland')); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
     models[name] = await io.writeBinary(document);
   };
   await build('shore', [0], (m) => { land(m); scrub(m, false); });
