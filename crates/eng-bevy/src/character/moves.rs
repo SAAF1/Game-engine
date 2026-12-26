@@ -4,7 +4,7 @@ use crate::scene::{CurrentFrame, SceneSet};
 use bevy::{gltf::Gltf, prelude::*, world_serialization::WorldAssetRoot};
 
 /// Which clip a man plays, over and over. Put it on the entity of his [`Model`](crate::models::Model).
-#[derive(Component, Clone, Debug)]
+#[derive(Component, Clone, Debug, PartialEq)]
 pub struct Moves {
     pub clip: String,
     /// Seconds into the clip when the clock starts, so that men side by side don't move as one.
@@ -32,7 +32,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn choose(
+pub(super) fn choose(
     mut commands: Commands,
     men: Query<(Entity, &Moves, &WorldAssetRoot)>,
     children: Query<&Children>,

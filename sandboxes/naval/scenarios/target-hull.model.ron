@@ -1,6 +1,6 @@
 #![enable(implicit_some)]
 // The test hull with a 6 x 6 m plank, 5 cm thick, on its port rail.
-// Written by crates/eng-sim/tests/scenes.rs. Change it there.
+// Written by sandboxes/naval/tests/scenes.rs. Change it there.
 (
     gltf_path: "target-hull.glb",
     gltf_path_astc: None,

@@ -3,7 +3,7 @@
 
 | Command | Does |
 |---|---|
-| `check` | Format, dependency rules, lint and tests for everything without Bevy. `--all` adds Bevy |
+| `check` | Format, dependency rules, no game words in the engine's public names, lint and tests for everything without Bevy. `--all` adds Bevy |
 | `shot <scenario> [--fake] [--large]` | Pictures in `out/shot` |
 | `view <scenario> [--fake]` | The same in a window, with a free camera |
 | `external` | Builds and runs `tools/external-project`, which gets the last commit through git |
@@ -14,6 +14,6 @@
 | `video <scenario> --camera <name>` | An MP4 that plays on phones |
 | `reopen <file>.snapshot.ron` | Draws a view that F9 saved again and checks that it matches |
 | `package` | What people download, in `out/package`. Fails if it contains tools for agents |
-| `sim [scenario] [--soak]` | Plays the physics gates in `scenarios/gates`. `--soak` plays 10 minutes each |
+| `sim [scenario] [--soak]` | Plays the physics gates in `sandboxes/naval/scenarios`. `--soak` plays 10 minutes each |
 
 xtask never depends on Bevy. Commands that draw start a program from `eng-bevy`.
