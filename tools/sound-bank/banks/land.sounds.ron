@@ -1,0 +1,185 @@
+// Land sound bank for eng-audio.
+// Every recipe is grounded in published acoustics (see tools/sound-bank/README.md for sources & measured tables).
+(
+  voices: 32,
+  impact_reference: 100.0,
+  impact_least: 2.0,
+  walls: (quieter_db: 14.0, cutoff_hz: 600.0),
+  weather: (wind_db: -34.0, rain_db: -32.0),
+  other_impacts: "step-earth",
+  impacts: [
+    (between: ("wood", "wood"), sound: "door"),
+    (between: ("metal", "metal"), sound: "latch"),
+    (between: ("wood", "stone"), sound: "crate-dragged"),
+    (between: ("wood", "earth"), sound: "step-earth"),
+    (between: ("wood", "grass"), sound: "step-grass"),
+    (between: ("wood", "gravel"), sound: "step-gravel"),
+    (between: ("stone", "stone"), sound: "step-stone"),
+  ],
+  sounds: {
+    // Boot step on meadow grass: soft damped turf thump + longer foliage brush swish (Visell et al. 2013).
+    "step-grass": (
+      loudness_db: -19.5,
+      loudness_spread_db: 0.25,
+      pitch_spread: 0.07,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.22,
+        modes: [
+          (hz: 76.0, fade: 0.055, level: 0.45),
+        ],
+        noise: [
+          (low_hz: 380.0, high_hz: 1500.0, fade: 0.11, level: 0.42),
+          (low_hz: 1400.0, high_hz: 6500.0, fade: 0.14, level: 0.54),
+        ],
+      )),
+    ),
+
+    // Boot step on loose gravel: granular pebble-collision cascade across 800-11200 Hz
+    // plus tiny pebble micro-resonances (Cook 2002 PhISEM; Visell et al. 2013).
+    "step-gravel": (
+      loudness_db: -12.0,
+      loudness_spread_db: 0.25,
+      pitch_spread: 0.08,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.24,
+        modes: [
+          (hz: 2450.0, fade: 0.022, level: 0.28),
+          (hz: 4680.0, fade: 0.016, level: 0.20),
+        ],
+        noise: [
+          (low_hz: 160.0, high_hz: 580.0, fade: 0.085, level: 0.26),
+          (low_hz: 800.0, high_hz: 3400.0, fade: 0.115, level: 0.52),
+          (low_hz: 2400.0, high_hz: 11200.0, fade: 0.135, level: 0.62),
+        ],
+      )),
+    ),
+
+    // Boot step on packed earth footpath: damped soil thud + earthy scuff + modest dry grit.
+    "step-earth": (
+      loudness_db: -13.5,
+      loudness_spread_db: 0.25,
+      pitch_spread: 0.08,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.20,
+        modes: [
+          (hz: 92.0, fade: 0.08, level: 1.00),
+          (hz: 195.0, fade: 0.05, level: 0.62),
+        ],
+        noise: [
+          (low_hz: 160.0, high_hz: 900.0, fade: 0.085, level: 0.30),
+          (low_hz: 900.0, high_hz: 2400.0, fade: 0.062, level: 0.16),
+        ],
+      )),
+    ),
+
+    // Boot step on cobblestone / flagstone: crisp boot-heel impact modes, minimal low boom, fast decay.
+    "step-stone": (
+      loudness_db: -11.5,
+      loudness_spread_db: 0.20,
+      pitch_spread: 0.06,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.16,
+        modes: [
+          (hz: 820.0, fade: 0.038, level: 1.00),
+          (hz: 1950.0, fade: 0.026, level: 0.76),
+          (hz: 3180.0, fade: 0.018, level: 0.44),
+        ],
+        noise: [
+          (low_hz: 1200.0, high_hz: 8200.0, fade: 0.034, level: 0.22),
+          (low_hz: 3200.0, high_hz: 9800.0, fade: 0.020, level: 0.12),
+        ],
+      )),
+    ),
+
+    // Heavy wooden door closing into frame (2:1 rectangular plate, f_11 = 115 Hz):
+    // Exact simply-supported rectangular plate ratios 1.000 : 1.600 : 2.600 : 3.400 : 4.000
+    // (Fletcher & Rossing 1998 Ch. 3; Leissa NASA SP-160 1969 Ch. 4).
+    "door": (
+      loudness_db: -4.5,
+      loudness_spread_db: 0.7,
+      pitch_spread: 0.07,
+      size_m: 1.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.55,
+        modes: [
+          (hz: 115.0, fade: 0.26, level: 1.00),
+          (hz: 184.0, fade: 0.20, level: 0.78),
+          (hz: 299.0, fade: 0.16, level: 0.58),
+          (hz: 391.0, fade: 0.13, level: 0.44),
+          (hz: 460.0, fade: 0.11, level: 0.36),
+        ],
+        noise: [
+          (low_hz: 45.0, high_hz: 200.0, fade: 0.13, level: 0.30),
+          (low_hz: 350.0, high_hz: 1700.0, fade: 0.045, level: 0.16),
+        ],
+      )),
+    ),
+
+    // Wrought-iron thumb latch snapping into staple catch (free-free Euler-Bernoulli bar, f_1 = 1580 Hz):
+    // Exact bar ratios 1.000 : 2.7565 : 5.4039 (Fletcher & Rossing 1998 Eq. 2.63; Kinsler et al. 2000 Ch. 3).
+    "latch": (
+      loudness_db: -10.5,
+      loudness_spread_db: 0.7,
+      pitch_spread: 0.04,
+      size_m: 0.4,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.30,
+        modes: [
+          (hz: 1580.0, fade: 0.15, level: 1.00),
+          (hz: 4355.3, fade: 0.11, level: 0.78),
+          (hz: 8538.2, fade: 0.075, level: 0.52),
+          (hz: 280.0, fade: 0.055, level: 0.34),
+        ],
+        noise: [
+          (low_hz: 2200.0, high_hz: 9800.0, fade: 0.022, level: 0.24),
+        ],
+      )),
+    ),
+
+    // Boot stepping onto oak/ash ladder rung (clamped-clamped Euler-Bernoulli bar, f_1 = 360 Hz):
+    // Exact bar ratios 1.000 : 2.7565 : 5.4039 (Fletcher & Rossing 1998 Eq. 2.67; Kinsler et al. 2000 Ch. 3).
+    "ladder-rung": (
+      loudness_db: -10.5,
+      loudness_spread_db: 0.6,
+      pitch_spread: 0.05,
+      size_m: 0.6,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.32,
+        modes: [
+          (hz: 360.0, fade: 0.16, level: 1.00),
+          (hz: 992.3, fade: 0.11, level: 0.76),
+          (hz: 1945.4, fade: 0.08, level: 0.56),
+          (hz: 145.0, fade: 0.11, level: 0.36),
+        ],
+        noise: [
+          (low_hz: 400.0, high_hz: 2800.0, fade: 0.032, level: 0.18),
+        ],
+      )),
+    ),
+
+    // Heavy wooden crate dragged across rough floor: sliding friction rumble coupled to hollow box
+    // orthotropic oak panel modes (1.000 : 1.771 : 3.299) + gritty scrape noise (Akay 2002; Bucur 2006).
+    "crate-dragged": (
+      loudness_db: -8.5,
+      loudness_spread_db: 0.8,
+      pitch_spread: 0.07,
+      size_m: 1.2,
+      samples: Made(variants: 4, recipe: (
+        seconds: 1.75,
+        modes: [
+          (hz: 110.0, fade: 1.15, level: 0.88),
+          (hz: 194.8, fade: 0.90, level: 0.64),
+          (hz: 362.9, fade: 0.65, level: 0.38),
+        ],
+        noise: [
+          (low_hz: 75.0, high_hz: 400.0, fade: 1.50, level: 0.58),
+          (low_hz: 420.0, high_hz: 1450.0, fade: 1.35, level: 0.34),
+        ],
+      )),
+    ),
+  },
+)
