@@ -8,6 +8,7 @@ Turns what happens in a simulation into sound around a listener. No Bevy, no pic
 | Sound from the speakers | `Player::speakers`, with the feature `speakers` |
 | Say what happened, once per simulation step | `Player::step` with `Event`s, the `Listener` and the `Weather` there |
 | Hits and footsteps of a physics world | `Foley`: say what each body is made of, then `listen` after every physics step |
+| Sounds that go on, such as water along a wall or wind past a rope | `Player::flows`, whenever one moves, changes speed, starts or ends |
 | Walls and roofs | `Physical` asks any `PhysicsApi` with rays. `Open` has none |
 
 ```sh
@@ -31,6 +32,7 @@ cargo bench -p eng-audio
   - It isn't in a saved game. After loading, footsteps go on as before, and what is about to land still thuds.
   - A material belongs to a whole body. Make floors of another material a body of their own.
 - **Mistakes:** `step` refuses a listener or event with a position or strength that isn't a finite number, or an unknown sound name, and then does nothing at all in that step: none of its events sound, and a recording gets 1/60 s shorter. Drop the bad event and call it again.
+- **Flows** are endless noise at a place that may move. Its level and pitch follow a speed, as the bank says under `flows`. They stay until the next call of `Player::flows`, start and end softly, and never repeat. The loudest 16 are heard. Give each its own `id` for as long as it lasts.
 - **Too many at once:** the sound that can still get loudest at the ear keeps its voice, so faded ones give way first. `Player::dropped` counts the events that got none.
 - **A listener inside a solid thing** hears everything muffled.
 - **Several listeners** each have their own `Player`.
@@ -55,7 +57,7 @@ cargo bench -p eng-audio
 Worst first for a game:
 1. **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
 2. **Speakers have never been tried.** `cargo xtask check --all` builds that code, but no machine here has a sound card. When a card goes away, `step` should return an error within about a second.
-3. **A sound stays where it began.** Things that keep sounding while they move, such as engines, a fire on a cart or a voice, aren't supported.
+3. **Only flows can move.** An event's sound stays where it began, so a voice or an engine that isn't noise can't travel yet.
 4. **No long music.** WAV only, held in memory.
 5. **No echo.** A cave sounds like a field.
 6. **Left and right only.** Ahead, behind and above sound the same.

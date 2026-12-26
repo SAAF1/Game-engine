@@ -13,8 +13,9 @@ const RUSH: &str =
 
 fn bank(flow: &str) -> Result<Bank, AudioError> {
     let text = include_str!("../banks/plain.sounds.ron");
-    let i = text.find("  sounds: {").unwrap();
-    Bank::from_ron(&format!("{}  flows: {{\"rush\": ({flow}), \"hum\": ({RUSH})}},\n{}", &text[..i], &text[i..]))
+    let i = text.find("  flows: {").unwrap();
+    let end = text.find("  sounds: {").unwrap();
+    Bank::from_ron(&format!("{}  flows: {{\"rush\": ({flow}), \"hum\": ({RUSH})}},\n{}", &text[..i], &text[end..]))
 }
 
 fn rush(id: u64, position: DVec3, speed: f64) -> Flow {
