@@ -4,7 +4,7 @@
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G16** | Shore and hills from straight above | 8 | | **open, first** |
+| **G16** | Shore and hills from straight above | 8 | | delivered |
 | **G17** | The newest views as photos | 3 to 6 | newer pictures in `sim/together/` on `m1/evidence` | **open once newer ones are there** |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
