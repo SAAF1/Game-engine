@@ -157,7 +157,7 @@ impl Character {
         if over_floor {
             self.step_down(world, up, &settings)?;
         }
-        if self.limit_shove(world, seen, start + velocity * DT, up, !still)? && over_floor {
+        if self.limit_shove(world, seen, (start, velocity * DT), up, !still)? && over_floor {
             self.footing = self.find_footing(world)?;
         }
         seen.set_ground(None);

@@ -549,7 +549,7 @@ impl Character {
                 self.footing = found;
             }
         }
-        if self.limit_shove(world, seen, start + velocity * DT, up, walk != DVec3::ZERO)? {
+        if self.limit_shove(world, seen, (start, velocity * DT), up, walk != DVec3::ZERO)? {
             self.footing = self.find_footing(world)?;
         }
         seen.set_ground(None);
@@ -594,12 +594,14 @@ impl Character {
     }
 
     /// Nobody is thrown aside, however deep something got into them. The rest follows next step. True
-    /// if there was too much of it.
+    /// if there was too much of it. They were at `start`, and `by` is where they wanted to go from there.
+    ///
+    /// What stops someone doesn't throw them, and walls and ships always keep them out.
     pub fn limit_shove(
         &self,
         world: &mut PhysicsWorld,
         seen: &SeenFrom,
-        wanted: DVec3,
+        (start, by): (DVec3, DVec3),
         up: DVec3,
         moving: bool,
     ) -> Result<bool, PhysicsError> {
@@ -609,13 +611,22 @@ impl Character {
             true => STRIDE.into(),
         };
         let after = point_out(world.character(self.jolt).map_err(invalid)?.position());
-        let shoved = (after - wanted).reject_from(up);
+        // Taking away what goes into a wall, whichever way it faces, ends on the sphere that has `by` as its diameter
+        // (Thales). Less than all of it, or a second wall, ends inside.
+        let half = by.reject_from(up) / 2.0;
+        let moved = (after - start).reject_from(up);
+        let stopped = half + (moved - half).clamp_length_max(half.length());
+        let shoved = moved - stopped;
         if shoved.length() <= limit {
             return Ok(false);
         }
-        let less = point_in(after - shoved + shoved.clamp_length_max(limit));
-        world.character_mut(self.jolt).map_err(invalid)?.set_position(less).map_err(invalid)?;
-        self.refresh(world)?;
+        let less = after - shoved + shoved.clamp_length_max(limit);
+        let deep = self.sunk(world)?;
+        world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(less)).map_err(invalid)?;
+        if self.sunk(world)? > deep.max(TIGHT) {
+            world.character_mut(self.jolt).map_err(invalid)?.set_position(point_in(after)).map_err(invalid)?;
+            self.refresh(world)?;
+        }
         Ok(true)
     }
 
