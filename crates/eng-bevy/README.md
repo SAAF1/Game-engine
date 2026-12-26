@@ -29,20 +29,31 @@ A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with 
 nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 
 - **Every number is in the look file:** a sky and an exposure for each light, film, haze, and what each quality step
-  pays for. A mistake or a missing sky is an error. Morning has no sky yet.
+  pays for. A mistake or a missing sky is an error. `golden.look.ron` differs from
+  `sea.look.ron` only in its evening: warmer, with broken clouds.
 - **Skies** come from [`tools/sky-cooker`](../../tools/sky-cooker/README.md). Background, light and reflections are one
   sky, so the sea mirrors what is above it. Its sun must be as high as the one in `look.rs`.
-- **Order of effects:** scene, haze, smoothing over frames, glare, tone mapping, then `finish` (sharpness, corners, grain).
+- **Each light may have its own `grade`**, in place of the film's. Under cloud, glare and haze lift blacks most, because all of
+  the sky is bright: 3% of it already turns black into dark gray.
+- **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
+- **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
+  over the solid parts of the picture, not Bevy's fog, which knows only one color. Glass, spray and hair are drawn after it and get
+  no haze themselves. That is right nearby. A big pane kilometres away would look too clear.
+- **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
+  it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
+- **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
+- **Order of effects:** solid things, haze, see-through things, smoothing over frames, drizzle, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that
   moves corners in its own shader must write it too, as `water.wesl` does.
+- **Shading that moves on its own**, such as ripples running over the waves, can't be followed that way and gets smeared. It
+  writes alpha 2 while `view.mip_bias` is below 0, and `smooth.wesl` then keeps less history for it. That file replaces Bevy's
+  `taa.wesl`: when Bevy's version changes, start again from its new one.
 - **Pictures lead up to each shot** with 32 frames of real motion, so they take about five times as long. `shots.json` says if some of them
   stood still, because the scenario hadn't begun. To judge smearing, film
   `look-motion.scenario.ron` with `cargo xtask video`.
-- **Known gaps:** smoothing starts over when the origin moves, every kilometre, so one picture there has rougher edges. Things
-  that stand still on screen are only half smoothed in shots, because Bevy trusts the first frame after a cut too much. A
-  walking person's step depends on the pictures before (`character/person.rs`). Another quality in the studio keeps the
+- **Known gaps:** smoothing starts over when the origin moves, every kilometre, so one picture there has rougher edges. A walking person's step depends on the pictures before (`character/person.rs`). Another quality in the studio keeps the
   texture samples it started with.
 - Contrast isn't Bevy's own, which cuts dark colors off to black.
 - **Not here:** light bounced between surfaces, clouds that move, rays of light, and shadows from clouds.

@@ -3,16 +3,20 @@
 
 mod file;
 mod finish;
+mod haze;
+pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
 
 pub use file::*;
 pub use finish::Finish;
+pub use haze::Haze;
 
 use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
     models::{CameraCut, SceneStatus, check_status},
     scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet},
+    surface::Wetness,
 };
 use bevy::{
     anti_alias::{
@@ -28,7 +32,7 @@ use bevy::{
         CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, EnvironmentMapLight,
         ShadowFilteringMethod, Skybox,
     },
-    pbr::{DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
+    pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::bloom::Bloom,
     prelude::*,
     render::{
@@ -88,15 +92,17 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        app.add_plugins(finish::FinishPlugin)
+        smooth::replace(app);
+        app.add_plugins((finish::FinishPlugin, haze::HazePlugin))
             .init_resource::<Without>()
+            .init_resource::<Wetness>()
             // Before anything asks for a model.
             .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
             .add_systems(
                 PreUpdate,
                 (
                     // The sky and the sun must always be those of the same light.
-                    (change_light, load_sky.run_if(resource_exists_and_changed::<Cinema>)).chain(),
+                    (change_light, (load_sky, make_wet).run_if(resource_exists_and_changed::<Cinema>)).chain(),
                     light_the_world,
                     dress_cameras,
                     wait_for_sky.after(check_status),
@@ -116,6 +122,12 @@ fn change_light(mut cinema: ResMut<Cinema>, look: Res<Look>, mut status: ResMut<
             Err(problem) => *status = SceneStatus::Failed(problem),
         }
     }
+}
+
+/// `asked` is how wet the scene was made before any look had a say.
+fn make_wet(cinema: Res<Cinema>, mut wetness: ResMut<Wetness>, mut asked: Local<Option<f32>>) {
+    let asked = *asked.get_or_insert(wetness.0);
+    wetness.0 = asked.max(cinema.choice.wetness);
 }
 
 /// The light this look shines with.
@@ -178,7 +190,7 @@ fn light_the_world(
     let shadows = cinema.file.step(look.quality).shadows;
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.size });
     let (direction, lux, color) = match cinema.sky.sun {
-        Some(sun) => (sun_direction(look.light), sun.lux, sun.color),
+        Some(sun) => (light_direction(look.light, &cinema.choice), sun.lux, sun.color),
         None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
     };
     if lux == 0.0 {
@@ -243,6 +255,11 @@ fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Quer
     }
 }
 
+/// Where sunlight goes. The look may turn the sun's direction, but not its height.
+fn light_direction(light: Light, choice: &SkyChoice) -> Vec3 {
+    Quat::from_rotation_y(choice.turn.to_radians()) * sun_direction(light)
+}
+
 /// Turns the sky, whose sun is at -z, so that its sun is where `direction` comes from.
 fn turn_to_sun(direction: Vec3) -> Quat {
     Quat::from_rotation_y(direction.x.atan2(direction.z))
@@ -256,7 +273,7 @@ fn dress_cameras(
     sky: Res<Sky>,
     cameras: Query<Entity, Added<SceneCamera>>,
 ) {
-    let Cinema { file: LookFile { film, haze, .. }, choice, sky: scan, .. } = &*cinema;
+    let Cinema { file: LookFile { film, .. }, choice, sky: scan, .. } = &*cinema;
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;
@@ -265,7 +282,11 @@ fn dress_cameras(
         step.occlusion = Occlusion::Off;
     }
     step.glare &= !without.glow;
-    let rotation = turn_to_sun(sun_direction(look.light));
+    let rotation = match scan.sun {
+        Some(_) => turn_to_sun(light_direction(look.light, choice)),
+        None => Quat::from_rotation_y(choice.turn.to_radians()),
+    };
+    let grade = choice.grade.as_ref().unwrap_or(&film.grade);
     let exposure = Exposure { ev100: choice.ev100 };
     for camera in &cameras {
         let mut camera = commands.entity(camera);
@@ -275,12 +296,11 @@ fn dress_cameras(
             Msaa::Off,
             exposure,
             Skybox { image: Some(sky.background.clone()), brightness: scan.nits, rotation },
-            haze_like(scan, haze, exposure),
             match film.tone {
                 Tone::Neutral => Tonemapping::TonyMcMapface,
                 Tone::Film => Tonemapping::AgX,
             },
-            grade(film),
+            color(grade),
         ));
         if !without.sky_light {
             camera.insert(EnvironmentMapLight {
@@ -307,37 +327,36 @@ fn dress_cameras(
             Occlusion::Ultra => Some(ScreenSpaceAmbientOcclusionQualityLevel::Ultra),
         };
         if let Some(quality_level) = occlusion {
-            camera.insert(ScreenSpaceAmbientOcclusion { quality_level, ..default() });
+            camera.insert(ScreenSpaceAmbientOcclusion {
+                quality_level,
+                radius: cinema.file.corners.reach,
+                constant_object_thickness: cinema.file.corners.thickness,
+            });
         }
-        if step.glare && film.glare > 0.0 {
-            camera.insert(Bloom { intensity: film.glare, ..Bloom::NATURAL });
+        if step.glare && grade.glare > 0.0 {
+            camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });
+        }
+        if step.haze {
+            camera.insert(Haze {
+                sky: sky.reflections.clone(),
+                rotation,
+                nits: scan.nits,
+                visibility: choice.visibility_km * 1000.0,
+                clear: choice.clear_m,
+                drizzle: choice.drizzle,
+            });
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
-            camera.insert(Finish { grain: film.grain, corners: film.corners, sharpness: film.sharpness });
+            camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness: film.sharpness });
         }
-    }
-}
-
-/// Haze takes the color of the sky at the horizon, and glows below the sun.
-fn haze_like(sky: &SkyFile, haze: &Haze, exposure: Exposure) -> DistanceFog {
-    let color = |c: Vec3| Color::linear_rgb(c.x, c.y, c.z);
-    // Bevy multiplies the glow by the sunlight and the exposure, but not the color.
-    let glow = sky.sun.map_or(Vec3::ZERO, |sun| {
-        (sky.horizon_at_sun - sky.horizon).max(Vec3::ZERO) / (sun.color * sun.lux).max(Vec3::splat(1.0))
-    });
-    DistanceFog {
-        color: color(sky.horizon * exposure.exposure()),
-        directional_light_color: if glow == Vec3::ZERO { Color::NONE } else { color(glow) },
-        directional_light_exponent: haze.sun_focus,
-        falloff: FogFalloff::from_visibility(haze.visibility_km * 1000.0),
     }
 }
 
 /// What a grey card reflects. Contrast leaves it as it is.
 const MIDDLE_GREY: f32 = 0.18;
 
-fn grade(film: &Film) -> ColorGrading {
+fn color(film: &Grade) -> ColorGrading {
     // Bevy's own contrast cuts dark colors off to black. A power curve bends them like film does.
     let part = ColorGradingSection {
         gamma: 1.0 / film.contrast,
