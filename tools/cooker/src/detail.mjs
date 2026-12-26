@@ -25,10 +25,10 @@ export class Parts {
     return this.parts.get(material);
   }
   surface(material) { return readSurface(this.library, /^surface:([\w-]+)/.exec(material)[1]); }
-  /** Builds something in its own axes: `x` and `z` are where those point, `scale` its size. Scans keep their real size. */
-  at(origin, x, scale, build) {
-    const side = unit(x), ahead = cross(side, Y), before = this.place;
-    const turn = (v) => add(add(add([0, 0, 0], side, v[0]), Y, v[1]), ahead, v[2]);
+  /** Builds something in its own axes: `x` and `up` are where its x and y point, `scale` its size. Scans keep their real size. */
+  at(origin, x, scale, build, up = Y) {
+    const side = unit(x), ahead = cross(side, up), before = this.place;
+    const turn = (v) => add(add(add([0, 0, 0], side, v[0]), up, v[1]), ahead, v[2]);
     this.place = { point: (p) => add(origin, turn(p), scale), turn, scale };
     try { build(); } finally { this.place = before; }
   }

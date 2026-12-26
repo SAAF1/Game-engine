@@ -1,3 +1,4 @@
+import super::thin::flatness;
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_world_from_local,
@@ -127,6 +128,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     piece = in.uv_b.x;
     // Above 1 it is the radius of a rope, see `thin.wesl`.
     let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
+    pbr.N = normalize(mix(pbr.N, pbr.V, flatness(in.world_position.xyz, in.uv_b.y)));
     edge = saturate(look * 2.0 - 1.0);
     corner = saturate(1.0 - look * 2.0);
 }
