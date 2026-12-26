@@ -103,6 +103,8 @@ struct WaterMaterial {
     points: Handle<ShaderBuffer>,
     #[storage(11, read_only)]
     climbs: Handle<ShaderBuffer>,
+    #[storage(16, read_only)]
+    motions: Handle<ShaderBuffer>,
 }
 
 /// Whether the water reflects ships. Off by default; `--mirror` of `cargo xtask shot` and `view` turns it on.
@@ -206,6 +208,10 @@ struct SeaTerms {
     pixel: f32,
     /// See [`ripples::Ripples::bunching`].
     bunching: f32,
+    /// Seconds since the last picture, for motion vectors.
+    since: f32,
+    /// The real waves' phases when the last picture was drawn, for motion vectors.
+    phases_before: [Vec4; MAX_WAVES / 4],
 }
 
 impl Material for WaterMaterial {
@@ -407,6 +413,7 @@ fn spawn(
         grid: view_grid.place,
         points: view_grid.points.clone(),
         climbs: view_grid.climbs.clone(),
+        motions: view_grid.motions.clone(),
         keep_every_pixel: false,
         mirror,
         ripples_0,
@@ -418,6 +425,7 @@ fn spawn(
             &prepared,
             &CurrentFrame::default(),
             &Origin::default(),
+            0.0,
             &Trails::default(),
             WaterChecks::default(),
             &view,
@@ -471,11 +479,13 @@ fn update(
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
     bursts: Res<film::Bursts>,
+    mut last: Local<Option<f64>>,
 ) {
+    let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens, camera)) = camera.iter().next() else { return };
     let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
-    let mut terms = sea_terms(&prepared, &frame, &origin, &trails, *checks, &view, Some(&frustum));
+    let mut terms = sea_terms(&prepared, &frame, &origin, before, &trails, *checks, &view, Some(&frustum));
     // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
     // arrives after a few pictures and needs another version of it.
     if drawn.pictures < SPYGLASS_FIRST && prepared.swell.traceable {
@@ -526,11 +536,13 @@ fn update(
     }
 }
 
-/// `frustum` is what the camera can see.
+/// `before` is the scene's time in the last picture, `frustum` what the camera can see.
+#[allow(clippy::too_many_arguments)]
 fn sea_terms(
     prepared: &Prepared,
     frame: &CurrentFrame,
     origin: &Origin,
+    before: f64,
     trails: &Trails,
     checks: WaterChecks,
     view: &View,
@@ -624,5 +636,7 @@ fn sea_terms(
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
         bunching: swell.ripples.as_ref().map_or(0.0, |r| r.bunching),
+        since: (t - before) as f32,
+        phases_before: swell.real_phases(origin.0, before),
     }
 }

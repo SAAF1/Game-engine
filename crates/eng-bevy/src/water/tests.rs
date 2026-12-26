@@ -193,6 +193,19 @@ fn fake_sim() -> FakeSim {
 }
 
 #[test]
+fn motion_starts_from_the_same_waves() {
+    let sim = fake_sim();
+    let swell = Swell::new(sim.sea().unwrap());
+    assert!(swell.real > 0);
+    let origin = DVec3::new(3000.0, 0.0, -7000.0);
+    let (now, before) = (swell.terms(origin, 12.5), swell.real_phases(origin, 12.5));
+    for i in 0..swell.real {
+        assert_eq!(now[i].phase, before[i / 4][i % 4]);
+    }
+    assert_ne!(before, swell.real_phases(origin, 12.4));
+}
+
+#[test]
 fn ships_in_view_come_first() {
     let hull = hulls::pack(&curvy_mask(), None, &mut Vec::new()).unwrap();
     // Nine close by but behind the camera, then one far ahead. Only eight fit.
@@ -222,6 +235,7 @@ fn ships_in_view_come_first() {
         &prepared,
         &CurrentFrame(frame),
         &Origin::default(),
+        0.0,
         &default(),
         WaterChecks::default(),
         &view,
@@ -263,7 +277,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
     let view = View::new(&Transform::IDENTITY, &lens, 0.0);
     let frustum = lens.compute_frustum(&GlobalTransform::IDENTITY);
     let (origin, checks) = (Origin::default(), WaterChecks::default());
-    let terms = sea_terms(&prepared, &CurrentFrame(frame), &origin, &trails, checks, &view, Some(&frustum));
+    let terms = sea_terms(&prepared, &CurrentFrame(frame), &origin, 0.0, &trails, checks, &view, Some(&frustum));
     assert_eq!((terms.patch_count, terms.wake_count), (0, 1));
 }
 
@@ -1364,7 +1378,7 @@ fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
         };
         let lens = Projection::Perspective(PerspectiveProjection { fov: 5f32.to_radians(), ..default() });
         let view = View::new(&Transform::from_xyz(0.0, 10.0, 0.0), &lens, 0.0);
-        sea_terms(&prepared, &default(), &default(), &default(), default(), &view, None).pixel
+        sea_terms(&prepared, &default(), &default(), 0.0, &Trails::default(), default(), &view, None).pixel
     };
     assert!(pixel(0.79) > 0.0 && pixel(0.81) == 0.0);
 }

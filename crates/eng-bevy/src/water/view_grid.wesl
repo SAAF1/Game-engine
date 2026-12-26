@@ -46,6 +46,8 @@ struct Point {
 /// For each cell, the steepest that a line from the eye to any of its water can climb. Then the steepest of all
 /// cells up to there.
 @group(0) @binding(3) var<storage, read_write> climbs: array<vec2<f32>>;
+/// How fast each point's water moves, x and y, then z, in m/s. Two small numbers each.
+@group(0) @binding(4) var<storage, read_write> motions: array<vec2<u32>>;
 
 fn radius(ring: u32) -> f32 {
     return grid.radii[ring / 4u][ring % 4u];
@@ -114,6 +116,7 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     var seen_stretch = vec3(0.0);
     var hidden = 0.0;
     var crest = 0.0;
+    var motion = vec3(0.0);
     for (var i = 0u; i < grid.waves; i++) {
         let w = waves[i];
         let d = w.direction;
@@ -138,6 +141,8 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
         seen_stretch -= squares * (w.k * w.sideways * s * seen);
         hidden += 0.5 * steep * steep * (1.0 - seen * seen);
         crest += steep * s;
+        // Deep water waves: the square of the angular frequency is gravity times `k`.
+        motion += sqrt(9.81 * w.k) * vec3(size * s * d.x, -a * c, size * s * d.y);
     }
     // The last correction, small enough to be worked out from slopes.
     let off = solve(stretch, at - rest - moved);
@@ -168,6 +173,7 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     out.looks = pack2x16float(vec2(hidden, crest));
     out.side = 0.0;
     points[id.y * grid.rings + ring] = out;
+    motions[id.y * grid.rings + ring] = vec2(pack2x16float(motion.xy), pack2x16float(vec2(motion.z, 0.0)));
 }
 
 /// Undoes a stretch: solves (1 + stretch) x = v.

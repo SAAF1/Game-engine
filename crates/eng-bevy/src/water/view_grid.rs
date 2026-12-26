@@ -260,6 +260,7 @@ pub struct ViewGrid {
     pub waves: [WaveTerm; MAX_WAVES],
     pub points: Handle<ShaderBuffer>,
     pub climbs: Handle<ShaderBuffer>,
+    pub motions: Handle<ShaderBuffer>,
 }
 
 impl ViewGrid {
@@ -269,8 +270,8 @@ impl ViewGrid {
             let count = if needed { MOST_POINTS as u64 } else { 1 };
             buffers.add(ShaderBuffer::with_size(count * bytes, RenderAssetUsages::RENDER_WORLD))
         };
-        let (points, climbs) = (buffer(POINT_BYTES), buffer(8));
-        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs }
+        let (points, climbs, motions) = (buffer(POINT_BYTES), buffer(8), buffer(8));
+        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs, motions }
     }
 }
 
@@ -302,6 +303,7 @@ fn start(mut commands: Commands, assets: Res<AssetServer>, pipelines: Res<Pipeli
                 uniform_buffer::<[WaveTerm; MAX_WAVES]>(false),
                 storage_buffer_sized(false, None),
                 storage_buffer_sized(false, None),
+                storage_buffer_sized(false, None),
             ),
         ),
     );
@@ -329,7 +331,11 @@ fn work_out(
     cameras: Query<(), With<ExtractedCamera>>,
 ) {
     let Some(grid) = grid.filter(|grid| grid.place.exists() && !cameras.is_empty()) else { return };
-    let (Some(points), Some(climbs)) = (buffers.get(&grid.points), buffers.get(&grid.climbs)) else { return };
+    let [Some(points), Some(climbs), Some(motions)] =
+        [&grid.points, &grid.climbs, &grid.motions].map(|buffer| buffers.get(buffer))
+    else {
+        return;
+    };
     let (Some(first), Some(second)) =
         (pipelines.get_compute_pipeline(steps.points), pipelines.get_compute_pipeline(steps.climbs))
     else {
@@ -347,6 +353,7 @@ fn work_out(
             &waves,
             points.buffer.as_entire_buffer_binding(),
             climbs.buffer.as_entire_buffer_binding(),
+            motions.buffer.as_entire_buffer_binding(),
         )),
     );
     let mut pass =
