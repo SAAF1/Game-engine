@@ -224,7 +224,8 @@ pub struct AssetManifest {
     pub sockets: Vec<Socket>,
 }
 
-/// Draw only these glTF nodes while the model covers at least `min_screen_height` of the picture (0 to 1).
+/// Draw only these glTF nodes while the model is at least `min_screen_height` pictures high. 1 fills the picture, and up
+/// to 20 is for a big model seen from close by. From inside the ball around it, it counts as endlessly high.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lod { pub nodes: Vec<String>, pub min_screen_height: f32 }
 
@@ -284,7 +285,7 @@ pub enum Event {
     /// `offset` and `direction` are in the space of object `from`. `speed` is relative to the
     /// muzzle: the ball also gets the ship's velocity at that point, including rotation.
     /// The ship gets an equal and opposite impulse there.
-    Fire { at: f64, from: String, offset: DVec3, direction: DVec3, speed: f64, radius: f64, mass: f64 },
+    Launch { at: f64, from: String, offset: DVec3, direction: DVec3, speed: f64, radius: f64, mass: f64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -346,7 +347,7 @@ The two traits exist so tests can use fakes. The real types are `eng_physics::Wo
 
 ## Example files
 
-`m1.sea.ron`, the sea state every Milestone 1 gate uses:
+`m1.sea.ron`, the test sea. Gate 5 uses it as it is, the others also a rougher version:
 
 ```ron
 (waves: [
@@ -397,7 +398,7 @@ A small scenario:
         ),
     ],
     characters: [],
-    events: [Fire(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
+    events: [Launch(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
     cameras: [
         (name: "side", follow: World, position: (30.0, 8.0, 0.0), look_at: (0.0, 0.0, 0.0), fov_deg: 45.0),
         (name: "aboard", follow: FollowPose("raft"), position: (0.0, 2.2, 6.0), look_at: (0.0, 1.0, 0.0), fov_deg: 60.0),

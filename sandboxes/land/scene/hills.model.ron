@@ -1,0 +1,11 @@
+#![enable(implicit_some)]
+// 200 m x 160 m of hills, level around the house. One pixel of the picture is one metre: black is `low`, white is `high`.
+(
+    gltf_path: "hills.glb",
+    lods: [],
+    ground: (file: "hills.png", spacing: 1.0, low: -2.4872847, high: 4.487309, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0))),
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

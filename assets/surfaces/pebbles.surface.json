@@ -1,0 +1,38 @@
+{
+  "about": "Rounded pebbles of many kinds, from a river bank",
+  "scan": "ganges_river_pebbles",
+  "size": 2.16,
+  "textureSize": 2048,
+  "color": {
+    "tint": [
+      0.62,
+      0.64,
+      0.63
+    ],
+    "saturation": 0.45
+  },
+  "roughness": [
+    0.35,
+    1.0
+  ],
+  "metal": 0,
+  "look": {
+    "variation": 0.3,
+    "wear": 0,
+    "wearColor": [
+      0.4,
+      0.38,
+      0.34
+    ],
+    "grime": 0.35,
+    "soak": 0.85,
+    "patina": 0.1,
+    "patinaColor": [
+      0.23,
+      0.2,
+      0.16
+    ],
+    "translucent": 0,
+    "untile": true
+  }
+}

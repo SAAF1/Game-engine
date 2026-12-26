@@ -1,19 +1,32 @@
-//! Gate 8: a person on the floating test hull in the test sea, among loose crates.
+//! Gate 8: a person on the floating test hull in the gates' rough sea, among loose crates.
 //! `eng-sim` runs the same thing from a scenario file. This one needs no other lane's code but waves.
 
 mod common;
 use common::*;
 use eng_core::*;
-use eng_ocean::{GerstnerOcean, HullFloat, SeaState, WaterSurface, buoyancy};
+use eng_ocean::{GerstnerOcean, HullFloat, SeaState, WaterBelow, WaterSample, WaterSurface, buoyancy};
 use eng_physics::*;
 
 const HULL_MASS: f64 = 3_500_000.0;
 /// The hull's origin is on the deck, and it floats this high.
 const FREEBOARD: f64 = 9.0 - 4.36;
 
+/// Waves that lift a hull but don't push her, like before eng-ocean knew the push. She pitches and rolls more in it.
+struct OnlyLifts(GerstnerOcean);
+
+impl WaterSurface for OnlyLifts {
+    fn sample(&self, x: f64, z: f64, t: f64) -> WaterSample {
+        self.0.sample(x, z, t)
+    }
+
+    fn below(&self, x: f64, z: f64, t: f64, _: f64, _: f64) -> WaterBelow {
+        WaterBelow { velocity: self.sample(x, z, t).velocity, wave_pressure: DVec3::ZERO }
+    }
+}
+
 struct Voyage {
     world: World,
-    sea: GerstnerOcean,
+    sea: Box<dyn WaterSurface>,
     float: HullFloat,
     hull: BodyId,
     /// When in the life of the sea it begins, seconds. Each voyage meets different waves.
@@ -28,7 +41,11 @@ struct Voyage {
 impl Voyage {
     fn new(standing_at: DVec3, waves: f64, start: f64) -> Self {
         let mut sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
-        sea.waves.iter_mut().for_each(|w| w.amplitude *= waves);
+        // As rough as the sea of the gates in `sandboxes/naval`.
+        for wave in &mut sea.waves {
+            wave.amplitude *= 2.0 * waves;
+            wave.heading_deg -= 40.0;
+        }
         let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
         let mut world = World::new();
         let hull = world.add_body(&test_hull(BodyKind::Dynamic)).unwrap();
@@ -47,12 +64,13 @@ impl Voyage {
         let person = world.add_character(&person).unwrap();
         Self {
             world,
-            sea: GerstnerOcean::new(sea).unwrap(),
+            sea: Box::new(GerstnerOcean::new(sea).unwrap()),
             float: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 },
             hull,
             crates,
             person,
-            start,
+            // The sea of the gates begins here.
+            start: start + 96.0,
             tick: 0,
             airborne: 0,
             tilt: 0.0,
@@ -64,8 +82,7 @@ impl Voyage {
         let hull = self.world.body(self.hull).unwrap();
         let mut forces = Vec::new();
         let t = self.start + f64::from(self.tick) * DT;
-        let water: &dyn WaterSurface = &self.sea;
-        buoyancy(water, &self.float, HULL_MASS, &hull.pose, hull.center_of_mass, &hull.motion, t, &mut forces);
+        buoyancy(&*self.sea, &self.float, HULL_MASS, &hull.pose, hull.center_of_mass, &hull.motion, t, &mut forces);
         for force in forces {
             self.world.add_force(self.hull, force).unwrap();
         }
@@ -137,6 +154,46 @@ fn a_minute_at_sea() {
     assert_eq!(voyage(DVec3::new(5.0, 0.0, -20.0), 1, 1.0, 0.0), NO_FAILURES);
 }
 
+/// In a flat calm a ship that isn't loaded evenly comes to rest a little tilted, and what stands on her stays put.
+#[test]
+fn nothing_creeps_on_a_calm_ship() {
+    let mut desc = test_hull(BodyKind::Dynamic);
+    let middle = DVec3::new(0.02, -5.0, 0.3);
+    desc.center_of_mass = Some(middle);
+    for heading in [0.0, 2.0] {
+        let mut world = World::new();
+        let turned = DQuat::from_rotation_y(heading);
+        desc.pose = Pose { position: DVec3::Y * FREEBOARD, rotation: turned };
+        let hull = world.add_body(&desc).unwrap();
+        let crates = [(-4.0, -20.0), (4.0, -20.0), (0.0, 0.0), (-4.0, 20.0), (4.0, 20.0)].map(|(x, z)| {
+            let place = desc.pose.point_to_world(DVec3::new(x, 0.4, z));
+            let place = Pose { position: place, rotation: turned };
+            world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), place, 20.0)).unwrap()
+        });
+        let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
+        let float = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 };
+        let sea = GerstnerOcean::new(SeaState { waves: Vec::new() }).unwrap();
+        let float_for = |world: &mut World, seconds| {
+            for _ in 0..ticks(seconds) {
+                let ship = world.body(hull).unwrap();
+                let mut forces = Vec::new();
+                buoyancy(&sea, &float, HULL_MASS, &ship.pose, ship.center_of_mass, &ship.motion, 0.0, &mut forces);
+                for force in forces {
+                    world.add_force(hull, force).unwrap();
+                }
+                world.step().unwrap();
+            }
+            let ship = world.body(hull).unwrap().pose;
+            crates.map(|id| ship.point_to_local(world.body(id).unwrap().pose.position))
+        };
+        let before = float_for(&mut world, 60.0);
+        let after = float_for(&mut world, 60.0);
+        let crept = before.iter().zip(after).map(|(a, b)| (b - *a).length()).fold(0.0, f64::max);
+        println!("heading {heading}: crates crept up to {:.3} mm in a minute", crept * 1e3);
+        assert!(crept < 0.001, "crept {} mm in a minute", crept * 1e3);
+    }
+}
+
 /// Five minutes from each place, each with other waves.
 fn voyages<const N: usize>(places: [(f64, f64); N], waves: f64) {
     let failed: Vec<String> = std::thread::scope(|scope| {
@@ -160,7 +217,7 @@ fn five_minutes_at_sea() {
     );
 }
 
-/// The test hull tilts 8 degrees in the test sea, so this one has room to spare.
+/// The test hull tilts up to 12 degrees in the sea above, and up to 48 in this one.
 #[test]
 #[ignore = "long: run with --ignored"]
 fn five_minutes_in_a_wilder_sea() {
@@ -183,11 +240,10 @@ fn beside_the_stacks(x: f64, z: f64, start: f64, waves: f64, seconds: f64) -> (f
     (drift, deepest)
 }
 
-/// The hardest knock found so far: `people_knocked_1` of the Sim lane's soak. A crate off the top of a
-/// stack gets 3 cm into the person.
+/// A hard knock, found by trying many places and times. A crate off the top of a stack gets 3 cm into the person.
 #[test]
 fn a_crate_off_the_top_of_a_stack_does_not_move_anyone() {
-    let (drift, deepest) = beside_the_stacks(5.5, 0.0, 52.0, 1.0, 10.0);
+    let (drift, deepest) = beside_the_stacks(-5.5, 0.0, 16.0, 1.0, 12.0);
     assert!(deepest > 0.01, "the crate didn't hit them: {deepest}");
     assert!(drift <= 0.05, "moved {drift} m");
 }
@@ -228,22 +284,50 @@ fn crates_that_lean_on_people_do_not_move_them() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
-#[test]
-fn every_jump_at_sea_happens_and_lands_nearby() {
-    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0);
-    let mut worst: f64 = 0.0;
+/// Jumps 40 times. Returns the furthest landing from the place of the jump on the deck, and from where it would be
+/// if nothing but gravity acted on the way, metres.
+fn jumps(mut voyage: Voyage) -> (f64, f64) {
+    let (mut worst, mut worst_flight) = (0.0f64, 0.0f64);
     for jump in 0..40 {
         let from = (0..15 + jump % 7 * 5).map(|_| voyage.step()).last().unwrap();
         let input = |jump| CharacterInput { walk: DVec3::ZERO, jump, ..Default::default() };
+        let person = |voyage: &Voyage| voyage.world.character(voyage.person).unwrap();
         voyage.world.set_character_input(voyage.person, input(true)).unwrap();
+        let start = person(&voyage).position;
+        let hull = voyage.world.body(voyage.hull).unwrap();
+        let speed = hull.motion.at(start, hull.center_of_mass);
         voyage.step();
         voyage.world.set_character_input(voyage.person, input(false)).unwrap();
-        let flight: Vec<_> = (0..60).map(|_| voyage.step()).collect();
-        let top = flight.iter().map(|feet| feet.y).fold(0.0, f64::max);
+        let (mut top, mut landed, mut last) = (0.0f64, None, from);
+        for tick in 2..=61 {
+            last = voyage.step();
+            top = top.max(last.y);
+            if landed.is_none() && person(&voyage).grounded {
+                landed = Some(person(&voyage).position - start - speed * f64::from(tick) * DT);
+            }
+        }
         assert!(top > 0.2, "jump {jump} only got {top} m up");
-        assert!(voyage.world.character(voyage.person).unwrap().grounded, "jump {jump} never landed");
-        worst = worst.max((flight[59] - from).length());
+        assert!(person(&voyage).grounded, "jump {jump} never landed");
+        let off = landed.unwrap();
+        worst_flight = worst_flight.max(off.x.hypot(off.z));
+        worst = worst.max((last - from).length());
     }
-    println!("40 jumps at sea: landed up to {worst:.2} m away");
-    assert!(worst < 0.3);
+    println!("40 jumps at sea: landed up to {worst:.3} m away on deck, {worst_flight:.3} m from free flight");
+    (worst, worst_flight)
+}
+
+#[test]
+fn every_jump_at_sea_happens_and_lands_nearby() {
+    let mut voyage = Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0);
+    let sea = SeaState::from_ron(include_str!("../../../scenarios/m1.sea.ron")).unwrap();
+    (voyage.sea, voyage.start) = (Box::new(OnlyLifts(GerstnerOcean::new(sea).unwrap())), 0.0);
+    assert!(jumps(voyage).0 < 0.3);
+}
+
+/// In the gates' sea the deck itself moves on under someone in the air, so they land further from where they jumped.
+/// The jump must still be the free flight of a body.
+#[test]
+fn a_jump_in_the_rough_sea_is_a_free_flight() {
+    let (_, from_free_flight) = jumps(Voyage::new(DVec3::new(5.0, 0.0, -20.0), 1.0, 0.0));
+    assert!(from_free_flight < 0.05, "{from_free_flight} m");
 }

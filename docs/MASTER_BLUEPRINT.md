@@ -1,6 +1,6 @@
 # Master blueprint
 
-> **Phase:** plan approved by `@saaf1` on 2026-12-24. Next: Milestone 1, starting with Foundation. No engine code yet.
+> **Phase:** plan approved by `@saaf1` on 2026-12-24. Milestone 1 is built: see its [gate table](./specs/M1-GATE-TABLE.md).
 
 ## Summary
 - **Pinned Bevy 0.20.1** handles rendering, animation, UI, input and windowing. We don't rebuild what it already does.
@@ -23,6 +23,7 @@ Game-engine/
 │   ├── eng-ocean/        # OceanField (Gerstner first, FFT later), multi-point buoyancy
 │   ├── eng-sim/          # Runs text scenarios: ocean + physics together, no Bevy
 │   ├── eng-env/          # Wind field, weather, wetness and shelter
+│   ├── eng-input/        # What players want: commands, keys to commands, recording and replay
 │   ├── eng-aero/         # Lift/drag for sails and wings
 │   ├── eng-cloth/        # XPBD sails and rigging
 │   ├── eng-destruction/  # Fracture graphs, debris
