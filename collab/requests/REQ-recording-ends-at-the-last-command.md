@@ -1,6 +1,6 @@
 # REQ: A recording forgets the steps after the last command
 
-- **Status:** OPEN
+- **Status:** DONE, with this ticket
 - **From:** Physics lane, which tried to break recording and replay ([#113](https://github.com/SAAF1/Game-engine/pull/113))
 - **Crates:** `eng-input` (`Recording`), a line in `eng-sim`
 
@@ -31,5 +31,8 @@ The file has `steps` already and may end later than its last change. Something l
 Not tried: saving in the middle of a session, which isn't built yet.
 
 ## Done when
-- [ ] The case above replays, also after writing and reading the file
-- [ ] Ending before the last command is refused
+- [x] The case above replays, also after writing and reading the file
+- [x] Ending before the last command is refused
+
+## Result
+`Recording::end(steps)`, called before `set_fingerprint`. The format is the same, so old files load as before.

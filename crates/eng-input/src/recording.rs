@@ -52,7 +52,7 @@ pub struct Recording {
     fingerprint: Option<String>,
     state: Vec<Command>,
     last_emitted: u64,
-    /// One past the last step recorded.
+    /// One past the last step recorded, or later if it was ended later.
     steps: u64,
     /// The last player recorded in the last step.
     last_player: Option<u32>,
@@ -85,16 +85,29 @@ impl Recording {
     pub fn fingerprint(&self) -> Option<&str> {
         self.fingerprint.as_deref()
     }
+    /// Call before this when the run is over: [`Recording::end`].
     pub fn set_fingerprint(&mut self, fp: Option<String>) {
         self.fingerprint = fp;
     }
     pub fn delta_count(&self) -> usize {
         self.deltas.len()
     }
-    /// How long it is: one past the last step recorded. A replay ends here.
+    /// How long it is. A replay ends here.
     pub fn steps(&self) -> u64 {
         self.steps
     }
+    /// The run is over after `steps` steps, also if nobody gave a command in the last ones. Without this, it ends with
+    /// the last command. Can't take back what is recorded.
+    pub fn end(&mut self, steps: u64) -> Result<(), InputError> {
+        if steps < self.steps || steps > MAX_STEPS {
+            return Err(InputError::new(format!("can't end after {steps} steps: {} are recorded", self.steps)));
+        }
+        if steps > self.steps {
+            (self.steps, self.last_player) = (steps, None);
+        }
+        Ok(())
+    }
+
     pub fn matches_scenario_hash(&self, expected: &str) -> bool {
         self.header.scenario_hash == expected
     }
