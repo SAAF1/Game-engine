@@ -27,4 +27,5 @@ Numbers and limits are in the [crate README](../../crates/eng-audio/README.md).
 - First review: a listener that isn't a number no longer silences the game, faded sounds give up their voices, and recordings above 48 kHz or cut off hard play cleanly. Main is merged and the PR is open.
 - After G1: the land scene with an optional sea, then its sounds. That scene is in #34.
 - **Restart here:** `Foley` and the land scene are merged (#114, #87). `m3/footfalls`, on top of `m3/steps`, plays a footstep when physics counts a footfall and sounds every rung of a ladder. When `m3/steps` is in main: merge main, run `cargo xtask check --all`, open the PR.
-- Then: a clip with sound for `@saaf1`, on a deck and on land. Nobody has judged the sounds by ear.
+- **Sea:** `m3/flows` lets sounds go on and move (`Player::flows`), `m3/sea-sound` on top of it gives the brig her sea (`sandboxes/naval/src/sound.rs`). Both stand on `m3/footfalls`. Next: a clip for `@saaf1`, then their PRs in that order. When the sea file names its wind (#29), take it instead of `wind_of`.
+- The clip of the walk on deck and land is with `@saaf1`: `assets/g8/walk-deck-and-land.mp4` on `m1/evidence`. No answer yet.

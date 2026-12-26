@@ -1,0 +1,34 @@
+#![enable(implicit_some)]
+// A brig under way in a gentle sea. She has no sails yet, so she starts at 7 m/s and slows down, and the bow with her.
+// ship.around.ron says where she sounds, sail.sounds.ron how.
+(
+    seed: 1,
+    duration: 26.0,
+    sea: "../../../scenarios/m1_gentle.sea.ron",
+    objects: [
+        (name: "brig", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -7.0), angular: (0.0, 0.0, 0.0)), mass: 344700.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../../../assets/cooked/test_ship/test_ship"),
+        (name: "crate_00", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-2.0, 2.02, -6.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -7.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_01", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (2.0, 2.02, -6.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -7.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_02", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-2.0, 2.02, 3.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -7.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_03", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (2.0, 2.02, 3.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -7.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+    ],
+    characters: [
+        (name: "walker", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.8, 1.75, -9.5)), model: "../../../assets/cooked/public_man/public_man"),
+    ],
+    events: [
+        Walk(at: 7.0, character: "walker", input: (walk: (0.0, 0.0, 1.15), jump: false)),
+        Walk(at: 19.0, character: "walker", input: (walk: (0.0, 0.0, 0.0), jump: false)),
+    ],
+    cameras: [
+        // Ahead and to starboard, close to the water, and then with the walker.
+        (name: "clip", follow: FollowPose("brig"), position: (9.0, 3.0, -22.0), look_at: (1.5, 1.2, -9.0), fov_deg: 50.0, path: [
+            (at: 0.0, position: (9.0, 3.0, -22.0), look_at: (1.5, 1.2, -9.0), fov_deg: 50.0),
+            (at: 6.0, position: (8.5, 3.4, -18.0), look_at: (1.0, 1.4, -7.0), fov_deg: 50.0),
+            (at: 11.0, position: (7.5, 5.5, -4.0), look_at: (0.8, 1.6, -2.0), fov_deg: 50.0),
+            (at: 18.0, position: (6.5, 5.0, 10.0), look_at: (0.8, 1.8, 3.0), fov_deg: 50.0),
+            (at: 26.0, position: (12.0, 4.0, 14.0), look_at: (0.5, 2.5, 0.0), fov_deg: 50.0),
+        ]),
+    ],
+    shots: [(at: 4.0, camera: "clip")],
+    light: Morning,
+)

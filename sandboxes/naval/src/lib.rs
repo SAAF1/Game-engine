@@ -5,6 +5,7 @@ use eng_sim::{Report, Sim, SimApi, SimError};
 use std::path::PathBuf;
 
 mod lifted;
+pub mod sound;
 
 /// The scene of a gate.
 pub fn scene(name: &str) -> PathBuf {

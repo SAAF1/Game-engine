@@ -1,0 +1,33 @@
+// Where the brig meets water and wind. Metres in her own space: -Z is ahead, the water is at about 0.
+// The rail is 2.7 m up, and `up` lets the water be heard over it.
+(
+    object: "brig",
+    flows: [
+        (sound: "bow wave", at: (1.2, 0.0, -14.8), by: Water, up: 3.2),
+        (sound: "bow wave", at: (-1.2, 0.0, -14.8), by: Water, up: 3.2),
+        (sound: "wash", at: (4.6, 0.0, -5.0), by: Water, up: 3.2),
+        (sound: "wash", at: (-4.6, 0.0, -5.0), by: Water, up: 3.2),
+        (sound: "wash", at: (4.6, 0.0, 6.0), by: Water, up: 3.2),
+        (sound: "wash", at: (-4.6, 0.0, 6.0), by: Water, up: 3.2),
+        (sound: "rigging", at: (0.0, 11.0, -6.0), by: Wind),
+        (sound: "rigging", at: (0.0, 11.0, 5.0), by: Wind),
+        // The open sea on four sides.
+        (sound: "open sea", at: (30.0, 0.0, -20.0), by: Sea),
+        (sound: "open sea", at: (-30.0, 0.0, -20.0), by: Sea),
+        (sound: "open sea", at: (30.0, 0.0, 25.0), by: Sea),
+        (sound: "open sea", at: (-30.0, 0.0, 25.0), by: Sea),
+    ],
+    slaps: (
+        sound: "slap",
+        from_mps: 0.18,
+        up: 3.2,
+        places: [
+            ((1.8, 0.0, -12.5), (0.8, 0.0, -0.6)),
+            ((-1.8, 0.0, -12.5), (-0.8, 0.0, -0.6)),
+            ((4.0, 0.0, -5.0), (1.0, 0.0, 0.0)),
+            ((-4.0, 0.0, -5.0), (-1.0, 0.0, 0.0)),
+            ((4.0, 0.0, 6.0), (1.0, 0.0, 0.0)),
+            ((-4.0, 0.0, 6.0), (-1.0, 0.0, 0.0)),
+        ],
+    ),
+)
