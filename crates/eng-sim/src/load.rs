@@ -190,6 +190,9 @@ impl Scenario {
     }
 }
 
+/// Puts something harmless in place of one field.
+type Mend = fn(&mut BodyDesc);
+
 /// Why physics won't take a body, and the field that is to blame.
 fn refused(trial: &mut World, body: &BodyDesc) -> Option<(&'static str, PhysicsError)> {
     let stand_in = || Shape::Box { half: Vec3::splat(0.5) };
@@ -203,7 +206,7 @@ fn refused(trial: &mut World, body: &BodyDesc) -> Option<(&'static str, PhysicsE
         body.shape = stand_in();
     }
     let error = trial.add_body(&body).err()?;
-    let without: [(&str, fn(&mut BodyDesc)); 7] = [
+    let without: [(&str, Mend); 7] = [
         ("shape", |b| b.shape = Shape::Box { half: Vec3::splat(0.5) }),
         ("mass", |b| b.mass = 10.0),
         ("friction", |b| b.friction = 0.5),
