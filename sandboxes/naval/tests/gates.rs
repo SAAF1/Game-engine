@@ -186,3 +186,50 @@ fn a_hit_beside_the_plank_fails_even_where_it_was_expected() {
     let failures = check(&report);
     assert!(failures.len() == 1 && failures[0].contains("shot 7"), "{failures:?}");
 }
+
+/// Which way a tumbling crate goes is luck: moving one by a micrometre changes it, and so does another kind of
+/// processor. No scene may pass only by luck, so each has to pass however one of its ten crates is nudged.
+#[test]
+#[ignore = "long: run with --ignored"]
+fn a_nudge_of_a_micrometre_fails_no_scene_with_crates() {
+    let scenes = (GATES.iter()).filter(|gate| !gate.only_lifted && gate.name != "calm");
+    let runs: Vec<_> = scenes.flat_map(|gate| (0..20).map(move |nudge| (gate, nudge))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failed = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, usize::from) {
+            scope.spawn(|| {
+                while let Some((gate, nudge)) = runs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let Some(path) = nudged(gate.name, nudge % 10, if *nudge < 10 { 1e-6 } else { -1e-6 }) else {
+                        continue;
+                    };
+                    let mut sim = Sim::load(&path).unwrap();
+                    let seconds = sim.scenario().duration;
+                    for failure in (gate.check)(&play(&mut sim, seconds).unwrap().0) {
+                        failed.lock().unwrap().push(format!("{}, nudge {nudge}: {failure}", gate.name));
+                    }
+                }
+            });
+        }
+    });
+    let mut failed = failed.into_inner().unwrap();
+    failed.sort();
+    assert!(failed.is_empty(), "\n  {}", failed.join("\n  "));
+}
+
+/// A copy of a scene with one crate moved across the deck by `by` metres. `None` if it has no crates.
+fn nudged(name: &str, crate_number: usize, by: f64) -> Option<std::path::PathBuf> {
+    let from = scene(name);
+    let mut copy = Scenario::load(&from).unwrap();
+    let beside = |file: std::path::PathBuf| from.parent().unwrap().join(file);
+    copy.sea = copy.sea.map(beside);
+    for object in &mut copy.objects {
+        object.model = object.model.take().map(|model| beside(model.into()).to_str().unwrap().to_owned());
+    }
+    let crate_name = format!("crate_{crate_number:02}");
+    copy.objects.iter_mut().find(|object| object.name == crate_name)?.body.pose.position.x += by;
+    let way = if by > 0.0 { "right" } else { "left" };
+    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}_{crate_name}_{way}.scenario.ron"));
+    std::fs::write(&to, ron::to_string(&copy).unwrap()).unwrap();
+    Some(to)
+}

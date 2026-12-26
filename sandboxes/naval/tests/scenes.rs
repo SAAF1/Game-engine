@@ -330,6 +330,8 @@ fn files() -> Vec<(String, String)> {
     let heel = scene("../../../scenarios/calm.sea.ron", 90.0, vec![ship("test-hull", tilted)]);
 
     // Where the stacks stand decides how they topple, and one lucky topple proves nothing. So there are four.
+    // A crate may not go overboard here, and in half of the places forward of the middle one does, or does after a tiny
+    // nudge. These four keep all of them, and so do the places next to them. See `gates.rs`, which nudges them.
     let waves_in = |sea: &str, z| scene(sea, 60.0, with_crates(ship("test-hull", level), DECK, z));
 
     let target = |model: &str| hull("target", model, at(TARGET_X, DECK, 0.0));
@@ -360,10 +362,11 @@ fn files() -> Vec<(String, String)> {
     // Falling crates hit these people, and some stay there. Each scene starts at another moment of the sea, which
     // decides where the stacks fall. One person each, because they would shield each other. Of 507 such scenes these are
     // among the hardest for their place: two by the sides, four further in. Crates get 2 to 5 cm into people.
+    // A nudged crate changes none of that.
     let rough_places = [
-        ("leaned_on_1", 56.0, 0.0, 0.3),
-        ("leaned_on_2", 14.0, -3.75, -0.3),
-        ("leaned_on_3", 49.0, -5.5, 0.3),
+        ("leaned_on_1", 14.0, -2.75, -0.3),
+        ("leaned_on_2", 28.0, -4.5, -0.3),
+        ("leaned_on_3", 49.0, -5.5, 0.0),
         ("leaned_on_4", 91.0, 2.75, 0.3),
         ("knocked_1", 14.0, -5.5, -0.3),
         ("knocked_2", 28.0, -3.75, 0.3),
@@ -417,8 +420,7 @@ fn files() -> Vec<(String, String)> {
             text("Gate 8: standing and walking for 5 minutes in a rough sea.", 2, &people),
         ),
     ];
-    let waves =
-        [("1", -20.0), ("2", -12.0), ("3", 4.0), ("4", 14.0)].map(|(n, z)| (n, waves_in("m1_rough.sea.ron", z)));
+    let waves = [("1", -21.0), ("2", 8.0), ("3", 14.0), ("4", 20.0)].map(|(n, z)| (n, waves_in("m1_rough.sea.ron", z)));
     let about = "Gates 4 and 6: hull and crates in a rough sea. The four differ in where the crates stand.";
     for (name, sea_file, sea, scene) in rough_places {
         files.push((
