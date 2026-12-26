@@ -26,26 +26,40 @@ const NO_HIT: f64 = 1.05 * GRAVITY * DT;
 /// After this many the number no longer changes much.
 const BLOW_ROUNDS: u32 = 20;
 
-/// How the bodies that can move were about to move before the step, by the number of their place in Jolt.
+/// How the bodies that can move were about to move before the step. Kept from step to step: the list is as long as the
+/// highest place in use, and a coast can have thousands of rocks.
 #[derive(Default)]
-pub struct Before(Vec<Option<(oxijolt::BodyId, Approach)>>);
+pub struct Before {
+    moving: Vec<(oxijolt::BodyId, Approach)>,
+    /// By the number of a body's place in Jolt: where it is in `moving`, plus one.
+    places: Vec<u32>,
+}
 
 impl Before {
     pub fn insert(&mut self, id: oxijolt::BodyId, approach: Approach) {
         let place = id.index() as usize;
-        if self.0.len() <= place {
-            self.0.resize_with(place + 1, || None);
+        if self.places.len() <= place {
+            self.places.resize(place + 1, 0);
         }
-        self.0[place] = Some((id, approach));
+        self.moving.push((id, approach));
+        self.places[place] = self.moving.len() as u32;
+    }
+
+    pub fn clear(&mut self) {
+        for (id, _) in self.moving.drain(..) {
+            self.places[id.index() as usize] = 0;
+        }
     }
 
     fn get(&self, id: oxijolt::BodyId) -> Option<&Approach> {
-        self.0.get(id.index() as usize)?.as_ref().filter(|(found, _)| *found == id).map(|(_, approach)| approach)
+        let at = self.places.get(id.index() as usize)?.checked_sub(1)?;
+        let (found, approach) = &self.moving[at as usize];
+        (*found == id).then_some(approach)
     }
 
     /// Call after the step, once for all contacts: there can be four rounds with ten contacts of each body.
     pub fn look_after(&mut self, world: &PhysicsWorld) {
-        for (id, approach) in self.0.iter_mut().flatten() {
+        for (id, approach) in &mut self.moving {
             let Ok(body) = world.body(*id) else { continue };
             approach.after = motion(&body);
             approach.hit_center = approach.center_at_the_hit(&body);
