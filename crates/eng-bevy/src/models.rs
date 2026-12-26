@@ -1,6 +1,7 @@
 //! Cooked models: loading, knowing when they are ready, and choosing a detail level.
 
 use crate::{
+    character::CharacterDetail,
     look::{Look, Quality},
     scene::{SceneCamera, SceneSet},
 };
@@ -38,8 +39,7 @@ pub struct Model {
 }
 
 struct Parts {
-    /// Every mesh, with a flag per detail level that shows it.
-    meshes: Vec<(Entity, Vec<bool>)>,
+    meshes: Vec<Part>,
     /// A sphere around the model, in its own space.
     center: Vec3,
     radius: f32,
@@ -47,6 +47,14 @@ struct Parts {
     level: Option<usize>,
     /// A bit for each level that the camera or a shadow map draws.
     drawn: u8,
+}
+
+struct Part {
+    mesh: Entity,
+    /// A flag per detail level that shows it.
+    shown: Vec<bool>,
+    /// The same for people with [`CharacterDetail::Low`].
+    shown_low: Vec<bool>,
 }
 
 /// On every mesh of a model with detail levels, so that each pass can pick those of its own level.
@@ -80,6 +88,20 @@ fn shadow_level(quality: Quality, reach: f32, small: bool, seen: usize, last: us
     wanted.max(seen).min(last)
 }
 
+/// The nodes of each level with the fewest and thickest single hairs there are: `hair_strands_LOD0` makes room for the last
+/// `hair_strands_LOD…`. Flat cards would cost less still, but the ones made for far off are full of holes from close by.
+fn with_fewest_hairs(lods: &[Lod]) -> Vec<Vec<String>> {
+    let fewest = |level: usize, node: &String| {
+        let part = node.split_once("_strands_LOD")?.0;
+        let is_same = |other: &&String| other.split_once("_strands_LOD").is_some_and(|(name, _)| name == part);
+        lods[level..].iter().rev().find_map(|lod| lod.nodes.iter().find(is_same)).cloned()
+    };
+    let level = |(level, lod): (usize, &Lod)| {
+        lod.nodes.iter().map(|node| fewest(level, node).unwrap_or_else(|| node.clone())).collect()
+    };
+    lods.iter().enumerate().map(level).collect()
+}
+
 impl Model {
     /// `file` may be anywhere on disk. An empty `lods` draws the whole file.
     pub fn load(assets: &AssetServer, file: &Path, lods: Vec<Lod>) -> (Self, Visibility) {
@@ -109,7 +131,7 @@ impl Model {
 
     /// The meshes of the finest detail level, or `None` while the model is loading.
     pub(crate) fn finest(&self) -> Option<impl Iterator<Item = Entity> + '_> {
-        Some(self.parts.as_ref()?.meshes.iter().filter(|(_, shown)| shown[0]).map(|(mesh, _)| *mesh))
+        Some(self.parts.as_ref()?.meshes.iter().filter(|part| part.shown[0]).map(|part| part.mesh))
     }
 
     /// The detail level being drawn, 0 being the finest.
@@ -207,16 +229,17 @@ fn find_parts(
 ) {
     let Ok(mut model) = models.get_mut(ready.entity) else { return };
     let levels = model.lods.len();
+    let low = with_fewest_hairs(&model.lods);
     let mut found: Vec<Vec<bool>> = model.lods.iter().map(|lod| vec![false; lod.nodes.len()]).collect();
     let mut meshes = Vec::new();
     let mut boxes = Vec::new();
-    let mut todo: Vec<(Entity, Transform, Vec<bool>)> = nodes
+    let mut todo: Vec<(Entity, Transform, [Vec<bool>; 2])> = nodes
         .get(ready.entity)
         .ok()
         .and_then(|(_, _, children, _, _)| children)
         .into_iter()
         .flatten()
-        .map(|&child| (child, Transform::IDENTITY, vec![levels == 0; levels.max(1)]))
+        .map(|&child| (child, Transform::IDENTITY, [(); 2].map(|_| vec![levels == 0; levels.max(1)])))
         .collect();
     while let Some((entity, parent, mut shown)) = todo.pop() {
         let Ok((name, local, children, bounds, has_mesh)) = nodes.get(entity) else { continue };
@@ -225,12 +248,16 @@ fn find_parts(
                 && let Some(i) = lod.nodes.iter().position(|n| n == name.as_str())
             {
                 found[level][i] = true;
-                shown[level] = true;
+                shown[0][level] = true;
+            }
+            if name.is_some_and(|name| low[level].iter().any(|n| n == name.as_str())) {
+                shown[1][level] = true;
             }
         }
         let place = parent * *local;
         if has_mesh {
-            meshes.push((entity, shown.clone()));
+            let [shown, shown_low] = shown.clone();
+            meshes.push(Part { mesh: entity, shown, shown_low });
             if let Some(bounds) = bounds {
                 let corner = |sign: Vec3| place * (Vec3::from(bounds.center) + Vec3::from(bounds.half_extents) * sign);
                 boxes.extend((0..8).map(|i| {
@@ -261,15 +288,19 @@ fn find_parts(
     model.parts = Some(Parts { meshes, center, radius, level: None, drawn: 0 });
 }
 
-fn choose_levels(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn choose_levels(
     camera: Query<(&Transform, &Projection), With<SceneCamera>>,
     places: TransformHelper,
     mut models: Query<(Entity, &mut Model)>,
     mut cut: ResMut<CameraCut>,
     suns: Query<&CascadeShadowConfig>,
     look: Option<Res<Look>>,
+    people: Option<Res<CharacterDetail>>,
     mut commands: Commands,
 ) {
+    let low = people.as_ref().is_some_and(|detail| **detail == CharacterDetail::Low);
+    let new_detail = people.is_some_and(|detail| detail.is_changed());
     let quality = look.map(|look| look.quality).unwrap_or_default();
     let Ok((eye, projection)) = camera.single() else { return };
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
@@ -287,13 +318,14 @@ fn choose_levels(
         let shadows =
             suns.iter().flat_map(|maps| &maps.bounds).map(|&reach| shadow_level(quality, reach, small, level, last));
         let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);
-        if parts.level != Some(level) || parts.drawn != drawn {
+        if parts.level != Some(level) || parts.drawn != drawn || new_detail {
             commands.entity(entity).insert(Visibility::Inherited);
             (parts.level, parts.drawn) = (Some(level), drawn);
-            for (mesh, shown) in &parts.meshes {
+            for part in &parts.meshes {
+                let shown = if low { &part.shown_low } else { &part.shown };
                 let levels = shown.iter().enumerate().fold(0, |bits, (level, shown)| bits | (*shown as u8) << level);
                 let now = if levels & drawn != 0 { Visibility::Inherited } else { Visibility::Hidden };
-                commands.entity(*mesh).insert((now, Detail { levels, seen: level, last, small }));
+                commands.entity(part.mesh).insert((now, Detail { levels, seen: level, last, small }));
             }
         }
     }
@@ -369,10 +401,23 @@ mod tests {
     #[test]
     fn people_cast_the_shadows_of_coarser_levels() {
         for quality in [Quality::Low, Quality::Medium] {
-            let level = |reach| shadow_level(quality, reach, true, 0, 2);
-            assert_eq!([2.0, 20.0, 71.0, 250.0].map(level), [1, 2, 2, 2]);
+            let level = |reach| shadow_level(quality, reach, true, 0, 3);
+            assert_eq!([2.0, 20.0, 71.0, 250.0].map(level), [1, 3, 3, 3]);
         }
         assert_eq!(shadow_level(Quality::Medium, 2.0, true, 0, 0), 0, "a model without levels");
+    }
+
+    #[test]
+    fn low_draws_the_fewest_single_hairs() {
+        let lod = |nodes: &[&str]| Lod { nodes: nodes.iter().map(|n| n.to_string()).collect(), min_screen_height: 0.0 };
+        let levels = with_fewest_hairs(&[
+            lod(&["face_LOD0", "hair_strands_LOD0", "beard_strands_LOD0"]),
+            lod(&["face_LOD1", "hair_strands_LOD1", "beard_LOD1"]),
+            lod(&["face_LOD2", "hair_LOD2", "beard_LOD2"]),
+        ]);
+        assert_eq!(levels[0], ["face_LOD0", "hair_strands_LOD1", "beard_strands_LOD0"]);
+        assert_eq!(levels[1], ["face_LOD1", "hair_strands_LOD1", "beard_LOD1"]);
+        assert_eq!(levels[2], ["face_LOD2", "hair_LOD2", "beard_LOD2"]);
     }
 
     #[test]
