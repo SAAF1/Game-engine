@@ -18,6 +18,8 @@ For each sky it writes to `assets/skies/`:
 - **The sun becomes a light** that casts shadows, and leaves the reflections and the diffuse light, or it would count twice.
 - **The sky is stretched** so that its sun is as high as ours, by 16 degrees at most. The horizon stays put.
 - **How bright** a sky is comes from `skies.ron`, because cameras clip the sun and pictures have no scale.
+- **`cloud_contrast`, `color` and `tint`** develop a scan that came out flat or tinted, like a raw photo. That is taste, not
+  measurement. Leave them out for a sky that is right as it is.
 - **Below the horizon** it paints the sea, which lights ships from below. The lowest degrees become haze, because the scans have
   painted-in streaks there.
 - **BC6H** works on Macs, Windows and Linux computers, not on phones.
