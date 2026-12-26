@@ -56,11 +56,17 @@ From `m2/l2b-golden-sky`.
 - `m3/g1-optional-sea` makes the sea optional. The skies in `assets/skies` have a sea painted below the horizon, which also lights things from
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
+## Restart note, 2026-12-26
+1. PR #69: the sky test gets no picture on Windows with `synchronous_pipeline_compilation: true`; with false it passes. Log: run 51866785146 of
+   `trial/windows-sky-test` (throwaway, never merge). Cure it, merge `main` (e67113a or later), tell the coordinator the commit. The owner alone may
+   let the test skip Windows.
+2. Merge that into `m2/l2c-overcast`, `check --all`, `shaders`, one PR. Pictures of golden and overcast with the new water go to `m1/evidence`.
+
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
 - Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
 - Round two: drizzle, wet surfaces, air that stays clear near the camera, a sky as gray and as deep as the plate's on both sides.
-  Worst that remains: the hill is pale (its ground isn't green yet), the lowest sky is 20 levels too bright, drizzle falls through roofs.
+  Wetness makes grass shine like a mirror (`surface.wesl`), so it stays at 0.4. Also left: the lowest sky is 20 levels too bright, drizzle falls through roofs.
 - Still pictures average their frames evenly after a cut. Render's `m2/l2-fewer-pixels` builds on the smoothing with its own pass.
 - Corner darkening is stronger in every light now. Noon and golden were looked at too, and gain from it.
 - Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.
