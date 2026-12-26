@@ -185,8 +185,11 @@ impl Object {
         if body.kind == BodyKind::Dynamic && !(positive(body.mass) && body.mass <= 1e7) {
             say("mass", format!("`mass` must be more than 0 and at most 10,000,000 kg, not {}", body.mass));
         }
-        if !(body.friction >= 0.0 && body.restitution >= 0.0) {
-            say("friction", "`friction` and `restitution` can't be negative".into());
+        if !(body.friction >= 0.0 && body.friction.is_finite()) {
+            say("friction", format!("`friction` must be a number from 0 up, not {}", body.friction));
+        }
+        if !(0.0..=1.0).contains(&body.restitution) {
+            say("restitution", format!("`restitution` must be from 0 to 1, not {}", body.restitution));
         }
         if matches!(body.shape, Shape::FromModel) && self.model.is_none() {
             say("shape", "`shape: FromModel` needs a `model`".into());
@@ -215,10 +218,19 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
     {
         return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
     }
-    if !(float.drag_vertical >= 0.0 && float.drag_horizontal >= 0.0) {
-        return Err("float drag can't be negative".into());
+    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| *drag >= 0.0 && drag.is_finite()) {
+        return Err("float drag must be a number from 0 up".into());
     }
     Ok(())
+}
+
+/// Why a [`Event::LaunchAt`] has no direction.
+pub(crate) fn no_aim(path: &Path, number: usize, at: f64, target: &str) -> SimError {
+    let message = format!(
+        "event {number} (counting from 0, at {at} s): there is no direction to `{target}`, because its `point` is where \
+         the ball starts, or too far away"
+    );
+    SimError::Scenario { path: path.to_owned(), message }
 }
 
 fn positive(number: f64) -> bool {
