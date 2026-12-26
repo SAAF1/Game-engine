@@ -92,6 +92,41 @@ pub struct Object {
     /// Where people can climb it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ladders: Vec<LadderDesc>,
+    /// What keeps it moving, such as sails, an engine or a tow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<Push>,
+}
+
+/// Air that resists turning. A sail that moves with speed `v` across a wind of speed `wind` meets a wind that is `v`
+/// stronger or weaker, so by the usual `air density / 2 * coefficient * area * speed squared` its force changes by
+/// `air density * coefficient * area * wind * v`, against the movement. Only movement from turning counts, because
+/// [`Push::force`] already holds the steady part.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sails {
+    /// Speed of the air past the moving object, m/s.
+    pub wind: f64,
+    /// 1.17 for a flat plate square to the wind (Hoerner, Fluid-Dynamic Drag).
+    pub coefficient: f64,
+    pub each: Vec<Sail>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sail {
+    pub at: DVec3,
+    /// Square metres of it that face along each of the object's own axes.
+    pub area: DVec3,
+}
+
+/// A force that never changes, in the object's own space, so it turns with the object.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Push {
+    /// Newtons.
+    pub force: DVec3,
+    /// Where it acts. At the centre of mass it doesn't tilt or turn the object.
+    pub at: DVec3,
+    /// Sails, wings or walls that the air holds back when the object rolls, pitches or turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sails: Option<Sails>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

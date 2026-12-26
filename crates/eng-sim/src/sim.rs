@@ -15,6 +15,9 @@ const DEPTH: f64 = 50.0;
 /// Without either of those. Something has to end a fall.
 const NO_GROUND: f64 = -1000.0;
 
+/// kg/m³, at sea level and 15 degrees.
+const AIR_DENSITY: f64 = 1.225;
+
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
     path: PathBuf,
@@ -285,6 +288,24 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
+    fn push_objects(&mut self) -> Result<(), SimError> {
+        for (object, id) in self.scenario.objects.iter().zip(&self.bodies) {
+            let Some(push) = &object.push else { continue };
+            let state = self.physics.body(*id)?;
+            let pose = state.pose;
+            let force = ForceAt { force: pose.rotation * push.force, point: pose.point_to_world(push.at) };
+            self.physics.add_force(*id, force)?;
+            let Some(sails) = &push.sails else { continue };
+            for sail in &sails.each {
+                let point = pose.point_to_world(sail.at);
+                let moving = pose.rotation.inverse() * state.motion.angular.cross(point - state.center_of_mass);
+                let force = -AIR_DENSITY * sails.coefficient * sails.wind * sail.area * moving;
+                self.physics.add_force(*id, ForceAt { force: pose.rotation * force, point })?;
+            }
+        }
+        Ok(())
+    }
+
     fn float_objects(&mut self) -> Result<(), SimError> {
         let Some(ocean) = &self.ocean else { return Ok(()) };
         let t = self.time();
@@ -487,6 +508,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
     fn step(&mut self) -> Result<(), SimError> {
         self.start_events()?;
         self.obey()?;
+        self.push_objects()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();

@@ -194,6 +194,21 @@ impl Object {
         if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
             say("shape", "a `Mesh` shape is only for `kind: Static`; use `Hull` or `Compound` parts".into());
         }
+        if let Some(push) = &self.push {
+            if body.kind != BodyKind::Dynamic {
+                say("push", "only `kind: Dynamic` can be pushed".into());
+            }
+            if !(push.force.is_finite() && push.at.is_finite()) {
+                say("push", "`push` must be finite numbers".into());
+            }
+            if let Some(sails) = &push.sails {
+                let good = |n: f64| n >= 0.0 && n.is_finite();
+                let each = |s: &Sail| s.at.is_finite() && s.area.to_array().into_iter().all(good);
+                if !(good(sails.wind) && good(sails.coefficient) && sails.each.iter().all(each)) {
+                    say("sails", "`sails` must be finite numbers, and only `at` may be negative".into());
+                }
+            }
+        }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
                 say("float", "only `kind: Dynamic` can float; use `float: None` or change the kind".into());

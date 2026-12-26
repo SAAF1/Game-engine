@@ -9,7 +9,7 @@
     "test": "node --test test/*.test.mjs",
     "make-assets": "node make-character.mjs ../../out/made && node make-ship.mjs ../../out/made && node make-detailed-ship.mjs ../../out/made",
     "detailed-ship": "node cook-surfaces.mjs && node make-detailed-ship.mjs && node cook.mjs ../../out/made/detailed_ship.cook.json --out ../../out/detailed_ship",
-    "shore": "node cook-surfaces.mjs && node make-shore.mjs && node cook.mjs ../../out/made/shore.cook.json --out ../../out/shore && node cook.mjs ../../out/made/beach.cook.json --out ../../out/beach && node cook.mjs ../../out/made/boathouse.cook.json --out ../../out/boathouse",
+    "shore": "node cook-surfaces.mjs && node make-shore.mjs && node cook.mjs ../../out/made/shore.cook.json --out ../../out/shore && node cook.mjs ../../out/made/rocks.cook.json --out ../../out/rocks && node cook.mjs ../../out/made/beach.cook.json --out ../../out/beach && node cook.mjs ../../out/made/boathouse.cook.json --out ../../out/boathouse",
     "commit-assets": "npm run make-assets && node cook.mjs ../../out/made/test_character.cook.json --out ../../assets/cooked/test_character --poses && node cook.mjs ../../out/made/test_ship.cook.json --out ../../assets/cooked/test_ship && node cook.mjs ../../out/made/plank.cook.json --out ../../assets/cooked/test_surface"
   },
   "dependencies": {
