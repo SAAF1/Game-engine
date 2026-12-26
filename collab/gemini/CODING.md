@@ -36,6 +36,20 @@
 
 Claude owns everything else, including all merges, shared interfaces and the order of work.
 
+## Order of work until Saturday 4 PM (new, goes before the list below)
+Fewer pull requests, each one finished. Every pull request first gets a hostile reading by another of your agents: build it, run it with bad inputs, look at its pictures beside a photo, mend, and only then push once.
+
+1. **[Photos become surfaces](../tasks/TASK-surface-kit.md):** the thing we need most. Sails, planks and rope from G15 first, then shore, rock and turf from G16, then cloth from G10. Lay each on something real: a sail in low sun, a stone wall, a beach, beside the photo.
+2. **One props pull request,** as the board says.
+3. **Rocks that look like rocks.** At least 60,000 triangles in Blender: rounded and broken shapes with cracks and layers from noise at three sizes, then worked down to 6,000, 1,500 and 300 triangles, with the lost detail baked into one normal map per rock (1024 × 1024, at most 6 rocks). Surfaces from G16. Compare with a photo of a northern shore.
+4. **Plants from cards,** once G18 is there: cut the sprigs out into one sheet with transparency and normals, and build grass, heather, gorse, bracken and one wind-bent pine from bent cards. No solid leaves. The nearest pine has at most 12,000 triangles.
+5. **Dry-stone wall:** no two stones alike, from the rocks of number 3, no even rows.
+6. **[Breaker](../tasks/TASK-breaker.md),** all the time in the background, on `m2/train-1`, and on `main` once #99 is in. One request file for each real fault, with the smallest scene that shows it. Same cause, same file.
+7. **[Second reader](../tasks/TASK-second-reader.md):** #96 (faces) first, then #87 (land and sound), #98, #69.
+8. A **cannon** on its carriage with rope and tackle, circa 1800, with the props' rules and a muzzle one can look into: a broadside still comes out of nothing.
+
+Everything else waits. If all of this is done and read twice, take the picture judge's worst faults one by one and try cures in Blender.
+
 ## Order of work now
 Several at the same time, as many as the machine carries. When something has to wait, the first goes first. **This replaces the order in the overflow queue on the board;** what isn't named here comes after number 10. Pictures (lane 10) and the picture judge (lane 9) run beside this list.
 
