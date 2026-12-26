@@ -42,6 +42,7 @@ fn moves(name: &str, stride: Stride) -> Moves {
         // In the air it stands still, until there is a clip for jumping (G5).
         Moves { start: stride.distance / STEP_LENGTH * STEP, speed: 0.0, ..Moves::new("walk") }
     } else {
+        // Neighbours shouldn't breathe as one.
         Moves { start: f64::from(seed(name) % 80) * 0.1, ..Moves::new("stand") }
     }
 }
