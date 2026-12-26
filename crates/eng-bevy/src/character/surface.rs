@@ -222,7 +222,10 @@ pub fn hair(base: StandardMaterial, look: &CharacterLook, high: bool) -> Extende
 }
 
 pub fn strand(base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Strand> {
-    let (base, settings) = any_hair(base, look, high);
+    let (mut base, settings) = any_hair(base, look, high);
+    // Truly see-through, unlike cards: random dots would speckle. All hairs of a man look alike, so it hardly matters
+    // which of them is drawn first.
+    base.alpha_mode = AlphaMode::Blend;
     Extended { base, extension: Strand { settings } }
 }
 

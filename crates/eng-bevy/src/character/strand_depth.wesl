@@ -1,4 +1,4 @@
-// Single strands in the depth pass and in shadows. Must place and fill them exactly as `strand.wesl` does.
+// Single strands in shadows. A shadow map can't be half dark, so a faint strand fills some of its pixels.
 import bevy_pbr::{
     prepass::io::{VertexOutput},
     render::{
@@ -8,7 +8,7 @@ import bevy_pbr::{
         view_transformations::position_world_to_clip,
     },
 };
-import super::ribbon::ribbon;
+import super::ribbon::{covered, ribbon};
 import super::strands::{card_of, fill, noise};
 
 // Bevy leaves out normals and directions where only depth is wanted, but a ribbon can't be drawn without
@@ -53,7 +53,8 @@ fn vertex(v: Point) -> VertexOutput {
         out.unclipped_depth = out.position.z;
         out.position.z = min(out.position.z, 1.0);
     }
-    out.uv = vec2(v.uv.x, edge.share);
+    out.uv = vec2(edge.half, edge.share);
+    // Shadows have no directions to pass on; the soft edge doesn't matter there, only the strand's middle.
     out.color = v.color;
     @if(NORMAL_PREPASS_OR_DEFERRED_PREPASS) {
         @if(SKINNED)
@@ -79,7 +80,7 @@ fn vertex(v: Point) -> VertexOutput {
 }
 
 fn hair_here(in: VertexOutput) -> u32 {
-    return fill(in.uv.y, noise(in.position.xy, card_of(in.color)));
+    return fill(covered(0.0, in.uv.x, in.uv.y) * 0.5, noise(in.position.xy, card_of(in.color)));
 }
 
 @if(NORMAL_PREPASS || MOTION_VECTOR_PREPASS || UNCLIPPED_DEPTH_ORTHO_EMULATION || MULTISAMPLED)
