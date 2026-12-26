@@ -1,6 +1,7 @@
 //! Sun, sky, haze, exposure and picture quality. Works without a scenario too: insert a [`Look`]
 //! and spawn a camera with [`SceneCamera`].
 
+use crate::cinema::Cinema;
 use crate::scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet};
 use crate::water::WaterChecks;
 use bevy::{
@@ -81,13 +82,15 @@ impl Plugin for LookPlugin {
         // The sky lights everything, so there is no extra flat light.
         app.insert_resource(GlobalAmbientLight::NONE)
             .init_resource::<Without>()
-            .add_systems(PreStartup, sharpen.run_if(resource_exists::<Look>))
-            .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(resource_exists::<Look>))
-            .add_systems(
-                Update,
-                (keep_sea_level, watch_for_close_ups.run_if(resource_exists::<Look>)).in_set(SceneSet::Draw),
-            );
+            .add_systems(PreStartup, sharpen.run_if(plain))
+            .add_systems(PreUpdate, (light_the_world, dress_cameras).run_if(plain))
+            .add_systems(Update, (keep_sea_level, watch_for_close_ups.run_if(plain)).in_set(SceneSet::Draw));
     }
+}
+
+/// [`Cinema`] brings its own sky, sun, camera and texture filtering.
+fn plain(look: Option<Res<Look>>, cinema: Option<Res<Cinema>>) -> bool {
+    look.is_some() && cinema.is_none()
 }
 
 /// Before any model loads, because a texture keeps the sampler it was loaded with.
@@ -114,6 +117,11 @@ fn sun(light: Light) -> Sun {
         Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 2_500.0, 11.2),
     };
     Sun { direction, lux, ev100 }
+}
+
+/// The way the sunlight travels. Not normalized.
+pub(crate) fn sun_direction(light: Light) -> Vec3 {
+    sun(light).direction
 }
 
 fn light_the_world(
@@ -179,7 +187,7 @@ fn shadow_maps(quality: Quality, distance: f64) -> CascadeShadowConfig {
 /// Near a person one more shadow map covers the nearest metres, because the others are too coarse for a face. They
 /// stay as they are, so no shadow further away changes. Only the distance counts, not what was drawn before: the
 /// same view must always look the same.
-fn close_up(distance: f64) -> Option<f32> {
+pub(crate) fn close_up(distance: f64) -> Option<f32> {
     // It grows from almost nothing, so nobody sees it arrive.
     (distance < 3.0).then(|| 0.3 + 1.7 * ((3.0 - distance) / 1.5).min(1.0) as f32)
 }
@@ -200,7 +208,7 @@ fn watch_for_close_ups(
 }
 
 /// From the line between a person's feet and the top of the head.
-fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
+pub(crate) fn distance_to_person(eye: DVec3, feet: DVec3) -> f64 {
     let height = (eye.y - feet.y).clamp(0.0, 1.8);
     eye.distance(feet + DVec3::Y * height)
 }

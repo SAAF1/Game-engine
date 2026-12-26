@@ -10,8 +10,6 @@ use std::{f64::consts::TAU, ops::Range, sync::Arc};
 
 /// The shader's array size: the waves of a wind with two swells.
 pub const MAX_WAVES: usize = 128;
-/// How many waves of a sea written by hand can be drawn.
-const BY_HAND: usize = 16;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
 /// Seas fold at 1. The steeper, the more rays just below the horizon run out of steps and get flat water: hardly
@@ -19,6 +17,8 @@ const DISTANT: usize = 10;
 const STEEPEST_TRACED: f64 = 0.8;
 /// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
 const FOAM_LEFT: f64 = 0.75;
+/// How many waves written by hand can be drawn.
+pub const MAX_REAL: usize = MAX_WAVES - RIPPLES - DISTANT;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct WaveTerm {
@@ -73,10 +73,9 @@ impl Swell {
             return Self::from_wind(wind);
         }
         let mut waves = sea.waves.clone();
-        let most = BY_HAND;
-        if waves.len() > most {
-            error!("the sea has {} waves, but only the first {most} can be drawn", waves.len());
-            waves.truncate(most);
+        if waves.len() > MAX_REAL {
+            error!("the sea has {} waves, but only the first {MAX_REAL} can be drawn", waves.len());
+            waves.truncate(MAX_REAL);
         }
         let real = waves.len();
         let main = together(&waves);
@@ -160,7 +159,7 @@ impl Swell {
             let [dx, dz] = w.direction();
             let k = w.wavenumber();
             let omega = w.angular_frequency();
-            let phase = w.phase + k * (dx * origin.x + dz * origin.z) - omega * t;
+            let phase = phase(w, origin, t);
             // Groups of waves travel at half the speed of the waves in them.
             let groups = DVec2::from(GROUPS.map(|[along, across]| {
                 let (x, z) = (along * dx - across * dz, along * dz + across * dx);
@@ -178,9 +177,23 @@ impl Swell {
         terms
     }
 
+    /// Phases of the real waves alone, as in [`Swell::terms`].
+    pub fn real_phases(&self, origin: DVec3, t: f64) -> [Vec4; MAX_WAVES / 4] {
+        let mut phases = [Vec4::ZERO; MAX_WAVES / 4];
+        for (i, w) in self.waves[..self.real].iter().enumerate() {
+            phases[i / 4][i % 4] = phase(w, origin, t).rem_euclid(TAU) as f32;
+        }
+        phases
+    }
+
     pub fn count(&self) -> usize {
         self.waves.len()
     }
+}
+
+fn phase(w: &Wave, origin: DVec3, t: f64) -> f64 {
+    let [dx, dz] = w.direction();
+    w.phase + w.wavenumber() * (dx * origin.x + dz * origin.z) - w.angular_frequency() * t
 }
 
 /// One wave with the mean frequency and direction of all of them, counted by their energy.

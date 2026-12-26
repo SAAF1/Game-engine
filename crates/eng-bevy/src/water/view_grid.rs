@@ -272,7 +272,7 @@ pub struct ViewGrid {
     pub waves: [WaveTerm; MAX_WAVES],
     pub points: Handle<ShaderBuffer>,
     pub climbs: Handle<ShaderBuffer>,
-    pub moves: Handle<ShaderBuffer>,
+    pub motions: Handle<ShaderBuffer>,
 }
 
 impl ViewGrid {
@@ -282,8 +282,8 @@ impl ViewGrid {
             let count = if needed { MOST_POINTS as u64 } else { 1 };
             buffers.add(ShaderBuffer::with_size(count * bytes, RenderAssetUsages::RENDER_WORLD))
         };
-        let (points, climbs, moves) = (buffer(POINT_BYTES), buffer(8), buffer(8));
-        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs, moves }
+        let (points, climbs, motions) = (buffer(POINT_BYTES), buffer(8), buffer(16));
+        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs, motions }
     }
 }
 
@@ -342,8 +342,8 @@ fn work_out(
     queue: Res<RenderQueue>,
 ) {
     let Some(grid) = grid.filter(|grid| grid.place.exists()) else { return };
-    let (Some(points), Some(climbs), Some(moves)) =
-        (buffers.get(&grid.points), buffers.get(&grid.climbs), buffers.get(&grid.moves))
+    let [Some(points), Some(climbs), Some(motions)] =
+        [&grid.points, &grid.climbs, &grid.motions].map(|buffer| buffers.get(buffer))
     else {
         return;
     };
@@ -364,7 +364,7 @@ fn work_out(
             &waves,
             points.buffer.as_entire_buffer_binding(),
             climbs.buffer.as_entire_buffer_binding(),
-            moves.buffer.as_entire_buffer_binding(),
+            motions.buffer.as_entire_buffer_binding(),
         )),
     );
     let mut pass =

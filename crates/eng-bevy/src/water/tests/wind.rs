@@ -10,12 +10,17 @@ pub fn wind_sea(seed: u64) -> SeaState {
 }
 
 fn studio(sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
-    Studio::new(sim, false, |data| {
+    let mut studio = Studio::new(sim, false, |data| {
         data.sea = Some(sea.clone());
         if !with_ship {
             data.scenario.objects.clear();
         }
-    })
+    });
+    // Whatever is tested here is also drawn with motion vectors, as smoothing over several frames needs them.
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(bevy::core_pipeline::prepass::MotionVectorPrepass);
+    studio
 }
 
 #[test]
