@@ -330,7 +330,7 @@ fn files() -> Vec<(String, String)> {
     let heel = scene("../../../scenarios/calm.sea.ron", 90.0, vec![ship("test-hull", tilted)]);
 
     // Where the stacks stand decides how they topple, and one lucky topple proves nothing. So there are four.
-    // A crate may not go overboard here, and in half of the places forward of the middle one does, or does after a tiny
+    // A crate may not go overboard here, and in three of four places forward of the middle one does, or does after a tiny
     // nudge. These four keep all of them, and so do the places next to them. See `gates.rs`, which nudges them.
     let waves_in = |sea: &str, z| scene(sea, 60.0, with_crates(ship("test-hull", level), DECK, z));
 
