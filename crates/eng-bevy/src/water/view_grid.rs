@@ -58,8 +58,6 @@ pub struct GridTerms {
     first_angle: f32,
     /// Between two spokes.
     step: f32,
-    /// Rings before this one lie outside the view.
-    first_ring: u32,
     rings: u32,
     spokes: u32,
     waves: u32,
@@ -78,7 +76,6 @@ impl Default for GridTerms {
             ahead: Vec2::X,
             first_angle: 0.0,
             step: 1.0,
-            first_ring: 0,
             rings: 0,
             spokes: 0,
             waves: 0,
@@ -92,6 +89,12 @@ impl Default for GridTerms {
 fn drawn_share(k: f32, spacing: f32) -> f32 {
     let x = (k * spacing - 2.0).clamp(0.0, 1.0);
     1.0 - x * x * (3.0 - 2.0 * x)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often [`Spacings`] was asked, which is nearly all of the work.
+    static LOOKED_UP: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// How far apart points may be for an error, for one sea.
@@ -128,6 +131,8 @@ impl Spacings {
 
     /// The error of points `spacing` apart in one direction.
     fn error(&self, spacing: f32) -> f32 {
+        #[cfg(test)]
+        LOOKED_UP.set(LOOKED_UP.get() + 1);
         let place = spacing.max(1.0).log(1.1);
         let i = (place as usize).min(self.0.len() - 2);
         let (from, to) = (self.0[i].1, self.0[i + 1].1);
@@ -136,6 +141,8 @@ impl Spacings {
 
     /// The other way round.
     fn within(&self, error: f32) -> f32 {
+        #[cfg(test)]
+        LOOKED_UP.set(LOOKED_UP.get() + 1);
         let fits = self.0.partition_point(|(_, e)| *e <= error).max(1);
         let (spacing, e) = self.0[fits - 1];
         match self.0.get(fits) {
@@ -145,99 +152,170 @@ impl Spacings {
     }
 }
 
+/// Distances at which [`Layout`] knows how many rings it takes to get there. They grow with the distance.
+const SAMPLES: usize = 256;
+
+/// Where rings and spokes go for one lens and one sea, if they may be off by this much more than wanted.
+///
+/// The rings are laid out from the eye to the horizon, whichever part of that is in view. So they stay where they
+/// are while the camera turns.
+struct Layout<'a> {
+    spacings: &'a Spacings,
+    pixel: f32,
+    coarser: f32,
+    step: f32,
+    /// How many rings it takes to reach each distance.
+    counts: [f32; SAMPLES + 1],
+}
+
+impl<'a> Layout<'a> {
+    fn distance(sample: usize) -> f32 {
+        EDGE * ((sample as f32 / SAMPLES as f32 * 9.0).exp() - 1.0) / (9f32.exp() - 1.0)
+    }
+
+    fn new(spacings: &'a Spacings, pixel: f32, furthest: f32, coarser: f32) -> Self {
+        let mut layout = Self { spacings, pixel, coarser, step: 0.0, counts: [0.0; SAMPLES + 1] };
+        // The furthest rings need the most spokes. There, half of the error is for the gaps between spokes.
+        let samples = (1..=SAMPLES).map(Self::distance).filter(|r| *r < furthest);
+        let across = samples.map(|r| spacings.within(0.5 * layout.error(r)) / r).fold(0.1, f32::min);
+        // A whole number of spokes makes a full turn, and again in steps. So spokes stay where they are too.
+        layout.step = TAU / ((1.1f32.powf((TAU / across).log(1.1).ceil()) / WHOLE).ceil() * WHOLE);
+        for i in 0..SAMPLES {
+            let (from, to) = (Self::distance(i), Self::distance(i + 1));
+            layout.counts[i + 1] = layout.counts[i] + (to - from) / layout.gap((from + to) / 2.0);
+        }
+        layout
+    }
+
+    fn error(&self, r: f32) -> f32 {
+        if r < FAR { NEAR_ERROR } else { self.coarser * FAR_ERROR * self.pixel * r }
+    }
+
+    /// How far apart rings are.
+    fn gap(&self, r: f32) -> f32 {
+        let left = self.error(r) - self.spacings.error(r * self.step * self.stride(r));
+        // The second is for foam and light, which are only mixed evenly between points.
+        self.spacings.within(left).min(self.coarser * (2.0 + r / 80.0))
+    }
+
+    /// How many spokes further the next one is that a ring at `r` uses.
+    fn stride(&self, r: f32) -> f32 {
+        // Foam and light are only mixed evenly between points, so not too far apart.
+        let fits = |stride: &f32| {
+            let across = r * self.step * stride;
+            across < 2.0 + r / 80.0 && self.spacings.error(across) <= 0.3 * self.error(r)
+        };
+        (1..=HALVINGS as i32).rev().map(|i| 2f32.powi(i)).find(fits).unwrap_or(1.0)
+    }
+
+    /// How many rings it takes to reach `r`.
+    fn count(&self, r: f32) -> f32 {
+        let i = (1..SAMPLES).find(|i| Self::distance(*i) >= r).unwrap_or(SAMPLES);
+        let (from, to) = (Self::distance(i - 1), Self::distance(i));
+        let share = ((r - from) / (to - from)).clamp(0.0, 1.0);
+        self.counts[i - 1] + (self.counts[i] - self.counts[i - 1]) * share
+    }
+
+    /// The first and the last ring that are needed, counted from the eye.
+    fn between(&self, nearest: f32, furthest: f32) -> (usize, usize) {
+        ((self.count(nearest) as usize).saturating_sub(1), self.count(furthest).ceil() as usize + 1)
+    }
+
+    fn radii(&self, (first, last): (usize, usize)) -> Vec<f32> {
+        let mut i = 1;
+        let mut radii: Vec<f32> = (first..=last)
+            .map(|ring| {
+                while i < SAMPLES && self.counts[i] < ring as f32 {
+                    i += 1;
+                }
+                let (from, to) = (self.counts[i - 1], self.counts[i]);
+                let share = ((ring as f32 - from) / (to - from)).clamp(0.0, 1.0);
+                Self::distance(i - 1) + (Self::distance(i) - Self::distance(i - 1)) * share
+            })
+            .collect();
+        // Beyond the edge they would all lie on it.
+        radii.dedup();
+        radii
+    }
+}
+
+/// So that every ring can leave out spokes and still has the first and the last one.
+const WHOLE: f32 = (1 << HALVINGS) as f32;
+
 impl GridTerms {
     /// `lines` is the height of the picture in pixels.
     pub fn new(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> Self {
-        // Coarser until there is room. Steps and not a smooth change, so that the points stay where they are
-        // while the camera only turns.
-        (0..100)
-            .map(|i| Self::with_error(view, swell, spacings, lines, 1.1f32.powi(i)))
-            .find_map(|grid| grid)
-            .unwrap_or_default()
-    }
-
-    fn with_error(view: &View, swell: &Swell, spacings: &Spacings, lines: f32, coarser: f32) -> Option<Self> {
         // What is in view: from the steepest ray to the flattest.
         let up = view.eye.y - view.sea_level;
         let reach = swell.height * 1.3 + 0.1;
         let (mut nearest, mut furthest) = (0.0, EDGE);
         if up.abs() > reach {
-            let falls = |ray: &Vec3| -ray.y * up.signum() / ray.xz().length().max(1e-6);
-            let steepest = view.rays.iter().map(falls).fold(f32::MIN, f32::max);
-            let flattest = view.rays.iter().map(falls).fold(f32::MAX, f32::min);
-            if !view.sees_pole && steepest > 0.0 {
+            let [steepest, flattest] = view.falls(-up.signum());
+            if steepest > 0.0 {
                 nearest = 0.9 * (up.abs() - reach) / steepest;
             }
             if flattest > 0.0 {
                 furthest = (1.1 * (up.abs() + reach) / flattest).min(EDGE);
             }
         }
-        let error = |r: f32| coarser * if r < FAR { NEAR_ERROR } else { FAR_ERROR * view.pixel * r };
-        // The furthest rings need the most spokes. There, half of the error is for the gaps between spokes.
-        let samples = (0..200).map(|i| EDGE.powf(i as f32 / 199.0)).filter(|r| *r < furthest);
-        let across = samples.map(|r| spacings.within(0.5 * error(r)) / r).fold(0.1, f32::min);
-        // A whole number of spokes makes a full turn, and again in steps. So spokes stay where they are too.
-        const WHOLE: f32 = (1 << HALVINGS) as f32;
-        let in_a_turn = (1.1f32.powf((TAU / across).log(1.1).ceil()) / WHOLE).ceil() * WHOLE;
-        let step = TAU / in_a_turn;
-        let mut radii = vec![0f32];
-        while *radii.last().unwrap() < EDGE {
-            let r = *radii.last().unwrap();
-            // The second is for foam and light, which are only mixed evenly between points.
-            let left = error(r) - spacings.error(r * step * Self::stride(r, step, spacings, error(r)));
-            let gap = spacings.within(left).min(coarser * (2.0 + r / 80.0));
-            radii.push((r + gap).min(EDGE));
-            if radii.len() > MOST_RINGS {
-                return None;
-            }
-        }
-        let first_ring = radii.partition_point(|r| *r <= nearest).saturating_sub(1);
-        let rings = (radii.partition_point(|r| *r < furthest) + 1).min(radii.len());
-
         let angle = |ray: Vec3| ray.z.atan2(ray.x);
         let middle = angle(view.rays[0]);
         let away = |ray: &Vec3| (angle(*ray) - middle + PI).rem_euclid(TAU) - PI;
         let half = view.rays.iter().map(|ray| away(ray).abs()).fold(0.0, f32::max) * 1.02;
         let all_around = view.sees_pole || half > 0.9 * PI;
-        let half_count = ((half / step + 2.0) / WHOLE).ceil() * WHOLE;
-        let (first_angle, spokes) = if all_around || 2.0 * half_count >= in_a_turn {
-            (-PI, in_a_turn as usize + 1)
-        } else {
-            (-half_count * step, 2 * half_count as usize + 1)
+        let first_and_count = |step: f32| {
+            let in_a_turn = (TAU / step).round();
+            let half_count = ((half / step + 2.0) / WHOLE).ceil() * WHOLE;
+            if all_around || 2.0 * half_count >= in_a_turn {
+                (-PI, in_a_turn as usize + 1)
+            } else {
+                (-half_count * step, 2 * half_count as usize + 1)
+            }
         };
-        if spokes * rings > MOST_POINTS {
-            return None;
+        // Coarser until there is room, in steps and not smoothly, so that the points stay where they are while the
+        // camera only turns.
+        let layout = |i: i32| Layout::new(spacings, view.pixel, furthest, 1.1f32.powi(i));
+        let fits = |layout: &Layout| {
+            let (first, last) = layout.between(nearest, furthest);
+            let rings = last - first + 1;
+            rings <= MOST_RINGS && rings * first_and_count(layout.step).1 <= MOST_POINTS
+        };
+        let mut best = layout(0);
+        if !fits(&best) {
+            let (mut too_fine, mut enough) = (0, 128);
+            best = layout(enough);
+            while enough - too_fine > 1 {
+                let middle = layout((too_fine + enough) / 2);
+                if fits(&middle) {
+                    (enough, best) = ((too_fine + enough) / 2, middle);
+                } else {
+                    too_fine = (too_fine + enough) / 2;
+                }
+            }
         }
-        let ahead = Vec2::from_angle((middle / step).round() * step);
-        let sparse = std::array::from_fn(|i| {
-            let stride = (2 << i) as f32;
-            radii.partition_point(|r| Self::stride(*r, step, spacings, error(*r)) >= stride) as u32
+        let mut radii = best.radii(best.between(nearest, furthest));
+        let (first_angle, spokes) = first_and_count(best.step);
+        // Rings before the first distance at which a stride no longer fits.
+        let sparse: [u32; HALVINGS] = std::array::from_fn(|i| {
+            let fits = |r: &f32| *r < furthest && best.stride(*r) >= (2 << i) as f32;
+            let until = (1..=SAMPLES).map(Layout::distance).take_while(fits).last().unwrap_or(0.0);
+            radii.partition_point(|ring| *ring <= until) as u32
         });
-        let sparse = UVec4::from_array(sparse);
-        let last = *radii.last().unwrap();
-        radii.resize(MOST_RINGS, last);
-        Some(Self {
+        let rings = radii.len();
+        radii.resize(MOST_RINGS, radii[rings - 1]);
+        Self {
             radii: std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4])),
             eye: view.eye,
             level: view.sea_level,
-            ahead,
+            ahead: Vec2::from_angle((middle / best.step).round() * best.step),
             first_angle,
-            step,
-            first_ring: first_ring as u32,
+            step: best.step,
             rings: rings as u32,
             spokes: spokes as u32,
             waves: swell.real as u32,
-            sparse,
+            sparse: UVec4::from_array(sparse),
             pixel: view.pixel * 1080.0 / lines.max(1.0),
-        })
-    }
-
-    /// How many spokes further the next one is that a ring at `r` uses.
-    fn stride(r: f32, step: f32, spacings: &Spacings, error: f32) -> f32 {
-        // Foam and light are only mixed evenly between points, so not too far apart.
-        let fits =
-            |stride: &f32| r * step * stride < 2.0 + r / 80.0 && spacings.error(r * step * stride) <= 0.3 * error;
-        (1..=HALVINGS as i32).rev().map(|i| 2f32.powi(i)).find(fits).unwrap_or(1.0)
+        }
     }
 
     /// Whether there is anything to draw it from.
@@ -248,7 +326,7 @@ impl GridTerms {
     #[cfg(test)]
     fn count(&self) -> u32 {
         let stride = |ring: u32| 1 << self.sparse.to_array().iter().filter(|before| ring < **before).count();
-        (self.first_ring..self.rings).map(|ring| self.spokes.div_ceil(stride(ring))).sum()
+        (0..self.rings).map(|ring| self.spokes.div_ceil(stride(ring))).sum()
     }
 }
 
@@ -360,8 +438,8 @@ fn work_out(
         context.command_encoder().begin_compute_pass(&ComputePassDescriptor { label: Some("view_grid"), ..default() });
     pass.set_bind_group(0, &group, &[]);
     pass.set_pipeline(first);
-    let GridTerms { first_ring, rings, spokes, .. } = grid.place;
-    pass.dispatch_workgroups((rings - first_ring).div_ceil(8), spokes.div_ceil(8), 1);
+    let GridTerms { rings, spokes, .. } = grid.place;
+    pass.dispatch_workgroups(rings.div_ceil(8), spokes.div_ceil(8), 1);
     pass.set_pipeline(second);
     pass.dispatch_workgroups(spokes.div_ceil(16), 1, 1);
 }
@@ -381,9 +459,13 @@ mod tests {
                 let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
                 let place = Transform::from_xyz(5.0, height, 7.0).looking_to(Vec3::new(0.4, tilt, -1.0), Vec3::Y);
                 let view = View::new(&place, &Projection::Perspective(lens), 0.0);
+                LOOKED_UP.set(0);
                 let grid = GridTerms::new(&view, &swell, &spacings, 1080.0);
+                // A search that laid out every ring took hundreds of thousands, and 19 ms for each picture.
+                let work = LOOKED_UP.get();
+                assert!(work < 20_000, "{work} look-ups for {fov} degrees, {height} m up");
                 let radii: Vec<f32> = grid.radii.iter().flat_map(|r| r.to_array()).collect();
-                let seen = &radii[grid.first_ring as usize..grid.rings as usize];
+                let seen = &radii[..grid.rings as usize];
                 println!(
                     "{fov} degrees, {height} m up, tilt {tilt}: {:?} points, {} rings from {:.0} to {:.0} m, {} spokes, {:.1} m apart at the end",
                     grid.count(),

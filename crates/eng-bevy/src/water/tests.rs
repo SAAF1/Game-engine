@@ -583,11 +583,11 @@ fn open_water_is_right_to_a_pixel_through_every_lens() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_spyglass_shows_the_first_water_it_meets() {
-    first_water(&seas(), 601);
+    first_water(&seas(), 601, 100);
 }
 
-/// Looks at every `every`th pixel.
-fn first_water(seas: &[(&'static str, SeaState)], every: usize) {
+/// Looks at every `every`th pixel, which must be water at least `enough` times.
+fn first_water(seas: &[(&'static str, SeaState)], every: usize, enough: usize) {
     let _alone = alone();
     let sim = fake_sim();
     for (name, sea) in seas {
@@ -641,7 +641,7 @@ fn first_water(seas: &[(&'static str, SeaState)], every: usize) {
             println!(
                 "{name}, {fov_deg}°, {height} m up: of {seen} pixels the worst lies {hidden:.2} pixels behind a crest, {missing} missing"
             );
-            assert!(seen > 20 && hidden <= 1.0 && missing == 0);
+            assert!(seen > enough && hidden <= 1.0 && missing == 0);
         }
     }
 }
