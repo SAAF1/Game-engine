@@ -35,11 +35,15 @@ impl SeaState {
             if ![amplitude, wavelength, heading_deg, steepness, phase].iter().all(|v| v.is_finite()) {
                 return invalid(format!("wave {i}: every value must be a finite number"));
             }
-            if wavelength <= 0.0 {
-                return invalid(format!("wave {i}: wavelength must be above 0, not {wavelength}"));
+            // Far outside any real sea, but near enough that no slope or speed overflows.
+            if !(0.001..=1e9).contains(&wavelength) {
+                return invalid(format!("wave {i}: wavelength must be from 0.001 to 1e9 m, not {wavelength}"));
             }
             if amplitude < 0.0 || steepness < 0.0 {
                 return invalid(format!("wave {i}: amplitude and steepness can't be negative"));
+            }
+            if amplitude > 1000.0 {
+                return invalid(format!("wave {i}: amplitude must be at most 1000 m, not {amplitude}"));
             }
         }
         let fold = self.fold();
