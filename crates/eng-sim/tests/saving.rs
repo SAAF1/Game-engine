@@ -130,8 +130,12 @@ fn gate_3_a_new_process_ends_exactly_the_same() {
         std::fs::create_dir_all(&folder).unwrap();
         let mut game = Game::new(&path, players);
         game.run(HALF);
+        let start = std::time::Instant::now();
         let half = game.save();
-        println!("{}: {} kB", path.file_name().unwrap().display(), half.len() / 1000);
+        let saved = start.elapsed();
+        Game::load(&path, &half);
+        let (loaded, size) = (start.elapsed() - saved, half.len() / 1000);
+        println!("{}: {size} kB, saved in {saved:.1?}, loaded in {loaded:.1?}", path.file_name().unwrap().display());
         std::fs::write(folder.join("half"), half).unwrap();
         std::fs::write(folder.join("scenario"), path.to_str().unwrap()).unwrap();
         let (fingerprint, end) = go_on(game, HALF);

@@ -1,6 +1,6 @@
 # TASK: Commands, recording and replay
 
-- **Status:** IN REVIEW, branch `m3/g2-commands`
+- **Status:** DONE (#113)
 - **Owner:** `@gemini` wrote `eng-input` (PR #78). The Physics lane reviewed it, fixed what it found, moved it into `crates/` and connected it to `eng-sim`
 - **Reviewer:** the Sim lane
 - **Milestone / gate:** 3, job G2, gates 2 and 4
@@ -47,4 +47,3 @@ This is the part that needs no change to our crates. The Sim lane connects it to
 
 ## Still open
 - Real keyboards, mice and gamepads: `eng-bevy` has to fill `DeviceInput`.
-- G3 in `eng-sim` has to save `Mapper`, `CommandQueue`, and per player `ahead`, `leapt` and the last command.

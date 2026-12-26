@@ -12,6 +12,15 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
 
+**Saved games:** `Sim::save` gives everything the next step depends on as one text file, and `Sim::resume` goes on from it, also in another process.
+
+- **It goes on exactly** where [physics does](../eng-physics/README.md#saving), and nearly the same elsewhere. `Resumed::exact` says which.
+- The file needs its scenario. If anything in that changed that changes how it plays, the save is refused: an update of a scene makes older saves of it useless.
+- `Controls` takes what a game keeps between hands and `Runner::command`: the state of the keys and the queue. Without the keys, one that is held down counts as pressed again.
+- The ship, crates and shots of `m1.scenario.ron` make 203 kB: 6 ms to save and 47 ms to load, on a cloud machine without full optimisation.
+- Hits and falls of the last step aren't in the file, so nothing is heard or counted twice. Neither is a running `Recorder` or `Recording`.
+- What changes as a scenario runs lives in `State` in [`sim.rs`](./src/sim.rs). Put new things there, and they are saved. The check in [`save.rs`](./src/save.rs) doesn't compile until it names them too.
+
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.
 
 **Each step:** start the events that are due, sample the ocean and push the hulls, step physics, build the `Frame`. An event at time `t` belongs to the step that starts nearest to `t`.
