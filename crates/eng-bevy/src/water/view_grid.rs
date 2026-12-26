@@ -45,6 +45,9 @@ const FAR_ERROR: f32 = 0.65;
 /// From here on, in metres. Gate 5 changes from one to the other at 150 m.
 const FAR: f32 = 130.0;
 
+/// See [`GridTerms::too_rough`].
+pub const TOO_ROUGH: f32 = 3.2;
+
 /// Where the points are for one view.
 #[derive(ShaderType, Clone, Copy, Debug)]
 pub struct GridTerms {
@@ -245,6 +248,19 @@ const WHOLE: f32 = (1 << HALVINGS) as f32;
 impl GridTerms {
     /// `lines` is the height of the picture in pixels.
     pub fn new(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> Self {
+        Self::and_coarser(view, swell, spacings, lines).0
+    }
+
+    /// How many times coarser than wanted the points are through a strong spyglass, for lack of room. Seas up to
+    /// [`TOO_ROUGH`] passed gate 5 there, and of three above it, one did.
+    pub fn too_rough(swell: &Swell, spacings: &Spacings) -> f32 {
+        let lens = PerspectiveProjection { fov: 2.5f32.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
+        let view = View::new(&Transform::from_xyz(0.0, 18.0, 0.0), &Projection::Perspective(lens), 0.0);
+        Self::and_coarser(&view, swell, spacings, 1080.0).1
+    }
+
+    /// Also returns how much coarser it is than wanted, because there is only so much room.
+    fn and_coarser(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> (Self, f32) {
         // What is in view: from the steepest ray to the flattest.
         let up = view.eye.y - view.sea_level;
         let reach = swell.height * 1.3 + 0.1;
@@ -303,7 +319,7 @@ impl GridTerms {
         });
         let rings = radii.len();
         radii.resize(MOST_RINGS, radii[rings - 1]);
-        Self {
+        let grid = Self {
             radii: std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4])),
             eye: view.eye,
             level: view.sea_level,
@@ -315,7 +331,8 @@ impl GridTerms {
             waves: swell.real as u32,
             sparse: UVec4::from_array(sparse),
             pixel: view.pixel * 1080.0 / lines.max(1.0),
-        }
+        };
+        (grid, best.coarser)
     }
 
     /// Whether there is anything to draw it from.
@@ -479,5 +496,20 @@ mod tests {
                 assert!(seen.windows(2).all(|r| r[0] < r[1]), "{seen:?}");
             }
         }
+    }
+
+    /// These are the winds measured for `REQ-gate-5-water.md`, those that pass first.
+    #[test]
+    fn seas_too_rough_for_a_spyglass_are_known() {
+        let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap().wind.unwrap();
+        let rough = |(wind_speed_10m, fetch): (f64, f64)| {
+            let wind = eng_ocean::WindSea { wind_speed_10m, fetch, ..sea.clone() };
+            let swell = Swell::new(&SeaState { wind: Some(wind), ..default() });
+            let rough = GridTerms::too_rough(&swell, &Spacings::new(&swell));
+            println!("{wind_speed_10m} m/s over {fetch} m: {rough:.2} times too coarse");
+            rough
+        };
+        assert!([(12.0, 150e3), (12.0, 20e3), (15.0, 10e3)].map(rough).iter().all(|rough| *rough < TOO_ROUGH));
+        assert!([(20.0, 20e3), (30.0, 1500e3)].map(rough).iter().all(|rough| *rough > TOO_ROUGH));
     }
 }

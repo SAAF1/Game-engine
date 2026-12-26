@@ -214,10 +214,10 @@ fn open_water_in_a_wind_is_right_100_km_out() {
 #[ignore = "9 minutes, for REQ-gate-5-water.md"]
 fn open_water_in_other_winds() {
     let seas = [
+        ("30 m/s, 1500 km", 30.0, 1500e3),
         ("15 m/s, 10 km", 15.0, 10e3),
         ("20 m/s, 20 km", 20.0, 20e3),
         ("20 m/s, 500 km", 20.0, 500e3),
-        ("30 m/s, 1500 km", 30.0, 1500e3),
     ];
     let seas = seas.map(|(name, speed, fetch)| {
         let mut sea = wind_sea(1);

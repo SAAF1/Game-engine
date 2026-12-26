@@ -43,7 +43,7 @@ use sea::{MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
 use spray::{BURSTS, Bow, Burst, SprayMaterial};
 use std::collections::HashMap;
-use view_grid::{GridTerms, Spacings, ViewGrid};
+use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub struct WaterPlugin;
@@ -409,6 +409,9 @@ fn spawn(
         std::array::from_fn(|_| images.add(tiles.next().unwrap_or_else(ripples::no_image)));
     let mirror = images.add(mirror_image(UVec2::splat(2)));
     commands.insert_resource(MirrorImage(mirror.clone()));
+    if prepared.swell.ripples.is_some() && GridTerms::too_rough(&prepared.swell, &prepared.spacings) > TOO_ROUGH {
+        warn!("this sea is so rough that far water may be more than a pixel off through a strong spyglass");
+    }
     // The shore's waves are drawn on the mesh, which the grid doesn't know about.
     let view_grid = ViewGrid::new(prepared.swell.ripples.is_some() && prepared.floor.is_none(), &mut buffers);
     let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
