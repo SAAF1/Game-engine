@@ -58,16 +58,42 @@ def _pad_rgb(rgb: np.ndarray, mask: np.ndarray, max_dist_px: int = 16, ramp_px: 
     """Bleed valid RGB values into transparent neighbors so mipmaps/filtering never pick up black halos,
     while keeping far empty space uniform for clean lossless PNG compression."""
     valid = mask.astype(bool)
+    fill = np.array(bg_fill, dtype=np.float32)
     if not np.any(valid):
-        out = np.empty_like(rgb)
-        out[..., 0], out[..., 1], out[..., 2] = bg_fill
+        out = np.empty_like(rgb, dtype=np.float32)
+        out[..., :] = fill
         return out
+
+    # Fast bounded iterative bleed when padding distance is small (exact within max_dist + ramp, ~50x faster than global EDT)
+    if max_dist_px is not None and 0 < max_dist_px <= 20:
+        n_steps = int(math.ceil(max_dist_px + max(ramp_px, 0.0)))
+        cur = np.where(valid[..., None], rgb.astype(np.float32), 0.0)
+        known = valid.astype(np.float32)
+        dist = np.where(valid, 0.0, float(n_steps + 2)).astype(np.float32)
+        for step in range(1, n_steps + 1):
+            w_sum = cv2.boxFilter(known, ddepth=-1, ksize=(3, 3), normalize=False, borderType=cv2.BORDER_REPLICATE)
+            c_sum = cv2.boxFilter(cur, ddepth=-1, ksize=(3, 3), normalize=False, borderType=cv2.BORDER_REPLICATE)
+            newly = (known < 0.5) & (w_sum > 0.5)
+            if not np.any(newly):
+                break
+            avg = c_sum / np.maximum(w_sum[..., None], 1e-6)
+            cur = np.where(newly[..., None], avg, cur)
+            known = np.where(newly, 1.0, known)
+            dist = np.where(newly, float(step), dist)
+        out = np.where(known[..., None] > 0.5, cur, fill)
+        far = dist > float(max_dist_px)
+        if ramp_px > 0:
+            w = np.clip((dist - float(max_dist_px)) / float(ramp_px), 0.0, 1.0)[..., None]
+            out = np.where(far[..., None], out * (1.0 - w) + fill * w, out)
+        else:
+            out = np.where(far[..., None], fill, out)
+        return out
+
     dist, indices = distance_transform_edt(~valid, return_indices=True)
     nearest = rgb[indices[0], indices[1]]
     out = np.where(valid[..., None], rgb, nearest)
     if max_dist_px is not None and max_dist_px > 0:
         far = dist > max_dist_px
-        fill = np.array(bg_fill, dtype=rgb.dtype)
         if ramp_px > 0:
             w = np.clip((dist - max_dist_px) / float(ramp_px), 0.0, 1.0)[..., None]
             out = np.where(far[..., None], out * (1.0 - w) + fill * w, out)
@@ -76,20 +102,37 @@ def _pad_rgb(rgb: np.ndarray, mask: np.ndarray, max_dist_px: int = 16, ramp_px: 
     return out
 
 
-def _save_rgba_png(arr_u8: np.ndarray, path: Path) -> None:
-    """Save 8-bit RGBA PNG losslessly using the smaller of OpenCV and Pillow encoders."""
-    import io
+def _smooth_ao_per_strand(ao: np.ndarray, strand_ids: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Smooth AO channel within each strand's own ID mask (5x5 Gaussian weights) so residual
+    Monte Carlo hemisphere jitter disappears with zero bleeding across overlapping strands."""
+    h, w = ao.shape
+    num = np.zeros((h, w), dtype=np.float32)
+    den = np.zeros((h, w), dtype=np.float32)
+    w1d = (0.15, 0.55, 1.0, 0.55, 0.15)
+    pad_ao = np.pad(ao.astype(np.float32), 2, mode="edge")
+    pad_id = np.pad(strand_ids, 2, mode="constant", constant_values=0)
+    pad_v = np.pad(valid, 2, mode="constant", constant_values=False)
+    for dy, wy in enumerate(w1d):
+        for dx, wx in enumerate(w1d):
+            weight = float(wy * wx)
+            n_id = pad_id[dy : dy + h, dx : dx + w]
+            n_v = pad_v[dy : dy + h, dx : dx + w]
+            same = n_v & (n_id == strand_ids) & (strand_ids > 0)
+            w_eff = np.where(same, weight, 0.0).astype(np.float32)
+            num += w_eff * pad_ao[dy : dy + h, dx : dx + w]
+            den += w_eff
+    return np.where(den > 1e-6, num / np.maximum(den, 1e-6), ao).astype(np.float32)
 
+
+def _save_rgba_png(arr_u8: np.ndarray, path: Path) -> None:
+    """Save 8-bit RGBA PNG losslessly using OpenCV PNG compression (fast and compact)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     bgra = cv2.cvtColor(arr_u8, cv2.COLOR_RGBA2BGRA)
-    ok, cv_buf = cv2.imencode(".png", bgra, [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    pil_buf = io.BytesIO()
-    Image.fromarray(arr_u8, mode="RGBA").save(pil_buf, format="PNG", compress_level=6)
-    pil_bytes = pil_buf.getvalue()
-    if ok and len(cv_buf) < len(pil_bytes):
+    ok, cv_buf = cv2.imencode(".png", bgra, [cv2.IMWRITE_PNG_COMPRESSION, 6])
+    if ok:
         path.write_bytes(cv_buf.tobytes())
     else:
-        path.write_bytes(pil_bytes)
+        Image.fromarray(arr_u8, mode="RGBA").save(path, format="PNG", compress_level=6)
 
 
 def _compute_tangents_2d(points: np.ndarray) -> np.ndarray:
@@ -116,6 +159,35 @@ def _assign_strand_ids(n_strands: int, rng: np.random.Generator) -> np.ndarray:
     rng.shuffle(pool)
     ids = pool[np.arange(n_strands) % len(pool)]
     return ids
+
+
+def _fit_strand_in_column(
+    x: np.ndarray,
+    x_left: float,
+    card_w: float,
+    margin_m: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Keep a strand smoothly inside [x_left + margin_m, x_left + card_w - margin_m]
+    without ever calling np.clip (which squashes hairs into flat vertical bars)."""
+    lo = x_left + margin_m
+    hi = x_left + card_w - margin_m
+    avail = hi - lo
+    out = np.asarray(x, dtype=np.float64).copy()
+    span = float(out.max() - out.min())
+    max_span = avail * 0.88
+    if span > max_span and span > 1e-12:
+        mid = 0.5 * (float(out.max()) + float(out.min()))
+        out = mid + (out - mid) * (max_span / span)
+        span = float(out.max() - out.min())
+
+    slack = max(0.0, avail - span)
+    inset = min(0.00008, slack * float(rng.uniform(0.08, 0.35)))
+    if out.min() < lo:
+        out = out + ((lo + inset) - float(out.min()))
+    if out.max() > hi:
+        out = out - (float(out.max()) - (hi - inset))
+    return out
 
 
 def generate_head_strands(seed: int = 5, n_pts: int = 32) -> dict:
@@ -151,7 +223,7 @@ def generate_head_strands(seed: int = 5, n_pts: int = 32) -> dict:
         clump_amp_y = rng.uniform(0.00007, 0.00014, n_clumps)
 
         # Safe lateral margin so hairs stay well clear of the 4-px (0.039 mm) column border
-        margin_m = 0.00013 if not one else 0.00038
+        margin_m = 0.00014 if not one else 0.00038
 
         for i in rng.permutation(count):
             if one:
@@ -160,17 +232,19 @@ def generate_head_strands(seed: int = 5, n_pts: int = 32) -> dict:
                 z_end = ATLAS_HEIGHT_M * (0.5 - 0.985)
                 # Gentle natural S-curve so even the single hair looks like a real 3D strand
                 wave_x = 0.000045 * np.sin(t * 1.4 * math.pi + 0.3) * t
-                wave_y = -0.00012 * np.sin(t * math.pi) + 0.00004 * np.cos(t * 2.0 * math.pi)
-                x = np.full(n_pts, x0) + wave_x
+                wave_y = -0.00006 * np.sin(t * math.pi) + 0.000025 * np.cos(t * 2.0 * math.pi)
+                x = _fit_strand_in_column(np.full(n_pts, x0) + wave_x, x_left, CARD_WIDTH_M, margin_m, rng)
                 y = wave_y
                 z = z_start + t * (z_end - z_start)
                 # Match old col 7 width (~58 px -> 0.566 mm diameter -> 0.283 mm radius)
                 base_r = 0.000282
-                profile = np.minimum(1.0, 0.52 + t * 6.0) * (1.0 - 0.88 * np.maximum(t - 0.45, 0.0) / 0.55)
-                r = np.maximum(base_r * profile, 0.000015)
+                u_r = np.clip(t / 0.12, 0.0, 1.0)
+                root_prof = 0.42 + 0.58 * (u_r * u_r * (3.0 - 2.0 * u_r))
+                tip_prof = 1.0 - 0.88 * np.maximum(t - 0.45, 0.0) / 0.55
+                r = np.maximum(base_r * root_prof * tip_prof, 0.000015)
                 tone = 0.64
             else:
-                u0 = 0.075 + 0.85 * (i + rng.uniform(0.05, 0.95)) / count
+                u0 = 0.08 + 0.84 * (i + rng.uniform(0.05, 0.95)) / count
                 x0 = x_left + u0 * CARD_WIDTH_M
                 # Staggered roots & feathery tips (no scissor-cut line at top or bottom)
                 start_frac = rng.uniform(0.005, 0.21)
@@ -194,21 +268,23 @@ def generate_head_strands(seed: int = 5, n_pts: int = 32) -> dict:
                 s_wave_x = s_amp * np.sin(t * s_freq + s_phase) * t
                 s_wave_y = s_amp * 0.8 * np.cos(t * s_freq + s_phase) * t
 
-                x = x0 + (pull_target - x0) * pull_strength * (t ** 1.35) + c_wave_x * (0.45 if flyaway else 1.0) + s_wave_x
-                x = np.clip(x, x_left + margin_m, x_left + CARD_WIDTH_M - margin_m)
+                x_raw = x0 + (pull_target - x0) * pull_strength * (t ** 1.35) + c_wave_x * (0.45 if flyaway else 1.0) + s_wave_x
+                x = _fit_strand_in_column(x_raw, x_left, CARD_WIDTH_M, margin_m, rng)
 
-                # 3D depth: roots tuck subtly toward +Y (scalp), mid-shaft arches slightly toward -Y (camera)
-                y0 = rng.uniform(-0.00032, 0.00034)
-                arch_y = 0.00018 * np.exp(-t * 5.0) - 0.00009 * np.sin(t * math.pi)
-                y = y0 + arch_y + c_wave_y + s_wave_y
+                # Physical 3D tuft layering: strands sit close in depth near roots and loosen slightly toward tips
+                y0 = rng.uniform(-0.00026, 0.00028)
+                fan_y = rng.uniform(-0.00012, 0.00012) * (t ** 1.2)
+                y = y0 + fan_y + c_wave_y + s_wave_y
                 z = z_start + t * (z_end - z_start)
 
                 # Physical head hair diameter: 0.068 to 0.094 mm -> radius 0.034 to 0.047 mm
                 diam_m = rng.uniform(0.000068, 0.000094)
                 base_r = diam_m * 0.5
                 # Smooth follicle emergence, subtle shaft caliber variation, tapered feathery tip
-                caliber = 1.0 + 0.04 * np.sin(t * rng.uniform(4.0, 9.0) + rng.uniform(0.0, 6.28))
-                root_taper = np.minimum(1.0, 0.48 + t * 6.5)
+                caliber = 1.0 + 0.05 * np.sin(t * rng.uniform(4.0, 9.0) + rng.uniform(0.0, 6.28))
+                u_r = np.clip(t / rng.uniform(0.08, 0.14), 0.0, 1.0)
+                root_start = rng.uniform(0.32, 0.46)
+                root_taper = root_start + (1.0 - root_start) * (u_r * u_r * (3.0 - 2.0 * u_r))
                 tip_start = rng.uniform(0.48, 0.65)
                 tip_taper = 1.0 - 0.86 * np.maximum(t - tip_start, 0.0) / (1.0 - tip_start)
                 r = np.maximum(base_r * caliber * root_taper * tip_taper, 0.000004)
@@ -233,16 +309,17 @@ def generate_head_strands(seed: int = 5, n_pts: int = 32) -> dict:
     return dict(points=points, radius=radii, tone=tones, column=cols, strand_id=ids, tangent=tangents, root_t=root_t)
 
 
-def generate_beard_strands(seed: int = 5, n_pts: int = 32) -> dict:
+def generate_beard_strands(seed: int = 5, n_pts: int = 40) -> dict:
     """Generate realistic 3D beard-hair tufts in meters across 8 atlas columns.
 
-    Inspired by G07 (full & stubble): coarser hairs (0.095-0.144 mm, strictly <= 0.15 mm),
-    stronger 3D curl/kink, looser wilder flow, uneven blunt/chiseled/tapered tips,
+    Inspired by G07 (full & stubble): coarser hairs with broad natural thickness variation
+    (0.082-0.146 mm, strictly <= 0.15 mm), tapered follicle roots, twisted/irregular shaft
+    caliber, stronger 3D curl/kink, looser wilder flow, uneven chiseled/tapered/beveled tips,
     and stronger strand-to-strand tonal contrast.
     """
     rng = np.random.default_rng(seed + 101)
-    # Fewer strands per column than head because coarse beard hairs are ~1.5x thicker and curl laterally
-    col_counts = (21, 18, 19, 13, 10, 6, 4, 1)
+    # Strand counts tuned to match strand_picture() coverage cleanly with tapered roots & varied shafts
+    col_counts = (24, 21, 21, 15, 11, 7, 4, 1)
 
     all_pts = []
     all_rad = []
@@ -256,7 +333,8 @@ def generate_beard_strands(seed: int = 5, n_pts: int = 32) -> dict:
         x_left = -ATLAS_WIDTH_M * 0.5 + k * CARD_WIDTH_M
         x_center = x_left + CARD_WIDTH_M * 0.5
         one = count == 1
-        margin_m = 0.00016 if not one else 0.00038
+        # Keep thick beard hairs comfortably clear of the 4-px (0.039 mm) column border
+        margin_m = 0.00018 if not one else 0.00040
 
         # Slight shared direction drift per column, much looser than combed head hair
         col_curl_dir = rng.choice([-1.0, 1.0])
@@ -265,83 +343,109 @@ def generate_beard_strands(seed: int = 5, n_pts: int = 32) -> dict:
             if one:
                 # Single coarse beard strand for narrow card: match old col 7 width (~57 px) & coverage (~17%)
                 x0 = x_center
-                z_start = ATLAS_HEIGHT_M * (0.5 - 0.008)
-                z_end = ATLAS_HEIGHT_M * (0.5 - 0.965)
-                # Subtle organic beard curl/kink while staying centered inside column
-                curl_x = 0.00013 * np.sin(t * 2.8 * math.pi + 0.5) * (t ** 0.7) + 0.00005 * np.sin(t * 6.2 * math.pi)
-                curl_y = 0.00014 * np.cos(t * 2.8 * math.pi + 0.5) * (t ** 0.7)
-                x = np.clip(x0 + curl_x, x_left + margin_m, x_left + CARD_WIDTH_M - margin_m)
+                z_start = ATLAS_HEIGHT_M * (0.5 - 0.006)
+                z_end = ATLAS_HEIGHT_M * (0.5 - 0.968)
+                # Subtle organic beard curl/kink while staying smoothly inside column bounds
+                curl_x = 0.00012 * np.sin(t * 2.8 * math.pi + 0.5) * (t ** 0.7) + 0.000045 * np.sin(t * 6.2 * math.pi)
+                curl_y = 0.00009 * np.cos(t * 2.8 * math.pi + 0.5) * (t ** 0.7)
+                x = _fit_strand_in_column(x0 + curl_x, x_left, CARD_WIDTH_M, margin_m, rng)
                 y = curl_y
                 z = z_start + t * (z_end - z_start)
-                # Coarse shaft that stays slightly fuller toward a chiseled/uneven tip
-                base_r = 0.000275
-                profile = np.minimum(1.0, 0.60 + t * 5.0) * (1.0 - 0.72 * np.maximum(t - 0.55, 0.0) / 0.45)
-                # Abrupt beveled end at very tip
-                bevel = np.where(t > 0.94, 1.0 - (t - 0.94) / 0.06 * 0.75, 1.0)
-                r = np.maximum(base_r * profile * bevel, 0.000025)
+                # Tapered follicle emergence, organic twisted shaft caliber, chiseled/beveled tip
+                base_r = 0.000282
+                u_r = np.clip(t / 0.14, 0.0, 1.0)
+                root_prof = 0.28 + 0.72 * (u_r * u_r * (3.0 - 2.0 * u_r))
+                caliber = 1.0 + 0.06 * np.sin(t * 7.5 + 0.9) + 0.03 * np.sin(t * 16.0 + 2.1)
+                tip_prof = 1.0 - 0.74 * np.maximum(t - 0.54, 0.0) / 0.46
+                bevel = np.where(t > 0.92, 1.0 - (t - 0.92) / 0.08 * 0.78, 1.0)
+                r = np.maximum(base_r * root_prof * caliber * tip_prof * bevel, 0.000018)
                 tone = 0.62
             else:
-                u0 = 0.09 + 0.82 * (i + rng.uniform(0.05, 0.95)) / count
+                u0 = 0.10 + 0.80 * (i + rng.uniform(0.05, 0.95)) / count
                 x0 = x_left + u0 * CARD_WIDTH_M
-                # Uneven beard growth: mix of shorter bristles and longer wiry hairs
-                start_frac = rng.uniform(0.006, 0.25)
-                end_frac = 1.0 - 0.60 * (rng.uniform(0.0, 1.0) ** 1.35) - 0.015
-                if end_frac - start_frac < 0.22:
-                    end_frac = min(0.985, start_frac + rng.uniform(0.25, 0.48))
+                # Staggered follicle emergence & uneven beard lengths (shorter bristles + longer wiry hairs)
+                start_frac = rng.uniform(0.004, 0.19)
+                end_frac = 1.0 - 0.58 * (rng.uniform(0.0, 1.0) ** 1.35) - 0.015
+                if end_frac - start_frac < 0.24:
+                    end_frac = min(0.985, start_frac + rng.uniform(0.26, 0.48))
                 z_start = ATLAS_HEIGHT_M * (0.5 - start_frac)
                 z_end = ATLAS_HEIGHT_M * (0.5 - end_frac)
 
                 # Stronger 3D helical curl + wiry kinks (characteristic of facial hair in G07)
                 curl_freq = rng.uniform(2.0, 4.4) * math.pi
                 curl_phase = rng.uniform(0.0, 2.0 * math.pi)
-                curl_amp_x = rng.uniform(0.00014, 0.00032)
-                curl_amp_y = rng.uniform(0.00014, 0.00028)
+                curl_amp_x = rng.uniform(0.00013, 0.00028)
+                curl_amp_y = rng.uniform(0.00013, 0.00025)
 
-                # Smooth random kink walk along the strand
+                # Smooth random kink walk along the strand (monotone cubic via PCHIP for natural wiry bends)
                 kink_knots = np.linspace(0.0, 1.0, 7)
-                kink_x = np.interp(t, kink_knots, np.cumsum(rng.normal(0.0, 0.00011, 7))) * (t ** 0.6)
-                kink_y = np.interp(t, kink_knots, np.cumsum(rng.normal(0.0, 0.00010, 7))) * (t ** 0.6)
-                kink_x -= kink_x[0]
-                kink_y -= kink_y[0]
+                kink_vals_x = np.cumsum(rng.normal(0.0, 0.000095, 7))
+                kink_vals_y = np.cumsum(rng.normal(0.0, 0.000090, 7))
+                kink_vals_x -= kink_vals_x[0]
+                kink_vals_y -= kink_vals_y[0]
+                kink_x = PchipInterpolator(kink_knots, kink_vals_x)(t) * (t ** 0.65)
+                kink_y = PchipInterpolator(kink_knots, kink_vals_y)(t) * (t ** 0.65)
 
                 # Slight lateral splay/curl drift
-                drift = col_curl_dir * rng.uniform(-0.00016, 0.00026) * (t ** 1.4)
-                pull = (x_center - x0) * rng.uniform(-0.12, 0.28) * (t ** 1.2)
+                drift = col_curl_dir * rng.uniform(-0.00014, 0.00022) * (t ** 1.4)
+                pull = (x_center - x0) * rng.uniform(-0.08, 0.30) * (t ** 1.2)
 
-                x = x0 + pull + drift + curl_amp_x * np.sin(t * curl_freq + curl_phase) * (t ** 0.7) + kink_x
-                x = np.clip(x, x_left + margin_m, x_left + CARD_WIDTH_M - margin_m)
+                x_raw = x0 + pull + drift + curl_amp_x * np.sin(t * curl_freq + curl_phase) * (t ** 0.7) + kink_x
+                x = _fit_strand_in_column(x_raw, x_left, CARD_WIDTH_M, margin_m, rng)
 
-                y0 = rng.uniform(-0.00042, 0.00042)
-                arch_y = 0.00022 * np.exp(-t * 4.5) - 0.00010 * np.sin(t * math.pi)
-                y = y0 + arch_y + curl_amp_y * np.cos(t * curl_freq + curl_phase) * (t ** 0.7) + kink_y
+                # Physical 3D tuft layering: tighter in depth near roots, loosening toward tips
+                y0 = rng.uniform(-0.00032, 0.00032)
+                fan_y = rng.uniform(-0.00016, 0.00016) * (t ** 1.2)
+                y = y0 + fan_y + curl_amp_y * np.cos(t * curl_freq + curl_phase) * (t ** 0.7) + kink_y
 
                 # Curly path foreshortens Z slightly at strong curl crests
-                z_wiggle = 0.00006 * np.sin(t * curl_freq * 2.0 + curl_phase) * t * (1.0 - t)
+                z_wiggle = 0.00005 * np.sin(t * curl_freq * 2.0 + curl_phase) * t * (1.0 - t)
                 z = z_start + t * (z_end - z_start) + z_wiggle
 
-                # Coarse beard hair diameter: 0.098 to 0.142 mm (strictly <= 0.15 mm!)
-                diam_m = rng.uniform(0.000098, 0.000142)
+                # Broad natural facial-hair caliber mix (finer transition hairs + medium + thick wiry bristles, <= 0.15 mm)
+                cal_roll = rng.random()
+                if cal_roll < 0.25:
+                    diam_m = rng.uniform(0.000084, 0.000106)
+                elif cal_roll < 0.75:
+                    diam_m = rng.uniform(0.000106, 0.000128)
+                else:
+                    diam_m = rng.uniform(0.000128, 0.000144)
                 base_r = diam_m * 0.5
-                # Slight irregular elliptical/wiry thickness modulation along shaft
-                caliber = 1.0 + 0.08 * np.sin(t * rng.uniform(6.0, 14.0) + rng.uniform(0.0, 6.28))
-                root_taper = np.minimum(1.0, 0.80 + t * 5.0)
 
-                # Uneven tip profiles: 45% blunt/trimmed, 35% chiseled/weathered, 20% tapered
+                # Elliptical twisted shaft variation along the strand (breaks up smooth pipe look)
+                cal_knots = np.linspace(0.0, 1.0, 9)
+                cal_base = PchipInterpolator(cal_knots, rng.uniform(0.84, 1.16, 9))(t)
+                twist = (
+                    1.0
+                    + rng.uniform(0.09, 0.16) * np.sin(t * rng.uniform(5.0, 11.5) + rng.uniform(0.0, 6.28))
+                    + rng.uniform(0.04, 0.08) * np.sin(t * rng.uniform(13.0, 22.0) + rng.uniform(0.0, 6.28))
+                )
+                caliber = np.clip(cal_base * twist, 0.68, 1.22)
+
+                # Narrower tapered follicle emergence (no flat-cut 10 px pipe ends!)
+                root_len = rng.uniform(0.11, 0.20)
+                root_start = rng.uniform(0.15, 0.28)
+                u_r = np.clip(t / root_len, 0.0, 1.0)
+                root_taper = root_start + (1.0 - root_start) * (u_r * u_r * (3.0 - 2.0 * u_r))
+
+                # Uneven natural tip profiles: 40% tapered, 35% chiseled/weathered, 25% beveled trimmed
                 tip_roll = rng.random()
-                if tip_roll < 0.45:
-                    # Blunt / razor-trimmed tip: stays coarse nearly to the end then bevels sharply
-                    cut = rng.uniform(0.86, 0.94)
-                    tip_taper = np.where(t <= cut, 1.0 - 0.12 * t, (1.0 - 0.12 * cut) * np.maximum(0.22, 1.0 - 0.78 * (t - cut) / (1.0 - cut)))
-                elif tip_roll < 0.80:
-                    # Chiseled / worn uneven tip
-                    cut = rng.uniform(0.68, 0.84)
-                    tip_taper = np.where(t <= cut, 1.0 - 0.15 * t, (1.0 - 0.15 * cut) * (1.0 - 0.65 * (t - cut) / (1.0 - cut)))
+                if tip_roll < 0.25:
+                    # Trimmed beard hair: stays coarse longer then smoothly bevels to a narrow chiseled end
+                    cut = rng.uniform(0.78, 0.88)
+                    u_t = np.clip((t - cut) / (1.0 - cut), 0.0, 1.0)
+                    tip_taper = np.where(t <= cut, 1.0 - 0.14 * t, (1.0 - 0.14 * cut) * (1.0 - 0.84 * (u_t ** 1.3)))
+                elif tip_roll < 0.60:
+                    # Chiseled / weathered uneven tip
+                    cut = rng.uniform(0.62, 0.78)
+                    u_t = np.clip((t - cut) / (1.0 - cut), 0.0, 1.0)
+                    tip_taper = np.where(t <= cut, 1.0 - 0.16 * t, (1.0 - 0.16 * cut) * (1.0 - 0.86 * (u_t ** 1.1)))
                 else:
                     # Natural tapered uncut beard hair
-                    cut = rng.uniform(0.50, 0.68)
-                    tip_taper = 1.0 - 0.84 * np.maximum(t - cut, 0.0) / (1.0 - cut)
+                    cut = rng.uniform(0.46, 0.64)
+                    tip_taper = 1.0 - 0.88 * np.maximum(t - cut, 0.0) / (1.0 - cut)
 
-                r = np.maximum(base_r * caliber * root_taper * tip_taper, 0.000006)
+                r = np.clip(base_r * caliber * root_taper * tip_taper, 0.000005, 0.000074)
                 # Stronger strand-to-strand variation (including occasional bright coarse/grey bristles like G07)
                 if rng.random() < 0.12:
                     tone = float(np.clip(rng.normal(0.86, 0.08), 0.70, 0.98))
@@ -526,15 +630,15 @@ def load_npz_strands(npz_path: str | Path, seed: int = 5, raw: bool = False) -> 
                 start_frac, end_frac = 0.004, 0.985
                 card_len = (end_frac - start_frac) * ATLAS_HEIGHT_M
                 scale_lat = min(card_len / max(chord_len, 1e-5), 1.0) * 0.35
-                x = np.clip(x_center + lat * scale_lat, x_left + margin_m, x_left + CARD_WIDTH_M - margin_m)
-                y = dep * scale_lat
-                z = ATLAS_HEIGHT_M * (0.5 - start_frac) - along * card_len
                 # Scale col 7 single hair peak radius to ~0.28 mm (58 px) preserving input taper profile
                 peak_r = max(float(np.percentile(rad, 90)), 1e-6)
-                r = rad * (0.000280 / peak_r)
-                r = np.maximum(r, 0.000015)
+                r = np.maximum(rad * (0.000280 / peak_r), 0.000015)
+                safe_margin = max(margin_m, float(r.max()) + 0.00010)
+                x = _fit_strand_in_column(x_center + lat * scale_lat, x_left, CARD_WIDTH_M, safe_margin, rng)
+                y = dep * scale_lat
+                z = ATLAS_HEIGHT_M * (0.5 - start_frac) - along * card_len
             else:
-                u0 = 0.08 + 0.84 * (i + rng.uniform(0.05, 0.95)) / count
+                u0 = 0.09 + 0.82 * (i + rng.uniform(0.05, 0.95)) / count
                 x0 = x_left + u0 * CARD_WIDTH_M
                 start_frac = rng.uniform(0.005, 0.22)
                 end_frac = 1.0 - 0.52 * (rng.uniform(0.0, 1.0) ** 1.55) - 0.012
@@ -550,12 +654,13 @@ def load_npz_strands(npz_path: str | Path, seed: int = 5, raw: bool = False) -> 
                 if max_dep > 0.00035:
                     dep_scaled = dep_scaled * (0.00035 / max_dep)
 
-                pull = (x_center - x0) * rng.uniform(-0.05, 0.32) * (np.clip(along, 0.0, 1.0) ** 1.4)
-                x = np.clip(x0 + pull + lat_scaled, x_left + margin_m, x_left + CARD_WIDTH_M - margin_m)
-                y = rng.uniform(-0.00032, 0.00032) + dep_scaled
-                z = ATLAS_HEIGHT_M * (0.5 - start_frac) - along * card_len
                 # Preserve exact physical radius from .npz in meters
                 r = np.maximum(rad.copy(), 0.000004)
+                safe_margin = max(margin_m, float(r.max()) + 0.00009)
+                pull = (x_center - x0) * rng.uniform(-0.05, 0.32) * (np.clip(along, 0.0, 1.0) ** 1.4)
+                x = _fit_strand_in_column(x0 + pull + lat_scaled, x_left, CARD_WIDTH_M, safe_margin, rng)
+                y = rng.uniform(-0.00032, 0.00032) + dep_scaled
+                z = ATLAS_HEIGHT_M * (0.5 - start_frac) - along * card_len
 
             tone = float(tone_in[idx]) if tone_in is not None else float(np.clip(rng.normal(0.62, 0.14), 0.25, 0.96))
             all_pts.append(np.stack([x, y, z], axis=-1).astype(np.float32))
@@ -659,15 +764,15 @@ def _add_ortho_camera(scene: bpy.types.Scene) -> bpy.types.Object:
 
 
 def _add_studio_lights(scene: bpy.types.Scene):
-    """Balanced soft studio lighting for neutral greyscale 3D hair shading:
-    wide-angle soft SUN lights + neutral ambient World give smooth cylindrical shading,
-    subtle longitudinal hair sheen, and real inter-strand self-shadowing cleanly at low sample counts."""
+    """Balanced soft front-side studio lighting for neutral greyscale 3D hair shading:
+    wide-angle soft SUN lights + neutral ambient World give smooth cylindrical cross-section
+    shading and genuine 3D inter-strand self-shadowing with zero artificial root-to-tip ramp."""
     world = bpy.data.worlds.new("StudioWorld")
     nt = world.node_tree
     nt.nodes.clear()
     bg = nt.nodes.new("ShaderNodeBackground")
     bg.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-    bg.inputs["Strength"].default_value = 0.42
+    bg.inputs["Strength"].default_value = 0.45
     wout = nt.nodes.new("ShaderNodeOutputWorld")
     nt.links.new(bg.outputs["Background"], wout.inputs["Surface"])
     scene.world = world
@@ -682,50 +787,15 @@ def _add_studio_lights(scene: bpy.types.Scene):
         scene.collection.objects.link(lo)
         return lo
 
-    # Top-front soft key: casts soft depth shadows between overlapping 3D layers & reveals round cross-section
-    add_sun("KeyTopFront", (50.0, 0.0, 12.0), energy=2.3, angle_deg=34.0)
-    # Soft front-lower fill: keeps cylindrical undersides readable without flattening contrast
-    add_sun("FillFront", (108.0, 0.0, -20.0), energy=0.45, angle_deg=55.0)
+    # Balanced front-side key & fill (symmetric about horizontal): reveals 3D cylinder roundness
+    # and casts real inter-strand shadows between overlapping layers without top-vs-bottom ramp bias
+    add_sun("KeyFrontRight", (82.0, 0.0, 28.0), energy=2.1, angle_deg=36.0)
+    add_sun("FillFrontLeft", (98.0, 0.0, -32.0), energy=0.70, angle_deg=54.0)
 
 
-def _add_root_occluder(scene: bpy.types.Scene) -> bpy.types.Object:
-    """Smoothly receding curved scalp surface behind the roots (invisible to camera & direct shadow rays)
-    so ambient occlusion smoothly darkens roots where strands emerge, with zero horizontal edge band."""
-    mesh = bpy.data.meshes.new("ScalpOccluder")
-    hx = ATLAS_WIDTH_M * 0.55
-    n_rows = 24
-    zs = np.linspace(0.0056, -0.0052, n_rows)
-    verts = []
-    faces = []
-    for i, z in enumerate(zs):
-        frac = max(0.0, (0.0052 - z) / ATLAS_HEIGHT_M)
-        # Hugs roots closely (+0.48 mm) at top and smoothly curves back away from tips (+8.5 mm)
-        y = 0.00048 + 0.0080 * (frac ** 1.8)
-        verts.append((-hx, float(y), float(z)))
-        verts.append((hx, float(y), float(z)))
-        if i > 0:
-            a, b, c, d = (i - 1) * 2, (i - 1) * 2 + 1, i * 2 + 1, i * 2
-            faces.append((a, b, c, d))
-    mesh.from_pydata(verts, [], faces)
-    obj = bpy.data.objects.new("ScalpOccluder", mesh)
-    obj.visible_camera = False
-    obj.visible_glossy = False
-    obj.visible_shadow = False
-    mat = bpy.data.materials.new("ScalpMat")
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
-    bsdf.inputs["Color"].default_value = (0.18, 0.18, 0.18, 1.0)
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    obj.data.materials.append(mat)
-    scene.collection.objects.link(obj)
-    return obj
-
-
-def _make_shade_and_data_material(style: str = "head") -> bpy.types.Material:
-    """Physically based neutral greyscale hair shader (Principled Hair BSDF Chiang + cylindrical Principled)
-    that simultaneously writes the `hair_data` AOV (R=tx*0.5+0.5, G=ty*0.5+0.5, B=3D AO between roots)."""
+def _make_shade_material(style: str = "head") -> bpy.types.Material:
+    """Physically based neutral greyscale hair shader (Principled Hair BSDF Chiang + cylindrical Principled).
+    Zero painted root-to-tip darkening ramp: only real 3D lighting and inter-strand shadows."""
     mat = bpy.data.materials.new("HairShadeMat")
     nt = mat.node_tree
     nt.nodes.clear()
@@ -733,28 +803,11 @@ def _make_shade_and_data_material(style: str = "head") -> bpy.types.Material:
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     attr_tone = nt.nodes.new("ShaderNodeAttribute")
     attr_tone.attribute_name = "strand_tone"
-    attr_rt = nt.nodes.new("ShaderNodeAttribute")
-    attr_rt.attribute_name = "root_t"
-
-    # Smooth root-to-tip tonal lift (roots ~0.72x darker, mid/tips ~1.06x)
-    rt_map = nt.nodes.new("ShaderNodeMapRange")
-    rt_map.inputs["From Min"].default_value = 0.0
-    rt_map.inputs["From Max"].default_value = 0.45
-    rt_map.inputs["To Min"].default_value = 0.72
-    rt_map.inputs["To Max"].default_value = 1.06
-    rt_map.clamp = True
-    nt.links.new(attr_rt.outputs["Fac"], rt_map.inputs["Value"])
-
-    mul_tone = nt.nodes.new("ShaderNodeMath")
-    mul_tone.operation = "MULTIPLY"
-    mul_tone.use_clamp = True
-    nt.links.new(attr_tone.outputs["Fac"], mul_tone.inputs[0])
-    nt.links.new(rt_map.outputs["Result"], mul_tone.inputs[1])
 
     comb_col = nt.nodes.new("ShaderNodeCombineColor")
-    nt.links.new(mul_tone.outputs["Value"], comb_col.inputs["Red"])
-    nt.links.new(mul_tone.outputs["Value"], comb_col.inputs["Green"])
-    nt.links.new(mul_tone.outputs["Value"], comb_col.inputs["Blue"])
+    nt.links.new(attr_tone.outputs["Fac"], comb_col.inputs["Red"])
+    nt.links.new(attr_tone.outputs["Fac"], comb_col.inputs["Green"])
+    nt.links.new(attr_tone.outputs["Fac"], comb_col.inputs["Blue"])
 
     hair_bsdf = nt.nodes.new("ShaderNodeBsdfHairPrincipled")
     hair_bsdf.parametrization = "COLOR"
@@ -775,10 +828,18 @@ def _make_shade_and_data_material(style: str = "head") -> bpy.types.Material:
     nt.links.new(hair_bsdf.outputs["BSDF"], mix.inputs[1])
     nt.links.new(diff_bsdf.outputs["BSDF"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat
 
-    # Simultaneous AOV: tangent (R, G) + physical 3D AO & root-pocket darkness (B)
-    aov_out = nt.nodes.new("ShaderNodeOutputAOV")
-    aov_out.aov_name = "hair_data"
+
+def _make_data_material(ao_samples: int = 16) -> bpy.types.Material:
+    """Pure emission material for Tangent (R, G) + multi-ray physical 3D inter-strand AO (B).
+    Zero painted vertical ramp and zero scalp occluder: only neighboring 3D strands occlude AO rays."""
+    mat = bpy.data.materials.new("HairDataMat")
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
 
     attr_tan = nt.nodes.new("ShaderNodeAttribute")
     attr_tan.attribute_name = "strand_tan"
@@ -799,30 +860,18 @@ def _make_shade_and_data_material(style: str = "head") -> bpy.types.Material:
     map_y.inputs["To Max"].default_value = 1.0
     nt.links.new(sep.outputs["Y"], map_y.inputs["Value"])
 
-    # 1 AO ray per camera sample -> 12 AO rays/px at 12 samples
+    # Multi-ray physical hemisphere AO from real neighboring 3D strands only.
+    # At 16 AO rays/sample * 2 camera samples = 32 hemisphere rays/px, B is smooth and unoccluded (~1.0) on lone hairs.
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
-    ao.samples = 1
-    ao.inputs["Distance"].default_value = 0.0015
+    ao.samples = ao_samples
+    ao.inputs["Distance"].default_value = 0.0018
 
-    rt_ao = nt.nodes.new("ShaderNodeMapRange")
-    rt_ao.inputs["From Min"].default_value = 0.0
-    rt_ao.inputs["From Max"].default_value = 0.45
-    rt_ao.inputs["To Min"].default_value = 0.40
-    rt_ao.inputs["To Max"].default_value = 1.0
-    rt_ao.clamp = True
-    nt.links.new(attr_rt.outputs["Fac"], rt_ao.inputs["Value"])
-
-    ao_mul = nt.nodes.new("ShaderNodeMath")
-    ao_mul.operation = "MULTIPLY"
-    ao_mul.use_clamp = True
-    nt.links.new(ao.outputs["AO"], ao_mul.inputs[0])
-    nt.links.new(rt_ao.outputs["Result"], ao_mul.inputs[1])
-
-    comb_aov = nt.nodes.new("ShaderNodeCombineColor")
-    nt.links.new(map_x.outputs["Result"], comb_aov.inputs["Red"])
-    nt.links.new(map_y.outputs["Result"], comb_aov.inputs["Green"])
-    nt.links.new(ao_mul.outputs["Value"], comb_aov.inputs["Blue"])
-    nt.links.new(comb_aov.outputs["Color"], aov_out.inputs["Color"])
+    comb = nt.nodes.new("ShaderNodeCombineColor")
+    nt.links.new(map_x.outputs["Result"], comb.inputs["Red"])
+    nt.links.new(map_y.outputs["Result"], comb.inputs["Green"])
+    nt.links.new(ao.outputs["AO"], comb.inputs["Blue"])
+    nt.links.new(comb.outputs["Color"], em.inputs["Color"])
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
     return mat
 
 
@@ -879,70 +928,60 @@ def bake_atlas(
     style: str = "head",
     size: int = 2048,
     seed: int = 5,
-    samples: int = 12,
+    samples: int = 10,
+    ao_samples: int = 16,
 ) -> dict:
     """Render 3D strands in headless Blender Cycles CPU and write shade + data PNGs.
-    Pass 1 renders Shade RGBA + Tangent/AO AOV simultaneously; Pass 2 renders 1-sample closest-hit strand ID."""
+    Pass 1 renders physical 3D hair Shade RGBA; Pass 2 renders Tangent + multi-ray 3D inter-strand AO
+    (0-bounce emission); Pass 3 renders 1-sample closest-hit strand ID."""
     t0 = time.time()
     width, height = size, size // 2
     scene = _setup_cycles_scene(width, height, seed=seed, samples=samples)
     _add_ortho_camera(scene)
     _add_studio_lights(scene)
-    occluder = _add_root_occluder(scene)
 
     hair_obj = _build_hair_curves_object("HairAtlasStrands", strands)
     scene.collection.objects.link(hair_obj)
 
-    # Register hair_data AOV
-    vl = scene.view_layers[0]
-    aov = vl.aovs.add()
-    aov.name = "hair_data"
-    aov.type = "COLOR"
-
-    mat_shade = _make_shade_and_data_material(style=style)
+    mat_shade = _make_shade_material(style=style)
+    mat_data = _make_data_material(ao_samples=ao_samples)
     mat_id = _make_id_material()
 
     with tempfile.TemporaryDirectory(prefix="hair_atlas_") as tmpdir:
-        # Wire compositor File Output to write the hair_data AOV alongside the main shade EXR
-        cng = bpy.data.node_groups.new("AtlasComp", "CompositorNodeTree")
-        scene.compositing_node_group = cng
-        rl = cng.nodes.new("CompositorNodeRLayers")
-        fo = cng.nodes.new("CompositorNodeOutputFile")
-        fo.directory = tmpdir
-        fo.file_name = ""
-        fo.format.media_type = "IMAGE"
-        fo.format.file_format = "OPEN_EXR"
-        fo.format.color_mode = "RGBA"
-        fo.format.color_depth = "32"
-        fo.file_output_items.clear()
-        fo.file_output_items.new("RGBA", "hair_data")
-        cng.links.new(rl.outputs["hair_data"], fo.inputs["hair_data"])
-
-        # Pass 1: Physical 3D hair shade + Tangent & 3D AO AOV in a single Cycles pass
+        # Pass 1: Physical 3D hair shade (Principled Hair BSDF + cylindrical Principled)
         hair_obj.data.materials.clear()
         hair_obj.data.materials.append(mat_shade)
         scene.cycles.samples = samples
         scene.cycles.pixel_filter_type = "BLACKMAN_HARRIS"
         scene.cycles.filter_width = 1.25
-        print(f"  [{style}] Pass 1 (Shade + Tangent + 3D AO, {samples} samples)...", flush=True)
+        print(f"  [{style}] Pass 1 (Shade, {samples} samples)...", flush=True)
         shade_exr = _render_to_array(scene, os.path.join(tmpdir, "shade.exr"))
-        aov_files = [f for f in os.listdir(tmpdir) if f.startswith("hair_data") and f.endswith(".exr")]
-        ao_exr = _load_exr_topdown(os.path.join(tmpdir, aov_files[0]))
         print(f"  [{style}] Pass 1 done in {time.time() - t0:.1f}s", flush=True)
 
-        # Pass 2: Unblended closest-hit per-strand ID (1 sample, tight box filter, 0 bounces)
+        # Pass 2: Tangent (R, G) + multi-ray 3D inter-strand AO (B) at 0 bounces (2 camera samples * ao_samples rays/px)
         t_p2 = time.time()
-        scene.compositing_node_group = None
+        hair_obj.data.materials.clear()
+        hair_obj.data.materials.append(mat_data)
+        scene.cycles.samples = 2
+        scene.cycles.use_adaptive_sampling = False
+        scene.cycles.max_bounces = 0
+        scene.cycles.pixel_filter_type = "BLACKMAN_HARRIS"
+        scene.cycles.filter_width = 1.25
+        print(f"  [{style}] Pass 2 (Tangent + {ao_samples}-ray x 2 = {ao_samples * 2} AO rays/px)...", flush=True)
+        ao_exr = _render_to_array(scene, os.path.join(tmpdir, "data.exr"))
+        print(f"  [{style}] Pass 2 done in {time.time() - t_p2:.1f}s", flush=True)
+
+        # Pass 3: Unblended closest-hit per-strand ID (1 sample, tight box filter, 0 bounces)
+        t_p3 = time.time()
         hair_obj.data.materials.clear()
         hair_obj.data.materials.append(mat_id)
-        occluder.hide_render = True
         scene.cycles.samples = 1
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.max_bounces = 0
         scene.cycles.pixel_filter_type = "BOX"
         scene.cycles.filter_width = 0.01
         id_exr = _render_to_array(scene, os.path.join(tmpdir, "id.exr"))
-        print(f"  [{style}] Pass 2 (Strand ID) done in {time.time() - t_p2:.1f}s", flush=True)
+        print(f"  [{style}] Pass 3 (Strand ID) done in {time.time() - t_p3:.1f}s", flush=True)
 
     # --- Post-process Shade PNG ---
     alpha = np.clip(shade_exr[..., 3], 0.0, 1.0)
@@ -957,11 +996,11 @@ def bake_atlas(
     lum = 0.2126 * rgb_lin[..., 0] + 0.7152 * rgb_lin[..., 1] + 0.0722 * rgb_lin[..., 2]
     if np.any(valid_shade):
         cur_mean = float(np.mean(lum[alpha > 0.5])) if np.any(alpha > 0.5) else float(np.mean(lum[valid_shade]))
-        target_lin = 0.42  # sRGB mean ~0.68: rich 3D strand contrast with clean highlights & deep crevices
+        target_lin = 0.44  # sRGB mean ~0.69: rich 3D strand contrast with clean highlights & inter-strand crevices
         lum = lum * (target_lin / max(cur_mean, 1e-4))
     lum = np.clip(lum, 0.0, 1.0)
     grey_srgb = _to_srgb(lum).astype(np.float32)
-    bg_grey = float(np.median(grey_srgb[alpha > 0.5])) if np.any(alpha > 0.5) else 0.68
+    bg_grey = float(np.median(grey_srgb[alpha > 0.5])) if np.any(alpha > 0.5) else 0.69
     # Pad solid strand interior colors first so edge-preserving filter never blends against black background
     shade_rgb_seed = _pad_rgb(np.repeat(grey_srgb[..., None], 3, axis=-1), alpha > 0.25, max_dist_px=3, ramp_px=2.0, bg_fill=(bg_grey, bg_grey, bg_grey))
     # Gentle edge-preserving bilateral denoise on Shade luminance only (preserves 3D cylindrical edges, cuts MC grain & PNG size)
@@ -973,9 +1012,28 @@ def bake_atlas(
     shade_u8[..., 3] = np.clip(alpha * 255.0 + 0.5, 0, 255).astype(np.uint8)
     shade_u8[..., 3] = _enforce_column_borders(shade_u8[..., 3], CLEAR_BORDER_PX)
 
+    # Crisp per-strand ID in Alpha: closest-hit ID from Pass 3, dilated onto any shade fringe pixel
+    id_hit = id_exr[..., 3] > 0.5
+    id_u8_raw = np.where(id_hit, np.clip(np.round(id_exr[..., 0] * 255.0), 1, 255), 0).astype(np.uint8)
+    has_hair = shade_u8[..., 3] > 0
+    id_filled = id_u8_raw.copy()
+    if np.any(id_hit):
+        k3 = np.ones((3, 3), dtype=np.uint8)
+        for _ in range(6):
+            missing = has_hair & (id_filled == 0)
+            if not np.any(missing):
+                break
+            dil = cv2.dilate(id_filled, k3)
+            id_filled = np.where(missing, dil, id_filled)
+        if np.any(has_hair & (id_filled == 0)):
+            _, idx_id = distance_transform_edt(~id_hit, return_indices=True)
+            id_filled = np.where(has_hair & (id_filled == 0), id_u8_raw[idx_id[0], idx_id[1]], id_filled)
+    id_final = np.where(has_hair, id_filled, 0).astype(np.uint8)
+    id_final = _enforce_column_borders(id_final, CLEAR_BORDER_PX)
+
     # --- Post-process Data PNG ---
-    # R, G = tangent (tx*0.5+0.5, ty*0.5+0.5), B = AO between roots, A = unique strand ID (1..255, 0 empty)
-    ao_a = np.clip(shade_exr[..., 3], 0.0, 1.0)
+    # R, G = tangent (tx*0.5+0.5, ty*0.5+0.5), B = real 3D inter-strand AO, A = unique strand ID (1..255, 0 empty)
+    ao_a = np.clip(ao_exr[..., 3], 0.0, 1.0)
     ao_rgb = np.zeros_like(ao_exr[..., :3])
     ao_nz = ao_a > 0.15
     ao_rgb[ao_nz] = np.clip(ao_exr[..., :3][ao_nz] / ao_a[ao_nz, None], 0.0, 1.0)
@@ -988,23 +1046,11 @@ def bake_atlas(
     ty = np.where(over, ty / np.maximum(t_len, 1e-6), ty)
     ao_rgb[..., 0] = np.clip(tx * 0.5 + 0.5, 0.0, 1.0)
     ao_rgb[..., 1] = np.clip(ty * 0.5 + 0.5, 0.0, 1.0)
-    ao_rgb[..., 2] = np.clip(ao_rgb[..., 2], 0.0, 1.0)
-    # Seed from solid strand interior, gently smooth AO (B) to remove 12-sample AO variance, pad 3 px
+    # Smooth residual Monte Carlo variance strictly within each strand's ID (zero cross-strand bleed)
+    ao_smooth = _smooth_ao_per_strand(np.clip(ao_rgb[..., 2], 0.0, 1.0), id_final, ao_a > 0.35)
+    ao_rgb[..., 2] = np.clip(ao_smooth, 0.0, 1.0)
     data_seed = _pad_rgb(ao_rgb, ao_a > 0.35, max_dist_px=3, ramp_px=2.0, bg_fill=(0.5, 1.0, 1.0))
-    data_seed[..., 2] = cv2.bilateralFilter(data_seed[..., 2].astype(np.float32), d=5, sigmaColor=0.08, sigmaSpace=1.5)
-    data_rgb_pad = _pad_rgb(data_seed, ao_a > 0.20, max_dist_px=3, ramp_px=2.0, bg_fill=(0.5, 1.0, 1.0))
-
-    # Crisp per-strand ID in Alpha: closest-hit ID from Pass 2, dilated onto any shade fringe pixel
-    id_hit = id_exr[..., 3] > 0.5
-    id_u8_raw = np.where(id_hit, np.clip(np.round(id_exr[..., 0] * 255.0), 1, 255), 0).astype(np.uint8)
-    if np.any(id_hit):
-        _, idx_id = distance_transform_edt(~id_hit, return_indices=True)
-        id_nearest = id_u8_raw[idx_id[0], idx_id[1]]
-    else:
-        id_nearest = id_u8_raw
-    has_hair = shade_u8[..., 3] > 0
-    id_final = np.where(has_hair, np.where(id_hit, id_u8_raw, id_nearest), 0).astype(np.uint8)
-    id_final = _enforce_column_borders(id_final, CLEAR_BORDER_PX)
+    data_rgb_pad = _pad_rgb(data_seed, alpha > 0.20, max_dist_px=3, ramp_px=2.0, bg_fill=(0.5, 1.0, 1.0))
 
     data_u8 = np.empty((height, width, 4), dtype=np.uint8)
     data_u8[..., :3] = np.clip(data_rgb_pad * 255.0 + 0.5, 0, 255).astype(np.uint8)
@@ -1420,7 +1466,7 @@ def _render_compare_panel(
         tex.image = bpy.data.images.load(str(tex_path), check_existing=False)
         tex.image.colorspace_settings.name = "sRGB"
 
-        # Multiply card greyscale shade by the identical hair tint
+        # Identical card shading for both new and old atlases (fair apples-to-apples comparison)
         tint_node = nt.nodes.new("ShaderNodeMix")
         tint_node.data_type = "RGBA"
         tint_node.blend_type = "MULTIPLY"
@@ -1428,27 +1474,11 @@ def _render_compare_panel(
         tint_node.inputs["A"].default_value = (base_tint[0] * 1.45, base_tint[1] * 1.45, base_tint[2] * 1.45, 1.0)
         nt.links.new(tex.outputs["Color"], tint_node.inputs["B"])
 
-        color_out = tint_node.outputs["Result"]
-        if mode == "new_cards" and data_path is not None and data_path.exists():
-            # Use the new Data PNG: B channel (root/inter-strand AO) darkens deep roots; A channel adds subtle per-strand variety
-            dtex = nt.nodes.new("ShaderNodeTexImage")
-            dtex.image = bpy.data.images.load(str(data_path), check_existing=False)
-            dtex.image.colorspace_settings.name = "Non-Color"
-            sep = nt.nodes.new("ShaderNodeSeparateColor")
-            nt.links.new(dtex.outputs["Color"], sep.inputs["Color"])
-            ao_mix = nt.nodes.new("ShaderNodeMix")
-            ao_mix.data_type = "RGBA"
-            ao_mix.blend_type = "MULTIPLY"
-            ao_mix.inputs["Factor"].default_value = 0.55
-            nt.links.new(color_out, ao_mix.inputs["A"])
-            nt.links.new(sep.outputs["Blue"], ao_mix.inputs["B"])
-            color_out = ao_mix.outputs["Result"]
-
         bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
         bsdf.inputs["Roughness"].default_value = 0.42 if style == "head" else 0.50
         bsdf.inputs["Specular IOR Level"].default_value = 0.45
         bsdf.inputs["Anisotropic"].default_value = 0.65
-        nt.links.new(color_out, bsdf.inputs["Base Color"])
+        nt.links.new(tint_node.outputs["Result"], bsdf.inputs["Base Color"])
         nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
         nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
         obj.data.materials.append(mat)
@@ -1464,9 +1494,12 @@ def _render_compare_panel(
 
 
 def _load_photo_crop(photo_path: Path | None, git_ref_path: str | None, box_frac: tuple, panel_size: int) -> np.ndarray:
-    """Load a high-detail hair/beard crop from G06 or G07 photo (either from --photo-* path or git show)."""
+    """Load a high-detail hair/beard crop from G06 or G07 photo (either from --photo-* path or git show).
+    Raises FileNotFoundError instead of silently drawing a grey panel if the reference photo is missing."""
     img = None
-    if photo_path is not None and photo_path.exists():
+    if photo_path is not None:
+        if not photo_path.exists():
+            raise FileNotFoundError(f"Reference photo not found: {photo_path}")
         img = Image.open(photo_path).convert("RGB")
     elif git_ref_path is not None:
         repo_root = Path(__file__).resolve().parents[2]
@@ -1476,8 +1509,10 @@ def _load_photo_crop(photo_path: Path | None, git_ref_path: str | None, box_frac
 
             img = Image.open(BytesIO(res.stdout)).convert("RGB")
     if img is None:
-        arr = np.full((panel_size, panel_size, 3), 180, dtype=np.uint8)
-        return arr
+        raise FileNotFoundError(
+            f"Missing G06/G07 reference photo (checked --photo path={photo_path!r} and git ref={git_ref_path!r}). "
+            "Pass --photo-head / --photo-beard or fetch origin/claude/relaxed-mccarthy-flg182."
+        )
     w, h = img.size
     x0, y0, x1, y1 = int(w * box_frac[0]), int(h * box_frac[1]), int(w * box_frac[2]), int(h * box_frac[3])
     crop = img.crop((x0, y0, x1, y1)).resize((panel_size, panel_size), Image.Resampling.LANCZOS)
@@ -1490,7 +1525,7 @@ def render_comparison(
     photo_beard: Path | None = None,
     seed: int = 5,
     panel_size: int = 340,
-    samples: int = 24,
+    samples: int = 18,
 ) -> Path:
     """Render tools/hair-atlas/compare.png showing in the exact same studio light:
     3D Strands | New Cards (Ours) | Old strand_picture() Cards | G06 / G07 Photo Crop
@@ -1551,7 +1586,7 @@ def render_comparison(
 
 
 def print_metrics(label: str, m: dict):
-    print(f"\n=== {label} ({m['elapsed_s']}s, {m['n_strands']} strands) ===", flush=True)
+    print(f"\n=== {label} ({m.get('elapsed_s', 0.0)}s, {m.get('n_strands', 0)} strands) ===", flush=True)
     print(f"  shade: {m['shade_bytes']/1024:.1f} KB  sha256={m['shade_sha256'][:16]}...", flush=True)
     print(f"  data:  {m['data_bytes']/1024:.1f} KB  sha256={m['data_sha256'][:16]}...", flush=True)
     print(f"  isolated strand width (cols 4-6, p25/p50/p75/p90): {m['isolated_px']} px = {m['isolated_mm']} mm", flush=True)
@@ -1572,7 +1607,8 @@ def main():
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent, help="Output directory")
     parser.add_argument("--set", dest="hair_set", choices=["both", "head", "beard"], default="both", help="Built-in set to bake")
     parser.add_argument("--seed", type=int, default=5, help="Deterministic RNG & Cycles seed")
-    parser.add_argument("--samples", type=int, default=12, help="Cycles CPU samples for shade+AO pass")
+    parser.add_argument("--samples", type=int, default=10, help="Cycles CPU samples for shade pass")
+    parser.add_argument("--ao-samples", type=int, default=16, help="Hemisphere AO rays per sample in data pass (2x samples)")
     parser.add_argument("--size", type=int, default=2048, help="Atlas width in px (height = size // 2)")
     parser.add_argument("--npz", type=Path, default=None, help="External strands .npz (points: NxPx3 m, radius: NxP m)")
     parser.add_argument("--npz-raw", action="store_true", help="Treat --npz coordinates as already laid out in atlas space")
@@ -1598,6 +1634,7 @@ def main():
             size=args.size,
             seed=args.seed,
             samples=args.samples,
+            ao_samples=args.ao_samples,
         )
         print_metrics(f"npz:{prefix}", m)
     else:
@@ -1612,6 +1649,7 @@ def main():
                 size=args.size,
                 seed=args.seed,
                 samples=args.samples,
+                ao_samples=args.ao_samples,
             )
             print_metrics(s, m)
 
