@@ -20,7 +20,7 @@
         (name: "beach", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.0, 0.0, -0.0), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/beach/beach"),
     ],
     characters: [
-        (name: "man", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (-6.520, 1.56, 0.208)), model: "../out/man/public_man", stands: "rail"),
+        (name: "man", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (-6.520, 1.56, 0.208)), model: "../out/man/public_man", stands: "beside_rail"),
     ],
     events: [
         Walk(at: 0.0, character: "man", input: (walk: (0.173, 0.0, -0.1), jump: false)),

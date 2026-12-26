@@ -199,7 +199,7 @@ def _reach_for(b, s, wrist, elbow):
     return upper * flip, _unit(way * d - upper * a) * flip
 
 
-def rail(sk, seconds=8.0, high=108.0, away=46.0):
+def beside_rail(sk, seconds=8.0, high=108.0, away=46.0):
     """Left hand flat on a rail beside him, `high` over the ground and `away` from his middle. He looks out over it."""
     out = []
     for t in np.arange(0, seconds, 1 / FPS) / seconds * 2 * np.pi:
@@ -226,7 +226,7 @@ def rail(sk, seconds=8.0, high=108.0, away=46.0):
     return out
 
 
-MOVES = {"stand": stand, "walk": walk, "rail": rail}
+MOVES = {"stand": stand, "walk": walk, "beside_rail": beside_rail}
 
 
 def _quat(R):
