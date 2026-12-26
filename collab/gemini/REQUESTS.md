@@ -1,11 +1,12 @@
 # Requests
 
-**Round 5, from Friday 7 PM New York time, in this order:** G16, G17, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
+**Round 6, from Friday 10:15 PM New York time, in this order:** G18, then G13 and G14 as soon as their inputs are there. At most 2 retries for each picture.
 
 | | What | Pictures | Needs | Status |
 |---|---|---|---|---|
-| **G16** | Shore and hills from straight above | 8 | | delivered |
-| **G17** | The newest views as photos | 3 | newer pictures in `sim/together/` on `m1/evidence` (`r3-*`) | delivered |
+| **G16** | Shore and hills from straight above | 8 | | accepted |
+| **G17** | The newest views as photos | 3 | newer pictures in `sim/together/` on `m1/evidence` (`r3-*`) | accepted |
+| **G18** | Plants on black, to cut out | 8 | | **open** |
 | G13 | The nine men from close up | 9 sheets | `inputs/manNN/close.png`, not there yet | waits |
 | G14 | Hands and clothes of the public man | 2 sheets | `inputs/public_hands/`, `inputs/public_clothes/`, not there yet | waits |
 | G04 | Nine more men | 9 sheets, 4 fronts | | delivered |
@@ -97,6 +98,17 @@ No input, output `photos/G16/`. Every judge named the dry, hard edge of our shor
 
 ## G17 The newest views as photos
 As G11, with the newest picture of each of the views A, B and C that you haven't done yet.
+
+## G18 Plants on black, to cut out
+No input, output `photos/G18/`. Flat cards with these pictures become grass, scrub and trees, so every sprig must be whole, inside the picture, and lie flat towards the camera. One picture each: several separate sprigs side by side that don't touch, seen straight on, even daylight, no shadow, **pure black background**, sharp to the edge of every leaf. A cold northern coast, wind-worn, some leaves brown or dead.
+- `grass`: eight tufts and single blades of coastal grass, 20 to 40 cm, green and straw.
+- `marram`: six tall tufts of dune grass, 60 to 90 cm.
+- `heather`: six sprigs, two of them in flower.
+- `gorse`: six branches with spines, three with yellow flowers.
+- `pine`: six branches of a wind-bent pine with needles, 40 to 60 cm.
+- `bracken`: six fronds, green to rust.
+- `kelp`: six wet strands and clumps of brown seaweed.
+- `ivy_moss`: six creepers and moss cushions for old walls.
 
 ## G13 and G14
 Each opens when its inputs are on this branch. The board says so.
