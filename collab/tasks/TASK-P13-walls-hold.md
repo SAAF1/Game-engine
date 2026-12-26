@@ -8,7 +8,7 @@
 
 `limit_shove` keeps people from being thrown aside by things that get into them. It took the way a wall stopped them for such a shove, and put them back into the wall.
 
-Now what only takes motion away is no shove, and nobody is put deeper into a wall or ship than Jolt left them. The tests are in `tests/walls.rs`.
+Now what only takes motion away is no shove, and nobody is put back into a wall or ship. People also no longer shake against what pushes them. The tests are in `tests/walls.rs`.
 
 What people can walk on doesn't count for that, or a heavy crate throws them downhill.
 

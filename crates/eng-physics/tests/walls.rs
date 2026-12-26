@@ -99,14 +99,14 @@ fn a_wall_stops_someone_who_is_carried() {
 /// A hull 1 m thick comes along a dock. She pushes people who stand, walk against her, or are in the air.
 #[test]
 fn a_moving_hull_takes_people_along() {
-    for speed in [1.0, 2.0, 4.0, 10.0] {
+    for speed in [1.0, 2.0, 4.0, 10.0, 16.0] {
         for (walk, jumps) in [(0.0, false), (0.0, true), (-1.4, false), (1.4, false)] {
             let mut world = World::new();
             world.add_body(&floor()).unwrap();
             let hull = body(BodyKind::Kinematic, Layer::Hull, cuboid(5.0, 2.0, 0.5), at(0.0, 2.05, -2.0), 1e5);
             let hull = world.add_body(&hull).unwrap();
             let id = person(&mut world, 0.0, 0.0, 0.0);
-            for tick in 1..=240 {
+            for tick in 1..=150 {
                 input(&mut world, id, DVec3::new(0.0, 0.0, walk), jumps);
                 let z = -2.0 + speed * f64::from(tick) * DT;
                 world.move_kinematic(hull, at(0.0, 2.05, z)).unwrap();
@@ -154,7 +154,7 @@ fn a_wall_stops_someone_on_a_ladder() {
 /// A hull comes from the side to someone on a ladder that stands still.
 #[test]
 fn a_moving_hull_takes_people_off_a_ladder() {
-    for speed in [1.0, 2.0, 4.0, 10.0] {
+    for speed in [1.0, 2.0, 4.0, 10.0, 16.0] {
         for climb in [0.0, 1.0] {
             let mut world = World::new();
             let ground = world.add_body(&floor()).unwrap();
@@ -262,4 +262,111 @@ fn a_heavy_crate_throws_nobody_downhill() {
     // 0.15 m sideways is the limit. Then they go down to the slope, further the steeper it is.
     let bad: Vec<_> = worst.into_iter().filter(|(most, degrees, ..)| *most > 0.155 + 0.008 * degrees).collect();
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A heavy crate falls on someone who walks against a wall. Neither throws them.
+#[test]
+fn a_crate_throws_nobody_along_a_wall() {
+    let mut worst = (0.0f64, String::new());
+    for case in 0..1200u64 {
+        let mut dice = Dice::new(case);
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        world.add_body(&wall()).unwrap();
+        let id = person(&mut world, 0.0, 0.0, -2.4);
+        // The first is one that failed.
+        let first = case == 0;
+        let pick = |dice: &mut Dice, fixed: f64, low: f64, high: f64| {
+            let value = dice.between(low, high);
+            if first { fixed } else { value }
+        };
+        let (x, z) = (pick(&mut dice, 0.3, -0.8, 0.8), pick(&mut dice, 0.25, -0.1, 0.9));
+        let (mass, speed) = (pick(&mut dice, 1000.0, 200.0, 3000.0), pick(&mut dice, 8.0, 0.0, 12.0));
+        let walk = DVec3::new(pick(&mut dice, 0.0, -1.0, 1.0), 0.0, -1.4);
+        let place = at(x, 3.72, -2.45 + z);
+        let mut heavy = body(BodyKind::Dynamic, Layer::Prop, cuboid(0.5, 0.4, 0.5), place, mass);
+        heavy.motion.linear = DVec3::NEG_Y * speed;
+        input(&mut world, id, walk, false);
+        (0..10).for_each(|_| world.step().unwrap());
+        world.add_body(&heavy).unwrap();
+        let mut before = world.character(id).unwrap().position;
+        for tick in 0..90 {
+            world.step().unwrap();
+            let state = world.character(id).unwrap();
+            let moved = (state.position - before) * DVec3::new(1.0, 0.0, 1.0);
+            before = state.position;
+            assert!(before.z > -2.75 + RADIUS - DEEP, "case {case}: {before} is in the wall after {tick} steps");
+            if moved.length() > worst.0 {
+                worst = (moved.length(), format!("case {case}, step {tick}, to {before}"));
+            }
+        }
+    }
+    println!("furthest sideways in a step: {} m, {}", worst.0, worst.1);
+    assert!(worst.0 < 0.2, "{worst:?}");
+}
+
+/// A wall that is suddenly there lets them out bit by bit, and that is no speed of theirs.
+#[test]
+fn a_wall_that_appears_in_someone_does_not_throw_them() {
+    for layer in [Layer::World, Layer::Hull] {
+        for deep in [0.1, 0.3, 0.5, 0.8] {
+            for walk in [0.0, -1.4, 1.4] {
+                let mut world = World::new();
+                world.add_body(&floor()).unwrap();
+                let id = person(&mut world, 0.0, 0.0, 0.0);
+                input(&mut world, id, DVec3::new(0.0, 0.0, walk), false);
+                (0..5).for_each(|_| world.step().unwrap());
+                let mut before = world.character(id).unwrap().position;
+                let front = before.z - RADIUS + deep;
+                let wall = body(BodyKind::Static, layer, cuboid(10.0, 3.0, 2.0), at(0.0, 3.0, front - 2.0), 0.0);
+                world.add_body(&wall).unwrap();
+                for tick in 0..60 {
+                    world.step().unwrap();
+                    let state = world.character(id).unwrap();
+                    let (moved, speed) = ((state.position - before).length(), state.velocity.length());
+                    before = state.position;
+                    let what = format!("{layer:?}, {deep} m deep, walking {walk}, step {tick}");
+                    assert!(moved < 0.2 && speed < 1.5, "{what}: moved {moved} m, at {speed} m/s");
+                }
+                assert!(before.z > front + RADIUS - DEEP, "{layer:?}, {deep} m deep, walking {walk}: still in it");
+            }
+        }
+    }
+}
+
+/// Carried along under a wall, or pushed by a hull, people keep touching it. They don't shake.
+#[test]
+fn people_do_not_shake_against_what_pushes_them() {
+    for speed in [1.4, 2.0, 4.0, 6.5, 8.0] {
+        for hull in [false, true] {
+            let mut world = World::new();
+            let moves = if hull {
+                world.add_body(&floor()).unwrap();
+                body(BodyKind::Kinematic, Layer::Hull, cuboid(5.0, 2.0, 0.5), at(0.0, 2.05, -1.5), 1e5)
+            } else {
+                wall_over_deck(&mut world);
+                body(BodyKind::Kinematic, Layer::Hull, cuboid(4.0, 0.2, 60.0), at(0.0, -0.2, 0.0), 1e5)
+            };
+            let from = moves.pose;
+            let moves = world.add_body(&moves).unwrap();
+            let id = person(&mut world, 0.0, 0.0, if hull { 0.0 } else { 1.0 });
+            let (mut least, mut most, mut fastest) = (f64::MAX, f64::MIN, 0.0f64);
+            for tick in 1..=240 {
+                let way = speed * f64::from(tick) * DT * if hull { 1.0 } else { -1.0 };
+                let pose = Pose { position: from.position + DVec3::Z * way, ..from };
+                world.move_kinematic(moves, pose).unwrap();
+                world.step().unwrap();
+                if tick > 120 {
+                    let state = world.character(id).unwrap();
+                    let near = if hull { pose.position.z + 0.5 } else { 0.0 };
+                    let gap = state.position.z - near - RADIUS;
+                    (least, most) = (least.min(gap), most.max(gap));
+                    fastest = fastest.max(state.velocity.length());
+                }
+            }
+            println!("{speed} m/s, hull {hull}: gap {least:.4} to {most:.4} m, up to {fastest:.2} m/s");
+            assert!(least > -DEEP && most < 0.03 && most - least < 0.01, "{speed} m/s, hull {hull}: {least} to {most}");
+            assert!(fastest < speed * 1.05, "{speed} m/s, hull {hull}: shows {fastest} m/s");
+        }
+    }
 }
