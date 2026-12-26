@@ -34,20 +34,20 @@ function shipText({ shapes, center, float, mask, sockets }) {
     sockets: ${list(sockets.map((s) => `(name: ${text(s.name)}, pose: (position: ${vector(s.at)}, rotation: ${vector(s.rotation)}))`), '    ')},`;
 }
 
-const NO_SHIP = `    colliders: None,
-    center_of_mass: None,
+const stillText = (shapes) => (shapes ? `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),` : '    colliders: None,');
+const NO_SHIP = `    center_of_mass: None,
     float: None,
     interior_mask: None,
     sockets: [],`;
 
-export function manifestText({ gltf, astc, lods, ship }) {
+export function manifestText({ gltf, astc, lods, ship, still }) {
   return `#![enable(implicit_some)]
 // Written by tools/cooker. Change the recipe, not this file.
 (
     gltf_path: ${text(gltf)},
     gltf_path_astc: ${astc ? text(astc) : 'None'},
     lods: ${list(lods.map((l) => `(nodes: [${l.nodes.map(text).join(', ')}], min_screen_height: ${number(l.min_screen_height)})`), '    ')},
-${ship ? shipText(ship) : NO_SHIP}
+${ship ? shipText(ship) : `${stillText(still)}\n${NO_SHIP}`}
 )
 `;
 }

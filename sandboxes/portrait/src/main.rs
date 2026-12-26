@@ -31,7 +31,7 @@ use bevy::{
 use clap::{Parser, ValueEnum};
 use eng_bevy::{
     EnginePlugins, bevy_plugins,
-    character::{CharacterDetail, CharacterLook},
+    character::{CharacterDetail, CharacterLook, Gaze},
     models::{Model, SceneStatus},
     scene::{Eye, SceneCamera, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
@@ -60,7 +60,8 @@ struct Args {
     level: usize,
     #[arg(long, value_enum, default_value = "noon")]
     light: Rig,
-    /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hand, hem.
+    /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hand, hem,
+    /// or `degrees@metres`, such as -46@2.
     #[arg(long, default_value = "full,bust,face")]
     views: String,
     /// A clip in the man's file.
@@ -72,6 +73,9 @@ struct Args {
     /// Face shapes, such as smile=0.6. May be repeated.
     #[arg(long)]
     shape: Vec<String>,
+    /// Where his eyes look: degrees to his left and up, such as -20,3.
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    look: Vec<f32>,
     /// Surface values, such as pores=0. May be repeated. A wrong name lists them all.
     #[arg(long)]
     set: Vec<String>,
@@ -114,6 +118,9 @@ impl Args {
         let mut text = vec![format!("views {}", self.views)];
         text.extend(self.clip.iter().map(|clip| format!("pose {clip} {}", self.at)));
         text.extend(self.shape.iter().map(|pair| format!("shape {pair}")));
+        if let [left, up] = self.look[..] {
+            text.push(format!("look {left} {up}"));
+        }
         text.extend(self.set.iter().map(|pair| format!("set {pair}")));
         text.extend(self.off.iter().map(|name| format!("set {name}=0")));
         text.push(format!("time {}; shoot", self.time));
@@ -127,7 +134,8 @@ impl Args {
 }
 
 /// Camera: degrees round him from the front towards his left, what it looks at, distance, opening in degrees.
-/// Heights are for a man of 1.75 m.
+/// Heights are for a man of 1.75 m. `-46@2` looks at his head from 46 degrees to his right, 2 m away, with the
+/// game's opening of 50 degrees; `-46@2@24` with 24.
 fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
     Some(match name {
         "full" => (18., Vec3::new(0.02, 0.88, 0.), 5.4, 21.),
@@ -142,7 +150,13 @@ fn view(name: &str) -> Option<(f32, Vec3, f32, f32)> {
         "cuff" => (60., Vec3::new(0.05, 1.2, -0.36), 0.75, 20.),
         "hand" => (75., Vec3::new(0.08, 0.86, -0.28), 1.1, 24.),
         "hem" => (40., Vec3::new(0.04, 0.10, -0.18), 0.8, 20.),
-        _ => return None,
+        _ => {
+            let numbers: Vec<f32> = name.split('@').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+            let (&[round, distance], opening) = (numbers.get(..2)?, numbers.get(2).copied().unwrap_or(50.)) else {
+                return None;
+            };
+            (round, Vec3::new(0.05, 1.62, 0.), distance, opening)
+        }
     })
 }
 
@@ -460,6 +474,10 @@ fn direct(
                     Ok(())
                 }
                 Order::Pose(clip, at) => rig.pose(studio, &clip, at),
+                Order::Look(left, up) => {
+                    rig.commands.entity(studio.him).insert(Gaze::Fixed { left, up });
+                    Ok(())
+                }
                 Order::Shape(name, value) => rig.shape(&stage.meshes, studio, &name, value),
                 Order::Set(name, value) => {
                     look.set(&name, value);

@@ -37,9 +37,13 @@ impl Scenario {
                 say("name", format!("there is already an object called `{}`; names must differ", object.name));
             }
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+            if object.float.is_some() && self.sea.is_none() {
+                let message = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
+                say("float", format!("object `{}`: {message}", object.name));
+            }
         }
 
-        for (i, Person { name, value, .. }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, speed, .. }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -51,6 +55,9 @@ impl Scenario {
                 if !positive(number) {
                     say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
                 }
+            }
+            if !(0.0..=100.0).contains(speed) {
+                say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
             }
             if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
                 say("height", format!("character `{name}`: `height` must be at least twice the radius"));
@@ -81,8 +88,8 @@ impl Scenario {
                         say("walk", "`walk` must be finite numbers".into());
                     }
                 }
-                Event::Fire { at, from, offset, speed, radius, mass, .. }
-                | Event::FireAt { at, from, offset, speed, radius, mass, .. } => {
+                Event::Launch { at, from, offset, speed, radius, mass, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
@@ -98,16 +105,16 @@ impl Scenario {
                 }
             }
             match event {
-                Event::Fire { direction, .. } if direction.try_normalize().is_none() => {
+                Event::Launch { direction, .. } if direction.try_normalize().is_none() => {
                     say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
                 }
-                Event::FireAt { target, .. } if !objects.contains(&target.as_str()) => {
+                Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
                     say("target", missing("object", target, &objects));
                 }
-                Event::FireAt { from, target, .. } if from == target => {
-                    say("target", format!("`{from}` can't fire at itself"));
+                Event::LaunchAt { from, target, .. } if from == target => {
+                    say("target", format!("`{from}` can't launch at itself"));
                 }
-                Event::FireAt { point, .. } if !point.is_finite() => {
+                Event::LaunchAt { point, .. } if !point.is_finite() => {
                     say("point", "`point` must be finite numbers".into());
                 }
                 _ => {}

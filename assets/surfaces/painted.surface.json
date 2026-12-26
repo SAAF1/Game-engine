@@ -87,6 +87,7 @@
       0,
       0
     ],
-    "translucent": 0
+    "translucent": 0,
+    "untile": false
   }
 }

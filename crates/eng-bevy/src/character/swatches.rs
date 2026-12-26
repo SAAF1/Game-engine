@@ -1,9 +1,9 @@
-//! Four small squares, one of each material, in front of the camera. Only there while the shaders are
+//! Five small squares, one of each material, in front of the camera. Only there while the shaders are
 //! being collected for the Mac and Windows compilers: a shader nobody draws with can't be checked.
 
 use super::{Extended, mesh, surface};
 use bevy::prelude::*;
-use surface::{Cloth, Eye, Hair, Skin};
+use surface::{Cloth, Eye, Hair, Skin, Strand};
 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
@@ -14,6 +14,7 @@ pub fn show(
     mut skins: ResMut<Assets<Extended<Skin>>>,
     mut eyes: ResMut<Assets<Extended<Eye>>>,
     mut hairs: ResMut<Assets<Extended<Hair>>>,
+    mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
 ) {
     for camera in &cameras {
@@ -26,11 +27,13 @@ pub fn show(
         let skin = skins.add(surface::skin(default(), 250.0, pores, &default(), true));
         let eye = eyes.add(surface::eye(default(), [0.5, 0.5, 0.2], &default(), true));
         let hair = hairs.add(surface::hair(default(), &default(), true));
+        let strand = threads.add(surface::strand(default(), &default(), true));
         let cloth = cloths.add(surface::cloth(default(), 0.4, 60.0, 0.1, &default(), true));
         commands.entity(camera).with_children(|parent| {
             parent.spawn((square.clone(), MeshMaterial3d(skin), at(0.0)));
             parent.spawn((square.clone(), MeshMaterial3d(eye), at(1.0)));
             parent.spawn((square.clone(), MeshMaterial3d(hair), at(2.0)));
+            parent.spawn((square.clone(), MeshMaterial3d(strand), at(4.0)));
             parent.spawn((square, MeshMaterial3d(cloth), at(3.0)));
         });
     }

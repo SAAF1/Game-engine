@@ -35,6 +35,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check
       - run: cargo test --locked -p eng-physics -- --ignored
+      # Every gate scene with crates 20 times, each a micrometre different: none may pass by luck.
+      - run: cargo test --locked -p naval --test gates -- --ignored
       - run: cargo xtask sim --soak
       - run: npm ci --prefix tools/cooker
       - run: npm test --prefix tools/cooker

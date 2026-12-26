@@ -58,6 +58,10 @@ pub struct Swell {
     pub steepest: f32,
     /// Only for a wind's sea. Other seas have ripples among their waves.
     pub ripples: Option<Ripples>,
+    /// Height of the highest third of the real waves, from trough to crest.
+    pub significant: f32,
+    /// Stands for all the real waves together where they run ashore: their mean rhythm and direction.
+    pub main: Wave,
 }
 
 impl Swell {
@@ -72,6 +76,7 @@ impl Swell {
             waves.truncate(most);
         }
         let real = waves.len();
+        let main = together(&waves);
         let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
         // Close to folding, rays would need thousands of steps, and many would never arrive.
         let bunched = waves.iter().map(|w| w.amplitude * w.steepness * w.wavenumber()).sum::<f64>();
@@ -104,6 +109,8 @@ impl Swell {
             height: highest,
             traceable,
             roughness: (slopes * 0.05) as f32,
+            significant: height as f32,
+            main,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: 0.0,
             ripples: None,
@@ -123,6 +130,8 @@ impl Swell {
 
         let ripples = Ripples::new(wind, steep * steep);
         Self {
+            significant: 4.0 * deviation(|w| w.amplitude) as f32,
+            main: together(&waves),
             waves,
             real,
             distant: real,
@@ -166,6 +175,17 @@ impl Swell {
     pub fn count(&self) -> usize {
         self.waves.len()
     }
+}
+
+/// One wave with the mean frequency and direction of all of them, counted by their energy.
+fn together(waves: &[Wave]) -> Wave {
+    let energy = waves.iter().map(|w| w.amplitude * w.amplitude).sum::<f64>();
+    let mean =
+        |of: fn(&Wave) -> f64| waves.iter().map(|w| w.amplitude * w.amplitude * of(w)).sum::<f64>() / energy.max(1e-12);
+    let omega = mean(|w| w.angular_frequency());
+    let wavelength = if omega > 0.0 { TAU * GRAVITY / (omega * omega) } else { 12.0 };
+    let heading_deg = f64::atan2(mean(|w| w.direction()[0]), -mean(|w| w.direction()[1])).to_degrees();
+    Wave { amplitude: energy.sqrt(), wavelength, heading_deg, steepness: 0.0, phase: 0.0 }
 }
 
 fn wind_direction(sea: &[Wave]) -> f64 {

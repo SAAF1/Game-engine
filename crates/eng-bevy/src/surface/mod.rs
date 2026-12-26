@@ -36,12 +36,26 @@ pub struct SurfacePlugin;
 impl Plugin for SurfacePlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "surface.wesl");
+        embedded_asset!(app, "thin.wesl");
+        embedded_asset!(app, "vertex.wesl");
+        embedded_asset!(app, "depth.wesl");
         app.init_resource::<Wetness>()
             .init_resource::<ConstantNoise>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
+            .add_systems(Startup, load_thin)
             .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<ConstantNoise>)));
     }
+}
+
+/// Keeps the file that both vertex shaders import from alive.
+#[derive(Resource)]
+struct Thin(#[allow(dead_code)] Handle<Shader>);
+
+fn load_thin(assets: Res<AssetServer>, mut commands: Commands) {
+    commands.insert_resource(Thin(
+        assets.load(AssetPath::from_path_buf(embedded_path!("thin.wesl")).with_source("embedded")),
+    ));
 }
 
 pub(crate) type SurfaceMaterial = ExtendedMaterial<StandardMaterial, Surface>;
@@ -59,6 +73,8 @@ struct SurfaceLook {
     patina_color: [f32; 3],
     /// How much of the light passes through, for cloth.
     translucent: f32,
+    /// Hides that the picture repeats, for ground. Costs a second look at every picture.
+    untile: bool,
     /// Metres that one repeat of the picture runs along the grain, in each texture direction. Zero without grain.
     grain: [f32; 2],
 }
@@ -104,10 +120,17 @@ struct SurfaceTerms {
     wetness: f32,
     patina_color: Vec3,
     patina: f32,
+    untile: u32,
     grain: Vec2,
 }
 
 impl MaterialExtension for Surface {
+    fn vertex_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("vertex.wesl")).with_source("embedded"))
+    }
+    fn prepass_vertex_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("depth.wesl")).with_source("embedded"))
+    }
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("surface.wesl")).with_source("embedded"))
     }
@@ -168,6 +191,7 @@ fn dress(
                 wetness: wetness.share(),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
+                untile: look.untile.into(),
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
@@ -219,7 +243,7 @@ mod tests {
 
     #[test]
     fn reads_what_the_cooker_writes() {
-        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1.5]"#;
+        let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1.5],"untile":false"#;
         let read_look = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
         assert_eq!((read_look.wear, read_look.wear_color[0]), (0.5, 0.4));
         assert!(read(&format!(r#"{{"surface":{{{}}}}}"#, look.replace("0.5", "\"a lot\""))).is_err());

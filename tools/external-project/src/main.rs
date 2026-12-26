@@ -12,7 +12,14 @@ const SCENE: &str = r#"(
     objects: [(name: "plank", body: (kind: Kinematic, layer: Prop, shape: Box(half: (0.15, 0.03, 0.6)),
         pose: (position: (0.0, 5.0, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)),
         motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
-        mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: Some("plank"))],
+        mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: Some("plank")),
+        // Afloat, so that the engine also draws the wet film on hulls.
+        (name: "raft", body: (kind: Dynamic, layer: Hull, shape: Box(half: (0.15, 0.03, 0.6)),
+        pose: (position: (1.0, 0.0, -14.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+        motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+        mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: Some((
+        columns: [(bottom: (-0.1, -0.03, -0.6), height: 0.06, area: 0.18), (bottom: (0.1, -0.03, 0.6), height: 0.06, area: 0.18)],
+        drag_vertical: 1.0, drag_horizontal: 0.1)), model: Some("plank"))],
     cameras: [(name: "sea", follow: World, position: (0.0, 6.0, 0.0), look_at: (0.0, 0.0, -40.0), fov_deg: 50.0)],
     shots: [(at: 0.5, camera: "sea")],
 )"#;
