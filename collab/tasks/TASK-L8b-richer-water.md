@@ -56,5 +56,12 @@ The first one read as white paint on the planks. Now:
 ## Left from the review of L8a
 - Done here: no `pow` of a negative number at the edges of a wake. The V fades along the line of sight, and `reach()` no longer cuts off beyond 100 times the eye's height.
 - Open: a few single blue pixels in the reflection of two ships.
-- `cargo xtask external` fails here until its scene has something afloat, because nothing in it uses `film.wesl`. The change to `tools/external-project` is with the coordinator, and it passes with that.
-- The torn bow wave, the hull's dark reflection and the less blue water are on `m2/together-l8b` so far.
+
+## Left after the PR, worst first
+1. The bow's foam is one flat pure white, also in shade: give it its own normals and shade, color 0.7 to 0.8.
+2. One spike in the sheet is twice as high as the rest, with a straight cut edge.
+3. A hard line between foam and water, where the plate has lace and drops (mask: `G16/foam_lace.jpg` on `gemini/photos`).
+4. Overcast spray looks like grey smoke, apart from the foam.
+5. Whitecaps are flat patches (L7).
+6. The teal band at the waterline is too green.
+7. The first 2 m at the stem have hardly any foam.
