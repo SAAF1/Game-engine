@@ -1,0 +1,25 @@
+#![enable(implicit_some)]
+// Someone walks down through the hatch and back up.
+(
+    seed: 1,
+    duration: 9.5,
+    sea: "calm.sea.ron",
+    objects: [
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344700.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../assets/cooked/test_ship/test_ship"),
+    ],
+    characters: [
+        (name: "walker", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 1.7, -3.9)), model: "../assets/cooked/public_man/public_man"),
+    ],
+    events: [
+        Walk(at: 0.8, character: "walker", input: (walk: (0.0, 0.0, 1.1))),
+        Walk(at: 4.7, character: "walker", input: (walk: (0.0, 0.0, 0.0))),
+        Walk(at: 5.2, character: "walker", input: (walk: (0.0, 0.0, -1.1))),
+        Walk(at: 9.2, character: "walker", input: (walk: (0.0, 0.0, 0.0))),
+    ],
+    cameras: [
+        (name: "below", follow: FollowPose("ship"), position: (3.3, 0.75, -1.5), look_at: (0.0, 0.85, -1.75), fov_deg: 58.0),
+        (name: "above", follow: FollowPose("ship"), position: (3.2, 4.2, -0.2), look_at: (0.0, 1.6, -2.2), fov_deg: 50.0),
+    ],
+    shots: [(at: 4.0, camera: "below"), (at: 4.0, camera: "above")],
+    light: Noon,
+)
