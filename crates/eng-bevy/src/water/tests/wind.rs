@@ -3,7 +3,7 @@
 use super::*;
 use eng_ocean::SeaState;
 
-fn wind_sea(seed: u64) -> SeaState {
+pub fn wind_sea(seed: u64) -> SeaState {
     let mut sea = SeaState::from_ron(include_str!("../../../../../scenarios/m2.sea.ron")).unwrap();
     sea.wind.as_mut().unwrap().seed = seed;
     sea
@@ -196,4 +196,20 @@ fn water_beside_a_hull_is_exact_in_a_wind() {
         let wrong = measure_beside_a_hull(&[("wind", wind_sea(1))], 4, home);
         assert!(wrong.is_empty(), "{wrong:?}");
     }
+}
+
+#[test]
+#[ignore = "5 minutes, for REQ-gate-5-water.md"]
+fn open_water_in_a_wind_is_right_100_km_out() {
+    let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 50.0], FAR_AWAY);
+    assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
+}
+
+/// The sea of the physics gates, which has the test sea's waves twice as high.
+#[test]
+#[ignore = "a measurement, for REQ-gate-5-water.md"]
+fn open_water_in_the_rough_test_sea() {
+    let sea = include_str!("../../../../../sandboxes/naval/scenarios/m1_rough.sea.ron");
+    let rows = measure_open_water(&[("rough", SeaState::from_ron(sea).unwrap())], &[2.5, 5.0, 50.0], DVec3::ZERO);
+    assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
 }

@@ -25,6 +25,23 @@ pub trait WaterSurface: Send + Sync {
     /// The surface directly above or below world (x, z) at time `t`.
     /// Implementations must undo Gerstner's sideways displacement.
     fn sample(&self, x: f64, z: f64, t: f64) -> WaterSample;
+
+    /// The mean over an upright stretch at world (x, z), reaching from `from` to `to` metres under the surface.
+    /// Unless a sea knows better, nothing changes with depth.
+    fn below(&self, x: f64, z: f64, t: f64, from: f64, to: f64) -> WaterBelow {
+        let _ = (from, to);
+        let WaterSample { normal, velocity, .. } = self.sample(x, z, t);
+        WaterBelow { velocity, wave_pressure: DVec3::new(-normal.x / normal.y, 0.0, -normal.z / normal.y) }
+    }
+}
+
+/// How waves move and press the water under the surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterBelow {
+    pub velocity: DVec3,
+    /// How the pressure of the waves changes with the place, as metres of water per metre. Water pushes a
+    /// volume `V` in it with `WATER_DENSITY * GRAVITY * V * (up - wave_pressure)`.
+    pub wave_pressure: DVec3,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

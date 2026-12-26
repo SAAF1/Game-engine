@@ -20,6 +20,8 @@ struct Block {
     cos: [Lanes; 5],
     /// Times its sine: height, squeeze xx, xz and zz, sideways speed x and z.
     sin: [Lanes; 6],
+    /// Wavenumber, radians per metre.
+    k: Lanes,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -34,6 +36,7 @@ impl Many {
                 let (dx, dz) = (libm::sin(heading), -libm::cos(heading));
                 let (k, omega) = (w.wavenumber(), w.angular_frequency());
                 let sideways = w.steepness * w.amplitude;
+                block.k[i] = k;
                 block.turns_x[i] = k * dx / TAU;
                 block.turns_z[i] = k * dz / TAU;
                 block.turns_t[i] = -omega / TAU;
@@ -52,6 +55,30 @@ impl Many {
         Self(waves.chunks(LANES).map(block).collect())
     }
 
+    /// As [`Many::particle`], but the mean between two depths, and how fast the waves' pressure grows upwards.
+    /// The displacements and the height mean nothing here.
+    pub fn below(&self, x: f64, z: f64, t: f64, from: f64, to: f64) -> (Particle, f64) {
+        let (mut by_cos, mut by_sin, mut rising) = ([[0.0; LANES]; 5], [[0.0; LANES]; 6], [0.0; LANES]);
+        let stretch = (to - from).max(1e-6);
+        for b in &self.0 {
+            let turns = std::array::from_fn(|i| b.turns_x[i] * x + b.turns_z[i] * z + b.turns_t[i] * t + b.turns[i]);
+            let (sin, cos) = sin_cos(turns);
+            let (top, bottom) = (fade(each(|i| b.k[i] * from)), fade(each(|i| b.k[i] * (from + stretch))));
+            // The last block isn't always full. Its empty places have a `k` of 0 and add nothing.
+            let left = each(|i| (top[i] - bottom[i]) / (b.k[i] * stretch).max(1e-300));
+            let (sin, cos) = (each(|i| sin[i] * left[i]), each(|i| cos[i] * left[i]));
+            for (sum, value) in by_cos.iter_mut().zip(&b.cos) {
+                (0..LANES).for_each(|i| sum[i] += value[i] * cos[i]);
+            }
+            for (sum, value) in by_sin.iter_mut().zip(&b.sin) {
+                (0..LANES).for_each(|i| sum[i] += value[i] * sin[i]);
+            }
+            (0..LANES).for_each(|i| rising[i] += b.sin[0][i] * b.k[i] * sin[i]);
+        }
+        let total = |lanes: Lanes| lanes.iter().sum::<f64>();
+        (Particle::from_sums(by_cos.map(total), by_sin.map(total)), total(rising))
+    }
+
     pub fn particle(&self, x: f64, z: f64, t: f64) -> Particle {
         let (mut by_cos, mut by_sin) = ([[0.0; LANES]; 5], [[0.0; LANES]; 6]);
         for b in &self.0 {
@@ -65,11 +92,44 @@ impl Many {
             }
         }
         let total = |lanes: Lanes| lanes.iter().sum::<f64>();
-        let [x, z, height_dx, height_dz, rising] = by_cos.map(total);
-        let [height, squeeze_xx, squeeze_xz, squeeze_zz, along_x, along_z] = by_sin.map(total);
-        let velocity = DVec3::new(along_x, rising, along_z);
-        Particle { x, z, height, height_dx, height_dz, squeeze_xx, squeeze_xz, squeeze_zz, velocity }
+        Particle::from_sums(by_cos.map(total), by_sin.map(total))
     }
+}
+
+impl Particle {
+    /// In the order of `Block::cos` and `Block::sin`.
+    fn from_sums(by_cos: [f64; 5], by_sin: [f64; 6]) -> Self {
+        let [x, z, height_dx, height_dz, rising] = by_cos;
+        let [height, squeeze_xx, squeeze_xz, squeeze_zz, along_x, along_z] = by_sin;
+        let velocity = DVec3::new(along_x, rising, along_z);
+        Self { x, z, height, height_dx, height_dz, squeeze_xx, squeeze_xz, squeeze_zz, velocity }
+    }
+}
+
+/// `exp(-x)` for `x` from 0, to about 1e-13. Only plain arithmetic, so all systems agree.
+#[inline(always)]
+fn fade(x: Lanes) -> Lanes {
+    /// Taylor series, for values up to a quarter.
+    const EXP: [f64; 11] = [
+        1.0,
+        -1.0,
+        1.0 / 2.0,
+        -1.0 / 6.0,
+        1.0 / 24.0,
+        -1.0 / 120.0,
+        1.0 / 720.0,
+        -1.0 / 5040.0,
+        1.0 / 40_320.0,
+        -1.0 / 362_880.0,
+        1.0 / 3_628_800.0,
+    ];
+    // Beyond 32 nothing is left. Seven squarings undo the division by 128.
+    let small = each(|i| x[i].min(32.0) / 128.0);
+    let mut out = series(&small, EXP);
+    for _ in 0..7 {
+        out = each(|i| out[i] * out[i]);
+    }
+    out
 }
 
 /// The same small sum on all lanes. One step at a time, because the compiler only finds the vector
@@ -137,6 +197,15 @@ pub(crate) fn sin_cos(turns: Lanes) -> (Lanes, Lanes) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fading_is_right_everywhere() {
+        for i in 0..4000 {
+            let x = f64::from(i) * 0.01;
+            let expected = (-x.min(32.0)).exp();
+            assert!((fade([x; LANES])[3] - expected).abs() < 1e-13, "{x}");
+        }
+    }
 
     #[test]
     fn sines_are_right_everywhere() {

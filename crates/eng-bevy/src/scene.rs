@@ -161,6 +161,7 @@ pub fn to_render(world: DVec3, origin: &Origin) -> Vec3 {
     (world - origin.0).as_vec3()
 }
 
+/// Which part of the scenario an entity shows.
 #[derive(Component)]
 pub(crate) enum Thing {
     Object(String),

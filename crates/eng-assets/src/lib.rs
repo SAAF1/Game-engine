@@ -1,6 +1,9 @@
 //! The model manifest: written by the cooker, read by simulation, rendering and the water mask.
 
 mod check;
+mod ground;
+
+pub use ground::GroundFile;
 
 use eng_core::*;
 use eng_ocean::*;
@@ -21,6 +24,9 @@ pub struct AssetManifest {
     pub lods: Vec<Lod>,
     /// `None` for models that are only drawn.
     pub colliders: Option<Shape>,
+    /// Ground from a picture of heights. [`AssetManifest::load`] adds it to `colliders` and leaves `None` here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<GroundFile>,
     pub center_of_mass: Option<DVec3>,
     pub float: Option<HullFloat>,
     /// Closed volume that water must not be drawn in.
@@ -29,7 +35,8 @@ pub struct AssetManifest {
     pub sockets: Vec<Socket>,
 }
 
-/// Draw only these glTF nodes while the model covers at least `min_screen_height` of the picture (0 to 1).
+/// Draw only these glTF nodes while the model is at least `min_screen_height` pictures high. 1 fills the picture, and up
+/// to 20 is for a big model seen from close by. From inside the ball around it, it counts as endlessly high.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lod {
     pub nodes: Vec<String>,
@@ -61,8 +68,19 @@ impl AssetManifest {
     pub fn load(path: &Path) -> Result<Self, AssetError> {
         let fail = |message: String| AssetError { path: path.to_owned(), message };
         let text = std::fs::read_to_string(path).map_err(|e| fail(e.to_string()))?;
-        let manifest: Self = ron::from_str(&text).map_err(|e| fail(e.to_string()))?;
+        let mut manifest: Self = ron::from_str(&text).map_err(|e| fail(e.to_string()))?;
         manifest.check().map_err(fail)?;
+        if let Some(ground) = manifest.ground.take() {
+            let ground = (ground.pose, Shape::Ground(ground.read(path)?));
+            manifest.colliders = Some(match manifest.colliders.take() {
+                None => Shape::Compound { parts: vec![ground] },
+                Some(Shape::Compound { mut parts }) => {
+                    parts.push(ground);
+                    Shape::Compound { parts }
+                }
+                Some(other) => Shape::Compound { parts: vec![(Pose::IDENTITY, other), ground] },
+            });
+        }
         Ok(manifest)
     }
 

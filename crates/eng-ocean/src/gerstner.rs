@@ -1,6 +1,6 @@
 use crate::chop::{Chop, ChopPoint};
 use crate::many::Many;
-use crate::{OceanError, SeaState, WaterSample, WaterSurface, Wave};
+use crate::{OceanError, SeaState, WaterBelow, WaterSample, WaterSurface, Wave};
 use eng_core::*;
 use std::sync::Arc;
 
@@ -200,8 +200,8 @@ impl GerstnerOcean {
         if self.sea.wind.is_some() { (x * x + z * z).sqrt() } else { x.hypot(z) }
     }
 
-    /// The particle that is displaced to exactly (x, z).
-    fn particle_above(&self, x: f64, z: f64, t: f64) -> Particle {
+    /// The particle that is displaced to exactly (x, z), and where it rests.
+    fn particle_above(&self, x: f64, z: f64, t: f64) -> (Particle, f64, f64) {
         // A slope covers the last tenth of a millimetre of a wind's sea, to within a nanometre of height.
         // That saves adding up a hundred waves once more.
         const CLOSE_ENOUGH_FOR_A_SLOPE: f64 = 1e-4;
@@ -223,6 +223,7 @@ impl GerstnerOcean {
             if self.sea.wind.is_some() && distance <= CLOSE_ENOUGH_FOR_A_SLOPE {
                 let (nx, nz) = now.unsqueeze(mx, mz);
                 now.height += now.height_dx * nx + now.height_dz * nz;
+                (px, pz) = (px + nx, pz + nz);
                 break;
             }
             // Newton's method is fast but overshoots near sharp crests, so shorten its step until it
@@ -239,16 +240,49 @@ impl GerstnerOcean {
             let Some(better) = shorter else { break };
             (px, pz, now) = better;
         }
-        now
+        (now, px, pz)
     }
 }
 
 impl WaterSurface for GerstnerOcean {
     fn sample(&self, x: f64, z: f64, t: f64) -> WaterSample {
-        let p = self.particle_above(x, z, t);
+        let (p, ..) = self.particle_above(x, z, t);
         let (slope_x, slope_z) = p.unsqueeze(p.height_dx, p.height_dz);
         WaterSample { height: p.height, normal: DVec3::new(-slope_x, 1.0, -slope_z).normalize(), velocity: p.velocity }
     }
+
+    /// Everything about a wave fades with `exp(-wavenumber * depth)`. Depth counts from the wavy surface.
+    fn below(&self, x: f64, z: f64, t: f64, from: f64, to: f64) -> WaterBelow {
+        let (_, rest_x, rest_z) = self.particle_above(x, z, t);
+        let (p, rising) = if self.sea.wind.is_some() {
+            self.many.below(rest_x, rest_z, t, from, to)
+        } else {
+            let (mut p, mut rising) = (Particle::default(), 0.0);
+            for w in &self.terms {
+                let left = left_below(w.k, from, to);
+                let (sin, cos) = (w.k * (w.dx * rest_x + w.dz * rest_z) - w.omega * t + w.phase).sin_cos();
+                let slope = left * w.amplitude * w.k;
+                p.height_dx += slope * cos * w.dx;
+                p.height_dz += slope * cos * w.dz;
+                rising += slope * sin;
+                let squeeze = left * w.sideways * w.k * sin;
+                p.squeeze_xx += squeeze * w.dx * w.dx;
+                p.squeeze_xz += squeeze * w.dx * w.dz;
+                p.squeeze_zz += squeeze * w.dz * w.dz;
+                let along = left * w.sideways * w.omega * sin;
+                p.velocity += DVec3::new(along * w.dx, -left * w.amplitude * w.omega * cos, along * w.dz);
+            }
+            (p, rising)
+        };
+        let (slope_x, slope_z) = p.unsqueeze(p.height_dx, p.height_dz);
+        WaterBelow { velocity: p.velocity, wave_pressure: DVec3::new(slope_x, rising, slope_z) }
+    }
+}
+
+/// Mean of `exp(-k * depth)` between two depths.
+fn left_below(k: f64, from: f64, to: f64) -> f64 {
+    let (top, stretch) = ((-k * from).exp(), k * (to - from));
+    if stretch < 1e-5 { top } else { (top - (-k * to).exp()) / stretch }
 }
 
 #[cfg(test)]

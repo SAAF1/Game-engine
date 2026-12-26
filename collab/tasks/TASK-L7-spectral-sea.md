@@ -17,9 +17,9 @@ A real wind-sea spectrum instead of three waves, the same for physics and pictur
 - [x] Before and after pictures on `m1/evidence` under `ocean/l7/`: noon, sunset and overcast, from water level and a deck
 
 ## To go on from here
-- **Now:** PR #29, both halves of its review answered on `m2/l7-review-fixes`: water, mirror and physics tests pass there. It goes to #29 once #72 (foam and wakes) is in `main` and merged in here.
-- **Second PR** (`m2/l7b-whitecaps`, finished, needs `m2/l7-review-fixes` merged in), from the coordinator's review: whitecap coverage by wind (Monahan and O'Muircheartaigh 1980), in patches and streaks; L7 writes where and how much, the Ocean lane how foam looks. And sharper waves of 0.5 to 5 m seen from water level: check how steepness is shared between lengths. The reviewer's order beside plate 3: short steep waves of 1 to 5 m with real shape near the ship, more whitecaps with lace and streaks, foam at the hull.
-- **The two PRs after #29, stacked:** `m2/l7c-whitecaps` (only the second PR's own changes, on top of `m2/l7-review-fixes`), then `m2/l7d-view-grid`: the grid in view, which passes gate 5 through every lens. How it works is at the top of `view_grid.rs`.
+- **Now:** PR #29 (`m2/l7-spectral-sea`) holds everything on top of `main`: the wind's sea with its review fixes, whitecaps by wind, the grid in view (how it works is at the top of `view_grid.rs`), and #88, which can close. Built on `m2/l7d-view-grid`. Next is a fresh reviewer.
+- **After it:** water tests that take less time with every test still run, then the short waves. A physics half of those is on `m2/l7e-chop`, from before `main` had `WaterSurface::below`.
+- **Not done:** a wind's sea with a shore keeps the mesh. The grid could also draw hand-written seas, which would cure the rough test sea in [REQ-gate-5-water](../requests/REQ-gate-5-water.md). The Render lane asks for true motion of the water in the motion vectors.
 - **Then short waves of 2 to 10 m with real shape:** one repeating tile of heights, worked out once on the CPU and read by physics and pictures. Rerun the physics gates.
   The grid can carry them: near rings are at most 2 to 4 m apart now and need to be closer for this.
 - **Later:** Low could use fewer points (`FAR_ERROR`). Time on a real GPU is not measured.
