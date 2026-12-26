@@ -32,7 +32,8 @@ impl Stride {
 
 /// Counts someone's [`Stride`]. `World` has one for each person: read [`CharacterState::stride`]. This is for motion
 /// that is made up without physics.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StrideCounter {
     pub stride: Stride,
     /// What their feet were on, and where in its own space.
@@ -45,6 +46,13 @@ impl StrideCounter {
         // Multiples of the golden ratio spread evenly, however many people there are.
         let part = (id as f64 * 0.618_033_988_749_895).fract();
         Self { stride: Stride { walking: false, distance: part * 2.0 * STEP_LENGTH }, feet: None }
+    }
+
+    /// False for numbers that no walk leads to, such as in a damaged file.
+    pub(crate) fn is_sound(&self) -> bool {
+        self.stride.distance.is_finite()
+            && self.stride.distance >= 0.0
+            && self.feet.is_none_or(|(_, local)| local.is_finite())
     }
 
     /// `walk` is what they were told, `ground` what they stand on (`None` in the air) and `pose` where a body is now.

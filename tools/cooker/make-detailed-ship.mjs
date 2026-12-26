@@ -13,7 +13,7 @@ import { newIO } from './src/read.mjs';
 import { lookOf, readSurface } from './src/surfaces.mjs';
 
 const { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge } = lines;
-const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:painted/ochre' };
+const MATERIAL = { copper: 'surface:copper', black: 'surface:tarred', ochre: 'surface:spar/side' };
 const PLANK = 0.035, STEP = [2, 2, 2], BUTT = 7.2;
 /** The openings are narrower than the holes in the plain hull, to suit the guns. Stations from the port's first. */
 const OPENING = [0.35, 1.65];
@@ -56,10 +56,10 @@ const near = (z, reach) => Math.abs(z - FINE_Z) < reach;
 function planking(m, side) {
   const { level } = m;
   for (let j = 0; j < ROWS; j++) for (const [from, to, paint] of stretches(j)) {
-    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
+    const copper = paint === 'copper', wale = (j === 18 || j === 15) && !copper ? 0.075 : j === 22 ? 0.02 : 0, list = level === 2 && copper ? [from, to] : cuts(from, to, copper ? 2.4 : BUTT, copper ? j * 1.35 : j);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`side ${side} ${j} ${list[k].toFixed(2)}`);
-      const gap = level === 2 ? 0 : copper ? -0.012 : 0.004, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
+      const gap = level === 2 ? 0 : copper ? -0.012 : 0.006, shift = between(-0.0012, 0.0012), end = copper || level === 2 ? 0 : 0.003;
       const place = (u) => {
         const { p, up, out, width } = strake(u, j, side);
         // Each copper plate lies over the one below it, so its lower edge stands out.
@@ -79,7 +79,7 @@ function planking(m, side) {
   }
   // The inside above the deck.
   for (let j = 19; j < ROWS; j++) for (const [from, to] of stretches(j)) {
-    const list = level === 2 ? [from, to] : cuts(Math.max(from, 2), Math.min(to, STATIONS - 0.6), BUTT, j + 2);
+    const list = cuts(Math.max(from, 2), Math.min(to, STATIONS - 0.6), BUTT, j + 2);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`inside ${side} ${j} ${list[k].toFixed(2)}`);
       const frames = between2(list[k] + 0.003, list[k + 1] - 0.003, STEP[level]).map((u) => { const { p, up, out, width } = strake(u, j, side, WALL); return { p: add(p, out, -PLANK / 2), side: up, up: out.map((c) => -c), width: width - 0.004 }; });
@@ -120,7 +120,7 @@ function deck(m) {
     if (to - from < 1) continue;
     const hatch = HATCH.z.map((z) => ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS);
     for (const [a, b] of x < HATCH.x ? [[from, hatch[0]], [hatch[1], to]] : [[from, to]]) {
-      const list = level === 2 ? [a, b] : cuts(a, b, BUTT, row * 1.7 + (side > 0 ? 1 : 0));
+      const list = cuts(a, b, BUTT, row * 1.7 + (side > 0 ? 1 : 0));
       for (let k = 0; k + 1 < list.length; k++) {
         restart(`deck ${side} ${row} ${k} ${a.toFixed(1)}`);
         const shift = between(-0.001, 0.0005), tilt = unit([side, -0.0088 * x, 0]), up = unit([0.0088 * x * side, 1, 0]);
@@ -219,7 +219,7 @@ function stern(m) {
   for (let j = 0; j < rows; j++) {
     const y = first + (j + 0.5) * row, w = half(y), up = unit([0, row, over(y + row / 2) - over(y - row / 2)]), out = unit(cross(X, up)).map((v) => -v), glass = y > 1.75 && y < 2.25;
     restart(`transom ${j}`);
-    const paint = y < 1.5 ? 'surface:tarred' : 'surface:painted/ochre', middle = (x) => [x, y, over(y)], stops = glass ? [-w, -1.75, -1.05, -0.35, 0.35, 1.05, 1.75, w].filter((x) => Math.abs(x) <= w) : [-w, w];
+    const paint = y < 1.5 ? 'surface:tarred' : 'surface:spar/side', middle = (x) => [x, y, over(y)], stops = glass ? [-w, -1.75, -1.05, -0.35, 0.35, 1.05, 1.75, w].filter((x) => Math.abs(x) <= w) : [-w, w];
     // Between windows only the posts are planked.
     for (let k = 0; k + 1 < stops.length; k++) {
       const [a, b] = glass && stops.length > 2 ? [k === 0 ? stops[0] : stops[k] + 0.0, k === stops.length - 2 ? stops.at(-1) : stops[k + 1]] : [stops[k], stops[k + 1]];
@@ -254,18 +254,20 @@ function stern(m) {
 }
 
 const HOUSE = { z: 9, half: [0.8, 0.5, 1.1] };
+/** `total` boards in groups of `most`, as [first, how many]; the last group is cut short. */
+const groups = (total, most) => Array.from({ length: Math.ceil(total / most) }, (_, i) => [i * most, Math.min(most, total - i * most)]);
 /** The box on the after deck becomes a companion: planked walls, a door, a sliding hatch. The hatch amidships gets a coaming. */
 function deckhouse(m) {
   const [hx, , hz] = HOUSE.half, foot = deckHeight(MAIN, ((HOUSE.z - zAt(0)) / 30) * STATIONS, 0) - 0.04, top = foot + 1.0, count = m.level ? 3 : 1;
   restart('deckhouse');
   for (const side of [1, -1]) {
-    for (let k = 0; k < 6; k += count) m.board('surface:painted/ochre', [side * (hx - 0.01), foot + ((k + count / 2) * 1.0) / 6, HOUSE.z - hz], [side * (hx - 0.01), foot + ((k + count / 2) * 1.0) / 6, HOUSE.z + hz], Y, [side, 0, 0], count / 6 - 0.004, 0.035, { round: 0.005 });
-    for (let k = 0; k < 10; k += count) { const x = -hx + ((k + count / 2) * hx * 2) / 10; if (side > 0 && Math.abs(x) < 0.34) continue; m.board('surface:painted/ochre', [x, foot, HOUSE.z + side * (hz - 0.01)], [x, top, HOUSE.z + side * (hz - 0.01)], X, [0, 0, side], (count * hx) / 5 - 0.004, 0.035, { round: 0.005 }); }
+    for (const [k, n] of groups(6, count)) m.board('surface:painted/ochre', [side * (hx - 0.01), foot + ((k + n / 2) * 1.0) / 6, HOUSE.z - hz], [side * (hx - 0.01), foot + ((k + n / 2) * 1.0) / 6, HOUSE.z + hz], Y, [side, 0, 0], n / 6 - 0.004, 0.035, { round: 0.005 });
+    for (const [k, n] of groups(10, count)) { const x = -hx + ((k + n / 2) * hx * 2) / 10; if (side > 0 && Math.abs(x) < 0.34) continue; m.board('surface:painted/ochre', [x, foot, HOUSE.z + side * (hz - 0.01)], [x, top, HOUSE.z + side * (hz - 0.01)], X, [0, 0, side], (n * hx) / 5 - 0.004, 0.035, { round: 0.005 }); }
     for (const x of [-hx, hx]) m.board('surface:spar', [x, foot, HOUSE.z + side * hz], [x, top, HOUSE.z + side * hz], X, Z, 0.09, 0.09, { round: 0.015, wear: 1 });
   }
   for (const x of [-0.165, 0.165]) { m.board('surface:painted/red', [x, foot + 0.05, HOUSE.z + hz], [x, top, HOUSE.z + hz], X, Z, 0.31, 0.035, { round: 0.008, wear: 1 }); for (const y of [0.28, 0.72]) m.board('surface:painted/red', [x, foot + y - 0.14, HOUSE.z + hz + 0.02], [x, foot + y + 0.14, HOUSE.z + hz + 0.02], X, Z, 0.2, 0.02, { round: 0.008 }); }
   m.ring([0.05, foot + 0.55, HOUSE.z + hz + 0.035], Z, 0.03, 0.007);
-  for (let k = 0; k < 8; k += count) { const x = -hx - 0.05 + ((k + count / 2) * (hx + 0.05) * 2) / 8; m.board('surface:deck', [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z - hz - 0.05], [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z + hz + 0.05], X, Y, (count * (hx + 0.05)) / 4 - 0.004, 0.04, { round: 0.006 }); }
+  for (const [k, n] of groups(8, count)) { const x = -hx - 0.05 + ((k + n / 2) * (hx + 0.05) * 2) / 8; m.board('surface:deck', [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z - hz - 0.05], [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z + hz + 0.05], X, Y, (n * (hx + 0.05)) / 4 - 0.004, 0.04, { round: 0.006 }); }
   m.board('surface:spar', [0, top + 0.12, HOUSE.z + 0.1], [0, top + 0.12, HOUSE.z + hz + 0.06], X, Y, 0.72, 0.05, { round: 0.015, wear: 0.9, handled: 0.3 });
   for (const x of [-0.39, 0.39]) m.board('surface:spar', [x, top + 0.1, HOUSE.z - 0.9], [x, top + 0.1, HOUSE.z + hz + 0.06], X, Y, 0.06, 0.08, { round: 0.01 });
   // Round the hatch, low enough to step over, open where the ladder comes up, with the grating laid aside.
@@ -295,6 +297,20 @@ function plainParts(m, plain) {
   }
 }
 
+/** Her parts, in the order they are built. */
+const SECTIONS = { starboard: (m) => planking(m, 1), port: (m) => planking(m, -1), ends, deck, ports, head, stern, deckhouse, rig: buildRig };
+
+/** The box around every section at every level: [level] of { section: [low, high] }. */
+export function extents(library) {
+  const settled = new Map();
+  return [0, 1, 2].map((level) => Object.fromEntries(Object.entries(SECTIONS).map(([name, build]) => {
+    const m = Object.assign(new Parts(library, level), { ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
+    build(m);
+    for (const { p } of m.parts.values()) p.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
+    return [name, [low, high]];
+  })));
+}
+
 /** Every line and sail of the finest level, as points. */
 export function rigging(library) {
   const m = Object.assign(new Parts(library, 0), { ship: { rail }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
@@ -313,7 +329,7 @@ export async function makeDetailedShip(library, plainBytes) {
       // Every level draws the same settled sail.
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
     });
-    planking(m, 1); planking(m, -1); ends(m); deck(m); ports(m); head(m); stern(m); deckhouse(m); buildRig(m);
+    for (const build of Object.values(SECTIONS)) build(m);
     addParts(document, m, `_LOD${level}`);
     triangles.push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0) + [...plain.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0));
   }

@@ -1,6 +1,6 @@
 # REQ: The reported blow is off when a body also moves sideways
 
-- **Status:** IN REVIEW, on `m3/P7-blows`
+- **Status:** IN REVIEW, on `m3/P7-blows` and `m3/P9-blows-2`
 - **From:** Physics lane, from the review of PR #4
 - **Engine revision:** `4e871a4`
 - **Crate:** `eng-physics`
@@ -33,5 +33,20 @@ The likely cause was right. Where the body was at the moment of the hit now foll
 | Tumbled crate with friction 0.5, which was left out | 36% | 0.7% |
 | Bounces of a ball at 0 to 16 m/s sideways that were never reported as new | 29 of 2,675 | 0 |
 | Hits reported a step too early | 66 | 0 |
+| Hits reported while a spinning ball at 12 m/s, held up by a force, only skims the floor | 40 of 40 flights | 1 of 40, half a millimetre above it |
 
-Still open: when a second corner hits in the same step, only the first blow is reported. In the test's 60 frictionless crates, 18 were 26 to 66% too low because of that.
+Forces from `add_force` aren't known to this estimate. Of 60 balls half held up by one, 1 still had its hit reported a step early, as before.
+
+### Second corners and soft landings, `m3/P9-blows-2`
+A crate that tumbles comes down on one corner while another still touches, or in the same step. 1,200 tumbling crates at 0 to 20 m/s sideways:
+
+| | Before | After |
+|---|---|---|
+| Kicks of more than 1 m/s that were never reported | 870 of 7,151 | 1 of 7,151 |
+| Reports much too hard, over 1.3 times the real blow and 5 N s | 48 of 9,312 | 31 of 12,072 |
+
+- **A hit is now also known by what it did:** a contact that stops something by more than 0.5 m/s is one, even if it was touching already.
+- **No blow is larger than the momentum allows.** What Jolt may leave for the next step is added.
+- **What stops nothing and leaves a gap** isn't a hit yet.
+
+Still open: if two corners hit in the same step, only one blow is reported, and it is too low. That is why the worst tenth of the blows are off by at least 18 to 37%. It was 13 to 23% before: more of the hard cases are reported now.

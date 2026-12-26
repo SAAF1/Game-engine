@@ -5,6 +5,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Everything in and out is in real units. Jolt counts mass in 10 kg units (`units.rs`), because it refuses more than 1,000,000 of them.
 
 ## Good to know
+- **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - A sleeping body reports no contacts. Waking up doesn't count as a new contact.
 - Projectiles and debris ignore each other. Sensors notice hulls, props and projectiles, but a fast ball can skip through a thin sensor: Jolt doesn't sweep against them.
@@ -31,6 +32,15 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
+
+## Saving
+`World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
+
+- **A loaded world goes on exactly**, bit for bit, on the same system, a processor of the same kind and maker, and with the same version of Jolt. `oxijolt` as published can't do that: its state only goes back into the world object that made it. Our patched copy gives out Jolt's bytes ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)), and `exact.rs` checks them before Jolt reads them, because Jolt doesn't. 170,000 randomly changed files with the checksum put right either loaded or were refused, and none crashed.
+- Elsewhere those bytes are left out and the world goes on **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is.
+- Save between two steps. Every step of 300 wild scenes with glancing shots, slow bending and bodies put elsewhere loads exactly.
+- 100 crates and 10 people take 191 kB, and about 4 to 5 ms each to save and to load. Loading also takes time for bodies that are long gone: 80 ms after 250,000 cannonballs.
+- **Static meshes and height maps aren't in the save**, only a checksum. `World::load` asks for each by the id of its body, and refuses if it is missing or has changed. A world on a map of 1 km at 1 m makes 45 kB and loads in 55 ms.
 
 ## Ground from a height map
 `Shape::Ground(HeightGround)`: heights on a grid of square cells, for static bodies. The grid may be a rectangle, and can sit anywhere in a `Compound` beside other shapes. [`eng-assets`](../eng-assets/README.md) reads it from a picture. A long, narrow one takes as much memory as the square around it. `HeightGround::height` tells other code how high the ground is, within 0.01 mm of what a ray hits on test hills 3 m high. Jolt rounds heights to 1/65,000 of the map's range.
