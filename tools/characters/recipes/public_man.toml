@@ -23,7 +23,7 @@ dirty_feet = 0.3
 photos = { folder = "../../../assets/references/public_man_photos", views = ["front", "left45", "right45", "chinup", "left90", "right90", "back", "forehead", "left_cheek", "right_cheek", "mouth"], hem = { below_eyes = 11.4, tilt = 2.4 } }
 
 [clips]
-made = ["stand", "walk"]          # movements made by rule, from man/moves.py
+made = ["stand", "walk", "rail", "rope"]          # movements made by rule, from man/moves.py
 
 [eyes]
 photo = "../../../assets/references/public_man_photos/irises.jpg"
