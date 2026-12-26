@@ -124,7 +124,7 @@ fn a_light_wind_ruffles_the_water() {
             Transform::from_xyz(1.0, 1.0, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
         ));
         studio.aim(DVec3::ZERO, DVec3::Y * 4.0, Vec3::new(0.3, -0.5, -1.0), 50f64.to_radians(), 12.0);
-        (0..4).for_each(|_| studio.app.update());
+        studio.settle();
         let picture = studio.photograph();
         let (mut change, mut whole) = (0.0, 0.0);
         for pair in picture.windows(2).filter(|pair| pair[0].1 == pair[1].1) {

@@ -13,6 +13,8 @@ import bevy_pbr::render::{
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
 import bevy_pbr::render::forward_io::Vertex;
+@if(!PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+import bevy_pbr::prepass::utils::prepass_motion_vector;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
@@ -1437,6 +1439,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if ships.inside || covered_by_patch(in) {
         @if(!KEEP_EVERY_PIXEL)
         discard;
+    }
+    @if(MOTION_VECTOR_PREPASS)
+    if sea.show_depth == 2u {
+        picture.color = vec4(prepass_motion_vector(vec4(seen.position.xy, 0.0, 0.0), 0u), 0.0, 101.0);
+        return picture;
     }
     if sea.show_depth != 0u {
         // `water_depth` in `mod.rs` puts these together again.
