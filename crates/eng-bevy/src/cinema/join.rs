@@ -206,6 +206,7 @@ struct Terms {
     fresh: f32,
     spare: f32,
     knobs: Vec4,
+    more: Vec4,
 }
 
 /// What was joined so far, and what was nearest at each pixel. Two of each: one is read, the other written.
@@ -338,6 +339,10 @@ fn join(
         fresh: f32::from(joining.fresh || histories.empty),
         spare: 0.0,
         knobs: std::env::var("ENG_J").map_or(Vec4::new(1.0, 1.25, 12.0, 0.5), |v| {
+            let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
+            Vec4::new(v[0], v[1], v[2], v[3])
+        }),
+        more: std::env::var("ENG_M").map_or(Vec4::ZERO, |v| {
             let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
             Vec4::new(v[0], v[1], v[2], v[3])
         }),

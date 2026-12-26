@@ -13,6 +13,7 @@ struct Join {
     spare: f32,
     /// lock, clip reach, most while moving, reach of a sample
     knobs: vec4<f32>,
+    more: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> join: Join;
@@ -91,6 +92,9 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     var squares = vec3(0.0);
     var nearest = -1.0;
     var nearest_at = vec2<i32>(0);
+    var own = 0.0;
+    var own_at = vec2<i32>(0);
+    var own_far = 1e9;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let cell = middle + vec2(f32(x), f32(y));
@@ -107,7 +111,12 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             mean += color;
             squares += color * color;
             let depth = textureLoad(depths, texel, 0);
-            if depth > nearest {
+            if far < own_far {
+                own_far = far;
+                own = depth;
+                own_at = texel;
+            }
+            if depth > nearest && far <= join.more.x * join.more.x * scale.x * scale.x {
                 nearest = depth;
                 nearest_at = texel;
             }
@@ -119,17 +128,14 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     // The history only holds the same thing if it was as far away. Everything around a rope counts as the rope, so that a
     // rope thinner than a small pixel isn't lost between them.
     var trusted = false;
-    var life = 1.0;
     if join.fresh == 0.0 {
         let then = nearest_then((in.uv - motion) * join.full);
         trusted = same_place(then.x, nearest);
-        if !trusted && then.x > nearest && join.knobs.x > 0.0 {
-            // Something nearer was here. It may have moved on, or this small picture has only missed it.
-            let there = nearest_then((in.uv - then.yz) * join.full);
-            if there.w > 0.0 && same_place(there.x, then.x) {
-                motion = there.yz;
-                nearest = there.x;
-                life = there.w - join.knobs.x;
+        if !trusted && join.more.y > 0.0 {
+            // Next to an edge that moved on: what lies behind it was here too, if this very spot was as far away.
+            let own_motion = textureLoad(motions, own_at, 0).rg;
+            if same_place(nearest_then((in.uv - own_motion) * join.full).w, own) {
+                motion = own_motion;
                 trusted = true;
             }
         }
@@ -141,7 +147,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     if join.fresh != 0.0 || !inside {
         out.picture = vec4(undim(from_tones(soft)), 1.0);
         out.history = vec4(from_tones(soft), 0.3);
-        out.nearest = vec4(nearest, motion, 1.0);
+        out.nearest = vec4(nearest, motion, own);
         return out;
     }
 
@@ -171,6 +177,6 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let joined = mix(held, color, share / (so_far + share));
     out.history = vec4(max(from_tones(joined), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
-    out.nearest = vec4(nearest, motion, life);
+    out.nearest = vec4(nearest, motion, own);
     return out;
 }
