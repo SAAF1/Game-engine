@@ -3,7 +3,7 @@
 
 use eng_audio::*;
 use eng_core::*;
-use eng_physics::{BodyId, PhysicsApi};
+use eng_physics::{BodyId, PhysicsApi, STEP_LENGTH};
 use eng_sim::SimApi;
 use land::*;
 
@@ -65,7 +65,7 @@ fn each_ground_has_its_own_footsteps() {
         println!("{sound}: {} times in {walked:.1} m", feet.len());
         assert!(!feet.is_empty(), "nobody hears a {sound}");
         // Real people make one to two footsteps per metre.
-        assert!((feet.len() as f64 - walked / 0.75).abs() <= 1.5, "{sound}: {} in {walked:.1} m", feet.len());
+        assert!((feet.len() as f64 - walked / STEP_LENGTH).abs() <= 1.5, "{sound}: {} in {walked:.1} m", feet.len());
         assert!(feet.iter().all(|i| happened[*i].on == Some(body)), "a {sound} away from the {ground}");
     }
 }

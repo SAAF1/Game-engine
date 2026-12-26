@@ -15,7 +15,7 @@
     (between: ("stone", "stone"), sound: "stone-on-stone"),
     (between: ("wood", "grass"), sound: "thud"),
   ],
-  steps: (stride_m: 0.75, on: {"grass": "step on grass", "wood": "step on wood", "stone": "step on stone"}, other: "step on stone"),
+  steps: (on: {"grass": "step on grass", "wood": "step on wood", "stone": "step on stone"}, other: "step on stone"),
   sounds: {
     "wood-on-wood": (
       loudness_db: -6.0, loudness_spread_db: 1.5, pitch_spread: 0.08,

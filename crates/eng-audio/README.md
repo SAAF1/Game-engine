@@ -25,9 +25,10 @@ cargo bench -p eng-audio
   - Sometimes a hit is heard one step after physics reports it, because physics can report a contact just before the two touch.
   - A crate that lands on loose planks is too quiet.
   - What was hit muffles the hit for those behind it, so one body can be ground, walls and roof. The thing that fell never does.
-  - Footsteps follow the way over the ground someone stands on, so standing on a moving deck makes none. Faster people take longer steps, and more of them. Falling, sliding and climbing ladders are silent, and landing is one step, as loud as the speed against the ground.
+  - A footstep sounds when `CharacterState::stride` counts a footfall, which is when a foot comes down in the picture. So standing on a moving deck makes none. It is louder at a higher speed. On a ladder every rung is heard, 0.3 m apart. Falling and sliding are silent, and landing is one step, as loud as the speed against the ground.
+  - Until there is a clip for running, runners take the same short steps as walkers, only faster: about 9 a second at 6 m/s.
   - Things that hit a person make no sound: `eng-physics` doesn't report those contacts.
-  - It isn't in a saved game. After loading, the next footstep comes at most a stride late, and what is about to land still thuds.
+  - It isn't in a saved game. After loading, footsteps go on as before, and what is about to land still thuds.
   - A material belongs to a whole body. Make floors of another material a body of their own.
 - **Mistakes:** `step` refuses a listener or event with a position or strength that isn't a finite number, or an unknown sound name, and then does nothing at all in that step: none of its events sound, and a recording gets 1/60 s shorter. Drop the bad event and call it again.
 - **Too many at once:** the sound that can still get loudest at the ear keeps its voice, so faded ones give way first. `Player::dropped` counts the events that got none.

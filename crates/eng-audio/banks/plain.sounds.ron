@@ -14,7 +14,7 @@
     (between: ("metal", "stone"), sound: "metal-on-stone"),
     (between: ("wood", "grass"), sound: "thud"),
   ],
-  steps: (stride_m: 0.75, on: {"wood": "step on wood", "grass": "step"}, other: "step"),
+  steps: (on: {"wood": "step on wood", "grass": "step"}, other: "step"),
   sounds: {
     "wood-on-wood": (
       loudness_db: -6.0, loudness_spread_db: 1.5, pitch_spread: 0.08,

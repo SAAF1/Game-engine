@@ -2,7 +2,7 @@
 
 use crate::bank::{Bank, Steps};
 use crate::*;
-use eng_physics::{BodyState, CharacterId, Contact, PhysicsApi};
+use eng_physics::{BodyState, CharacterId, Contact, LadderId, PhysicsApi};
 use std::collections::BTreeMap;
 
 /// A hit changes the speed of a thing by at least this, m/s: a fall of a good centimetre. Less is settling.
@@ -22,10 +22,12 @@ const TURNS: f64 = 0.05;
 /// can muffle what happens on its other side.
 const LIFT: f64 = 0.15;
 
-/// The speed at which [`Steps::stride_m`] and the loudness of a footstep hold, m/s.
+/// The speed at which a footstep is as loud as the bank says, m/s.
 const STROLL: f64 = 1.5;
-/// Slower feet shuffle without a sound, m/s.
-const SHUFFLE: f64 = 0.2;
+/// Metres from one rung of a ladder to the next.
+const RUNG: f64 = 0.3;
+/// How loud a foot on a rung is against one at [`STROLL`].
+const CLIMB: f64 = 0.7;
 /// After this many steps in the air, feet land with a sound of their own.
 const JUMP: u32 = 15;
 /// The loudest footstep against one at [`STROLL`].
@@ -55,12 +57,10 @@ pub struct Foley {
 
 #[derive(Clone, Copy, Debug)]
 struct Feet {
-    /// Where they were, in the world.
-    last: Option<DVec3>,
-    /// What they stand on and where, in its own space.
-    footing: Option<(Option<BodyId>, DVec3)>,
-    /// Share of a stride since the last footstep.
-    stride: f64,
+    /// Metres walked and footfalls so far, as physics counts them.
+    walked: (f64, u64),
+    /// The ladder they climb, where on its body they are, and metres climbed since the last rung.
+    climb: Option<(LadderId, DVec3, f64)>,
     /// Steps since they last stood.
     air: u32,
     /// Their speed in the air, m/s.
@@ -228,51 +228,46 @@ impl Foley {
     fn footstep(&mut self, world: &impl PhysicsApi, person: CharacterId) -> Option<Noise> {
         let steps = self.steps.as_ref()?;
         let state = world.character(person).ok()?;
-        let new = Feet { last: None, footing: None, stride: 0.5, air: 0, flight: DVec3::ZERO };
+        let walked = (state.stride.distance, state.stride.footfalls());
+        // Whoever is seen for the first time doesn't put a foot down just for that.
+        let new = Feet { walked, climb: None, air: 0, flight: DVec3::ZERO };
         let feet = self.feet.entry(person).or_insert(new);
-        let last = feet.last.replace(state.position);
-        if !state.grounded {
-            feet.footing = None;
-            feet.flight = state.velocity;
+        let before = std::mem::replace(&mut feet.walked, walked);
+        let ground = state.ground.and_then(|id| Some((id, world.body(id).ok()?)));
+        let climb = feet.climb.take();
+        let strength = if let Some(ladder) = state.ladder {
             // Whoever climbs doesn't fall.
-            feet.air = if state.ladder.is_some() { 0 } else { feet.air + 1 };
-            // On the way down stairs feet lose the ground for a moment. That isn't a new start.
-            if state.ladder.is_some() || feet.air >= JUMP {
-                feet.stride = 0.5;
+            feet.air = 0;
+            let here = ground.as_ref().map_or(state.position, |(_, body)| body.pose.point_to_local(state.position));
+            // Half a rung at first, because hands and feet are already on it.
+            let (there, since) = climb.filter(|c| c.0 == ladder).map_or((here, RUNG / 2.0), |c| (c.1, c.2));
+            let since = since + here.distance(there);
+            feet.climb = Some((ladder, here, since % RUNG));
+            if since >= RUNG { CLIMB } else { 0.0 }
+        } else if !state.grounded {
+            feet.flight = state.velocity;
+            feet.air += 1;
+            0.0
+        } else {
+            let speed = (walked.0 - before.0) / DT;
+            if std::mem::take(&mut feet.air) >= JUMP {
+                let floor = ground
+                    .as_ref()
+                    .map_or(DVec3::ZERO, |(_, body)| body.motion.at(state.position, body.center_of_mass));
+                speed.max((floor - feet.flight).y).max(STROLL) / STROLL
+            } else if walked.1 > before.1 {
+                speed / STROLL
+            } else {
+                0.0
             }
+        };
+        if strength <= 0.0 {
             return None;
         }
-        let ground = state.ground.and_then(|id| Some((id, world.body(id).ok()?)));
-        let (on, pose) = ground.as_ref().map_or((None, Pose::IDENTITY), |(id, body)| (Some(*id), body.pose));
-        let drift = ground.map_or(DVec3::ZERO, |(_, body)| body.motion.at(state.position, body.center_of_mass));
-        let here = pose.point_to_local(state.position);
-        // The way over the ground, wherever that went meanwhile. Up and down doesn't count, or stairs would.
-        let way = match (feet.footing, last) {
-            (Some((before, there)), _) if before == on => pose.rotation * (here - there),
-            // From one plank to the next.
-            (Some(_), Some(last)) => state.position - last - drift * DT,
-            _ => DVec3::ZERO,
-        };
-        let speed = way.x.hypot(way.z) / DT;
-        let landed = feet.air >= JUMP;
-        let strength = if landed { speed.max((drift - feet.flight).y).max(STROLL) } else { speed } / STROLL;
-        let mut stride = feet.stride;
-        if feet.footing.is_some() {
-            // Faster people take longer strides, and also more of them: both grow with the root of the speed.
-            stride =
-                if speed < SHUFFLE { 0.5 } else { stride + (speed / STROLL).sqrt() * STROLL * DT / steps.stride_m };
-        }
-        let sounds = landed || stride >= 1.0;
-        if landed {
-            stride = 0.0;
-        } else if sounds {
-            stride %= 1.0;
-        }
-        *feet = Feet { footing: Some((on, here)), stride, air: 0, ..*feet };
-        let material = on.and_then(|id| self.materials.get(&id));
+        let material = ground.and_then(|(id, _)| self.materials.get(&id));
         let sound = material.and_then(|m| steps.on.get(m)).unwrap_or(&steps.other).clone();
-        let kind = Kind::Named { sound, strength: strength.clamp(0.0, STAMP) };
-        sounds.then(|| (state.position + DVec3::Y * LIFT, kind, vec![]))
+        let kind = Kind::Named { sound, strength: strength.min(STAMP) };
+        Some((state.position + DVec3::Y * LIFT, kind, vec![]))
     }
 }
 
