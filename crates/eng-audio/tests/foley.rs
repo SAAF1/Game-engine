@@ -467,7 +467,12 @@ fn wrong_names_are_refused_before_anything_sounds() {
 fn clicks(names: &[&str]) -> Bank {
     let mut bank = only(names);
     for sound in bank.sounds.values_mut() {
-        let recipe = Recipe { seconds: 0.01, modes: vec![Mode { hz: 1000.0, fade: 0.01, level: 1.0 }], noise: vec![] };
+        let recipe = Recipe {
+            seconds: 0.01,
+            modes: vec![Mode { hz: 1000.0, fade: 0.01, level: 1.0 }],
+            noise: vec![],
+            slips: None,
+        };
         sound.samples = Samples::Made { recipe, variants: 1 };
         (sound.loudness_spread_db, sound.pitch_spread) = (0.0, 0.0);
     }

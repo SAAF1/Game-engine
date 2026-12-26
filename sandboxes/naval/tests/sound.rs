@@ -192,7 +192,9 @@ fn she_creaks_as_she_rolls_and_canvas_flaps_in_the_wind() {
         assert!(b > AUDIBLE + 10.0 && gentle.sounds() >= 4, "hardly anybody hears it");
         assert!(c > b + 3.0, "a rough sea is no louder");
     }
-    for folder in [calm, rough] {
+    let heavy = changed("heavy", "ship.around.ron", "from_mps: 4.0", "from_mps: 40.0");
+    assert_eq!(hear(&heavy, &["canvas"], false).sounds(), 0, "canvas this heavy hangs still");
+    for folder in [calm, rough, heavy] {
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
