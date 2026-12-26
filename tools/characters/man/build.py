@@ -407,7 +407,7 @@ class Man:
         hz = np.clip(hz * (1.25 if single else 1.7) - (0.3 if single else 0.62) * tint_hair, 0, tint_hair) * np.exp(rng.normal(0, 0.25 if "strands" not in self.r.get("hair", {}) else 0.0, ict.SKIN)).clip(0.5, 1.2)
         # under hair the skin takes some of the hair's own dark, as it does through real roots
         roots = np.zeros((ict.SKIN, 4))
-        for z_, k_, deep in ((hz, "hair", 0.5), (bz, "beard", 1.0)):
+        for z_, k_, deep in ((hz, "hair", 0.38), (bz, "beard", 1.0)):
             if k_ in self.r:
                 dark = np.log(np.maximum(np.float64(lin(self.r[k_]["colors"][0])) * deep, 0.004))
                 roots[:, :3] += z_[:, None] * dark
@@ -738,7 +738,7 @@ class Man:
                     # fewer single hairs, each thicker
                     first = p["first"][p["tri"][:, 0]]
                     ids = np.unique(first)
-                    some, wide = (hairs * 0.55, thicker * 1.35) if p["name"] == "hair_strands" else (hairs, thicker)
+                    some, wide = (hairs * 0.55, thicker * HEAD_WIDER[n]) if p["name"] == "hair_strands" else (hairs, thicker)
                     ids = np.random.default_rng(7).permutation(ids)[: int(len(ids) * some)]
                     q["tri"] = p["tri"][np.isin(first, ids)]
                     q["uv"] = p["uv"] * np.float32([1, wide])
@@ -840,6 +840,8 @@ LEVELS = [1.0, 0.9, 0.65, 0.25, 0.0]
 # Of each: share of the triangles, of the hair cards and how much wider those are, so he doesn't go bald, and the
 # same for single hairs.
 SHARES = [(1.0, 1.0, 1.0, 1.0, 1.0), (0.75, 0.8, 1.12, 0.44, 1.46), (0.47, 0.62, 1.25, 0.24, 2.1), (0.3, 0.30, 1.8, 0.13, 2.7), (0.08, 0.10, 2.8, 0, 0)]
+# Head hair is thinned out more than the rest, and this much wider for it: every level covers the same area.
+HEAD_WIDER = (1.0, 1.35, 1.73, 2.47, 1.0)
 # Parts that have more triangles than anyone can see even close up, and the share they keep there.
 NEVER_FULL = {"mouth": 0.25, "shirt": 0.6, "body": 0.7, "trousers": 0.6, "kerchief": 0.7, "shirt_back": 0.5, "trousers_back": 0.5, "kerchief_back": 0.6}
 

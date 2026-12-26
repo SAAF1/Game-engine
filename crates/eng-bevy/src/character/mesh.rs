@@ -86,6 +86,8 @@ pub fn make_ribbons(mesh: &mut Mesh) {
     mesh.duplicate_vertices();
     let ribbons = Mesh::new(PrimitiveTopology::TriangleList, mesh.asset_usage);
     let mut old = std::mem::replace(mesh, ribbons);
+    // Without them a man who bends or lies down is culled as if he stood.
+    mesh.set_skinned_mesh_bounds(old.skinned_mesh_bounds().cloned());
     for (attribute, _) in old.attributes().map(|(a, v)| (*a, v.len())).collect::<Vec<_>>() {
         if let Some(values) = old.remove_attribute(attribute) {
             mesh.insert_attribute(attribute, values);
@@ -128,8 +130,14 @@ mod tests {
         let mut hair = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0., 0., 0.], [0., 1., 0.], [1., 1., 0.]])
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0., 5.], [0.5, 4.], [1., 3.]])
-            .with_inserted_indices(Indices::U16(vec![0, 1, 1, 2]));
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(vec![[0; 4]; 3]))
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, vec![[1., 0., 0., 0.]; 3])
+            .with_inserted_indices(Indices::U16(vec![0, 1, 1, 2]))
+            .with_generated_skinned_mesh_bounds()
+            .unwrap();
+        let bounds = hair.skinned_mesh_bounds().cloned();
         make_ribbons(&mut hair);
+        assert!(bounds.is_some() && hair.skinned_mesh_bounds() == bounds.as_ref());
         assert!(!is_lines(&hair));
         assert_eq!((hair.count_vertices(), hair.indices().unwrap().len()), (6, 12));
         let Some(VertexAttributeValues::Float32x4(way)) = hair.attribute(Mesh::ATTRIBUTE_TANGENT) else { panic!() };

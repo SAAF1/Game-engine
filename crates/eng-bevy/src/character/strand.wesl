@@ -37,7 +37,7 @@ fn vertex(packed: Vertex) -> VertexOutput {
     var out: VertexOutput;
     var v = decompress_vertex(packed, packed.instance_index);
     @if(MORPH_TARGETS)
-    v.position = with_shapes(v.position, v.index, packed.instance_index);
+    v.position = with_shapes(v.position, packed.index, packed.instance_index);
     @if(SKINNED)
     let place = skinning::skin_model(v.joint_indices, v.joint_weights, packed.instance_index);
     @if(!SKINNED)

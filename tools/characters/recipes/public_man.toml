@@ -1,4 +1,5 @@
-# A man made only from public parts, for tests and pictures in this repo. No photos.
+# A man made only from public parts, for tests and pictures in this repo. His skin comes from an image AI's
+# photos of a man who doesn't exist: assets/references/public_man_photos.
 name = "public_man"
 private = false
 finest = 1                       # 0 adds the level for a face that fills the picture; it doubles the file

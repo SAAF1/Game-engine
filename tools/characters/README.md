@@ -1,5 +1,5 @@
 # Character workshop
-Builds a man from a text recipe: head, body, skin, hair, clothes, joints and five detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
+Builds a man from a text recipe: head, body, skin, hair, clothes, joints and up to five detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
 
 ```sh
 tools/characters/setup.sh                                  # once: Blender as a Python module, public data
@@ -68,7 +68,7 @@ Light left in the photos is taken out. Pores become pits where the photo has sma
 Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **The code holds no values that describe a man.** What a recipe leaves out has no effect, comes from those landmarks, or stops the build.
 
 ## The file
-`<name>.glb` holds all five detail levels, in nodes that end in `_LOD0` to `_LOD4`. `finest` in a recipe leaves out levels finer than that, with one set of pictures and joints. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
+`<name>.glb` holds all detail levels, in nodes that end in `_LOD0`, `_LOD1` and so on, with one set of pictures and joints. There are five; `finest = 1` in a recipe leaves out the finest, which is what the public man does. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
 
 ## Face shapes
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.

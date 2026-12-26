@@ -12,7 +12,10 @@
 
 ## Open
 - **Not good enough yet.** The third blind review said "computer picture" for all three views (93 to 98% sure). Skin is the strongest part: 7 of 10 close up, 5 from farther off. Worst: cloth 1 to 2 (holes and facets in the collar), brows 2 to 3, eyes 3 (cloudy, plain whites), hair 2 to 3 (noisy outline, scalp showing), stubble 3.
-- Head hair is thin now: the painted scalp shows through, most of all from the second level on. Speed on an M1 isn't measured.
+- Head hair covers the same area on the first three levels, but close up the painted scalp still shows through. An undercoat comes next.
+- `CharacterDetail::Low` doesn't make single hairs cheaper: about 21 lit see-through layers at 2.5 m. Let Low draw cards from the start, before the second Mac test.
+- `cargo xtask shaders` can't see a `vertex_index` or `instance_index` read from a copied struct, which goes wrong on DirectX (naga #2416). For Render.
+- Speed on an M1 isn't measured.
 - **Many men work.** Four men (man01, man03, man05, man07) were built from Gemini's G04 sheets in 52 to 73 seconds each, plus one sheet of pictures per man. Picture, recipes and scripts: branch `m1/evidence`, `characters/bakeoff/crew/` (the paths in them are from the cloud machine). Not reviewed blind.
 
 ## Detail levels

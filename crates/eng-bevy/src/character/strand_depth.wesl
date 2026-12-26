@@ -61,12 +61,14 @@ fn with_shapes(at: vec3<f32>, vertex: u32, instance: u32) -> vec3<f32> {
 fn vertex(point: Point) -> VertexOutput {
     var out: VertexOutput;
     var v = point;
+    // Only the argument itself has the right numbers on DirectX: a copy loses where the draw starts (naga #2416).
+    let instance = point.instance_index;
     @if(MORPH_TARGETS)
-    v.position = with_shapes(v.position, v.index, v.instance_index);
+    v.position = with_shapes(v.position, point.index, instance);
     @if(SKINNED)
-    let place = skinning::skin_model(v.joint_indices, v.joint_weights, v.instance_index);
+    let place = skinning::skin_model(v.joint_indices, v.joint_weights, instance);
     @if(!SKINNED)
-    let place = mesh_functions::get_world_from_local(v.instance_index);
+    let place = mesh_functions::get_world_from_local(instance);
     let middle = mesh_functions::mesh_position_local_to_world(place, vec4(v.position, 1.0));
     let along = way((place * vec4(v.tangent.xyz, 0.0)).xyz);
     let edge = ribbon(middle.xyz, along, v.tangent.w, v.uv.y * 0.001);
@@ -83,22 +85,22 @@ fn vertex(point: Point) -> VertexOutput {
         @if(SKINNED)
         out.world_normal = skinning::skin_normals(place, v.normal);
         @if(!SKINNED)
-        out.world_normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
+        out.world_normal = mesh_functions::mesh_normal_local_to_world(v.normal, instance);
         out.world_tangent = vec4(along, v.tangent.w);
     }
     @if(MOTION_VECTOR_PREPASS) {
         @if(SKINNED && HAS_PREVIOUS_SKIN)
-        let before = skinning::skin_prev_model(v.joint_indices, v.joint_weights, v.instance_index);
+        let before = skinning::skin_prev_model(v.joint_indices, v.joint_weights, instance);
         @if(!(SKINNED && HAS_PREVIOUS_SKIN))
-        let before = mesh_functions::get_previous_world_from_local(v.instance_index);
+        let before = mesh_functions::get_previous_world_from_local(instance);
         let middle_before = mesh_functions::mesh_position_local_to_world(before, vec4(v.position, 1.0));
         out.previous_world_position = vec4(middle_before.xyz + edge.aside, 1.0);
     }
     @if(VERTEX_OUTPUT_INSTANCE_INDEX)
-    out.instance_index = v.instance_index;
+    out.instance_index = instance;
     @if(VISIBILITY_RANGE_DITHER)
     out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
-        v.instance_index, mesh_functions::get_world_from_local(v.instance_index)[3]);
+        instance, mesh_functions::get_world_from_local(instance)[3]);
     return out;
 }
 
