@@ -1,0 +1,16 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "rope_coil.glb",
+    gltf_path_astc: "rope_coil.astc.glb",
+    lods: [
+        (nodes: ["rope_LOD0"], min_screen_height: 0.3),
+        (nodes: ["rope_LOD1"], min_screen_height: 0.1),
+        (nodes: ["rope_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

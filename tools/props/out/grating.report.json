@@ -1,0 +1,65 @@
+{
+  "name": "grating",
+  "source": {
+    "file": "grating.glb",
+    "bytes": 93660,
+    "unzippedBytes": 93660,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1868,
+    "triangles": 2116,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "grating.glb": {
+      "bytes": 93988,
+      "sha256": "e39ecdbb5c26088f71a9f6e9cbe51a75078b07174b256e80af8cce26e8c30051"
+    },
+    "grating.astc.glb": {
+      "bytes": 93992,
+      "sha256": "cebd1f887258b40193417533f36fd4dbb7b86b1caa33356240b41f50ff3c7ce8"
+    },
+    "grating.model.ron": {
+      "bytes": 495,
+      "sha256": "21d58e271a9d24df877acd7d12820d4fcf473a64b00b4751b29daad2e9e1c640"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.4
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.14
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron"
+  ],
+  "warnings": []
+}

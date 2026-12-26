@@ -1,0 +1,64 @@
+{
+  "name": "rope_coil",
+  "source": {
+    "file": "rope_coil.glb",
+    "bytes": 126264,
+    "unzippedBytes": 126264,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 2442,
+    "triangles": 4218,
+    "attributes": 12,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "rope_coil.glb": {
+      "bytes": 126480,
+      "sha256": "39bf286dd3c67d28ee1bb2bb5aefd7ac12a6f035926f8225cf1cfc73ce88cf84"
+    },
+    "rope_coil.astc.glb": {
+      "bytes": 126480,
+      "sha256": "64656976ec0e0f99443a91b7567feae2d8957200aa5eac143bca59ebfd1be107"
+    },
+    "rope_coil.model.ron": {
+      "bytes": 459,
+      "sha256": "dd6c26a303a85c30123893b332a260f80f23945427357499547c6bf24fa36ec8"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 1,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 1,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rope"
+  ],
+  "warnings": []
+}
