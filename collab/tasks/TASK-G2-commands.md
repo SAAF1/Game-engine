@@ -1,10 +1,10 @@
 # TASK: Commands, recording and replay
 
-- **Status:** OPEN
-- **Owner:** `@gemini`, branch `gemini/g2-commands`, new folder `incoming/eng-input/`, its own workspace for now
+- **Status:** IN REVIEW, branch `m3/g2-commands`
+- **Owner:** `@gemini` wrote `eng-input` (PR #78). The Physics lane reviewed it, fixed what it found, moved it into `crates/` and connected it to `eng-sim`
 - **Reviewer:** the Sim lane
 - **Milestone / gate:** 3, job G2, gates 2 and 4
-- **Crates touched:** none that exist on `main`
+- **Crates touched:** `eng-input` (new), `eng-sim`, `xtask`
 
 ## Goal
 One door for everything a player does. A command comes from a keyboard, a gamepad, an AI, a file or a test, and the simulation can't tell which. Two players work from the start. A recorded session can be played again exactly.
@@ -31,9 +31,20 @@ This is the part that needs no change to our crates. The Sim lane connects it to
 - `serde` and `ron` as in our workspace, `libm` if needed, and nothing else in the crate itself. Its tests may also use `eng-physics`, `eng-core` and `glam`, by path or in our workspace's versions. No Bevy, no clock, no threads, no `unsafe`.
 
 ## Done when
-- [ ] Written, read back and written again, a file is the same byte for byte, also with numbers that don't print evenly
-- [ ] An hour of two people takes less than 5 MB when each walks half the time and turns their view 10 times a second. The README also gives the size when both views change in every step
-- [ ] Played back, every step gets bit for bit the commands that were recorded, starting at any step
-- [ ] A test in the crate's own `tests/` records two people on the ground with `eng-physics` from `main` (its `CharacterInput::walk` is a world direction in m/s, so the test turns it), plays it back, and gets the same bits in every step
-- [ ] Damaged files give an error with a line number, never a crash or endless memory. At least 100,000 random ones tried
-- [ ] At most 800 lines without tests, and a README of at most one page
+- [x] Written, read back and written again, a file is the same byte for byte, also with numbers that don't print evenly
+- [x] An hour of two people takes less than 5 MB when each walks half the time and turns their view 10 times a second. The README also gives the size when both views change in every step
+- [x] Played back, every step gets bit for bit the commands that were recorded, starting at any step
+- [x] A test in the crate's own `tests/` records two people on the ground with `eng-physics` from `main` (its `CharacterInput::walk` is a world direction in m/s, so the test turns it), plays it back, and gets the same bits in every step
+- [x] Damaged files give an error with a line number, never a crash or endless memory. At least 100,000 random ones tried
+- [ ] At most 800 lines without tests, and a README of at most one page. **Not met: 908 lines** with the fixes, the README is a page
+
+## What the review found, all fixed in `m3/g2-commands`
+1. Nobody could hold still on a ladder: with no key down the mapping let go.
+2. A recording didn't know its length, so a replay couldn't know when to compare the fingerprint.
+3. Recordings over 64 MiB could be written but not read.
+4. Crouching and climbing were never replayed in a test.
+5. Bad commands could fill the memory, and what `Mapper` and `CommandQueue` remember couldn't be saved.
+
+## Still open
+- Real keyboards, mice and gamepads: `eng-bevy` has to fill `DeviceInput`.
+- G3 in `eng-sim` has to save `Mapper`, `CommandQueue`, and per player `ahead`, `leapt` and the last command.

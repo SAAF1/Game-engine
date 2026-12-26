@@ -63,7 +63,7 @@ impl Character {
             let Some(rail) = Rail::new(&ladder.desc, &ground.pose, up, self.radius, self.height) else { continue };
             let spot = rail.spot(feet);
             let carried = ground.motion.at(feet, ground.center);
-            let far = spot.out.hypot(spot.side);
+            let far = libm::hypot(spot.out, spot.side);
             let slow = (self.velocity - carried).length() < CATCH;
             let wanted = if self.footing.is_none() {
                 true
@@ -126,7 +126,7 @@ impl Character {
         let past_edge = |spot: Spot| spot.out < -rail.to_edge() - CLOSE;
         let floor = speed > 0.0 && spot.height > rail.top - HANDS - STEP && self.landing(world, &rail, up, spot.across);
         let getting_off = at_top && floor;
-        let on_the_way = spot.out.hypot(spot.side) > CLOSE;
+        let on_the_way = libm::hypot(spot.out, spot.side) > CLOSE;
         let mut rise = 0.0;
         let velocity = if getting_off {
             -rail.out * speed
@@ -200,9 +200,11 @@ impl Character {
         let from = spot + up * (STEP + LIP);
         let ray = RayCast::new(point_in(from), vec_in(spot - up * STEP - from));
         let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
-        let hit = world.cast_ray(&ray, &QueryFilter::new().object_layers(&fixed)).ok().flatten();
+        // All hits come in a fixed order. Jolt's own closest one of several at the same distance can be another after
+        // loading a save.
+        let hits = world.cast_ray_all(&ray, &QueryFilter::new().object_layers(&fixed)).unwrap_or_default();
         let steepest = world.character(self.jolt).map_or(1.0, |me| me.cos_max_slope_angle().into());
-        hit.is_some_and(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest)
+        hits.first().is_some_and(|hit| hit.fraction > 0.0 && vec_out(hit.normal).y >= steepest)
     }
 }
 

@@ -31,6 +31,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - People can be told to walk at up to 100 m/s; more is cut to that.
 - People fall at 55 m/s at most, as skydivers do. Loose things have no air resistance and reach 500 m/s.
 - No single body or person can make `World::step` fail for the others (`tests/one_for_all.rs`). Too many contacts in the whole world still can.
+- `World::cast_ray` finds all hits and gives the first in a fixed order, so equal distances end the same after loading. That has a price on long rays: 2.5 to 12 µs over 400 m, 1.6 to 41 µs over 1 km through hills (measured in the review, on a cloud machine).
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Saving
