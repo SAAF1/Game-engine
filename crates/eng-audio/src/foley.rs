@@ -116,8 +116,17 @@ impl Foley {
     ///
     /// The events have the ids [`Event::id`] gives for `tick` and 0, 1, 2 and so on. Your own can go on from there.
     pub fn listen(&mut self, world: &impl PhysicsApi, people: &[CharacterId], tick: u64) -> Vec<Event> {
-        if self.tick.replace(tick) == Some(tick) {
+        let last = self.tick.replace(tick);
+        if last == Some(tick) {
             return Vec::new();
+        }
+        if last.is_some_and(|last| last + 1 != tick) {
+            // Another moment, such as a saved game. What was before has nothing to do with it.
+            self.feet.clear();
+            self.touched.clear();
+            self.waiting.clear();
+            self.sounded.clear();
+            self.loose.values_mut().for_each(|speed| *speed = None);
         }
         self.now += 1;
         let mut heard = self.impacts(world);

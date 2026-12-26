@@ -11,7 +11,7 @@
         (sound: "wash", at: (-4.6, 0.0, 6.0), by: Water, up: 3.2),
         (sound: "rigging", at: (0.0, 11.0, -6.0), by: Wind),
         (sound: "rigging", at: (0.0, 11.0, 5.0), by: Wind),
-        // The open sea on four sides.
+        // The open sea on four sides of whoever listens.
         (sound: "open sea", at: (30.0, 0.0, -20.0), by: Sea),
         (sound: "open sea", at: (-30.0, 0.0, -20.0), by: Sea),
         (sound: "open sea", at: (30.0, 0.0, 25.0), by: Sea),

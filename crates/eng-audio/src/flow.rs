@@ -8,6 +8,8 @@ use std::f64::consts::TAU;
 
 /// The most flows that play at once.
 pub const FLOWS: usize = 16;
+/// Places for them. Twice as many, so that all can change at once while the old ones fade.
+pub const PLACES: usize = 2 * FLOWS;
 /// Follows changes within about this many seconds.
 const FOLLOW: f64 = 0.05;
 /// Below this level nobody hears it.
@@ -21,26 +23,17 @@ pub struct Course {
     pub reach: Reach,
     pub low_hz: f64,
     pub high_hz: f64,
-    /// Undoes what the filters take away.
-    pub even: f64,
     pub flutter: f64,
     pub flutter_seconds: f64,
 }
 
 impl Course {
     /// `speed` in m/s. The level is left to whoever knows where it is.
-    pub fn of(sound: &FlowSound, speed: f64, rate: u32) -> Self {
+    pub fn of(sound: &FlowSound, speed: f64) -> Self {
         // At most as high as the highest tones can go, or a storm would squeeze them all into one.
         let pitch = (speed / sound.at_mps).max(1e-3).powf(sound.pitch_power).min(15_000.0 / sound.high_hz);
         let [low_hz, high_hz] = [sound.low_hz, sound.high_hz].map(|hz| (hz * pitch).max(10.0));
-        Self {
-            low_hz,
-            high_hz,
-            even: 1.0 / size(low_hz, high_hz, 1.0 / f64::from(rate)),
-            flutter: sound.flutter,
-            flutter_seconds: sound.flutter_seconds,
-            ..Self::default()
-        }
+        Self { low_hz, high_hz, flutter: sound.flutter, flutter_seconds: sound.flutter_seconds, ..Self::default() }
     }
 }
 
@@ -73,8 +66,8 @@ pub struct Stream {
     pub goal: Course,
     serial: u64,
     ears: [f64; 2],
-    /// Shares of the filters: high, low, muffling.
-    shares: [f64; 3],
+    /// Tones of the filters, Hz: high, low, muffling.
+    hz: [f64; 3],
     even: f64,
     high: LowPass,
     low: LowPass,
@@ -95,17 +88,35 @@ impl Stream {
             self.ears = [0.0; 2];
             return;
         }
-        let shares = [goal.high_hz, goal.low_hz, goal.reach.cutoff_hz].map(|hz| LowPass::share(hz, dt));
+        let wanted = [goal.high_hz, goal.low_hz, goal.reach.cutoff_hz];
         if self.count == 0 {
-            (self.shares, self.even) = (shares, goal.even);
+            self.hz = wanted;
+            self.even = 1.0 / size(goal.low_hz, goal.high_hz, dt);
         }
+        // The filters, and what undoes the level they take away, at the beginning and end of this stretch. They have to
+        // move together, or the noise bursts out while its tones change.
+        let set = |hz: [f64; 3]| {
+            let [high, low, muffle] = hz.map(|hz| LowPass::share(hz, dt));
+            [high, low, muffle, 1.0 / size(hz[1], hz[0], dt)]
+        };
+        let mut now = set(self.hz);
+        now[3] = self.even;
+        let stretch = 1.0 - (-dt * out.len() as f64 / FOLLOW).exp();
+        for (hz, wanted) in self.hz.iter_mut().zip(wanted) {
+            *hz *= (wanted / *hz).powf(stretch);
+        }
+        let mut end = set(self.hz);
+        // A filter that turns low still holds the strong noise of before, and forgets it as slowly as its tones are low.
+        end[3] = end[3].min(self.even * (0.3 * TAU * self.hz[1] * dt * out.len() as f64).exp());
+        self.even = end[3];
+        let each: [f64; 4] = std::array::from_fn(|i| (end[i] - now[i]) / out.len() as f64);
         let follow = 1.0 - (-dt / FOLLOW).exp();
         let seed = mix(self.serial);
         for frame in out {
-            for (now, goal) in self.shares.iter_mut().zip(shares) {
-                *now += (goal - *now) * follow;
+            for (now, each) in now.iter_mut().zip(each) {
+                *now += each;
             }
-            self.even += (goal.even - self.even) * follow;
+            let [high, low, muffle, even] = now;
             for (now, goal) in self.ears.iter_mut().zip(goal.reach.ears) {
                 *now += (goal - *now) * follow;
             }
@@ -116,9 +127,9 @@ impl Stream {
             let [from, to] = [self.turn, self.turn + 1].map(|n| random(seed ^ 1, n));
             let smooth = self.flutter * self.flutter * (3.0 - 2.0 * self.flutter);
             let swell = (1.0 + goal.flutter * (from + (to - from) * smooth)).max(0.0);
-            let band = self.high.follow(random(seed, self.count), self.shares[0]);
-            let band = band - self.low.follow(band, self.shares[1]);
-            let value = self.muffle.follow(band, self.shares[2]) * self.even * swell;
+            let band = self.high.follow(random(seed, self.count), high);
+            let band = band - self.low.follow(band, low);
+            let value = self.muffle.follow(band, muffle) * even * swell;
             self.count += 1;
             for (out, ear) in frame.iter_mut().zip(self.ears) {
                 *out += value * ear;
@@ -127,5 +138,5 @@ impl Stream {
     }
 }
 
-/// Steps after which a flow that ended is silent for certain, and its place is free.
-pub const FADED: u32 = (20.0 * FOLLOW / DT) as u32;
+/// Steps after which a flow that ended is 60 dB softer, and its place is free. It fades on if nobody takes it.
+pub const FADED: u32 = (7.0 * FOLLOW / DT) as u32;

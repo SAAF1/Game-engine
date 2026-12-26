@@ -1,5 +1,5 @@
 use crate::bank::{Bank, HIGHEST_HZ, Sound};
-use crate::flow::{Course, FADED, FLOWS};
+use crate::flow::{Course, FADED, FLOWS, PLACES};
 use crate::mixer::{Desk, Mixer, Order, Reach, Sample, connect};
 use crate::synth::{mix, random, samples};
 use crate::weather::Mood;
@@ -23,7 +23,7 @@ pub struct Player {
     voices: Vec<Option<Playing>>,
     /// What goes on, until it is told otherwise.
     flows: Vec<Flow>,
-    streams: [Option<Streaming>; FLOWS],
+    streams: [Option<Streaming>; PLACES],
     /// Of the last sound started.
     serial: u64,
     dropped: u64,
@@ -111,7 +111,7 @@ impl Player {
             .collect::<Result<_, AudioError>>()?;
         let (desk, output) = open(bank.voices)?;
         let voices = (0..bank.voices).map(|_| None).collect();
-        let (flows, streams) = (Vec::new(), [None; FLOWS]);
+        let (flows, streams) = (Vec::new(), [None; PLACES]);
         Ok(Self { bank, samples, desk, voices, flows, streams, serial: 0, dropped: 0, output })
     }
 
@@ -182,7 +182,10 @@ impl Player {
         let free = |place: &Option<Streaming>| place.is_none();
         for (_, flow) in wanted {
             let place = self.streams.iter().position(|s| s.is_some_and(|s| s.id == flow.id));
-            let Some(place) = place.or_else(|| self.streams.iter().position(free)) else { continue };
+            // If all have to change again and again, those that have faded the longest go first.
+            let place = place.or_else(|| self.streams.iter().position(free));
+            let oldest = || (0..PLACES).max_by_key(|i| self.streams[*i].map_or(0, |s| s.over)).unwrap_or(0);
+            let place = place.unwrap_or_else(oldest);
             let blocked = share(space.blocked(listener.position, flow.position, &flow.bodies));
             let known = self.streams[place].filter(|old| old.id == flow.id);
             let blocked = known.map_or(blocked, |old| old.blocked + (blocked - old.blocked) * WALLS_FOLLOW);
@@ -195,7 +198,7 @@ impl Player {
             );
             let sound = &self.bank.flows[&flow.sound];
             let reach = heard(listener, flow.position, level(flow), sound.size_m, blocked, &self.bank).reach();
-            let course = Course { serial, reach, ..Course::of(sound, flow.speed.abs(), RATE) };
+            let course = Course { serial, reach, ..Course::of(sound, flow.speed.abs()) };
             self.streams[place] = Some(Streaming { id: flow.id, course, blocked, over: 0 });
         }
         for (place, stream) in self.streams.iter().enumerate() {

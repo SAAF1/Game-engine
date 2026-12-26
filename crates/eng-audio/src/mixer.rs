@@ -1,7 +1,7 @@
 //! Adds everything up. Runs beside the simulation, on the sound card's own thread, so it never waits for anything:
 //! orders come through a channel, and it only tells back which voices are finished.
 
-use crate::flow::{Course, FLOWS, Stream};
+use crate::flow::{Course, PLACES, Stream};
 use crate::limiter::Limiter;
 use crate::synth::LowPass;
 use crate::weather::{Endless, Mood};
@@ -91,7 +91,7 @@ pub struct Mixer {
     finished: Arc<[AtomicU64]>,
     voices: Vec<Voice>,
     weather: Endless,
-    flows: [Stream; FLOWS],
+    flows: [Stream; PLACES],
     limiter: Limiter,
     /// Seconds per sample.
     dt: f64,

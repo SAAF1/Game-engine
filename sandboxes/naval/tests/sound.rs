@@ -79,8 +79,8 @@ fn the_bow_falls_quiet_as_she_slows() {
     let (fast, slow) = (bow.between(0.5, 1.5), bow.between(half - 0.5, half + 0.5));
     println!("{first:.1} m/s {fast:.1} dB, half of that after {half:.1} s {slow:.1} dB");
     assert!(fast > AUDIBLE + 20.0 && slow > AUDIBLE);
-    // 15 dB by the bank's 2.5th power of the speed. The waves move the water, too.
-    assert!((10.0..20.0).contains(&(fast - slow)));
+    // 15 dB by the bank's 2.5th power of the speed, and some more or less as the waves lift her.
+    assert!((8.0..24.0).contains(&(fast - slow)));
 }
 
 #[test]
@@ -115,14 +115,43 @@ fn waves_slap_her_now_and_then() {
 
 #[test]
 fn footsteps_are_heard_through_it_all() {
-    let (feet, rest) =
-        (hear(&folder(), &["step on wood"], false), hear(&folder(), &["wash", "rigging", "open sea"], true));
+    let feet = hear(&folder(), &["step on wood"], false);
+    let rest = hear(&folder(), &["bow wave", "wash", "slap", "rigging", "open sea"], true);
     let begins = |i: &usize| feet.levels[*i] > AUDIBLE && feet.levels[*i] > feet.levels[*i - 1] + 6.0;
     let steps: Vec<usize> = (60..feet.levels.len()).filter(begins).collect();
-    assert!(steps.len() > 10, "{}", steps.len());
     let loud = steps.iter().filter(|i| feet.levels[**i..**i + 3].iter().any(|v| *v > rest.levels[**i])).count();
     println!("{loud} of {} footsteps are louder than everything else", steps.len());
-    assert!(loud * 2 > steps.len());
+    assert!(steps.len() > 10 && loud * 3 > steps.len() * 2);
+}
+
+/// Not a steady hiss: it comes and goes with the waves.
+#[test]
+fn the_water_rises_and_falls_with_the_waves() {
+    for name in ["wash", "open sea"] {
+        let heard = hear(&folder(), &[name], false);
+        // While she drifts slowly, so that her own speed doesn't change it.
+        let each: Vec<f64> = (12..25).map(|second| heard.between(second.into(), f64::from(second) + 1.0)).collect();
+        let (low, high) = each.iter().fold((0.0f64, -200.0f64), |(l, h), v| (l.min(*v), h.max(*v)));
+        println!("{name}: {low:.1} to {high:.1} dB from second to second");
+        assert!(high - low > 4.0);
+    }
+}
+
+/// The sea is around whoever hears it, also far from the ship.
+#[test]
+fn the_open_sea_is_as_loud_far_from_the_ship() {
+    let raft = "characters: [";
+    let far = changed(
+        "far",
+        "sail.scenario.ron",
+        raft,
+        "characters: [\n(name: \"castaway\", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (200.0, 3.0, 0.0))),",
+    );
+    // Before they have fallen far.
+    let [near, away] = [&folder(), &far].map(|scene| hear(scene, &["open sea"], false).between(0.2, 0.7));
+    std::fs::remove_dir_all(far).unwrap();
+    println!("{near:.1} dB on deck, {away:.1} dB 200 m away");
+    assert!((near - away).abs() < 5.0);
 }
 
 /// Below, planks are between the ears and the water.
@@ -164,4 +193,52 @@ fn wrong_names_are_found_while_loading() {
         std::fs::remove_dir_all(copy).unwrap();
         assert!(problem.contains(says), "{to}: {problem}");
     }
+}
+
+/// Water that comes at a side slaps it, water that leaves doesn't, and faster water slaps harder.
+#[test]
+fn slaps_follow_the_water_at_her_sides() {
+    let mut voyage = Voyage::load(&folder()).unwrap();
+    let water = GerstnerOcean::new(voyage.sim.sea().unwrap().clone()).unwrap();
+    let (mut slaps, mut strengths) = (0, Vec::new());
+    for _ in 0..voyage.steps() {
+        for event in voyage.step(&water, DQuat::IDENTITY).unwrap() {
+            let Kind::Named { sound, strength } = &event.kind else { continue };
+            if sound != "slap" {
+                continue;
+            }
+            slaps += 1;
+            strengths.push(*strength);
+            // From the middle of the ship to the place it is outward.
+            let hull = voyage.sim.physics().body(voyage.sim.bodies()[0]).unwrap();
+            let time = voyage.sim.frame().time;
+            let (x, z) = (event.position.x, event.position.z);
+            let out = (event.position - hull.pose.position).with_y(0.0);
+            let across = hull.pose.rotation * DVec3::X;
+            let out = across * across.dot(out).signum();
+            let comes =
+                (hull.motion.at(event.position, hull.center_of_mass) - water.sample(x, z, time).velocity).dot(out);
+            // Her bow leans forward as well, so there this isn't the whole of it.
+            let amidships = hull.pose.point_to_local(event.position).z > -10.0;
+            assert!(!amidships || comes > 0.15, "the water comes at {comes:.2} m/s");
+            assert!((1.0..20.0).contains(strength));
+        }
+    }
+    let (low, high) = strengths.iter().fold((99.0f64, 0.0f64), |(l, h), s| (l.min(*s), h.max(*s)));
+    println!("{slaps} slaps from {low:.2} to {high:.2}");
+    assert!(slaps >= 4);
+}
+
+/// The speeds that drive her sounds are those between her and what rushes past.
+#[test]
+fn only_what_rushes_past_her_counts() {
+    // The same water and wind with her standing, against her way through them.
+    let still = changed("still", "sail.scenario.ron", "linear: (0.0, 0.0, -7.0)", "linear: (0.0, 0.0, 0.0)");
+    let [under_way, standing] = [&folder(), &still]
+        .map(|scene| ["bow wave", "rigging"].map(|name| hear(scene, &[name], false).between(0.3, 2.0)));
+    std::fs::remove_dir_all(still).unwrap();
+    println!("under way {under_way:.1?} dB, standing {standing:.1?} dB");
+    assert!(under_way[0] > standing[0] + 15.0);
+    // The wind comes from ahead on one side, so her own way makes it stronger or weaker.
+    assert!((under_way[1] - standing[1]).abs() > 3.0);
 }

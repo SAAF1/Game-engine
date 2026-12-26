@@ -42,11 +42,12 @@ pub struct Spot {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum By {
-    /// Water that rushes past the hull there. The sound stays at the surface.
+    /// Water that rushes past the hull there. The sound stays at the surface, and swells as she dips in.
     Water,
     /// Air that rushes past.
     Wind,
-    /// The mean wind over the sea, for the sea itself. The sound stays at the surface.
+    /// The mean wind over the sea, for the sea itself. `at` is then seen from the listener, along the world's axes,
+    /// because the sea is around whoever hears it. The sound stays at the surface, and swells with the crests.
     Sea,
 }
 
@@ -75,6 +76,11 @@ pub struct Voyage {
     ship: usize,
     /// How fast the water came at each of `slaps.places` in the last step.
     came: Vec<f64>,
+}
+
+/// How much more rushes where the water stands this much higher than usual, metres. A share of the speed.
+fn swell(higher: f64) -> f64 {
+    (1.0 + higher).clamp(0.3, 2.0)
 }
 
 /// The files of the scene.
@@ -142,8 +148,8 @@ impl Voyage {
         (self.sim.scenario().duration / DT).round() as u64
     }
 
-    /// One step of the simulation and its sound. `rotation` is where the listener looks.
-    pub fn step(&mut self, water: &dyn WaterSurface, rotation: DQuat) -> Result<(), Problem> {
+    /// One step of the simulation and its sound. `rotation` is where the listener looks. Returns what began to sound.
+    pub fn step(&mut self, water: &dyn WaterSurface, rotation: DQuat) -> Result<Vec<Event>, Problem> {
         self.sim.step()?;
         let (world, time) = (self.sim.physics(), self.sim.frame().time);
         let mut events = self.foley.listen(world, self.sim.characters(), self.sim.tick());
@@ -152,14 +158,18 @@ impl Voyage {
         let hull = world.body(id)?;
         let moves = |at: DVec3| hull.motion.at(at, hull.center_of_mass);
 
+        let me = world.character(self.sim.characters()[0])?;
         let mut flows = Vec::new();
         for (i, spot) in self.around.flows.iter().enumerate() {
-            let at = hull.pose.point_to_world(spot.at);
+            let at = if spot.by == By::Sea { me.position + spot.at } else { hull.pose.point_to_world(spot.at) };
             let surface = water.sample(at.x, at.z, time);
             let (position, speed) = match spot.by {
-                By::Water => (at.with_y(surface.height + spot.up), (surface.velocity - moves(at)).length()),
+                By::Water => {
+                    let speed = (surface.velocity - moves(at)).length() * swell(surface.height - at.y);
+                    (at.with_y(surface.height + spot.up), speed)
+                }
                 By::Wind => (at, (moment.wind(at, surface.height, 0.05) - moves(at)).length()),
-                By::Sea => (at.with_y(surface.height + spot.up), self.wind_10m),
+                By::Sea => (at.with_y(surface.height + spot.up), self.wind_10m * swell(surface.height)),
             };
             flows.push(Flow { id: i as u64, sound: spot.sound.clone(), position, speed, bodies: vec![] });
         }
@@ -179,11 +189,10 @@ impl Voyage {
             *came = now;
         }
 
-        let me = world.character(self.sim.characters()[0])?;
         let position = me.position + DVec3::Y * EARS * me.height;
         let surface = water.sample(position.x, position.z, time).height;
         let weather = Weather { wind: (moment.wind(position, surface, 0.2) - me.velocity).length(), rain_mm_h: 0.0 };
         self.player.step(&Listener { position, rotation }, &events, &weather, &Physical { world, ignore: &[] })?;
-        Ok(())
+        Ok(events)
     }
 }

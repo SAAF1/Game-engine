@@ -286,9 +286,9 @@ fn walls_muffle_what_lands_on_the_ground_they_stand_on() {
 
 #[test]
 fn footsteps_follow_the_distance_and_nobody_shuffles_aloud() {
-    // Faster than this one step follows on the other too soon to tell them apart here.
-    for speed in [0.5, 1.5, 3.0] {
-        let mut scene = Scene::on(only(&["step"]), "grass");
+    // Runners take the short steps of walkers until there is a clip for running, so they make 9 a second.
+    for speed in [0.5, 1.5, 3.0, 6.0] {
+        let mut scene = Scene::on(clicks(&["step"]), "grass");
         let who = scene.person(-30.0, 0.0, 0.0);
         assert!(loudest(&scene.follow(1.0, who)) < AUDIBLE, "they stand still");
         scene.walk(who, speed);
@@ -884,11 +884,56 @@ fn every_rung_is_heard() {
             heard.push(beginnings(&sound));
             loudest(&sound)
         };
-        climb(&mut scene, 0.6, 0..480);
+        let climbing = climb(&mut scene, 0.6, 0..480);
         let hangs = climb(&mut scene, 0.0, 480..700);
         let high = scene.world.character(who).unwrap().position.y - start.y;
         println!("{} rungs over {high:.2} m", heard[0]);
         assert!(high > 4.0 && (heard[0] as f64 - high / 0.3).abs() <= 1.5);
         assert!(hangs < AUDIBLE, "they only hold on");
+        // From the first half second on, and softer than a step at a stroll.
+        let mut stroll = Scene::on(only(&["step on wood"]), "wood");
+        let who = stroll.person(0.0, 0.0, 0.0);
+        stroll.walk(who, 1.5);
+        let softer = db(loudest(&stroll.follow(4.0, who)) / climbing);
+        println!("{softer:.1} dB softer than a step");
+        assert!((1.0..6.0).contains(&softer));
+    }
+}
+
+#[test]
+fn faster_feet_are_louder() {
+    let walk = |speed: f64| {
+        let mut scene = Scene::on(clicks(&["step"]), "grass");
+        let who = scene.person(0.0, 0.0, 0.0);
+        scene.walk(who, speed);
+        loudest(&scene.follow(4.0, who))
+    };
+    let louder = db(walk(3.0) / walk(1.5));
+    println!("{louder:.1} dB louder at twice the speed");
+    assert!((5.0..7.0).contains(&louder));
+}
+
+/// After another moment is loaded, what was before must not make a sound.
+#[test]
+fn loading_a_save_makes_no_sound_of_its_own() {
+    let walk = |ticks: u32| {
+        let mut scene = Scene::on(clicks(&["step", "thud"]), "grass");
+        let who = scene.person(0.0, 0.0, 0.0);
+        scene.add(&loose(block(0.4, 0.4, 0.4), at(3.0, 100.0, 0.0), 40.0), "wood");
+        scene.walk(who, 1.5);
+        for _ in 0..ticks {
+            scene.step(NEAR);
+        }
+        scene
+    };
+    let usual = loudest(walk(150).player.recording());
+    for later in 180..200 {
+        // The same `Foley` goes on with a world that is 2 to 3 s further on.
+        let (mut scene, other) = (walk(20), walk(later));
+        (scene.world, scene.tick) = (other.world, other.tick);
+        let start = scene.player.recording().len();
+        scene.hear(0.2, NEAR);
+        let heard = loudest(&scene.player.recording()[start..]);
+        assert!(heard < 1.2 * usual, "{:.1} dB more than usual", db(heard / usual));
     }
 }

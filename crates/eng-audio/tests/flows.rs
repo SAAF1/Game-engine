@@ -189,3 +189,62 @@ fn mistakes_are_refused_and_the_old_ones_go_on() {
         assert!(error.contains("flow `rush`"), "{error}");
     }
 }
+
+/// The loudest simulation step of a sound, dB.
+fn loudest(sound: &[f32]) -> f64 {
+    sound.chunks(STEP).map(|step| level(step, 0)).fold(f64::MIN, f64::max)
+}
+
+#[test]
+fn a_change_of_scene_is_heard_at_once() {
+    let scene =
+        |first: u64, away: f64| (first..first + 16).map(|i| rush(i, DVec3::NEG_Z * away, 4.0)).collect::<Vec<_>>();
+    // All 16 places are taken by soft ones. A loud one comes, or a whole new scene.
+    let mut ears = Ears::new(RUSH);
+    ears.settled(&scene(0, 60.0));
+    let mut more = scene(0, 60.0);
+    more.push(rush(99, DVec3::NEG_Z, 4.0));
+    let soon = level(&ears.hear(9, &more, &Open)[6 * STEP..], 0);
+    ears.settled(&scene(100, 1.0));
+    let swapped = ears.hear(12, &scene(200, 1.0), &Open);
+    let deepest = swapped.chunks(STEP).map(|step| level(step, 0)).fold(f64::MAX, f64::min);
+    println!("{soon:.1} dB after 0.1 s; {deepest:.1} dB at least while everything changes");
+    assert!(soon > -33.0);
+    // Sixteen at -30 dB together are 12 dB louder than one.
+    assert!(deepest > -24.0);
+    // Even when they all change in every step, something is heard.
+    for round in 0..60 {
+        ears.hear(1, &scene(1000 + 16 * round, 1.0), &Open);
+    }
+    assert!(level(&ears.hear(10, &scene(9000, 1.0), &Open)[8 * STEP..], 0) > -24.0);
+}
+
+#[test]
+fn nothing_bursts_out_while_its_tones_change() {
+    // As loud at every speed, but tones that follow it.
+    let even = RUSH.replace("level_power: 3.0", "level_power: 0.0");
+    for (from, to) in [(0.0, 100.0), (100.0, 0.0), (1.0, 40.0), (4.0, 0.4)] {
+        let mut ears = Ears::new(&even);
+        ears.settled(&[rush(1, DVec3::NEG_Z, from)]);
+        let change = loudest(&ears.hear(60, &[rush(1, DVec3::NEG_Z, to)], &Open));
+        // Low noise swings a lot by itself.
+        let usual = [from, to].map(|speed| loudest(&Ears::new(&even).settled(&[rush(1, DVec3::NEG_Z, speed)])));
+        println!("{from} to {to} m/s: {change:.1} dB at most, {:.1} and {:.1} before and after", usual[0], usual[1]);
+        assert!(change < usual[0].max(usual[1]) + 1.5);
+    }
+    // The same one with another sound.
+    let mut ears = Ears::new(&even.replace("300.0", "20.0").replace("1200.0", "60.0"));
+    ears.settled(&[rush(1, DVec3::NEG_Z, 4.0)]);
+    let hum = Flow { sound: "hum".into(), ..rush(1, DVec3::NEG_Z, 4.0) };
+    assert!(loudest(&ears.hear(60, &[hum], &Open)) < -30.0 + 4.0);
+}
+
+#[test]
+fn it_follows_softly() {
+    let mut ears = Ears::new(RUSH);
+    ears.settled(&[rush(1, DVec3::NEG_Z, 4.0)]);
+    let louder = ears.hear(30, &[rush(1, DVec3::NEG_Z, 8.0)], &Open);
+    let [first, last] = [0, 29].map(|i| level(&louder[i * STEP..(i + 1) * STEP], 0));
+    println!("{first:.1} dB in the first step, {last:.1} dB after half a second");
+    assert!(first < last - 5.0 && (last + 12.0).abs() < 2.5);
+}
