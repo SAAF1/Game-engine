@@ -27,10 +27,14 @@ The report has three parts:
 The report is saved after every step. Nothing is measured before every shader is ready. A camera whose window keeps disappearing is left out after five tries.
 **Not proven:** real speed, the graphics card's time per part on a Mac (GitHub's has no timer), the exact words of the Mac's warnings, and whether a 2560 x 1600 window fits a laptop's screen.
 
+## The second speed test, not published yet
+On `m2/l1-second`. New: five people within 4 m of the camera, crates with their contacts merged and not, at least ten pictures before anything is timed, and shaders asked for again at the end. The program ends itself if its window is still there 10 s after the report is saved.
+
+Software drawing here says about view A, as shares and not as M1 speed: 55% ships, sea and sky, 21% depth, 13% corner shading, sky light and reflections, 6% glow and smooth edges, 5% shadows. 98% more pixels cost 76% more. No single effect saved more than 4%.
+
 ## Left, in this order
-1. Paste `@saaf1`'s report here and say what it means.
-2. Guards from the review: at least 10 pictures before a camera or line starts, and ask for unready shaders again when it ends.
-3. Windows: `eng-view` doesn't end on GitHub's machine after the report is saved. Mend that, and make the workflow fail if the program still runs at its time limit. Then publish Windows too.
-4. Five people within 4 m of the camera as a scene of its own.
+1. Paste `@saaf1`'s report of the first test here and say what it means.
+2. One Mac trial of the second test, asked from the coordinator, then publish it.
+3. Windows: why the window doesn't close by itself on GitHub's machine isn't known, only that ending the program works. Then publish Windows too, and let its trial fail if the program still runs at the time limit.
 
 If GitHub has no free Mac, a job gives up after 15 minutes; "Re-run failed jobs" tries again. Branch `m2/speed-test-macos-26` would build on macos-26 instead. Never tried.
