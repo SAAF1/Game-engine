@@ -1,0 +1,8 @@
+# G17: Round 3 views as real photographs
+
+Inputs taken from `origin/m1/evidence` (`5420484`): `sim/together/r3-a-overcast.png`, `r3-b-golden.png`, and `r3-c-golden.png` (all 16:9).
+
+## Three biggest differences (ours vs photo)
+- **`r3-a-overcast.jpg`**: (1) Photo overcast sea has crisp dark/sky-lit multi-scale capillary chop and frothy aerated bow spray vs our smoother silky sea and soft bow smudge; (2) photo sails add weathered grey-brown mottling near yards/corners and fine billow creases across the seams vs our clean evenly shaded sail panels; (3) photo turns the smooth green hills and isolated dark blobs into textured turf/heather slopes with a real rocky coastal bluff above the beach.
+- **`r3-b-golden.jpg`**: (1) Photo adds wooden side stringers and risers into a lit below-deck opening plus a recessed void beneath the deck grating vs our floating treads over a black void and grating sitting flush on unbroken planks; (2) photo breaks up the backlit sail with woven flax texture/seams and adds chipped paint wear and deeper caulked seam contrast on the red bulwarks and deck vs our smoother surfaces; (3) photo gives the sailor creased draped cloth, sunset rim-light, and sharp foot contact shadows vs smooth uniform tubes.
+- **`r3-c-golden.jpg`**: (1) Photo replaces our soft painted surf band and sharp dry-pebble edge with lacy bubbly translucent foam over a dark glistening wet-shingle swash zone; (2) photo breaking waves have crisp sunlit spray lips and translucent green water beneath the crest vs our smoother duller wave; (3) photo gives foreground pebbles sharper 3D raking micro-shadows, mossy lichen patina on the boathouse slate/mortar, and dense wind-bent dune grass tussocks on the right slope vs sparse blades on smooth green hills.
