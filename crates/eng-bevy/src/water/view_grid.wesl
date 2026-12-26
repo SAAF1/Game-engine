@@ -110,8 +110,6 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     var height = 0.0;
     var slope = vec2(0.0);
     var bend = vec3(0.0);
-    moved = vec2(0.0);
-    stretch = vec3(0.0);
     // How the stretch changes along x, x, x; x, x, z; x, z, z; z, z, z.
     var change = vec4(0.0);
     var seen_slope = vec2(0.0);
@@ -119,35 +117,54 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     var hidden = 0.0;
     var crest = 0.0;
     var motion = vec3(0.0);
-    for (var i = 0u; i < grid.waves; i++) {
-        let w = waves[i];
-        let d = w.direction;
-        let angle = w.k * dot(d, rest) + w.phase;
-        let s = sin(angle);
-        let c = cos(angle);
-        let drawn = drawn_share(w.k, spacing);
-        let a = drawn * w.amplitude;
-        let size = drawn * w.sideways;
-        let squares = vec3(d.x * d.x, d.x * d.y, d.y * d.y);
-        height += a * s;
-        slope += d * (a * w.k * c);
-        bend -= squares * (a * w.k * w.k * s);
-        moved += d * (size * c);
-        stretch -= squares * (size * w.k * s);
-        change -= vec4(squares * d.x, squares.z * d.y) * (size * w.k * w.k * c);
+    var off = vec2(0.0);
+    // Once is enough, except where huge waves carry the water many metres.
+    for (var round = 0; round < 4; round++) {
+        height = 0.0;
+        slope = vec2(0.0);
+        bend = vec3(0.0);
+        moved = vec2(0.0);
+        stretch = vec3(0.0);
+        change = vec4(0.0);
+        seen_slope = vec2(0.0);
+        seen_stretch = vec3(0.0);
+        hidden = 0.0;
+        crest = 0.0;
+        motion = vec3(0.0);
+        for (var i = 0u; i < grid.waves; i++) {
+            let w = waves[i];
+            let d = w.direction;
+            let angle = w.k * dot(d, rest) + w.phase;
+            let s = sin(angle);
+            let c = cos(angle);
+            let drawn = drawn_share(w.k, spacing);
+            let a = drawn * w.amplitude;
+            let size = drawn * w.sideways;
+            let squares = vec3(d.x * d.x, d.x * d.y, d.y * d.y);
+            height += a * s;
+            slope += d * (a * w.k * c);
+            bend -= squares * (a * w.k * w.k * s);
+            moved += d * (size * c);
+            stretch -= squares * (size * w.k * s);
+            change -= vec4(squares * d.x, squares.z * d.y) * (size * w.k * w.k * c);
 
-        let step = w.k * vec2(dot(d, across) * wide, dot(d, along) * long);
-        let seen = drawn * exp(-0.7 * dot(step, step));
-        let steep = w.k * w.amplitude;
-        seen_slope += d * (steep * c * seen);
-        seen_stretch -= squares * (w.k * w.sideways * s * seen);
-        hidden += 0.5 * steep * steep * (1.0 - seen * seen);
-        crest += steep * s;
-        // Deep water waves: the square of the angular frequency is gravity times `k`.
-        motion += sqrt(9.81 * w.k) * vec3(size * s * d.x, -a * c, size * s * d.y);
+            let step = w.k * vec2(dot(d, across) * wide, dot(d, along) * long);
+            let seen = drawn * exp(-0.7 * dot(step, step));
+            let steep = w.k * w.amplitude;
+            seen_slope += d * (steep * c * seen);
+            seen_stretch -= squares * (w.k * w.sideways * s * seen);
+            hidden += 0.5 * steep * steep * (1.0 - seen * seen);
+            crest += steep * s;
+            // Deep water waves: the square of the angular frequency is gravity times `k`.
+            motion += sqrt(9.81 * w.k) * vec3(size * s * d.x, -a * c, size * s * d.y);
+        }
+        off = solve(stretch, at - rest - moved);
+        if dot(off, off) < 0.01 || round == 3 {
+            break;
+        }
+        rest += off;
     }
     // The last correction, small enough to be worked out from slopes.
-    let off = solve(stretch, at - rest - moved);
     height += dot(slope, off);
     slope += vec2(bend.x * off.x + bend.y * off.y, bend.y * off.x + bend.z * off.y);
     stretch += vec3(

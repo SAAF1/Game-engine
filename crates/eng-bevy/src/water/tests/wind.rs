@@ -160,8 +160,10 @@ fn drawn_height_matches_in_other_winds() {
     let _alone = alone();
     let sim = fake_sim();
     let mut worst = 0f64;
-    for (speed, fetch, swell) in [(4.0, 20e3, true), (8.0, 100e3, true), (18.0, 20e3, false), (20.0, 500e3, false)] {
-        let mut sea = wind_sea(3);
+    let winds =
+        [(4.0, 20e3, true), (8.0, 100e3, true), (18.0, 20e3, false), (20.0, 500e3, false), (30.0, 1500e3, false)];
+    for (speed, fetch, swell) in winds {
+        let mut sea = wind_sea(if speed == 30.0 { 2 } else { 3 });
         let wind = sea.wind.as_mut().unwrap();
         (wind.wind_speed_10m, wind.fetch) = (speed, fetch);
         if !swell {

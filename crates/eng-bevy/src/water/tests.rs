@@ -126,7 +126,7 @@ impl Studio {
         lens.fov = fov as f32;
     }
 
-    /// Reads the target back from the GPU.
+    /// Whether the camera draws at all.
     fn draws(&mut self, on: bool) {
         let world = self.app.world_mut();
         world.query_filtered::<&mut Camera, With<SceneCamera>>().single_mut(world).unwrap().is_active = on;
@@ -137,6 +137,7 @@ impl Studio {
         self.app.update();
     }
 
+    /// Reads the target back from the GPU.
     fn photograph(&mut self) -> Vec<(u32, u32, [f32; 4])> {
         let picture = Arc::new(Mutex::new(None));
         let into = picture.clone();
@@ -802,6 +803,7 @@ fn patches_leave_no_gaps() {
         data.models.insert("second".into(), data.models["hull"].clone());
         data.scenario.objects.push(second);
     });
+    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
     let pose = |x, z, yaw| Pose { position: DVec3::new(x, 4.64, z), rotation: DQuat::from_rotation_y(yaw) };
     let mut frame = sim.frame().clone();
     frame.objects[0].value = pose(0.0, 0.0, 0.5);
@@ -833,6 +835,9 @@ fn patches_leave_no_gaps() {
                 .count();
             println!("from {eye:.0}, lens {fov_deg}, {time} s: {gaps} gaps");
             assert_eq!(gaps, 0);
+            // And it is this picture, not the last one.
+            let e = errors(&picture.water, &ocean, time, eye, fov, |_| true);
+            assert!(e.count > 10_000 && e.most_pixels < 1.0, "another view: {} pixels off", e.most_pixels);
         }
     }
 }
@@ -1347,6 +1352,11 @@ fn an_eye_exactly_on_the_water_still_sees() {
             studio.settle();
             let broken = studio.photograph().iter().filter(|(.., pixel)| !pixel.iter().all(|c| c.is_finite())).count();
             assert!(broken == 0, "{broken} pixels without a color, {above} m above the water at {fov} degrees");
+            // And it is this picture, not the last one: the nearest water has to lie right at the eye.
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let nearest = water.iter().flatten().map(|p| p.distance(eye)).fold(f64::MAX, f64::min);
+            assert!(nearest < 0.5, "the nearest water is {nearest} m away, {above} m above it at {fov} degrees");
+            studio.app.insert_resource(WaterChecks::default());
         }
     }
 }
