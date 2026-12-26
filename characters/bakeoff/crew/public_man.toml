@@ -30,7 +30,7 @@ shade = 1.15
 iris = [50, 33, 21]
 inner = [72, 47, 27]
 ring = [20, 14, 11]
-white = [176, 166, 160]
+white = [158, 145, 135]
 
 [body]                           # MakeHuman's sliders, 0 to 1
 muscle = 0.62

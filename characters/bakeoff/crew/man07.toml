@@ -9,7 +9,7 @@ variety = 0.95
 expression = { eyeBlink_L = 0.10, eyeBlink_R = 0.10, eyeSquint_L = 0.35, eyeSquint_R = 0.35 }
 
 [skin]
-oil = 0.7
+oil = 0.35
 size = 1024
 tone = [96, 64, 46]            # sRGB, like every colour here
 red = 0.9
@@ -18,7 +18,7 @@ beard_shade = 0.12
 scalp_shade = 0.7
 tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
 dirty_feet = 0.3
-photos = { folder = "/home/user/paint/man07", views = ["front", "left45", "right45", "chinup"], hem = { below_eyes = 10.6, tilt = 2.4 } }
+photos = { folder = "/home/user/paint/man07", views = ["front", "left45", "right45", "chinup"], hem = { below_eyes = 10.6, tilt = 2.4 }, pore_mm = 0.1 }
 
 [clips]
 made = ["stand", "walk"]          # movements made by rule, from man/moves.py
@@ -30,7 +30,7 @@ shade = 1.15
 iris = [50, 33, 21]
 inner = [72, 47, 27]
 ring = [20, 14, 11]
-white = [176, 166, 160]
+white = [158, 145, 135]
 
 [body]
 muscle = 0.65
