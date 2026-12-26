@@ -165,6 +165,15 @@ function rail(z, side) {
   return { p: add(mirror(at(u, ROWS), side), Y, 0.06), out: mirror(unit([b[2] - a[2], 0, a[0] - b[0]]), side) };
 }
 
+/** The planks' outer face at height `y`, and the way outboard there. */
+function skin(z, y, side) {
+  const u = Math.max(0.05, Math.min(STATIONS - 0.05, ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS));
+  let j = 0;
+  while (j < ROWS - 1 && at(u, j + 1)[1] < y) j++;
+  const [low, high] = [at(u, j), at(u, j + 1)], t = (y - low[1]) / (high[1] - low[1]), { out } = strake(u, j, side);
+  return { p: mirror(add(low, minus(high, low), t), side), out };
+}
+
 /** A line through points, as a bent timber lying flat or on edge. */
 function timber(m, material, points, up, width, thick, options) {
   m.sweep(material, points.map((p, i) => {
@@ -319,18 +328,18 @@ const SECTIONS = { starboard: (m) => planking(m, 1), port: (m) => planking(m, -1
 export function extents(library) {
   const settled = new Map();
   return [0, 1, 2].map((level) => Object.fromEntries(Object.entries(SECTIONS).map(([name, build]) => {
-    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
+    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail, skin }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
     build(m);
     for (const { p } of m.parts.values()) p.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
     return [name, [low, high]];
   })));
 }
 
-/** Every line and sail of the finest level, as points. */
+/** Every line and sail of the finest level, as points, with the corners of the rig's iron and where the gun ports begin and end. */
 export function rigging(library) {
-  const m = Object.assign(new Parts(library, 0), { ship: { rail }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
+  const m = Object.assign(new Parts(library, 0), { ship: { rail, skin }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
   buildRig(m);
-  return m.drawn;
+  return { ...m.drawn, iron: m.parts.get('surface:iron').p, ports: PORTS.map((i) => OPENING.map((v) => zAt(i + v))) };
 }
 
 export async function makeDetailedShip(library, plainBytes) {
@@ -341,7 +350,7 @@ export async function makeDetailedShip(library, plainBytes) {
   for (const level of [0, 1, 2]) {
     const m = Object.assign(new Parts(library, level), {
       far: level > 0,
-      ship: { rail },
+      ship: { rail, skin },
       // Every level draws the same settled sail.
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
     });

@@ -54,3 +54,16 @@ test('no coarse level reaches outside the finest one', () => {
     }
   });
 });
+
+test('no chain plate hangs in front of a gun port', () => {
+  const { iron, ports } = rigging(library), found = new Set();
+  let low = 0;
+  for (let i = 0; i < iron.length; i += 3) {
+    const [x, y, z] = iron.slice(i, i + 3);
+    if (Math.abs(x) < 3) continue; // hoops on the masts
+    low++;
+    for (const [from, to] of ports) if (z > from - 0.05 && z < to + 0.05) found.add(`iron at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(2)}`);
+  }
+  assert.ok(low > 100, 'the chain plates are gone');
+  assert.deepEqual([...found], []);
+});

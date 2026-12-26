@@ -11,9 +11,10 @@ export const WIND_FROM = 130;
 const SPAR = 'surface:spar/mast', BLACK = 'surface:tarred', TARRED = 'surface:rope/tarred', HEMP = 'surface:rope';
 
 /** `head`s are where each part of the mast ends. The masts stand where the plain ship has them, for collisions. */
+/** `shrouds`: how far aft of the mast each one meets the side. They keep clear of the gun ports, whose lids open below the channels. */
 const MASTS = {
-  fore: { z: -7, r: 0.19, heads: [10.4, 15.8, 20.4], foot: 1.4, yards: [[9.1, 10.7], [14.3, 7.6], [18.4, 4.6]] },
-  main: { z: 3.5, r: 0.21, heads: [11.3, 17.3, 22.2], foot: 1.4, yards: [[10.0, 12.2], [15.7, 8.7], [20.0, 5.2]] },
+  fore: { z: -7, r: 0.19, shrouds: [0.05, 0.45, 0.85, 2.05, 2.45], heads: [10.4, 15.8, 20.4], foot: 1.4, yards: [[9.1, 10.7], [14.3, 7.6], [18.4, 4.6]] },
+  main: { z: 3.5, r: 0.21, shrouds: [-0.1, 0.25, 1.6, 1.95, 2.3], heads: [11.3, 17.3, 22.2], foot: 1.4, yards: [[10.0, 12.2], [15.7, 8.7], [20.0, 5.2]] },
 };
 const DOUBLING = 1.3;
 const BOWSPRIT = { heel: [0, 2.35, -12.6], cap: [0, 5.0, -19.2], boom: [0, 6.6, -23.3] };
@@ -66,9 +67,9 @@ function mast(m, name) {
   for (const dz of [-0.25, 0.3]) m.board(BLACK, [-0.55, cross2, z - step + dz], [0.55, cross2, z - step + dz], add([0, 0, 0], ahead, -1), Y, 0.07, 0.06);
 
   // Shrouds with ratlines, on channels outside the rail.
-  const count = 5, spread = 1.9;
+  const { shrouds } = MASTS[name], count = shrouds.length, last = shrouds.at(-1);
   for (const side of [1, -1]) {
-    const footAt = (k) => { const at = m.ship.rail(z + 0.15 + (k * spread) / (count - 1), side); return add(add(at.p, at.out, 0.34), Y, -0.28); };
+    const footAt = (k) => { const at = m.ship.rail(z + shrouds[k], side); return add(add(at.p, at.out, 0.34), Y, -0.04); };
     const headAt = (k) => [side * r * 0.9, heads[0] - DOUBLING + 0.12 + k * 0.03, z - 0.05 + k * 0.05];
     for (let k = 0; k < count; k++) {
       restart(`shroud ${name} ${side} ${k}`);
@@ -77,10 +78,10 @@ function mast(m, name) {
       if (m.level < 2) {
         for (const q of [0.06, 0.52]) m.lathe(BLACK, add(add(low, dir, q), [side, 0, 0], -0.035), [side, 0, 0], [[0, 0.0001], [0, 0.05], [0.015, 0.075], [0.055, 0.075], [0.07, 0.05], [0.07, 0.0001]], { sides: 14 });
         if (m.level === 0) for (const q of [-0.03, 0, 0.03]) m.tube(HEMP, [add(add(low, dir, 0.08), Z, q), add(add(low, dir, 0.5), Z, q)], 0.009, { sides: 3 });
-        const plate = m.ship.rail(low[2], side); m.board('surface:iron', add(low, Y, 0.02), add(add(plate.p, plate.out, 0.045), Y, -1.05), Z, plate.out, 0.05, 0.014);
+        const bolted = m.ship.skin(low[2], low[1] - 0.95, side); m.board('surface:iron', add(low, Y, 0.02), add(bolted.p, bolted.out, 0.012), Z, bolted.out, 0.05, 0.014);
       }
     }
-    const channel = [0, 1].map((k) => { const at = m.ship.rail(z - 0.05 + k * (spread + 0.4), side); return { at: add(add(at.p, at.out, 0.2), Y, -0.3), out: at.out }; });
+    const channel = [0, 1].map((k) => { const at = m.ship.rail(z + (k ? last + 0.18 : shrouds[0] - 0.18), side); return { at: add(add(at.p, at.out, 0.2), Y, -0.06), out: at.out }; });
     m.board(BLACK, channel[0].at, channel[1].at, channel[0].out, Y, 0.38, 0.07, { round: 0.012, wear: 0.8 });
     if (m.level < 2) for (let y2 = 3.3; y2 < heads[0] - DOUBLING - 0.5; y2 += 0.38) {
       restart(`rat ${name} ${side} ${y2.toFixed(1)}`);
@@ -92,7 +93,7 @@ function mast(m, name) {
     const rim = (k) => [side * half * 0.93, heads[0] - DOUBLING + 0.05, z - 0.3 + k * 0.42], upper = [side * r * 0.5, cross2, z - step];
     for (let k = 0; k < 3; k++) line(m, 'standing', rim(k), upper);
     if (m.level < 2) for (let q = 0.08; q < 0.86; q += 0.085) line(m, 'small', lerp(rim(0), upper, q), lerp(rim(2), upper, q));
-    for (const [k, high] of [[0, heads[1] - 0.6], [1, heads[2] - 0.7]]) { const at = m.ship.rail(z + spread + 0.55 + k * 0.45, side); line(m, 'standing', add(at.p, at.out, 0.12), [side * 0.08, high, z - step * (1 + 0.75 * k)]); }
+    for (const [k, high] of [[0, heads[1] - 0.6], [1, heads[2] - 0.7]]) { const at = m.ship.rail(z + last + 0.25 + k * 0.35, side); line(m, 'standing', add(at.p, at.out, 0.12), [side * 0.08, high, z - step * (1 + 0.75 * k)]); }
   }
 }
 

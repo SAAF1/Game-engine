@@ -13,6 +13,7 @@ Thirteen scanned materials that all models share, so a second ship costs no more
 | `textureSize` | Pixels, a multiple of 4 |
 | `color`, `roughness`, `metal` | Changes made while cooking |
 | `look` | `variation` between planks, `wear` and its `wearColor`, `grime`, `soak`: how much water darkens it, and `patina` with `patinaColor`: green on copper, rust on iron. `translucent` lets light through, for canvas and grass. `untile` hides that the picture repeats, for ground. All 0 to 1 |
+| `variants` | Other `look` settings for a tinted use, for example `{ "side": { "variation": 0.26 } }` for `surface:spar/side`. It keeps the same pictures |
 
 **Use one:** name the material `surface:deck`, or `surface:painted/red` for a tinted one, and give the recipe
 `"surfaces": { "from": "<this folder>", "link": "<cooked surfaces, seen from the cooked model>" }`.
