@@ -1,0 +1,345 @@
+--- repeat 1 ---
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: deadbeef00001111222233334444555566667777
+system: macOS 15.8 aarch64
+chip: Synthetic Test Chip, 8 cores
+memory: 16.0 GiB
+graphics: Synthetic GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+small textures: BC and ASTC
+
+camera water: 79.4 FPS on average, 950 frames
+  whole frame: median 12.4 ms, 95% 13.8, 99% 14.8, worst 16.2
+  graphics card: 11.40 ms, median of 20 pictures
+      1.80 choosing what to draw, shadows
+      1.10 depth and normals
+      0.90 sky light, reflections, corner shading
+      5.60 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.90 of all that is the sea
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 84.7 FPS on average, 1010 frames
+  whole frame: median 11.8 ms, 95% 13.0, 99% 14.1, worst 15.5
+  graphics card: 10.60 ms, median of 20 pictures
+      2.10 choosing what to draw, shadows
+      1.20 depth and normals
+      0.85 sky light, reflections, corner shading
+      4.55 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      2.60 of all that is the sea
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 75.8 FPS on average, 905 frames
+  whole frame: median 13.1 ms, 95% 14.6, 99% 15.6, worst 17.0
+  graphics card: 12.10 ms, median of 20 pictures
+      2.00 choosing what to draw, shadows
+      1.30 depth and normals
+      0.95 sky light, reflections, corner shading
+      5.85 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.70 of all that is the sea
+  triangles 160680 + 47512 in shadows, draws 21 + 25, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 108.7 FPS on average, 1300 frames
+  whole frame: median 9.2 ms, 95% 10.1, 99% 10.9, worst 12.0
+  graphics card: 8.30 ms, median of 20 pictures
+      0.40 choosing what to draw, shadows
+      0.50 depth and normals
+      0.70 sky light, reflections, corner shading
+      4.80 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      4.30 of all that is the sea
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+--- repeat 2 ---
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: deadbeef00001111222233334444555566667777
+system: macOS 15.8 aarch64
+chip: Synthetic Test Chip, 8 cores
+memory: 16.0 GiB
+graphics: Synthetic GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+small textures: BC and ASTC
+
+camera water: 78.7 FPS on average, 944 frames
+  whole frame: median 12.6 ms, 95% 14.0, 99% 15.0, worst 16.4
+  graphics card: 11.50 ms, median of 20 pictures
+      1.85 choosing what to draw, shadows
+      1.12 depth and normals
+      0.92 sky light, reflections, corner shading
+      5.61 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.95 of all that is the sea
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 85.5 FPS on average, 1020 frames
+  whole frame: median 11.7 ms, 95% 12.9, 99% 14.0, worst 15.3
+  graphics card: 10.55 ms, median of 20 pictures
+      2.08 choosing what to draw, shadows
+      1.18 depth and normals
+      0.86 sky light, reflections, corner shading
+      4.53 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      2.58 of all that is the sea
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 76.9 FPS on average, 920 frames
+  whole frame: median 12.9 ms, 95% 14.4, 99% 15.4, worst 16.8
+  graphics card: 12.00 ms, median of 20 pictures
+      1.98 choosing what to draw, shadows
+      1.28 depth and normals
+      0.94 sky light, reflections, corner shading
+      5.80 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.65 of all that is the sea
+  triangles 160680 + 47512 in shadows, draws 21 + 25, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 109.9 FPS on average, 1310 frames
+  whole frame: median 9.1 ms, 95% 10.0, 99% 10.8, worst 11.9
+  graphics card: 8.25 ms, median of 20 pictures
+      0.40 choosing what to draw, shadows
+      0.50 depth and normals
+      0.69 sky light, reflections, corner shading
+      4.76 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      4.25 of all that is the sea
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+--- repeat 3 ---
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: deadbeef00001111222233334444555566667777
+system: macOS 15.8 aarch64
+chip: Synthetic Test Chip, 8 cores
+memory: 16.0 GiB
+graphics: Synthetic GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+small textures: BC and ASTC
+
+camera water: 81.3 FPS on average, 975 frames
+  whole frame: median 12.2 ms, 95% 13.6, 99% 14.6, worst 16.0
+  graphics card: 11.30 ms, median of 20 pictures
+      1.78 choosing what to draw, shadows
+      1.08 depth and normals
+      0.88 sky light, reflections, corner shading
+      5.56 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.85 of all that is the sea
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 84.0 FPS on average, 1005 frames
+  whole frame: median 11.9 ms, 95% 13.1, 99% 14.2, worst 15.6
+  graphics card: 10.65 ms, median of 20 pictures
+      2.12 choosing what to draw, shadows
+      1.22 depth and normals
+      0.84 sky light, reflections, corner shading
+      4.57 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      2.62 of all that is the sea
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 75.2 FPS on average, 900 frames
+  whole frame: median 13.3 ms, 95% 14.8, 99% 15.8, worst 17.2
+  graphics card: 12.20 ms, median of 20 pictures
+      2.02 choosing what to draw, shadows
+      1.32 depth and normals
+      0.96 sky light, reflections, corner shading
+      5.90 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.75 of all that is the sea
+  triangles 160680 + 47512 in shadows, draws 21 + 25, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 107.5 FPS on average, 1290 frames
+  whole frame: median 9.3 ms, 95% 10.2, 99% 11.0, worst 12.1
+  graphics card: 8.35 ms, median of 20 pictures
+      0.41 choosing what to draw, shadows
+      0.51 depth and normals
+      0.71 sky light, reflections, corner shading
+      4.82 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      4.35 of all that is the sea
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+--- without shadows ---
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: deadbeef00001111222233334444555566667777
+system: macOS 15.8 aarch64
+chip: Synthetic Test Chip, 8 cores
+memory: 16.0 GiB
+graphics: Synthetic GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+small textures: BC and ASTC
+
+camera water: 96.2 FPS on average, 1150 frames
+  whole frame: median 10.4 ms, 95% 11.5, 99% 12.3, worst 13.5
+  within budget
+
+camera deck: 106.4 FPS on average, 1270 frames
+  whole frame: median 9.4 ms, 95% 10.4, 99% 11.2, worst 12.4
+  within budget
+
+camera both: 91.7 FPS on average, 1100 frames
+  whole frame: median 10.9 ms, 95% 12.0, 99% 12.9, worst 14.0
+  within budget
+
+camera sea: 113.6 FPS on average, 1360 frames
+  whole frame: median 8.8 ms, 95% 9.7, 99% 10.4, worst 11.5
+  within budget
+
+--- without post ---
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: deadbeef00001111222233334444555566667777
+system: macOS 15.8 aarch64
+chip: Synthetic Test Chip, 8 cores
+memory: 16.0 GiB
+graphics: Synthetic GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+small textures: BC and ASTC
+
+camera water: 98.0 FPS on average, 1170 frames
+  whole frame: median 10.2 ms, 95% 11.2, 99% 12.0, worst 13.1
+  within budget
+
+camera deck: 102.0 FPS on average, 1220 frames
+  whole frame: median 9.8 ms, 95% 10.8, 99% 11.6, worst 12.6
+  within budget
+
+camera both: 91.7 FPS on average, 1100 frames
+  whole frame: median 10.9 ms, 95% 12.1, 99% 13.0, worst 14.1
+  within budget
+
+camera sea: 138.9 FPS on average, 1660 frames
+  whole frame: median 7.2 ms, 95% 8.0, 99% 8.7, worst 9.8
+  within budget
+
+--- 2560x1600 baseline ---
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: deadbeef00001111222233334444555566667777
+system: macOS 15.8 aarch64
+chip: Synthetic Test Chip, 8 cores
+memory: 16.0 GiB
+graphics: Synthetic GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 2560 x 1600, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+small textures: BC and ASTC
+
+camera water: 47.6 FPS on average, 570 frames
+  whole frame: median 21.0 ms, 95% 23.2, 99% 25.1, worst 27.4
+  graphics card: 19.60 ms, median of 20 pictures
+      2.20 choosing what to draw, shadows
+      2.00 depth and normals
+      1.60 sky light, reflections, corner shading
+      9.90 ships, things, sea and sky
+      3.90 glow, tones, smooth edges
+      7.10 of all that is the sea
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 51.5 FPS on average, 615 frames
+  whole frame: median 19.4 ms, 95% 21.4, 99% 23.0, worst 25.2
+  graphics card: 18.10 ms, median of 20 pictures
+      2.50 choosing what to draw, shadows
+      2.10 depth and normals
+      1.50 sky light, reflections, corner shading
+      8.20 ships, things, sea and sky
+      3.80 glow, tones, smooth edges
+      4.90 of all that is the sea
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 45.2 FPS on average, 540 frames
+  whole frame: median 22.1 ms, 95% 24.4, 99% 26.5, worst 29.0
+  graphics card: 20.80 ms, median of 20 pictures
+      2.40 choosing what to draw, shadows
+      2.30 depth and normals
+      1.70 sky light, reflections, corner shading
+      10.50 ships, things, sea and sky
+      3.90 glow, tones, smooth edges
+      6.80 of all that is the sea
+  triangles 160680 + 47512 in shadows, draws 21 + 25, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 62.5 FPS on average, 750 frames
+  whole frame: median 16.0 ms, 95% 17.6, 99% 19.0, worst 20.8
+  graphics card: 14.80 ms, median of 20 pictures
+      0.50 choosing what to draw, shadows
+      0.90 depth and normals
+      1.30 sky light, reflections, corner shading
+      8.30 ships, things, sea and sky
+      3.80 glow, tones, smooth edges
+      7.50 of all that is the sea
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget

@@ -1,0 +1,92 @@
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: 907fc0b7674eff6d33959472bf91d34b878bbbb8
+system: macOS 15.8.3 Sequoia aarch64
+chip: Apple M1 (Virtual), 3 cores
+memory: 7.0 GiB
+graphics: Apple Paravirtual device (metal, IntegratedGpu)
+power: charger
+screen: 1024 x 768 at 60 Hz, scale 1
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+NOT A SPEED MEASUREMENT: this is a virtual machine's graphics card.
+small textures: BC and ASTC
+graphics card time: this card or driver has no timer
+
+camera water: 24.3 FPS on average, 197 frames
+  whole frame: median 31.9 ms, 95% 93.5, 99% 116.5, worst 137.2
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 33.6 FPS on average, 269 frames
+  whole frame: median 18.4 ms, 95% 65.2, 99% 74.6, worst 111.1
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 21.1 FPS on average, 169 frames
+  whole frame: median 20.1 ms, 95% 96.4, 99% 110.5, worst 115.2
+  triangles 160680 + 47560 in shadows, draws 21 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 20.9 FPS on average, 169 frames
+  whole frame: median 30.5 ms, 95% 105.9, 99% 148.0, worst 176.6
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck again, in Medium. Each line changes one thing against the first:
+  1920 x 1080: frame 49.8 ms. Maybe held back by the screen's 60 Hz
+  2560 x 1600: frame 41.1 ms (-8.7)
+  without corner shading (SSAO): frame 28.7 ms (-21.1)
+  without smooth edges (SMAA): frame 34.8 ms (-15.0)
+  without sky light: frame 27.3 ms (-22.4)
+  without shadows: frame 33.2 ms (-16.6). Maybe held back by the screen's 60 Hz
+  sea without discard: frame 39.3 ms (-10.4)
+  like the first again: frame 43.7 ms (-6.0)
+
+Benchmark 3
+scene: benchmark-detailed.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: 907fc0b7674eff6d33959472bf91d34b878bbbb8
+system: macOS 15.8.3 Sequoia aarch64
+chip: Apple M1 (Virtual), 3 cores
+memory: 7.0 GiB
+graphics: Apple Paravirtual device (metal, IntegratedGpu)
+power: charger
+screen: 1024 x 768 at 60 Hz, scale 1
+picture: 1920 x 1080, Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+NOT A SPEED MEASUREMENT: this is a virtual machine's graphics card.
+small textures: BC and ASTC
+graphics card time: this card or driver has no timer
+
+camera deck: 13.9 FPS on average, 111 frames
+  whole frame: median 68.4 ms, 95% 104.1, 99% 135.7, worst 189.6
+  triangles 421286 + 888042 in shadows, draws 35 + 111, textures 84.6 MB
+  kinds of passes Bevy names: 22
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 1309328 triangles, budget 650000
+
+camera deck again, in Medium. Each line changes one thing against the first:
+  1920 x 1080: frame 66.0 ms
+  2560 x 1600: frame 76.8 ms (+10.8). Never got steady
+  surfaces without their noise: frame 57.4 ms (-8.5)
+  without shadows: frame 42.7 ms (-23.3)
+  like the first again: frame 68.1 ms (+2.1)
+
+physics, on 1 of 3 processor cores. A step has 16.7 ms at 60 steps per second
+  each step right after the last. In a game the processor rests in between, and may be slower
+  ship at sea, 10 crates: median 0.28 ms, 95% 0.57, worst 72.48, 15476 steps, 10 crates still aboard
+  ship at sea, 100 crates: median 1.85 ms, 95% 3.31, worst 5.64, 2474 steps, 100 crates still aboard
+  20 driven bodies of 12 parts, walking on the spot, held at the hips: median 1.87 ms, 95% 3.67, worst 8.53, 2345 steps, 20 still upright
+  50 driven bodies of 12 parts, walking on the spot, held at the hips: median 4.71 ms, 95% 7.59, worst 21.69, 974 steps, 50 still upright
