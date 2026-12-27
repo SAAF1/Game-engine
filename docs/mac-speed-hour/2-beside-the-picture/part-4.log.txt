@@ -1,0 +1,36 @@
+[2m2026-12-27T15:01:51.106672Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T15:01:51.106973Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T15:01:51.168757Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T15:01:51.197589Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T15:01:51.197649Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T15:01:51.227757Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/../../mac-speed-test/scenarios/battle_rock.scenario.ron (65v0)
+[2m2026-12-27T15:01:51.352003Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T15:01:51.386894Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387044Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/canvas_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387061Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/canvas_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387069Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/canvas_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387075Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/copper_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387081Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/copper_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387087Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/copper_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387092Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/deck_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387098Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/deck_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387103Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387108Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/deck_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387113Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/painted_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387118Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/painted_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387124Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/painted_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387141Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/rope_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387146Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/rope_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387151Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387155Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/spar_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387160Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/spar_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387165Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/tarred_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387170Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/rope_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.387174Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/spar_color.bc7.ktx2
+[2m2026-12-27T15:01:51.387178Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/tarred_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.387182Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/tarred_orm.bc7.ktx2
+[2m2026-12-27T15:01:51.534116Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+the scene can't be drawn: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_normal.bc7.ktx2: Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_normal.bc7.ktx2
+the scene can't be drawn: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_normal.bc7.ktx2: Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_normal.bc7.ktx2
+[2m2026-12-27T15:01:51.756624Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(502789900160)
+[2m2026-12-27T15:01:51.759373Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 0 }
