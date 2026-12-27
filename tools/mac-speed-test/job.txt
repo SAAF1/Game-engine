@@ -1,23 +1,6 @@
-job 21-new-shaders-every-start
-commit 30c303f8bf44d6dfcf79c020a6f0f2c345178597
-note Every part runs a copy of the program under a name never used before, so macOS should have none of its shaders ready. Odd parts draw the first ten pictures the old way, even parts the new way. For the AI on the Mac: please count the GPU hangs in macOS's log for each part, for job 20 and 21, and write them into notes.txt. The copies are called eng-view-<number>-<part>, so search for names that begin with eng-view.
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+job 22-roofs-and-spyglass
+commit c11d93f5d5df6b0889a8a821eabe551e60fa2365
+note Part 2 looks through a spyglass in a storm. No version was ever tested there and it could hang, so please say in notes.txt whether macOS's log has hangs in it. After job 21 please also write its hang counts, per part.
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test r
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test t
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 3 --mac-test r
