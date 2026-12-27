@@ -111,7 +111,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Cost:** rings are four random numbers and some waves in each pixel of water or upward surface within about 20 m. I expect up to 1 ms at 2560×1440 on an M1 Pro when water fills the picture. A wet place costs each pixel one distance. **Not measured.**
 - **Off switch:** `rain: Few` has no rings and a third of the splashes, `rain: Off` has neither.
 - **Hooks elsewhere:** `water/water.wesl` (five lines, "fallen") and `water/mod.rs`.
-- **Left:** rings also show on water inside the boathouse. What the wet deck mirrors besides the sky isn't rippled. Water beside a ship gets splashes even where her side leans out over it.
+- **Left:** rings also show on water inside the boathouse. What the wet deck mirrors besides the sky isn't rippled. Water beside a ship gets splashes even where her side leans out over it. A splash and a ring don't start in the same spot.
 - **Tried without success:** rings as fine as real ones. From a man's height they were thinner than a pixel, so they are now larger and steeper than in nature.
 
 ### Look
