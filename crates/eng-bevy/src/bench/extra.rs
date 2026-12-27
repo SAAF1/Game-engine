@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    cinema::DrawnShare,
+    cinema::{Cinema, DrawnShare, Occlusion},
     look::Without,
     models::WithoutCoarsest,
     scene::{SceneCamera, Thing},
@@ -39,6 +39,8 @@ struct Change {
     people: Option<usize>,
     without_coarsest: usize,
     share: f32,
+    /// Three directions of corner shading in every picture, instead of one.
+    shaded_at_once: bool,
     /// `None` leaves it as the program was started.
     mirror: Option<bool>,
     without_sea: bool,
@@ -68,6 +70,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         people: None,
         without_coarsest: 0,
         share: 1.0,
+        shaded_at_once: false,
         mirror: None,
         without_sea: false,
     };
@@ -137,6 +140,9 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         }),
         line("mirror", |change| change.mirror = Some(false)),
         line("corner shading", |change| change.without.occlusion = true),
+        line("corner shading in one direction per picture (below zero is what that saves)", |change| {
+            change.shaded_at_once = true;
+        }),
         line("surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
         line("reading surface noise instead of working it out (below zero is what that saves)", |change| {
             change.surface_noise = SurfaceNoise::WorkedOut;
@@ -245,7 +251,7 @@ fn switch(
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
-    sea: Query<Entity, Sea>,
+    (sea, cinema): (Query<Entity, Sea>, Option<ResMut<Cinema>>),
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
     mut things: Query<(&Thing, &mut Visibility)>,
@@ -266,6 +272,11 @@ fn switch(
         && mirror.0 != on
     {
         mirror.0 = on;
+    }
+    if let Some(mut cinema) = cinema.filter(|_| extra.costs.is_some()) {
+        // The sky and the rest of the look stay as they are.
+        let shading = if change.shaded_at_once { Occlusion::High } else { Occlusion::OverFrames };
+        cinema.bypass_change_detection().shade_corners(shading);
     }
     // See `super::measure`.
     for sea in &sea {
@@ -657,6 +668,7 @@ mod tests {
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,
                     change.share != first.share,
+                    change.shaded_at_once,
                     change.mirror != first.mirror,
                     change.without_sea,
                     change.sea != first.sea,

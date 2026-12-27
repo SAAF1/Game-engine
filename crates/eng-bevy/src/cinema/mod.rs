@@ -56,6 +56,11 @@ pub struct Cinema {
 }
 
 impl Cinema {
+    /// For measuring. Cameras that are there already keep what they have.
+    pub(crate) fn shade_corners(&mut self, occlusion: Occlusion) {
+        self.file.medium.occlusion = occlusion;
+    }
+
     pub fn load(path: &Path, light: Light) -> Result<Self, String> {
         let file = LookFile::load(path)?;
         let Some(choice) = file.skies.iter().find(|s| s.light == light).cloned() else {
@@ -298,6 +303,10 @@ fn dress_cameras(
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;
+        if step.occlusion == Occlusion::OverFrames {
+            // Nothing adds the pictures up.
+            step.occlusion = Occlusion::High;
+        }
     }
     step.haze &= !without.haze;
     step.finish &= !without.finish;
