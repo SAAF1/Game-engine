@@ -1,5 +1,7 @@
-job 3-what-is-left
+job 4-every-kind-of-sea
 commit 33ab5fab8b95352e5d221bc3a2d45660eed155d5
-scenarios/../out/../scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test c --size 2560x1440 --minutes 4
-scenarios/../out/../scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test b --size 2560x1440 --minutes 4
-scenarios/../out/../scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test d --size 2560x1440 --minutes 4
+scenarios/../out/../scenarios/sea.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+scenarios/../out/../scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test b --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/m2_detailed_shore.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+scenarios/../out/../scenarios/m1_stress.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+scenarios/../out/../scenarios/storm.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
