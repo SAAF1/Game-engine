@@ -26,8 +26,10 @@ Everyone shares one usage limit. Most of it goes to reviews and to rereading lon
 
 1. **Match the review to the risk.** Someone other than the author still checks everything.
    - **Full review**, by a fresh agent on the strongest model: physics, saving and replay, graphics and shaders, faces, public interfaces, and anything that touches a gate or CI check.
-   - **Quick check**, of the diff and the job's own checks: docs, props, tests, small tools, and fixes for faults a reviewer already named.
+   - **Quick check**, of the diff and the job's own checks: docs, props, tests, small tools, and small fixes outside the areas above.
    - After fixes, the reviewer reads only what changed since the last look. If the risk isn't clear, do the full review.
-2. **One job, one thread.** End each job with a short note in its task file: what is done, what is left, what was tried and didn't work, and the branch. The next job starts in a fresh thread from that note. The same goes for a thread that has been quiet for over an hour with a long history.
-3. **No idle wake-ups.** Every message makes a thread reread its whole history. Write to one only when it has to act, and put everything in one message. No thanks, no "received", no news it can find in the repo. Finish slow builds and renders before starting a helper that needs them.
+2. **End each job with a short note** in its task file: what is done, what is left, what was tried and didn't work, and the branch. Long chats get summarized automatically, so what isn't written down can be lost. Keep the same thread for related jobs, because a new thread means a new machine and a first Bevy build of about 12 minutes. Start a fresh one when the subject changes.
+3. **No idle wake-ups.** Every message makes a thread reread its whole history. Write to one only when it has to act, and put everything in one message. No thanks, no "received", no news it can find in the repo.
 4. **Keep long output out of chats.** Send logs to a file and read the lines that matter. Search before opening a file, and open only the part you need. Look at one contact sheet instead of many pictures.
+5. **Helpers never sit waiting.** A helper that waits longer than 5 minutes can lose its cache and load everything again at full price. On 2026-12-26 that was 82% of what nine measured helpers loaded. Run slow builds, tests and renders first and give the helper the result, or let it end and start a small new one when the result is in. Start a helper with a short brief, not with a copy of a long chat.
+6. **At most two open pull requests per thread.** While one waits for a review or for GitHub, work on the other. With two open, fixes and merging come before anything new.
