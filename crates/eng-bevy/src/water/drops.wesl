@@ -125,8 +125,8 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     }
     // The rim has broad tongues and narrow fingers.
     let broad = noise(place / (0.55 * s.size) + s.seed * 1.37);
-    let narrow = noise(place / (0.13 * s.size) + s.seed * 0.71);
-    var strong = 0.35 + 0.6 * broad + 0.7 * (narrow - 0.6) * pow(1.0 - at.y, 3.0);
+    let narrow = noise(place / (select(0.2, 0.13, wall) * s.size) + s.seed * 0.71);
+    var strong = 0.45 + 0.4 * broad + 0.4 * (narrow - 0.6) * pow(1.0 - at.y, 3.0);
     var radial = vec3(cos(angle), 0.0, sin(angle));
     var tilt = mix(0.62, 0.2, s.slender) * (0.8 + 0.4 * broad);
     var speed = fastest * mix(1.0, 0.35, at.y);
@@ -138,7 +138,7 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     } else if wall {
         radial = normalize(away + along * 0.8 * part);
         tilt = mix(0.12 + 0.3 * broad, 0.3 + 0.35 * narrow, s.slender) + 0.2 * at.y;
-        strong = (0.55 + 0.35 * broad + 0.5 * (narrow - 0.6) * pow(1.0 - at.y, 3.0) + 0.1 * s.slender) * (1.0 - 0.6 * part * part);
+        strong = (0.55 + 0.35 * broad + 0.5 * (narrow - 0.6) * pow(1.0 - at.y, 3.0) + 0.3 * s.slender) * (1.0 - 0.6 * part * part);
         speed = fastest * mix(1.0, 0.45, at.y);
     }
     let leaves = radial * sin(tilt) + vec3(0.0, cos(tilt), 0.0);
@@ -311,15 +311,16 @@ fn vertex(in: Vertex) -> Drop {
         let fell = 0.5 * G * age * age;
         // A hull that gets wider below pushes it out.
         let least = s.radius * smoothstep(0.0, 0.7, -fell / s.pours) + 0.04;
-        let aside = (two - 0.5) * (0.12 + 0.4 * age);
+        let aside = (two - 0.5) * (0.1 + 0.22 * age);
         place = s.place + away_from_hull * max(speeds * age, least) + along_hull * aside + carried * 0.2 * age * age
             - vec3(0.0, fell + 0.05 * three, 0.0);
-        velocity = s.water + away_from_hull * speeds - vec3(0.0, G * age, 0.0);
+        // Its streaks run as it is seen from on board.
+        velocity = away_from_hull * speeds - vec3(0.0, G * age, 0.0);
         if foot {
             let hops = away_from_hull * (0.9 * one + 0.1) + along_hull * 1.6 * (two - 0.5) + vec3(0.0, 2.0 * three, 0.0);
             place = s.place + away_from_hull * max(speeds * drop, s.radius + 0.04) + vec3(0.0, s.pours - fell, 0.0)
                 + hops * age;
-            velocity = s.water + hops - vec3(0.0, G * age, 0.0);
+            velocity = hops - vec3(0.0, G * age, 0.0);
         }
     } else if wall && !pours {
         // Nothing flies through the planks. Only above the rail does the wind carry it across the deck.
@@ -341,7 +342,9 @@ fn vertex(in: Vertex) -> Drop {
     let part = saturate(age / flight);
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
-    size *= s.grows * mix(1.0 + 1.9 * part, 1.0 + 4.0 * part, mist);
+    // Nothing larger holds together for long.
+    size = min(size, select(0.6, 0.42, wall && mist < 0.5) + 4.0 * mist);
+    size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 4.0 * part, mist);
 
     // Never less than about a pixel, but then see-through.
     let away = (view.clip_from_world * vec4(place, 1.0)).w;
@@ -412,8 +415,8 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let water = saturate(0.5 + mix(1.5, 2.1, in.right.y) * (mix(calm, rough, in.right.y) - 0.5));
     // Holes open first at the rim, and everywhere as it gets thin.
     let ends = in.right.y * smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
-    let thins = smoothstep(0.03, mix(0.75, 0.5, in.right.y), in.state.x);
-    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + 0.3 * (1.0 - smoothstep(0.0, mix(0.3, 0.7, in.right.y), in.uv.w)) + 0.3 * ends;
+    let thins = smoothstep(0.03, mix(0.42, 0.5, in.right.y), in.state.x);
+    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, mix(0.45, 0.7, in.right.y), in.uv.w)) + 0.3 * ends;
     let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y;
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
@@ -476,10 +479,10 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
     let white = mix(vec3(0.4, 0.45, 0.46), vec3(0.84, 0.86, 0.87), max(thick, in.state.z));
-    out.color = white * mix(0.45, 1.0, through);
+    out.color = white * mix(0.65, 1.0, through);
     out.rough = mix(0.3, 1.0, in.state.z);
     // Only what is thick or full of air hides what is behind it.
-    out.hides = alpha * select(mix(0.35, 1.0, thick), 1.0, mist);
+    out.hides = alpha * select(mix(0.35, 1.0, thick) * mix(1.0, 0.6, broken), 1.0, mist);
     out.shows = out.hides;
     // Drops bend light on, so they glow in front of the sun, most of all at their thin edges.
     let thin = (1.0 - thick) * (1.0 - thick);

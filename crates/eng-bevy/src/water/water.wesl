@@ -2246,10 +2246,14 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     let least = 0.45 + 0.45 * in.state.y;
     // Far away a hard edge would make squares of single pixels.
     let blur = 0.35 * min(pixel, 1.0);
-    let body = smoothstep(least - blur, least + 0.16 + blur, clumps + 0.45 * (1.0 - from_middle));
+    let crumbs = mix(noise(at + 5.0, 8.0) - 0.5, 0.0, smoothstep(0.06, 0.2, pixel));
+    let over = clumps + 0.45 * (1.0 - from_middle) + 0.35 * crumbs - least;
+    let body = smoothstep(-blur, 0.16 + blur, over);
+    // Only the middle of a throw is white. Around it water is thin and lets light through.
+    let core = smoothstep(0.05, 0.4, over) * (1.0 - 0.6 * in.state.y);
     let falls_off = (1.0 - smoothstep(0.5, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
     let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y);
-    let alpha = saturate(in.state.x * fades * falls_off * (0.95 * body + (0.15 + 0.35 * in.state.y) * drops));
+    let alpha = saturate(in.state.x * fades * falls_off * (mix(0.38, 0.95, core) * body + (0.15 + 0.35 * in.state.y) * drops));
     if alpha < 0.004 {
         discard;
     }
@@ -2270,7 +2274,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         // Against the sun they light up.
         let sun = lights.directional_lights[0];
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
-        light += sun.color.rgb * view.exposure * 0.22 * pow(toward, 6.0);
+        light += sun.color.rgb * view.exposure * mix(0.5, 0.18, core) * pow(toward, 6.0);
     }
     return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
 }
