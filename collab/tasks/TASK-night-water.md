@@ -306,8 +306,9 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Cheaper far rain:** its light and thickness are worked out in a picture of 144 lines. A full-size pixel reads that once and works out how much of it is before its depth. Before, each pixel also looked up the sky, the glow of the sun and three matrices.
 - **Cheaper drops:** four corners each instead of six, those beside the picture stop before they look for a roof or the sky, and a pixel of a streak reads no depths where it is too faint to see. Tried and taken back: four depths instead of nine made drops flicker beside ropes.
 - **Test:** `far_rain_is_as_bright_as_the_sky_and_hides_more_with_distance` fails with the old curtains.
+- **Hook in Join's file:** `cinema/join.rs` loads `rain.wesl` itself. It was loaded in dry scenes too since the grey moved into the join, and `cargo xtask shaders` failed for it.
 - **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
-- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The bright band below the horizon of the calm sea is the water's own, and rain only softens it.
+- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The pictures were taken before the merge with the newer calm sea, which no longer has the bright band below the horizon.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
