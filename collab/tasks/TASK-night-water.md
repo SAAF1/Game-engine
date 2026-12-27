@@ -165,8 +165,16 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Cost: on Lavapipe at 1024 × 1024, with mist over the whole picture, 4 to 20 ms on top of 175 ms, so up to a tenth. Not measured on a Mac.
 - Off switch: `mist: 0` costs nothing, the lowest quality has none, and the speed test uses no look, so it has none either.
 - Outside this job's files: the dry hills are in `surface/surface.wesl` (Rain's directory), for ground with `untile`. Their colors are fixed in the shader and belong in the surface's own file one day.
-- Left: the lower hull is an even olive. Close to the ship, storm foam has more contrast than the target's.
+- Left: close to the ship, storm foam has more contrast than the target's.
 - Tried without success: only tinting the grass, which left it green.
+
+**Step 5, weathered hull.** Picture: [`hull.jpg`](../../docs/pictures/2026-12-27-night/look/hull.jpg) (before, after, target), without smoothing over time.
+- Dark wood that stands upright has lost its tar in long patches, some planks before others, down to warm brown wood. In between the tar is darker, and dull: smooth tar mirrored the low sun in one even olive.
+- Old grey wood is a little warmer, on decks and rails too.
+- Outside this job's files: all of it is in `surface/surface.wesl` (Rain's directory). It changes every dark wooden wall drawn with that material, on land too.
+- Cost: one more noise per pixel, only on dark wood. Not measured on a Mac. No switch of its own; surfaces with no `grain` don't pay for it.
+- Left: the target's hull is darker toward the water. The shader doesn't know where the water is.
+- Tried without success: stripping light planks too, which bleached the upper side and the red bulwark. Only darkening the tar, which changed nothing, since what one saw was the sun in it.
 
 ### Shore
 **Step 1, no wall of water: done.**

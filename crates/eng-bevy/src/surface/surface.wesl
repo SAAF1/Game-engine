@@ -190,7 +190,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     if terms.grain.x + terms.grain.y > 0.0 {
         let age = fract(piece * 13.7) + (broad - 0.5) * 0.5;
         let grey = vec3(dot(color, vec3(0.3, 0.6, 0.1)));
-        color = mix(color, grey * vec3(1.12, 1.04, 0.92), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
+        color = mix(color, grey * vec3(1.18, 1.0, 0.84), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
         color *= mix(1.0, 0.62, (1.0 - smoothstep(0.08, 0.32, age)) * saturate(terms.variation * 1.4));
     }
 
@@ -231,6 +231,19 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * terms.wear);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
     rough = mix(rough, mix(0.75, 0.38, pbr.material.metallic), wear);
+
+    // Sun, spray and rubbing ropes strip dark tar and paint from the upright sides of ships and sheds in long patches,
+    // some planks before others. In between it has run and stayed thick.
+    let dark = 1.0 - smoothstep(0.07, 0.2, light);
+    if repeat > 0.0 && dark > 0.0 {
+        let side = dark * (1.0 - abs(up)) * (1.0 - corner);
+        let stripped = rough_noise(at * vec3(0.4, 0.9, 0.4) + 80.0, pixel * 0.9) + 0.35 * (chips - 0.5) + 0.25 * tone;
+        let bare = smoothstep(0.44, 0.68, stripped) * side * saturate(2.4 * terms.wear);
+        // Old tar is dull, or low sun would shine on it in one even color.
+        rough = mix(rough, max(rough, 0.85), side);
+        color *= 1.0 - 0.45 * side * (1.0 - smoothstep(0.3, 0.46, stripped));
+        color = mix(color, terms.wear_color * vec3(1.15, 0.92, 0.72) * (0.45 + 4.0 * light) * (0.6 + 0.8 * grain), bare);
+    }
 
     // Dirt lies in corners, and water carries it down upright faces in runs of different lengths.
     let steep = 1.0 - abs(up);
