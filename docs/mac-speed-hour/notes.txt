@@ -338,3 +338,11 @@ MAC-LOOP, JOB 28-does-the-crash-fix-hold (90353212)
   shading 5.93 ms MORE, as with the narrow lens (11.35 ms more). That happens only through a spyglass; breeze shows 0.05 ms.
 - breeze 17.19 ms (16.61 to 18.42).
 - Pictures of part 1: ten in a row, looked at two: no missing water, no squares.
+
+MAC-LOOP, JOB 29, WRITTEN WHILE IT RUNS: WHY TEST W CAN HARDLY SHOW THE CRASH
+- The crash is in Surface::configure, so when the window gets a new size. In bench/extra.rs only a change with another size sets one. Test b's last
+  change, "the 44% alone, nothing built up to full size", is 1707 x 960; after it the window goes back to 2560 x 1440. Both crashes came right
+  there, at the change back. Test w has no change with another size: the window is only set once, at the start (1920 x 1080 to 2560 x 1440).
+- So a job for this crash should change the window's size many times, for example test w with ten turns between 1707 x 960 and 2560 x 1440. One start
+  of that would try it more often than 24 starts of test w.
+- This is from reading the code and the two logs. I have not tried it.
