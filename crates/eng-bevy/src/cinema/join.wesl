@@ -43,6 +43,12 @@ const FAR_ON_WATER: f32 = 1.0;
 const MOST_AT_EDGES: f32 = 3.0;
 const MOST_ON_WATER: f32 = 1.5;
 
+/// Whether a color holds an infinity or no number at all. One such pixel would spread to its neighbors in every picture and
+/// never go away. Looks at the bits, because Metal's fast maths may leave out any other test.
+fn broken(color: vec4<f32>) -> bool {
+    return any((bitcast<vec4<u32>>(color) & vec4(0x7f800000u)) == vec4(0x7f800000u));
+}
+
 // Bright pixels count less, or a single glint would flicker for many pictures.
 fn dim(color: vec3<f32>) -> vec3<f32> { return color / (1.0 + max(color.r, max(color.g, color.b))); }
 fn undim(color: vec3<f32>) -> vec3<f32> { return color / max(1.0 - max(color.r, max(color.g, color.b)), 1e-3); }
@@ -106,16 +112,19 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
         for (var x = -1; x <= 1; x++) {
             let cell = middle + vec2(f32(x), f32(y));
             let texel = clamp(vec2<i32>(cell), vec2(0), last);
-            let color = to_tones(dim(textureLoad(picture, texel, 0).rgb));
+            let sample = textureLoad(picture, texel, 0);
+            // Its depth still counts.
+            let sound = select(1.0, 0.0, broken(sample));
+            let color = to_tones(dim(select(sample.rgb, vec3(0.0), sound == 0.0)));
             let away = (cell + 0.5 + join.jitter - at) * scale;
             let far = dot(away, away);
-            let weight = exp(-far / (2.0 * REACH * REACH));
+            let weight = sound * exp(-far / (2.0 * REACH * REACH));
             sum += color * weight;
             total += weight;
-            let soft = exp(-far / (scale.x * scale.x * 0.5));
+            let soft = sound * exp(-far / (scale.x * scale.x * 0.5));
             soft_sum += color * soft;
             soft_all += soft;
-            let near = exp(-far / (scale.x * scale.x) * NEARNESS);
+            let near = sound * exp(-far / (scale.x * scale.x) * NEARNESS);
             mean += color * near;
             squares += color * color * near;
             counted += near;
@@ -131,7 +140,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             }
         }
     }
-    let soft = soft_sum / soft_all;
+    let soft = soft_sum / max(soft_all, 1e-9);
     var motion = textureLoad(motions, nearest_at, 0).rg;
 
     // The history only holds the same thing if it was as far away. At an edge each small picture sees now one side and now
@@ -159,7 +168,10 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     }
 
     let old = before(from_uv);
-    var so_far = old.a;
+    if broken(old) {
+        trust = 0;
+    }
+    var so_far = select(old.a, 0.0, broken(old));
     if trust == 1 {
         so_far = min(so_far, MOST_AT_EDGES);
     } else if trust == 0 {
@@ -172,6 +184,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     so_far = min(so_far, mix(MOST, MOST_MOVING, saturate(speed)));
 
     // The old color may not be far from the colors around it now, or it has nothing to do with them.
+    counted = max(counted, 1e-9);
     mean /= counted;
     let spread = sqrt(max(squares / counted - mean * mean, vec3(0.0)));
     var times = FAR;
@@ -181,7 +194,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
         times = select(0.0, FAR_AT_EDGES, trust == 1);
     }
     let reach = max(spread * times, vec3(0.004));
-    let was = to_tones(old.rgb);
+    let was = select(to_tones(old.rgb), soft, broken(old));
     let from_mean = was - mean;
     let over = abs(from_mean) / reach;
     let most = max(over.x, max(over.y, over.z));

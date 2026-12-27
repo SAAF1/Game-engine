@@ -287,6 +287,42 @@ fn smoothing_forgets_restless_water_sooner() {
     assert!(restless > 1.5 * still, "{restless} on water, {still} elsewhere");
 }
 
+/// See `broken.wesl`.
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+struct Broken {}
+
+impl Material for Broken {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("broken.wesl")).with_source("embedded"))
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_broken_pixel_does_not_spread() {
+    for share in [DrawnShare::default(), DrawnShare::BUILT_UP] {
+        let (mut app, target) = under(
+            Light::Noon,
+            |_| {},
+            Quality::Medium,
+            |app| {
+                app.add_plugins(MaterialPlugin::<Broken>::default());
+                embedded_asset!(app, "broken.wesl");
+            },
+        );
+        app.insert_resource(share);
+        let world = app.world_mut();
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(50.0, 50.0));
+        let material = world.resource_mut::<Assets<Broken>>().add(Broken {});
+        world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 50.0, -10.0)));
+        (0..40).for_each(|_| update(&mut app));
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        let most = picture.iter().map(|p| p[1]).fold(0.0, f32::max);
+        let dark = picture.iter().filter(|p| p[1].is_nan() || p[1] < 0.5 * most).count();
+        assert!(most > 0.0 && dark <= 9, "{dark} of {} pixels are dark with {share:?}", picture.len());
+    }
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_picture_built_up_from_smaller_ones_is_the_same() {
