@@ -6,10 +6,10 @@
 
 | Sea | How it looks today | What is missing most | Target | Speed on the M1 Pro |
 |---|---|---|---|---|
-| Calm, hardly any wind | Not looked at in this round | Patches of wind and smooth streaks, soft mirror of the sky | P1, P15 | Not measured, no such scene yet |
-| Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | One ship. Sunset near land: 19 ms, 5 of them the sea. From above, water in most of the picture: **27 to 31 ms, 12 to 15 of them the sea**, ship trails first ([piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
+| Calm, hardly any wind | Not looked at in this round | Patches of wind and smooth streaks, soft mirror of the sky | P1, P15 | **14.4 ms**, one ship, with drizzle (21.9 in the morning). The first scene past 60 FPS ([job 17](SPEED-IDEAS.md)) |
+| Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | **16.4 ms** (23.0 in the morning) from the deck, one ship: 60 a second. Sunset near land: 18.4 ms, about 5 of them the sea. From above, water in most of the picture: **27 to 31 ms, 12 to 15 of them the sea**, ship trails first ([piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
 | Strong wind, whitecaps | Even foam | Three ages of foam, green bubbles below it | P3 | Not measured |
-| Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, **23.3 as a mesh**, 3.3 of them the sea. Battle: 27, with four ships 34 |
+| Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, 24.8 as a mesh, 2.3 of them the sea, **19.2** since. With one sky and the cheaper rain, battle 23.3 (**19.5** since), four ships and 400 men 30.8, then 26.4 with cheaper exact water around far ships, 24.1 with simpler men far away and **21.2** without shadow maps in overcast |
 | Along a hull, bow and wake | Better, spray like petals | Fine mist, smooth dark strip behind, light thrown on the hull | P6, P14 | In the numbers above |
 | Water on deck | Good start | Parts around masts, no white like snow | P5 | Not measured |
 | Shore | From F- to fair | A curl without a needle, a thin mirror running back | P7 | 18.1 ms, 6.4 of them the sea |

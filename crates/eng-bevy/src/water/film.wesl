@@ -83,6 +83,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // Dark wood right above the water, then a long stretch that is drying from the top.
     let soaked = 1.0 - smoothstep(-0.55, 0.3, to_soaked);
     let film_of_water = 1.0 - smoothstep(-0.35, 0.1, to_dripping);
+    // Spray and high waves keep the planks above that damp, less and less further up.
+    let damp = 1.0 - smoothstep(-0.3, 1.0, to_soaked);
 
     // Foam is left behind when a wave falls, and slides down in threads.
     let above = max(p.y - lines.z - (0.3 * streaks + 0.15 * drips + 1.25 * noise(p * vec3(1.7, 0.5, 1.7) + 3.0) - 0.85) * 0.25, 0.0);
@@ -113,7 +115,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let shine = max(max(0.35 * soaked, film_of_water), foam);
     // The film adds its shine and foam, and takes away light that wet wood swallows.
     let light = apply_pbr_lighting(pbr).rgb * shine;
-    let cover = max(0.62 * soaked, foam);
+    let cover = max(max(0.62 * soaked, 0.65 * damp), foam);
     let fades = outside * (1.0 - smoothstep(200.0, 280.0, distance(in.world_position.xyz, view.world_position)));
     return through_air(film.air, main_pass_post_lighting_processing(pbr, vec4(light, cover) * fades), in.world_position.xyz);
 }

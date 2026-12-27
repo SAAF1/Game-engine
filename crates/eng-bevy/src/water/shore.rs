@@ -104,7 +104,7 @@ impl Floor {
         Self::from_triangles(&triangles)
     }
 
-    fn from_triangles(triangles: &[[DVec3; 3]]) -> Option<Self> {
+    pub(super) fn from_triangles(triangles: &[[DVec3; 3]]) -> Option<Self> {
         // Only the strip where land and shallow water meet matters.
         let deepest = -DEEPEST_PART as f64;
         let near = |t: &&[DVec3; 3]| {
@@ -166,13 +166,17 @@ impl Floor {
         })
     }
 
-    /// The nodes where the ground lies between two heights, in metres from the corner.
-    pub fn places(&self, from: f32, to: f32) -> impl Iterator<Item = Vec2> {
-        let wide = self.size.x as usize;
-        let within = move |(i, node): (usize, &Vec4)| {
-            ((from..=to).contains(&node.x)).then(|| Vec2::new((i % wide) as f32, (i / wide) as f32) * self.cell)
-        };
-        self.nodes.iter().enumerate().filter_map(within)
+    /// The cells between nodes where some of the ground lies between two heights: their low and high corners, in metres
+    /// from the floor's own.
+    pub fn cells(&self, from: f32, to: f32) -> impl Iterator<Item = (Vec2, Vec2)> {
+        let height = |at: UVec2| self.nodes[(at.y * self.size.x + at.x) as usize].x;
+        let cells = self.size.saturating_sub(UVec2::ONE);
+        let all = (0..cells.y).flat_map(move |y| (0..cells.x).map(move |x| UVec2::new(x, y)));
+        all.filter_map(move |at| {
+            let corners = [at, at + UVec2::X, at + UVec2::Y, at + UVec2::ONE].map(height);
+            let (low, high) = corners.iter().fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(*c), h.max(*c)));
+            (low <= to && high >= from).then(|| (at.as_vec2() * self.cell, (at + UVec2::ONE).as_vec2() * self.cell))
+        })
     }
 
     /// `first` is where the nodes start in the buffer.

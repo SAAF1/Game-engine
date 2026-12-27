@@ -1,8 +1,15 @@
-job 13-cheaper-rain-one-sky
-commit 3def1d62d26c68a83c5e799b6b618ecbf7c3585f
-scenarios/battle.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 3
-scenarios/breeze.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 2
-scenarios/flat_calm.scenario.ron --quality medium --mirror --one-sky --mac-test q --size 2560x1440 --minutes 3
-scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test o --size 2560x1440 --minutes 3
-scenarios/battle.scenario.ron --quality medium --mirror --one-sky --no-card-clusters --mac-test k --size 2560x1440 --minutes 2
-scenarios/live_sunset.scenario.ron --quality medium --mirror --one-sky --mac-test k --size 2560x1440 --minutes 2
+job 23-new-way-first
+commit c11d93f5d5df6b0889a8a821eabe551e60fa2365
+note Your point about the order, thank you. Here the new way always comes first for a scene, and the shaders are changed since job 21. Hangs per part in notes.txt as before, please, for job 22 too.
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/crowd.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/crowd.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh

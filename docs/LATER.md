@@ -1,0 +1,54 @@
+# Wishes for later
+
+What `@saaf1` wants one day and nobody builds now. Work done today must not make it impossible, or needlessly hard. **If your work touches one, keep to its "Keep to this" part. Don't build the wish.** If you can't keep to it, ask `@saaf1` first.
+
+**How nobody forgets:** `cargo xtask check` reads this file. It prints each wish whose files your branch changes. It fails when a file named here has moved, when the README of a crate or tool named here doesn't link to this page, or when the spec of Milestone 4 or later doesn't.
+
+**A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. A wish that is built, or dropped by `@saaf1`, leaves this page.
+
+## Sailors who decide for themselves
+Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`
+Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/eng-crew/`
+
+**The wish** (2026-12-27): instead of a script for each case, a person knows what is around them, picks what to do next and does it with general movements. A sailor loading a gun can put that down, look round, see a sword, walk over, bend, pick it up, choose a target and act. They know this from the code, never from pictures. A small AI model that only chooses could be the mind. `@saaf1` expects such models to get far better, so it must be easy to swap.
+
+**Keep to this:**
+- **A mind picks *what*, ordinary code does *how*** and refuses what can't be done. So the mind can be a few rules at first and any model later.
+- **A mind is a plug.** What the person notices and a short list of possible actions go in, one choice comes out. The choice enters by the same door as a player's input, with its step, and is recorded. A replay uses the record and never asks again ([ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md)).
+- **Things say what can be done with them:** the action, where to stand, where the hands go, how heavy, who has it now. Today only ladders do (`LadderDesc`). Any new thing that people use says it as data, not as code for that one thing.
+- **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
+- **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
+
+**Settle with:** Milestone 5, first on one cannon. Models to try: [resources](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
+
+## People mixed from a library of parts
+Touches: `tools/characters/`, `crates/eng-bevy/src/character/`, `crates/eng-sim/src/lib.rs`
+Will touch: `crates/eng-bevy/src/animation/`, `docs/specs/SPEC-M5`
+
+**The wish** (2026-12-27): a huge library to mix people from, and AI for the last 5%: smoothing, fitting, a little that is their own.
+- **Looks:** shapes of skull, jaw, cheekbones and face, hair, beards. Men, women and androgynous people. Any build, up to a bodybuilder. Elbows, feet, and hands above all.
+- **Moving:** walks, crouching, rolling, grips, and picking things up, heavy or light, from any side.
+- **Sliders on top:** clumsy, stiff, "hands 10% closer to the side".
+- **Alive:** eyes that go where the attention goes. Skin on a skeleton that gives way when a hand holds something heavy.
+
+**Keep to this:**
+- **One set of joint names for everybody.** Today 60, with every finger, both eyes and a place in each hand for a tool. Movements belong to the joints, never to one man's size.
+- **Blend, don't glue.** All faces share one surface, and so do all bodies. No seams, and every blend can move and speak.
+- **Parts are text, in files of their own:** head, body, hair, clothes and way of moving, which a person names. Today it is one recipe a man, and `body.py` knows only men. Split it when the second person is made.
+- **A movement takes numbers:** where to, how heavy, how stiff, how clumsy, how far the arms hang from the body. Hands and feet are put in place last, on what they touch. Today `Moves` plays one stored clip over and over.
+- **Eyes can be sent to any point.** Today `Gaze` has idle glances and a fixed angle.
+- **Room for shapes that follow the load,** such as a tense arm, beside the face's shapes.
+
+**Settle with:** the second person, and [G5 Animation](./specs/SPEC-M3-any-game.md#jobs).
+
+## Bodies that are really hurt
+Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/sim.rs`
+Will touch: `docs/specs/SPEC-M5`
+
+**The wish** (2026-12-27): when someone is hit, and only then, work out what it does: blood, adrenaline, muscle, organs.
+
+**Keep to this:**
+- **A hit on a person is a plain fact:** which part of the body, where, which way, how hard, from what. The simulation gives it out like its other events. What it means is worked out elsewhere, so it can start as "falls down" and grow.
+- **What it does shows up as numbers that movement and minds already read,** such as strength in the left arm, not as a special animation for each wound.
+
+**Settle with:** Milestone 5. Today balls pass through people.

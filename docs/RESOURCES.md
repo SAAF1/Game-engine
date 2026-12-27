@@ -34,3 +34,12 @@ Project pages read on 2026-12-27, nothing was run. For [animation (G5)](./specs/
 - **[Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging): only for the idea.** A hand stays planted while a body vaults over a wall, and checks find skin that bends badly. We need the same for rails and ropes. **No license is shown, so don't use or copy its files.**
 - **[Scenario's Blender plugin](https://github.com/scenario-labs/blender-plugin): no.** Needs an account and paid credits, and its page doesn't mention motion.
 - **[Motion Lab](https://patch.gg/blendi/motion-lab): not read,** our network blocks it. Said to be a dragon with 17 animations for Three.js.
+
+## Jev and its open copies: models that only choose
+Model pages read on 2026-12-27, nothing was run. For [crews with minds of their own](./LATER.md#sailors-who-decide-for-themselves), Milestone 5.
+- **What:** give it a situation as text and a list of options. It returns how likely each option is, in one go, without writing anything.
+- **The original** isn't open: only through its maker's paid service.
+- **The one to try: [Jev-Style-0.8B-Decision-v3](https://huggingface.co/chaoliangUNSW/Jev-Style-0.8B-Decision-v3).** Apache-2.0, 0.5 to 1.5 GB. Its page gives 1.4 s for ten questions about one long text on an M1 Max, which has a larger graphics chip than the M1 Pro. So a few choices a second at best, on the chip that also draws the picture.
+- **[OpenJev](https://huggingface.co/openjev/openjev): no.** Non-commercial, and at least 15 GB.
+- **[GARP](https://arxiv.org/html/2611.11064v1):** people in a game engine run by a small local model. It cuts more than 50 possible actions to at most 8 before asking, and picks at random when no answer comes. We'd fall back on rules instead.
+- **First test:** 200 written situations round one cannon. Does it choose better than twenty lines of rules, and how long does it take while a battle is drawn?

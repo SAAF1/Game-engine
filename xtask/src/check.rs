@@ -1,3 +1,4 @@
+mod later;
 mod men;
 mod shaders;
 mod vendored;
@@ -25,6 +26,7 @@ pub fn run(args: Args) -> Outcome {
     step("no game words in the engine", words::check)?;
     step("shaders safe for every graphics card", shaders::check)?;
     step("vendored code", vendored::check)?;
+    step("wishes for later", later::check)?;
 
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
     let mut test = vec!["test", "--locked", "--quiet"];
@@ -36,6 +38,7 @@ pub fn run(args: Args) -> Outcome {
     clippy.extend(["--", "-D", "warnings"]);
     step("lint", || start(&mut cargo(&clippy)))?;
     step("tests", || start(&mut cargo(&test)))?;
+    later::remind();
     println!("all checks passed");
     Ok(())
 }
