@@ -306,3 +306,18 @@ MAC-LOOP, JOB 26-spray-off-the-crests (33d9d0e5)
   (3) Apart from the mist: in one picture of part 2 (16:47:05, while "without shadows" was measured) the near, dark side of a wave is speckled
       with hard-edged grey flecks, like camouflage. The other nine don't show it that strongly.
 - The clothes in light and dark pairs look good, the men are easy to tell apart.
+
+MAC-LOOP, JOB 27-spyglass-on-the-mesh (52ec8231)
+- PART 1 IS FASTER THAN 60 ms: 37.88 ms (37.10 to 39.16), part 2 the same scene 38.32 ms (37.01 to 39.17). In job 22 it was 303.62 ms.
+- HANGS IN macOS's LOG, PER PART: none in any of the 3 parts.
+- PART 3 (the wide lens) CRASHED, exit code 1, no speed: "In Surface::configure. Failed to wait for GPU to come idle before reconfiguring the
+  Surface". THE SAME CRASH AS IN JOB 24, AND THIS VERSION HAS THE CHANGE AGAINST IT (5e3b214). Both times it came after "drawn once: the 44% alone,
+  nothing built up to full size, simpler corner shading", so after the last change of test b's warm-up, before measuring. Test b crashed in
+  2 of the 16 parts of job 24 to 27. The window probably changes its size there, that is a guess.
+- What the 38 ms are, part 1: "depth and normals" is 23.89 ms, the step with the sea only 7.90. Without the sea the frame is 19.62 ms shorter. Without corner
+  shading it is 11.35 ms LONGER, measured once.
+- PICTURES: ten in a row, about 0.28 s apart, in part 1 and 2. No missing water, no squares. In the five I lined up the far foam stays in place
+  from one to the next, no flicker seen. At 0.28 s apart a quicker flicker could be missed.
+- A FLAW: SMOOTH PALE STRIPS. Along some near crests there is a flat, even, pale strip without waves or foam, up to about 400 points long, with
+  a sharp upper edge. See job27-spyglass-close-up.png: top and bottom, and small ones in the middle. It is just where one looks along the
+  back of a crest. Seen in both parts.
