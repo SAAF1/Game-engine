@@ -219,7 +219,7 @@ mod tests {
         }
         let now = sim.frame();
         assert!((now.time - 3.0).abs() < 1e-9);
-        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (12, 1, 1));
+        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (12, 1, 2));
         assert_ne!(now.objects[0].value, start.objects[0].value);
         assert!(now.characters[0].value.position.z < start.characters[0].value.position.z - 2.0);
         assert!(now.projectiles[0].position.x > 300.0);
@@ -232,6 +232,7 @@ mod tests {
         for tenth in 0..50 {
             let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
             sim.scenario.events.retain(|e| matches!(e, Event::Launch { .. }));
+            sim.scenario.events.truncate(1);
             let Event::Launch { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
             *at = tenth as f64 / 10.0;
             (0..310).for_each(|_| sim.step().unwrap());

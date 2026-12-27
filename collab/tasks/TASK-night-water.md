@@ -81,3 +81,13 @@ An optimization counts only with a time before and after from the same machine a
 
 ## Notes per job
 Each job adds its own part here when it ends a step: done, left, tried without success.
+
+### Splash
+**Step 1, done: things that fall into the sea splash.** Pictures: [`splash/`](../../docs/pictures/2026-12-27-night/splash/), from `scenarios/splash.scenario.ron`.
+- The simulation reports what meets the water (`Frame::splashes`: where, how fast, how wide, how much energy the water took), and a test holds that it does so the same every time. `Trails` keeps the last 40 s, and everything drawn follows from that and the time.
+- A splash is as large as the water that energy can lift: a 130 kg crate from 6 m makes about 0.9 m, a cannonball at 400 m/s about 2.7 m with a jet 9 m high.
+- `water/splash.rs`, `drops.wesl`: a torn crown, then beads, then the jet from the middle. `splash.wesl`: the foam ring that spreads and fades, milky water, and rings of waves in the slopes only. No height changes.
+- **Hooks in files of others:** in `water.wesl` one import, two fields at the end of `struct Sea` and one loop after `wakes(...)` in `fragment`. In `play.rs` the memory of splashes.
+- **Off switch:** the resource `NoSplashes`. `Low` draws 40% of the cards. **Cost:** nothing in the scene, nothing drawn. The largest splash is 1,600 small cards, the foam one loop over at most 12 marks for each water pixel. I expect 0.2 to 0.4 ms at 2560×1440 on an M1 Pro with a splash near the camera, but nobody measured it on a graphics card. Lavapipe shows no difference.
+- **Left:** drops have no haze of their own, like the old spray (fault 2 under "Fog"). Drops don't show in the mirror. Things thrown from a deck have only been tried from a raft.
+- **Tried without success:** visible mist (looked like brown smoke at sunset, so only a trace is left), one picture for sheets and drops (looked like torn paper: drops now change over into round beads), light per corner (the lights can't be read there in Bevy 0.20).
