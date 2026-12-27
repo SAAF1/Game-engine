@@ -54,13 +54,14 @@ crates = [
     for k, x in enumerate((-1.75, 1.85))
 ]
 keep = [line.rstrip() for line in lines if "Walk(" in line]
-# Along the ship and back again, all in step, so that nobody runs into the next one.
+# Along the ship and back again. All turn at the same moment, so that nobody runs into the next one, but each has a pace
+# of his own: up to 14 % slower than `speed`, spread evenly by the golden ratio. So their feet drift apart.
 turn, speed = 15.0, 0.3
 walks = []
 for step in range(int(420 / turn)):
-    way = speed if step % 2 else -speed
     for i in range(2, 101):
-        walks.append(f'        Walk(at: {step * turn}, character: "man {i}", input: (walk: ({SIN * way:.2f}, 0.0, {COS * way:.2f}), jump: false)),')
+        way = (speed if step % 2 else -speed) * (1 - 0.14 * (i * 0.6180339887 % 1))
+        walks.append(f'        Walk(at: {step * turn}, character: "man {i}", input: (walk: ({SIN * way:.3f}, 0.0, {COS * way:.3f}), jump: false)),')
 scenario(
     "battle.scenario.ron",
     "// Two ships side by side in a storm, a hundred men walking about on them, forty loose crates. For measuring speed, on a\n"
