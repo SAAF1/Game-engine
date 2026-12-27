@@ -1,7 +1,14 @@
 //! Looks at rendered pixels. Needs a GPU or Lavapipe.
 
 use super::*;
-use crate::{bevy_plugins, look::Quality, models::ModelPlugin, scene::ScenePlugin, shaders::*, surface::SurfacePlugin};
+use crate::{
+    bevy_plugins,
+    look::Quality,
+    models::ModelPlugin,
+    scene::ScenePlugin,
+    shaders::*,
+    surface::{MakeWet, SurfacePlugin},
+};
 use bevy::{
     app::ScheduleRunnerPlugin,
     asset::{AssetPath, embedded_asset, embedded_path},
@@ -308,6 +315,64 @@ fn rain_stands_still_with_the_time() {
     assert!(greatest < 0.5, "beside ropes a pixel changed by {greatest:.2} of a drop");
 }
 
+/// A level wooden floor 1.5 m below the eye of [`view`].
+fn floor(app: &mut App, light: f32) -> Entity {
+    let world = app.world_mut();
+    let floor = Plane3d::default().mesh().size(12.0, 12.0).build().with_generated_tangents().unwrap();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(floor);
+    let look = StandardMaterial { base_color: Color::linear_rgb(light, light, light), ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    let extras = r#"{"surface":{"variation":0,"wear":0,"wearColor":[0,0,0],"grime":0,"soak":1,"patina":0,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1],"untile":false}}"#;
+    let flat = Transform::from_xyz(0.0, 48.5, 0.0);
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), flat, GltfMaterialExtras { value: extras.into() })).id()
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_rain_falls_under_a_roof() {
+    // The brightest drop before something dark that stands nearer than the veils.
+    let brightest = |roof: Option<f32>| {
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.7, Quality::Medium, |_| {});
+        card(&mut app, 9.0, 40.0, Color::BLACK, AlphaMode::Opaque);
+        if let Some(y) = roof {
+            roofs::put_up(app.world_mut(), y, 20.0);
+        }
+        view(&mut app, &target, Vec3::NEG_Z).iter().map(|pixel| pixel[1]).fold(0.0, f32::max)
+    };
+    let (open, above, below) = (brightest(None), brightest(Some(60.0)), brightest(Some(40.0)));
+    assert!(open > 0.01 && below > 0.01, "no drops to be seen: {open} in the open, {below} over a roof");
+    assert!(above < 0.002, "it rains through the roof: {above}, and {open} without one");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_place_made_wet_is_dark_and_the_rest_stays_dry() {
+    let (mut app, target) = under(
+        Light::Overcast,
+        |choice| (choice.wetness, choice.rain) = (0.0, 0.0),
+        Quality::Medium,
+        |app| {
+            app.add_plugins(SurfacePlugin);
+        },
+    );
+    let on = floor(&mut app, 0.4);
+    // Where the eye looks, and some metres beyond. Straight down, the overcast light overhead would shine back.
+    let look = |app: &mut App| {
+        let picture = view(app, &target, Vec3::new(0.0, -1.0, -1.0));
+        let light = |x: u32, y: u32| {
+            let part = (0..64).map(|i| picture[((y + i / 8) * SIZE + x + i % 8) as usize][1]);
+            part.sum::<f32>() / 64.0
+        };
+        (light(60, 60), light(2, 2))
+    };
+    look(&mut app);
+    let dry = look(&mut app);
+    app.world_mut().write_message(MakeWet { on, at: Vec3::new(0.0, 48.5, -1.5), radius: 0.8, amount: 1.0 });
+    let wet = look(&mut app);
+    assert!(wet.0 < 0.75 * dry.0, "the wet place isn't darker: {} and {} before", wet.0, dry.0);
+    assert!((wet.1 / dry.1 - 1.0).abs() < 0.05, "it is wet far beside the place: {} and {} before", wet.1, dry.1);
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_wet_floor_mirrors_what_stands_on_it() {
@@ -322,14 +387,7 @@ fn a_wet_floor_mirrors_what_stands_on_it() {
             },
         );
         card(&mut app, 6.0, 6.0, Color::linear_rgb(1.0, 0.0, 0.0), AlphaMode::Opaque);
-        let world = app.world_mut();
-        let floor = Plane3d::default().mesh().size(12.0, 12.0).build().with_generated_tangents().unwrap();
-        let mesh = world.resource_mut::<Assets<Mesh>>().add(floor);
-        let look = StandardMaterial { base_color: Color::linear_rgb(0.05, 0.05, 0.05), ..default() };
-        let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
-        let extras = r#"{"surface":{"variation":0,"wear":0,"wearColor":[0,0,0],"grime":0,"soak":1,"patina":0,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1],"untile":false}}"#;
-        let flat = Transform::from_xyz(0.0, 48.5, 0.0);
-        world.spawn((Mesh3d(mesh), MeshMaterial3d(material), flat, GltfMaterialExtras { value: extras.into() }));
+        floor(&mut app, 0.05);
         let picture = view(&mut app, &target, Vec3::NEG_Z);
         // The wall ends in the floor 14° below the middle. This row is a little nearer.
         let row = &picture[(SIZE * 13 / 16 * SIZE) as usize..][..SIZE as usize];

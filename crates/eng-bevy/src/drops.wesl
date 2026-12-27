@@ -42,9 +42,9 @@ fn drops(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, time: f32, rain: f32) -> D
         // Large rings of few drops, and small ones of many. Each drop has a cell to itself.
         let small = layer >= 2u;
         let cells = select(2.0, 4.0, small);
-        let reach = select(0.19, 0.095, small);
+        let reach = select(0.21, 0.105, small);
         let life = select(LIFE, 0.55 * LIFE, small);
-        let length_of = select(0.034, 0.02, small);
+        let length_of = select(0.055, 0.03, small);
         let shift = array(vec2(0.0), vec2(0.27, 0.23), vec2(0.06, 0.17), vec2(0.19, 0.04))[layer];
         let spot = (at + shift) * cells;
         let cell = floor(spot);
@@ -69,12 +69,12 @@ fn drops(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, time: f32, rain: f32) -> D
         let band = behind / length_of;
         let near = smoothstep(0.0, 0.4 * length_of, away);
         let fades = (1.0 - age) * smoothstep(0.0, 0.06, age);
-        out.slope += way * (0.42 * size * fades * seen * near * cos(k * behind) * exp(-band * band));
+        out.slope += way * (0.5 * size * fades * seen * near * cos(k * behind) * exp(-band * band));
         // The splash itself: over in a moment. Smaller than a pixel, it only brightens it.
-        let wide = 0.011 * size;
+        let wide = 0.015 * size;
         let shown = max(wide, 0.6 * pixel);
         let part = wide / shown;
-        out.white += part * part * (1.0 - smoothstep(0.6, 1.2, away / shown)) * (1.0 - smoothstep(0.06, 0.16, age));
+        out.white += part * part * (1.0 - smoothstep(0.6, 1.2, away / shown)) * (1.0 - smoothstep(0.08, 0.22, age));
     }
     return out;
 }

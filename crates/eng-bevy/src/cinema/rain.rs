@@ -159,6 +159,8 @@ pub struct RainTerms {
     /// How many splashes there have been one after the other in each place, and how far the latest is.
     splash: u32,
     splashed: f32,
+    /// How high the calm sea lies, as Bevy has it.
+    sea: f32,
 }
 
 #[derive(Component)]
@@ -327,6 +329,7 @@ fn let_it_fall(
         }
         let mut terms = terms(*rain, wind, &eye, &fallen, rainy);
         terms.eye_speed = speed;
+        terms.sea = -origin.0.y as f32;
         for (i, roof) in roofs.near(to_render(eye.position, &origin)).enumerate() {
             terms.roofs[i] = roof;
             // The last number isn't part of the way there.
@@ -385,6 +388,7 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         splashes: (rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
         splash: (fallen.time / SPLASH).rem_euclid(65_536.0) as u32,
         splashed: (fallen.time / SPLASH).rem_euclid(1.0) as f32,
+        sea: 0.0,
     }
 }
 

@@ -31,6 +31,7 @@ struct Rain {
     splashes: u32,
     splash: u32,
     splashed: f32,
+    sea: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -116,6 +117,15 @@ fn roof_over(roof: mat4x4<f32>, i: i32, place: vec3<f32>) -> f32 {
     let size = vec2<f32>(textureDimensions(roofs));
     // The fourth number of the third row says which picture is its own.
     return textureLoad(roofs, vec2<i32>(at.xz * size), i32(round(at.w)) - 1, 0).r - at.y;
+}
+
+/// Metres that the highest of them is above `place`, or a large negative number where there is none.
+fn highest_roof(place: vec3<f32>) -> f32 {
+    var up = -1000.0;
+    for (var i = 0; i < NEAR_ROOFS && rain.roofs[i][3][3] > 0.0; i++) {
+        up = max(up, roof_over(rain.roofs[i], i, place));
+    }
+    return up;
 }
 
 @vertex
@@ -206,39 +216,33 @@ struct Splash {
 /// Metres around the eye that splashes are drawn.
 const SPLASHES = 14.0;
 
-/// Each splash stands on the near roofs or decks, wherever the picture shows a floor at that height. They are placed in metres
+/// Each splash stands on the near roofs, decks or water, wherever the picture shows something at that height. They are placed in metres
 /// on the nearest one, so that they move with it.
 @vertex
 fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32) -> Splash {
     var out: Splash;
     out.position = vec4(0.0, 0.0, -1.0, 1.0);
-    var things = 0u;
-    while things < u32(NEAR_ROOFS) && rain.roofs[things][3][3] > 0.0 {
-        things++;
-    }
-    if things == 0u {
-        return out;
-    }
     let beat = rain.splashed + random(vec3(number, 5u, 23u)).x;
     let age = fract(beat);
     let own = random(vec3(number, rain.splash + u32(beat), 41u));
 
     // Around a place somewhat ahead of the eye, on whatever is highest there.
     let ahead = -view.world_from_view[2].xyz;
-    let middle = rain.roofs[0] * vec4(view.world_position + vec3(ahead.x, 0.0, ahead.z) * 0.4 * SPLASHES, 1.0);
-    let back = rain.on_roofs[0];
+    var there_from_here = mat4x4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+    var back = there_from_here;
+    if rain.roofs[0][3][3] > 0.0 {
+        there_from_here = rain.roofs[0];
+        back = rain.on_roofs[0];
+    }
+    let middle = there_from_here * vec4(view.world_position + vec3(ahead.x, 0.0, ahead.z) * 0.4 * SPLASHES, 1.0);
     let size = vec2(length(back[0].xyz), length(back[2].xyz));
     let around = middle.xz * size;
     let spot = (around + (fract(own.xy - around / SPLASHES + 0.5) - 0.5) * SPLASHES) / size;
     var floor_at = (back * vec4(spot.x, middle.y, spot.y, 1.0)).xyz;
-    var up = -900.0;
-    for (var i = 0; i < i32(things); i++) {
-        up = max(up, roof_over(rain.roofs[i], i, floor_at));
-    }
-    if up <= -900.0 {
-        return out;
-    }
-    floor_at.y += up;
+    let up = highest_roof(floor_at);
+    // Beside all of them is the sea or its shore. How high exactly, only the picture knows.
+    let outside = up <= -900.0;
+    floor_at.y = select(floor_at.y + up, rain.sea, outside);
     var clip = view.unjittered_clip_from_world * vec4(floor_at, 1.0);
     if clip.w < 0.4 || any(abs(clip.xy) > vec2(clip.w)) {
         return out;
@@ -248,7 +252,12 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     let code = depth_at(vec2<i32>((there * vec2(0.5, -0.5) + 0.5) * view.viewport.zw));
     let seen = view.world_from_clip * vec4(there, max(code, 1e-7), 1.0);
     let place = seen.xyz / seen.w;
-    if abs(place.y - floor_at.y) > 0.2 || distance(place, floor_at) > 1.0 || sheltered(place + vec3(0.0, 0.3, 0.0)) {
+    let off = select(vec2(0.2, 1.0), vec2(2.5, 30.0), outside);
+    if code <= 0.0 || abs(place.y - floor_at.y) > off.x || distance(place, floor_at) > off.y || sheltered(place + vec3(0.0, 0.3, 0.0)) {
+        return out;
+    }
+    if outside && highest_roof(place) > -900.0 {
+        // The side of a ship stands before that piece of sea.
         return out;
     }
     floor_at = place;
@@ -267,7 +276,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     out.position = view.unjittered_clip_from_world * vec4(near + view.world_from_view[0].xyz * side * tall + vec3(0.0, top * tall, 0.0), 1.0);
     out.at = vec2(side, top);
     let ray = normalize(place - view.world_position);
-    out.color = vec4(light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), 0.75 * shown);
+    out.color = vec4(light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), 0.6 * shown);
     out.state = vec3(age, own.z, 1.0 / (tall * metre));
     return out;
 }
@@ -282,11 +291,13 @@ fn rain_splashes(in: Splash) -> @location(0) vec4<f32> {
         let own = fract(in.state.y * vec2(7.13, 13.7) * (f32(i) + 1.3));
         let aside = ((f32(i) + own.x) / 3.0 - 1.0) * 1.1;
         let up = (0.45 + 0.55 * own.y) * (1.0 - 0.4 * abs(aside));
-        let drop = vec2(aside * age, up * 4.0 * age * (1.0 - age));
+        // Each lands in its own time, or they would end up in a row.
+        let flown = age * (1.0 + 0.9 * own.x);
+        let drop = vec2(aside * flown, up * 4.0 * flown * (1.0 - flown));
         let real = 0.05 + 0.05 * own.y;
         let shown = max(real, 0.8 * pixel);
         // Smaller than a pixel, it only brightens it.
-        amount += real * real / (shown * shown) * (1.0 - smoothstep(0.4, 1.0, distance(in.at, drop) / shown));
+        amount += step(flown, 1.0) * real * real / (shown * shown) * (1.0 - smoothstep(0.4, 1.0, distance(in.at, drop) / shown));
     }
     let open = 0.12 + 0.5 * age;
     let rim = 0.35 * sqrt(age) * (1.0 - age);

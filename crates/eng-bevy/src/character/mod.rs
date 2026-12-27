@@ -13,6 +13,10 @@ mod person;
 mod surface;
 mod swatches;
 
+use crate::{
+    cinema::Rain,
+    surface::{Wetness, how_wet},
+};
 use bevy::{
     asset::embedded_asset,
     gltf::GltfMaterialExtras,
@@ -25,10 +29,6 @@ use kinds::Kind;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;
-use crate::{
-    cinema::Rain,
-    surface::{Wetness, how_wet},
-};
 use surface::{Cloth, Eye, Hair, Skin, Strand};
 
 pub struct CharacterPlugin;

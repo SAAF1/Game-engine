@@ -262,6 +262,18 @@ fn picture(roofs: &[Roof]) -> Image {
     image
 }
 
+/// A flat roof without a model, `y` metres up and `half` wide to each side.
+#[cfg(test)]
+pub(super) fn put_up(world: &mut World, y: f32, half: f32) {
+    let of = world.spawn((Thing::Object("roof".into()), Transform::default())).id();
+    let [a, b, c, d] =
+        [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, z]| Vec3::new(x * half, y, z * half));
+    let roof = roof(of, &[[a, b, c], [a, c, d]]).unwrap();
+    let picture = picture(std::slice::from_ref(&roof));
+    let picture = world.resource_mut::<Assets<Image>>().add(picture);
+    *world.resource_mut::<Roofs>() = Roofs { all: vec![roof], picture };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
