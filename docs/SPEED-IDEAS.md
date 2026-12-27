@@ -218,6 +218,12 @@ Judged from [ROUND6-SEA-4MS.md](https://github.com/SAAF1/Game-engine/blob/gemini
 1. **Work it out once, play it back.** Run such a tank slowly in the cloud, store a breaking crest, a bow burst and a wave over the rail as moving meshes with drops and foam, and place them where our own waves break or hit. In the game it costs what a small mesh and some spray cost. Several versions, turned, scaled and blended, so nobody sees a repeat.
 2. **A small live tank around the player's ship only,** with a few hundred thousand particles or fewer, for what a recording can't know: water that sloshes on this deck and parts around that gun. Only if the height map per deck isn't enough.
 
+Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND7-RECORDED-FLUID.md), and it lands on the first way too. Its times are guesses.
+- **Taken for the trial:** store how far the water is from the resting surface, falling to zero at the rim, and lay that on our moving wave, so it meets the sea without a step. Shade it with the sea's own shader. Lay foam under it in a wider patch than the recording. Leave the foam behind when it ends. For drops, store only where, when and how fast each one leaves, and let the wind of the moment carry it. Our splashes already work that way.
+- **Against repeats:** a splash that is larger also plays slower, by the square root of its size, as real water does. Mirror, bend and stretch each one, mix the water of one recording with the drops of another, and never show the same one twice close together.
+- **Doubted:** a mesh with fixed triangles can curl over but not tear and join again, so the tearing has to come from holes in the shader, foam and drops. 1,200 corners may be too coarse near the camera. 200,000 drops of one to three pixels need a pass of their own, so only once they are measured against what we draw now.
+- **Its two tests are good and come first:** can one find the seam in a still picture, and can one spot twelve copies of a single recording?
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
