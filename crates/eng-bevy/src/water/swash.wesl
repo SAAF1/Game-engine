@@ -92,5 +92,7 @@ const RISING: f32 = 0.42;
 /// How high the tongue of a broken wave stands, as a share of the highest it gets. It slows down like a stone thrown
 /// uphill, and runs back until the next one comes.
 fn climbed(part: f32) -> f32 {
-    return 1.0 - pow(1.0 - part / RISING, 2.0);
+    // Squared by hand: the base turns negative, and `pow` of that is undefined.
+    let slowing = 1.0 - part / RISING;
+    return 1.0 - slowing * slowing;
 }

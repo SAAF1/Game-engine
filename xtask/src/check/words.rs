@@ -31,7 +31,7 @@ pub fn check() -> Outcome {
     let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates");
     let mut problems = Vec::new();
     for krate in entries(Path::new(crates))? {
-        for file in sources(&krate.join("src"))? {
+        for file in files(&krate.join("src"), &["rs"])? {
             let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let found = game_words(&text).map_err(|e| format!("{}: {e}", file.display()))?;
             let short = file.strip_prefix(crates).unwrap_or(&file).display().to_string();
@@ -41,19 +41,20 @@ pub fn check() -> Outcome {
     if problems.is_empty() { Ok(()) } else { Err(problems.join("\n")) }
 }
 
-fn entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let read = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let mut paths: Vec<_> = read.filter_map(|entry| Some(entry.ok()?.path())).collect();
     paths.sort();
     Ok(paths)
 }
 
-fn sources(folder: &Path) -> Result<Vec<PathBuf>, String> {
+/// Every file in a folder and the folders in it whose name ends in one of `ends`.
+pub fn files(folder: &Path, ends: &[&str]) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     for path in entries(folder)? {
         if path.is_dir() {
-            files.extend(sources(&path)?);
-        } else if path.extension().is_some_and(|end| end == "rs") {
+            files.extend(self::files(&path, ends)?);
+        } else if path.extension().is_some_and(|end| ends.iter().any(|e| end == *e)) {
             files.push(path);
         }
     }
