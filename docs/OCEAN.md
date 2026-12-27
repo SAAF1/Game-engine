@@ -7,7 +7,7 @@
 | Sea | How it looks today | What is missing most | Target | Speed on the M1 Pro |
 |---|---|---|---|---|
 | Calm, hardly any wind | Not looked at in this round | Patches of wind and smooth streaks, soft mirror of the sky | P1, P15 | Not measured, no such scene yet |
-| Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | One ship. Sunset near land: 19 ms, 5 of them the sea. From above, water in most of the picture: **27 ms, 12 of them the sea**, ship trails first ([piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
+| Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | One ship. Sunset near land: 19 ms, 5 of them the sea. From above, water in most of the picture: **27 to 31 ms, 12 to 15 of them the sea**, ship trails first ([piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
 | Strong wind, whitecaps | Even foam | Three ages of foam, green bubbles below it | P3 | Not measured |
 | Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, **23.3 as a mesh**, 3.3 of them the sea. Battle: 27, with four ships 34 |
 | Along a hull, bow and wake | Better, spray like petals | Fine mist, smooth dark strip behind, light thrown on the hull | P6, P14 | In the numbers above |
