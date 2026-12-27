@@ -136,3 +136,9 @@ MAC-LOOP, JOB 13-cheaper-rain-one-sky (3def1d62)
 - battle: 22.59 ms (21.63 to 23.19) in part 5 with --no-card-clusters (test k), 23.32 ms (22.41 to 24.31) in part 1 without it (test n).
 - A job 12 was never seen by this Mac.
 - The owner gave the loop two more hours. It was started again at 13:59, between jobs.
+
+MAC-LOOP, JOB 14-shadows-and-more-ships (3def1d62)
+- Part 1 to 3: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times. I did not look at these pictures for black squares.
+- Part 3 (live_sunset): the last "everything" took 26.2 ms (26.81 ms of the card), the first 19.7 ms. The cause is not known. pmset showed
+  no heat warning when read a minute later. Lines measured late in that part may be off.
