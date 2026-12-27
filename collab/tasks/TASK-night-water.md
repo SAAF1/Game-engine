@@ -42,6 +42,10 @@ The goal is 33 ms or less in the storm at 2560×1440, `Max`, on that Mac, and le
 4. **People:** coarser models in shadows and further away. #136 may have part of it.
 5. What the full-screen passes waste: work at full size that could be done at half, or for pixels nobody sees.
 
+**The scene to win: the full battle.** `@saaf1` wants all of it at once at `Max` on that Mac: two ships firing, smoke, a hundred people, everything moving, a storm, rain, and waves that crash over the ship and leave water behind. Smoke and the new water don't exist yet or are being made tonight, so measure "Everything" from the Mac's note until they do, and leave room: a budget in milliseconds for each part, with smoke, spray and rain in it from the start.
+
+**Many tricks, not one.** Savings multiply: three that each halve the time make eight. Keep a table in your notes: idea, what it could save, what it did save, what it costs in looks, kept or dropped and why. Dropped ideas stay in it. The lead has ideas collected from other games and engines in [`docs/SPEED-IDEAS.md`](../../docs/SPEED-IDEAS.md) (coming during the night).
+
 **The bigger goal: spend nothing on what a player can't see.** `@saaf1` wants ten times, and says anything a human playing can't tell is fair game. Take 10x as the number to chase, not to promise. Go through all of these, write down for each what it could save here, then build the best first:
 - **Pixels in space:** a quarter of the pixels, enlarged over time.
 - **Pixels in time:** in-between pictures (MetalFX frame interpolation; find out from Apple's documentation which chips have it, and what delay it adds). Count these apart: "drawn" and "shown" are two numbers, never one. How fast it reacts to a hand counts as much as how smooth it looks.
