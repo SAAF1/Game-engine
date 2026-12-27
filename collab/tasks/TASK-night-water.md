@@ -101,3 +101,13 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Hooks elsewhere:** `cinema/mod.rs`, `cinema/file.rs`, and `draw` in `cinema/haze.rs` is visible to `gleam`, which must come before it.
 - **Left:** the mirror only knows what the picture shows, so things beyond its edge are missing in it. People and their clothes stay dry. Sails darken only a little.
 - **Tried without success:** shifting the steps of each pixel, which turned the edges of reflections into dots, and longer steps, which jumped over the bulwark.
+
+### Look
+**Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
+- Haze grows with the distance cubed. The one setting is still `visibility_km`. A look with a small number, like the game's own, gets clear air around the ship without being changed. New and optional: `haze_glow`, the sun's color in the haze.
+- The hard edge near shore came from the depth it read: that one leaves out shallow water. It now reads the finished depth.
+- The black bands were the wet film, drawn after the haze. Film and spray now work out the same haze: a few lines in `film.rs`, `film.wesl`, `water/mod.rs` and the ends of the spray shader in `water.wesl` (Splash's files).
+- Our looks have smaller `visibility_km`, since the same number now means clearer air nearby, and half the `glare`, which greyed the blacks.
+- `smoothing_forgets_restless_water_sooner` settled the picture *before* it turned the camera, which starts smoothing afresh, so it measured 6 frames after a cut. It now settles after that, on a board that isn't grey, and its limits are stricter: still parts under 0.005 (was 0.05), water over 0.02. Without the rule for water it still fails.
+- Cost: a few multiplications per pixel in a pass that was there already. Not measured on a Mac.
+- Tried without success: distance squared (greys the ship or leaves the distance too clear), a second, low layer of haze (not needed), taking the haze's color closer to the horizon (gets the sea's dark blue).

@@ -37,15 +37,20 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   the sky is bright: 3% of it already turns black into dark gray.
 - **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
-  over the solid parts of the picture, not Bevy's fog, which knows only one color. Glass, spray and hair are drawn after it and get
-  no haze themselves. That is right nearby. A big pane kilometres away would look too clear.
+  over the solid parts of the picture and the sea, not Bevy's fog, which knows only one color. It reads the depth of what is
+  drawn, not the one drawn first, in which shallow water is missing. Rain does the same. Spray and the wet film are drawn after it and work out the
+  same haze themselves, with `through_air.wesl`. Glass and hair get none. That is right nearby. A big pane kilometres away would look too clear.
+- **`visibility_km` is the one number for how thick the haze is.** It grows with the distance cubed: at a tenth of the
+  visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
+  thick fog. `haze_glow` lets it take the sun's color. The lowest two degrees of
+  the sky blend into it, or a line would show where the sea ends. What rain hides comes on top, so a light with rain needs a larger `visibility_km` than without.
 - **Rain, wetness and `clear_m`** belong to a light, and are the least there is: `--rain` and `--wet`, or the resources `Rain` and
   `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
 - **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they
   are and how fast they fall. Drops have places in the world, so a moving camera passes them, and streaks are as long as a
   drop moves past the camera while a shutter is open. Farther than about 60 m they are veils. Both take their light from the sky
   behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
-- **Roofs** (`cinema/roofs.rs`) keep drops out: a picture of each object's highest surfaces, taken once from its triangles. Only what is straight
+- **Roofs** (`cinema/roofs.rs`) keep drops out: a picture of each object's highest surfaces, taken once from its triangles when it first rains. Only what is straight
   above counts, because nothing knows where walls are. Land and anything longer than 150 m is no roof, nor is what is narrower than 0.8 m. At most 4 objects count at a time, the nearest.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
 - **Wet floors mirror what stands on them** (`cinema/gleam.rs`), as far as the picture shows it. The surfaces themselves only

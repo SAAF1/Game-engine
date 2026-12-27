@@ -182,7 +182,6 @@ impl Plugin for RainPlugin {
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
             .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
-            .add_systems(PostUpdate, share_depth)
             .add_systems(
                 PostUpdate,
                 (roofs::measure, roofs::follow, let_it_fall)
@@ -196,15 +195,6 @@ impl Plugin for RainPlugin {
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
             .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
-    }
-}
-
-/// The prepass leaves out shallow water, so rain looks at the depth of the finished picture. Bevy keeps that to itself unless asked.
-fn share_depth(mut cameras: Query<&mut Camera3d, With<Rainy>>) {
-    for mut camera in &mut cameras {
-        if !TextureUsages::from(camera.depth_texture_usages).contains(TextureUsages::TEXTURE_BINDING) {
-            camera.depth_texture_usages.0 |= TextureUsages::TEXTURE_BINDING.bits();
-        }
     }
 }
 

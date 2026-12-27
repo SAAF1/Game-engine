@@ -208,6 +208,71 @@ fn glass_nearby_has_no_haze_whatever_is_behind_it() {
     }
 }
 
+/// See `veil.wesl`. Like shallow water it isn't in the depth that is drawn first.
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+struct Veil {
+    #[uniform(0)]
+    air: Air,
+    alpha_mode: AlphaMode,
+}
+
+impl Material for Veil {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("veil.wesl")).with_source("embedded"))
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        self.alpha_mode
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+}
+
+/// What the camera sees of something black, `ahead` metres away, in front of a black wall that is all haze.
+fn black_in_haze(ahead: f32, own_haze: bool) -> [f32; 4] {
+    let change = |choice: &mut SkyChoice| {
+        (choice.visibility_km, choice.clear_m, choice.haze_glow) = (1.0, 0.0, 0.3);
+    };
+    let (mut app, target) = under(Light::Sunset, change, Quality::Low, |app| {
+        app.add_plugins(MaterialPlugin::<Veil>::default());
+        embedded_asset!(app, "veil.wesl");
+    });
+    card(&mut app, 8000.0, 9000.0, Color::BLACK, AlphaMode::Opaque);
+    let world = app.world_mut();
+    let haze = world.query::<&Haze>().single(world).unwrap();
+    let (air, alpha_mode) = match own_haze {
+        true => (haze.into(), AlphaMode::Premultiplied),
+        false => (Air::default(), AlphaMode::Opaque),
+    };
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(ahead, ahead));
+    let material = world.resource_mut::<Assets<Veil>>().add(Veil { air, alpha_mode });
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 50.0, -ahead)));
+    view(&mut app, &target, Vec3::NEG_Z)[(SIZE * SIZE / 2 + SIZE / 2) as usize]
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn haze_spares_what_is_near_and_is_measured_to_what_is_seen() {
+    let light = |ahead: f32| black_in_haze(ahead, false).iter().take(3).sum::<f32>();
+    let far = light(5000.0);
+    assert!(far > 0.1, "there is no haze: {far}");
+    let (near, half) = (light(100.0) / far, light(500.0) / far);
+    assert!(near < 0.01, "at a tenth of the visibility {near} of the haze covers it");
+    assert!((0.2..0.5).contains(&half), "at half the visibility {half} of the haze covers it");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn what_is_drawn_after_the_haze_gets_the_same_haze() {
+    for ahead in [200.0, 700.0] {
+        let (pass, own) = (black_in_haze(ahead, false), black_in_haze(ahead, true));
+        let apart = (0..3).map(|i| (pass[i] - own[i]).abs() / pass[i]).fold(0.0, f32::max);
+        assert!(apart < 0.03, "{ahead} m away: {own:?}, but the pass gives {pass:?}");
+    }
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn rain_stands_still_with_the_time() {
@@ -303,6 +368,8 @@ fn smoothing_forgets_restless_water_sooner() {
     let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(50.0, 50.0));
     let material = world.resource_mut::<Assets<Flicker>>().add(Flicker {});
     world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 50.0, -10.0)));
+    // Turning the camera starts smoothing afresh, so it settles after that.
+    view(&mut app, &target, Vec3::NEG_Z);
     (0..40).for_each(|_| update(&mut app));
     let picture = view(&mut app, &target, Vec3::NEG_Z);
     let contrast = |from: u32| {
@@ -314,9 +381,9 @@ fn smoothing_forgets_restless_water_sooner() {
         (part.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / part.len() as f32).sqrt()
     };
     let (still, restless) = (contrast(12), contrast(76));
-    // The board itself has 0.2. Without the rule for water both are 0.032.
-    assert!(still < 0.05, "smoothing doesn't smooth: {still}");
-    assert!(restless > 1.5 * still, "{restless} on water, {still} elsewhere");
+    // The board itself has 0.2. Without the rule for water both are 0.0004, with it water has 0.038.
+    assert!(still < 0.005, "smoothing doesn't smooth: {still}");
+    assert!(restless > 0.02, "{restless} on water, {still} elsewhere");
 }
 
 /// The number stands by hand in both shaders.

@@ -1,4 +1,7 @@
 import super::super::drops::drops;
+import super::super::cinema::air::Air;
+@if(SPRAY)
+import super::super::cinema::through_air::through_air;
 import bevy_pbr::render::{
     mesh_functions::get_tag,
     mesh_view_bindings::lights,
@@ -135,6 +138,8 @@ struct Sea {
     since: f32,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
+    /// For the spray. The haze pass covers the sea itself.
+    air: Air,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -2072,7 +2077,7 @@ fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     pbr.material.perceptual_roughness = 0.95;
     pbr.material.reflectance = vec3(0.354);
     let light = apply_pbr_lighting(pbr).rgb;
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }
 
 @if(SPRAY)
@@ -2124,5 +2129,5 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
         light += sun.color.rgb * view.exposure * 0.22 * pow(toward, 6.0);
     }
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }

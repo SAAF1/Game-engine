@@ -14,7 +14,8 @@ mod tests;
 pub use file::*;
 pub use finish::Finish;
 pub use gleam::Gleam;
-pub use haze::Haze;
+pub(crate) use haze::add_air;
+pub use haze::{Air, Haze};
 pub use rain::{Rain, RainDetail, Rainy};
 
 use crate::{
@@ -46,7 +47,10 @@ use bevy::{
     },
 };
 use eng_sim::Light;
-use std::path::{Path, PathBuf};
+use std::{
+    f32::consts::PI,
+    path::{Path, PathBuf},
+};
 
 /// The look in use. Insert it before the app starts, together with a [`Look`] for the same light.
 #[derive(Resource, Clone, Debug)]
@@ -366,6 +370,8 @@ fn dress_cameras(
                 nits: scan.nits,
                 visibility: choice.visibility_km * 1000.0,
                 clear: choice.clear_m,
+                sun: -light_direction(look.light, choice).normalize(),
+                glow: scan.sun.map_or(Vec3::ZERO, |sun| sun.color * sun.lux * choice.haze_glow / (4.0 * PI)),
             });
         }
         if step.rain(look.quality) != RainDetail::Off {
