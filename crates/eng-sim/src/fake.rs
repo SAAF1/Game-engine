@@ -87,8 +87,7 @@ impl FakeSim {
             .collect();
         let projectiles = self.shots.iter().map(|(p, ..)| *p).collect();
         let strides = self.strides.iter().map(|counter| counter.stride).collect();
-        self.frame =
-            Frame { time: t, objects, characters, strides, projectiles, ..Frame::default() };
+        self.frame = Frame { time: t, objects, characters, strides, projectiles, ..Frame::default() };
     }
 }
 
@@ -168,7 +167,7 @@ impl SimApi for FakeSim {
                 Event::Launch { at, from, offset, speed, radius, mass, .. }
                 | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     (at, from, offset, speed, radius, mass)
-                },
+                }
             };
             if (at / DT).round() as u64 == self.ticks
                 && let Some(source) = place(from)

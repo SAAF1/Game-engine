@@ -348,7 +348,14 @@ impl Plugin for WaterPlugin {
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, splash::SplashPlugin, view_grid::ViewGridPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
-            .add_systems(Update, update.after(film::Soak).after(splash::Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+            .add_systems(
+                Update,
+                update
+                    .after(film::Soak)
+                    .after(splash::Throw)
+                    .in_set(SceneSet::Draw)
+                    .run_if(resource_exists::<Prepared>),
+            );
     }
 }
 

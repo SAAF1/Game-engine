@@ -984,7 +984,10 @@ fn a_bow_wave_stays_outside() {
         let start = TrailPoint { time: 0.0, pose: pose(0.0), sailed: 0.0 };
         let points =
             std::iter::successors(Some(start), |p| Some(p.then(p.time + TRAIL_STEP, pose(p.time + TRAIL_STEP))));
-        Trails([("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect(), default())
+        Trails(
+            [("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect(),
+            default(),
+        )
     };
     let ship = Pose { position: DVec3::Y * 4.64, ..Pose::IDENTITY };
     let mut frame = sim.frame().clone();

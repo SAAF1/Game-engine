@@ -466,7 +466,8 @@ impl<P: PhysicsApi> Runner<P> {
             .filter_map(|(o, now)| Some((now.value, self.models.get(&o.name)?.interior_mask.as_ref()?)))
             .collect();
         let dry = |p: DVec3| holds.iter().any(|(pose, mask)| mask.contains(pose.point_to_local(p).as_vec3()));
-        let water = splash::Water { ocean: ocean.as_ref(), time: self.tick as f64 * DT, highest: self.highest_water, dry };
+        let water =
+            splash::Water { ocean: ocean.as_ref(), time: self.tick as f64 * DT, highest: self.highest_water, dry };
         let objects = self.scenario.objects.len();
         for (i, meeting) in self.meetings.iter_mut().enumerate() {
             let Some(meeting) = meeting else { continue };

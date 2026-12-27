@@ -295,7 +295,8 @@ fn throw(
         if let Some(strike) = strike {
             place.translation = strike.place;
             let wide = strike.radius + 1.6 * strike.height + 4.0;
-            *bounds = Aabb::from_min_max(Vec3::new(-wide, -4.0, -wide), Vec3::new(wide, 1.3 * strike.height + 3.0, wide));
+            *bounds =
+                Aabb::from_min_max(Vec3::new(-wide, -4.0, -wide), Vec3::new(wide, 1.3 * strike.height + 3.0, wide));
         }
     }
     if !thrown.is_empty() {
@@ -332,7 +333,13 @@ fn clusters() -> Image {
     for tile in 0..16 {
         let corner = UVec2::new(tile % 4, tile / 4).as_vec2() * TILE as f32;
         let (drops, mist) = ((6..12).contains(&tile), tile >= 12);
-        let count = if mist { 26 } else if drops { 120 } else { 46 };
+        let count = if mist {
+            26
+        } else if drops {
+            120
+        } else {
+            46
+        };
         // Threads run up the picture, a little askew.
         let threads: Vec<Vec3> =
             (0..5).map(|_| Vec3::new(random() * 1.3 - 0.65, random() * 0.7 - 0.35, random())).collect();
