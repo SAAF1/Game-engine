@@ -121,6 +121,26 @@ MetalFX makes a picture between two drawn ones.
 | Shadows off | No. Only 1.4 ms on the detailed ship, and it would show |
 | Physics | No. 1.2 ms on one processor core |
 
+## Second round: how often is everything worked out?
+On 27 December the code of `night/speed` (d1fde807) was read with one question: how fast does each thing really change, and can its last result be used again? **All milliseconds are estimates from counted reads and points, nothing was timed.** For 2560×1440 with 44% of the pixels drawn. They overlap: together 3 to 6 ms in a storm on the open sea. Paths are in `crates/eng-bevy/src/`.
+
+| Idea | Now → instead | Might save, ms | Cheapest test |
+|---|---|---|---|
+| Follow the ray to the sea coarsely, finish exactly (`water/water.wesl`, `trace`) | 24 reads a step → 2 while high above the water | 1–2.5 with sea in half the view, none near a shore | 1 round of correction instead of 3, compare depths |
+| End the sea's grid where haze hides it (`water/view_grid.rs`) | 40 km, 776,000 points → 1.5 km, 262,000 | 0.5–1, whatever the number of pixels. Little in clear air | a limit from the haze |
+| The wake in a map around each ship (`wakes`) | every pixel tests up to 24 pieces of path per ship → one read, map renewed 10–20 times a second | 0.3–0.9 | no wake at all: the most it can save |
+| Four noises in one texture, with smaller versions (`surface/surface.wesl`) | 20–44 reads a pixel, each for one value | 0.3–0.8 | surface noise off: the most it can save |
+| Join: one `exp`, tones once for each small pixel, one target fewer (`cinema/join.wesl`) | 27 of each for every full pixel | 0.3–0.7 | `SkipEmptyPass` first |
+| Filter ripples less at a slant (`water/ripples.rs`) | 8 samples everywhere → 2 to 4 | 0.3–0.6 | 2 instead of 8, slow pan |
+| Noise only where it does something: `ragged` near a hull, gusts for each grid point | every pixel of the sea | 0.2–0.35 | pictures must stay the same |
+| Shadows on the sea only where a ship can cast them | 8–16 reads within 200 m | 0.1–0.3 | the sea without shadows |
+| The shore's noise, which never changes, in a texture (`water/swash.wesl`) | about 8 noises, 3 to 6 times a pixel | 0.3–0.8 at a beach | constants instead |
+| The shore's sea mesh worked out once a picture | 3 times | 0.2–0.4 at a beach | half as many points |
+
+**Redesigns, weeks each:** all of the sea worked out once a picture and read by every pass (maybe 2–4 ms); wear, dirt and corner shading stored on the ship, where they never change (1–2 ms); shaders written for each material at build time (10–25% of the main pass).
+
+**Two things the reading had wrong or didn't know:** it took shadows for 1.4 ms (speed test 2, one ship), but on GitHub's Mac they are the largest part of the battle. It took the simulation for 1.2 ms, but `battle_four_ships` takes 8.7 ms a step on one core of our Linux machine, so spare processor cores do help there.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
