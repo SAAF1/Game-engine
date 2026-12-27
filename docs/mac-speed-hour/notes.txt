@@ -277,3 +277,4 @@ MAC-LOOP, JOB 24-everything-joined (e58d8c4e)
 - Four or more lines are NOT MEASURED in every finished part: 2 minutes are too short for test b.
 
 - The owner lets the loop run until 18:00. It was started again at 16:15, between jobs 24 and the next.
+- New: the owner lets it run until 22:00. The loop is started again between jobs, about every 2 hours, so a gap of a minute is no fault.
