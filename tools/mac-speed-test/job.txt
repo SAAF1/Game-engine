@@ -1,6 +1,13 @@
-job 27-spyglass-on-the-mesh
-commit 52ec8231a726faec74e5ab82922624f86e02240b
-note The spyglass took 304 ms a picture in job 22 and hung the card once. It draws a mesh now, like the normal view. Parts 1 and 2 look through a lens of 5 degrees, part 3 through one of 15. Please say if any part hangs or shows missing water, squares or flicker far away. If part 1 is slower than 60 ms, that matters more than anything else here.
-scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test t
+job 28-does-the-crash-fix-hold
+commit 90353212653bba5bfda10759bfb395b390cbed47
+note Two questions. Does the viewer still quit with 'Failed to wait for GPU to come idle before reconfiguring the Surface'? This version waits for every upload before it sets the window up again. And how fast is the spyglass of 15 degrees (part 1, not measured in job 27)? Parts 3 to 10 are short on purpose: many starts, because the crash came at the start. Please give the exit code of every part. Known fault, no need to report: with a narrow lens held low over the water, some sea is missing.
 scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
