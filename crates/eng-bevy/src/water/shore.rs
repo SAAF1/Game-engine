@@ -104,7 +104,7 @@ impl Floor {
         Self::from_triangles(&triangles)
     }
 
-    fn from_triangles(triangles: &[[DVec3; 3]]) -> Option<Self> {
+    pub(super) fn from_triangles(triangles: &[[DVec3; 3]]) -> Option<Self> {
         // Only the strip where land and shallow water meet matters.
         let deepest = -DEEPEST_PART as f64;
         let near = |t: &&[DVec3; 3]| {
