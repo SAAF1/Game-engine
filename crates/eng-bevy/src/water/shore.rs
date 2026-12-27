@@ -34,7 +34,7 @@ const THINNEST: f32 = 0.15;
 
 /// The sea floor as a grid of heights, in the world.
 pub struct Floor {
-    low: DVec3,
+    pub low: DVec3,
     cell: f32,
     size: UVec2,
     /// For each node: height, seconds a wave needs from here to the shore, and the way it goes (x, z).
@@ -44,7 +44,7 @@ pub struct Floor {
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct ShoreTerm {
     /// In Bevy's space.
-    low: Vec2,
+    pub low: Vec2,
     nodes_per_metre: f32,
     /// Where the nodes start in the buffer.
     first: u32,
@@ -59,10 +59,12 @@ pub struct ShoreTerm {
     height: f32,
     run_up: f32,
     /// See [`PARTS`].
-    parts: Vec2,
+    pub parts: Vec2,
+    /// How far from the camera waves curl over, see [`super::breaker`].
+    pub curls: f32,
 }
 
-fn parts(height: f32) -> Vec2 {
+pub fn parts(height: f32) -> Vec2 {
     let [begin, end] = [0, 1].map(|i| PARTS[i].max(PARTS_OF_HEIGHT[i] * height));
     let begin = begin.min(DEEPEST_PART - 1.0);
     Vec2::new(begin, end.min(0.6 * begin))
@@ -154,6 +156,15 @@ impl Floor {
         Some(Self { low, cell, size, nodes })
     }
 
+    /// The nodes where the ground lies between two heights, in metres from the corner.
+    pub fn places(&self, from: f32, to: f32) -> impl Iterator<Item = Vec2> {
+        let wide = self.size.x as usize;
+        let within = move |(i, node): (usize, &Vec4)| {
+            ((from..=to).contains(&node.x)).then(|| Vec2::new((i % wide) as f32, (i / wide) as f32) * self.cell)
+        };
+        self.nodes.iter().enumerate().filter_map(within)
+    }
+
     /// `first` is where the nodes start in the buffer.
     pub fn term(&self, first: u32, swell: &Swell, origin: &Origin, time: f64) -> ShoreTerm {
         let main = swell.main;
@@ -172,6 +183,7 @@ impl Floor {
             // About what is measured on beaches of pebbles and sand.
             run_up: 0.5 * swell.significant,
             parts: parts(swell.significant),
+            curls: 0.0,
         }
     }
 }
@@ -245,11 +257,11 @@ fn travel_times(heights: &[f32], size: UVec2, cell: f32) -> Vec<f32> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// A beach that rises towards +x by 1 in 10, with its edge at x = 0.
-    fn beach() -> Floor {
+    pub fn beach() -> Floor {
         let p = |x: f64, z: f64| DVec3::new(x, x / 10.0, z);
         let (a, b, c, d) = (p(-60.0, -80.0), p(30.0, -80.0), p(-60.0, 80.0), p(30.0, 80.0));
         Floor::from_triangles(&[[a, c, b], [b, c, d]]).unwrap()

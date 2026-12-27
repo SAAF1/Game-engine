@@ -81,3 +81,38 @@ fn no_wall_of_water_stands_on_the_beach() {
     }
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+/// Seen from the beach, a sheet of heights is ever nearer the lower one looks. Under a wave that curls over it is
+/// further away again.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn waves_curl_over_near_the_camera_without_holes() {
+    let _alone = alone();
+    let mut studio = studio(&windy(20.0));
+    let (wide, high) = (studio.size.x as usize, studio.size.y as usize);
+    let mut under = [0; 2];
+    for time in [30.0, 31.1, 32.2, 33.3, 34.4, 35.5] {
+        studio.aim(DVec3::ZERO, DVec3::new(1.0, 2.2, 0.0), Vec3::new(-1.0, -0.12, -0.3), 0.9, time);
+        for (quality, under) in [Quality::Low, Quality::Medium].into_iter().zip(&mut under) {
+            studio.app.insert_resource(crate::look::Look { quality, ..default() });
+            let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
+            // The beach isn't drawn here, so a hole shows nothing at all. The very edge of the water is ragged.
+            let away = |p: DVec3| p.xz().distance(DVec2::new(1.0, 0.0));
+            let deep = |p: &DVec3| beach(*p) < -0.3;
+            let place = |x: usize, y: usize| picture.water[y * wide + x].filter(deep);
+            let mut holes = Vec::new();
+            for x in 0..wide {
+                let column: Vec<_> = (0..high).map(|y| place(x, y)).collect();
+                *under += (column.windows(2))
+                    .filter(|two| matches!(two, [Some(a), Some(b)] if away(*b) > away(*a) + 0.15 && away(*b) < 25.0))
+                    .count();
+                let empty = |y: &usize| picture.empty[y * wide + x];
+                holes.extend((1..high - 1).filter(empty).filter_map(|y| column[y - 1].and(column[y + 1])));
+            }
+            assert!(holes.is_empty(), "{quality:?} at {time} s has holes in the water at {holes:?}");
+        }
+    }
+    println!("pixels at the edge of a curl: {} at low quality, {} at medium", under[0], under[1]);
+    assert!(under[0] < 20, "water curls over at low quality");
+    assert!(under[1] > 200, "no wave curls over");
+}
