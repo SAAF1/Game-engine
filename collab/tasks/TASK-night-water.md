@@ -83,7 +83,7 @@ An optimization counts only with a time before and after from the same machine a
 Each job adds its own part here when it ends a step: done, left, tried without success.
 
 ### Speed
-**No time below comes from a graphics card yet.** Two runs got no Mac from GitHub and one stopped early, so "saved" says what was counted. The command that measures all of it is in the first row.
+**Times are from the owner's M1 Pro** (`docs/mac-speed-hour/` on `mac/speed-results`), at 2560×1440 and `Max`, unless a row says that something was only counted. `eng-view <scenario> --mac-test <letter>` measures one group of parts, `--benchmark file --costs` one line per part.
 
 | Idea | Could save (guess, of ~51 ms at 1440p) | Did save | Costs in looks | State |
 |---|---|---|---|---|
@@ -106,6 +106,13 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | `Max` draws 44% of the pixels, built up over time and sharpened | 12–21 ms | 56% of the pixels | small ties and finest foam a bit softer at 2×; 68% of ropes kept against 75% (slow pan); no trails seen | kept, off with "every pixel" |
 | – 59% of the pixels (0.77 of each side) | 8–14 ms | 41% of the pixels | error 3.89 against 4.27 at 44% and 3.11 at all pixels | dropped, too little for its price |
 | – a quarter of the pixels (half of each side) | 18–28 ms | 75% of the pixels | 36% of the thin rope pixels break up, against 23% at 44% of the pixels and 14% at all of them | dropped until the rigging is widened to a drawn pixel |
+| **The open sea is a mesh, not a ray followed for each pixel** | – | the reason why the four-ship storm draws in 34 ms at all; the sea is now 5.7 of 33 ms on the card | none found: within gate 5's limits, which @saaf1 loosened for far water | kept, default. `--sea-rays` brings rays back. Below 20° rays stay |
+| – each pixel of the water gets its color once (`water/once.rs`) | part of 18 ms in the breeze seen from above | **4.4 ms of 29.3** (24.7–25.8 left) | same contrast as with rays (16.50 against 16.49 of 255) | kept, `color_on_mesh` brings the old way back |
+| – pixels look only at the pieces of a wake that matter there | – | to be timed | none | kept, `whole_wakes` |
+| – mesh left out of the depth pass, nothing past 1.5 km, no holes, one shadow sample | 1–2 ms | nothing certain | – | dropped |
+| No sorting of lamps on the card (`--no-card-clusters`) | its passes run in every picture, also without a lamp | to be timed | none expected; scenes with lanterns need it | a switch until timed |
+| One sky instead of a searched array of them | 3 ms: sky light costs 3.2–3.8 ms | **2.8 ms** in the battle: 27.4 → 24.5, in parts measured one after the other | none | kept, `--many-skies` brings the array back |
+| Simulation beside the picture, hulls side by side | – | the frame no longer waits for it; ~10 ms remain on the main thread | input is felt up to 6 steps later in a view that plays by itself | kept, `--in-line` |
 | Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
 | – 4 samples (`Low`) | 3–5 ms | – | lighter by 0.9 of 255 and coarser | dropped |
 
@@ -125,6 +132,172 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 **In files of others:** `water.wesl` (following the ray, start of `fragment`), the drizzle hook, `noise()` in `surface.wesl` with bindings 101 and 102, one word (`occlusion: OverFrames`) in `golden.look.ron`, `cinema/` (join, sharpness, corner shading), the levels in `show.rs`.
 
 **Left:** Mac times; men in the middle distance (about half of all triangles on deck are their single hairs); fewer tile stores; drawing size that follows the time; MetalFX.
+### Splash
+**Step 1, done: things that fall into the sea splash.** Pictures: [`splash/`](../../docs/pictures/2026-12-27-night/splash/), from `scenarios/splash.scenario.ron`.
+- The simulation reports what meets the water (`Frame::splashes`: where, how fast, how wide, how much energy the water took), and a test holds that it does so the same every time. `Trails` keeps the last 40 s, and everything drawn follows from that and the time.
+- A splash is as large as the water that energy can lift: a 130 kg crate from 6 m makes about 0.9 m, a cannonball at 400 m/s about 2.7 m with a jet 9 m high.
+- `water/splash.rs`, `drops.wesl`: a torn crown, then beads, then the jet from the middle. `splash.wesl`: the foam ring that spreads and fades, milky water, and rings of waves in the slopes only. No height changes.
+- **Hooks in files of others:** in `water.wesl` one import, two fields at the end of `struct Sea` and one loop after `wakes(...)` in `fragment`. In `play.rs` the memory of splashes.
+- **Off switch:** the resource `NoSplashes`. `Low` draws 40% of the cards. **Cost:** nothing in the scene, nothing drawn. The largest splash is 1,600 small cards, the foam one loop over at most 12 marks for each water pixel. I expect 0.2 to 0.4 ms at 2560×1440 on an M1 Pro with a splash near the camera, but nobody measured it on a graphics card. Lavapipe shows no difference.
+- **Left:** drops don't show in the mirror. Things thrown from a deck have only been tried from a raft.
+- **Tried without success:** visible mist (looked like brown smoke at sunset, so only a trace is left), one picture for sheets and drops (looked like torn paper: drops now change over into round beads), light per corner (the lights can't be read there in Bevy 0.20).
+
+**Step 2, done: waves that hit the hull throw water up along it.** Pictures: `splash/3-side-before.jpg` and `3-side-after.jpg`, the same moment of the live ship sailing into the waves.
+- `water/blows.rs` asks the simulation's sea and the recorded trail, ten times a second, how fast water and planks meet at ten places along each side and at the stern. Only water that stands above its calm level counts, so the weather side is struck and the lee side hardly at all. Tests hold that, that a calm sea gives nothing, and that the same moment always gives the same blows.
+- What it throws up uses the drops of step 1: a sheet that climbs the planks, torn along its top. Nothing flies through the planks, and above the rail the wind carries it across the deck. The hardest hits in a fresh wind go 2 to 3 m up, most only half a metre.
+- **Hooks in files of others:** none. **Off switch:** `NoSplashes`, as before. **Cost:** at most 32 splashes at once instead of 16, hidden when unused. For the processor, the sea is worked out at 7 more moments every half second for each ship. Neither was measured on a real machine.
+- **Left:** a hit doesn't leave foam of its own on the water. In a following sea there is little to see at the stern. The old spray from breaking crests (`spray.rs`) can look like small upright squares in the distance.
+- **Tried without success:** counting every meeting of water and hull (the lee side got as much spray as the weather side), one brightness for a whole sheet (a flat, tan patch at the bow).
+
+**Step 3, done: what the drops reach gets wet, and dries again.** Pictures: `splash/4-deck-before.jpg` and `4-deck-after.jpg`, the live ship in 14 m/s of wind.
+- `water/aboard.rs` keeps a map of 8 by 32 squares for each of the nearest 8 ships, seen from above. Hits on the hull, seas over the rail and splashes beside her wet the squares their drops come down on, with the wind. After 34 s they are dry again. Everything follows from the hits and the time, so the same moment is always equally wet. Rooms below the deck stay dry.
+- Splashes also raise the wet edge of the planks outside, which `film.rs` already drew.
+- **Joined with Rain's surfaces** (`splash/8-wet-deck.jpg`): wherever water comes down on a ship within 150 m, `aboard.rs` writes one `MakeWet` for each patch, and more while water runs on. So her own planks turn dark and glossy and dry in Rain's four minutes. On such ships `aboard_film.wesl` draws only running water. On models without those surfaces it still draws the wetness too, and there `wetness_at` works as before.
+- Rain remembers 32 places for all ships together. In a long storm with several ships close by, the driest are forgotten.
+- **Hooks in files of others:** `scenarios/fake.scenario.ron` drops its second ball beside the ship, so `cargo xtask shaders` also draws the wet deck. **Off switch:** `NoSplashes`. **Cost:** dry ships draw nothing. A wet one draws her deck a second time without depth or shadow passes: I expect 0.3 to 0.5 ms at 2560×1440 on an M1 Pro when the deck fills the picture. Not measured there.
+- **When merging:** the files on wet decks are called `aboard.*`, because the shore has `wet.*`. The rock in `fake.scenario.ron` is the same change as on `night/rain`: without it `cargo xtask shaders` fails on the shore's `wet.wesl`. But ground anywhere in a scene puts the whole sea on the coarser mesh (`ViewGrid` is off), and two tests in `tests/wind.rs` then fail by up to 29 cm. So `Studio` in `water/tests.rs` leaves the rock out: take that change along with the rock.
+- **Left:** in a strong wind the wet places run together and the whole deck is dark. Sails and masts don't show in the pools.
+- **Tried without success:** the same film everywhere (a blue deck, not a wet one), and water that lands as far in as its highest drops (the lee half got the wettest).
+
+**Step 4, done: waves that hit the hull leave foam beside it.** Pictures: `splash/5-foam-before.jpg` and `5-foam-after.jpg`, the lee side of a ship lying still in 14 m/s of wind.
+- The harder the hit, the wider the band of foam along the planks. It drifts outward and fades like the ring of a splash. Under sail it adds little, because the wake is already there.
+- In `water.wesl` the cards of the old crest spray have softer edges when they are small and far away. In the one pair I compared, I couldn't see a difference.
+- **Hooks in files of others:** the length of `marks` in `struct Sea` of `water.wesl`, 24 instead of 12. **Off switch:** `NoSplashes`. **Cost:** the loop over the foam marks can be twice as long for each water pixel, but it skips marks that are out of reach. Not measured on a graphics card.
+
+**Step 5, done: water that comes aboard runs over the deck and drains.** Pictures: `splash/6-aboard-before.jpg` and `6-aboard-after.jpg`, looking to the bow in 21 m/s of wind, half a second after a hard hit there.
+- Where the sea stands above the rail, or a hit throws more than a metre of water over it, a sheet of water with foam lands on the planks. It runs to whichever side is low, as she really rolled since, stops at the rail, thins out, and is gone after 14 s. What it ran over stays wet and dries like the rest. It uses the sea's own foam pattern.
+- The top of a sea that stands above the rail also tips over it in the air. That adds little: with this ship the sea stands at most 0.4 m above the rail, only at the bow, and the thrown water of step 2 hides most of it.
+- `wetness_at` for Rain is unchanged. `water_at` in the same file also says how much water runs there.
+- **Also repaired from step 3:** water without `SurfacePlugin` couldn't load the film's vertex shader. Four tests found it.
+- **Hooks in files of others:** one line in `water/mod.rs`, which hands on the foam pattern. **Off switch:** `NoSplashes`. **Cost:** nothing on dry ships. The map is 34 KB for all ships, sent only while something is wet, and planks under running water take four more texture reads. Not measured on a graphics card.
+- **Left:** the water has no thickness, so it doesn't stand against the rail or part around the mast, hatches and guns. The deck counts as flat apart from how she lies.
+- **Tried without success:** foam made from noise (looked woven, like bricks), and foam that covers most of the water (looked like snow).
+
+**Step 6, done: harder bow hits, and water pours out of the scuppers.** Pictures: `splash/7-bow-before.jpg` and `7-bow-after.jpg`, `7-scupper-before.jpg` and `7-scupper-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- A bow that falls onto a wave throws more water than a wave that only passes along the side: how fast the bow itself comes down now counts. The torn sheet and the drops are finer.
+- What runs over the deck leaves through the scuppers on the low side, as streams down the planks, as long as water stands there.
+- Water on the deck is clearer: you see dark planks through it, with broken foam on top. The furry white fringe at the waterline of the hull is gone.
+- When more splashes are remembered than fit, the faintest goes, not the oldest, and it has faded out before. Many small ones no longer push out a large one.
+- **Hooks in files of others:** in `play.rs`, which splash is forgotten. **Off switch:** `NoSplashes`; `Low` draws 40% of the cards. **Cost:** far splashes use fewer cards (an eighth at the least), so I expect less than before. Not measured on a graphics card.
+- **Left:** spray reaches the rail but rarely flies high over it. Some sheets still look like smooth tan tongues in low sun. Water on the deck still doesn't part around masts and guns.
+**Repairs after the review.** They change what it costs, not how it looks.
+- A ship whose rail stays under water used to find a new hit at every look, about 8,000 in all. Now the sea comes aboard while it rises over the rail, where it stands highest and when it goes down again. More than 2 m under counts as swamped, and nothing comes aboard. In a test over 40 s a ship held 0.3 m under counts 821 at 21 places, 1 m under 702, 3 m under none. The map of wet squares works out what is the same for all squares once.
+- Mist that nobody can see is no longer drawn. A splash without a hull had some that hid 0.7% of what is behind it at most: it is gone. Mist at a hull goes as soon as it hides less than 0.4%.
+- A window works out 3 moments of the sea per picture at most, the newest first (`Moments`), so a cut to another ship doesn't stop it. Stills still get everything at once.
+- Only the 24 patches of foam that are kept are traced back to calm water.
+- `NoSplashes` now also stops the search for hits and wet places. `Low` keeps 8 patches of foam and draws no water on deck.
+- Streams from scuppers reach the sea from up to 15 m instead of 4 m.
+- **Hooks in files of others:** one line in `view.rs` for `Moments`.
+
+**Step 7, done: water on deck has depth, and spray is whiter and finer.** Pictures: `splash/9-deck-before.jpg` and `9-deck-after.jpg`, `9-bow-before.jpg` and `9-bow-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- Water on deck is now worked out on a small height map per ship (16 by 64 squares, `pools.rs`). It pools behind the bulwark, sloshes as she rolls, parts around masts, hatches and guns, and leaves through the scuppers.
+- It is clear, so the wet planks show through. Foam is torn and thins out, and stays a second or two where the water lies still.
+- A bow that falls onto a wave now throws its water up to 30% faster, so over the rail and onto the deck, and the burst starts as one dense white mass. Drops are finer and there are more of them, with froth low along the planks and large pieces only in the first moment. Dense water is white from the side too, not only against the sun.
+- **For Rain:** `MakeWet` with an amount near 1 leaves puddles on the narrow top of a rail, which look like snow or a mirror with a hard edge. Splash now asks for 0.55 at most.
+- **Hooks in files of others:** none. **Off switch:** `NoSplashes`; `Low` draws no water on deck. **Cost:** four ships that are all hit every two seconds take 0.37 ms of processor time a picture together, 99% of the pictures stay under 0.62 ms and the worst took 0.96 ms, in a release build on the shared cloud machine (`four_wet_ships_cost_little` prints it). Not measured on a Mac. The film reads the foam pattern six times instead of four. Not measured on a graphics card.
+- **After the review:** a hit is remembered for as long as its water shows, the picture no longer mixes with a dry deck while water is still being worked out, runs that aren't shown wait their turn, and small boats hold less water so it stays calm. The divisions in `drops.wesl` can't be by zero any more.
+- **Left:** drops within a few metres of the camera still look like small balls, and a few flakes stay at the rail. The water doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands.
+
+### Rain (`night/rain`)
+**Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
+- **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
+- **Cost:** nothing when dry. With rain, one full-screen pass (the veil: 6 to 12 noise lookups made in the shader, nine reads of the depth, one of the sky) and up to 96,000 small streaks (36,000 before the review). I expect 1 ms at 2560×1440 on an M1 Pro. **Not measured**, there is no GPU here.
+- **Off switch:** `rain: Off`, `Few` or `Full` in each quality step of a look. Left out, `low` has `Few` (a third of the drops) and `medium` has `Full`.
+- **Hooks elsewhere:** `cinema/mod.rs` (`make_rain`, `Rainy` in `dress_cameras`), `cinema/file.rs`, `options.rs`, `view.rs`, `capture.rs`, `snapshot.rs`, `studio.rs`, `eng-shot.rs` and `xtask/src/visual/` for the options.
+- **After the review:** near and far rain read the depth of the finished picture; whether the eye is in the water follows the real ground; roofs cost nothing in dry scenes and those of removed things go; drops no longer jump when the rain changes. Tests now cover all but the depth, sheltering in the shader too. Hooks for it: `water/shore.rs` (`Floor::depth`), `water/mod.rs` (`EyeInWater`), and `visibility_km` 3.5 instead of 2 for the overcast light in `assets/looks/`, because the rain's veil now adds to the haze. Measuring a roof is **not timed**.
+- **Left:** slanting rain doesn't blow in through doors or under a deck's edge. Only looked at in still pictures, not in a film. The wind is that of the whole scene, without gusts.
+- **Tried without success:** following the slant up to the roof. Without walls in the height picture it rained inside the boathouse.
+
+**Step 2, wet things: done.** Pictures in the same folder: [`2-deck-before-after.jpg`](../../docs/pictures/2026-12-27-night/rain/2-deck-before-after.jpg) and [`2-shore-before-after.jpg`](../../docs/pictures/2026-12-27-night/rain/2-shore-before-after.jpg) (`--wet 1`, the left halves are from before Look's fog), [`2-deck-rain.jpg`](../../docs/pictures/2026-12-27-night/rain/2-deck-rain.jpg), [`2-low-sun.jpg`](../../docs/pictures/2026-12-27-night/rain/2-low-sun.jpg).
+- **The rain on deck:** nearly three times as many drops, most of them across the deck. Few catch the light well, most hardly do, and no two are as long or thick. So they no longer look like scratches.
+- **Why the deck stayed matte grey:** three things at once. The wet color was about six times too dark, so only the reflection was left to see. One puddle covered nearly the whole deck. And nothing but the plain sky was mirrored in it, which looks like grey paint.
+- **Now:** wet wood keeps half its light and more of its color, no two boards shine alike, puddles fill shallow hollows from the seams, and stone, sailcloth, rope and earth each get wet in their own way (`surface/surface.wesl`). Wet floors also mirror what stands on them: the new pass `cinema/gleam.*` looks for it in the picture.
+- **Rain wets by itself**, a drizzle too: `how_wet` in `surface/mod.rs`. So the overcast light of the looks, which has always asked for a drizzle of 0.35, now has a wet deck. `wetness:` still sets the least. The deck gets wet within 15 s and dries within four minutes (`HowWet` in `surface/wet.rs`).
+- **Also fixed from step 1:** in rain, a hard-edged piece of sea was missing at the shore. Rain now reads the depth of the finished picture, because the early one leaves out shallow water.
+- **Cost:** the surface shader costs the same when dry, and a little more noise when wet. `gleam` is one full-screen pass that only runs while something is wet. It stops at once on dry pixels and reads the depth about 30 times on wet ones. I expect at most 1 ms at 2560×1440 on an M1 Pro. **Not measured.**
+- **Off switch:** `wet_mirror: false` in a quality step. Left out, only `medium` has it.
+- **Hooks elsewhere:** `character/` (one number, `wet`, for clothes, hair and skin), `cinema/mod.rs`, `cinema/file.rs`, and `draw` in `cinema/haze.rs` is visible to `gleam`, which must come before it.
+- **Left:** the mirror only knows what the picture shows, so things beyond its edge are missing in it. Clothes get wet all over at once, also under a roof. Straight down in overcast light, a puddle shows a highlight of the light that stands for the clouds.
+- **Tried without success:** shifting the steps of each pixel, which turned the edges of reflections into dots, and longer steps, which jumped over the bulwark.
+
+**Step 3, where drops land: done.** Pictures: [`3-rings.jpg`](../../docs/pictures/2026-12-27-night/rain/3-rings.jpg), [`3-beach.jpg`](../../docs/pictures/2026-12-27-night/rain/3-beach.jpg), [`3-man.jpg`](../../docs/pictures/2026-12-27-night/rain/3-man.jpg).
+- **For Splash, "this place is wet":** write the message `eng_bevy::surface::MakeWet { on, at, radius, amount }`. `on` is the entity that gets wet, `at` where the water lands now in Bevy's world, `radius` in metres, `amount` from 0 to 1 (0.3 damp, 1 with puddles). Write one for every splash, there is nothing to clean up. How it behaves is in [`surface/README.md`](../../crates/eng-bevy/src/surface/README.md).
+- **Splashes** (`cinema/rain.*`): a small crown with droplets, within 14 m of the eye, on decks, roofs, sea and beach, up to 4,800 at a time. Farther away there are white spots.
+- **Rings** (`drops.*`) on the sea and in puddles. Too far away to be seen one by one, they only make the water rougher.
+- **Cost:** rings are four random numbers and some waves in each pixel of water or upward surface within about 20 m. I expect up to 1 ms at 2560×1440 on an M1 Pro when water fills the picture. A wet place costs each pixel one distance. **Not measured.**
+- **Off switch:** `rain: Few` has no rings and a third of the splashes, `rain: Off` has neither.
+- **Hooks elsewhere:** `water/water.wesl` (five lines, "fallen") and `water/mod.rs`.
+- **Left:** rings also show on water inside the boathouse. What the wet deck mirrors besides the sky isn't rippled. Water beside a ship gets splashes even where her side leans out over it. A splash and a ring don't start in the same spot.
+- **Tried without success:** rings as fine as real ones. From a man's height they were thinner than a pixel, so they are now larger and steeper than in nature.
+
+**After the review of steps 2 and 3:** the mirror looks three ways at once and ends softly, puddles cover about a tenth of a level floor, near drops are thinner and fainter, and splashes are dimmer and no two alike. The material's binding 103 holds rain, time and all wet places (layout in `surface.wesl`); 101 and 102 stay free for Speed. New tests: `reflections_in_a_film_end_softly`, `drops_ring_and_burst_on_a_wet_floor`. Hooks since the merge: haze in Shore's `water/wet.*`, `shore::parts` in `water/mod.rs`, and a rock in `scenarios/fake.scenario.ron`, because `cargo xtask shaders` failed on the lead's branch: no scene used `water/wet.wesl`. Ground anywhere puts the whole sea on the coarser mesh, so `Studio` in `water/tests.rs` leaves the rock out (the same change as on `night/splash`): two tests in `tests/wind.rs` measure the exact grid of the open sea.
+
+**Step 4, drips and soaked sails.** Pictures: [`4-sail-before-after.jpg`](../../docs/pictures/2026-12-27-night/rain/4-sail-before-after.jpg) (a drizzle, `--rain 0.2`), [`4-drips.jpg`](../../docs/pictures/2026-12-27-night/rain/4-drips.jpg) (the drips are the upright streaks).
+- **Drips** (`cinema/drips.rs`, `drip` in `cinema/rain.wesl`) hang and fall from the undersides of yards, ropes and rails and from the feet of sails, wherever rain gets to and there is a fall below. One place in twelve pours. They let go of the ship's movement, go with the wind, and go on after the rain until things are dry.
+- **Sails** soak from the head down in 90 s, in some lines faster than in others, and dry the same way (`Sails` in `surface/wet.rs`). A sail that the cooker cut into several meshes still counts as one. A drizzle never reaches the foot. `surface/sails.rs` works out how far down its sail each corner is and keeps it in the vertex color, so no model needs to be cooked again.
+- **Cost:** at most 5,000 drips for each of the four nearest objects, each a small streak that is thrown away when dry, far or sheltered. Sails cost one more noise. I expect 0.2 ms at 2560×1440 on an M1 Pro. **Not measured.** Finding the places happens once for each object, together with its roof, and is **not timed**.
+- **Off switch:** `rain:` again. `Few` has a third of the drips.
+- **Left:** places are found in the model as it stands, so sails that move in the shader or are set anew drip from where they were. Rain does not feed Splash's `Wash` yet: that is only on `night/splash`, and best joined there or once both are merged. In `aboard.rs`, `follow` can add standing water to `runs` of the squares on the low side (`downhill`), as much as `Rain` says.
+
+**Step 5, softer puddles and curtains of rain.** Pictures, both the same camera before and after: [`5-puddles.jpg`](../../docs/pictures/2026-12-27-night/rain/5-puddles.jpg), [`5-curtains.jpg`](../../docs/pictures/2026-12-27-night/rain/5-curtains.jpg).
+- **Puddles** are round pools, longer along the boards, and get deeper over about a hand's width. Reflections grow with that depth, are blurred, and fade with the distance to what they mirror, so a red bulwark no longer looks like spilled blood.
+- **Curtains** of heavy showers hang about a kilometre off (`curtain` in `cinema/rain.wesl`). They slant and drift with the rain. Drizzle has hardly any.
+- **Cost:** in puddles the mirror now looks along three ways with 28 steps instead of one, up to 84 reads of the depth, on about a tenth of a level floor. The curtains are two smooth noises for each pixel of the veil. **Not measured.**
+- **Off switch:** as before, `wet_mirror: false`, and `rain: Few` has no curtains.
+- **Left:** puddles don't know the deck's camber, only that a place is level. The blur of a reflection is always the same, it doesn't follow single rings.
+
+### Look
+**Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
+- Haze grows with the distance cubed. The one setting is still `visibility_km`. A look with a small number, like the game's own, gets clear air around the ship without being changed. New and optional: `haze_glow`, the sun's color in the haze.
+- The hard edge near shore came from the depth it read: that one leaves out shallow water. It now reads the finished depth.
+- The black bands were the wet film, drawn after the haze. Film and spray now work out the same haze: a few lines in `film.rs`, `film.wesl`, `water/mod.rs` and the ends of the spray shader in `water.wesl` (Splash's files).
+- Our looks have smaller `visibility_km`, since the same number now means clearer air nearby, and half the `glare`, which greyed the blacks.
+- `smoothing_forgets_restless_water_sooner` settled the picture *before* it turned the camera, which starts smoothing afresh, so it measured 6 frames after a cut. It now settles after that, on a board that isn't grey, and its limits are stricter: still parts under 0.005 (was 0.05), water over 0.02. Without the rule for water it still fails.
+- Cost: a few multiplications per pixel in a pass that was there already. Not measured on a Mac.
+- Tried without success: distance squared (greys the ship or leaves the distance too clear), a second, low layer of haze (not needed), taking the haze's color closer to the horizon (gets the sea's dark blue).
+
+**Step 2, the sea.** Pictures: [`sea.jpg`](../../docs/pictures/2026-12-27-night/look/sea.jpg) (before, after, target), [`sea-storm.jpg`](../../docs/pictures/2026-12-27-night/look/sea-storm.jpg), [`sea-near.jpg`](../../docs/pictures/2026-12-27-night/look/sea-near.jpg) (the side, and toward the sun).
+- Dark slate troughs: Bevy's mirror curve for rough surfaces is nearly level at the low angles a sea is seen from, so every side of a wave looked alike. The sea now has the curve of water (`water_mirrors`). Hollows between ripples see less sky, and the water itself is a little darker.
+- Crisp ripples: they run across the wind in long crests instead of all ways, the two shortest layers are steeper, and less of them is blurred away before smoothing. The glitter toward the sun comes from the same ripples, no extra light.
+- Foam: thick strands are white, thin ones let water through, with a veil of fine bubbles around them. The hull has a dark line at the water. Beside her the foam now lies in patches with dark water between, no longer as an even speckle.
+- The mirrored ship reaches further down the waves. Her mirror picture shows twice the height for that, squeezed into the same number of pixels.
+- A thin straight line in the water behind the stern is gone: the waves of the wake jumped where two pieces of the ship's path meet.
+- Outside this job's files: two lines in `surface/surface.wesl` (Rain's directory) make sailcloth darker and its seams clearer.
+- Cost: some arithmetic per water pixel. No new textures or lookups. Not measured on a Mac.
+- The two scenarios are rebuilt: the ship now stands off the shore as in the owner's picture, with the sun where they saw it (`assets/looks/golden-left.look.ron`, which is `golden-behind` with the sky turned). Step 1's pictures show the older view.
+- The pictures of this step are taken without smoothing over time, before and after alike, because it takes minutes per picture here.
+- Left: far water is darker than the target's, which has more white caps and haze; the hull's plank seams are too faint; no gusts on the water.
+- Tried without success: a mirror picture with twice the pixels (a test holds its size, rightly), hollows from all four ripple layers (moss), foam strands twice as large (leopard spots, flat from nearby), ripples that run all ways alike (fur).
+
+**Step 3, dark corners, seams, worn sails and warm haze.** Pictures: [`corners.jpg`](../../docs/pictures/2026-12-27-night/look/corners.jpg) (before, after, target), [`corners-side.jpg`](../../docs/pictures/2026-12-27-night/look/corners-side.jpg), [`corners-storm.jpg`](../../docs/pictures/2026-12-27-night/look/corners-storm.jpg), [`sails.jpg`](../../docs/pictures/2026-12-27-night/look/sails.jpg) (only the cloth differs). All without smoothing over time.
+- Corners: shade between things only took away light from the sky, so in low sun the deck and the inside of the rail glowed. It now takes away 70% of its square from sunlight too (`CORNERS_IN_SUN`).
+- Plank seams stay visible from further away. Once a gap is thinner than a pixel, the plank edges beside it darken instead.
+- Sails: streaks washed down by rain, folds and uneven threads now darken the cloth itself, not only the light that comes through it.
+- Haze: two new, optional numbers in a look. `haze_tint` is multiplied with its color, `haze_band` says how many degrees of the low sky it covers. Looks without them are unchanged. The evening of all `golden` looks uses them, also in `golden.look.ron`.
+- Outside this job's files: all of the shading above is in `surface/surface.wesl` (Rain's directory). It changes every wooden or solid thing drawn with that material, on land too.
+- Cost: some multiplications per pixel. The corner shade and the noise were computed already. Quality levels without that corner shade lose the first effect. Not measured on a Mac.
+- Left: the hills are still greener than the target's, which comes from the grass picture of the test shore. The lower hull is an even olive where the target has weathered, warm wood. Far water is still too dark.
+- Tried without success: `warmth` in the grade (turns the whole picture pink).
+
+**Step 4, far sea, dry hills and drifting mist.** Pictures: [`far.jpg`](../../docs/pictures/2026-12-27-night/look/far.jpg) (before, after, target), [`far-storm.jpg`](../../docs/pictures/2026-12-27-night/look/far-storm.jpg), [`far-ship.jpg`](../../docs/pictures/2026-12-27-night/look/far-ship.jpg) (a ship 300 m away, in the mist). All without smoothing over time.
+- Far sea: paler, with the shape of the swell kept, and with more and crisper white caps. `FAR_LIGHT` and `CAPS` in `water.wesl` are chosen by eye to match the target, not measured from nature.
+- Hills: scanned grass is lawn green, so most of it is now dried, in broad patches of straw and olive.
+- Air: evening and overcast in the `golden` looks see 2 km far, so a ship 1 km away keeps about 70% of her contrast. The thick 0.6 km evening is a look of its own, `misty-sunset.look.ron`. It isn't in any package yet (`xtask/src/visual/package.rs` lists only `golden`).
+- `mist` in a look, from 0 to 1, hangs patches of haze over far land from some metres up. They drift at 3 m/s and stay in place when the render origin moves (`mist_stays_in_place_when_the_origin_moves`: 66% of the light changed without that, under 2% now).
+- Also new: `clear_m` has to be less than the visibility. Where there is no light from the sky, spray and wet film get no haze instead of black haze. Cameras that get haze later can read the depth too.
+- Cost: on Lavapipe at 1024 × 1024, with mist over the whole picture, 4 to 20 ms on top of 175 ms, so up to a tenth. Not measured on a Mac.
+- Off switch: `mist: 0` costs nothing, the lowest quality has none, and the speed test uses no look, so it has none either.
+- Outside this job's files: the dry hills are in `surface/surface.wesl` (Rain's directory), for ground with `untile`. Their colors are fixed in the shader and belong in the surface's own file one day.
+- Left: close to the ship, storm foam has more contrast than the target's.
+- Tried without success: only tinting the grass, which left it green.
+
+**Step 5, weathered hull.** Picture: [`hull.jpg`](../../docs/pictures/2026-12-27-night/look/hull.jpg) (before, after, target), without smoothing over time.
+- Dark wood that stands upright has lost its tar in long patches, some planks before others, down to warm brown wood. In between the tar is darker, and dull: smooth tar mirrored the low sun in one even olive.
+- Old grey wood is a little warmer, on decks and rails too.
+- Outside this job's files: all of it is in `surface/surface.wesl` (Rain's directory). It changes every dark wooden wall drawn with that material, on land too.
+- Cost: one more noise per pixel, only on dark wood. Not measured on a Mac. No switch of its own; surfaces with no `grain` don't pay for it.
+- Left: the target's hull is darker toward the water. The shader doesn't know where the water is.
+- Tried without success: stripping light planks too, which bleached the upper side and the red bulwark. Only darkening the tar, which changed nothing, since what one saw was the sun in it.
 
 ### Shore
 **Step 1, no wall of water: done.**

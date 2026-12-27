@@ -1,19 +1,27 @@
 //! The new look: a scanned sky that lights the scene and is mirrored in the sea, smoothing over several frames,
 //! and a camera with film in it. All of it comes from a text file and does nothing until [`Cinema`] is inserted.
 
+mod drips;
 mod file;
 mod finish;
+mod gleam;
 mod haze;
 mod join;
+mod rain;
+mod roofs;
 pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
 
 pub use file::*;
 pub use finish::Finish;
-pub use haze::Haze;
-pub use join::{DrawnShare, SkipEmptyPass};
+pub use gleam::Gleam;
+pub(crate) use haze::add_air;
+pub use haze::{Air, Haze};
+pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
+pub(crate) use rain::rings;
+pub use rain::{Rain, RainDetail, Rainy};
 
 use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
@@ -44,7 +52,10 @@ use bevy::{
     },
 };
 use eng_sim::Light;
-use std::path::{Path, PathBuf};
+use std::{
+    f32::consts::PI,
+    path::{Path, PathBuf},
+};
 
 /// The look in use. Insert it before the app starts, together with a [`Look`] for the same light.
 #[derive(Resource, Clone, Debug)]
@@ -116,24 +127,30 @@ impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
         smooth::replace(app);
-        app.add_plugins((finish::FinishPlugin, haze::HazePlugin, join::JoinPlugin))
-            .init_resource::<Without>()
-            .init_resource::<Wetness>()
-            // Before anything asks for a model.
-            .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
-            .add_systems(
-                PreUpdate,
-                (
-                    // The sky and the sun must always be those of the same light.
-                    (change_light, (load_sky, make_wet).run_if(resource_exists_and_changed::<Cinema>)).chain(),
-                    light_the_world,
-                    dress_cameras,
-                    wait_for_sky.after(check_status),
-                )
-                    .chain()
-                    .run_if(on),
+        app.add_plugins((
+            finish::FinishPlugin,
+            haze::HazePlugin,
+            join::JoinPlugin,
+            gleam::GleamPlugin,
+            rain::RainPlugin,
+        ))
+        .init_resource::<Without>()
+        .init_resource::<Wetness>()
+        // Before anything asks for a model.
+        .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
+        .add_systems(
+            PreUpdate,
+            (
+                // The sky and the sun must always be those of the same light.
+                (change_light, (load_sky, make_wet, make_rain).run_if(resource_exists_and_changed::<Cinema>)).chain(),
+                light_the_world,
+                dress_cameras,
+                wait_for_sky.after(check_status),
             )
-            .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
+                .chain()
+                .run_if(on),
+        )
+        .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
     }
 }
 
@@ -151,6 +168,12 @@ fn change_light(mut cinema: ResMut<Cinema>, look: Res<Look>, mut status: ResMut<
 fn make_wet(cinema: Res<Cinema>, mut wetness: ResMut<Wetness>, mut asked: Local<Option<f32>>) {
     let asked = *asked.get_or_insert(wetness.0);
     wetness.0 = asked.max(cinema.choice.wetness);
+}
+
+/// As with [`make_wet`]. A game may set another number at any time: it holds until the light changes.
+fn make_rain(cinema: Res<Cinema>, mut rain: ResMut<Rain>, mut asked: Local<Option<f32>>) {
+    let asked = *asked.get_or_insert(rain.0);
+    rain.0 = asked.max(cinema.choice.rain);
 }
 
 /// The light this look shines with.
@@ -399,8 +422,25 @@ fn dress_cameras(
                 nits: scan.nits,
                 visibility: choice.visibility_km * 1000.0,
                 clear: choice.clear_m,
-                drizzle: choice.drizzle,
+                sun: -light_direction(look.light, choice).normalize(),
+                tint: choice.haze_tint,
+                band: choice.haze_band.to_radians(),
+                glow: scan.sun.map_or(Vec3::ZERO, |sun| sun.color * sun.lux * choice.haze_glow / (4.0 * PI)),
+                mist: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.mist },
             });
+        }
+        if !without.rain && step.rain(look.quality) != RainDetail::Off {
+            let (sunlight, sun) = match scan.sun {
+                Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
+                None => (Vec3::NEG_Y, Vec3::ZERO),
+            };
+            let (sky, nits) = (sky.reflections.clone(), scan.nits);
+            let detail = step.rain(look.quality);
+            let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
+            camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
+        }
+        if !without.wet_mirror && step.wet_mirror(look.quality) {
+            camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });
         }
         let mut camera = commands.entity(last);
         camera.insert((

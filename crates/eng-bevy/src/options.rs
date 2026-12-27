@@ -28,6 +28,9 @@ pub struct SceneOptions {
     /// How wet everything is, from 0 (dry) to 1 (streaming).
     #[arg(long, default_value_t = 0.0)]
     pub wet: f32,
+    /// How hard it rains, from 0 (dry) through 0.2 (a light drizzle) to 1 (a heavy storm).
+    #[arg(long, default_value_t = 0.0)]
+    pub rain: f32,
     /// Mirror ships in the water.
     #[arg(long)]
     pub mirror: bool,
@@ -38,6 +41,12 @@ pub struct SceneOptions {
     /// Follow a ray to the open sea for each pixel, as a spyglass does, instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
+    /// Let every pixel search a list of skies for the light around it, as Bevy usually does, to measure what that costs
+    #[arg(long)]
+    pub many_skies: bool,
+    /// Sort lamps on the main processor. The graphics card then has fewer passes in every picture
+    #[arg(long)]
+    pub no_card_clusters: bool,
 }
 
 impl SceneOptions {

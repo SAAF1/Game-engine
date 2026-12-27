@@ -4,17 +4,19 @@ use crate::{
     ahead::Ahead,
     bench::Benchmark,
     bevy_plugins,
-    cinema::DrawnShare,
+    cinema::{DrawnShare, Rain},
     engine_plugins,
     look::Look,
     models::CameraCut,
+    one_sky,
     options::{SceneOptions, cinema},
     orbit::OrbitPlugin,
     play::{PlayAgain, PlayPlugin},
     scene::*,
     show::{self, Tour},
+    sort_lamps,
     surface::Wetness,
-    water::{SeaWork, WaterMirror},
+    water::{Moments, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -62,11 +64,13 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         app.insert_resource(cinema);
     }
     app.add_plugins((
-        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(!scene.many_skies)),
         engine_plugins(&data),
     ))
+    .add_systems(PreStartup, sort_lamps(!scene.no_card_clusters))
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
+    .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
     .insert_resource(SeaWork { rays: scene.sea_rays, ..default() })
     .insert_resource(match scene.share {
@@ -74,6 +78,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         None if around => DrawnShare::BUILT_UP,
         None => DrawnShare::default(),
     })
+    .insert_resource(Moments(3))
     .insert_resource(data);
     if around {
         if let Some(tour) = tour {

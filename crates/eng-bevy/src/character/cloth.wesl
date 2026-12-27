@@ -6,7 +6,7 @@ import bevy_pbr::render::{
 };
 import super::common::{slope_of, way};
 
-// x: threads across the sheet. y: sheen. z: depth of the threads.
+// x: threads across the sheet. y: sheen. z: depth of the threads. w: how wet it is.
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;
 
 const PI: f32 = 3.14159265;
@@ -35,9 +35,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             p.material.base_color = vec4(p.material.base_color.rgb * dark * own, 1.0);
         }
     }
+    let wet = settings.w;
+    if wet > 0.0 {
+        // Rain comes from above: shoulders are soaked first, and it creeps down from there.
+        let soaked = wet * saturate(0.55 + 0.6 * wet + 0.5 * p.world_normal.y);
+        let dry = p.material.base_color.rgb;
+        p.material.base_color = vec4(mix(dry, pow(max(dry, vec3(0.0)), vec3(1.25)) * 0.55, soaked), 1.0);
+        p.material.perceptual_roughness = mix(p.material.perceptual_roughness, 0.42, 0.8 * soaked);
+    }
     let grazing = pow(1.0 - saturate(abs(dot(p.N, p.V))), 3.0);
     let color = p.material.base_color.rgb;
-    p.material.base_color = vec4(color + grazing * settings.y * (color * 0.8 + 0.05), 1.0);
+    p.material.base_color = vec4(color + grazing * settings.y * (1.0 - wet) * (color * 0.8 + 0.05), 1.0);
     p.specular_occlusion *= saturate(dot(p.diffuse_occlusion, vec3(0.3333)) * 1.2);
 
     var out: FragmentOutput;

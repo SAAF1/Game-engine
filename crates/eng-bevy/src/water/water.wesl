@@ -1,3 +1,7 @@
+import super::super::drops::drops;
+import super::super::cinema::air::Air;
+@if(SPRAY)
+import super::super::cinema::through_air::through_air;
 import bevy_pbr::render::{
     mesh_functions::get_tag,
     mesh_view_bindings::lights,
@@ -9,6 +13,7 @@ import bevy_pbr::render::{
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
 };
+import super::splash::{left_by, Left, Mark};
 import super::breaker::{topple, Curl, LIP, NO_CURL};
 import super::swash::{between, climb_of, climbed, early, faces, noise_at, random, size_of, unpacked, Bed, ShoreTerm};
 @if(PREPASS_PIPELINE)
@@ -19,6 +24,8 @@ import bevy_pbr::render::forward_io::Vertex;
 import bevy_pbr::prepass::utils::prepass_motion_vector;
 @if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
 import bevy_pbr::prepass::utils::prepass_depth as drawn_before;
+@if(FROM_DEPTH && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+import bevy_pbr::render::mesh_view_bindings::normal_prepass_texture;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
@@ -64,6 +71,10 @@ struct WakeTerm {
     half_length: f32,
     half_beam: f32,
     reach: f32,
+    corner: vec2<f32>,
+    along: vec2<f32>,
+    across: vec2<f32>,
+    cells: array<vec4<u32>, 48>,
 }
 
 struct Bow {
@@ -112,6 +123,7 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    rain: f32,
     steepest: f32,
     windy: u32,
     wakes: array<WakeTerm, 8>,
@@ -126,9 +138,13 @@ struct Sea {
     pixel: f32,
     bunching: f32,
     chop_ends: vec2<f32>,
+    mark_count: u32,
     since: f32,
+    marks: array<Mark, 24>,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
+    /// For the spray. The haze pass covers the sea itself.
+    air: Air,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -165,7 +181,7 @@ struct Grid {
 
 /// See `corners.rs`.
 struct Corners {
-    places: array<vec4<f32>, 768>,
+    places: array<vec4<f32>, 896>,
     turns: array<vec4<f32>, 256>,
     rings: u32,
     spokes: u32,
@@ -213,6 +229,14 @@ fn vertex(in: Vertex) -> Varyings {
     // The `SEA_NO_…` ones only measure what a piece costs, see `SeaPiece`.
     @if(SEA_NO_DEPTH && PREPASS_PIPELINE) {
         out.position = vec4(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    @if(FROM_DEPTH) {
+        // One triangle over the whole picture, see `once.rs`.
+        let at = 4.0 * in.position.xz - 1.0;
+        let toward = view.view_from_clip * vec4(at, 1.0, 1.0);
+        out.world = view.world_position + (view.world_from_view * vec4(200.0 * toward.xyz / -toward.z, 0.0)).xyz;
+        out.position = vec4(at, 1.0, 1.0);
         return out;
     }
     @if(TRACED) {
@@ -312,8 +336,13 @@ fn corner(n: u32, spoke: u32) -> Hit {
     let fine = select(0.0, smoothstep(0.0, 3.0, inside_patches(at)), r > 40.0);
     if fine > 0.0 {
         var moved = water.moved;
-        let exact = whole_water(at, &moved, &drift, 0.0);
-        water.height = mix(water.height, exact.x, fine);
+        // The points around it already say to a few centimetres how far the waves carry this water. So one round is
+        // enough, and what is left is made up for with the slope.
+        let exact = real_water(at - drift, &moved, 1);
+        let chop = chop_at(at - drift - moved, 0.0);
+        let height = exact.x + chop.x - dot(exact.yz, chop.yz - drift);
+        drift = chop.yz;
+        water.height = mix(water.height, height, fine);
         water.moved = moved;
     }
     let world = vec3(at.x, grid.level + water.height, at.y);
@@ -457,14 +486,14 @@ fn see_through(in: Varyings) -> bool {
 }
 
 /// Traced water draws all of the sea by itself, and so does the mesh of `corners.rs`.
-@if(TRACED || CORNERS)
+@if(TRACED || CORNERS || FROM_DEPTH)
 fn covered_by_patch(in: Varyings) -> bool {
     return false;
 }
 
 /// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
 /// seam of only 0.1 m, about one pixel in six million stayed empty.
-@if(!TRACED && !CORNERS)
+@if(!TRACED && !CORNERS && !FROM_DEPTH)
 fn covered_by_patch(in: Varyings) -> bool {
     if in.part >= FIRST_SQUARE {
         return inside_squares(in.rest) < 0.0;
@@ -492,13 +521,13 @@ struct Hit {
 
 /// Real water at a place in the world: height, slope along x and z.
 @if(TRACED || CORNERS)
-fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
+fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, rounds: i32) -> vec3<f32> {
     var height = 0.0;
     var slope = vec2(0.0);
     // Waves carry water sideways, so the water found here rests somewhere else. Each round comes several
     // times closer, starting from the last answer.
     var left = vec2(0.0);
-    for (var round = 0; round < 2; round++) {
+    for (var round = 0; round < rounds; round++) {
         let rest = at - *sideways;
         var moved = vec2(0.0);
         height = 0.0;
@@ -550,7 +579,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     var sideways = vec2(0.0);
     let start = eye.y - sea.level;
-    hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways).x);
+    hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways, 2).x);
     // Seen from below, everything is upside down.
     let up = select(-1.0, 1.0, hit.above);
     let height = up * start;
@@ -570,7 +599,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var before = t;
     sideways = vec2(0.0);
     for (var i = 0; i < MOST_STEPS; i++) {
-        var water = real_water(eye.xz + t * ray.xz, &sideways);
+        var water = real_water(eye.xz + t * ray.xz, &sideways, 2);
         var gap = height + t * climb - up * water.x;
         // Beside a hull, water has to be right to 5 cm at any distance.
         let close = clamp(0.2 * sea.pixel * t, 0.001, 0.02);
@@ -579,7 +608,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
             var under = t;
             for (var half = 0; half < 24 && abs(gap) > close; half++) {
                 t = 0.5 * (before + under);
-                gap = height + t * climb - up * real_water(eye.xz + t * ray.xz, &sideways).x;
+                gap = height + t * climb - up * real_water(eye.xz + t * ray.xz, &sideways, 2).x;
                 if gap > 0.0 {
                     before = t;
                 } else {
@@ -590,7 +619,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         }
         if gap <= close {
             let at = eye.xz + t * ray.xz;
-            water = real_water(at, &sideways);
+            water = real_water(at, &sideways, 2);
             hit.found = true;
             hit.world = eye + t * ray;
             hit.rest = at - sideways;
@@ -890,6 +919,32 @@ fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
     return hit;
 }
 
+/// The water that the depth prepass put into this pixel. Finds what `trace` finds, as far as the mesh is right.
+@if(FROM_DEPTH && DEPTH_PREPASS && !PREPASS_PIPELINE)
+fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
+    let ahead = -(view.view_from_world * vec4(ray, 0.0)).z;
+    let t = view.clip_from_view[3][2] / max(drawn_before(pixel, 0u), 1e-12) / ahead;
+    let flat_part = max(length(ray.xz), 1e-7);
+    let place = t * flat_part;
+    // The last ring before it.
+    var ring = 0u;
+    var end = grid.rings - 1u;
+    while ring + 1u < end {
+        let middle = (ring + end) / 2u;
+        if ring_radius(middle) <= place {
+            ring = middle;
+        } else {
+            end = middle;
+        }
+    }
+    let cell = cell_at(ring, turn_of(ray));
+    let x = saturate((place - cell.r) / cell.size);
+    let at = eye + t * ray;
+    var drift = vec2(0.0);
+    let water = look(cell, eye, ray.xz / flat_part, x, t, &drift, 3);
+    return Hit(true, points[0].side >= 0.0, at, at.xz - water.moved - drift, water.slope, ring, x, cell.turn);
+}
+
 /// Leaves out what lies behind something.
 @if(!PREPASS_PIPELINE && TRACED && DEPTH_PREPASS && GRID)
 fn visible(found: Hit, depth: f32) -> Hit {
@@ -1094,11 +1149,11 @@ fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
 /// As `real_water`, with chop. `drift` is how far the chop carries this water sideways.
 @if((TRACED || CORNERS) && GRID)
 fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<function, vec2<f32>>, t: f32) -> vec3<f32> {
-    var water = real_water(at - *drift, sideways);
+    var water = real_water(at - *drift, sideways, 2);
     var chop = chop_at(at - *drift - *sideways, t);
     for (var round = 0; round < 2; round++) {
         *drift = chop.yz;
-        water = real_water(at - *drift, sideways);
+        water = real_water(at - *drift, sideways, 2);
         chop = chop_at(at - *drift - *sideways, t);
     }
     water.x += chop.x;
@@ -1213,7 +1268,7 @@ fn seen_slope(hit: Hit, mixed: Mixed, eye: vec3<f32>, dx: vec2<f32>, dy: vec2<f3
 
 /// How far one pixel reaches over water that slopes like this, along x and z. `turn` is how much the ray
 /// turns from one pixel to the next.
-@if(TRACED)
+@if(TRACED || FROM_DEPTH)
 fn reach(hit: Hit, eye: vec3<f32>, ray: vec3<f32>, turn: vec3<f32>) -> vec2<f32> {
     let normal = normalize(vec3(-hit.slope.x, 1.0, -hit.slope.y));
     // Only so that it never divides by zero: far out the eye looks along the water at a hundredth and less.
@@ -1240,9 +1295,11 @@ struct Ships {
 
 fn check_ships(world: vec3<f32>) -> Ships {
     var result = Ships(false, 1000.0);
-    @if(!SEA_NO_SHIPS)
+    @if(!SEA_NO_HULLS)
     for (var i = 0u; i < sea.hull_count; i++) {
         let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
+        // The prepass leaves out what is inside a ship.
+        @if(!FROM_DEPTH || PREPASS_PIPELINE)
         if all(p >= sea.hulls[i].low) && all(p <= sea.hulls[i].high) && is_inside(i, p) {
             result.inside = true;
         }
@@ -1313,7 +1370,22 @@ struct Surface {
     /// variance that is too small to see from here.
     bunched: f32,
     unseen: f32,
+    /// How much of the sky ripples leave free here: less than 1 between them, more on their tops, 1 on average.
+    open: f32,
 }
+
+/// How much darker it is between ripples: they hide the sky from each other.
+const HOLLOW: f32 = 1.6;
+
+/// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
+const FAR_LIGHT: f32 = 1.45;
+
+/// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
+/// sea, mostly in a breeze: a gale has plenty already.
+const CAPS: f32 = 0.8;
+
+/// Tint of murky northern water.
+const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
 
 /// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye. `start` holds what
 /// is already known of the real waves.
@@ -1379,8 +1451,23 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
     if windy {
         var ripples = vec2(0.0);
         var bunched = 0.0;
+        var short = 0.0;
+        var long = 0.0;
         for (var i = 0u; i < 4u; i++) {
-            let ripple = tile(i, rest, dx, dy);
+            var ripple = tile(i, rest, dx, dy);
+            // Measured spectra leave the shortest ripples too faint to be seen crisply on a screen.
+            if i == 2u {
+                ripple *= vec4(1.3, 1.3, 1.69, 1.3);
+            }
+            if i == 3u {
+                ripple *= vec4(1.5, 1.5, 2.25, 1.5);
+            }
+            if i == 0u {
+                long = gusts * ripple.w;
+            }
+            if i == 1u || i == 2u {
+                short += gusts * ripple.w;
+            }
             ripples += gusts * ripple.xy;
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
@@ -1393,6 +1480,11 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
         // all run one way.
         out.slope += ripples / max(1.0 - bunched, 0.35);
+        // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
+        // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
+        let coarse = smoothstep(0.05, 0.4, sqrt(length(dx) * length(dy)));
+        let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, 1e-6);
+        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.4, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -1442,9 +1534,9 @@ fn breaks(rest: vec2<f32>, crest: f32) -> f32 {
     return smoothstep(1.02, 1.4, 0.45 * crest + 1.35 * patches) * sea.whitecaps;
 }
 
-/// Thick foam sends back about three quarters of the light. Thin foam lets some of the water through.
+/// Thick foam sends back about three quarters of the light. Thin foam lets most of the water through.
 fn foam_color(thick: f32) -> vec3<f32> {
-    return mix(vec3(0.46, 0.54, 0.55), vec3(0.75, 0.77, 0.77), thick);
+    return mix(vec3(0.38, 0.45, 0.46), vec3(0.75, 0.77, 0.77), thick);
 }
 
 struct Foam {
@@ -1473,10 +1565,12 @@ fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     let much = 0.94 * saturate(amount);
     let local = saturate(much + 2.6 * much * (1.0 - much) * (wide.x - 0.5));
     // Where a pixel holds many strands, how many of them are white.
-    let soft = 0.05 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
+    let soft = 0.09 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
     let over = near.x - (1.0 - local);
-    let cover = smoothstep(-soft, soft, over) * smoothstep(0.0, 0.05, local);
-    return Foam(cover, saturate(over / 0.5), near.zw * cover);
+    // Fine bubbles drift off the strands, a thin veil that water shows through.
+    let veil = 0.3 * smoothstep(-0.4, 0.05, over);
+    let cover = max(smoothstep(-soft, soft, over), veil) * smoothstep(0.0, 0.05, local);
+    return Foam(cover, saturate(0.2 + over / 0.5) * (0.7 + 0.3 * wide.x), 2.0 * near.zw * cover);
 }
 
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
@@ -1488,6 +1582,13 @@ fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
     let lean = deviation * flat_angle;
     // Exact for small and for large `lean`, where only the sides facing the eye are left.
     return normalize(to_eye.xz + vec2(1e-6, 0.0)) * deviation * lean / (1.0 + 0.8 * lean);
+}
+
+/// How much of the light water mirrors, seen at this cosine, when ripples too small to see tilt it by `variance`
+/// along one direction (Bruneton, Neyret and Holzschuch 2010).
+fn water_mirrors(cosine: f32, variance: f32) -> f32 {
+    let deviation = sqrt(variance);
+    return 0.02 + 0.98 * pow(1.0 - saturate(cosine), 5.0 * exp(-2.69 * deviation)) / (1.0 + 22.7 * pow(deviation, 1.5));
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -1717,10 +1818,18 @@ struct Wake {
 fn wakes(place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
     var out = Wake(0.0, 0.0, vec2(0.0));
     for (var i = 0u; i < sea.wake_count; i++) {
-        if sea.wakes[i].count < 2u || distance(place, sea.wakes[i].points[0].xy) > sea.wakes[i].reach {
+        // See `sort` in `wake.rs`.
+        let at = vec2(dot(place, sea.wakes[i].along), dot(place, sea.wakes[i].across)) - sea.wakes[i].corner;
+        if sea.wakes[i].count < 2u || any(at < vec2(0.0)) || any(at >= vec2(32.0, 12.0)) {
             continue;
         }
-        let one = wake(i, place, hull, dx, dy);
+        let cell = u32(at.y) * 32u + u32(at.x);
+        let pieces = (sea.wakes[i].cells[cell / 8u][cell / 2u % 4u] >> (16u * (cell % 2u))) & 0xffffu;
+        if pieces == 0u {
+            continue;
+        }
+        let first = pieces & 0xffu;
+        let one = wake(i, first, first + (pieces >> 8u), place, hull, dx, dy);
         out.foam = max(out.foam, one.foam);
         out.milky = max(out.milky, one.milky);
         out.slope += one.slope;
@@ -1747,7 +1856,8 @@ fn band_behind(from_stern: f32, ago: f32, speed: f32, side: f32, eddies: f32, ha
     return band * vec2(0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0), exp(-age / 11.0));
 }
 
-fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
+/// Looks at the pieces of the path from `first` up to `end`.
+fn wake(i: u32, first_piece: u32, end: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
     let half_length = sea.wakes[i].half_length;
     let beam = sea.wakes[i].half_beam;
     // The nearest point on the ship's path: metres behind her middle, metres to the side, when, how fast.
@@ -1757,12 +1867,13 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
     var ago = 0.0;
     var speed = 0.0;
     var ahead = vec2(0.0);
+    var all = 0.0;
     // Where a path crosses or doubles back on itself, both of its bands are there. So each piece counts, and not
     // only the nearest one.
     var lace = 0.0;
     var churned = 0.0;
     let eddies = noise(place, 0.125) + 0.6 * noise(place, 0.5) - 0.8;
-    for (var n = 0u; n + 1u < sea.wakes[i].count; n++) {
+    for (var n = first_piece; n < end; n++) {
         let a = sea.wakes[i].points[n];
         let b = sea.wakes[i].points[n + 1u];
         let path = b.xy - a.xy;
@@ -1776,13 +1887,22 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
         churned = max(churned, band.y);
         if dot(away, away) < nearest {
             nearest = dot(away, away);
-            behind = a.w + long * t;
-            ago = mix(a.z, b.z, t);
-            speed = long / max(b.z - a.z, 0.05);
-            ahead = -path / long;
-            side = dot(away, vec2(-ahead.y, ahead.x));
+            side = length(away) * sign(dot(away, vec2(path.y, -path.x)));
         }
+        // The path is made of straight pieces. Taking only the nearest would draw a line across the waves where two
+        // meet, so pieces about as near count too.
+        let near = 1.0 / (1.0 + dot(away, away) / (beam * beam));
+        let counts = near * near * near * near * near * near * near * near;
+        all += counts;
+        behind += counts * (a.w + long * t);
+        ago += counts * mix(a.z, b.z, t);
+        speed += counts * long / max(b.z - a.z, 0.05);
+        ahead -= counts * path / long;
     }
+    behind /= max(all, 1e-37);
+    ago /= max(all, 1e-37);
+    speed /= max(all, 1e-37);
+    ahead /= max(length(ahead), 1e-37);
     let going = smoothstep(1.0, 3.5, speed);
     let past_bow = behind + half_length;
     let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
@@ -1798,11 +1918,12 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
     let pushed = lead * exp(-from_bow / (1.0 + 1.5 * speed)) * exp(-hull / (0.3 + 0.22 * speed));
     let peeled = hull - 0.2 * from_bow;
     let curl = lead * exp(-peeled * peeled / (0.25 + 0.05 * from_bow)) * exp(-from_bow / (3.0 * speed)) * step(hull, 900.0);
-    // What broke there drifts aft beside the hull in a loose sheet.
+    // What broke there drifts aft beside the hull in loose patches, with dark water between them.
+    let patches = smoothstep(0.45, 0.7, noise(place, 0.125));
     let beside = lead * smoothstep(0.0, 3.0, from_bow) * exp(-from_bow / (5.0 * speed)) * (1.0 - smoothstep(0.3, 1.0 + 0.2 * from_bow, hull)) * step(from_bow, 2.0 * half_length);
     let from_stern = behind - half_length;
     let milky = saturate(max(churned, going * 0.8 * pushed)) * bubbly;
-    let foam = max(going * max(max(1.25 * pushed, 1.05 * curl), 0.62 * beside), lace) * (0.35 + 0.85 * torn);
+    let foam = max(going * max(max(1.25 * pushed, 1.05 * curl * mix(1.0, patches, smoothstep(4.0, 14.0, from_bow))), 0.62 * patches * beside), lace) * (0.35 + 0.85 * torn);
 
     // The V behind every ship (Kelvin): short waves along both arms, 19.5 degrees off her course, and long
     // ones across between them. They keep pace with her, so their length follows from her speed.
@@ -1873,9 +1994,11 @@ fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughne
     var sum = vec4(0.0);
     // Ripples too small to see spread the reflection up and down.
     for (var i = -2; i <= 2; i++) {
-        let bent = normalize(ray + vec3(0.0, f32(i) * 0.5 * roughness * roughness, 0.0));
+        let bent = normalize(ray + vec3(0.0, f32(i) * roughness * roughness, 0.0));
         let hit = world + bent * reach;
-        let clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        var clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        // See `mirror.wesl`.
+        clip.y = 0.5 * (clip.y + clip.w);
         let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
         if clip.w > 0.0 && all(uv >= vec2(0.0)) && all(uv <= vec2(1.0)) {
             sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
@@ -1919,29 +2042,40 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var in = seen;
     var front = facing_us;
     var picture: Picture;
-    // Smoothing over several frames asks for finer detail than one frame can hold. Half of
+    // Smoothing over several frames asks for finer detail than one frame can hold. Not quite
     // what textures get, because the whole of it makes the ripples crawl.
-    let finer = exp2(0.5 * view.mip_bias);
-    @if(!TRACED) {
+    let finer = exp2(0.8 * view.mip_bias);
+    @if(!TRACED && !FROM_DEPTH) {
         in.world = back_into_cell(seen);
     }
-    @if(!TRACED)
+    @if(!TRACED && !FROM_DEPTH)
     let dx = dpdx(in.rest) * finer;
-    @if(!TRACED)
+    @if(!TRACED && !FROM_DEPTH)
     let dy = dpdy(in.rest) * finer;
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let ray = normalize(in.world - view.world_position);
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let turn_x = dpdx(ray);
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let turn_y = dpdy(ray);
+    @if(FROM_DEPTH && !(NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)) {
+        discard;
+        return picture;
+    }
+    @if(FROM_DEPTH && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+    if textureLoad(normal_prepass_texture, vec2<i32>(seen.position.xy), 0).a > 0.5 {
+        discard;
+        return picture;
+    }
+    @if(FROM_DEPTH && DEPTH_PREPASS)
+    let hit = from_depth(view.world_position, ray, seen.position);
     @if(TRACED && !(DEPTH_PREPASS && GRID && !TRACED_TWICE))
     let hit = trace(view.world_position, ray);
     @if(TRACED && DEPTH_PREPASS && GRID && !TRACED_TWICE)
     let hit = trace_again(view.world_position, ray, seen.position);
-    @if(TRACED)
+    @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
     let dx = reach(hit, view.world_position, ray, turn_x) * finer;
-    @if(TRACED)
+    @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
     let dy = reach(hit, view.world_position, ray, turn_y) * finer;
     @if(TRACED) {
         if !hit.found {
@@ -1951,6 +2085,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         in.rest = hit.rest;
         front = hit.above;
         picture.depth = traced_depth(hit.world);
+    }
+    @if(FROM_DEPTH && DEPTH_PREPASS) {
+        in.world = hit.world;
+        in.rest = hit.rest;
+        in.position = position_world_to_clip(hit.world);
+        in.position = vec4(seen.position.xy, in.position.z / in.position.w, in.position.w);
+        front = hit.above;
     }
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
@@ -1974,8 +2115,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u));
         return picture;
     }
-    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
-    @if(GRID && !TRACED)
+    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
+    @if(GRID && !TRACED && !FROM_DEPTH)
     let hit = place_in_grid(in.world, in.rest);
     @if(GRID) {
         let mixed = mix_points(hit);
@@ -1986,14 +2127,20 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
     @if(!SEA_NO_WAKES)
-    let passed = wakes(in.world.xz, ships.distance, dx, dy);
+    var passed = wakes(in.world.xz, ships.distance, dx, dy);
     @if(SEA_NO_WAKES)
-    let passed = Wake(0.0, 0.0, vec2(0.0));
+    var passed = Wake(0.0, 0.0, vec2(0.0));
+    // Where something fell in, see `splash.wesl`.
+    for (var i = 0u; i < sea.mark_count; i++) {
+        let fell = left_by(sea.marks[i], in.rest, pixel);
+        passed = Wake(max(passed.foam, fell.foam), max(passed.milky, fell.milky), passed.slope + fell.slope);
+    }
+    let fallen = drops(in.rest + sea.noise_origin, dx, dy, sea.time, sea.rain);
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let to_eye = -ray;
-    @if(!TRACED)
+    @if(!TRACED && !FROM_DEPTH)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
     if windy {
@@ -2044,6 +2191,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let rough = surf * 0.8;
         slope += rough * (vec2(lumps(in.rest + carried + vec2(lump, 0.0)), lumps(in.rest + carried + vec2(0.0, lump))) - lumps(in.rest + carried)) / lump;
     }
+    slope += fallen.slope;
     var normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) + leaning);
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
@@ -2056,24 +2204,29 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let mixed = 0.65 * 3.5 * water.crest + 0.6 * water.bunched + 0.466 * streak.x;
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
-        let soft = 1.0 + sqrt(lost);
-        breaking = smoothstep(-soft, soft, mixed - sea.whitecaps);
+        // A narrow edge and a full middle, or caps would be gray smears. Holes stay in all of it.
+        let soft = 0.6 + sqrt(lost);
+        breaking = min(1.35 * smoothstep(-soft, soft, mixed - CAPS * sea.whitecaps), 0.72);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
-    @if(!SEA_NO_NOISE)
-    let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
-    @if(SEA_NO_NOISE)
-    let ragged = 0.5;
-    let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
-    let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+    var churned = 0.0;
+    // Farther out there is none, however ragged. `noise` is never above 1.
+    if ships.distance < 1.6 {
+        @if(!SEA_NO_NOISE)
+        let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
+        @if(SEA_NO_NOISE)
+        let ragged = 0.5;
+        let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
+        churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+    }
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
     @if(SEA_NO_FOAM)
     let froth = Foam(0.0, 0.0, vec2(0.0));
     @if(!SEA_NO_FOAM)
     let froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
-    let bubbles = froth.cover;
+    let bubbles = max(froth.cover, 0.7 * fallen.white);
     // Its lumps have a bright and a dark side.
     normal = normalize(normal - vec3(froth.slope.x, 0.0, froth.slope.y));
 
@@ -2082,7 +2235,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let thin = max(smoothstep(-0.2, 1.0, crest) * (1.0 - 0.7 * abs(to_eye.y)), fall.lip);
     // Beside a hull less light gets in: she covers half of the sky, and shades the water under her.
     let lit = mix(0.35, 1.0, smoothstep(0.0, 6.0, ships.distance));
-    let clear = lit * mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
+    let clear = lit * mix(vec3(0.004, 0.015, 0.016), vec3(0.012, 0.048, 0.044), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
     // Northern water is murky, so it is a dull green and not a bright one.
     let shoal = mix(clear, vec3(0.022, 0.06, 0.05), ground.share * exp(-0.25 * max(depth, 0.0)));
@@ -2111,7 +2264,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         pbr.world_normal = -normal;
         pbr.N = -normal;
     }
-    let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
+    let mirror = sqrt(sqrt(sea.roughness + 2.0 * (water.hidden + fallen.hidden)));
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
@@ -2120,18 +2273,23 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var ship = vec4(0.0);
     @if(!SEA_NO_MIRROR)
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
-        ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
-        // The ship hides the sky behind it.
-        pbr.specular_occlusion = 1.0 - ship.a;
+        ship = mirrored_ship(in.world, normalize(pbr.N + vec3(0.0, 0.4, 0.0)), to_eye, mirror) * (1.0 - bubbles);
     }
+    let square = max(dot(pbr.N, to_eye), 0.0001);
+    // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
+    // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
+    let usual_share = F_AB(pbr.material.perceptual_roughness, square);
+    let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
+    let corrected = mix(share / (0.02 * usual_share.x + usual_share.y), 1.0, bubbles);
+    // The ship hides the sky behind it.
+    pbr.specular_occlusion = corrected * mix(water.open, 1.0, bubbles) * (1.0 - ship.a);
     @if(!SEA_NO_LIGHT)
     var light = apply_pbr_lighting(pbr);
     @if(SEA_NO_LIGHT)
     var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
-    // The same share as of the sky she hides. With more, her dark side would not darken the water.
-    let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
-    light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
+    light += vec4(ship.rgb * share * water.open, 0.0);
+    light *= vec4(mix(SLATE, vec3(1.0), bubbles) * mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance)), 1.0);
     @if(!SEA_NO_SHINE)
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
@@ -2194,7 +2352,8 @@ fn fragment(seen: Varyings) -> PrepassOutput {
         out.depth = prepass_depth(in.world);
     }
     @if(NORMAL_PREPASS)
-    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 1.0);
+    // Everything else writes an alpha of 1. So `from_depth` knows what is water.
+    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 0.0);
     @if(MOTION_VECTOR_PREPASS) {
         let now = view.unjittered_clip_from_world * vec4(in.world, 1.0);
         let before = previous_view_uniforms.unjittered_clip_from_world * vec4(in.before, 1.0);
@@ -2470,7 +2629,7 @@ fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     pbr.material.perceptual_roughness = 0.95;
     pbr.material.reflectance = vec3(0.354);
     let light = apply_pbr_lighting(pbr).rgb;
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }
 
 @if(SPRAY)
@@ -2478,6 +2637,8 @@ fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 fn fragment(in: Card) -> @location(0) vec4<f32> {
     let dx = dpdx(in.sheet);
     let dy = dpdy(in.sheet);
+    // How much of the pattern one pixel covers.
+    let pixel = 2.0 * length(fwidth(in.corner));
     // Ships stay dry inside, also from spray.
     if check_ships(in.world).inside {
         discard;
@@ -2493,13 +2654,19 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     // Torn water first, then drops, then mist.
     let at = in.corner * 2.0 + in.seed;
     let clumps = noise(at, 1.0) * 0.6 + noise(at, 4.0) * 0.4;
-    let drops = smoothstep(0.62, 0.8, noise(at + 11.0, 8.0));
+    let drops = mix(smoothstep(0.62, 0.8, noise(at + 11.0, 8.0)), 0.15, smoothstep(0.06, 0.2, pixel));
     // It breaks up into ever fewer pieces. Turning see-through would look like smoke.
     let least = 0.45 + 0.45 * in.state.y;
-    let body = smoothstep(least, least + 0.16, clumps + 0.45 * (1.0 - from_middle));
+    // Far away a hard edge would make squares of single pixels.
+    let blur = 0.35 * min(pixel, 1.0);
+    let crumbs = mix(noise(at + 5.0, 8.0) - 0.5, 0.0, smoothstep(0.06, 0.2, pixel));
+    let over = clumps + 0.45 * (1.0 - from_middle) + 0.35 * crumbs - least;
+    let body = smoothstep(-blur, 0.16 + blur, over);
+    // Only the middle of a throw is white. Around it water is thin and lets light through.
+    let core = smoothstep(0.05, 0.4, over) * (1.0 - 0.6 * in.state.y);
     let falls_off = (1.0 - smoothstep(0.5, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
     let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y);
-    let alpha = saturate(in.state.x * fades * falls_off * (0.95 * body + (0.15 + 0.35 * in.state.y) * drops));
+    let alpha = saturate(in.state.x * fades * falls_off * (mix(0.38, 0.95, core) * body + (0.15 + 0.35 * in.state.y) * drops));
     if alpha < 0.004 {
         discard;
     }
@@ -2520,7 +2687,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         // Against the sun they light up.
         let sun = lights.directional_lights[0];
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
-        light += sun.color.rgb * view.exposure * 0.22 * pow(toward, 6.0);
+        light += sun.color.rgb * view.exposure * mix(0.5, 0.18, core) * pow(toward, 6.0);
     }
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }

@@ -13,6 +13,36 @@ fn scenario(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").join(name)
 }
 
+/// Whatever falls overboard splashes, at the same moment and place every time. Ships don't.
+#[test]
+fn what_falls_into_the_sea_splashes_the_same_every_time() {
+    let once = || {
+        let mut sim = Sim::load(&scenario("splash.scenario.ron")).unwrap();
+        let mut splashes = Vec::new();
+        for _ in 0..12 * 60 {
+            sim.step().unwrap();
+            splashes.extend(sim.frame().splashes.iter().map(|splash| (sim.frame().time, splash.clone())));
+        }
+        splashes
+    };
+    let splashes = once();
+    assert_eq!(splashes, once());
+    let of = |name: &str| -> Vec<f64> {
+        let what = Lost::Object(name.into());
+        splashes.iter().filter(|(_, s)| s.what == what).map(|(_, s)| s.energy).collect()
+    };
+    for name in ["crate", "chest", "barrel"] {
+        // What floats leaps out again and falls back, but never as hard.
+        let blows = of(name);
+        assert!((1..=3).contains(&blows.len()) && blows.is_sorted_by(|a, b| a > b), "{name}: {blows:?}");
+    }
+    assert!(of("raft").is_empty());
+    let shots: Vec<_> = splashes.iter().filter(|(_, s)| matches!(s.what, Lost::Projectile(_))).collect();
+    assert_eq!(shots.len(), 2, "{splashes:?}");
+    let hardest = splashes.iter().map(|(_, s)| s.energy).fold(0.0, f64::max);
+    assert!(shots.iter().any(|(_, s)| s.energy == hardest));
+}
+
 /// The renderer keeps the simulation in a Bevy resource. Checked here because this crate builds in seconds.
 #[test]
 fn the_renderer_can_hold_the_real_simulation() {

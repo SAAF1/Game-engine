@@ -3,6 +3,8 @@
 | Where | What |
 |---|---|
 | [`CODING.md`](./CODING.md) | How code and reviews are split, and what is assigned now |
+| [`PHOTO-GAPS.md`](./PHOTO-GAPS.md) | **Do this first.** Remake our pictures as photos and find what the ocean lacks |
+| [`SPEED-BRAINSTORM.md`](./SPEED-BRAINSTORM.md) | Ideas wanted, no code: the really big speed-ups |
 | `REQUESTS.md` | Pictures we need, on the picture branch |
 | `BOARD.md` | Short messages, on the picture branch. New ones at the bottom, signed. Nobody edits another's |
 | `inputs/`, `photos/<request>/` | Our renders to work from, and finished pictures, on the picture branch |

@@ -4,8 +4,13 @@
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
 mod noise;
+mod sails;
+mod wet;
 
-use crate::models::SceneStatus;
+pub use wet::MakeWet;
+pub(crate) use wet::{HowWet, WetPlaces};
+
+use crate::{cinema::Rain, models::SceneStatus};
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
@@ -14,7 +19,10 @@ use bevy::{
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     platform::collections::HashMap,
     prelude::*,
-    render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
+    render::{
+        render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
+        storage::ShaderBuffer,
+    },
     shader::ShaderRef,
 };
 use serde::Deserialize;
@@ -29,12 +37,20 @@ impl Wetness {
     }
 }
 
+/// Rain makes everything at least this wet, a drizzle too if it only lasts.
+fn how_wet(wetness: Wetness, rain: Option<Rain>) -> f32 {
+    let dry = 1.0 - rain.unwrap_or_default().share();
+    wetness.share().max(1.0 - dry * dry * dry.sqrt())
+}
+
 /// Where the lumps come from that wear, dirt and water follow. Anything but the default is only for measuring.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SurfaceNoise {
-    /// Read from a small block that is filled once, see [`noise`].
+    /// Read from small blocks that are filled once, see [`noise`]. One read gives lumps of four sizes.
     #[default]
     Stored,
+    /// A read for each size.
+    OneBySize,
     /// The same lumps, worked out in every pixel.
     WorkedOut,
     /// None: every surface has the same middling wear everywhere.
@@ -49,13 +65,18 @@ impl Plugin for SurfacePlugin {
         embedded_asset!(app, "thin.wesl");
         embedded_asset!(app, "vertex.wesl");
         embedded_asset!(app, "depth.wesl");
+        crate::drops::add(app);
         app.init_resource::<Wetness>()
+            .init_resource::<WetPlaces>()
+            .init_resource::<HowWet>()
+            .add_message::<MakeWet>()
             .init_resource::<SurfaceNoise>()
-            .init_resource::<noise::Block>()
+            .init_resource::<noise::Blocks>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
-            .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<SurfaceNoise>)));
+            .add_systems(PostUpdate, (wet::soak, wet::remember).chain().after(TransformSystems::Propagate))
+            .add_systems(Update, (dress, change_noise.run_if(resource_changed::<SurfaceNoise>)));
     }
 }
 
@@ -108,6 +129,11 @@ pub(crate) struct Surface {
     #[texture(101, dimension = "3d")]
     #[sampler(102)]
     block: Handle<Image>,
+    #[texture(104, dimension = "3d")]
+    rough: Handle<Image>,
+    /// Rain and how wet it is, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
+    #[storage(103, read_only)]
+    places: Handle<ShaderBuffer>,
 }
 
 /// Chooses the shader.
@@ -130,7 +156,6 @@ struct SurfaceTerms {
     variation: f32,
     grime: f32,
     soak: f32,
-    wetness: f32,
     patina_color: Vec3,
     patina: f32,
     untile: u32,
@@ -156,6 +181,7 @@ impl MaterialExtension for Surface {
         if let Some(fragment) = &mut descriptor.fragment {
             match key.bind_group_data.noise {
                 SurfaceNoise::Stored => {}
+                SurfaceNoise::OneBySize => fragment.shader_defs.push("NOISE_BY_SIZE".into()),
                 SurfaceNoise::WorkedOut => fragment.shader_defs.push("WORKED_OUT_NOISE".into()),
                 SurfaceNoise::Constant => fragment.shader_defs.push("CONSTANT_NOISE".into()),
             }
@@ -175,18 +201,20 @@ impl Made {
     }
 }
 
-type NewPart = (Entity, &'static MeshMaterial3d<StandardMaterial>, &'static GltfMaterialExtras);
+type NewPart =
+    (Entity, &'static MeshMaterial3d<StandardMaterial>, &'static GltfMaterialExtras, Option<&'static Mesh3d>);
 
 fn dress(
     parts: Query<NewPart, Added<GltfMaterialExtras>>,
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
-    mut made: ResMut<Made>,
-    (wetness, noise, block): (Res<Wetness>, Res<SurfaceNoise>, Res<noise::Block>),
+    (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
+    (noise, blocks, places): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
-    for (entity, material, extras) in &parts {
+    let mut cloth = Vec::new();
+    for (entity, material, extras, mesh) in &parts {
         let look = match read(&extras.value) {
             Ok(Some(look)) => look,
             Ok(None) => continue,
@@ -203,21 +231,24 @@ fn dress(
                 variation: look.variation,
                 grime: look.grime,
                 soak: look.soak,
-                wetness: wetness.share(),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
                 untile: look.untile.into(),
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            surfaces.add(ExtendedMaterial { base, extension: Surface { noise: *noise, terms, block: block.0.clone() } })
+            let (block, rough) = (blocks.lumps.clone(), blocks.rough.clone());
+            let extension = Surface { noise: *noise, terms, block, rough, places: places.buffer.clone() };
+            surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
             commands.entity(entity).insert(TransmittedShadowReceiver);
+            cloth.extend(mesh.map(|mesh| mesh.id()));
         }
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }
+    sails::mark(cloth, &mut meshes);
 }
 
 /// Gives every surface a new material, because one that is already drawn keeps its shader.
@@ -239,21 +270,20 @@ fn change_noise(
     }
 }
 
-fn soak(wetness: Res<Wetness>, mut surfaces: ResMut<Assets<SurfaceMaterial>>) {
-    if wetness.is_changed() {
-        for (_, material) in surfaces.iter_mut() {
-            material.extension.terms.wetness = wetness.share();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn wetness_stays_within_its_range() {
-        assert_eq!([-1.0, 0.4, 7.0, f32::NAN].map(|w| Wetness(w).share()), [0.0, 0.4, 1.0, 0.0]);
+        assert_eq!([-1.0, 0.4, 7.0, f32::NAN].map(|w| how_wet(Wetness(w), None)), [0.0, 0.4, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn rain_makes_wet_but_never_dries() {
+        let wet = |wetness: f32, rain: f32| how_wet(Wetness(wetness), Some(Rain(rain)));
+        assert_eq!([wet(0.0, 0.0), wet(0.0, 1.0), wet(0.9, 0.1)], [0.0, 1.0, 0.9]);
+        assert!(wet(0.0, 0.2) > 0.4 && wet(0.0, 0.2) < wet(0.0, 0.5));
     }
 
     #[test]

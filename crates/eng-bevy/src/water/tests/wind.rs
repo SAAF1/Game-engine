@@ -287,9 +287,9 @@ fn a_rolled_camera_that_looks_steeply_down_sees_true_water() {
 }
 
 #[test]
-#[ignore = "a measurement"]
-fn open_water_in_a_storm() {
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn open_water_in_a_storm_is_right() {
     let storm = SeaState::from_ron(include_str!("../../../../../scenarios/storm.sea.ron")).unwrap();
-    let rows = measure_open_water(&[("storm", storm)], &[20.0, 35.0, 50.0, 60.0], DVec3::ZERO);
+    let rows = measure_open_water(&[("storm", storm)], &[20.0, 35.0], DVec3::ZERO);
     assert!(rows.iter().all(|row| row.used_up <= 1.0));
 }

@@ -14,7 +14,7 @@ const MOVING_CONFIDENCE: f32 = 10.0; // What moves is blended as if it had been 
 const MIN_HISTORY_BLEND_RATE: f32 = 0.015; // Minimum blend rate allowed, to ensure at least some of the current sample is used
 
 /// Surfaces whose shading moves on its own, such as ripples running over the water, can't be followed by motion
-/// vectors. They write this alpha, and nothing else writes more than 1. Hair writes less.
+/// vectors. They write this alpha. Wet floors write a little more than 1, but `gleam.wesl` sets that back before. Hair writes less.
 const RESTLESS: f32 = 2.0;
 /// The least share of the newest frame in a restless pixel.
 const RESTLESS_BLEND_RATE: f32 = 0.35;

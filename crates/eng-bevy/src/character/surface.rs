@@ -65,6 +65,8 @@ values! {
     fuzz = 1.0,
     /// Light through thin cloth, times what the cloth's own file says.
     thin = 1.0,
+    /// How wet men are, from 0 to 1. Kept as wet as everything else in the scene.
+    wet = 0.0,
 }
 
 macro_rules! shader {
@@ -121,7 +123,7 @@ pub struct Strand {
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct Cloth {
-    /// x: threads across the sheet. y: sheen. z: depth of the threads. w: unused.
+    /// x: threads across the sheet. y: sheen. z: depth of the threads. w: how wet it is.
     #[uniform(100)]
     settings: Vec4,
 }
@@ -213,7 +215,7 @@ pub fn skin(
     base.metallic = 1.0;
     // Skin reflects a little less than Bevy's 4%.
     base.reflectance = 0.42;
-    base.perceptual_roughness *= look.skin_rough;
+    base.perceptual_roughness *= look.skin_rough * (1.0 - 0.3 * look.wet);
     if high {
         // The second, sharper shine: grease. Its roughness follows the first in the shader.
         base.clearcoat = look.grease;
@@ -247,6 +249,10 @@ fn any_hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> (St
     base.double_sided = false;
     base.cull_mode = None;
     base.perceptual_roughness = 0.7;
+    // Wet hair is darker.
+    let left = 1.0 - 0.4 * look.wet;
+    let color = base.base_color.to_linear();
+    base.base_color = (color * left).with_alpha(color.alpha).into();
     // The shader adds hair's own shine.
     base.reflectance = 0.12;
     let settings = Vec4::new(f32::from(high), look.hair_shine, look.hair_glow, look.hair_through);
@@ -266,7 +272,7 @@ pub fn cloth(
         base.diffuse_transmission = thin * look.thin;
         base.thickness = 0.002;
     }
-    let settings = Vec4::new(threads, sheen * look.fuzz, f32::from(high) * look.threads, 0.0);
+    let settings = Vec4::new(threads, sheen * look.fuzz, f32::from(high) * look.threads, look.wet);
     Extended { base, extension: Cloth { settings } }
 }
 

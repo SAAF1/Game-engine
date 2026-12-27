@@ -2,14 +2,16 @@
 
 use crate::{
     bevy_plugins,
-    cinema::{Cinema, DrawnShare},
+    cinema::{Cinema, DrawnShare, Rain},
     engine_plugins,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
+    one_sky,
     options::cinema,
     play::{Player, Trails},
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
+    sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
     water::{SeaWork, WaterMirror},
@@ -52,12 +54,18 @@ pub struct CaptureSettings {
     pub takes: Option<Vec<Take>>,
     /// 0 is dry, 1 streaming wet, see [`Wetness`].
     pub wetness: f32,
+    /// See [`Rain`].
+    pub rain: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
     /// See [`DrawnShare`].
     pub share: f32,
     /// See [`SeaWork::rays`].
     pub sea_rays: bool,
+    /// See [`crate::one_sky`].
+    pub many_skies: bool,
+    /// See [`crate::sort_lamps`].
+    pub no_card_clusters: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -81,9 +89,12 @@ impl Default for CaptureSettings {
             look: None,
             takes: None,
             wetness: 0.0,
+            rain: 0.0,
             mirror: false,
             share: 1.0,
             sea_rays: false,
+            many_skies: false,
+            no_card_clusters: false,
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -295,12 +306,13 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.add_plugins((
         bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
+            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..one_sky(!settings.many_skies) })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
         engine_plugins(&data),
         WatchShaders,
-    ));
+    ))
+    .add_systems(PreStartup, sort_lamps(!settings.no_card_clusters));
     if let Some(folder) = &settings.dump_shaders {
         app.add_plugins(DumpShaders(folder.clone()));
     }
@@ -337,6 +349,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
+        .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(SeaWork { rays: settings.sea_rays, ..default() })

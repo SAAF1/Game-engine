@@ -17,12 +17,14 @@ use eng_ocean::WaterSurface;
 use std::f32::consts::{PI, TAU};
 
 /// There is room for this many rings of corners. Half as many vectors are in the shader.
-const MOST_RINGS: usize = 1536;
+const MOST_RINGS: usize = 1792;
 /// And for this many corners in a ring. A quarter as many vectors are in the shader.
 const MOST_SPOKES: usize = 1024;
 /// The rest of the room is for the water around ships.
-const MOST_RINGS_AT_SEA: f32 = 1024.0;
+const MOST_RINGS_AT_SEA: f32 = 1280.0;
 const MOST_SPOKES_AT_SEA: f32 = 640.0;
+/// More than this many corners aren't worth it. Only narrow lenses, which see few spokes, need all of the rings.
+const MOST_AT_SEA: f32 = 280_000.0;
 /// Close by and around ships, the straight edges may be off by this much more than the points, in metres. Together
 /// they stay within what gate 5 allows, 0.05.
 const NEAR_ERROR: f32 = 0.022;
@@ -108,9 +110,11 @@ impl CornerTerms {
         // turns, and distant water doesn't twitch.
         let half = view.rays[0].angle_between(view.rays[4]) * 1.05;
         let mut layout = Layout::new(straight, view.pixel, grid.step(), 1.0);
-        while layout.counts[SAMPLES] + 2.0 > MOST_RINGS_AT_SEA
-            || 2.0 * half / (grid.step() * layout.step) + 16.0 > MOST_SPOKES_AT_SEA
-        {
+        let too_many = |layout: &Layout| {
+            let (rings, spokes) = (layout.counts[SAMPLES] + 2.0, 2.0 * half / (grid.step() * layout.step) + 16.0);
+            rings > MOST_RINGS_AT_SEA || spokes > MOST_SPOKES_AT_SEA || rings * spokes > MOST_AT_SEA
+        };
+        while too_many(&layout) {
             layout = Layout::new(straight, view.pixel, grid.step(), 1.1 * layout.coarser);
         }
         // Looking down or up takes more spokes, up to a full turn.
@@ -266,14 +270,19 @@ mod tests {
     /// Prints how many corners there are, and checks that ships get theirs.
     #[test]
     fn there_is_room_for_every_view() {
-        let seas =
-            [include_str!("../../../../scenarios/m2.sea.ron"), include_str!("../../../../scenarios/storm.sea.ron")];
-        for file in seas {
+        let seas = [
+            ("m2", include_str!("../../../../scenarios/m2.sea.ron")),
+            ("light wind", include_str!("../../../../scenarios/light_wind.sea.ron")),
+            ("storm", include_str!("../../../../scenarios/storm.sea.ron")),
+        ];
+        for (name, file) in seas {
             let sea = SeaState::from_ron(file).unwrap();
             let (swell, ocean) = (Swell::new(&sea), GerstnerOcean::new(sea).unwrap());
             let (spacings, straight) = (Spacings::new(&swell), Straight::new(&ocean));
             for (fov, height, down) in [
                 (60f32, 3.0, 0.1),
+                (60.0, 6.0, 0.3),
+                (40.0, 18.0, 0.3),
                 (50.0, 3.0, 0.1),
                 (50.0, 18.0, 0.1),
                 (50.0, 70.0, 2.0),
@@ -297,7 +306,7 @@ mod tests {
                     let start = std::time::Instant::now();
                     let c = CornerTerms::new(&grid, &view, &straight, ships);
                     println!(
-                        "lens {fov}, {height} m up, {} ships: {} rings x {} = {} k, in {:?}",
+                        "{name}, lens {fov}, {height} m up, {} ships: {} rings x {} = {} k, in {:?}",
                         ships.len(),
                         c.rings,
                         c.spokes,

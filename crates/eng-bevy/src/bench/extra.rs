@@ -6,7 +6,7 @@ use super::{
     *,
 };
 use crate::{
-    cinema::{Cinema, DrawnShare, Occlusion, SkipEmptyPass},
+    cinema::{Cinema, DrawnShare, JoinWork, Occlusion, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{Crowd, LeftOut, SceneCamera, Thing},
@@ -71,6 +71,7 @@ struct Change {
     one_shadow_sample: bool,
     less_in_shadows: LessInShadows,
     skip_empty_pass: bool,
+    join: JoinWork,
     fewer_corner_samples: bool,
     crowd: Crowd,
     without_overlay: Option<Overlay>,
@@ -122,6 +123,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         one_shadow_sample: false,
         less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
         skip_empty_pass: false,
+        join: JoinWork::Joined,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
         without_overlay: None,
@@ -206,7 +208,12 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("reading surface noise instead of working it out (below zero is what that saves)", |change| {
             change.surface_noise = SurfaceNoise::WorkedOut;
         }),
-        line("haze and drizzle", |change| change.without.haze = true),
+        line("haze", |change| change.without.haze = true),
+        line("rain", |change| change.without.rain = true),
+        line("the grey of far rain", |change| change.without.rain_veil = true),
+        line("drops in the air and their splashes", |change| change.without.rain_drops = true),
+        line("rings of drops on the sea and on wet things", |change| change.without.rain_rings = true),
+        line("what wet things mirror", |change| change.without.wet_mirror = true),
         line("smoothing", |change| change.without.smoothing = true),
         line("shadows", |change| change.without.shadows = true),
         line("glow", |change| change.without.glow = true),
@@ -363,7 +370,7 @@ fn switch(
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
-    (mut less, mut skip, mut crowd): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>, ResMut<Crowd>),
+    (mut less, mut skip, mut crowd, mut join): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>, ResMut<Crowd>, ResMut<JoinWork>),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
@@ -412,6 +419,7 @@ fn switch(
     }
     limits.set_if_neq(OtherLimits(change.limits));
     less.set_if_neq(change.less_in_shadows);
+    join.set_if_neq(change.join);
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -923,7 +931,7 @@ mod tests {
     fn a_few_lines_can_be_picked() {
         let picked = |only| Costs { size: (1280, 720), minutes: 1.0, only, part: None };
         let names: Vec<_> = changes(Kind::Costs(picked("glow, mirror"))).iter().map(|change| change.name).collect();
-        assert_eq!(names, ["everything", "mirror", "glow"]);
+        assert_eq!(names, ["everything", "mirror", "what wet things mirror", "glow"]);
         assert_eq!(picked("no such thing").count(), 0);
         assert!(picked("").count() > 10);
     }
@@ -940,7 +948,20 @@ mod tests {
         {
             let (first, rest) = (&changes[0], &changes[1..]);
             for change in rest.iter().filter(|change| change.name != "like the first again") {
-                let Without { shadows, occlusion, smoothing, glow, sky_light, haze, finish } = change.without;
+                let Without {
+                    shadows,
+                    occlusion,
+                    smoothing,
+                    glow,
+                    sky_light,
+                    haze,
+                    rain,
+                    rain_veil,
+                    rain_drops,
+                    rain_rings,
+                    wet_mirror,
+                    finish,
+                } = change.without;
                 let switches = [
                     shadows,
                     occlusion,
@@ -950,6 +971,11 @@ mod tests {
                     change.sea_keeps_pixels,
                     change.surface_noise != first.surface_noise,
                     haze,
+                    rain,
+                    rain_veil,
+                    rain_drops,
+                    rain_rings,
+                    wet_mirror,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,
@@ -967,6 +993,7 @@ mod tests {
                     change.one_shadow_sample,
                     change.less_in_shadows != first.less_in_shadows,
                     change.skip_empty_pass,
+                    change.join != first.join,
                     change.fewer_corner_samples,
                     change.without_overlay.is_some(),
                     change.without_sky,

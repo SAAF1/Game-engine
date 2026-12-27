@@ -8,8 +8,17 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
   places, below that for dirty corners, above it for edges that wear, and above 1 for thin ropes: 1 plus the
   radius in metres. Those are never drawn thinner than 1.4 pixels, or they would break into dots. Without them the surface still varies and wets.
 - **Marks are placed in metres on the model**, so they don't slide, repeat or follow the scan's edges.
-- **The uneven marks** (wear, dirt, puddles) read their randomness from one small stored block, made at start and
-  repeated every 128 cells ([`noise.rs`](./noise.rs)). `SurfaceNoise::WorkedOut` works it out in every pixel instead.
-- **`Wetness`** is one number for the whole scene: 0 dry, 1 streaming. `cargo xtask shot … --wet 0.8`.
+- **The uneven marks** (wear, dirt, puddles) read their randomness from small stored blocks, made at start and repeated
+  every 128 cells ([`noise.rs`](./noise.rs)). One read gives lumps of four sizes, and a blurred copy far away. `SurfaceNoise::OneBySize`
+  reads a block for each size and `WorkedOut` works them out in every pixel instead.
+- **`Wetness`** is one number for the whole scene: 0 dry, 1 streaming. `cargo xtask shot … --wet 0.8`. Rain wets by itself.
+  Water darkens what soaks it up, by the scan's `soak`, and covers it with a film that shines, except on cloth, rope and earth.
+  Level floors get puddles. Rooms, which the cooker marks as dirty corners all over, stay dry.
+  Things get wet within 15 s and dry within four minutes (`wet.rs`). Sails soak and dry from the head down, in patches: `sails.rs` marks how far
+  down each corner is in the red of the vertex color, so a surfaced model that is translucent can't have vertex colors of its own.
+  What a wet floor mirrors besides the sky is drawn by [`cinema/gleam.rs`](../cinema/gleam.rs).
+- **`MakeWet`** says "this place is wet": what it is on, where, how large and how wet. Write one wherever water lands, as often as you
+  like: places near each other become one. The place moves with what it is on and dries within four minutes. At most 32 are remembered,
+  and then the driest goes. Costs each pixel a distance for every place there is, and nothing without any.
 
-Not done: wetness for single places (spray at the bow), and moving water drops.
+Not done: water that runs, and places that dry faster in the sun or wind.
