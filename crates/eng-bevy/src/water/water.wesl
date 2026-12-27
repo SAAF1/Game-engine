@@ -64,6 +64,8 @@ const PATCH_CELLS: vec2<f32> = vec2(40.0, 96.0);
 const SQUARE_CELLS: f32 = 44.0;
 const SQUARE: f32 = 8.0;
 const FIRST_SQUARE: u32 = 1048576u;
+/// A triangle that only makes a shader ready. The same number is in `mod.rs`.
+const UNSEEN: u32 = 0xffffffffu;
 
 struct WakeTerm {
     points: array<vec4<f32>, 25>,
@@ -240,6 +242,10 @@ fn vertex(in: Vertex) -> Varyings {
         return out;
     }
     @if(TRACED) {
+        if part == UNSEEN {
+            out.position = vec4(2.0, 2.0, 2.0, 1.0);
+            return out;
+        }
         // Only finds the pixels. A ball around the eye that covers every direction, finest inside the view.
         let ring = sea_corner(u32(in.position.z), in.position.x);
         let toward = ring.xy - sea.rings.center;

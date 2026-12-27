@@ -16,7 +16,7 @@ use crate::{
     show::{self, Tour},
     sort_lamps,
     surface::Wetness,
-    water::{Moments, SeaWork, WaterMirror},
+    water::{Moments, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -75,6 +75,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(scene.overhead)
     .insert_resource(OneLastStep(!scene.many_last_steps))
     .insert_resource(SeaWork { rays: scene.sea_rays, ..default() })
+    .insert_resource(RaysFirst(scene.rays_first))
     .insert_resource(match scene.share {
         Some(share) => DrawnShare(share),
         None if around => DrawnShare::BUILT_UP,

@@ -75,6 +75,7 @@ impl Snapshot {
             mirror: self.mirror,
             share: None,
             sea_rays: false,
+            rays_first: false,
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
