@@ -42,18 +42,19 @@
 
 ## Cost & What Didn't Work (Honest Disclosure)
 
-**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output):
-- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept).
+**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 Job 5 (`f/`: 13 procedural/fluid-sim engine assets & proofs)**:
+- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (0 API calls, 9 PNG assets + 4 JPEG proofs).
 
 **What didn't work perfectly:**
 - **C1 tile seams:** `04-tarred-rope.png` has a diagonal twist phase jog on TB (`2.00x`) even after retry; `02-oak-wet` (`1.62x` LR) & `03-oak-split` (`1.98x` LR) have faint horizontal-grain edge breaks (still clean TB). `05-sailcloth` & `06-wet-sand` were losslessly palette-indexed (PSNR `> 46 dB`, zero seam edit) to stay under 2 MB.
 - **A `3-lace.jpg` split input & conservative steps:** `3-lace.jpg` was a stacked before/after strip; we cropped its bottom `after` panel to 16:9 for `06-shore-foam-1` and locked `-2`/`-3` to it. `03-storm-foam-1/2` stayed modest under tight pixel lock before `-3` jumped strongly; `04-bow-spray-3` & `06-shore-foam-3` slightly upgraded adjacent wave texture for blending.
 - **B chained background freeze:** Tight frame-to-frame `--input` locking froze distant background swells/clouds across multi-second spans (`01-gunsmoke`, `02-splash`, `04-deckwave`); a tiny bow stub disappeared between `01-gunsmoke-3s` and `10s`.
 - **D downward pitch & storm sky:** Top ~20% of `-down` views recedes ~10–20 m (~40–48° effective pitch vs strict 53°), and `04-storm-normal` darkened the nimbostratus sky (`181` vs `216–228`), depressing `> 215` pixel count vs `03-strong-normal` despite heavier foam.
+- **F engine-ready parts (all 4 PASS; honest caveats):** (1) `f/foam-4ages-rgba.png` (`R≥G≥B≥A` exact, 0 violations, LR/TB `0.71–1.07x`): in sparse `A` (`7.5%` cov) tiled 3×3, one slightly larger shred cluster repeats visibly at overview scale (hide with dual-octave/rotated UVs). (2) `f/smoke-64-*.png` (`96³` C99 Navier-Stokes, `border_max_alpha=0`): late frames `f50–63` thin gradually (`max alpha ~229`) rather than reaching 0 by `f64` (drive fade via particle lifetime curve) and round slightly inside the anti-clipping sphere. (3) `f/gunfire-16-*.png`: standard pyro packing (`RGB` = pure blackbody emissive fire, `A` = combined opacity), so `f9–15` have `RGB=0` and take smoke color from 6-way `light-pos`/`light-neg`. (4) `f/oak-dry.png` + `f/oak-wet.png` (`0.00 px` grain jump, `0.9862` grad corr, healed 2 px dark border on `c/01-oak-dry.png` → LR `0.91x`, TB `0.39x`): inherits `c/01-oak-dry`'s alternating wide/narrow plank cadence.
 
 ---
 
-## Complete File Catalog (78 Kept Files — All `gemini-nano-banana-3`)
+## Complete File Catalog (91 Kept Files: 78 `gemini-nano-banana-3` + 13 `f/` Engine Parts)
 
 | File | T | Words Used to Make It |
 |---|---|---|
@@ -135,3 +136,16 @@
 | `e/04-close-engagement.jpg` | E | Tight deck view past wet cannons at rival ship ~100m firing broadside, 2 ships 350–600m |
 | `e/05-after-salvo-drift.jpg` | E | Seconds after salvo, choking backlit pale smoke rolling over wet deck, veiling 3–4 ships |
 | `e/06-twilight-squall.jpg` | E | Late-evening rain squall from wet deck w/ raindrop splashes, 3 dark ship silhouettes, 2 flashes |
+| `f/foam-4ages-rgba.png` | F | Python/SciPy 5-scale toroidal Plateau-cell foam (`1024²` RGBA, `R≥G≥B≥A`, 0 seam, `$0`) |
+| `f/proof-foam-3x3.jpg` | F | Proof: 3×3 tiled R/G/B/A foam + continuous R→G→B→A→0 ramp + 1:1 4-corner seam zoom |
+| `f/smoke-64-alpha.png` | F | C99+OpenMP `96³` Navier-Stokes 64-step rolling smoke puff alpha (`2048²` 8×8 L PNG, `$0`) |
+| `f/smoke-64-light-pos.png` | F | C99 `96³` 6-way smoke lightmap: Right `+X`→R, Above `+Y`→G, Front `+Z`→B (`2048²` RGB, `$0`) |
+| `f/smoke-64-light-neg.png` | F | C99 `96³` 6-way smoke lightmap: Left `-X`→R, Below `-Y`→G, Behind `-Z`→B (`2048²` RGB, `$0`) |
+| `f/proof-smoke-strip.jpg` | F | Proof: smoke frames `1, 8, 16, 28, 44, 60` relit under sunset, orange flash, and overcast |
+| `f/gunfire-16-rgba.png` | F | C99 `96³` 16-step straight `+X` cannon blast: blackbody fire RGB + opacity A (`1024²` 4×4, `$0`) |
+| `f/gunfire-16-light-pos.png` | F | C99 `96³` 6-way gunfire smoke lightmap `+X/+Y/+Z` aligned 1:1 (`1024²` 4×4 RGB, `$0`) |
+| `f/gunfire-16-light-neg.png` | F | C99 `96³` 6-way gunfire smoke lightmap `-X/-Y/-Z` aligned 1:1 (`1024²` 4×4 RGB, `$0`) |
+| `f/proof-gunfire-strip.jpg` | F | Proof: all 16 gunfire steps on dark backdrop + 8 key steps over evening sky w/ 6-way relight |
+| `f/oak-dry.png` | F | Python 2D periodic Poisson stitch of `c/01-oak-dry.png` (`1024²` RGB, LR `0.91x`/TB `0.39x`, `$0`) |
+| `f/oak-wet.png` | F | Linear Lekner-Dorf pore-saturated wet oak from `f/oak-dry.png` (`0.00 px` jump, `0.986` corr, `$0`) |
+| `f/proof-oak-3x3.jpg` | F | Proof: 3×3 dry oak, 3×3 wet oak, diagonal dry→wet wipe & 1:1 4-corner seam zooms |
