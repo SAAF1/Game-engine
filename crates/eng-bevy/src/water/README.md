@@ -12,8 +12,11 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `wake.rs` | Where each ship has been, for her bow wave, wake and foam |
 | `spray.rs` | Drops, and the sheet of foam at a moving bow. Drawn after everything see-through |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
-| `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
+| `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
+| `wet.rs`, `wet.wesl` | Wet ground above the water, as far as each of the last waves came. At low quality it is evenly damp |
+| `swash.wesl` | How far a wave runs up a beach, for both the water and the wet ground |
 | `shore.rs` | How deep the water is near land and when waves arrive there |
+| `breaker.rs`, `breaker.wesl` | Waves that curl over at a beach near the camera |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
@@ -40,5 +43,6 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Foam** is decided in two steps: first how much of the water it covers here, then which spots. `lace.png` holds for each spot from how much foam on it is white, so the share stays right at any distance.
 - **The sheet at a bow is only foam.** It stands up to 1 m high at 4 m/s and 2.3 m at 8, but the water under it isn't raised, and nothing floats on it. Only things with an `interior_mask` have one.
 - **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, or up to 9 m under high waves, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
+- **Waves curl over within 26 m of the camera,** in the picture only. A sheet of heights can't hang over, so there the water is also moved towards the beach, on a finer mesh. Things that float take no part in it. Set `Quality::Low` to leave it out.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.

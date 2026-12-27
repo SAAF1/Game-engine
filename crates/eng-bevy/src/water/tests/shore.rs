@@ -81,3 +81,85 @@ fn no_wall_of_water_stands_on_the_beach() {
     }
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+/// Seen from the beach, a sheet of heights is ever nearer the lower one looks. Under a wave that curls over it is
+/// further away again.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn waves_curl_over_near_the_camera_without_holes() {
+    let _alone = alone();
+    let mut studio = studio(&windy(20.0));
+    let (wide, high) = (studio.size.x as usize, studio.size.y as usize);
+    let mut under = [0; 2];
+    for time in [30.0, 31.1, 32.2, 33.3, 34.4, 35.5] {
+        studio.aim(DVec3::ZERO, DVec3::new(1.0, 2.2, 0.0), Vec3::new(-1.0, -0.12, -0.3), 0.9, time);
+        for (quality, under) in [Quality::Low, Quality::Medium].into_iter().zip(&mut under) {
+            studio.app.insert_resource(crate::look::Look { quality, ..default() });
+            let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
+            // The beach isn't drawn here, so a hole shows nothing at all. The very edge of the water is ragged.
+            let away = |p: DVec3| p.xz().distance(DVec2::new(1.0, 0.0));
+            let deep = |p: &DVec3| beach(*p) < -0.3;
+            let place = |x: usize, y: usize| picture.water[y * wide + x].filter(deep);
+            let mut holes = Vec::new();
+            for x in 0..wide {
+                let column: Vec<_> = (0..high).map(|y| place(x, y)).collect();
+                *under += (column.windows(2))
+                    .filter(|two| matches!(two, [Some(a), Some(b)] if away(*b) > away(*a) + 0.15 && away(*b) < 25.0))
+                    .count();
+                let empty = |y: &usize| picture.empty[y * wide + x];
+                holes.extend((1..high - 1).filter(empty).filter_map(|y| column[y - 1].and(column[y + 1])));
+            }
+            assert!(holes.is_empty(), "{quality:?} at {time} s has holes in the water at {holes:?}");
+        }
+    }
+    println!("pixels at the edge of a curl: {} at low quality, {} at medium", under[0], under[1]);
+    assert!(under[0] < 20, "water curls over at low quality");
+    assert!(under[1] > 200, "no wave curls over");
+}
+
+/// The film over the ground knows by itself how far the waves came. It must agree with the water: white ground is dark
+/// where water has just been, and nowhere near as dark all over the beach.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_beach_is_wet_as_far_as_the_waves_came() {
+    let _alone = alone();
+    let sea = windy(20.0);
+    let mut studio = studio(&sea);
+    let world = studio.app.world_mut();
+    let pose = world.resource::<SceneData>().scenario.objects[0].body.pose;
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(160.0, 2.0, 160.0));
+    let white = StandardMaterial { base_color: Color::WHITE, unlit: true, ..default() };
+    let white = world.resource_mut::<Assets<StandardMaterial>>().add(white);
+    let place = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
+    world.spawn((crate::scene::Thing::Object("beach".into()), Mesh3d(mesh), MeshMaterial3d(white), place));
+
+    let mut shoot = |quality, time| {
+        studio.app.insert_resource(crate::look::Look { quality, ..default() });
+        studio.aim(DVec3::ZERO, DVec3::new(4.0, 14.0, 10.0), Vec3::new(0.0, -1.0, -0.7), 0.9, time);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        let light: Vec<f32> = studio.photograph().into_iter().map(|(.., pixel)| pixel[1]).collect();
+        (water, light)
+    };
+    // From when a wave has come up until the water has run back.
+    let mut been = vec![false; (WIDTH * HEIGHT) as usize];
+    for time in [32.0, 32.7, 33.4, 34.1, 34.8, 35.5, 36.2] {
+        let (water, _) = shoot(Quality::Medium, time);
+        been.iter_mut().zip(water).for_each(|(been, now)| *been |= now.is_some());
+    }
+    let mut dark = |quality| {
+        let (water, light) = shoot(quality, 36.9);
+        let dry = || water.iter().zip(&light).zip(&been).filter(|((water, _), _)| water.is_none());
+        let share = |been: bool| {
+            let all = dry().filter(|(_, b)| **b == been).count();
+            let dark = dry().filter(|((_, light), b)| **b == been && **light < 0.55).count();
+            (all, dark as f32 / all.max(1) as f32)
+        };
+        (share(true), share(false))
+    };
+    let ((left, wet), (above, higher)) = dark(Quality::Medium);
+    println!("{left} pixels where water has just been, {wet} of them dark. Of {above} others {higher}");
+    assert!(left > 5_000 && above > 5_000, "the picture shows too little of the beach");
+    assert!(wet > 0.97, "stones are dry where water has just been");
+    assert!(higher < 0.6, "the whole beach is wet");
+    assert!(dark(Quality::Low).0.1 < 0.01, "low quality still follows each wave");
+}

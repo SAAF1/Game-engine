@@ -69,9 +69,6 @@ struct FilmTerms {
     high: Vec3,
     /// Metres per second.
     speed: f32,
-
-    /// How far up waves run on the shore. 0 for things that float.
-    run_up: f32,
 }
 
 impl Material for FilmMaterial {
@@ -100,7 +97,7 @@ struct Film;
 #[derive(Resource, Default)]
 struct Films(HashMap<String, Handle<FilmMaterial>>);
 
-enum Near {
+pub enum Near {
     Nothing,
     Part(Box<Mesh>),
     /// Its triangles can't be read.
@@ -110,7 +107,7 @@ enum Near {
 /// The triangles of a mesh that reach into a range of heights. `place` leads to the space of those heights.
 ///
 /// Planks that face the inside of a ship stay dry. Her `mask` tells which.
-fn near_water(
+pub fn near_water(
     meshes: &Assets<Mesh>,
     shape: &Mesh3d,
     place: &Transform,
@@ -179,15 +176,10 @@ fn dress(
         };
         let Some(name) = found else { continue };
         let floating = prepared.floating.iter().find(|(floating, _)| floating == name);
-        let grounded = prepared.ground.contains(name);
-        let Some([low, high]) = floating.map(|(_, corners)| *corners).or(grounded.then_some([Vec3::ZERO, Vec3::ONE]))
-        else {
-            continue;
-        };
+        let Some([low, high]) = floating.map(|(_, corners)| *corners) else { continue };
         // Only what the water can reach is drawn a second time.
         let (from, to) = match prepared.sides.get(name) {
             Some(sides) => (sides[0].y as f32 - 4.0, sides[0].y as f32 + 3.5),
-            // The ground stands on its own height, see `Floor`.
             None => (f32::MIN, f32::MAX),
         };
         let shape = match near_water(&meshes, shape, &place, from..to, prepared.masks.get(name)) {
@@ -204,7 +196,6 @@ fn dress(
                     time: 0.0,
                     high,
                     speed: 0.0,
-                    run_up: if floating.is_some() { 0.0 } else { 0.5 * prepared.swell.significant },
                 },
             })
         });
@@ -240,14 +231,6 @@ fn soak(
         let up = at.affine().matrix3.row(1).abs().dot(bounds.half_extents);
         let shown = center.y - up < highest && center.distance(eye.translation) < REACH;
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
-    }
-    for film in prepared.ground.iter().filter_map(|name| films.0.get(name)) {
-        let Some(mut material) = materials.get_mut(film) else { continue };
-        // Marks keep their place when the origin moves.
-        let period = |x: f64| x.rem_euclid(1024.0);
-        let offset = DVec3::new(period(origin.0.x), origin.0.y, period(origin.0.z));
-        material.terms.ship_from_render = Mat4::from_translation(offset.as_vec3());
-        material.terms.time = (frame.0.time % 3600.0) as f32;
     }
     for (name, corners) in &prepared.floating {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
