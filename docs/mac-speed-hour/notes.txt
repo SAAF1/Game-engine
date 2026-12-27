@@ -371,7 +371,7 @@ MAC-LOOP, JOB 31-calmer-calm (462a7a9f)
 - Both parts exit code 0, no crash. Hangs in macOS's log: part 1: 0, part 2: 0.
 - WHAT THE NEW CALM COSTS: flat_calm 15.12 ms (14.98 to 15.27), job 24 14.91 (14.86 to 14.97). So 0.2 ms more, small but outside both spreads.
 - breeze 18.15 ms (16.52 to 23.10) IS NOT A FAIR NUMBER, it got slower late, see below. Its first line was 16.8 ms, as before (16.8 to 17.2).
-- THE MAC ITSELF GETS SLOWER AFTER SOME MINUTES OF WORK. Pictures drawn in each "everything" line, in order:
+- (WRONG, see the correction under job 32.) THE MAC ITSELF GETS SLOWER AFTER SOME MINUTES OF WORK. Pictures drawn in each "everything" line, in order:
     31 part 2, breeze:         85 85 82 81 82 82 82 84 84 82 84 80 78 77 77 75 67 67 63 68 68 69 66 66
     30 part 2, battle_new_men: 70 73 72 68 73 70 65 73 74 71 73 74 73 71 66 67 67 65 59 63 63 46 64 64
     14 part 3, live_sunset:    75 75 78 67 72 74 71 73 77 74 79 72 70 71 69 67 66 58 53
@@ -383,3 +383,21 @@ MAC-LOOP, JOB 31-calmer-calm (462a7a9f)
 - HOW THE CALM LOOKS, from the deck: a smooth even sea, no whitecaps, no bars at the horizon, no bad pixels in the three pictures I cut out.
   The glassy patches I could not make out from the deck, in rain and under grey sky.
 - The loop was started again at 18:08, between jobs. It goes on until 22:00.
+
+MAC-LOOP, JOB 32-shore-and-breeze (194f3015)
+- Both parts exit code 0, no crash. Hangs in macOS's log: part 1: 0, part 2: 0. macOS's heat level 0 (normal) throughout.
+- CORRECTION TO JOB 31: "THE MAC ITSELF GETS SLOWER" WAS WRONG FOR BREEZE. Pictures drawn in each "everything" line, in order:
+    job 31 part 2, after flat_calm:    85 85 82 81 82 82 82 84 84 82 84 80 78 77 77 75 67 67 63 68 68 69 66 66
+    job 32 part 2, after target_storm: 86 87 83 82 84 82 84 85 84 82 84 81 79 77 78 76 65 67 64 68 69 69 66 66
+  A much heavier scene ran before it this time, and it still fell at the same place by the same amount. Heat would hardly do that. So it comes from the
+  scene, or from something in the program that grows with time. The 2 minute runs end before it shows.
+  battle_new_men (job 30) and live_sunset (job 14) may be the same thing; each was run long only once, so I don't know.
+- So I take back "keep a part to 2 or 3 minutes": the late lines are real, and a player would meet them after a few minutes.
+- What grows I don't know. In round 2 the savings I have (shadows, sea, people, mirror, corner shading, haze, rain, grey of far rain) are nearly
+  the same as in round 1, so none of those explains it. Round 2 stopped there: glow, ropes and surface noise were not measured late.
+- breeze 18.25 ms (16.43 to 22.95), job 31 18.15.
+- target_storm with the new shore 32.65 ms (24.78 to 36.28), job 25 32.11. Within the spread, so the new foam and wet ground cost little or nothing.
+    57 54 52 44 40 42 41 41 43 41 42 43 42 44 47 48 44 45 45 41 40 42 43
+- HOW THE SHORE LOOKS, job32.png: white foam along the beach, dark wet ground at the water's edge, stones, the hut, golden mist over the hills. Good.
+  Two things: a few small soft whitish blots hang over the sea (left picture), and the ship drifts toward the beach; in the right picture the bow is
+  close to land. That may be why this scene gets slower within a minute; not tested.
