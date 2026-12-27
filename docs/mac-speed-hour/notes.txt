@@ -81,3 +81,10 @@ MAC-LOOP, JOB 4-every-kind-of-sea
 MAC-LOOP, JOB 5-only-sea
 - Both parts: three pictures of the ship window each, taken as measuring began, all different, so they move.
   Both have graphics card times. I did not look at these pictures for black squares.
+
+MAC-LOOP, JOB 6-sea-piece-by-piece
+- Part 1 to 4: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  I did not look at these pictures for black squares.
+- Part 4 (live_sunset) was NOT finished: the 2 hours were over at 11:51, about a minute after it began. No results from it.
+- THE LOOP HAS STOPPED (11:51). New jobs in job.txt are not picked up until the owner starts it again.
+- The Mac was asleep with its lid closed from about 11:11 to 11:28, while no job was running.
