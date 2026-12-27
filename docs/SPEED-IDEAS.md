@@ -392,6 +392,19 @@ The first test of a large battle with the sea as a mesh: a storm, seen from a de
 
 No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 pictures a second needs about 17 ms gone in all.
 
+**Three more scenes, same evening, on the charger** ([parts 3 to 5 of `9-many-ships`](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/9-many-ships), commit 01a870a4, 2560×1440, best quality):
+
+| Scene | Whole picture | A second |
+|---|---|---|
+| `live_sunset`, one ship, shore near | **19.6 ms** | 51 |
+| `battle`, two ships, 100 men, storm | 27.0 ms | 37 |
+| `breeze_from_above`, one ship, mostly water | 30.2 ms | 33 |
+
+- **Why the breeze got slower than in job 6.** Taking the water's light apart one piece after the other, 07055ad8 against 01a870a4: everything 27.0 / 30.2, without foam 26.7 / 27.7, and wakes 23.0 / 25.3, and gusts 22.8 / 24.7, and small waves 21.6 / 23.0, **and without leaving water out inside ships 20.8 / 20.8**. From there on both are the same. So the 3 ms hang on that one step, which throws pixels away in the shader. A chip of this kind then can't know in advance which wave is in front, and probably colors water that another wave hides. *Not tested yet:* throw them away only in the depth pass, and color only what passed it.
+- **After that, wakes (about 2.5 ms) and foam (about 2) are the dearest pieces of breezy water,** then small waves (1.6).
+- **The fine rain falls in every overcast picture**, also in this breeze: the end of the picture takes 7.5 ms there and 3.6 at sunset, where none falls. The new rain doesn't draw when it is dry.
+- **Shadows in the storm battle: 4 ms, and no single part of them** (map, size, men, ships) saves anything sure. Only two rounds, and they differ a lot.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
