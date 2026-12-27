@@ -10,7 +10,10 @@ mod wet;
 pub use wet::MakeWet;
 pub(crate) use wet::{HowWet, WetPlaces};
 
-use crate::{cinema::Rain, models::SceneStatus};
+use crate::{
+    cinema::{Rain, Roofs, follow_roofs},
+    models::SceneStatus,
+};
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
@@ -75,7 +78,11 @@ impl Plugin for SurfacePlugin {
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
-            .add_systems(PostUpdate, (wet::soak, wet::remember).chain().after(TransformSystems::Propagate))
+            .add_systems(
+                PostUpdate,
+                (wet::soak, wet::remember).chain().after(TransformSystems::Propagate).after(follow_roofs),
+            )
+            .add_systems(PostUpdate, show_roofs.after(follow_roofs))
             .add_systems(Update, (dress, change_noise.run_if(resource_changed::<SurfaceNoise>)));
     }
 }
@@ -134,6 +141,9 @@ pub(crate) struct Surface {
     /// Rain and how wet it is, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
     #[storage(103, read_only)]
     places: Handle<ShaderBuffer>,
+    /// How high the roofs are that keep light from above off, see [`Roofs`]. One layer for each.
+    #[texture(105, dimension = "2d_array", sample_type = "float", filterable = false)]
+    roofs: Option<Handle<Image>>,
 }
 
 /// Chooses the shader.
@@ -209,7 +219,7 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
-    (noise, blocks, places): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>),
+    (noise, blocks, places, roofs): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -238,7 +248,8 @@ fn dress(
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
             let (block, rough) = (blocks.lumps.clone(), blocks.rough.clone());
-            let extension = Surface { noise: *noise, terms, block, rough, places: places.buffer.clone() };
+            let (places, roofs) = (places.buffer.clone(), roofs.as_ref().map(|roofs| roofs.picture()));
+            let extension = Surface { noise: *noise, terms, block, rough, places, roofs };
             surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {
@@ -249,6 +260,18 @@ fn dress(
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }
     sails::mark(cloth, &mut meshes);
+}
+
+/// The picture is another one after an object with a roof came or went.
+fn show_roofs(
+    roofs: Option<Res<Roofs>>,
+    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
+    mut shown: Local<Option<AssetId<Image>>>,
+) {
+    let Some(picture) = roofs.map(|roofs| roofs.picture()) else { return };
+    if shown.replace(picture.id()) != Some(picture.id()) {
+        surfaces.iter_mut().for_each(|(_, surface)| surface.extension.roofs = Some(picture.clone()));
+    }
 }
 
 /// Gives every surface a new material, because one that is already drawn keeps its shader.

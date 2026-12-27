@@ -53,9 +53,9 @@ pub struct SceneOptions {
     /// What a sky without a sun does with the light from straight above
     #[arg(long, value_enum, default_value_t)]
     pub overhead: OverheadLight,
-    /// Rain, glow, tones and sharpness each in a step of its own over the whole picture, to compare
+    /// Glow, tones and sharpness in one step over the whole picture, to compare
     #[arg(long)]
-    pub many_last_steps: bool,
+    pub one_last_step: bool,
 }
 
 impl SceneOptions {

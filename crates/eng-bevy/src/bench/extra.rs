@@ -83,7 +83,7 @@ struct Change {
     without_tones: bool,
     overhead: OverheadLight,
     /// See [`OneLastStep`].
-    many_last_steps: bool,
+    one_last_step: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,7 +129,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         map_size: None,
         one_shadow_sample: false,
         less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
-        skip_empty_pass: false,
+        skip_empty_pass: true,
         join: JoinWork::Joined,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
@@ -137,7 +137,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         without_sky: false,
         without_tones: false,
         overhead: OverheadLight::default(),
-        many_last_steps: false,
+        one_last_step: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -438,7 +438,7 @@ fn switch(
     less.set_if_neq(change.less_in_shadows);
     join.set_if_neq(change.join);
     overhead.set_if_neq(change.overhead);
-    one_step.set_if_neq(OneLastStep(!change.many_last_steps));
+    one_step.set_if_neq(OneLastStep(change.one_last_step));
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);

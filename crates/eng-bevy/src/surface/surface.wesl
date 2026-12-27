@@ -5,8 +5,10 @@ import bevy_pbr::render::{
     mesh_functions::get_world_from_local,
     pbr_fragment::pbr_input_from_standard_material,
     mesh_view_bindings::lights,
+    mesh_view_bindings::view,
+    pbr_lighting,
     pbr_types::PbrInput,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{alpha_discard, apply_pbr_lighting, calculate_diffuse_color, calculate_F0_dielectric, main_pass_post_lighting_processing},
 };
 
 // Filled in by `mod.rs`.
@@ -47,6 +49,59 @@ fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
         }
     }
     return 1.0 - dry;
+}
+
+/// See `cinema/roofs.rs`: metres that something is up over each spot of an object, along its own axes.
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var roofs: texture_2d_array<f32>;
+/// Where they begin in `places`: four columns for each.
+const ROOFS: i32 = 66;
+
+/// How much of the light from straight above is kept off here, by a deck or a boat.
+fn roofed(here: vec3<f32>) -> f32 {
+    var most = 0.0;
+    for (var i = 0; i < i32(places[1].z); i++) {
+        let first = ROOFS + 4 * i;
+        let at = mat4x4(places[first], places[first + 1], places[first + 2], places[first + 3]) * vec4(here, 1.0);
+        if any(at.xz <= vec2(0.0)) || any(at.xz >= vec2(1.0)) {
+            continue;
+        }
+        let side = vec2<i32>(textureDimensions(roofs));
+        let spot = at.xz * vec2<f32>(side) - 0.5;
+        let low = vec2<i32>(floor(spot));
+        var over: vec4<f32>;
+        for (var n = 0; n < 4; n++) {
+            let near = clamp(low + vec2(n & 1, n >> 1u), vec2(0), side - 1);
+            over[n] = textureLoad(roofs, near, i32(round(at.w)) - 1, 0).r - at.y;
+        }
+        // The whole sky shines, so whatever is just below something still gets light from beside it.
+        let kept = smoothstep(vec4(0.05), vec4(0.4), over);
+        let f = fract(spot);
+        most = max(most, mix(mix(kept.x, kept.y, f.x), mix(kept.z, kept.w, f.x), f.y));
+    }
+    return most;
+}
+
+/// What the light from straight above adds, exactly as Bevy worked it out.
+fn from_above(pbr: PbrInput) -> vec3<f32> {
+    if lights.n_directional_lights == 0u || lights.directional_lights[0].direction_to_light.y < 0.999 {
+        return vec3(0.0);
+    }
+    let material = pbr.material;
+    let towards = max(dot(pbr.N, pbr.V), 0.0001);
+    var input: pbr_lighting::LightingInput;
+    input.layers[0].NdotV = towards;
+    input.layers[0].N = pbr.N;
+    input.layers[0].R = reflect(-pbr.V, pbr.N);
+    input.layers[0].perceptual_roughness = material.perceptual_roughness;
+    input.layers[0].roughness = pbr_lighting::perceptualRoughnessToRoughness(material.perceptual_roughness);
+    input.P = pbr.world_position.xyz;
+    input.V = pbr.V;
+    input.diffuse_color = calculate_diffuse_color(material.base_color.rgb, material.metallic, 0.0, 0.0);
+    input.metallic = material.metallic;
+    input.F0_dielectric = calculate_F0_dielectric(material.reflectance);
+    input.F0_metallic = material.base_color.rgb;
+    input.F_ab = pbr_lighting::F_AB(material.perceptual_roughness, towards);
+    return view.exposure * pbr_lighting::directional_light(0u, &input, true);
 }
 
 /// How much corners darken sunlight: 0 not at all, 1 fully.
@@ -393,6 +448,12 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
+    if places[1].z > 0.0 && pbr.N.y > 0.0 && pbr.material.diffuse_transmission <= 0.0 {
+        let kept = roofed(in.world_position.xyz);
+        if kept > 0.0 {
+            out.color = vec4(max(out.color.rgb - kept * from_above(pbr), vec3(0.0)), out.color.a);
+        }
+    }
     out.color = main_pass_post_lighting_processing(pbr, out.color);
     // Tells `gleam.wesl` how much of a mirror this is.
     out.color.a += mirror;

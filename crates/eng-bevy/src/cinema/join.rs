@@ -65,9 +65,15 @@ pub struct Joining {
 }
 
 /// The second camera has no objects of its own, so Bevy's pass for them only writes an empty picture. This leaves it out.
-/// Off until it is measured on a real graphics card. Read when a [`SceneCamera`] appears.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+/// Read when a [`SceneCamera`] appears.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct SkipEmptyPass(pub bool);
+
+impl Default for SkipEmptyPass {
+    fn default() -> Self {
+        Self(true)
+    }
+}
 
 /// How much work goes into building the finished picture. Anything but the default is only for measuring.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,10 +116,7 @@ pub struct Shifted(pub RenderTarget);
 
 /// The same in the render world.
 #[derive(Component, Clone, Copy)]
-pub struct Shifting {
-    /// Whether rain falls while the picture is joined, and not in a step of its own.
-    pub(super) with_rain: bool,
-}
+pub struct Shifting;
 
 impl SyncComponent<RenderApp> for Joined {
     type Target = (Joining, Histories);
@@ -162,8 +165,6 @@ pub fn split(
     (SkipEmptyPass(skip), OneLastStep(one_step)): (SkipEmptyPass, OneLastStep),
 ) -> Entity {
     let target = target.cloned().unwrap_or_default();
-    // Nothing would read what it writes.
-    let skip = skip || one_step;
     commands.entity(scene).insert((
         Shifted(target.clone()),
         // Its picture stays in the texture it was drawn in, where the second camera finds it. Without a target Bevy
@@ -260,7 +261,7 @@ fn extract(
             fresh: joined.fresh,
             work: **work,
         });
-        commands.entity(scene).insert(Shifting { with_rain: joined.one_step });
+        commands.entity(scene).insert(Shifting);
     }
 }
 
@@ -458,7 +459,7 @@ pub(super) fn join(
     let attach = |view| {
         Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations::default() })
     };
-    let rain = joining.one_step.then(|| rain.ready(joining.scene, &mut ctx)).flatten();
+    let rain = rain.ready(joining.scene, &mut ctx);
     let veil = rain.as_ref().filter(|rain| rain.veils()).and(pipelines.get_render_pipeline(pipeline.with_rain));
     let empty = ctx.render_device().create_bind_group(
         "join without rain",

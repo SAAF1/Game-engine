@@ -6,7 +6,8 @@
 //! follows from the time alone: the camera moves through the rain and never takes it along.
 
 use super::{
-    join::{HDR, Joined, Joining, NEAREST, Shifting, join},
+    LitFromAbove,
+    join::{HDR, Joined, NEAREST, Shifting},
     roofs::{self, MOST_NEAR, Roofs},
 };
 use crate::{
@@ -21,7 +22,7 @@ use bevy::{
     camera::CameraUpdateSystems,
     core_pipeline::{
         FullscreenShader,
-        schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems},
+        schedule::{Core3d, Core3dSystems},
     },
     ecs::{query::QueryData, system::SystemParam},
     prelude::*,
@@ -236,13 +237,14 @@ impl Plugin for RainPlugin {
         load_shader_library!(app, "rain.wesl");
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
+            .init_resource::<LitFromAbove>()
             .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
             .init_resource::<EyeInWater>()
             .init_resource::<Jumped>()
             .add_systems(Update, remember_jumps.in_set(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
-                ((roofs::measure, roofs::follow).chain().run_if(it_rains), let_it_fall)
+                ((roofs::measure, roofs::follow).chain().run_if(roofs_matter), let_it_fall)
                     .chain()
                     .after(TransformSystems::Propagate)
                     .after(CameraUpdateSystems)
@@ -253,14 +255,13 @@ impl Plugin for RainPlugin {
         render
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, (prepare, prepare_folds).in_set(RenderSystems::Prepare))
-            .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess))
-            .add_systems(Core2d, draw_on_joined.after(join).in_set(Core2dSystems::EarlyPostProcess));
+            .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
     }
 }
 
 /// Or everything still drips from it.
-fn it_rains(rain: Res<Rain>, wet: Option<Res<HowWet>>) -> bool {
-    rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
+fn roofs_matter(rain: Res<Rain>, wet: Option<Res<HowWet>>, above: Res<LitFromAbove>) -> bool {
+    above.roofed || rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
 }
 
 /// Whether the camera jumped since rain was last drawn. [`CameraCut`] is over by then.
@@ -530,7 +531,7 @@ fn prepare_folds(
     }
 }
 
-type PipelineView = (Entity, &'static ExtractedView, Option<&'static RainPipeline>, Option<&'static Shifting>);
+type PipelineView = (Entity, &'static ExtractedView, Option<&'static RainPipeline>, Has<Shifting>);
 
 /// The shader is only loaded once it rains.
 fn prepare(
@@ -540,9 +541,8 @@ fn prepare(
     assets: Res<AssetServer>,
     cameras: Query<PipelineView, With<RainTerms>>,
 ) {
-    for (camera, view, old, shifting) in &cameras {
+    for (camera, view, old, joining) in &cameras {
         let format = view.target_format;
-        let joining = shifting.is_some_and(|shifting| shifting.with_rain);
         if old.is_some_and(|old| (old.format, old.joining) == (format, joining)) {
             continue;
         }
@@ -624,26 +624,6 @@ type Shared<'w> = (
     Res<'w, RenderAssets<GpuShaderBuffer>>,
 );
 
-fn draw(view: ViewQuery<RainView, Without<Shifting>>, shared: Shared, ctx: RenderContext) {
-    draw_on(view.into_inner(), shared, ctx);
-}
-
-/// The scene's camera knows where the drops are, but the picture they fall in is the one built out of several.
-fn draw_on_joined(
-    finished: ViewQuery<(&ViewTarget, &Joining)>,
-    scenes: Query<RainView>,
-    shared: Shared,
-    ctx: RenderContext,
-) {
-    let (target, joining) = finished.into_inner();
-    if !joining.one_step
-        && let Ok(mut view) = scenes.get(joining.scene)
-    {
-        view.0 = target;
-        draw_on(view, shared, ctx);
-    }
-}
-
 /// What [`join`] needs to let the rain fall in the picture before that is stored.
 #[derive(SystemParam)]
 pub(super) struct RainInJoin<'w, 's> {
@@ -666,7 +646,8 @@ pub(super) struct RainReady<'a> {
     pictures: &'a RainPictures,
 }
 
-fn draw_on(view: <RainView as QueryData>::Item<'_, '_>, shared: Shared, mut ctx: RenderContext) {
+fn draw(view: ViewQuery<RainView, Without<Shifting>>, shared: Shared, mut ctx: RenderContext) {
+    let view = view.into_inner();
     let target = view.0;
     let Some(rain) = ready(view, &shared, &mut ctx) else { return };
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {

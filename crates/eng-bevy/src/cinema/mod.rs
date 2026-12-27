@@ -24,11 +24,12 @@ pub(crate) use join::{Joining, Shifted};
 pub use last::OneLastStep;
 pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
+pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
 
 use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
     models::{CameraCut, SceneStatus, check_status},
-    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet},
+    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet, to_render},
     surface::Wetness,
 };
 use bevy::{
@@ -43,7 +44,7 @@ use bevy::{
     image::ImageSamplerDescriptor,
     light::{
         CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, EnvironmentMapLight,
-        ShadowFilteringMethod, Skybox,
+        ShadowFilteringMethod, SimulationLightSystems, Skybox,
     },
     pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::bloom::Bloom,
@@ -139,6 +140,7 @@ impl Plugin for CinemaPlugin {
         ))
         .init_resource::<Without>()
         .init_resource::<OverheadLight>()
+        .init_resource::<LitFromAbove>()
         .init_resource::<Wetness>()
         // Before anything asks for a model.
         .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
@@ -152,6 +154,13 @@ impl Plugin for CinemaPlugin {
                 wait_for_sky.after(check_status),
             )
                 .chain()
+                .run_if(on),
+        )
+        .add_systems(
+            PostUpdate,
+            see_below_deck
+                .after(follow_roofs)
+                .before(SimulationLightSystems::UpdateDirectionalLightCascades)
                 .run_if(on),
         )
         .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
@@ -237,16 +246,53 @@ fn filter_textures(cinema: Res<Cinema>, look: Res<Look>, sampler: Option<Res<Def
     }
 }
 
-/// What becomes of the light from straight above that a sky without a sun adds. Its shadows are so soft that they can
-/// hardly be seen, but their maps cost as much as those of a sun.
+/// What becomes of the light from straight above that a sky without a sun adds. Its shadows on deck are so soft that they
+/// can hardly be seen, but their maps cost as much as those of a sun.
 #[derive(Resource, clap::ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OverheadLight {
     Shadowed,
-    /// It shines through everything.
+    /// Whatever keeps rain off keeps it off too, see `roofs.rs`. Only for surfaces from the cooker. It shines through
+    /// everything else.
     #[default]
+    Roofed,
+    /// It shines through everything.
     Unshadowed,
     /// Only the sky shines.
     Off,
+}
+
+/// Whether such a light is there now and stops at roofs.
+#[derive(Resource, Default)]
+pub(crate) struct LitFromAbove {
+    roofed: bool,
+    /// The eye is below a deck, so the light has shadow maps after all.
+    maps: bool,
+}
+
+impl LitFromAbove {
+    /// Whether surfaces have to look for roofs themselves.
+    pub(crate) fn by_roofs(&self) -> bool {
+        self.roofed && !self.maps
+    }
+}
+
+/// Below a deck, nearly everything in the picture would be too bright, also people and whatever has a plain material. And
+/// little else is in the picture then, so the maps can be paid for. A top high up on a mast is no such roof.
+fn see_below_deck(
+    mut above: ResMut<LitFromAbove>,
+    (roofs, eye, origin): (Res<Roofs>, Res<Eye>, Res<Origin>),
+    mut lights: Query<&mut DirectionalLight, With<ScannedLight>>,
+) {
+    if !above.roofed {
+        return;
+    }
+    let up = roofs.over(to_render(eye.position, &origin));
+    // On the edge it doesn't go back and forth.
+    let maps = if above.maps { (0.1..5.0).contains(&up) } else { (0.3..4.0).contains(&up) };
+    if maps != above.maps {
+        above.maps = maps;
+        lights.iter_mut().for_each(|mut light| light.shadow_maps_enabled = maps);
+    }
 }
 
 fn light_the_world(
@@ -254,7 +300,7 @@ fn light_the_world(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
-    overhead: Res<OverheadLight>,
+    (overhead, mut roofed): (Res<OverheadLight>, ResMut<LitFromAbove>),
     old: Query<Entity, With<ScannedLight>>,
 ) {
     if !cinema.is_changed() && !look.is_changed() && !without.is_changed() && !overhead.is_changed() {
@@ -268,6 +314,8 @@ fn light_the_world(
         None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
     };
     let above = cinema.sky.sun.is_none();
+    let by_roofs = above && lux > 0.0 && *overhead == OverheadLight::Roofed && !without.shadows;
+    *roofed = LitFromAbove { roofed: by_roofs, maps: false };
     if lux == 0.0 || above && *overhead == OverheadLight::Off {
         return;
     }
@@ -280,7 +328,7 @@ fn light_the_world(
         DirectionalLight {
             illuminance: lux * most,
             color: Color::linear_rgb(color.x / most, color.y / most, color.z / most),
-            shadow_maps_enabled: !without.shadows && !(above && *overhead == OverheadLight::Unshadowed),
+            shadow_maps_enabled: !without.shadows && !(above && *overhead != OverheadLight::Shadowed),
             // See `look.rs`.
             shadow_depth_bias: 0.002,
             ..default()

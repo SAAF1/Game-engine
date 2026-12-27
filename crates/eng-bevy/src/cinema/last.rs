@@ -36,16 +36,11 @@ use bevy::{
     shader::ShaderDefVal,
 };
 
-/// Whether the end of the picture is one step or the many it was before. Only for measuring. Read when a
-/// [`SceneCamera`](crate::scene::SceneCamera) appears.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+/// Whether the end of the picture is one step, or one each for glow, tones and sharpness. One step takes the graphics
+/// card less time by its own marks, but on an M1 Pro whole pictures took 0.5 to 1.4 ms longer in all six scenes. Read
+/// when a [`SceneCamera`](crate::scene::SceneCamera) appears.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OneLastStep(pub bool);
-
-impl Default for OneLastStep {
-    fn default() -> Self {
-        Self(true)
-    }
-}
 
 pub struct LastPlugin;
 

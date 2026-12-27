@@ -79,7 +79,7 @@ impl Snapshot {
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
-            many_last_steps: false,
+            one_last_step: false,
         }
     }
 }

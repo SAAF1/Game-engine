@@ -23,18 +23,14 @@ struct Last {
 @group(0) @binding(5) var dt_lut_texture: texture_3d<f32>;
 @group(0) @binding(6) var dt_lut_sampler: sampler;
 
+/// Four reads between texels spread the light as far as the nine of Bevy's own last step.
 fn glowing(uv: vec2<f32>) -> vec3<f32> {
-    let step = 1.0 / vec2<f32>(textureDimensions(glow));
-    var sum = textureSampleLevel(glow, smooth_sampler, uv, 0.0).rgb * 0.25;
-    sum += textureSampleLevel(glow, smooth_sampler, uv + vec2(step.x, 0.0), 0.0).rgb * 0.125;
-    sum += textureSampleLevel(glow, smooth_sampler, uv - vec2(step.x, 0.0), 0.0).rgb * 0.125;
-    sum += textureSampleLevel(glow, smooth_sampler, uv + vec2(0.0, step.y), 0.0).rgb * 0.125;
-    sum += textureSampleLevel(glow, smooth_sampler, uv - vec2(0.0, step.y), 0.0).rgb * 0.125;
-    sum += textureSampleLevel(glow, smooth_sampler, uv + step, 0.0).rgb * 0.0625;
-    sum += textureSampleLevel(glow, smooth_sampler, uv - step, 0.0).rgb * 0.0625;
-    sum += textureSampleLevel(glow, smooth_sampler, uv + vec2(step.x, -step.y), 0.0).rgb * 0.0625;
-    sum += textureSampleLevel(glow, smooth_sampler, uv - vec2(step.x, -step.y), 0.0).rgb * 0.0625;
-    return sum;
+    let step = 0.7071 / vec2<f32>(textureDimensions(glow));
+    var sum = textureSampleLevel(glow, smooth_sampler, uv + step, 0.0).rgb;
+    sum += textureSampleLevel(glow, smooth_sampler, uv - step, 0.0).rgb;
+    sum += textureSampleLevel(glow, smooth_sampler, uv + vec2(step.x, -step.y), 0.0).rgb;
+    sum += textureSampleLevel(glow, smooth_sampler, uv - vec2(step.x, -step.y), 0.0).rgb;
+    return sum * 0.25;
 }
 
 /// A pixel with the glow around it and with film's tones. The glow is the same for its neighbors.
@@ -68,10 +64,13 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     }
     var color = pixel(at, shine);
     if last.sharpness > 0.0 {
-        let a = pixel(at + vec2(0, -1), shine);
-        let b = pixel(at + vec2(-1, 0), shine);
-        let c = pixel(at + vec2(1, 0), shine);
-        let d = pixel(at + vec2(0, 1), shine);
+        // Pixels are drawn in blocks of two by two, and each knows how its color differs from the one beside it and
+        // the one above or below it in its block. Only the other two need their tones worked out again.
+        let side = 1 - 2 * (at & vec2(1));
+        let a = color + dpdxFine(color) * f32(side.x);
+        let b = color + dpdyFine(color) * f32(side.y);
+        let c = pixel(at - vec2(side.x, 0), shine);
+        let d = pixel(at - vec2(0, side.y), shine);
         let low = min(color, min(min(a, b), min(c, d)));
         let high = max(color, max(max(a, b), max(c, d)));
         color = clamp(color + (color - (a + b + c + d) * 0.25) * last.sharpness, low, high);
