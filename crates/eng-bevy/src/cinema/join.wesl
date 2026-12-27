@@ -1,4 +1,5 @@
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
+@if(RAIN) import super::rain::veil_before;
 
 /// Builds a full-size picture out of smaller ones. Each small one is shifted by part of a pixel, so together they hold
 /// more detail than any of them. `history` is the picture so far, and its alpha says how much has gone into each pixel.
@@ -14,14 +15,14 @@ struct Join {
     stretched: f32,
 }
 
-@group(0) @binding(0) var<uniform> join: Join;
-@group(0) @binding(1) var picture: texture_2d<f32>;
-@group(0) @binding(2) var depths: texture_depth_2d;
-@group(0) @binding(3) var motions: texture_2d<f32>;
-@group(0) @binding(4) var history: texture_2d<f32>;
+@group(1) @binding(0) var<uniform> join: Join;
+@group(1) @binding(1) var picture: texture_2d<f32>;
+@group(1) @binding(2) var depths: texture_depth_2d;
+@group(1) @binding(3) var motions: texture_2d<f32>;
+@group(1) @binding(4) var history: texture_2d<f32>;
 /// The depths of the nearest and the farthest thing around each full-size pixel in the last picture.
-@group(0) @binding(5) var nearest_before: texture_2d<f32>;
-@group(0) @binding(6) var smooth_sampler: sampler;
+@group(1) @binding(5) var nearest_before: texture_2d<f32>;
+@group(1) @binding(6) var smooth_sampler: sampler;
 
 struct Output {
     @location(0) picture: vec4<f32>,
@@ -91,8 +92,21 @@ fn same_place(a: f32, b: f32) -> bool {
     return abs(a - b) <= 0.04 * max(a, b) + 1e-7;
 }
 
+/// The depths around this pixel, for the rain.
+@if(RAIN) var<private> codes: array<f32, 9>;
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> Output {
+    var out = joined(in);
+    @if(RAIN) {
+        // Not in the history, or it would be smeared.
+        let veil = veil_before(in.position.xy, in.uv, codes);
+        out.picture = vec4(mix(out.picture.rgb, veil.rgb, veil.a), 1.0);
+    }
+    return out;
+}
+
+fn joined(in: FullscreenVertexOutput) -> Output {
     let last = vec2<i32>(join.small) - 1;
     // Where this pixel is in the small picture, and the sample next to it.
     let at = in.uv * join.small;
@@ -103,6 +117,10 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     var out: Output;
     if join.stretched != 0.0 {
         out.picture = vec4(textureLoad(picture, own_at, 0).rgb, 1.0);
+        @if(RAIN) {
+            let code = textureLoad(depths, own_at, 0);
+            codes = array(code, code, code, code, code, code, code, code, code);
+        }
         return out;
     }
 
@@ -142,6 +160,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
             squares += color * color * near;
             counted += near;
             let depth = textureLoad(depths, texel, 0);
+            @if(RAIN) codes[3 * y + x] = depth;
             farthest = min(farthest, depth);
             if depth > nearest && fars_x[x] + fars_y[y] <= 1.0 {
                 nearest = depth;
@@ -217,8 +236,8 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
 
     let color = select(soft, sum / max(total, 1e-6), total > 1e-3);
     let share = min(total, 1.0);
-    let joined = mix(held, color, share / max(so_far + share, 1e-6));
-    out.history = vec4(max(from_tones(joined), vec3(0.0)), so_far + share);
+    let both = mix(held, color, share / max(so_far + share, 1e-6));
+    out.history = vec4(max(from_tones(both), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
     out.nearest = vec2(nearest, farthest);
     return out;

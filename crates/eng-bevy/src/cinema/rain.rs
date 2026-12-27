@@ -17,7 +17,7 @@ use crate::{
 };
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
-    asset::{embedded_asset, load_embedded_asset},
+    asset::load_embedded_asset,
     camera::CameraUpdateSystems,
     core_pipeline::{
         FullscreenShader,
@@ -43,6 +43,7 @@ use bevy::{
         texture::{CachedTexture, GpuImage, TextureCache},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
+    shader::load_shader_library,
 };
 use eng_core::DVec3;
 use eng_ocean::SeaState;
@@ -231,7 +232,8 @@ pub struct RainPlugin;
 
 impl Plugin for RainPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "rain.wesl");
+        // `join.wesl` needs it too.
+        load_shader_library!(app, "rain.wesl");
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
             .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
@@ -544,22 +546,7 @@ fn prepare(
         if old.is_some_and(|old| (old.format, old.joining) == (format, joining)) {
             continue;
         }
-        let layout = BindGroupLayoutDescriptor::new(
-            "rain",
-            &BindGroupLayoutEntries::sequential(
-                ShaderStages::VERTEX_FRAGMENT,
-                (
-                    uniform_buffer::<ViewUniform>(true),
-                    uniform_buffer::<RainTerms>(true),
-                    texture_depth_2d(),
-                    texture_cube(TextureSampleType::Float { filterable: true }),
-                    sampler(SamplerBindingType::Filtering),
-                    texture_2d_array(TextureSampleType::Float { filterable: false }),
-                    storage_buffer_read_only_sized(false, None),
-                    texture_2d(TextureSampleType::Float { filterable: true }),
-                ),
-            ),
-        );
+        let layout = layout();
         let folds_layout = BindGroupLayoutDescriptor::new(
             "rain_folds",
             &BindGroupLayoutEntries::sequential(
@@ -687,7 +674,7 @@ fn draw_on(view: <RainView as QueryData>::Item<'_, '_>, shared: Shared, mut ctx:
         color_attachments: &[Some(target.get_unsampled_color_attachment())],
         ..default()
     });
-    draw_rain(&rain, &mut pass);
+    draw_rain(&rain, true, &mut pass);
 }
 
 /// Draws the folds of the veils, which the rest reads.
@@ -752,11 +739,44 @@ fn ready<'a>(
     Some(RainReady { pipelines: [veil, drops, splashes, drips], bindings, offsets, terms, pictures })
 }
 
-pub(super) fn draw_rain(rain: &RainReady, pass: &mut wgpu::RenderPass) {
-    let RainReady { pipelines: [veil, drops, splashes, drips], bindings, offsets, terms, pictures } = rain;
-    pass.set_bind_group(0, bindings, offsets);
+/// Of what every step of the rain reads.
+pub(super) fn layout() -> BindGroupLayoutDescriptor {
+    BindGroupLayoutDescriptor::new(
+        "rain",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::VERTEX_FRAGMENT,
+            (
+                uniform_buffer::<ViewUniform>(true),
+                uniform_buffer::<RainTerms>(true),
+                texture_depth_2d(),
+                texture_cube(TextureSampleType::Float { filterable: true }),
+                sampler(SamplerBindingType::Filtering),
+                texture_2d_array(TextureSampleType::Float { filterable: false }),
+                storage_buffer_read_only_sized(false, None),
+                texture_2d(TextureSampleType::Float { filterable: true }),
+            ),
+        ),
+    )
+}
+
+impl RainReady<'_> {
+    /// Whether there are drops too far away to see one by one.
+    pub(super) fn veils(&self) -> bool {
+        self.terms.density > 0.0 && self.pictures.veil
+    }
+
+    pub(super) fn bind(&self, pass: &mut wgpu::RenderPass) {
+        pass.set_bind_group(0, &self.bindings, &self.offsets);
+    }
+}
+
+/// `veil` is false if that was drawn already.
+pub(super) fn draw_rain(rain: &RainReady, veil: bool, pass: &mut wgpu::RenderPass) {
+    rain.bind(pass);
+    let with_veil = veil && rain.veils();
+    let RainReady { pipelines: [veil, drops, splashes, drips], terms, pictures, .. } = rain;
     if terms.density > 0.0 {
-        if pictures.veil {
+        if with_veil {
             pass.set_pipeline(veil);
             pass.draw(0..3, 0..1);
         }

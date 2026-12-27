@@ -131,6 +131,12 @@ pub enum Part {
     Q,
     /// The newest savings, taken back one at a time.
     R,
+    /// Building the finished picture: what the rain and the joining cost.
+    T,
+    /// Draws what [`Part::N`] does once and measures nothing. For many starts in a row, to see whether the card hangs.
+    W,
+    /// The same with shadow maps for the light from above and each last step by itself.
+    V,
 }
 
 /// Rounds of a [`Part`].

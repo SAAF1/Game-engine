@@ -315,6 +315,8 @@ pub struct Histories {
 
 #[derive(Resource, Clone)]
 pub(super) struct Pipeline {
+    /// The same, with the veils of the rain before it.
+    with_rain: CachedRenderPipelineId,
     id: CachedRenderPipelineId,
     layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
@@ -350,23 +352,29 @@ fn prepare(
             ),
         );
         let target = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL });
-        let id = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
-            label: Some("join".into()),
-            layout: vec![layout.clone()],
-            vertex: whole_picture.to_vertex_state(),
-            fragment: Some(FragmentState {
-                shader: load_embedded_asset!(assets.as_ref(), "join.wesl"),
-                targets: vec![target(HDR), target(HDR), target(NEAREST)],
+        let shader = load_embedded_asset!(assets.as_ref(), "join.wesl");
+        let queue = |rain: Option<BindGroupLayoutDescriptor>| {
+            pipelines.queue_render_pipeline(RenderPipelineDescriptor {
+                label: Some("join".into()),
+                layout: vec![rain.clone().unwrap_or_default(), layout.clone()],
+                vertex: whole_picture.to_vertex_state(),
+                fragment: Some(FragmentState {
+                    shader: shader.clone(),
+                    shader_defs: rain.is_some().then(|| "RAIN".into()).into_iter().collect(),
+                    targets: vec![target(HDR), target(HDR), target(NEAREST)],
+                    ..default()
+                }),
                 ..default()
-            }),
-            ..default()
-        });
+            })
+        };
+        let id = queue(None);
+        let with_rain = queue(Some(super::rain::layout()));
         let sampler = device.create_sampler(&SamplerDescriptor {
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             ..default()
         });
-        commands.insert_resource(Pipeline { id, layout, sampler });
+        commands.insert_resource(Pipeline { id, with_rain, layout, sampler });
     }
     let written = pipeline.is_some_and(|pipeline| pipelines.get_render_pipeline(pipeline.id).is_some());
     for (camera, target, old) in &mut cameras {
@@ -451,6 +459,12 @@ pub(super) fn join(
         Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations::default() })
     };
     let rain = joining.one_step.then(|| rain.ready(joining.scene, &mut ctx)).flatten();
+    let veil = rain.as_ref().filter(|rain| rain.veils()).and(pipelines.get_render_pipeline(pipeline.with_rain));
+    let empty = ctx.render_device().create_bind_group(
+        "join without rain",
+        &pipelines.get_bind_group_layout(&BindGroupLayoutDescriptor::default()),
+        &[],
+    );
     let picture = target.post_process_write();
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("join"),
@@ -461,10 +475,14 @@ pub(super) fn join(
         ],
         ..default()
     });
-    pass.set_pipeline(ready);
-    pass.set_bind_group(0, &bindings, &[]);
+    pass.set_pipeline(veil.unwrap_or(ready));
+    match &rain {
+        Some(rain) if veil.is_some() => rain.bind(&mut pass),
+        _ => pass.set_bind_group(0, &empty, &[]),
+    }
+    pass.set_bind_group(1, &bindings, &[]);
     pass.draw(0..3, 0..1);
     if let Some(rain) = &rain {
-        draw_rain(rain, &mut pass);
+        draw_rain(rain, veil.is_none(), &mut pass);
     }
 }

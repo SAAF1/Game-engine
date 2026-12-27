@@ -32,6 +32,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
         Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
         Part::C | Part::E => Change { overhead: OverheadLight::Shadowed, ..everything },
+        Part::V => Change { overhead: OverheadLight::Shadowed, many_last_steps: true, ..everything },
         _ => everything,
     };
     let lines: Vec<(&'static str, Turn)> = match part {
@@ -151,7 +152,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("one shadow sample a pixel, not eight", |change| change.one_shadow_sample = true),
             ("without sky light", |change| change.without.sky_light = true),
         ],
-        Part::N => vec![
+        Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
             ("without what wet things mirror", |change| change.without.wet_mirror = true),
             ("without haze", |change| change.without.haze = true),
@@ -177,6 +178,12 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
                 (change.without.rain, change.without.wet_mirror) = (true, true);
                 (change.without_tones, change.without.smoothing) = (true, true);
             }),
+        ],
+        Part::T => vec![
+            ("without rain", |change| change.without.rain = true),
+            ("without the grey of far rain", |change| change.without.rain_veil = true),
+            ("without drops in the air and their splashes", |change| change.without.rain_drops = true),
+            ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
         ],
         Part::R => vec![
             ("glow, tones and sharpness each in a step of its own", |change| change.many_last_steps = true),

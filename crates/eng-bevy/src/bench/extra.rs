@@ -535,6 +535,11 @@ fn measure(
                 return;
             }
             bench.add(&format!("\neverything was drawn once before measuring: {:.0} s\n", bench.running));
+            if extra.costs.is_some_and(|costs| matches!(costs.part, Some(Part::W | Part::V))) {
+                bench.add("\nNothing else was to be done. Any picture the card lost is named above.\n");
+                exit.write(bench.finish());
+                return;
+            }
             (extra.warming, extra.current) = (false, 0);
         }
         if extra.current == 0 {
