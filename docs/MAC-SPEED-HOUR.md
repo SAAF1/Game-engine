@@ -59,7 +59,18 @@ echo 'scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac
 grep -c . parts.txt   # must say 7
 ./test.sh 7
 ```
-Look at the window while it runs: is the sea there, are there black squares, does it move smoothly? Add that to `notes.txt`. Push `part-7.txt` like the others and tell the owner the frame time of "everything" next to that of part 4 (141 ms). Then go on with the parts that are left.
+Look at the window while it runs: is the sea there, are there black squares, does it move smoothly? Add that to `notes.txt`. Push `part-7.txt` like the others and tell the owner the frame time of "everything" next to that of part 4 (141 ms). Then do part 8.
+
+### Part 8: the same rock with four ships and 400 men
+Part 6 ran in the same slow sea, which hid what men and ships cost. So once more with the cheaper sea, before parts 1 and 2 are repeated:
+```bash
+awk '{print} /^    objects: \[$/ {print "        (name: \"far rock\", body: (kind: Static, layer: World, shape: Box(half: (3.0, 5.0, 3.0)), pose: (position: (3000.0, 0.0, 3000.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),"}' scenarios/battle_four_ships.scenario.ron > scenarios/four_rock.scenario.ron
+diff scenarios/battle_four_ships.scenario.ron scenarios/four_rock.scenario.ron | grep -c 'far rock'   # must say 1
+echo 'scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test d --size 2560x1440 --minutes 7' >> parts.txt
+grep -c . parts.txt   # must say 8
+./test.sh 8
+```
+Push `part-8.txt` and tell the owner the frame times of "everything", "1 ship" and "1 man". Then go on with the parts that are left.
 
 ## 5. Before a second package: parts 2 and 3 don't fit together
 Part 2 says 17 ms a frame for "everything" and has no graphics card times. Part 3 says 149 ms for the same picture, with the card at 137 ms. At least one is wrong. After the last part, please:
