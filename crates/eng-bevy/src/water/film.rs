@@ -9,6 +9,7 @@ use super::{
     blows::{self, Blow, Blows},
     hulls::MAX_HULLS,
     splash::NoSplashes,
+    spouts::Spouts,
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
@@ -53,6 +54,7 @@ impl Plugin for FilmPlugin {
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()
+            .init_resource::<Spouts>()
             .add_systems(
                 Update,
                 (dress, blows::feel, soak, aboard::wet, aboard::show)

@@ -12,6 +12,7 @@ mod ripples;
 mod sea;
 mod shore;
 mod splash;
+mod spouts;
 mod spray;
 #[cfg(test)]
 mod tests;

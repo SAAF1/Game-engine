@@ -9,6 +9,7 @@ use super::{
     blows::{self, Blow, Blows},
     film,
     sea::Swell,
+    spouts::{Spout, Spouts},
 };
 use crate::{
     look::{Look, Quality},
@@ -71,7 +72,8 @@ struct Strike {
     outward: Vec2,
     /// How far its rail is above the water.
     rail: f32,
-    /// Above 0 if the sea came over that rail: how deep it then falls, to where people stand.
+    /// Above 0 if the sea came over that rail: how deep it then falls, to where people stand. Below 0 if water runs out
+    /// of a hole in the side instead: how deep it falls into the sea, times -1.
     pours: f32,
 }
 
@@ -327,6 +329,25 @@ fn pour(blow: &Blow, ago: f64, origin: &Origin) -> Option<Strike> {
     })
 }
 
+/// Water runs out of a ship's side for as long as there is some on her deck. `ago` only turns its pattern.
+fn drain(spout: &Spout, now: f64, origin: &Origin) -> Strike {
+    Strike {
+        place: to_render(spout.place, origin),
+        size: 0.35,
+        water: spout.velocity.as_vec3(),
+        ago: now.rem_euclid(3600.0) as f32,
+        radius: spout.bulges as f32,
+        seed: spout.seed.rem_euclid(4093.0) as f32,
+        slender: spout.much as f32,
+        height: 0.3,
+        share: 0.1,
+        half: 0.15,
+        outward: spout.outward.as_vec2(),
+        pours: -spout.falls as f32,
+        ..default()
+    }
+}
+
 fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark> {
     let size = size_of(at.splash.energy);
     let (ago, life) = (now - at.time, life_of(size));
@@ -376,7 +397,7 @@ fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Ma
 fn throw(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (look, off, blows): (Option<Res<Look>>, Res<NoSplashes>, Res<Blows>),
+    (look, off, blows, spouts): (Option<Res<Look>>, Res<NoSplashes>, Res<Blows>, Res<Spouts>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
     mut materials: ResMut<Assets<DropsMaterial>>,
@@ -393,6 +414,7 @@ fn throw(
         .chain(
             blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)),
         )
+        .chain(spouts.0.iter().filter(|_| !off.0).map(|spout| drain(spout, now, &origin)))
         .collect();
     let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
     thrown.sort_by(|a, b| looks(b.size, b.place).total_cmp(&looks(a.size, a.place)));
@@ -407,8 +429,10 @@ fn throw(
         if let Some(strike) = strike {
             place.translation = strike.place;
             let wide = strike.radius + strike.half + 1.6 * strike.height + 4.0;
-            *bounds =
-                Aabb::from_min_max(Vec3::new(-wide, -4.0, -wide), Vec3::new(wide, 1.3 * strike.height + 3.0, wide));
+            *bounds = Aabb::from_min_max(
+                Vec3::new(-wide, (strike.pours - 1.0).min(-4.0), -wide),
+                Vec3::new(wide, 1.3 * strike.height + 3.0, wide),
+            );
         }
     }
     if !thrown.is_empty() {

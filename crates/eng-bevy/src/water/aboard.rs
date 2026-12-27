@@ -10,9 +10,10 @@ use super::{
     film::order,
     hulls::MAX_HULLS,
     splash::{NoSplashes, thrown_height},
+    spouts::{self, Hole, Spouts},
 };
 use crate::{
-    play::{Splashed, TRAIL_STEP, TrailPoint, Trails},
+    play::{FASTEST, Splashed, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, to_render},
 };
 use bevy::{
@@ -89,6 +90,8 @@ pub struct Wetted {
     pub buffer: Handle<ShaderBuffer>,
     /// How high the deck is, by the ship's name.
     floors: HashMap<String, Box<Floor>>,
+    /// Where water runs out of them again, by the same names.
+    holes: HashMap<String, Vec<Hole>>,
     /// The ships with something wet on them.
     wet: Vec<String>,
 }
@@ -154,6 +157,8 @@ impl Wetted {
         if wanted.is_empty() {
             return None;
         }
+        // This may have been more of the deck.
+        self.holes.remove(name);
         let pick = |all: &[[f32; 3]]| wanted.iter().map(|i| all[*i]).collect::<Vec<_>>();
         let mut part = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pick(corners))
@@ -169,6 +174,15 @@ impl Wetted {
         let Some(deck) = self.floors.get(name) else { return NO_FLOOR };
         let found = deck[square].iter().copied().filter(|y| *y > f32::MIN);
         found.reduce(f32::min).unwrap_or(NO_FLOOR)
+    }
+
+    /// How high the deck is at one edge, in the same space as `width`. A rail may stand on the outermost square.
+    fn edge(&self, name: &str, z: f64, side: f64, [low, high]: [Vec3; 2]) -> Option<f64> {
+        let row = (z - f64::from(low.z)) / f64::from(high.z - low.z) * ALONG as f64;
+        let row = row.clamp(0.0, ALONG as f64 - 1.0) as usize;
+        let from_edge = (0..ACROSS).map(|x| if side > 0.0 { ACROSS - 1 - x } else { x });
+        let decks = from_edge.map(|x| self.deck(name, row * ACROSS + x)).filter(|y| *y < NO_FLOOR);
+        decks.take(2).reduce(f32::min).map(f64::from)
     }
 
     /// From where to where there is a deck, across the ship at `z`, both in her own space.
@@ -299,7 +313,7 @@ fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
 impl FromWorld for Wetted {
     fn from_world(world: &mut World) -> Self {
         let buffer = world.resource_mut::<Assets<ShaderBuffer>>().add(buffer(std::iter::empty()));
-        Self { buffer, floors: HashMap::default(), wet: Vec::new() }
+        Self { buffer, floors: HashMap::default(), holes: HashMap::default(), wet: Vec::new() }
     }
 }
 
@@ -396,6 +410,19 @@ fn downhill(pose: &Pose) -> DVec2 {
     -DVec2::new(up.x, up.z) * GRAVITY / DRAG
 }
 
+/// How a ship moves: her speed, and how she turns.
+fn moves(trail: &[TrailPoint], pose: &Pose, now: f64) -> [DVec3; 2] {
+    let Some(before) = trail.iter().rev().find(|point| point.time < now - 0.1) else { return [DVec3::ZERO; 2] };
+    let seconds = now - before.time;
+    let speed = (pose.position - before.pose.position) / seconds;
+    if speed.length() > FASTEST {
+        return [DVec3::ZERO; 2];
+    }
+    let turned = pose.rotation * before.pose.rotation.inverse();
+    let turned = if turned.w < 0.0 { -turned } else { turned };
+    [speed, turned.to_scaled_axis() / seconds]
+}
+
 impl Wash {
     /// `trail` says how she rolled since. `width` says from where to where the deck goes at some place along her.
     fn from_blow(
@@ -490,7 +517,7 @@ pub fn wet(
     prepared: Res<Prepared>,
     data: Res<SceneData>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (blows, off): (Res<Blows>, Res<NoSplashes>),
+    (blows, off, mut spouts): (Res<Blows>, Res<NoSplashes>, ResMut<Spouts>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
@@ -503,6 +530,7 @@ pub fn wet(
         DVec2::new(sin, -cos) * wind.wind_speed_10m
     });
     let mut ships: Vec<(f32, &str, WetShip)> = Vec::new();
+    let mut runs_out = Vec::new();
     for (name, [low, high]) in prepared.floating.iter().filter(|(name, _)| prepared.masks.contains_key(name)) {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let pose = object.value;
@@ -528,6 +556,21 @@ pub fn wet(
         if wettest <= 0.004 {
             continue;
         }
+        if !washes.is_empty() {
+            let corners = [*low, *high];
+            if !wetted.holes.contains_key(name) {
+                let water = prepared.sides.get(name).map_or(0.0, |sides| sides[0].y);
+                let floor = |z, side| wetted.edge(name, z, side, corners);
+                let holes = spouts::holes(&prepared.masks[name], *low, *high, water, floor);
+                wetted.holes.insert(name.clone(), holes);
+            }
+            let moves = moves(&trail, &pose, now);
+            runs_out.extend(wetted.holes[name].iter().filter_map(|hole| {
+                let beside = DVec2::new(hole.at.x - 0.6 * hole.side, hole.at.z);
+                let stands = (1.8 * washes.iter().map(|wash| wash.at(beside)).sum::<f64>()).min(1.0);
+                spouts::spout(hole, &pose, moves, stands, downhill(&pose), &*prepared.ocean, now)
+            }));
+        }
         ships.push((
             to_render(pose.position, &origin).distance(eye.translation),
             name,
@@ -546,6 +589,9 @@ pub fn wet(
                 }),
             },
         ));
+    }
+    if !(runs_out.is_empty() && spouts.0.is_empty()) {
+        spouts.0 = runs_out;
     }
     ships.sort_by(|a, b| a.0.total_cmp(&b.0));
     ships.truncate(MAX_HULLS);
@@ -685,7 +731,12 @@ mod tests {
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, up);
         let mask = box_mask(LOW * 1.1, HIGH * 1.1);
-        let mut wetted = Wetted { buffer: Handle::default(), floors: HashMap::default(), wet: Vec::new() };
+        let mut wetted = Wetted {
+            buffer: Handle::default(),
+            floors: HashMap::default(),
+            holes: HashMap::default(),
+            wet: Vec::new(),
+        };
         assert!(wetted.board("ship", &mesh, &Transform::IDENTITY, &mask, -1.5, [LOW, HIGH]).is_some());
         assert!((0..SQUARES).all(|square| (wetted.deck("ship", square) - 1.0).abs() < 1e-4));
         assert_eq!(wetted.deck("other", 0), NO_FLOOR);

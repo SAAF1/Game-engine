@@ -25,7 +25,8 @@ struct Strike {
     half: f32,
     outward: vec2<f32>,
     rail: f32,
-    /// Above 0 if the sea came over that rail: how deep it then falls.
+    /// Above 0 if the sea came over that rail: how deep it then falls. Below 0 if water runs out of a hole in the side:
+    /// how deep it falls, times -1. Then `slender` is how much, and `radius` how far the hull bulges out below the hole.
     pours: f32,
 }
 
@@ -43,6 +44,8 @@ const TAU: f32 = 6.283185307;
 const G: f32 = 9.81;
 /// Seconds for which a wave that hit a hull goes on throwing water up.
 const SLAP: f32 = 0.6;
+/// Seconds after which a drop leaves a hole in the side again. No fall takes longer, and an hour has a whole number.
+const AGAIN: f32 = 0.9;
 /// Seconds the picture's shutter is open.
 const SHUTTER: f32 = 0.012;
 
@@ -76,11 +79,28 @@ fn vertex(in: Vertex) -> Drop {
     var out: Drop;
     out.position = vec4(2.0, 2.0, 2.0, 1.0);
     let s = air.strikes[get_tag(in.instance_index)];
-    let card = u32(in.position.z);
+    var card = u32(in.position.z);
     if s.size <= 0.0 || in.position.z >= s.share * air.cards {
         return out;
     }
     let seed = s.seed;
+    let drains = s.pours < 0.0;
+    var since = 0.0;
+    var thins = 1.0;
+    // Where the stream meets the sea it splashes a little.
+    let foot = drains && card % 4u == 3u;
+    let drop = sqrt(max(-2.0 * s.pours, 0.0) / G);
+    if drains {
+        // Each card leaves again and again, looks different each time, and rests while little runs.
+        let turns = s.ago / AGAIN + chance(card, seed, 14u);
+        since = fract(turns) * AGAIN;
+        let needs = 0.5 * chance(card, seed, 15u);
+        thins = smoothstep(needs, needs + 0.2, s.slender);
+        card += 1600u * (u32(turns) % 1000u);
+        if thins == 0.0 || since > select(drop, 0.45, foot) {
+            return out;
+        }
+    }
     let beat = sqrt(s.size / G);
     let fastest = sqrt(2.0 * G * s.height);
     let kind = card % 16u;
@@ -107,7 +127,11 @@ fn vertex(in: Vertex) -> Drop {
     var starts = vec3(0.0);
     var strong_here = 1.0;
     let pours = s.pours > 0.0;
-    if pours {
+    if drains {
+        born = s.ago - since;
+        slows = 1.0;
+        size = mix(0.07, 0.15, chance(card, seed, 5u)) * mix(0.7, 1.3, s.slender);
+    } else if pours {
         // The top of the wave tips over the rail, whole at first, and tears as it falls on board.
         let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
         let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
@@ -179,13 +203,30 @@ fn vertex(in: Vertex) -> Drop {
     let falls = vec3(0.0, -G * slows, 0.0);
     let final_speed = carried + falls;
     let way = final_speed * age + (v - final_speed) * slows * (1.0 - left);
-    let velocity = final_speed + (v - final_speed) * left;
+    var velocity = final_speed + (v - final_speed) * left;
     let deepest = select(0.6 * s.size + 0.5, s.pours - 0.1 + starts.y, pours);
-    if velocity.y < 0.0 && way.y < -deepest {
+    if !drains && velocity.y < 0.0 && way.y < -deepest {
         return out;
     }
     var place = s.place + s.water * born + starts + radial * from_middle + way;
-    if wall && !pours {
+    if drains {
+        // An arc beside the hole, wherever that is now. Low down the stream has spread.
+        let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
+        let speeds = (0.4 + 1.1 * s.slender) * mix(0.85, 1.05, one);
+        let fell = 0.5 * G * age * age;
+        // A hull that gets wider below pushes it out.
+        let least = s.radius * smoothstep(0.0, 0.7, -fell / s.pours) + 0.04;
+        let aside = (two - 0.5) * (0.12 + 0.4 * age);
+        place = s.place + away_from_hull * max(speeds * age, least) + along_hull * aside + carried * 0.2 * age * age
+            - vec3(0.0, fell + 0.05 * three, 0.0);
+        velocity = s.water + away_from_hull * speeds - vec3(0.0, G * age, 0.0);
+        if foot {
+            let hops = away_from_hull * (0.9 * one + 0.1) + along_hull * 1.6 * (two - 0.5) + vec3(0.0, 2.0 * three, 0.0);
+            place = s.place + away_from_hull * max(speeds * drop, s.radius + 0.04) + vec3(0.0, s.pours - fell, 0.0)
+                + hops * age;
+            velocity = s.water + hops - vec3(0.0, G * age, 0.0);
+        }
+    } else if wall && !pours {
         // Nothing flies through the planks. Only above the rail does the wind carry it across the deck.
         let base = s.place + s.water * s.ago;
         let clear = dot(place - base, away_from_hull);
@@ -196,7 +237,11 @@ fn vertex(in: Vertex) -> Drop {
             place += away_from_hull * (0.06 - clear);
         }
     }
-    let flight = select(2.0 * fastest / G, fastest / G + sqrt(2.0 * (s.height + s.pours) / G), pours);
+    var flight = select(2.0 * fastest / G, fastest / G + sqrt(2.0 * (s.height + max(s.pours, 0.0)) / G), pours);
+    if drains {
+        // It stays whole for most of the way.
+        flight = select(3.0 * drop, 0.6, foot);
+    }
     let part = saturate(age / flight);
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
@@ -206,7 +251,7 @@ fn vertex(in: Vertex) -> Drop {
     let away = (view.clip_from_world * vec4(place, 1.0)).w;
     let pixel = 2.0 * max(away, 0.01) / (view.clip_from_view[1][1] * view.viewport.w);
     let drawn = max(size, 1.3 * pixel);
-    let covers = fades * (size / drawn) * (size / drawn);
+    let covers = thins * fades * (size / drawn) * (size / drawn);
 
     // A picture shows drops as streaks along their way.
     let to_eye = normalize(view.world_position - place);
@@ -219,7 +264,7 @@ fn vertex(in: Vertex) -> Drop {
     let side = cross(along, to_eye) * select(-1.0, 1.0, chance(card, seed, 8u) < 0.5);
     let long = drawn + min(0.5 * SHUTTER * fast, 1.5 * drawn);
     // Clusters are drawn stretched too, because water leaves in threads.
-    let threads = mix(1.7, 1.0, max(smoothstep(0.0, 0.5, part), mist));
+    let threads = select(mix(1.7, 1.0, max(smoothstep(0.0, 0.5, part), mist)), 3.0, drains && !foot);
     out.world = place + side * in.position.x * drawn / sqrt(threads) + along * in.position.y * long * threads;
     out.position = position_world_to_clip(out.world);
     let pick = chance(card, seed, 9u);
@@ -236,7 +281,7 @@ fn vertex(in: Vertex) -> Drop {
         // A sheet has lumps and hollows. Without them it is one flat, bright patch.
         let lump = vec3(chance(its, seed, 94u), chance(card, seed, 11u), chance(card, seed, 12u)) - 0.5;
         outward = 0.6 * away_from_hull + 1.5 * lump;
-        dense = max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part);
+        dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
     out.out_of = vec4(outward, dense);
     out.right = side;
