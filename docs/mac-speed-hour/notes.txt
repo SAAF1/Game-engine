@@ -401,3 +401,30 @@ MAC-LOOP, JOB 32-shore-and-breeze (194f3015)
 - HOW THE SHORE LOOKS, job32.png: white foam along the beach, dark wet ground at the water's edge, stones, the hut, golden mist over the hills. Good.
   Two things: a few small soft whitish blots hang over the sea (left picture), and the ship drifts toward the beach; in the right picture the bow is
   close to land. That may be why this scene gets slower within a minute; not tested.
+
+MAC-LOOP, JOB 33-why-scenes-slow-down (cfc47d78)
+- All three parts exit code 0, no crash, no hang in macOS's log, macOS's heat level 0 (normal) throughout.
+- Pictures drawn in each "everything" line, in order:
+    part 1 breeze, test q:       83 81 84 81 78 82 85 81 82 81 78 82 77 76 76 74 72 67 64 65 67 67 64 68 62
+    part 2 target_storm, test q: 55 55 53 48 44 42 41 43 41 43 42 43 39 42 43 49 43 44 43 43 41 41 39 41 43
+    part 3 breeze, test n:       83 84 82 81 78 82 84 82 82 81 79 83 78 75 77 75 74 63 64
+  breeze first/last: 17.1 / 21.8 ms (part 1), 17.0 / 22.5 (part 3). target_storm 26.0 / 32.6.
+- THE PICTURES SHOW A CHANGE IN BOTH SCENES. Seconds are counted from the window's opening.
+  BREEZE (job33-breeze.jpg at 9, 132, 214, 255 s; job33-deck-gets-wet.jpg: left part 1 at 152, 173, 193 s, right part 3 at 91, 152, 173 s):
+    until about 150 s the deck is only damp from rain. Then sea water with white foam lies at the bow on the left, and spreads. At 173 s in part 3 a wave
+    breaks over the bow. By 214 s the front half of the deck is under a grey sheet of water with foam. The sky is also greyer late.
+    The big fall in speed comes at about the same time. The slow slide before it (about 82 to 75) begins a little earlier. This is timing, not proof.
+  TARGET_STORM (job33-shore-storm.jpg at 9, 50, 132, 234 s): the ship sails in to the beach and turns. At 9 s the land is a far strip, at 50 s the hut is
+    close, at 132 s beach and hills fill the left half, at 234 s the bow points at the beach. So it draws another view, not the same one slower.
+    Nearly all of the fall comes in the first 50 s or so.
+- WHICH PART GROWS IN BREEZE: none of those switched off explains it. Saved in rounds 1, 2, 3, ms of the frame:
+    ships 2.5 3.0 4.9 | sky 0.2 -0.3 -0.4 | wet film 0.9 0.8 -0.1 | spray -0.5 -0.3 0.0 | surface noise 1.5 1.1 1.7 | corner shading 0.6 0.9 -0.4
+    one shadow sample -0.6 -0.2 0.7 | sky light 0.5 0.4 2.2
+    test n: rain 1.9 1.2 1.6 | what wet things mirror 2.3 2.2 3.1 | haze 1.8 1.0 0.9 | glow -0.4 0.2 0.8 | tones 0.8 0.9 1.6 | sharpness -0.2 to 0.5, then -1.8
+  "Without ships" in round 3 is doubtful: 4.9 ms of the frame, but -0.65 of the graphics card, and only 59 pictures against 72 before and 67 after.
+  So turning the wet film off does not bring the time back although the deck is under water. Not measured: the work of moving the water on deck, and
+  the sea late in the run.
+- WHAT WET THINGS MIRROR costs 2.26 ms of the frame (2.16 to 3.12) in breeze, 2.57 of the graphics card.
+- target_storm: the largest single saving is corner shading, 1.8 ms. Everything else is about 1 ms or less, within what the lines jump by.
+- "Without ships" leaves a flat pale sheet with the outline of a deck on the sea (first picture of job33-breeze.jpg, during the warm-up). So something of the
+  ship is still drawn, perhaps the wet film. [guess]
