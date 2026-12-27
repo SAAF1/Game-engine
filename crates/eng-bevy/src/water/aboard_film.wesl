@@ -105,8 +105,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // The picture can't hold more than 65504, and the sun in still water comes near.
     light = min(light, vec3(200.0));
     // Planks that are dark already need less of it to look wet, and show through more.
-    // The deeper it stands, the less of them comes through.
-    let hides = mix(0.42, 0.74, deck.soaks) * mix(0.7, 1.0, smoothstep(0.0, 0.15, deep));
+    // Clear water hides next to nothing, only where it is deep and full of air. From the side its mirror does.
+    let mirrors = pow(1.0 - saturate(dot(pbr.N, pbr.V)), 5.0);
+    let hides = max(mix(0.12, 0.6, deck.soaks) * mix(0.5, 1.0, smoothstep(0.0, 0.2, deep)), mirrors);
     let color = vec4(light, mix(mix(0.42 * damp, hides, stands), 0.92, white));
     return through_air(deck.air, main_pass_post_lighting_processing(pbr, color), in.world_position.xyz);
 }

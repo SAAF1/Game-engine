@@ -248,8 +248,9 @@ fn vertex(in: Vertex) -> Drop {
         tilt = mix(1.2, 0.35, two * strong);
         from_middle = 0.3 * three * s.size;
         slows = 1.5;
-        size = s.size * mix(0.12, 0.42, pow(chance(card, seed, 5u), 2.0));
-        if kind == 15u {
+        // Large pieces only where it tips over. What falls on board is torn small.
+        size = s.size * mix(0.06, mix(0.3, 0.14, smoothstep(0.1, 0.4, one)), pow(chance(card, seed, 5u), 2.0));
+        if kind >= 13u {
             mist = 1.0;
             size = s.size * mix(0.3, 0.6, three);
         }
@@ -267,6 +268,13 @@ fn vertex(in: Vertex) -> Drop {
         slows = mix(0.45, 2.0, three * three);
         // Large pieces only in the first moment. After that fine drops and mist carry it.
         size = s.size * mix(0.06, mix(0.26, 0.13, smoothstep(0.1, 0.4, one)), pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
+        if kind >= 10u && kind < 13u {
+            // Froth that stays low, all along the planks where the wave meets them.
+            starts = along_hull * (2.0 * two - 1.0) * s.half * 1.4;
+            speed *= 0.35;
+            tilt = 0.4 + 0.7 * three;
+            size = s.size * mix(0.07, 0.2, chance(card, seed, 5u));
+        }
         if kind >= 13u {
             mist = 1.0;
             slows = 0.32;
@@ -482,8 +490,8 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     // whole has a bright and a dark side too.
     out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
-    let white = mix(vec3(0.4, 0.45, 0.46), vec3(0.84, 0.86, 0.87), max(thick, in.state.z));
-    out.color = white * mix(0.65, 1.0, through);
+    let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), max(thick, in.state.z));
+    out.color = white * mix(0.75, 1.0, through);
     out.rough = mix(0.3, 1.0, in.state.z);
     // Only what is thick or full of air hides what is behind it.
     out.hides = alpha * select(mix(0.35, 1.0, thick) * mix(1.0, 0.6, broken), 1.0, mist);
@@ -491,6 +499,8 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     // Drops bend light on, so they glow in front of the sun, most of all at their thin edges.
     let thin = (1.0 - thick) * (1.0 - thick);
     out.glows = through * mix(0.02, 0.2, thin) * pow(toward, 8.0);
+    // In dense white water the light goes from drop to drop and comes out on all sides, also where the sun is beside it.
+    out.glows += 0.09 * through * max(thick, in.state.z);
     return out;
 }
 
