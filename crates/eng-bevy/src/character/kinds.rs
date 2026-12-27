@@ -52,6 +52,7 @@ mod tests {
         );
         assert_eq!(Kind::read(r#"{"kind":"hair"}"#), Some(Kind::Hair));
         assert_eq!(Kind::read(r#"{"kind":"strands"}"#), Some(Kind::Strands));
+        assert_eq!(Kind::read(r#"{"kind":"small"}"#), Some(Kind::Small));
     }
 
     #[test]

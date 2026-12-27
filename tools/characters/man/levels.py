@@ -90,7 +90,6 @@ def add_to_manifest(text, names, height):
     return text
 
 
-
 def write(add, levels, argv):
     """Runs a step on two files: <in.glb> <out.glb> <in.model.ron> <out.model.ron>. `levels`: the changed manifest."""
     source, target, manifest, new_manifest = argv

@@ -6,7 +6,7 @@ use crate::scene::CurrentFrame;
 use bevy::{
     ecs::{entity_disabling::Disabled, query::Allow},
     mesh::morph::MorphWeights,
-    platform::collections::HashSet,
+    platform::collections::HashMap,
     prelude::*,
     transform::TransformSystems,
 };
@@ -77,16 +77,18 @@ fn look(
     frame: Option<Res<CurrentFrame>>,
     men: Query<&Gaze>,
     out_of_view: OutOfView,
-    balls: Query<(&BallOf, &Visibility)>,
+    balls: Query<(&BallOf, &Visibility, Has<Disabled>), Allow<Disabled>>,
     mut eyes: Query<(&EyeOf, &mut Transform)>,
     mut faces: Query<(&LidsOf, &mut MorphWeights)>,
 ) {
     let time = frame.map_or(0.0, |frame| frame.0.time);
-    // A ball of a detail level that isn't drawn is hidden or put aside. See `models`.
-    let drawn = balls.iter().filter(|(_, shown)| **shown != Visibility::Hidden);
-    let with_eyes: HashSet<Entity> = drawn.map(|(ball, _)| ball.0).collect();
+    // Whether one of his balls is drawn. Those of other detail levels are hidden or put aside. See `models`.
+    let mut sees = HashMap::<Entity, bool>::default();
+    for (BallOf(man), shown, aside) in &balls {
+        *sees.entry(*man).or_default() |= !aside && *shown != Visibility::Hidden;
+    }
     let now = |man: Entity| {
-        let gaze = men.get(man).ok().filter(|_| with_eyes.contains(&man) && !out_of_view.has(man))?;
+        let gaze = men.get(man).ok().filter(|_| sees.get(&man) != Some(&false) && !out_of_view.has(man))?;
         let (way, shut) = match *gaze {
             Gaze::Idle(seed) => (glance(seed, time), blink(seed, time)),
             Gaze::Fixed { left, up } => (Vec2::new(left, up), 0.0),
@@ -162,5 +164,30 @@ mod tests {
         assert!((0..steps).all(|i| glance(7, at(i)).abs().cmple(FARTHEST).all()));
         assert_ne!(glance(7, 10.0), glance(8, 10.0));
         assert_eq!(glance(7, 10.0), glance(7, 10.0));
+    }
+
+    #[test]
+    fn only_eyes_that_are_drawn_move() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>();
+        plugin(&mut app);
+        // His joint, after a picture in which his eyeballs, if he has any, are as `balls` says.
+        let mut turned = |balls: &[(Visibility, bool)]| {
+            let man = app.world_mut().spawn((Gaze::Fixed { left: 20.0, up: 0.0 }, Transform::default())).id();
+            let joint = app.world_mut().spawn((Name::new("eye_l"), Transform::default(), ChildOf(man))).id();
+            for &(shown, aside) in balls {
+                let ball = (Name::new("eye_l"), Mesh3d::default(), Transform::default(), shown, ChildOf(man));
+                let ball = app.world_mut().spawn(ball).id();
+                if aside {
+                    app.world_mut().entity_mut(ball).insert(Disabled);
+                }
+            }
+            app.update();
+            app.world().get::<Transform>(joint).unwrap().rotation != Quat::IDENTITY
+        };
+        assert!(turned(&[(Visibility::Inherited, false), (Visibility::Hidden, false)]));
+        assert!(!turned(&[(Visibility::Hidden, false), (Visibility::Inherited, true)]));
+        // Another workshop may call them something else.
+        assert!(turned(&[]));
     }
 }

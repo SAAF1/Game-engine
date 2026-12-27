@@ -21,8 +21,8 @@ MARGIN = 3
 # From which share of the picture's height up the level before is drawn, and of each part the level it is made from and
 # its triangles. `hair` is the solid shape.
 LEVELS = {
-    "_LOD4": (0.15, dict(face=(2, 380), neck=(2, 60), eye_r=(3, 12), eye_l=(3, 12), body=(2, 420), kerchief=(2, 120), shirt=(3, 720), trousers=(1, 360), hair=(3, 330))),
-    "_LOD5": (0.05, dict(face=(2, 110), neck=(2, 20), eye_r=(3, 4), eye_l=(3, 4), body=(2, 160), kerchief=(2, 40), shirt=(3, 230), trousers=(1, 130), hair=(3, 90))),
+    "_LOD4": (0.2, dict(face=(2, 380), neck=(2, 60), eye_r=(3, 12), eye_l=(3, 12), body=(2, 420), kerchief=(2, 120), shirt=(3, 720), trousers=(1, 360), hair=(3, 330))),
+    "_LOD5": (0.08, dict(face=(2, 110), neck=(2, 20), eye_r=(3, 4), eye_l=(3, 4), body=(2, 160), kerchief=(2, 40), shirt=(3, 230), trousers=(1, 130), hair=(3, 90))),
 }
 # Hair that stands further off the skin than this, in metres, becomes a shape. Shorter hair is painted on.
 PAINTED = 0.005
@@ -199,6 +199,16 @@ def normals(pos, tri):
     return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
 
 
+def turned(normal, pos, tri):
+    """Corners left over from a fold or an inner layer can point away from the few triangles that are left, which then
+    shade black. Those take the direction of the triangles that meet there."""
+    own = (normals(pos, tri) * normal).sum(1)
+    _, place = np.unique(pos, axis=0, return_inverse=True)
+    place = place.reshape(-1)
+    welded = normals(pos[np.unique(place, return_index=True)[1]], place[tri])[place]
+    return np.where((own < 0.4)[:, None] & (np.linalg.norm(welded, axis=1) > 0.5)[:, None], welded, normal)
+
+
 def solid_hair(pos, area, color, skins):
     """One smooth shape round the hair, without the side that lies on the skin."""
     low, top = pos.min(0) - 6 * CELL, pos.max(0) + 6 * CELL
@@ -250,7 +260,7 @@ def add_level(model, sheet, level, budgets, solid, material):
         made = {k: v[use] for k, v in values.items()}
         made = dict(
             POSITION=np.float32(made["pos"]),
-            NORMAL=np.float32(made["normal"]),
+            NORMAL=np.float32(turned(made["normal"], made["pos"], inverse.reshape(-1, 3))),
             TEXCOORD_0=np.round(np.clip(sheet.place(name, made["uv"]), 0, 1) * 65535).astype(np.uint16),
             JOINTS_0=still[made["joints"]].astype(np.uint8),
             WEIGHTS_0=made["weights"],

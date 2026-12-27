@@ -1,8 +1,7 @@
 """Adds the very last detail level to a man, for wide shadow maps and for men a few pixels tall:
 python -m man.add_speck <in.glb> <out.glb> <in.model.ron> <out.model.ron>, after `add_small`.
 
-A few hundred triangles in one part and no pictures:
-each part of him has the average colour that he shows there."""
+A few hundred triangles in one part and no pictures: each part of him has the average colour that he shows there."""
 import sys
 
 import numpy as np
