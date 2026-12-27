@@ -38,19 +38,31 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
   over the solid parts of the picture and the sea, not Bevy's fog, which knows only one color. It reads the depth of what is
-  drawn, not the one drawn first, in which shallow water is missing. Spray and the wet film are drawn after it and work out the
+  drawn, not the one drawn first, in which shallow water is missing. Rain does the same. Spray and the wet film are drawn after it and work out the
   same haze themselves, with `through_air.wesl`. Glass and hair get none. That is right nearby. A big pane kilometres away would look too clear.
 - **`visibility_km` is the one number for how thick the haze is.** It grows with the distance cubed: at a tenth of the
   visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
   thick fog. `haze_glow` lets it take the sun's color, and `haze_tint` warms or cools it on its own. The lowest degrees of
   the sky blend into it, or a line would show where the sea ends. `haze_band` says how far up, in degrees.
+  What rain hides comes on top, so a light with rain needs a larger `visibility_km` than without.
 - **`mist`** hangs patches of haze over far land, from some metres up, so the sea below stays clear. They are four soft layers
   around the eye that take their shape from places in the world, so they pass by as one sails, and drift with the time. It
   doesn't know the land: hills far higher than 60 m stand out of it. 0 costs nothing, and the lowest quality leaves it out.
-- **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
-  it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
+- **Rain, wetness and `clear_m`** belong to a light, and are the least there is: `--rain` and `--wet`, or the resources `Rain` and
+  `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
+- **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they
+  are and how fast they fall. Drops have places in the world, so a moving camera passes them, and streaks are as long as a
+  drop moves past the camera while a shutter is open. Farther than about 60 m they are veils. Both take their light from the sky
+  behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
+- **Where drops land** they splash: within 14 m of the eye on decks, roofs, sea and beach. They also leave rings on water and in puddles (`drops.wesl`), and farther out
+  small white spots. Clothes, hair and skin get as wet as everything else. Only `rain: Full` has the rings.
+- **Drips** (`cinema/drips.rs`) fall from yards, ropes, rails and the feet of sails that rain gets to, and go on until things are dry.
+- **Roofs** (`cinema/roofs.rs`) keep drops out: a picture of each object's highest surfaces, taken once from its triangles when it first rains. Only what is straight
+  above counts, because nothing knows where walls are. Land and anything longer than 150 m is no roof, nor is what is narrower than 0.8 m. At most 4 objects count at a time, the nearest.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
-- **Order of effects:** solid things, haze, see-through things, smoothing over frames, drizzle, glare, tone mapping, then `finish` (sharpness, corners, grain).
+- **Wet floors mirror what stands on them** (`cinema/gleam.rs`), as far as the picture shows it. The surfaces themselves only
+  mirror the sky. It draws nothing while nothing is wet, or with `wet_mirror: false` in a quality step.
+- **Order of effects:** solid things, mirrors on wet floors, haze, see-through things, smoothing over frames, rain, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that

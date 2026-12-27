@@ -35,12 +35,22 @@ The lead has the tour and the Mac build.
 ## Speed
 `@saaf1` asked to use the Mac's numbers for strong optimizations. The numbers: [`MAC-RESULTS-2026-12-27.md`](../../docs/MAC-RESULTS-2026-12-27.md), and [the note from the Mac](https://github.com/SAAF1/Game-engine/blob/collab/mac-runner-note/collab/messages/2026-12-27-mac-crowd-battle-numbers-and-go.md). Read off the screen on the M1 Pro at 2560×1440, `Max`: 42 to 61 ms on the graphics card, and 1 sailor instead of 100 changed almost nothing in one pair (60.8 and 60.4 ms).
 
-The goal is 33 ms or less in the storm at 2560×1440, `Max`, on that Mac, and less in calmer scenes. Order, unless measuring says otherwise:
+The goal is under "How far to aim". Order, unless measuring says otherwise:
 1. **Know what costs what at `Max`:** sea, mirror, corner shading, surface noise, haze, smoothing, shadows. One line each, from one command that also runs on a Mac.
 2. **Draw fewer pixels and enlarge them well** (MetalFX on the Mac). `m2/l2-fewer-pixels` has a start.
 3. **Surface noise:** 4.7 to 6.2 ms on the detailed ship. Slow, broad layers into a texture, and no fine layers where they are smaller than a pixel.
 4. **People:** coarser models in shadows and further away. #136 may have part of it.
 5. What the full-screen passes waste: work at full size that could be done at half, or for pixels nobody sees.
+
+**The scene to win: the full battle.** `@saaf1` wants all of it at once at `Max` on that Mac: two ships firing, smoke, a hundred people, everything moving, a storm, rain, and waves that crash over the ship and leave water behind. Smoke and the new water don't exist yet or are being made tonight, so measure "Everything" from the Mac's note until they do, and leave room: a budget in milliseconds for each part, with smoke, spray and rain in it from the start.
+
+**How far to aim.** `@saaf1`: **60 pictures a second with a huge, complex battle on screen, at `Max`, 2560×1440.** That is 16.7 ms for everything, so plan for about 14 on the graphics card. Nobody cares about more than 60, or about a simple scene that runs fast. Once a scene holds 60, spend what is left on more: more ships, people, smoke, drops, foam and rigging, at the same quality. 33 ms is a step on the way.
+
+They want to aim for 100x and find 10x too small. So ask of every pass and effect: how would this be done in a hundredth of the time? Work that is stored, shared or skipped can get there, and polishing the same code can't. Ask it before tuning anything, and report how much can be on screen at 60, not only the time of one scene.
+
+Write down what was measured, never the aim. The owner's Mac is asleep tonight, so times come from GitHub's Macs until the morning.
+
+**Many tricks, not one.** Savings multiply: three that each halve the time make eight. Keep a table in your notes: idea, what it could save, what it did save, what it costs in looks, kept or dropped and why. Dropped ideas stay in it. The lead has ideas collected from other games and engines in [`docs/SPEED-IDEAS.md`](../../docs/SPEED-IDEAS.md).
 
 **The bigger goal: spend nothing on what a player can't see.** `@saaf1` wants ten times, and says anything a human playing can't tell is fair game. Take 10x as the number to chase, not to promise. Go through all of these, write down for each what it could save here, then build the best first:
 - **Pixels in space:** a quarter of the pixels, enlarged over time.
@@ -51,7 +61,7 @@ The goal is 33 ms or less in the storm at 2560×1440, `Max`, on that Mac, and le
 - **Shadows:** coarse models, far ones refreshed in turn.
 - **The fixed part.** From two sizes in speed test 2, the detailed ship took roughly 9 ms that didn't depend on the number of pixels. That alone caps what fewer pixels can give, so triangles, draws and shadows count too.
 
-Judge in motion, not only in stills: shimmer, trails behind the ship, rigging that crawls and foam that boils are what players do notice. Part of the time saved may go back into a better picture, once 30 is safe.
+Judge in motion, not only in stills: shimmer, trails behind the ship, rigging that crawls and foam that boils are what players do notice.
 
 An optimization counts only with a time before and after from the same machine and scene, and a pair of pictures where a strict eye finds no difference at normal size. Times from GitHub's Macs show the direction, not the milliseconds of an M1 Pro. A lower default quality is not an optimization.
 
@@ -71,6 +81,47 @@ An optimization counts only with a time before and after from the same machine a
 
 ## Notes per job
 Each job adds its own part here when it ends a step: done, left, tried without success.
+
+### Rain (`night/rain`)
+**Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
+- **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
+- **Cost:** nothing when dry. With rain, one full-screen pass (the veil: 6 to 12 noise lookups made in the shader, nine reads of the depth, one of the sky) and up to 96,000 small streaks (36,000 before the review). I expect 1 ms at 2560×1440 on an M1 Pro. **Not measured**, there is no GPU here.
+- **Off switch:** `rain: Off`, `Few` or `Full` in each quality step of a look. Left out, `low` has `Few` (a third of the drops) and `medium` has `Full`.
+- **Hooks elsewhere:** `cinema/mod.rs` (`make_rain`, `Rainy` in `dress_cameras`), `cinema/file.rs`, `options.rs`, `view.rs`, `capture.rs`, `snapshot.rs`, `studio.rs`, `eng-shot.rs` and `xtask/src/visual/` for the options.
+- **After the review:** near and far rain read the depth of the finished picture; whether the eye is in the water follows the real ground; roofs cost nothing in dry scenes and those of removed things go; drops no longer jump when the rain changes. Tests now cover all but the depth, sheltering in the shader too. Hooks for it: `water/shore.rs` (`Floor::depth`), `water/mod.rs` (`EyeInWater`), and `visibility_km` 3.5 instead of 2 for the overcast light in `assets/looks/`, because the rain's veil now adds to the haze. Measuring a roof is **not timed**.
+- **Left:** slanting rain doesn't blow in through doors or under a deck's edge. Only looked at in still pictures, not in a film. The wind is that of the whole scene, without gusts.
+- **Tried without success:** following the slant up to the roof. Without walls in the height picture it rained inside the boathouse.
+
+**Step 2, wet things: done.** Pictures in the same folder: [`2-deck-before-after.jpg`](../../docs/pictures/2026-12-27-night/rain/2-deck-before-after.jpg) and [`2-shore-before-after.jpg`](../../docs/pictures/2026-12-27-night/rain/2-shore-before-after.jpg) (`--wet 1`, the left halves are from before Look's fog), [`2-deck-rain.jpg`](../../docs/pictures/2026-12-27-night/rain/2-deck-rain.jpg), [`2-low-sun.jpg`](../../docs/pictures/2026-12-27-night/rain/2-low-sun.jpg).
+- **The rain on deck:** nearly three times as many drops, most of them across the deck. Few catch the light well, most hardly do, and no two are as long or thick. So they no longer look like scratches.
+- **Why the deck stayed matte grey:** three things at once. The wet color was about six times too dark, so only the reflection was left to see. One puddle covered nearly the whole deck. And nothing but the plain sky was mirrored in it, which looks like grey paint.
+- **Now:** wet wood keeps half its light and more of its color, no two boards shine alike, puddles fill shallow hollows from the seams, and stone, sailcloth, rope and earth each get wet in their own way (`surface/surface.wesl`). Wet floors also mirror what stands on them: the new pass `cinema/gleam.*` looks for it in the picture.
+- **Rain wets by itself**, a drizzle too: `how_wet` in `surface/mod.rs`. So the overcast light of the looks, which has always asked for a drizzle of 0.35, now has a wet deck. `wetness:` still sets the least. The deck gets wet within 15 s and dries within four minutes (`HowWet` in `surface/wet.rs`).
+- **Also fixed from step 1:** in rain, a hard-edged piece of sea was missing at the shore. Rain now reads the depth of the finished picture, because the early one leaves out shallow water.
+- **Cost:** the surface shader costs the same when dry, and a little more noise when wet. `gleam` is one full-screen pass that only runs while something is wet. It stops at once on dry pixels and reads the depth about 30 times on wet ones. I expect at most 1 ms at 2560×1440 on an M1 Pro. **Not measured.**
+- **Off switch:** `wet_mirror: false` in a quality step. Left out, only `medium` has it.
+- **Hooks elsewhere:** `character/` (one number, `wet`, for clothes, hair and skin), `cinema/mod.rs`, `cinema/file.rs`, and `draw` in `cinema/haze.rs` is visible to `gleam`, which must come before it.
+- **Left:** the mirror only knows what the picture shows, so things beyond its edge are missing in it. Clothes get wet all over at once, also under a roof. Straight down in overcast light, a puddle shows a highlight of the light that stands for the clouds.
+- **Tried without success:** shifting the steps of each pixel, which turned the edges of reflections into dots, and longer steps, which jumped over the bulwark.
+
+**Step 3, where drops land: done.** Pictures: [`3-rings.jpg`](../../docs/pictures/2026-12-27-night/rain/3-rings.jpg), [`3-beach.jpg`](../../docs/pictures/2026-12-27-night/rain/3-beach.jpg), [`3-man.jpg`](../../docs/pictures/2026-12-27-night/rain/3-man.jpg).
+- **For Splash, "this place is wet":** write the message `eng_bevy::surface::MakeWet { on, at, radius, amount }`. `on` is the entity that gets wet, `at` where the water lands now in Bevy's world, `radius` in metres, `amount` from 0 to 1 (0.3 damp, 1 with puddles). Write one for every splash, there is nothing to clean up. How it behaves is in [`surface/README.md`](../../crates/eng-bevy/src/surface/README.md).
+- **Splashes** (`cinema/rain.*`): a small crown with droplets, within 14 m of the eye, on decks, roofs, sea and beach, up to 4,800 at a time. Farther away there are white spots.
+- **Rings** (`drops.*`) on the sea and in puddles. Too far away to be seen one by one, they only make the water rougher.
+- **Cost:** rings are four random numbers and some waves in each pixel of water or upward surface within about 20 m. I expect up to 1 ms at 2560×1440 on an M1 Pro when water fills the picture. A wet place costs each pixel one distance. **Not measured.**
+- **Off switch:** `rain: Few` has no rings and a third of the splashes, `rain: Off` has neither.
+- **Hooks elsewhere:** `water/water.wesl` (five lines, "fallen") and `water/mod.rs`.
+- **Left:** rings also show on water inside the boathouse. What the wet deck mirrors besides the sky isn't rippled. Water beside a ship gets splashes even where her side leans out over it. A splash and a ring don't start in the same spot.
+- **Tried without success:** rings as fine as real ones. From a man's height they were thinner than a pixel, so they are now larger and steeper than in nature.
+
+**After the review of steps 2 and 3:** the mirror looks three ways at once and ends softly, puddles cover about a tenth of a level floor, near drops are thinner and fainter, and splashes are dimmer and no two alike. The material's binding 103 holds rain, time and all wet places (layout in `surface.wesl`); 101 and 102 stay free for Speed. New tests: `reflections_in_a_film_end_softly`, `drops_ring_and_burst_on_a_wet_floor`. Hooks since the merge: haze in Shore's `water/wet.*`, `shore::parts` in `water/mod.rs`, and a rock in `scenarios/fake.scenario.ron`, because `cargo xtask shaders` failed on the lead's branch: no scene used `water/wet.wesl`.
+
+**Step 4, drips and soaked sails.** Pictures: [`4-sail-before-after.jpg`](../../docs/pictures/2026-12-27-night/rain/4-sail-before-after.jpg) (a drizzle, `--rain 0.2`), [`4-drips.jpg`](../../docs/pictures/2026-12-27-night/rain/4-drips.jpg) (the drips are the upright streaks).
+- **Drips** (`cinema/drips.rs`, `drip` in `cinema/rain.wesl`) hang and fall from the undersides of yards, ropes and rails and from the feet of sails, wherever rain gets to and there is a fall below. One place in twelve pours. They let go of the ship's movement, go with the wind, and go on after the rain until things are dry.
+- **Sails** soak from the head down in 90 s, in some lines faster than in others, and dry the same way (`Sails` in `surface/wet.rs`). A sail that the cooker cut into several meshes still counts as one. A drizzle never reaches the foot. `surface/sails.rs` works out how far down its sail each corner is and keeps it in the vertex color, so no model needs to be cooked again.
+- **Cost:** at most 5,000 drips for each of the four nearest objects, each a small streak that is thrown away when dry, far or sheltered. Sails cost one more noise. I expect 0.2 ms at 2560×1440 on an M1 Pro. **Not measured.** Finding the places happens once for each object, together with its roof, and is **not timed**.
+- **Off switch:** `rain:` again. `Few` has a third of the drips.
+- **Left:** places are found in the model as it stands, so sails that move in the shader or are set anew drip from where they were. Rain does not feed Splash's `Wash` yet: it wasn't on `night/splash` when this was written.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
@@ -104,3 +155,41 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Cost: some multiplications per pixel. The corner shade and the noise were computed already. Quality levels without that corner shade lose the first effect. Not measured on a Mac.
 - Left: the hills are still greener than the target's, which comes from the grass picture of the test shore. The lower hull is an even olive where the target has weathered, warm wood. Far water is still too dark.
 - Tried without success: `warmth` in the grade (turns the whole picture pink).
+
+### Shore
+**Step 1, no wall of water: done.**
+- **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.
+- **Waves break further out when they are high.** The picture used to leave the simulated waves in 4.5 m of water whatever the wind. Now it does so where waves of this height feel the ground, in at most 9 m.
+- **Foam slides with the tongue as one.** Each place used to have its own time, which tore the foam into streaks. The water's edge was also a staircase of 1 m steps, which showed as zigzags.
+- **Test:** `no_wall_of_water_stands_on_the_beach`, with an unbroken slope of 15%. Water on dry ground, with the old shader and with the new one:
+
+| Wind | Waves | Before | After | Allowed |
+|---|---|---|---|---|
+| 5 m/s | 0.63 m | 0.24 m | 0.09 m | 0.13 m |
+| 10 m/s | 1.24 m | 0.56 m | 0.19 m | 0.25 m |
+| 20 m/s | 2.33 m | 0.88 m | 0.31 m | 0.47 m |
+
+- **Cost:** four more reads of the floor for each pixel of water near a shore. Nothing elsewhere.
+- **Hook outside my files:** in `water/mod.rs`, water is not blended while a test measures its depth. The soft edge mixed the markers with the ground.
+- **Pictures:** `docs/pictures/2026-12-27-night/shore/`, `1-…` before and after at 20 m/s, without smoothing over time.
+- **Left:** the wet band on the ground above the water (`film.wesl`) has its own estimate of the run-up, not yet compared with this one.
+
+**Step 2, waves that curl over: done.**
+- **How:** within 26 m of the camera, squares with a fine mesh lie over the strip where waves break. There the water is also moved towards the beach: it stands up, throws a clear sheet over, the sheet's edge tears to foam, and it falls into a rolling heap (`breaker.wesl`). Ships still float on the same heights.
+- **Test:** `waves_curl_over_near_the_camera_without_holes`. Seen from the beach, water is further away under a curl than above it. In six pictures that is so at 0 pixels at low quality, and at 395 at medium. It also found cracks where the fine mesh met the sea's, so the squares' rim now follows the sea's own triangles.
+- **Cost:** at most 90,000 triangles in view, checked by `no_view_shows_more_triangles_than_promised`. Nothing without a beach. **Off:** `Quality::Low`.
+- **Hooks outside my files:** `mod.rs` spawns the squares and shows those in view, `grid.rs` makes their mesh. In `water.wesl` the vertex shader, `covered_by_patch` and `sea_surface` know the squares, and the main shader takes the sheet's slope, foam and thickness from `falling`.
+- **Tried without success:** foam looked up where the water rests. On the stretched sheet it became a fringed curtain, so it is now looked up along the sheet. Turned normals on the sheet's back: they made bright specks on the lip.
+- **Pictures:** `2-…` in the same folder, at 20 m/s from `--view 52,2.2,50,64,0.8,32,55`, without smoothing over time. Above without the breakers (that is low quality), below with them.
+- **Left:** a small yellow-green sliver beside the end of the curl (`2-curl.jpg`), cause not found: it is no hole, no mirror picture and no back face. The spray there looks like flat pale blobs (Splash's). Foam near the water's edge is torn into level streaks, that is step 3.
+
+**Step 3, lacy foam over dark wet stones: done.**
+- **Causes:** foam slides up the beach by metres. Its direction was looked up node by node and turned at every rock, so neighbouring bits slid apart and the foam tore into level streaks. The wet band on the ground had its own guess of how far waves reach.
+- **Fix:** `shore.rs` smooths the way up the beach once at the start and packs it into the same nodes. The water and the ground now share one formula for each wave's run-up (`swash.wesl`). The ground remembers the last six waves (`wet.rs`): dark where they came, shiny where one has just left, a last thread of foam where it turned back. The water's edge comes in tongues.
+- **Tests:** `foam_slides_up_a_rocky_beach_without_tearing` (at rocks the way turned by up to 1.97 per metre, now 0.016), `both_ways_fit_into_one_node`, `the_beach_is_wet_as_far_as_the_waves_came` (99% of the ground that water has just left is dark, 20% of the rest).
+- **Cost:** water does four fewer reads of the floor per pixel at a shore. The ground's film covers only the strip that waves reach, not the whole ground as before, but each of its pixels looks at six waves. Not measured on a real GPU. **Off:** at `Quality::Low` the strip is evenly damp and looks at no waves.
+- **Hooks outside my files:** `film.rs` and `film.wesl` no longer draw the ground, that moved to `wet.*`. `mod.rs` creates the material. In `water.wesl`, `noise` and `random` moved to `swash.wesl`.
+- **When merging with the look branch:** its haze on `wet_ground` in `film.wesl` must move to the last line of `wet.wesl`, or wet stones far away stay clear in fog.
+- **Tried without success:** smoothing the way up the beach over ground that nobody measured. The missing ground counted as open sea and turned the waves along the land's edge. Now only known ground counts. Thick last foam painted whole stones white, now it is thin threads.
+- **Pictures:** `3-running-up.jpg` and `3-running-back.jpg` (`--camera shore`), `3-lace.jpg` (view as in step 2), at 20 m/s without smoothing over time. Above before, below after.
+- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares. Spray still looks like flat pale blobs (Splash's). Only looked at in detail at 20 m/s.

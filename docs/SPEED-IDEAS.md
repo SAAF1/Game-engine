@@ -1,0 +1,190 @@
+# Speed ideas
+
+Ways to draw the full battle many times faster on an M1 Pro without a player noticing. For the agents who build it. The job, its goal (60 pictures a second at `Max`, 2560×1440) and its rules are in [TASK-night-water](../collab/tasks/TASK-night-water.md#speed).
+
+**Every saving here is an estimate.** Nothing in this file was built or timed. Marks: † = the page couldn't be opened from here, so only a search result or excerpt was read. *Memory* = no source looked up. *Guess* = just that.
+
+## Where the time goes
+Measured: "Everything, Max" took 37.3 ms on the graphics card at 1920×1080 ([note from the Mac](https://github.com/SAAF1/Game-engine/blob/collab/mac-runner-note/collab/messages/2026-12-27-mac-crowd-battle-numbers-and-go.md)). In a window at 2560×1440 it took about 51 ms (one reading, 42 to 61 seen). Other times are from [speed test 2](MAC-RESULTS-2026-12-27.md).
+
+A line through the two sizes gives **about 31 ms that grow with the pixels and 20 ms that don't**. The two readings come from different runs, so this split is rough. All savings below start from it.
+
+| Part at 1440p | Now, about | From |
+|---|---|---|
+| Surface noise | 8–11 ms | 6.2 ms at 1080p, times 1.78 for the pixels; less where sea or sky fills the picture |
+| Sea, seen from the deck | 7–8 ms | 3.8 to 4.6 ms at 1080p. Up to 19 ms at 1080p when it fills the view |
+| Corner shading, `Ultra` | 6–9 ms | `High` took 1.9 ms at 1080p, and `Ultra` takes 3 times the samples. Never timed |
+| People, mostly in shadows | up to 10 ms | 100 men added 8 ms at `Medium`, with 4 M more triangles: 2 ms per million. But 1 man instead of 100 changed nothing in one pair at `Max` (60.8 and 60.4 ms). **Settle this first** |
+
+The parts overlap and come from different scenes, so they don't add up to 51.
+
+## The ten best
+Savings are for each idea **alone, on today's 51 ms**. Together they give less: see "What multiplies".
+
+### 1. Draw fewer pixels, enlarge over time: 12–21 ms
+Draw at two thirds or half the width and height, shift each picture by part of a pixel, and let MetalFX build the full picture from many.
+- **Where:** `Smoothing` in `cinema/mod.rs`, in place of `TemporalAntiAliasing`. The main passes already accept a smaller size (`MainPassResolutionOverride`), and so does the mirror (`copy_resolution` in `water/mirror.rs`). [`bevy_metalfx`](https://docs.rs/bevy_metalfx)† wraps it. wgpu itself has no MetalFX, but its `as_hal` gives access to Metal. Our own enlarger is on `m2/l2-fewer-pixels` as a fallback.
+- **Works here:** temporal scaling needs [Apple7](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf), which is the M1 family, and [macOS 13](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor.md).
+- **Needs:** shifted colour, depth, motion, the right exposure, and a [reactive mask](https://developer.apple.com/videos/play/wwdc2025/211/) for spray, smoke and foam. Run it before glare and tone. Set the texture bias to [log2(drawn / shown) − 1](https://developer.apple.com/videos/play/wwdc2022/10103/). Water now writes alpha 2 to make our smoothing forget faster (`WaterMaterial::specialize`): turn that into the mask.
+- **Number:** two thirds leaves 44% of the pixels: 31 × 0.56 = 17 ms. Half leaves 25%: 23 ms. Minus 1.5 to 3 ms for MetalFX and full-size finishing (*guess*: Apple gives no times for this chip).
+- **Risk:** thin ropes. Our own enlarger kept only 39% of them at half size, against 58% for full-size smoothing. Never draw ropes thinner than a drawn pixel: widen and fade them. Epic needed [special care for thin things](https://dev.epicgames.com/documentation/en-us/unreal-engine/thin-geometry-detection-with-temporal-super-resolution) too. The author of `bevy_metalfx` measured 1.44 times the time in a light scene and 0.41 under heavy load, on a much faster chip.
+- **Test:** full size, two thirds and half, with a slow pan over the rigging and a fast one over the sea. Start with two thirds.
+
+### 2. People: tiny shadow models, coarser far bodies: 5–8 ms
+Each man casts his shadow with about 10,000 triangles in every map. Give him one closed shadow mesh of 500 to 1,000. Add a body of 1,500 to 2,500 triangles in one or two parts for men beyond about 15 m.
+- **Where:** `shadow_level` and `choose_levels` in `models.rs`, and new levels in the asset. Merging a man's 17 parts also cuts draws.
+- **Number:** 3.7 M shadow triangles become about 0.4 M, and 1.3 M seen ones about 0.7 M. That is 4 M fewer at 2 ms per million. It saves close to nothing if the pair at `Max` was right.
+- **Notice:** nothing if the outline fits. Men near the camera keep their level 1 shadow.
+- **Test:** the shadows of 100 men on deck, side by side, at 1, 3 and 10 m.
+- **Source:** AC Unity swapped [coarse and fine people](https://www.gdcvault.com/play/1022141/Massive-Crowd-on-Assassin-s)† in huge crowds.
+
+### 3. Surface noise from a texture: 5–8 ms
+`noise` in `surface.wesl` works out 8 corners per layer with maths, many times per pixel. Read one small 3D texture instead (64³, 256 KB). Then go further: bake the slow, broad layers into each model's own textures, so that only wetness is worked out live.
+- **Where:** `rough_noise` and `folds` in `surface/surface.wesl`. The texture version exists as `tex3d_skip` on `gemini/surface-noise`.
+- **Number:** 8 to 11 ms is all there is. The faster hash and the early skip were already in when that was measured. A texture may save two thirds of it, and baking most of the rest.
+- **Notice:** the pattern repeats every 64 cells. Turn and shift the layers against each other. One layer repeats at 12.8 m, which shows on a long hull.
+- **Test:** `tex3d_skip` on a real M1. So far only a software renderer has judged it, and that one is bad at textures.
+
+### 4. The sea: store the waves instead of adding them up: 3–5 ms on deck, over 10 when it fills the view
+With a shore in the scene, every sea pixel adds up about 112 waves, each with sin, cos and exp. Add them up **once per picture** into a few square textures around the eye, each for its own range of wave lengths, and let points and pixels read those.
+- **Where:** the `@if(!GRID)` loop in `surface()` (`water.wesl:1081`) and `raise()` (273), which does the same for each point of 120,000 triangles, in two passes, twice where motion is needed. Our `view_grid.rs` solves this for open sea, but a shore turns it off (`water/mod.rs:433`). Either teach the grid the shore, or use textures.
+- **Number:** 112 waves × about 30 steps × 1.8 M sea pixels = 6 billion steps, or 2 to 5 ms on this chip (*guess*). The points add some of the fixed 20 ms.
+- **Notice:** soft wave crests if the textures are too coarse. **Ships float on the simulation's waves**: use the same waves, and hold gate 5's limits.
+- **Test:** height error against the exact sum, then pairs from deck, masthead and water level.
+- **Source:** [Crest](https://crest.readthedocs.io/en/4.23.0/user/system-notes.html)† does this. [Sea of Thieves](https://history.siggraph.org/wp-content/uploads/2022/09/2018-Talks-Ang_The-Technical-Art-of-Sea-of-Thieves.pdf)† and [NVIDIA](https://developer.download.nvidia.com/assets/gamedev/files/sdk/11/OceanCS_Slides.pdf)† make their waves with an FFT, also into textures.
+
+### 5. Corner shading at half size, spread over time: 4–7 ms
+`Ultra` takes 54 samples for every pixel at full size, sea and sky included. Take 4 to 8 at half size, turn the pattern each picture, let the smoothing add them up, and enlarge by depth.
+- **Where:** `ScreenSpaceAmbientOcclusion` in `cinema/mod.rs`. Bevy's has no half size, so this needs our own pass. **Quick win:** compare `Ultra` with `High` (18 samples). If nobody sees a difference, that alone may save 4 ms.
+- **Number:** 6 to 9 ms become about 1.5 to 2.
+- **Notice:** halos around ropes, and boiling in corners when the camera turns fast.
+- **Source:** Intel's [XeGTAO](https://github.com/GameTechDev/XeGTAO) uses 18 samples for its *High*, half precision for 5 to 20% more, and suggests half size. The [original](https://www.iryoku.com/downloads/Practical-Realtime-Strategies-for-Accurate-Indirect-Occlusion.pdf)† took 0.5 ms on a PlayStation 4 at 1080p.
+
+### 6. Smoke, rain and spray in one small picture: keeps 5–15 ms away
+Twenty layers of smoke redraw the screen twenty times. Draw all of it into one half-size picture (a quarter for big soft smoke) against a small depth picture, then lay it over once.
+- **Where:** before smoke is written. Also `spray.rs` (about 5,000 blended cards at full size) and `drizzle` in `cinema/haze.wesl` (5 layers and 9 depth reads for each pixel of the screen).
+- **Also:** trim cards to the smoke's outline, light smoke per corner and not per pixel, and swap far clouds for one flat picture.
+- **Number:** 10 to 20 layers at 0.5 to 0.8 ms each (*guess*) against 2 to 3 ms in all. Today's scene gains about 1 ms, from spray and drizzle.
+- **Notice:** blocky edges where smoke meets ropes. Enlarge by nearest depth and fill edges at full size. Keep single bright drops at full size.
+- **Source:** [GPU Gems 3, chapter 23](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-23-high-speed-screen-particles)†, [NVIDIA's opacity mapping](https://developer.download.nvidia.com/assets/gamedev/files/sdk/11/OpacityMappingSDKWhitePaper.pdf)† (smoke lit per corner of finely cut cards).
+
+### 7. Far shadows in turn: 1–3 ms
+Redraw the near map every picture, the middle one every second, the far one every fourth. Keep still things (shore, houses) in a stored map.
+- **Where:** `spread` in `cinema/mod.rs`, `pick_levels` in `models.rs`. Bevy redraws every map every picture, so this needs a hook in the render graph.
+- **Number:** what is left of the shadow part after idea 2, times about half.
+- **Notice:** far shadows lag behind a rolling ship. **All ships and sails always move**, so far less can be kept than on land. Spread the maps so that every picture costs the same, or the motion stutters.
+- **Source:** Insomniac [scrolls stored maps](https://advances.realtimerendering.com/s2012/insomniac/Acton-CSM_Scrolling(Siggraph2012).pdf)†, [Cyberpunk](https://history.siggraph.org/wp-content/uploads/2022/06/2021-Talks-Dybisz_Shadows-Optimizations-in-Cyberpunk-2077.pdf)† limits maps per picture, [CryEngine](https://cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/21267738)† stores far maps without moving things.
+
+### 8. Stop moving pictures in and out of the chip: 2–4 ms
+The chip draws in small tiles in its own fast memory. Each new pass on the same picture writes it out and reads it back.
+- **Where:** work out haze at the end of the surface and water shaders and drop its pass (`draw_with` in `cinema/haze.rs`). Join finishing passes. Don't store depth after the last pass that needs it. Use `f16` in water, surface and finishing (we have none).
+- **Number:** a 1440p picture is 29.5 MB, so one write and read is 59 MB, or 0.3 ms at the chip's [200 GB/s](https://www.apple.com/newsroom/2021/10/introducing-m1-pro-and-m1-max-the-most-powerful-chips-apple-has-ever-built/). Three to five of them: 1 to 1.5 ms. `f16`: 5 to 10% of the heavy shaders (*guess*).
+- **Notice:** nothing. Keep positions, depth and wave angles at full precision, or the sea will jitter far from the origin.
+- **Source:** Apple: loads and stores take [most of an app's bandwidth](https://developer.apple.com/videos/play/wwdc2020/10632/), and 16-bit numbers are faster and need less room.
+
+### 9. Shade the sea and the mirror more coarsely where it can't be seen: 1–3 ms
+Beyond about 150 m, and in thick haze, work out foam and wakes at half size and keep only the sun's glitter at full size. Redraw the mirror every second picture, shifted along with the ship.
+- **Where:** `foam`, `wakes`, `swash` and `mirrored_ship` in `water.wesl`, and `draw` in `mirror.rs`. The chip's own [rate maps](https://developer.apple.com/documentation/metal/rendering-with-a-rasterization-rate-map.md) aren't reachable through wgpu, so do it by hand.
+- **Number:** a third to a half of the sea's non-wave work. In Gears, coarser shading gave [up to 14%](https://devblogs.microsoft.com/directx/gears-vrs-tier2/)†.
+- **Notice:** glitter that swims, and a mirrored ship that lags in a fast turn.
+
+### 10. In-between pictures: 0 ms saved, up to twice the pictures shown
+MetalFX makes a picture between two drawn ones.
+- **Works here:** the [feature table](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf) lists it from Apple5, and it needs [macOS 26](https://developer.apple.com/documentation/metalfx/interpolating-frames-with-metalfx.md). The Mac has 27.2.
+- **Cost:** unknown on an M1 Pro. One developer saw [11 to 18 ms on an iPhone 17](https://developer.apple.com/forums/thread/853871). That much would eat the gain. **Time it alone before building anything.**
+- **Notice:** the hand feels it. A finished picture has to wait for the next, so delay grows by at least half a drawn picture (*reasoning*, Apple gives no figure). Apple asks for [at least 30 drawn pictures a second](https://developer.apple.com/videos/play/wwdc2025/211/) first. Foam, rain and flags may smear. Do it last, as a switch.
+
+## Other ideas
+
+| Idea | Verdict |
+|---|---|
+| `High` corner shading, 8 texture samples, 2048 shadow maps at `Max` | Only if a strict eye finds no difference. Otherwise it is lower quality, not speed |
+| Drawing size that follows the load | **Yes, after 1.** Holds 60 in the worst second. MetalFX accepts a changing size |
+| Skip what is hidden with the graphics card (`OcclusionCulling`) | Try it: Bevy has it, we don't use it. Good below deck, little on deck. Check that it runs on Metal |
+| Merge still parts of a ship per material | Yes. Fewer draws in every pass, shadows included. Helps the processor most |
+| Flat pictures of men beyond about 60 m, whole ships beyond about 800 m | Yes, for bigger battles. No gain with two ships close by |
+| Animate each pose once, share it among many men ([GPU Gems 3](https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch02.html)†) | Yes, from several hundred men. Move them in time so that it doesn't show |
+| Far men's animation at 15 a second | Yes. Saves processor time, not the graphics card's |
+| Far rigging as one mesh, or ropes drawn as lines in a shader | Yes. Also protects ropes in idea 1 |
+| Mask for water inside a hull instead of testing triangles per pixel (`is_inside`) | Yes, small. [Crest](https://crest.readthedocs.io/en/4.20.1/user/clipping.html)† cuts water out with simple shapes |
+| Water on deck as a small height map per ship | Yes. The way to afford waves that wash over |
+| Spray and drops moved by the graphics card, in one draw | Yes. Many drops for almost no processor time |
+| Checkerboard drawing | No. Idea 1 does the same better. It gave [Dark Souls 25%](https://www.slideshare.net/slideshow/checkerboardrendering-in-dark-souls-remastered/148444255)† |
+| Keep last picture's shading and only redo changed parts | Not now. Sea, ship and light all move. Idea 1 already reuses pictures |
+| Shift the last picture with the mouse just before showing it | Interesting against delay from idea 10. Leaves holes at the edges. Hard in Bevy |
+| Drop the early depth pass | Not alone: corner shading, haze, motion and the mirror need it. Apple says it isn't needed [for speed](https://developer.apple.com/videos/play/wwdc2020/10632/) |
+| Small triangle groups and mesh shaders | Not now. Apple7 has mesh shaders, but wgpu calls them experimental. Coarser models are simpler |
+| MetalFX spatial scaling | No. Same saving as temporal, worse ropes |
+| MetalFX scaling that also removes noise, lossy render targets | Can't: they need [Apple9 and Apple8](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf). The M1 Pro is Apple7 |
+| Remove only `discard` from the sea | No. Measured: no gain (+0.16 ms) |
+| Sky light | No. Already 0.02 ms in this look |
+| Shadows off | No. Only 1.4 ms on the detailed ship, and it would show |
+| Physics | No. 1.2 ms on one processor core |
+
+## Second round: how often is everything worked out?
+On 27 December the code of `night/speed` (d1fde807) was read with one question: how fast does each thing really change, and can its last result be used again? **All milliseconds are estimates from counted reads and points, nothing was timed.** For 2560×1440 with 44% of the pixels drawn. They overlap: together 3 to 6 ms in a storm on the open sea. Paths are in `crates/eng-bevy/src/`.
+
+| Idea | Now → instead | Might save, ms | Cheapest test |
+|---|---|---|---|
+| Follow the ray to the sea coarsely, finish exactly (`water/water.wesl`, `trace`) | 24 reads a step → 2 while high above the water | 1–2.5 with sea in half the view, none near a shore | 1 round of correction instead of 3, compare depths |
+| End the sea's grid where haze hides it (`water/view_grid.rs`) | 40 km, 776,000 points → 1.5 km, 262,000 | 0.5–1, whatever the number of pixels. Little in clear air | a limit from the haze |
+| The wake in a map around each ship (`wakes`) | every pixel tests up to 24 pieces of path per ship → one read, map renewed 10–20 times a second | 0.3–0.9 | no wake at all: the most it can save |
+| Four noises in one texture, with smaller versions (`surface/surface.wesl`) | 20–44 reads a pixel, each for one value | 0.3–0.8 | surface noise off: the most it can save |
+| Join: one `exp`, tones once for each small pixel, one target fewer (`cinema/join.wesl`) | 27 of each for every full pixel | 0.3–0.7 | `SkipEmptyPass` first |
+| Filter ripples less at a slant (`water/ripples.rs`) | 8 samples everywhere → 2 to 4 | 0.3–0.6 | 2 instead of 8, slow pan |
+| Noise only where it does something: `ragged` near a hull, gusts for each grid point | every pixel of the sea | 0.2–0.35 | pictures must stay the same |
+| Shadows on the sea only where a ship can cast them | 8–16 reads within 200 m | 0.1–0.3 | the sea without shadows |
+| The shore's noise, which never changes, in a texture (`water/swash.wesl`) | about 8 noises, 3 to 6 times a pixel | 0.3–0.8 at a beach | constants instead |
+| The shore's sea mesh worked out once a picture | 3 times | 0.2–0.4 at a beach | half as many points |
+
+**Redesigns, weeks each:** all of the sea worked out once a picture and read by every pass (maybe 2–4 ms); wear, dirt and corner shading stored on the ship, where they never change (1–2 ms); shaders written for each material at build time (10–25% of the main pass).
+
+**Two things the reading had wrong or didn't know:** it took shadows for 1.4 ms (speed test 2, one ship), but on GitHub's Mac they are the largest part of the battle. It took the simulation for 1.2 ms, but `battle_four_ships` takes 8.7 ms a step on one core of our Linux machine, so spare processor cores do help there.
+
+## What multiplies, what overlaps
+- **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
+- **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
+- The two halves multiply inside themselves: fewer pixels × cheaper pixels, and fewer triangles × fewer maps.
+
+| All estimates, ms | Now | Two thirds | Half | Half, everything goes well |
+|---|---|---|---|---|
+| Doesn't grow with pixels (2, 4, 7) | 20 | 7 | 7 | 5 |
+| Grows with pixels (3, 4, 5, 8, 9: about 0.55 left) | 31 | 7.5 | 4.5 | 3.5 |
+| MetalFX and full-size finishing | in the above | 2.5 | 2.5 | 1.5 |
+| Smoke, rain, waves on deck (new) | – | 3 | 3 | 2 |
+| **Drawn picture** | **51** | **20** | **17** | **12** |
+| **Pictures drawn a second** | **20** | **50** | **59** | **83** |
+
+- **Drawn: about 2.5 to 3 times as many, with more on screen than today.** Allow 14 to 27 ms, because the split into 31 and 20 is weak. The 60 is within reach, but only if most of this works. It isn't safe.
+- **Shown:** at best 80 to 100 a second with idea 10, if it costs 3 ms or less. If it costs 10, leave it out. The hand still feels the drawn number, minus the delay.
+- **10 times drawn is 5 ms. These numbers don't give it for the whole picture.** The parts nobody has made cheap yet, such as 7 ms of fixed work and 2.5 ms of finishing, are already more than that.
+- **Single parts do reach 10 times or more:** wave sums per pixel (112 to a few reads), shadow triangles per man (30 times fewer), corner samples per shown pixel (54 to about 1 or 2). So the scene can grow much more than the time shrinks: with 2 and animated pictures for far men, several hundred should cost what 100 do now.
+- **The processor comes next.** At 16.7 ms it must also be ready, and it was never timed with 100 men and 500 draws.
+
+**Order:** time the parts at `Max` → `Ultra` against `High` → 1 at two thirds → 2 → 3 → 5 → 4 → 6 with the smoke → 7, 8, 9 → size that follows the load → 10.
+
+## What the chip does badly and we do today
+Paths are in `crates/eng-bevy/src/` unless they start with `bevy_`. Those are in the pinned 0.20.1.
+
+| What | Where | Why it hurts |
+|---|---|---|
+| Sea writes its own depth (open sea, spyglass) | `water/water.wesl:1558`, `1760`, `1812` | The shader has to run [before the chip knows what is hidden](https://developer.apple.com/documentation/metal/calculating-primitive-visibility-using-depth-testing.md). Water behind the hull is paid for |
+| Sea throws pixels away | `water/water.wesl:1591`, `1601`, `1776`, `1788`; also `water/film.wesl:62`, `102`, `character/hair.wesl:27`, `strand.wesl:70` | Same. Bevy does draw these after solid things, [as Apple asks](https://developer.apple.com/videos/play/wwdc2020/10632/). Measured on the sea: no gain without it |
+| The ray to the water is followed twice (open sea) | trace calls in both `fragment`s, `water/water.wesl:1563` and `1765` | Up to 600 steps each (`577`). The second could start from the stored depth |
+| About 112 waves per point and per pixel (with a shore) | `water/water.wesl:273`, `1081` | Pure maths, the largest avoidable part of the sea |
+| Haze is a pass of its own | `cinema/haze.rs:198` | Whole picture out to memory and back |
+| Drizzle is another one, at full size | `cinema/haze.rs:191`, `haze.wesl:69` | Same, plus 45 depth compares per pixel |
+| Depth is always stored | `bevy_core_pipeline` `main_opaque_pass_3d_node.rs`, `main_transparent_pass_3d_node.rs` (`StoreOp::Store`) | 14.7 MB per pass that nobody reads after the last one. The mirror does it right (`water/mirror.rs:382`) |
+| No 16-bit numbers | every `.wesl` | More registers, so fewer pixels at once |
+| Up to 32 corner hashes per noise call (4 sizes of 8), many calls per pixel | `surface/surface.wesl:45`, `53` | Texture units idle while the maths units are full |
+| 54 corner samples per pixel, at full size | `bevy_pbr` `ssao/mod.rs:155` | Texture reads across the whole picture |
+| 10,000 triangles per man in far maps | `models.rs:69` | All points are worked out and sorted into tiles before anything is drawn |
+| The mirror draws mesh by mesh, without leaving out what it can't see | `water/mirror.rs:382` | Points for nothing, and one draw each |
+
+Not reachable from our shaders today: a promise to the chip that written depth only goes one way (naga doesn't write it for Metal), tile shaders and rate maps (not in wgpu). Memory that exists only inside a tile is reachable (`TRANSIENT_ATTACHMENT`).
+
+## Not known
+- What MetalFX costs on an M1 Pro, for scaling and for in-between pictures. Decides ideas 1 and 10.
+- What each part costs in "Everything, Max". Apple's chips only let us time whole passes, and timing makes them wait for each other.
+- Whether `bevy_metalfx` 0.5.0 runs with our mirror, water and an M1 Pro. An [earlier review](../collab/messages/2026-12-25-gemini-brig-lookdev-and-review.md) says that it is made for Bevy 0.20.
+- What `view_grid` costs on a Mac: up to 1.4 million points × 112 waves, twice per picture.

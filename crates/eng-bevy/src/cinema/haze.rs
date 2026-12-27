@@ -5,16 +5,15 @@
 //! because the pass can't know how far they are. Spray and the wet film on hulls work out their own, with `through_air.wesl`.
 //! Glass and hair have none.
 
+use super::{Rainy, gleam::Gleam};
 use crate::scene::{CurrentFrame, SceneSet};
 use bevy::{
-    anti_alias::taa::temporal_anti_alias,
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
         FullscreenShader,
         core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
         schedule::{Core3d, Core3dSystems},
     },
-    ecs::query::QueryData,
     pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
@@ -56,8 +55,6 @@ pub struct Haze {
     pub band: f32,
     /// Patches of it that drift over the land, from 0 to 1. 0 costs nothing.
     pub mist: f32,
-    /// From 0 to 1.
-    pub drizzle: f32,
 }
 
 /// How haze thickens with the distance. All zeros is clear air. The same as in `air.wesl`.
@@ -90,8 +87,6 @@ pub struct HazeTerms {
     air: Air,
     rotation: Vec4,
     nits: f32,
-    drizzle: f32,
-    time: f32,
     mist: f32,
     drift: f32,
 }
@@ -122,7 +117,7 @@ impl Plugin for HazePlugin {
     fn build(&self, app: &mut App) {
         add_air(app);
         embedded_asset!(app, "haze.wesl");
-        app.add_systems(PostUpdate, let_read_depth).add_systems(Update, fill_the_air.before(SceneSet::Draw));
+        app.add_observer(let_read_depth).add_systems(Update, fill_the_air.before(SceneSet::Draw));
         app.add_plugins((SyncComponentPlugin::<Haze>::default(), UniformComponentPlugin::<HazeTerms>::default()));
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -136,20 +131,21 @@ impl Plugin for HazePlugin {
                     .before(main_transmissive_pass_3d)
                     .before(main_transparent_pass_3d)
                     .in_set(Core3dSystems::MainPass),
-            )
-            // Smoothing would rub out the drizzle, which falls too far between two pictures.
-            .add_systems(Core3d, draw_drizzle.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+            );
     }
 }
 
 /// For materials that are drawn after the pass.
-fn fill_the_air(cameras: Query<&Haze>, mut air: ResMut<Air>) {
+/// They take the haze's color from the light of the sky. Without that it would be black, so then they get none.
+fn fill_the_air(cameras: Query<&Haze, With<EnvironmentMapLight>>, mut air: ResMut<Air>) {
     air.set_if_neq(cameras.iter().next().map(Air::from).unwrap_or_default());
 }
 
-/// The pass reads how far everything is.
-fn let_read_depth(mut cameras: Query<&mut Camera3d, Added<Haze>>) {
-    for mut camera in &mut cameras {
+type ReadsDepth = Or<(With<Haze>, With<Rainy>, With<Gleam>)>;
+
+/// The passes read how far everything is. At once, or the first picture of a new camera would ask for a depth it can't read.
+fn let_read_depth(new: On<Insert, (Haze, Rainy, Gleam, Camera3d)>, mut cameras: Query<&mut Camera3d, ReadsDepth>) {
+    if let Ok(mut camera) = cameras.get_mut(new.entity) {
         camera.depth_texture_usages.0 |= TextureUsages::TEXTURE_BINDING.bits();
     }
 }
@@ -160,7 +156,6 @@ fn extract(
     now: Extract<Option<Res<CurrentFrame>>>,
 ) {
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
-    let time = now.rem_euclid(600.0) as f32;
     // The mist repeats after 256 patches of 64 metres. It drifts at 3 m/s.
     let drift = (now * 3.0 / 64.0).rem_euclid(256.0) as f32;
     for (entity, haze) in &cameras {
@@ -168,8 +163,6 @@ fn extract(
             air: haze.into(),
             rotation: haze.rotation.inverse().into(),
             nits: haze.nits,
-            drizzle: haze.drizzle,
-            time,
             mist: haze.mist,
             drift,
         };
@@ -180,7 +173,6 @@ fn extract(
 #[derive(Component)]
 pub struct HazePipeline {
     haze: CachedRenderPipelineId,
-    drizzle: CachedRenderPipelineId,
     format: TextureFormat,
     layout: BindGroupLayoutDescriptor,
 }
@@ -211,13 +203,13 @@ fn prepare(
                 ),
             ),
         );
-        let pipeline = |name: &'static str| RenderPipelineDescriptor {
-            label: Some(name.into()),
+        let pipeline = RenderPipelineDescriptor {
+            label: Some("haze".into()),
             layout: vec![layout.clone()],
             vertex: whole_picture.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: load_embedded_asset!(assets.as_ref(), "haze.wesl"),
-                entry_point: Some(name.into()),
+                entry_point: Some("haze".into()),
                 targets: vec![Some(ColorTargetState {
                     format,
                     blend: Some(BlendState::ALPHA_BLENDING),
@@ -227,8 +219,8 @@ fn prepare(
             }),
             ..default()
         };
-        let [haze, drizzle] = ["haze", "drizzle"].map(|name| pipelines.queue_render_pipeline(pipeline(name)));
-        commands.entity(camera).insert(HazePipeline { haze, drizzle, format, layout });
+        let haze = pipelines.queue_render_pipeline(pipeline);
+        commands.entity(camera).insert(HazePipeline { haze, format, layout });
     }
 }
 
@@ -239,37 +231,19 @@ type HazeView = (
     &'static HazeSky,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<HazeTerms>,
-    &'static HazeTerms,
 );
 
-type Shared<'w> = (
-    Res<'w, PipelineCache>,
-    Res<'w, ViewUniforms>,
-    Res<'w, ComponentUniforms<HazeTerms>>,
-    Res<'w, RenderAssets<GpuImage>>,
-);
-
-fn draw(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
-    let view = view.into_inner();
-    draw_with(view.2.haze, "haze", view, shared, ctx);
-}
-
-fn draw_drizzle(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
-    let view = view.into_inner();
-    if view.6.drizzle > 0.0 {
-        draw_with(view.2.drizzle, "drizzle", view, shared, ctx);
-    }
-}
-
-fn draw_with(
-    pipeline: CachedRenderPipelineId,
-    name: &'static str,
-    (target, depth, haze, sky, view, index, _): <HazeView as QueryData>::Item<'_, '_>,
-    (pipelines, views, terms, images): Shared,
+pub(super) fn draw(
+    view: ViewQuery<HazeView>,
+    pipelines: Res<PipelineCache>,
+    views: Res<ViewUniforms>,
+    terms: Res<ComponentUniforms<HazeTerms>>,
+    images: Res<RenderAssets<GpuImage>>,
     mut ctx: RenderContext,
 ) {
+    let (target, depth, haze, sky, view, index) = view.into_inner();
     let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky)) = (
-        pipelines.get_render_pipeline(pipeline),
+        pipelines.get_render_pipeline(haze.haze),
         views.uniforms.binding(),
         terms.binding(),
         depth.attachment.depth_stencil_views().depth_only_view(),
@@ -278,12 +252,12 @@ fn draw_with(
         return;
     };
     let bindings = ctx.render_device().create_bind_group(
-        name,
+        "haze",
         &pipelines.get_bind_group_layout(&haze.layout),
         &BindGroupEntries::sequential((views, terms, depth, &sky.texture_view, &sky.sampler)),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-        label: Some(name),
+        label: Some("haze"),
         color_attachments: &[Some(target.get_unsampled_color_attachment())],
         ..default()
     });

@@ -7,13 +7,14 @@
 //! | `water` | Ocean |
 //! | `cinema` | Sky and camera |
 //! | `character` | Characters |
-//! | `surface` | Assets |
+//! | `surface`, `drops` | Assets |
 
 pub mod bench;
 pub mod bench_physics;
 pub mod capture;
 pub mod character;
 pub mod cinema;
+mod drops;
 pub mod gputime;
 pub mod look;
 mod marks;

@@ -1,0 +1,105 @@
+# Builds and packs a speed test for the owner's Mac, so that nothing has to be built there. The result is only an artifact
+# of the run, never a release. The lines of .github/mac-test.txt say what it measures.
+name: Speed test for the owner's Mac
+on:
+  push:
+    branches: [night/speed]
+    paths: [".github/mac-test.txt"]
+permissions:
+  contents: read
+
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Ship and shore
+        run: |
+          # The newest Node that GitHub's machine brings along.
+          export PATH="$(ls -d "$RUNNER_TOOL_CACHE"/node/*/x64/bin | sort -V | tail -1):$PATH"
+          npm ci --prefix tools/cooker
+          npm run detailed-ship --prefix tools/cooker
+          npm run shore --prefix tools/cooker
+      - name: The sailor, with his hand on the rail
+        working-directory: tools/characters
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install numpy scipy numba opencv-python-headless pillow
+          mkdir -p ../../out/man
+          "$RUNNER_TEMP/venv/bin/python" -m man.add_clip ../../assets/cooked/public_man/public_man.glb ../../out/man/public_man.glb beside_rail
+          cp ../../assets/cooked/public_man/public_man.model.ron ../../out/man/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: live-models
+          path: |
+            out/*/*.glb
+            out/*/*.model.ron
+            out/*/*.ground.png
+            out/surfaces/*.bc7.ktx2
+            !out/made/**
+            !out/**/*.astc.*
+          if-no-files-found: error
+          retention-days: 7
+
+  # GitHub is often out of Macs, so this waits in the line for several kinds. Each one that gets a Mac makes a whole package.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p eng-bevy --bin eng-view
+        env:
+          CARGO_INCREMENTAL: 0
+      # `models` started at the same time and is quicker than the build. If not, this waits for it.
+      - name: Get the models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for try in $(seq 40); do
+            rm -rf out && gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n live-models -D out && exit 0
+            sleep 15
+          done
+          exit 1
+      - name: Pack
+        run: |
+          mkdir -p mac-speed-test/results mac-speed-test/assets
+          cp -R scenarios out tools/mac-speed-test/test.sh mac-speed-test/
+          cp -R assets/looks assets/surfaces assets/cooked assets/skies assets/CREDITS.md mac-speed-test/assets/
+          cp target/release/eng-view mac-speed-test/
+          sed 1d .github/mac-test.txt > mac-speed-test/parts.txt
+          echo "$GITHUB_SHA" > mac-speed-test/commit.txt
+          chmod +x mac-speed-test/eng-view mac-speed-test/test.sh
+          test -s mac-speed-test/parts.txt
+          COPYFILE_DISABLE=1 tar -czf mac-speed-test.tar.gz mac-speed-test
+          shasum -a 256 mac-speed-test.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l mac-speed-test.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mac-speed-test-${{ matrix.mac }}
+          path: mac-speed-test.tar.gz
+          if-no-files-found: error
+      # The package is there already. This shows that it starts from its own folder, away from the repo.
+      - name: Try the first part
+        env:
+          MOST_SECONDS: 420
+        run: |
+          mkdir ~/try && tar -xzf mac-speed-test.tar.gz -C ~/try && cd ~/try/mac-speed-test
+          ./test.sh 1 < /dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: tried-${{ matrix.mac }}
+          path: ~/try/mac-speed-test/results
