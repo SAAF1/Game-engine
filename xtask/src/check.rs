@@ -1,4 +1,5 @@
 mod men;
+mod shaders;
 mod vendored;
 mod words;
 
@@ -22,6 +23,7 @@ pub fn run(args: Args) -> Outcome {
     step("no Bevy in simulation crates", no_bevy)?;
     step("no private men", men::check)?;
     step("no game words in the engine", words::check)?;
+    step("shaders safe for every graphics card", shaders::check)?;
     step("vendored code", vendored::check)?;
 
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
