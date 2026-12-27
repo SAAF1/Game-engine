@@ -103,6 +103,10 @@ pub enum Part {
     C,
     /// How much fits into the picture.
     D,
+    /// Cheaper shadows that could become the normal way.
+    E,
+    /// Cheaper work for each pixel that could become the normal way.
+    F,
 }
 
 /// Rounds of a [`Part`].

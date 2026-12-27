@@ -67,6 +67,26 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("2 ships", |change| change.ships = Some(2)),
             ("2 ships and 100 men", |change| (change.ships, change.people) = (Some(2), Some(100))),
         ],
+        Part::E => vec![
+            ("only what can cast into a map's part of the view", |change| {
+                change.less_in_shadows.only_where_seen = true
+            }),
+            ("the lightest men in the near map too", |change| change.less_in_shadows.light_people = true),
+            ("nothing smaller than three dots", |change| change.less_in_shadows.no_crumbs = true),
+            ("all three", |change| {
+                change.less_in_shadows = LessInShadows { only_where_seen: true, light_people: true, no_crumbs: true };
+            }),
+            ("without shadows", |change| change.without.shadows = true),
+        ],
+        Part::F => vec![
+            ("33% drawn, not 44%", |change| change.share = 0.577),
+            ("25% drawn, not 44%", |change| change.share = 0.5),
+            ("without the empty pass", |change| change.skip_empty_pass = true),
+            ("four corner shading samples, not six", |change| change.fewer_corner_samples = true),
+            ("all: 25%, no empty pass, four samples", |change| {
+                (change.share, change.skip_empty_pass, change.fewer_corner_samples) = (0.5, true, true);
+            }),
+        ],
     };
     let change = |(name, turn): (&'static str, Turn)| {
         let mut change = Change { name, ..everything };

@@ -12,7 +12,7 @@ mod tests;
 pub use file::*;
 pub use finish::Finish;
 pub use haze::Haze;
-pub use join::DrawnShare;
+pub use join::{DrawnShare, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
 
 use crate::{
@@ -55,11 +55,14 @@ pub struct Cinema {
     sky: SkyFile,
     /// Only to measure what more cost.
     one_shadow_sample: bool,
+    /// Four corner shading samples in each pixel instead of six. Only to measure.
+    fewer_corner_samples: bool,
 }
 
 impl Cinema {
     /// For measuring. Cameras that are there already keep what they have.
-    pub(crate) fn shade_corners(&mut self, occlusion: Occlusion) {
+    pub(crate) fn shade_corners(&mut self, occlusion: Occlusion, fewer_samples: bool) {
+        self.fewer_corner_samples = fewer_samples;
         self.file.medium.occlusion = occlusion;
     }
 
@@ -89,7 +92,7 @@ impl Cinema {
                 ));
             }
         }
-        Ok(Self { path: path.to_owned(), file, choice, sky, one_shadow_sample: false })
+        Ok(Self { path: path.to_owned(), file, choice, sky, one_shadow_sample: false, fewer_corner_samples: false })
     }
 
     /// The same look in another light.
@@ -307,7 +310,7 @@ fn dress_cameras(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
-    share: Res<DrawnShare>,
+    (share, skip): (Res<DrawnShare>, Res<SkipEmptyPass>),
     sky: Res<Sky>,
     cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
@@ -336,7 +339,7 @@ fn dress_cameras(
         let fewer = step.smoothing == Smoothing::Frames && share.0 < 1.0;
         // The camera of the finished picture, if it isn't the one that draws the scene.
         let last = match fewer {
-            true => join::split(&mut commands, scene, target, settings.order, share.0),
+            true => join::split(&mut commands, scene, target, settings.order, share.0, skip.0),
             false => scene,
         };
         let mut camera = commands.entity(scene);
@@ -375,9 +378,10 @@ fn dress_cameras(
             Occlusion::Off => None,
             Occlusion::Low => Some(ScreenSpaceAmbientOcclusionQualityLevel::Low),
             // As many samples in each direction as `High`, but one direction instead of three.
-            Occlusion::OverFrames => {
-                Some(ScreenSpaceAmbientOcclusionQualityLevel::Custom { slice_count: 1, samples_per_slice_side: 3 })
-            }
+            Occlusion::OverFrames => Some(ScreenSpaceAmbientOcclusionQualityLevel::Custom {
+                slice_count: 1,
+                samples_per_slice_side: if cinema.fewer_corner_samples { 2 } else { 3 },
+            }),
             Occlusion::High => Some(ScreenSpaceAmbientOcclusionQualityLevel::High),
             Occlusion::Ultra => Some(ScreenSpaceAmbientOcclusionQualityLevel::Ultra),
         };

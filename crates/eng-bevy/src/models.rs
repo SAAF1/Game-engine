@@ -8,10 +8,11 @@ use bevy::{
     asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
     camera::{
         primitives::Aabb,
-        visibility::{CascadesVisibleEntities, VisibilitySystems, VisibleEntities},
+        visibility::{CascadesVisibleEntities, NoFrustumCulling, VisibilitySystems, VisibleEntities},
     },
     gltf::GltfLoaderSettings,
-    light::{CascadeShadowConfig, SimulationLightSystems},
+    light::{CascadeShadowConfig, Cascades, SimulationLightSystems},
+    mesh::skinning::SkinnedMesh,
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
@@ -81,13 +82,55 @@ pub struct OtherLimits(pub &'static [f32]);
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct WithoutMaps(pub u8);
 
+/// Ways to draw less into the shadow maps. All off until they are measured on a real graphics card.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct LessInShadows {
+    /// Leaves a mesh out of each map in which its shadow can't reach anything the camera sees with that map.
+    pub only_where_seen: bool,
+    /// People who are too far away for their finest level cast the coarsest one's shadow, also into the near map.
+    pub light_people: bool,
+    /// Leaves out what is smaller than about three dots of the map.
+    pub no_crumbs: bool,
+}
+
+/// The part of the view that one shadow map is for: planes that point inwards, `(normal, distance)`.
+struct Slice([(Vec3, f32); 6]);
+
+impl Slice {
+    fn new(eye: &GlobalTransform, lens: &PerspectiveProjection, from: f32, to: f32) -> Self {
+        let up = (lens.fov / 2.0).tan();
+        let (place, right, above, ahead) = (eye.translation(), eye.right(), eye.up(), eye.forward());
+        let plane = |normal: Vec3, through: Vec3| (normal, -normal.dot(through));
+        let side = |across: Vec3, slope: f32| plane((ahead * slope + across).normalize(), place);
+        Self([
+            plane(*ahead, place + ahead * from),
+            plane(-*ahead, place + ahead * to),
+            side(*right, up * lens.aspect_ratio),
+            side(-*right, up * lens.aspect_ratio),
+            side(*above, up),
+            side(-*above, up),
+        ])
+    }
+
+    /// Whether the shadow of a ball may fall into it. Can say yes too often, never no.
+    fn reached(&self, middle: Vec3, radius: f32, light: Vec3) -> bool {
+        self.0.iter().all(|(normal, distance)| normal.dot(middle) + distance > -radius || normal.dot(light) > 0.0)
+    }
+}
+
 /// The detail level for a shadow map that covers `reach` metres. Never finer than what is `seen`: that would only cost.
 /// For ships, the map for close-ups has to match the outline exactly. Further away the coarsest does.
-fn shadow_level(quality: Quality, reach: f32, (small, speck): (bool, bool), seen: usize, last: usize) -> usize {
+fn shadow_level(
+    quality: Quality,
+    reach: f32,
+    (small, speck, light): (bool, bool, bool),
+    seen: usize,
+    last: usize,
+) -> usize {
     if small {
         // Each person counts in every map, and looks the same: compared at arm's length and at 3 m. A speck is too
         // coarse for the map around the camera, where a dot of shadow is about a centimetre.
-        let near = if speck && reach <= 20.0 { last - 1 } else { last };
+        let near = if speck && reach <= 20.0 && !(light && seen > 0) { last - 1 } else { last };
         return (if reach <= 3.0 { 1 } else { near }).max(seen).min(last);
     }
     let near = if quality == Quality::Low { 25.0 } else { 100.0 };
@@ -151,6 +194,7 @@ impl Plugin for ModelPlugin {
             .init_resource::<WithoutCoarsest>()
             .init_resource::<OtherLimits>()
             .init_resource::<WithoutMaps>()
+            .init_resource::<LessInShadows>()
             .add_systems(PreUpdate, (add_scenes, check_status))
             .add_systems(Update, choose_levels.after(SceneSet::Draw))
             .add_systems(
@@ -289,7 +333,7 @@ fn choose_levels(
     mut models: Query<(Entity, &mut Model)>,
     mut cut: ResMut<CameraCut>,
     suns: Query<&CascadeShadowConfig>,
-    (look, without, other): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>),
+    (look, without, other, less): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>, Res<LessInShadows>),
     mut commands: Commands,
 ) {
     let quality = look.map(|look| look.quality).unwrap_or_default();
@@ -315,7 +359,7 @@ fn choose_levels(
         let shadows = suns
             .iter()
             .flat_map(|maps| &maps.bounds)
-            .map(|&reach| shadow_level(quality, reach, (small, speck), level, last));
+            .map(|&reach| shadow_level(quality, reach, (small, speck, less.light_people), level, last));
         let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);
         if parts.level != Some(level) || parts.drawn != drawn {
             commands.entity(entity).insert(Visibility::Inherited);
@@ -332,9 +376,11 @@ fn choose_levels(
 /// Every level that any pass needs is visible as far as Bevy knows. This leaves each pass only its own.
 fn pick_levels(
     details: Query<&Detail>,
-    (look, without): (Option<Res<Look>>, Res<WithoutMaps>),
+    (look, without, less): (Option<Res<Look>>, Res<WithoutMaps>, Res<LessInShadows>),
     mut cameras: Query<&mut VisibleEntities>,
-    mut suns: Query<(&CascadeShadowConfig, &mut CascadesVisibleEntities)>,
+    eyes: Query<(&GlobalTransform, &Projection)>,
+    bodies: Query<(&GlobalTransform, &Aabb, Has<SkinnedMesh>), Without<NoFrustumCulling>>,
+    mut suns: Query<(&CascadeShadowConfig, &GlobalTransform, &Cascades, &mut CascadesVisibleEntities)>,
 ) {
     let quality = look.map(|look| look.quality).unwrap_or_default();
     // Things without detail levels belong everywhere.
@@ -346,17 +392,39 @@ fn pick_levels(
             meshes.retain(|mesh| belongs(*mesh, &|detail| detail.seen));
         }
     }
-    for (maps, mut casters) in &mut suns {
-        for view in casters.entities.values_mut() {
+    for (maps, sun, cascades, mut casters) in &mut suns {
+        for (&eye, view) in &mut casters.entities {
             // A map for close-ups comes before the others and isn't counted.
             let others = maps.bounds.iter().filter(|&&reach| reach <= 3.0).count();
             for (i, (meshes, &reach)) in view.iter_mut().zip(&maps.bounds).enumerate() {
                 if i.checked_sub(others).is_some_and(|i| without.0 & 1 << i != 0) {
                     meshes.entities.clear();
                 }
+                let slice = match eyes.get(eye) {
+                    Ok((eye, Projection::Perspective(lens))) if less.only_where_seen => {
+                        let before = i.checked_sub(1).map(|i| maps.bounds[i] * (1.0 - maps.overlap_proportion));
+                        Some(Slice::new(eye, lens, before.unwrap_or(maps.minimum_distance), reach))
+                    }
+                    _ => None,
+                };
+                let dot = cascades.cascades.get(&eye).and_then(|maps| maps.get(i)).map_or(0.0, |map| map.texel_size);
+                let crumb = if less.no_crumbs { dot * 1.5 } else { 0.0 };
                 meshes.entities.retain(|mesh| {
+                    if (slice.is_some() || crumb > 0.0)
+                        && let Ok((place, bounds, moves)) = bodies.get(*mesh)
+                    {
+                        let radius = place.radius_vec3a(bounds.half_extents);
+                        // Soft edges reach a few dots further, and an arm further than its body at rest.
+                        let margin = dot * 8.0 + if moves { 1.0 } else { 0.1 };
+                        let middle = place.transform_point(bounds.center.into());
+                        let reached = |slice: &Slice| slice.reached(middle, radius + margin, *sun.forward());
+                        if radius < crumb || !slice.as_ref().is_none_or(reached) {
+                            return false;
+                        }
+                    }
                     belongs(*mesh, &|detail| {
-                        shadow_level(quality, reach, (detail.small, detail.speck), detail.seen, detail.last)
+                        let kind = (detail.small, detail.speck, less.light_people);
+                        shadow_level(quality, reach, kind, detail.seen, detail.last)
                     })
                 });
             }
@@ -394,24 +462,39 @@ mod tests {
 
     #[test]
     fn shadows_use_coarser_levels_but_never_finer_ones_than_seen() {
-        let level = |reach, seen| shadow_level(Quality::Medium, reach, (false, false), seen, 2);
+        let level = |reach, seen| shadow_level(Quality::Medium, reach, (false, false, false), seen, 2);
         assert_eq!([2.0, 20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [0, 1, 1, 2]);
         assert_eq!([2.0, 20.0, 71.0, 250.0].map(|reach| level(reach, 2)), [2, 2, 2, 2]);
         // The camera going from the finest level to the next changes no shadow but a close-up's.
         assert_eq!([20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [20.0, 71.0, 250.0].map(|reach| level(reach, 1)));
-        assert_eq!(shadow_level(Quality::Low, 150.0, (false, false), 0, 2), 2);
-        assert_eq!(shadow_level(Quality::Medium, 250.0, (false, false), 0, 0), 0, "a model without levels");
+        assert_eq!(shadow_level(Quality::Low, 150.0, (false, false, false), 0, 2), 2);
+        assert_eq!(shadow_level(Quality::Medium, 250.0, (false, false, false), 0, 0), 0, "a model without levels");
     }
 
     #[test]
     fn people_cast_the_shadows_of_coarser_levels() {
         for quality in [Quality::Low, Quality::Medium] {
-            let level = |reach| shadow_level(quality, reach, (true, false), 0, 2);
+            let level = |reach| shadow_level(quality, reach, (true, false, false), 0, 2);
             assert_eq!([2.0, 20.0, 71.0, 250.0].map(level), [1, 2, 2, 2]);
-            let with_speck = |reach| shadow_level(quality, reach, (true, true), 0, 3);
+            let with_speck = |reach| shadow_level(quality, reach, (true, true, false), 0, 3);
             assert_eq!([2.0, 14.0, 53.0, 250.0].map(with_speck), [1, 2, 3, 3]);
         }
-        assert_eq!(shadow_level(Quality::Medium, 2.0, (true, false), 0, 0), 0, "a model without levels");
+        assert_eq!(shadow_level(Quality::Medium, 2.0, (true, false, false), 0, 0), 0, "a model without levels");
+    }
+
+    #[test]
+    fn a_shadow_map_only_holds_what_can_cast_into_its_part_of_the_view() {
+        let lens = PerspectiveProjection { fov: 1.0, aspect_ratio: 1.6, ..default() };
+        // Looks along -z.
+        let far = Slice::new(&GlobalTransform::IDENTITY, &lens, 40.0, 200.0);
+        let (steep, low) = (Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.0, -0.1, -1.0).normalize());
+        assert!(!far.reached(Vec3::new(0.0, 0.0, -10.0), 1.0, steep), "a man near the camera, sun overhead");
+        assert!(far.reached(Vec3::new(0.0, 0.0, -10.0), 1.0, low), "the same man, his long shadow points away");
+        assert!(far.reached(Vec3::new(0.0, 0.0, -60.0), 1.0, steep));
+        assert!(far.reached(Vec3::new(0.0, 500.0, -60.0), 1.0, steep), "high above the view");
+        assert!(!far.reached(Vec3::new(0.0, -500.0, -60.0), 1.0, steep), "under it");
+        assert!(!far.reached(Vec3::new(300.0, 0.0, -60.0), 1.0, steep), "beside it");
+        assert!(!far.reached(Vec3::new(0.0, 0.0, -250.0), 1.0, steep), "behind it");
     }
 
     #[test]

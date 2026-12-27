@@ -10,6 +10,7 @@ use bevy::{
     camera::{CameraOutputMode, CameraUpdateSystems, RenderTarget, visibility::RenderLayers},
     core_pipeline::{
         FullscreenShader,
+        core_2d::Opaque2d,
         prepass::{DepthPrepass, MotionVectorPrepass, ViewPrepassTextures},
         schedule::{Core2d, Core2dSystems},
         tonemapping::{DebandDither, Tonemapping},
@@ -19,6 +20,7 @@ use bevy::{
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
         camera::{MipBias, TemporalJitter},
+        render_phase::ViewBinnedRenderPhases,
         render_resource::{
             binding_types::{sampler, texture_2d, texture_depth_2d, uniform_buffer},
             *,
@@ -27,7 +29,7 @@ use bevy::{
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
         texture::{CachedTexture, TextureCache},
-        view::ViewTarget,
+        view::{ExtractedView, ViewTarget},
     },
     window::PrimaryWindow,
 };
@@ -39,6 +41,8 @@ pub struct Joined {
     pub scene: Entity,
     /// How wide and high its picture is, as a share of the finished one.
     pub share: f32,
+    /// See [`SkipEmptyPass`].
+    skip: bool,
     /// Start again, because the last pictures have nothing to do with the next one.
     pub fresh: bool,
 }
@@ -47,8 +51,14 @@ pub struct Joined {
 #[derive(Component, Clone, Copy)]
 pub struct Joining {
     pub(super) scene: Entity,
+    skip: bool,
     fresh: bool,
 }
+
+/// The second camera has no objects of its own, so Bevy's pass for them only writes an empty picture. This leaves it out.
+/// Off until it is measured on a real graphics card. Read when a [`SceneCamera`] appears.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct SkipEmptyPass(pub bool);
 
 /// How wide and high the scene is drawn, as a share of the finished picture. Below 1 the picture is built out of several
 /// small ones. Only for a [`super::Cinema`] that smooths over frames, and read when a [`SceneCamera`] appears.
@@ -97,6 +107,7 @@ impl Plugin for JoinPlugin {
         embedded_asset!(app, "join.wesl");
         app.add_plugins((SyncComponentPlugin::<Joined>::default(), SyncComponentPlugin::<Shifted>::default()))
             .init_resource::<DrawnShare>()
+            .init_resource::<SkipEmptyPass>()
             .add_systems(First, (begin, fit).chain())
             // Also for a camera that was made since then, or it would draw its first picture tiny.
             .add_systems(PostUpdate, fit.before(CameraUpdateSystems))
@@ -109,7 +120,7 @@ impl Plugin for JoinPlugin {
             .add_systems(
                 Render,
                 (
-                    shift.in_set(RenderSystems::PrepareViews),
+                    (shift, skip_empty_pass).in_set(RenderSystems::PrepareViews),
                     prepare.in_set(RenderSystems::PrepareResources).run_if(any_with_component::<Joining>),
                 ),
             )
@@ -124,6 +135,7 @@ pub fn split(
     target: Option<&RenderTarget>,
     order: isize,
     share: f32,
+    skip: bool,
 ) -> Entity {
     let target = target.cloned().unwrap_or_default();
     commands.entity(scene).insert((
@@ -147,9 +159,14 @@ pub fn split(
     ));
     commands
         .spawn((
-            Joined { scene, share, fresh: true },
+            Joined { scene, share, skip, fresh: true },
             Camera2d,
-            Camera { order, ..default() },
+            Camera {
+                order,
+                // The first pass that asks clears the picture. Without the empty one that would be glare, too late.
+                clear_color: if skip { ClearColorConfig::None } else { ClearColorConfig::Default },
+                ..default()
+            },
             target,
             RenderLayers::layer(31),
             Msaa::Off,
@@ -209,7 +226,7 @@ fn extract(
 ) {
     for (camera, joined) in &cameras {
         let Ok(scene) = scenes.get(joined.scene) else { continue };
-        commands.entity(camera).insert(Joining { scene, fresh: joined.fresh });
+        commands.entity(camera).insert(Joining { scene, skip: joined.skip, fresh: joined.fresh });
         commands.entity(scene).insert(Shifting);
     }
 }
@@ -233,6 +250,12 @@ fn shift_of(frame: u32) -> Vec2 {
 
 fn shift(frame: Res<FrameCount>, mut cameras: Query<&mut TemporalJitter, With<Shifting>>) {
     cameras.iter_mut().for_each(|mut jitter| jitter.offset = shift_of(frame.0));
+}
+
+fn skip_empty_pass(cameras: Query<(&ExtractedView, &Joining)>, mut phases: ResMut<ViewBinnedRenderPhases<Opaque2d>>) {
+    for (view, _) in cameras.iter().filter(|(_, joining)| joining.skip) {
+        phases.remove(&view.retained_view_entity);
+    }
 }
 
 #[derive(ShaderType, Clone, Copy)]

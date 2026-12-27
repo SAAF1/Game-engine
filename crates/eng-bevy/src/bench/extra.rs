@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::{
-    cinema::{Cinema, DrawnShare, Occlusion},
+    cinema::{Cinema, DrawnShare, Occlusion, SkipEmptyPass},
     look::Without,
-    models::{OtherLimits, WithoutCoarsest, WithoutMaps},
+    models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{SceneCamera, Thing},
     shaders::ShaderProblems,
     surface::SurfaceNoise,
@@ -60,6 +60,9 @@ struct Change {
     /// How wide each shadow map is. As the look wants it if `None`.
     map_size: Option<usize>,
     one_shadow_sample: bool,
+    less_in_shadows: LessInShadows,
+    skip_empty_pass: bool,
+    fewer_corner_samples: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +107,9 @@ fn changes(kind: Kind) -> Vec<Change> {
         unshadowed: None,
         map_size: None,
         one_shadow_sample: false,
+        less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
+        skip_empty_pass: false,
+        fewer_corner_samples: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -307,6 +313,7 @@ fn switch(
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
+    (mut less, mut skip): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), With<Mesh3d>>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
@@ -336,7 +343,7 @@ fn switch(
         // The sky and the rest of the look stay as they are.
         let shading = if change.shaded_at_once { Occlusion::High } else { Occlusion::OverFrames };
         let cinema = cinema.bypass_change_detection();
-        cinema.shade_corners(shading);
+        cinema.shade_corners(shading, change.fewer_corner_samples);
         let size = change.map_size.unwrap_or(*own_size.get_or_insert(cinema.shadow_size()));
         if cinema.shape_shadows(size, change.one_shadow_sample) {
             map_size.size = size;
@@ -350,6 +357,8 @@ fn switch(
         window.resolution.set_physical_resolution(change.size.0, change.size.1);
     }
     limits.set_if_neq(OtherLimits(change.limits));
+    less.set_if_neq(change.less_in_shadows);
+    skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     let scenario = &data.scenario;
     let ships = || scenario.objects.iter().filter(|object| object.body.layer == Layer::Hull);
@@ -867,6 +876,9 @@ mod tests {
                     change.unshadowed.is_some(),
                     change.map_size.is_some(),
                     change.one_shadow_sample,
+                    change.less_in_shadows != first.less_in_shadows,
+                    change.skip_empty_pass,
+                    change.fewer_corner_samples,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);
