@@ -282,6 +282,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Cost: one `exp` and about 20 multiplications per pixel of water in a wind, no new texture reads. Not timed here, not measured on a Mac. No switch of its own: it only corrects light that is worked out anyway, and a sea without wind skips it.
 - Left: the caps nearest to the ship are still larger and whiter in the storm than the target's, which shows a smaller wind.
 
+**Step 6e, foam with holes from further away, paler middle distance, dimmer mirror of the ship.** Picture: [`far-sea.jpg`](../../docs/pictures/2026-12-27-night/look/far-sea.jpg) (before, after, target), without smoothing over time.
+- Holes in the foam that would be smaller than a pixel blurred to gray. There the pattern is now read at twice the size (`WIDE_LACE_TILE`).
+- Water some 40 to 150 m away was darker than the target's (56/73/79 now, 50/66/71 before, 76/90/96 in the target). It mirrors more sky (`FAR_LIGHT`), starting nearer. The water beside the ship is unchanged. This is chosen by eye, not physics. At 2.1 instead of 1.8 an overcast sea looked milky.
+- The ship's mirror follows the ripples fully instead of a flattened surface, so lit sails leave torn, dimmer streaks and no ochre smear.
+- Cost: one more texture read, only where foam lies in the narrow band between the two sizes, and one `normalize` less. Not timed here, not measured on a Mac. No switch of its own.
+- Storm caps stay as they are: 20 m/s of wind really makes that much foam, and the target shows about half that wind.
+- Left: at noon the sun's glitter is a dull, sandy patch instead of white sparks. Bevy's own curve does the same, so it is older than this night. The middle distance is still a bit darker than the target's.
+- Storm pictures with the ship crash the software graphics driver at medium quality, from the second picture on. The cause is in the light of `aboard_film.wesl` (Splash). These pictures were taken with that film switched off.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Shore
