@@ -229,6 +229,7 @@ fn ships_in_view_come_first() {
         sides: default(),
         masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
+        past: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
     };
@@ -264,6 +265,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         sides: default(),
         masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
+        past: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
     };
@@ -1381,6 +1383,7 @@ fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
             sides: default(),
             masks: default(),
             ocean: Box::new(eng_ocean::FlatWater::default()),
+            past: Box::new(eng_ocean::FlatWater::default()),
             floor: None,
             ground: Vec::new(),
         };

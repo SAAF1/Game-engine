@@ -255,7 +255,7 @@ pub fn thrown_height(splash: &eng_sim::Splash) -> f64 {
     size_of(splash.energy) * (2.1 + 1.5 * slenderness(splash))
 }
 
-fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strike> {
+fn strike(at: &Splashed, now: f64, origin: &Origin) -> Option<Strike> {
     let splash = &at.splash;
     let size = size_of(splash.energy);
     let ago = now - at.time;
@@ -269,7 +269,7 @@ fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strik
     Some(Strike {
         place: to_render(splash.point, origin),
         size: size as f32,
-        water,
+        water: splash.water.as_vec3(),
         ago: ago as f32,
         push: (along * 0.25).clamp_length_max(0.3 * fastest).as_vec2(),
         radius: splash.radius as f32,
@@ -407,10 +407,7 @@ fn throw(
     let now = frame.0.time;
     let recent = || trails.1.iter().filter(|at| !off.0 && at.time <= now);
     let mut thrown: Vec<Strike> = recent()
-        .filter_map(|at| {
-            let water = prepared.ocean.sample(at.splash.point.x, at.splash.point.z, at.time).velocity;
-            strike(at, now, water.as_vec3(), &origin)
-        })
+        .filter_map(|at| strike(at, now, &origin))
         .chain(
             blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)),
         )
@@ -569,20 +566,20 @@ mod tests {
     use eng_sim::{Lost, Splash};
 
     fn hit(energy: f64, radius: f64) -> Splashed {
-        let splash =
-            Splash { what: Lost::Projectile(0), point: DVec3::X, velocity: DVec3::NEG_Y * 10.0, radius, energy };
+        let (what, velocity) = (Lost::Projectile(0), DVec3::NEG_Y * 10.0);
+        let splash = Splash { what, point: DVec3::X, velocity, water: DVec3::ZERO, radius, energy };
         Splashed { time: 5.0, splash }
     }
 
     #[test]
     fn a_harder_blow_throws_more_water_higher() {
         let origin = Origin::default();
-        let [crate_, ball] = [hit(6e3, 0.45), hit(4e5, 0.08)].map(|at| strike(&at, 5.5, Vec3::ZERO, &origin).unwrap());
+        let [crate_, ball] = [hit(6e3, 0.45), hit(4e5, 0.08)].map(|at| strike(&at, 5.5, &origin).unwrap());
         assert!(ball.height > 3.0 * crate_.height && ball.share > crate_.share && ball.slender > crate_.slender);
         assert!((5.0..15.0).contains(&ball.height), "{ball:?}");
         assert!((0.6..3.0).contains(&crate_.height), "{crate_:?}");
-        assert!(strike(&hit(0.1, 0.02), 5.5, Vec3::ZERO, &origin).is_none(), "a pebble's splash is too small to see");
-        assert!(strike(&hit(4e5, 0.08), 30.0, Vec3::ZERO, &origin).is_none(), "all drops have fallen");
+        assert!(strike(&hit(0.1, 0.02), 5.5, &origin).is_none(), "a pebble's splash is too small to see");
+        assert!(strike(&hit(4e5, 0.08), 30.0, &origin).is_none(), "all drops have fallen");
     }
 
     #[test]

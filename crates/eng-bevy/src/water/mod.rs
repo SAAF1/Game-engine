@@ -327,6 +327,8 @@ struct Prepared {
     masks: HashMap<String, MaskMesh>,
     /// The simulation's sea.
     ocean: Box<dyn WaterSurface>,
+    /// The same sea for looks at other moments than the picture's. It only remembers the last moment it worked out.
+    past: Box<dyn WaterSurface>,
     /// The sea floor and where it starts in the buffer.
     floor: Option<(Floor, u32)>,
     /// Names of everything that makes up the ground, if there is a shore.
@@ -429,9 +431,11 @@ fn spawn(
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
     let swell = Swell::new(sea);
-    let ocean: Box<dyn WaterSurface> = match GerstnerOcean::new(sea.clone()) {
-        Ok(ocean) => Box::new(ocean),
-        Err(_) => Box::new(FlatWater::default()),
+    let ocean = || -> Box<dyn WaterSurface> {
+        match GerstnerOcean::new(sea.clone()) {
+            Ok(ocean) => Box::new(ocean),
+            Err(_) => Box::new(FlatWater::default()),
+        }
     };
     let masks =
         (data.models.iter()).filter_map(|(name, model)| Some((name.clone(), model.interior_mask.clone()?))).collect();
@@ -443,7 +447,8 @@ fn spawn(
         hulls,
         floating,
         sides,
-        ocean,
+        ocean: ocean(),
+        past: ocean(),
         ground: if floor.is_some() { shore::ground(&data) } else { Vec::new() },
         floor,
     };

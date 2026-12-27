@@ -286,7 +286,7 @@ fn soak(
         let now = last.map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
         let past = pasts.entry(name.clone()).or_default();
         let sides = &prepared.sides[name];
-        past.learn(&*prepared.ocean, sides, trail.iter().filter(|p| p.time < now.time));
+        past.learn(&*prepared.past, sides, trail.iter().filter(|p| p.time < now.time));
         let far = to_render(object.value.position, &origin).distance(eye.translation);
         // Crates and rafts float too, but only a hull has a bow.
         let hull = prepared.masks.contains_key(name);

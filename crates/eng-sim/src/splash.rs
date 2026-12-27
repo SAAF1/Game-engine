@@ -104,9 +104,9 @@ impl Meeting {
             4.0 * (from.x * half.y * half.z + from.y * half.x * half.z + from.z * half.x * half.y)
         };
         let radius = (area / std::f64::consts::PI).sqrt();
-        let kept = (-WATER_DENSITY * DRAG * area * DEEP * radius / self.mass).exp();
+        let kept = libm::exp(-WATER_DENSITY * DRAG * area * DEEP * radius / self.mass);
         let energy = 0.5 * self.mass * velocity.length_squared() * (1.0 - kept);
-        Some(Splash { what, point, velocity, radius, energy })
+        Some(Splash { what, point, velocity, water: sea.velocity, radius, energy })
     }
 }
 

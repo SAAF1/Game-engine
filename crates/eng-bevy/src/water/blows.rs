@@ -25,7 +25,8 @@ const PIECES: usize = 10;
 const PLACES: usize = 2 * PIECES + 1;
 /// Seconds between two looks at the water.
 const LOOK: f64 = 0.1;
-/// Looks at each place for one trail point: one before it, those up to the next point, and one after that.
+/// Looks at each place for one trail point, the first at its own time. Blows are found at those between the first and
+/// the last, which is where the next point takes over.
 const LOOKS: usize = 7;
 /// Water that meets a hull more gently than this only laps at it, m/s.
 const GENTLE: f64 = 0.6;
@@ -125,24 +126,46 @@ fn pieces(sides: &Sides, mask: &MaskMesh) -> Vec<Piece> {
     all
 }
 
-/// The blows between `point` and the next one.
-fn blows(ocean: &dyn WaterSurface, pieces: &[Piece], before: &TrailPoint, point: &TrailPoint) -> Vec<Blow> {
-    let seconds = point.time - before.time;
-    let moves = (point.pose.position - before.pose.position) / seconds;
-    if !(0.0..2.0 * TRAIL_STEP).contains(&seconds) || moves.length() > FASTEST {
-        return Vec::new();
+/// How long after its trail point a look is worked out, seconds. A blow can only be told by the look after it, so that
+/// must be there before the blow begins. No two are due at once, because each moment of a windy sea takes a while.
+fn due(look: usize) -> f64 {
+    match look {
+        0 => 0.0,
+        1 => 0.033,
+        _ => (look as f64 - 1.0) * LOOK - 0.034,
     }
-    let turned = point.pose.rotation * before.pose.rotation.inverse();
-    let turns = if turned.w < 0.0 { -turned } else { turned }.to_scaled_axis() / seconds;
-    let ahead = (point.pose.rotation * DVec3::NEG_Z).with_y(0.0).normalize_or_zero();
-    // Sailing on makes the bow wave, which has its own spray. Here only what waves add counts, and a little of that.
-    let sails = ahead * moves.dot(ahead).max(0.0);
-    // One moment after the other, because the sea works out a new moment once for all places.
-    let looks: [Vec<Blow>; LOOKS] = std::array::from_fn(|n| {
-        let ahead_by = (n as f64 - 1.0) * LOOK;
-        let time = point.time + ahead_by;
-        let rotation = DQuat::from_scaled_axis(turns * ahead_by) * point.pose.rotation;
-        let position = point.pose.position + moves * ahead_by;
+}
+
+/// How a ship moves at a trail point. `None` if she jumped there.
+#[derive(Clone, Copy)]
+struct Course {
+    from: TrailPoint,
+    moves: DVec3,
+    turns: DVec3,
+    /// Sailing on makes the bow wave, which has its own spray. Here only what waves add counts, and a little of that.
+    sails: DVec3,
+}
+
+impl Course {
+    fn of([before, point]: &[TrailPoint; 2]) -> Option<Self> {
+        let seconds = point.time - before.time;
+        let moves = (point.pose.position - before.pose.position) / seconds;
+        if !(0.0..2.0 * TRAIL_STEP).contains(&seconds) || moves.length() > FASTEST {
+            return None;
+        }
+        let turned = point.pose.rotation * before.pose.rotation.inverse();
+        let turns = if turned.w < 0.0 { -turned } else { turned }.to_scaled_axis() / seconds;
+        let ahead = (point.pose.rotation * DVec3::NEG_Z).with_y(0.0).normalize_or_zero();
+        Some(Self { from: *point, moves, turns, sails: ahead * moves.dot(ahead).max(0.0) })
+    }
+
+    /// How each piece meets the water at look `n`, if she goes on as she did.
+    fn look(&self, ocean: &dyn WaterSurface, pieces: &[Piece], n: usize) -> Vec<Blow> {
+        let Self { from, moves, turns, sails } = *self;
+        let ahead_by = n as f64 * LOOK;
+        let time = from.time + ahead_by;
+        let rotation = DQuat::from_scaled_axis(turns * ahead_by) * from.pose.rotation;
+        let position = from.pose.position + moves * ahead_by;
         let look = |(i, piece): (usize, &Piece)| {
             let arm = rotation * piece.middle;
             let place = position + arm;
@@ -171,63 +194,113 @@ fn blows(ocean: &dyn WaterSurface, pieces: &[Piece], before: &TrailPoint, point:
             }
         };
         pieces.iter().enumerate().map(look).collect()
-    });
-    let mut found = Vec::new();
-    for i in (0..pieces.len()).filter(|i| pieces[*i].half > 0.05) {
-        found.extend((1..LOOKS - 1).map(|n| (looks[n - 1][i].force, looks[n][i], looks[n + 1][i].force)).filter_map(
-            |(before, blow, after)| {
-                (blow.over > 0.0 || blow.force > GENTLE && blow.force > before && blow.force >= after).then_some(blow)
-            },
-        ));
     }
-    found
+}
+
+/// What is known of the time between a trail point and the next one.
+struct Stretch {
+    pair: [TrailPoint; 2],
+    course: Option<Course>,
+    looks: Vec<Vec<Blow>>,
+    found: Vec<Blow>,
+}
+
+impl Stretch {
+    fn new(pair: [TrailPoint; 2]) -> Self {
+        Self { pair, course: Course::of(&pair), looks: Vec::new(), found: Vec::new() }
+    }
+
+    /// The time of its next look, if that is due.
+    fn next(&self, now: f64) -> Option<f64> {
+        let n = self.looks.len();
+        (self.course.is_some() && n < LOOKS && self.pair[1].time + due(n) <= now)
+            .then(|| self.pair[1].time + n as f64 * LOOK)
+    }
+
+    fn look(&mut self, ocean: &dyn WaterSurface, pieces: &[Piece]) {
+        let Some(course) = &self.course else { return };
+        self.looks.push(course.look(ocean, pieces, self.looks.len()));
+        let [.., before, blows, after] = &self.looks[..] else { return };
+        for ((blow, before), after) in blows.iter().zip(before).zip(after).filter(|((blow, _), _)| blow.half > 0.05) {
+            let peak = blow.force > GENTLE && blow.force > before.force && blow.force >= after.force;
+            if blow.over > 0.0 || peak {
+                self.found.push(*blow);
+            }
+        }
+        if self.looks.len() == LOOKS {
+            self.looks.iter_mut().for_each(|look| *look = Vec::new());
+        }
+    }
+}
+
+/// What is known of one ship.
+#[derive(Default)]
+pub struct Known {
+    pieces: Vec<Piece>,
+    stretches: Vec<Stretch>,
+}
+
+impl Known {
+    /// Keeps the stretches of `trail` whose water isn't dry yet. The outcome is the same if none was known.
+    fn follow(&mut self, trail: impl Iterator<Item = TrailPoint> + Clone, now: f64) {
+        let mut old = std::mem::take(&mut self.stretches);
+        let recent = |point: &TrailPoint| (0.0..DRY + TRAIL_STEP).contains(&(now - point.time));
+        for (before, point) in trail.clone().zip(trail.skip(1)).filter(|(_, point)| recent(point)) {
+            let pair = [before, point];
+            let at = old.iter().position(|stretch| stretch.pair == pair);
+            self.stretches.push(at.map_or_else(|| Stretch::new(pair), |at| old.swap_remove(at)));
+        }
+    }
+
+    fn blows(&self, now: f64) -> Vec<Blow> {
+        self.stretches.iter().flat_map(|stretch| &stretch.found).copied().filter(|blow| blow.time <= now).collect()
+    }
+}
+
+/// Takes every look that is due. The sea works out a moment once for all places, so all ships look at one moment before
+/// any looks at the next.
+fn look_out<'a>(ocean: &dyn WaterSurface, ships: impl Iterator<Item = &'a mut Known>, now: f64) {
+    let mut all: Vec<(&[Piece], &mut Stretch)> = ships
+        .flat_map(|ship| {
+            let pieces = &ship.pieces[..];
+            ship.stretches.iter_mut().map(move |stretch| (pieces, stretch))
+        })
+        .collect();
+    while let Some(first) = all.iter().filter_map(|(_, stretch)| stretch.next(now)).reduce(f64::min) {
+        for (pieces, stretch) in &mut all {
+            if stretch.next(now) == Some(first) {
+                stretch.look(ocean, pieces);
+            }
+        }
+    }
 }
 
 /// The blows of each ship by her name, back to those whose water has just dried.
 #[derive(Resource, Clone, Default)]
 pub struct Blows(pub Vec<(String, Vec<Blow>)>);
 
-pub type Learnt = Vec<([TrailPoint; 2], Vec<Blow>)>;
-
-/// `known` holds what was worked out for earlier pictures. The outcome is the same without it.
-fn learn(
-    ocean: &dyn WaterSurface,
-    pieces: &[Piece],
-    trail: impl Iterator<Item = TrailPoint> + Clone,
-    now: f64,
-    known: &mut Learnt,
-) -> Vec<Blow> {
-    let mut old = std::mem::take(known);
-    let pairs =
-        trail.clone().zip(trail.skip(1)).filter(|(_, point)| (0.0..DRY + TRAIL_STEP).contains(&(now - point.time)));
-    for (before, point) in pairs {
-        let pair = [before, point];
-        let at = old.iter().position(|(known, _)| *known == pair);
-        known.push(at.map_or_else(|| (pair, blows(ocean, pieces, &before, &point)), |at| old.swap_remove(at)));
-    }
-    known.iter().flat_map(|(_, blows)| blows).copied().filter(move |blow| blow.time <= now).collect()
-}
-
-#[allow(clippy::too_many_arguments)]
 pub fn feel(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     camera: Query<&Transform, With<SceneCamera>>,
-    mut hulls: Local<HashMap<String, (Vec<Piece>, Learnt)>>,
+    mut hulls: Local<HashMap<String, Known>>,
     mut found: ResMut<Blows>,
 ) {
     let Ok(eye) = camera.single() else { return };
-    found.0.clear();
     let now = frame.0.time;
+    let mut near = Vec::new();
     for (name, mask) in &prepared.masks {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let (Some(trail), Some(sides)) = (trails.0.get(name), prepared.sides.get(name)) else { continue };
         if to_render(object.value.position, &origin).distance(eye.translation) > REACH {
             continue;
         }
-        let (pieces, known) = hulls.entry(name.clone()).or_insert_with(|| (pieces(sides, mask), Learnt::new()));
-        found.0.push((name.clone(), learn(&*prepared.ocean, pieces, trail.iter().copied(), now, known)));
+        let new = || Known { pieces: pieces(sides, mask), stretches: Vec::new() };
+        hulls.entry(name.clone()).or_insert_with(new).follow(trail.iter().copied(), now);
+        near.push(name);
     }
+    look_out(&*prepared.past, hulls.iter_mut().filter(|(name, _)| near.contains(name)).map(|(_, known)| known), now);
+    found.0 = near.iter().map(|name| (name.to_string(), hulls[*name].blows(now))).collect();
 }
 
 #[cfg(test)]
@@ -242,12 +315,18 @@ mod tests {
         pieces(&sides, &MaskMesh { vertices, triangles: Vec::new() })
     }
 
+    fn all(ocean: &dyn WaterSurface, pieces: &[Piece], pair: [TrailPoint; 2]) -> Vec<Blow> {
+        let mut known = Known { pieces: pieces.to_vec(), stretches: vec![Stretch::new(pair)] };
+        look_out(ocean, std::iter::once(&mut known), f64::MAX);
+        known.stretches.remove(0).found
+    }
+
     /// Of a ship that lies still for `seconds`.
     fn still(ocean: &dyn WaterSurface, seconds: f64) -> Vec<Blow> {
         let point = |i: u32| TrailPoint { time: f64::from(i) * TRAIL_STEP, pose: Pose::IDENTITY, sailed: 0.0 };
         let pieces = hull();
         let steps = (seconds / TRAIL_STEP) as u32;
-        (1..steps).flat_map(|i| blows(ocean, &pieces, &point(i - 1), &point(i))).collect()
+        (1..steps).flat_map(|i| all(ocean, &pieces, [point(i - 1), point(i)])).collect()
     }
 
     fn windy() -> GerstnerOcean {
@@ -277,7 +356,7 @@ mod tests {
             sailed: 0.0,
         };
         // Water rises along the side that goes down.
-        let found = blows(&FlatWater::default(), &hull(), &tilted(0.0, 0.0), &tilted(0.5, -0.5));
+        let found = all(&FlatWater::default(), &hull(), [tilted(0.0, 0.0), tilted(0.5, -0.5)]);
         assert!(found.iter().all(|blow| blow.outward.x > 0.5), "{found:?}");
     }
 
@@ -286,13 +365,49 @@ mod tests {
         let (ocean, pieces) = (windy(), hull());
         let trail: Vec<_> =
             (0..40).map(|i| TrailPoint { time: i as f64 / 2.0, pose: Pose::IDENTITY, sailed: 0.0 }).collect();
-        let at = |now: f64, known: &mut Learnt| {
-            learn(&ocean, &pieces, trail.iter().filter(|p| p.time < now).copied(), now, known)
+        let at = |now: f64, known: &mut Known| {
+            known.follow(trail.iter().filter(|p| p.time < now).copied(), now);
+            look_out(&ocean, std::iter::once(&mut *known), now);
+            known.blows(now)
         };
-        let mut known = Learnt::new();
+        let new = || Known { pieces: pieces.clone(), stretches: Vec::new() };
+        let mut known = new();
         for i in 0..90 {
             let now = 10.03 + f64::from(i) * 0.1;
-            assert_eq!(at(now, &mut known), at(now, &mut Learnt::new()), "at {now}");
+            assert_eq!(at(now, &mut known), at(now, &mut new()), "at {now}");
+        }
+    }
+
+    /// Each moment of a windy sea costs the same however many ships look at it.
+    #[test]
+    fn many_ships_ask_for_at_most_one_moment_in_a_picture() {
+        #[derive(Default)]
+        struct Counts(std::sync::Mutex<Vec<f64>>);
+        impl WaterSurface for Counts {
+            fn sample(&self, x: f64, z: f64, t: f64) -> eng_ocean::WaterSample {
+                let mut asked = self.0.lock().unwrap();
+                if asked.last() != Some(&t) {
+                    asked.push(t);
+                }
+                FlatWater::default().sample(x, z, t)
+            }
+        }
+        let point = |i: u32, ship: usize| TrailPoint {
+            time: f64::from(i) * TRAIL_STEP,
+            pose: Pose { position: DVec3::X * 100.0 * ship as f64, ..Pose::IDENTITY },
+            sailed: 0.0,
+        };
+        let mut ships: Vec<_> = (0..8).map(|_| Known { pieces: hull(), stretches: Vec::new() }).collect();
+        let sea = Counts::default();
+        for picture in 0..240 {
+            let now = f64::from(picture) / 60.0;
+            for (i, ship) in ships.iter_mut().enumerate() {
+                let trail: Vec<_> = (0..=(now / TRAIL_STEP) as u32).map(|n| point(n, i)).collect();
+                ship.follow(trail.into_iter(), now);
+            }
+            look_out(&sea, ships.iter_mut(), now);
+            let asked = std::mem::take(&mut *sea.0.lock().unwrap());
+            assert!(asked.len() <= 1, "{asked:?} at {now}");
         }
     }
 }

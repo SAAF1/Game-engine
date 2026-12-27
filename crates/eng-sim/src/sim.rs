@@ -51,6 +51,8 @@ pub struct Runner<P> {
     meetings: Vec<Option<Meeting>>,
     /// No wave is higher.
     highest_water: f64,
+    /// The box around each object's interior mask, in the scenario's order.
+    holds: Vec<Option<[Vec3; 2]>>,
     forces: Vec<ForceAt>,
     frame: Frame,
 }
@@ -154,6 +156,12 @@ impl<P: PhysicsApi> Runner<P> {
                 None => None,
             }));
         }
+        let holds = (scenario.objects.iter())
+            .map(|object| {
+                let corners = &models.get(&object.name)?.interior_mask.as_ref()?.vertices;
+                Some([corners.iter().copied().reduce(Vec3::min)?, corners.iter().copied().reduce(Vec3::max)?])
+            })
+            .collect();
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let mut runner = Self {
             steering_for: Vec::new(),
@@ -177,6 +185,7 @@ impl<P: PhysicsApi> Runner<P> {
             lost_people: Vec::new(),
             meetings,
             highest_water,
+            holds,
             forces: Vec::new(),
             frame,
         };
@@ -463,9 +472,18 @@ impl<P: PhysicsApi> Runner<P> {
         let Some(ocean) = &self.ocean else { return Ok(()) };
         // Below the waterline a ship is dry inside.
         let holds: Vec<_> = (self.scenario.objects.iter().zip(&self.frame.objects))
-            .filter_map(|(o, now)| Some((now.value, self.models.get(&o.name)?.interior_mask.as_ref()?)))
+            .zip(&self.holds)
+            .filter_map(|((o, now), hold)| {
+                Some((now.value, self.models.get(&o.name)?.interior_mask.as_ref()?, (*hold)?))
+            })
             .collect();
-        let dry = |p: DVec3| holds.iter().any(|(pose, mask)| mask.contains(pose.point_to_local(p).as_vec3()));
+        let dry = |p: DVec3| {
+            holds.iter().any(|(pose, mask, [low, high])| {
+                let p = pose.point_to_local(p).as_vec3();
+                // Asking the whole mask takes much longer.
+                p.cmpge(*low).all() && p.cmple(*high).all() && mask.contains(p)
+            })
+        };
         let water =
             splash::Water { ocean: ocean.as_ref(), time: self.tick as f64 * DT, highest: self.highest_water, dry };
         let objects = self.scenario.objects.len();

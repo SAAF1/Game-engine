@@ -140,6 +140,7 @@ impl SimApi for FakeSim {
                     what: Lost::Projectile(*id),
                     point: DVec3::new(position.x, 0.0, position.z),
                     velocity: *velocity,
+                    water: DVec3::ZERO,
                     radius: *radius,
                     energy: 0.5 * *mass * velocity.length_squared(),
                 });

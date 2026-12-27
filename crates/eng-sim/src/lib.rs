@@ -262,6 +262,8 @@ pub struct Splash {
     pub point: DVec3,
     /// Relative to the water, just before.
     pub velocity: DVec3,
+    /// Of the water there.
+    pub water: DVec3,
     /// Of a disc as large as what it looks like from ahead, metres.
     pub radius: f64,
     /// Joules that the water takes from it near the surface. A ball from a cannon keeps most of its own.

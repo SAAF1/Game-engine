@@ -709,6 +709,7 @@ mod tests {
                 what: Lost::Projectile(1),
                 point,
                 velocity: DVec3::new(0.0, -60.0, 0.0),
+                water: DVec3::ZERO,
                 energy: 26_000.0,
                 radius: 0.08,
             };
