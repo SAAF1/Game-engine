@@ -21,11 +21,15 @@ struct Strike {
     slender: f32,
     height: f32,
     share: f32,
+    /// 0 for something that fell in, and half the length of the part of a hull that was struck.
+    half: f32,
+    outward: vec2<f32>,
+    rail: f32,
     spare: f32,
 }
 
 struct Air {
-    strikes: array<Strike, 16>,
+    strikes: array<Strike, 32>,
     wind: vec2<f32>,
     cards: f32,
 }
@@ -36,6 +40,8 @@ struct Air {
 
 const TAU: f32 = 6.283185307;
 const G: f32 = 9.81;
+/// Seconds for which a wave that hit a hull goes on throwing water up.
+const SLAP: f32 = 0.6;
 /// Seconds the picture's shutter is open.
 const SHUTTER: f32 = 0.012;
 
@@ -87,7 +93,7 @@ fn vertex(in: Vertex) -> Drop {
     let strong = 0.4 + 0.6 * chance(its, seed, 91u);
     let aside = (chance(its, seed, 92u) - 0.5) * 0.7 + (chance(card, seed, 4u) - 0.5) * (0.25 + 0.5 * two);
     let angle = (tongue + 0.5 + aside) / tongues * TAU;
-    let radial = vec3(cos(angle), 0.0, sin(angle));
+    var radial = vec3(cos(angle), 0.0, sin(angle));
     var born: f32;
     var speed: f32;
     var tilt: f32;
@@ -95,7 +101,29 @@ fn vertex(in: Vertex) -> Drop {
     var slows: f32;
     var size: f32;
     var mist = 0.0;
-    if kind < 12u {
+    let wall = s.half > 0.0;
+    let away_from_hull = vec3(s.outward.x, 0.0, s.outward.y);
+    var starts = vec3(0.0);
+    var strong_here = 1.0;
+    if wall {
+        // A sheet that climbs the planks, torn along its top. Some of it bounces off.
+        let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
+        let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
+        starts = along_hull * part * s.half * 1.3;
+        strong_here = strong * (1.0 - 0.55 * part * part);
+        born = SLAP * one * mix(0.5, 1.0, abs(part));
+        radial = normalize(away_from_hull + along_hull * (0.9 * part + 1.2 * (chance(card, seed, 10u) - 0.5)));
+        speed = fastest * strong_here * mix(1.0, 0.45, one) * mix(0.3, 1.0, sqrt(two));
+        tilt = 0.1 + 0.25 * chance(its, seed, 93u) + 0.6 * three * three;
+        from_middle = 0.05 + 0.25 * three * s.size;
+        slows = mix(0.45, 2.0, three * three);
+        size = s.size * mix(0.09, 0.32, pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
+        if kind == 15u {
+            mist = 1.0;
+            slows = 0.32;
+            size = s.size * mix(0.3, 0.7, three);
+        }
+    } else if kind < 12u {
         // The crown: what leaves first flies highest.
         born = 1.2 * beat * one * one;
         speed = fastest * strong * mix(1.0, 0.35, one) * mix(0.25, 1.0, sqrt(two));
@@ -137,7 +165,18 @@ fn vertex(in: Vertex) -> Drop {
     if velocity.y < 0.0 && way.y < -0.6 * s.size - 0.5 {
         return out;
     }
-    let place = s.place + s.water * born + radial * from_middle + way;
+    var place = s.place + s.water * born + starts + radial * from_middle + way;
+    if wall {
+        // Nothing flies through the planks. Only above the rail does the wind carry it across the deck.
+        let base = s.place + s.water * s.ago;
+        let clear = dot(place - base, away_from_hull);
+        if clear < 0.06 && place.y - base.y < s.rail {
+            if velocity.y < 0.0 && clear < -0.3 {
+                return out;
+            }
+            place += away_from_hull * (0.06 - clear);
+        }
+    }
     let flight = 2.0 * fastest / G;
     let part = saturate(age / flight);
     let lives = mix(1.0, 1.6, mist) * flight;
@@ -172,8 +211,15 @@ fn vertex(in: Vertex) -> Drop {
     let middle = s.place + s.water * s.ago;
     let from_axis = place - middle;
     let wide = s.radius + 0.8 * s.size + 0.5 * fastest * s.ago * sin(0.5);
-    let outward = vec3(from_axis.x, 0.0, from_axis.z) / max(wide, 0.05);
-    out.out_of = vec4(outward, exp(-max(from_axis.y, 0.0) / (0.45 * s.height)) * (1.0 - 0.7 * part));
+    var outward = vec3(from_axis.x, 0.0, from_axis.z) / max(wide, 0.05);
+    var dense = exp(-max(from_axis.y, 0.0) / (0.45 * s.height)) * (1.0 - 0.7 * part);
+    if wall {
+        // A sheet has lumps and hollows. Without them it is one flat, bright patch.
+        let lump = vec3(chance(its, seed, 94u), chance(card, seed, 11u), chance(card, seed, 12u)) - 0.5;
+        outward = 0.6 * away_from_hull + 1.5 * lump;
+        dense = max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part);
+    }
+    out.out_of = vec4(outward, dense);
     out.right = side;
     out.up = along;
     return out;

@@ -28,7 +28,7 @@ use eng_ocean::WaterSurface;
 use std::ops::Range;
 
 /// Places along each side of a hull. The same number is in the shader.
-const STATIONS: usize = 32;
+pub const STATIONS: usize = 32;
 /// Further away than this nobody can see it.
 const REACH: f32 = 300.0;
 /// Metres per second by which the wet edge sinks as planks dry.

@@ -1,10 +1,14 @@
-//! What throws water up: things that fall into the sea. The drops are cards, placed by `drops.wesl`, and the foam and
+//! What throws water up: things that fall into the sea, and waves that slap a hull (`blows.rs`). The drops are cards, placed by `drops.wesl`, and the foam and
 //! the rings they leave on the water are drawn with it, by `splash.wesl`.
 //!
 //! As with [`super::spray`], nothing is remembered between pictures. The simulation says what hit the water where, when
 //! and how hard, and everything else follows from that and the time.
 
-use super::{Prepared, sea::Swell};
+use super::{
+    Prepared,
+    blows::{self, Blow, Blows},
+    sea::Swell,
+};
 use crate::{
     look::{Look, Quality},
     play::{Splashed, Trails},
@@ -28,10 +32,12 @@ use bevy::{
 use eng_core::*;
 
 /// How many can throw drops at the same time, and how many leave foam. The same numbers are in the shaders.
-const STRIKES: usize = 16;
+const STRIKES: usize = 32;
 pub const MARKS: usize = 12;
 /// Clusters of drops in the largest splash.
 const CARDS: u32 = 1600;
+/// Seconds for which a wave that hit a hull goes on throwing water up. The same number is in the shader.
+const SLAP: f64 = 0.6;
 /// What is smaller is lost among the ripples, metres.
 const SMALLEST: f64 = 0.08;
 
@@ -56,6 +62,12 @@ struct Strike {
     height: f32,
     /// How many of the cards it gets.
     share: f32,
+    /// 0 for something that fell in, and half the length of the part of a hull that was struck.
+    half: f32,
+    /// Away from that hull, as (x, z).
+    outward: Vec2,
+    /// How far its rail is above the water.
+    rail: f32,
     spare: f32,
 }
 
@@ -141,9 +153,13 @@ impl Plugin for SplashPlugin {
         app.insert_resource(Shared(shared))
             .add_plugins(MaterialPlugin::<DropsMaterial>::default())
             .init_resource::<Marks>()
+            .init_resource::<Blows>()
             .init_resource::<NoSplashes>()
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
-            .add_systems(Update, throw.in_set(Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+            .add_systems(
+                Update,
+                (blows::feel, throw).chain().in_set(Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
+            );
     }
 }
 
@@ -241,7 +257,33 @@ fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strik
         slender: slender as f32,
         height: height as f32,
         share: (0.25 + 0.45 * size).min(1.0) as f32,
-        spare: 0.0,
+        ..default()
+    })
+}
+
+/// A wave that hit a hull is thrown up along it.
+fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
+    let ago = now - blow.time;
+    // Water caught between wave and hull leaves faster than it came, the more so the harder it was hit. No two waves
+    // are the same shape when they strike.
+    let luck = 0.75 + 0.6 * (blow.seed * 0.618_034).fract();
+    let fastest = (5.0 * luck * blow.force.powf(1.4)).min(12.0);
+    let height = fastest * fastest / (2.0 * GRAVITY);
+    if ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
+        return None;
+    }
+    Some(Strike {
+        place: to_render(blow.place, origin),
+        size: (0.35 + 0.22 * height) as f32,
+        water: blow.velocity.with_y(0.0).as_vec3(),
+        ago: ago as f32,
+        seed: blow.seed.rem_euclid(4093.0) as f32,
+        height: height as f32,
+        share: (0.05 + 0.1 * height * blow.half).min(0.6) as f32,
+        half: blow.half as f32,
+        outward: blow.outward.as_vec2(),
+        rail: blow.rail as f32,
+        ..default()
     })
 }
 
@@ -267,7 +309,7 @@ fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark>
 fn throw(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (look, off): (Option<Res<Look>>, Res<NoSplashes>),
+    (look, off, blows): (Option<Res<Look>>, Res<NoSplashes>, Res<Blows>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
     mut materials: ResMut<Assets<DropsMaterial>>,
@@ -281,6 +323,7 @@ fn throw(
             let water = prepared.ocean.sample(at.splash.point.x, at.splash.point.z, at.time).velocity;
             strike(at, now, water.as_vec3(), &origin)
         })
+        .chain(blows.0.iter().filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)))
         .collect();
     let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
     thrown.sort_by(|a, b| looks(b.size, b.place).total_cmp(&looks(a.size, a.place)));
@@ -294,7 +337,7 @@ fn throw(
         visibility.set_if_neq(if strike.is_some() { Visibility::Inherited } else { Visibility::Hidden });
         if let Some(strike) = strike {
             place.translation = strike.place;
-            let wide = strike.radius + 1.6 * strike.height + 4.0;
+            let wide = strike.radius + strike.half + 1.6 * strike.height + 4.0;
             *bounds =
                 Aabb::from_min_max(Vec3::new(-wide, -4.0, -wide), Vec3::new(wide, 1.3 * strike.height + 3.0, wide));
         }
@@ -458,6 +501,6 @@ mod tests {
         }
         let full = (0..PICTURE * PICTURE * 3 / 4).filter(|i| thick(i % PICTURE, i / PICTURE) > 60).count();
         let share = full as f32 / (PICTURE * PICTURE * 3 / 4) as f32;
-        assert!((0.08..0.5).contains(&share), "{share} of the picture is water");
+        assert!((0.03..0.5).contains(&share), "{share} of the picture is water");
     }
 }

@@ -1,5 +1,6 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
+mod blows;
 mod chop;
 mod film;
 mod grid;
