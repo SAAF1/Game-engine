@@ -353,8 +353,8 @@ fn vertex(in: Vertex) -> Drop {
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
     // Nothing larger holds together for long.
-    size = min(size, select(0.6, 0.3, wall && mist < 0.5) + 4.0 * mist);
-    size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 4.0 * part, mist);
+    size = min(size, select(select(0.6, 0.3, wall), 1.0, mist > 0.5));
+    size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 3.0 * part, mist);
 
     // Never less than about a pixel, but then see-through.
     let away = (view.clip_from_world * vec4(place, 1.0)).w;
@@ -402,7 +402,7 @@ fn vertex(in: Vertex) -> Drop {
     }
     // A burst is one white mass at first, low down for longer.
     let low = exp(-max(from_axis.y, 0.0) / (0.3 * s.height));
-    let burst = MIST * (1.0 + select(0.0, s.slender, wall && !pours) * (2.5 + 4.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
+    let burst = MIST * (1.0 + select(0.0, s.slender, wall && !pours) * (5.0 + 6.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
     out.out_of = vec4(outward, select(dense, burst, mist > 0.5));
     out.right = side;
     out.up = along;
@@ -472,7 +472,7 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
 }
 
 /// A cluster of drops, or mist.
-fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> Skin {
+fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metres: f32) -> Skin {
     // Threads thin out and break into round drops, and the small ones are gone first.
     let broken = smoothstep(0.02, 0.2, in.state.x);
     let water = mix(sheet, drops, broken);
@@ -480,11 +480,11 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     let soft = 0.05 + 1.2 * sqrt(max(water.a - water.b * water.b, 0.0));
     var alpha = smoothstep(least - soft, least + soft, water.b) * smoothstep(0.0, 0.06, water.b);
     let mist = in.state.z > 0.5;
+    // Drops of mist wider than a few centimetres would look like snowballs. A card that large is only fog.
+    let near = 1.0 - smoothstep(3.0, 6.0, metres);
     if mist {
         // It is full of drops too small to fly far. They make it more than a fog.
         let blurs = 0.08 + 1.2 * sqrt(max(drops.a - drops.b * drops.b, 0.0));
-        // As a card grows, so would they: before they look like snowballs they are only fog.
-        let near = 1.0 - smoothstep(0.08, 0.3, in.state.x);
         let fine = near * smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
         alpha = min(in.out_of.w * (0.45 + 3.0 * fine), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
     }
@@ -507,7 +507,7 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
     let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), max(thick, in.state.z));
     // Between the drops of mist it is a little darker, as if they were in each other's shadow.
-    out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.72, 1.0, saturate(2.0 * drops.b + 4.0 * in.state.x)), mist);
+    out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.85, 1.0, saturate(2.0 * drops.b + 1.0 - near)), mist);
     out.rough = mix(0.3, 1.0, in.state.z);
     // Only what is thick or full of air hides what is behind it.
     out.hides = alpha * select(mix(0.35, 1.0, thick) * mix(1.0, 0.6, broken), 1.0, mist);
@@ -516,7 +516,7 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     let thin = (1.0 - thick) * (1.0 - thick);
     out.glows = through * mix(0.02, 0.2, thin) * pow(toward, 8.0);
     // In dense white water the light goes from drop to drop and comes out on all sides, also where the sun is beside it.
-    out.glows += 0.09 * through * max(thick, in.state.z);
+    out.glows += 0.13 * through * max(thick, in.state.z);
     return out;
 }
 
@@ -528,12 +528,16 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
     let across = dpdx(in.world);
     let down = dpdy(in.world);
     let pixel = length(fwidth(in.uv.xy));
+    let dx = dpdx(in.uv.zw);
+    let dy = dpdy(in.uv.zw);
     let to_eye = normalize(view.world_position - in.world);
     var skin: Skin;
     if in.state.z > 1.5 {
         skin = torn(in, to_eye, across, down, pixel);
     } else {
-        skin = cluster(in, to_eye, sheet, drops);
+        // How wide the picture of clusters would be here, metres.
+        let metres = (length(across) + length(down)) / max(length(dx) + length(dy), 1e-6);
+        skin = cluster(in, to_eye, sheet, drops, metres);
     }
     if skin.hides < LEAST {
         discard;
