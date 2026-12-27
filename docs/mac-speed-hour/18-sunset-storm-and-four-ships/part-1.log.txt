@@ -1,0 +1,120 @@
+[2m2026-12-27T20:00:45.542413Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T20:00:45.542997Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T20:00:45.614723Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T20:00:45.732237Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T20:00:45.732303Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T20:00:45.890469Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/live_sunset.scenario.ron (65v0)
+[2m2026-12-27T20:00:46.264077Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: the coarse mesh, because something fixed stands in it and makes a shore
+[2m2026-12-27T20:00:49.140924Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T20:00:51.992171Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 12500, draws: 4, size: UVec2(960, 540), views: 1 }
+camera 1 of 4: ship
+[2m2026-12-27T20:00:57.547736Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: live_sunset.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: the coarse mesh, because something fixed stands in it and makes a shore
+[2m2026-12-27T20:00:57.623844Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(960, 540), views: 1 }
+drawn once: everything
+  the card took 0.68 s, at picture 2 of "everything"
+[2m2026-12-27T20:01:04.449587Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  the card took 1.00 s, at picture 3 of "everything"
+  the card took 0.43 s, at picture 4 of "everything"
+drawn once: each last step by itself, without the empty pass
+  the card took 0.61 s, at picture 11 of "each last step by itself, without the empty pass"
+drawn once: joined pictures without what earlier ones hold
+drawn once: small pictures stretched, not joined
+drawn once: without any of these
+[2m2026-12-27T20:01:08.843458Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1592v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:01:08.843505Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1592v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  the card took 0.26 s, at picture 0 of "without any of these"
+[2m2026-12-27T20:01:09.113507Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1595v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:01:09.113570Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1595v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+drawn once: the same, and nothing built up to full size
+[2m2026-12-27T20:01:09.684746Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1596v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:01:09.684806Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1596v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  the card took 1.00 s, at picture 2 of "the same, and nothing built up to full size"
+[2m2026-12-27T20:01:21.858343Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(854, 480), views: 1 }
+
+everything was drawn once before measuring: 30 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-27T20:01:21.991076Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  everything: frame 17.8 ms, graphics card 17.18 ms
+  each last step by itself, without the empty pass: -0.72 ms of the graphics card, 0.7 ms of the frame
+  joined pictures without what earlier ones hold: 1.12 ms of the graphics card, 0.9 ms of the frame
+  small pictures stretched, not joined: 3.47 ms of the graphics card, 3.4 ms of the frame
+[2m2026-12-27T20:01:55.457342Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1612v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:01:55.457406Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1612v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T20:01:55.491996Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1615v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:01:55.492067Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1615v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  without any of these: 0.86 ms of the graphics card, 2.7 ms of the frame
+[2m2026-12-27T20:02:04.833482Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1618v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:02:04.833548Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1618v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T20:02:04.903911Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1619v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:02:04.903983Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1619v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T20:02:05.445104Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(854, 480), views: 1 }
+[2m2026-12-27T20:02:10.104852Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  the same, and nothing built up to full size: 5.90 ms of the graphics card, 6.7 ms of the frame
+  each last step by itself, without the empty pass: -1.00 ms of the graphics card, 1.4 ms of the frame
+  joined pictures without what earlier ones hold: -0.34 ms of the graphics card, -0.0 ms of the frame
+  small pictures stretched, not joined: 2.31 ms of the graphics card, 1.4 ms of the frame
+[2m2026-12-27T20:02:42.974872Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1635v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:02:42.974947Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1635v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T20:02:43.010891Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1638v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:02:43.010968Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1638v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  without any of these: 2.43 ms of the graphics card, 4.5 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything: graphics card 17.04 ms (16.24 to 18.22)  frame 18.36 ms (17.68 to 19.21)
+  each last step by itself, without the empty pass: graphics card -0.72 ms (-1.00 to -0.72)  frame 1.39 ms (0.72 to 1.39)
+  joined pictures without what earlier ones hold: graphics card 1.12 ms (-0.34 to 1.12)  frame 0.88 ms (-0.03 to 0.88)
+  small pictures stretched, not joined: graphics card 3.47 ms (2.31 to 3.47)  frame 3.39 ms (1.35 to 3.39)
+  without any of these: graphics card 2.43 ms (0.86 to 2.43)  frame 4.48 ms (2.65 to 4.48)
+  the same, and nothing built up to full size: graphics card 5.90 ms (5.90 to 5.90)  frame 6.75 ms (6.75 to 6.75)  WRONG SIZE: 1708 x 960, NOT the 1707 x 960 asked for, the window didn't fit
+
+Everything, first: 17.18 ms of the graphics card, 17.8 ms of the frame. Last: 16.78 ms of the graphics card, 18.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 18.36 | 5.22 | 17.74 | 17.04 | 2.35 | 3.04 | 0.02 | 8.70 | 2.95 | 2560 x 1440 | 1 men move
+  each last step by itself, without the empty pass: 17.44 | 5.47 | 16.86 | 17.86 | 2.84 | 3.11 | 0.02 | 8.48 | 3.57 | 2560 x 1440 | 1 men move
+  joined pictures without what earlier ones hold: 18.36 | 5.33 | 17.77 | 16.86 | 2.36 | 3.05 | 0.02 | 9.19 | 2.36 | 2560 x 1440 | 1 men move
+  small pictures stretched, not joined: 16.58 | 5.26 | 16.01 | 14.52 | 2.31 | 3.05 | 0.02 | 8.66 | 0.64 | 2560 x 1440 | 1 men move
+  without any of these: 16.34 | 5.55 | 15.76 | 16.77 | 2.11 | 3.02 | 0.02 | 8.71 | 2.91 | 2560 x 1440 | 1 men move
+  the same, and nothing built up to full size: 12.20 | 5.65 | 11.48 | 11.95 | 2.49 | 1.49 | 0.02 | 7.93 | 0.03 | 1708 x 960, NOT the 1707 x 960 asked for, the window didn't fit | 1 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1052 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  each last step by itself, without the empty pass: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1024 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1024 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 44%
+  joined pictures without what earlier ones hold: 86 pictures timed (88 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1024 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 80 pictures timed (82 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1024 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  small pictures stretched, not joined: 96 pictures timed (98 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1024 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 80 pictures timed (82 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1024 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  without any of these: 88 pictures timed (91 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1025 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 75 pictures timed (77 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1025 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 45%
+  the same, and nothing built up to full size: 124 pictures timed (126 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 867 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 78 pictures timed (80 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1053 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  each last step by itself, without the empty pass: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1025 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 83 pictures timed (85 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1025 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  joined pictures without what earlier ones hold: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1025 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1026 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  small pictures stretched, not joined: 92 pictures timed (94 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1026 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1026 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  without any of these: 102 pictures timed (105 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1026 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1026 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+
+saved in results/part-1.txt
+[2m2026-12-27T20:02:52.335671Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1641v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:02:52.335697Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1641v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T20:02:52.352169Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(511341315968)
