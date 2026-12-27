@@ -127,3 +127,12 @@ MAC-LOOP, JOB 11-four-ships-fast-sea (2d36f6f3)
 - Four ships and 400 men, test b, "everything": 37.10 ms (35.88 to 39.67) here. In job 9, with 01a870a4 and four_rock.scenario.ron
   (the same scene plus the far rock), 33.86 ms (32.03 to 36.55). "depth and normals" went from 5.70 to 8.42 ms, the other columns
   changed by 0.7 ms or less. Whether the version or the rock causes it is not known.
+
+MAC-LOOP, JOB 13-cheaper-rain-one-sky (3def1d62)
+- Part 1 to 6: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times. Looked at one picture each of part 1, 2, 4 and 6: sea with waves, no black squares. Part 1 and 2
+  show no rain, because "without rain" was being measured at that moment. Part 4 shows rain.
+- live_sunset, test k: 20.19 ms (19.42 to 20.75) with --one-sky, 20.47 ms (20.09 to 21.45) without it in job 10. No clear gain there.
+- battle: 22.59 ms (21.63 to 23.19) in part 5 with --no-card-clusters (test k), 23.32 ms (22.41 to 24.31) in part 1 without it (test n).
+- A job 12 was never seen by this Mac.
+- The owner gave the loop two more hours. It was started again at 13:59, between jobs.
