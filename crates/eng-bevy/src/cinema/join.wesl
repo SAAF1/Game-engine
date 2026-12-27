@@ -217,7 +217,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
 
     let color = select(soft, sum / max(total, 1e-6), total > 1e-3);
     let share = min(total, 1.0);
-    let joined = mix(held, color, share / (so_far + share));
+    let joined = mix(held, color, share / max(so_far + share, 1e-6));
     out.history = vec4(max(from_tones(joined), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
     out.nearest = vec2(nearest, farthest);

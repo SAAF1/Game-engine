@@ -119,14 +119,18 @@ pub enum Part {
     L,
     /// The sea as a mesh, taking away one piece after another until nothing is left.
     M,
-    /// What is done to the finished picture.
+    /// What is done to the finished picture, one thing left out at a time.
     N,
+    /// The rest of [`Part::N`]: other ways to join the pictures, and all of it left out.
+    S,
     /// The points and triangles of the sea's mesh.
     O,
     /// One ship drawn so small that pixels cost next to nothing. What is left is triangles, draws and passes.
     P,
     /// One ship's picture without some of what its pixels cost.
     Q,
+    /// The newest savings, taken back one at a time.
+    R,
 }
 
 /// Rounds of a [`Part`].

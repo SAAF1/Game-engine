@@ -1,7 +1,7 @@
 //! Command-line options that the programs in `bin/` share.
 
 use crate::{
-    cinema::{Cinema, DrawnShare},
+    cinema::{Cinema, DrawnShare, OverheadLight},
     look::Quality,
 };
 use clap::{Args, ValueEnum};
@@ -47,6 +47,12 @@ pub struct SceneOptions {
     /// Sort lamps on the main processor. The graphics card then has fewer passes in every picture
     #[arg(long)]
     pub no_card_clusters: bool,
+    /// What a sky without a sun does with the light from straight above
+    #[arg(long, value_enum, default_value_t)]
+    pub overhead: OverheadLight,
+    /// Rain, glow, tones and sharpness each in a step of its own over the whole picture, to compare
+    #[arg(long)]
+    pub many_last_steps: bool,
 }
 
 impl SceneOptions {

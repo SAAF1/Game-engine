@@ -6,7 +6,7 @@
 //! follows from the time alone: the camera moves through the rain and never takes it along.
 
 use super::{
-    join::{Joined, Joining, Shifting, join},
+    join::{HDR, Joined, Joining, NEAREST, Shifting, join},
     roofs::{self, MOST_NEAR, Roofs},
 };
 use crate::{
@@ -23,7 +23,7 @@ use bevy::{
         FullscreenShader,
         schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems},
     },
-    ecs::query::QueryData,
+    ecs::{query::QueryData, system::SystemParam},
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
@@ -494,6 +494,8 @@ pub struct RainPipeline {
     splashes: CachedRenderPipelineId,
     drips: CachedRenderPipelineId,
     format: TextureFormat,
+    /// Whether it is drawn while the picture is joined, together with what is kept for the next one.
+    joining: bool,
     layout: BindGroupLayoutDescriptor,
     folds_layout: BindGroupLayoutDescriptor,
 }
@@ -526,17 +528,20 @@ fn prepare_folds(
     }
 }
 
+type PipelineView = (Entity, &'static ExtractedView, Option<&'static RainPipeline>, Option<&'static Shifting>);
+
 /// The shader is only loaded once it rains.
 fn prepare(
     mut commands: Commands,
     pipelines: Res<PipelineCache>,
     whole_picture: Res<FullscreenShader>,
     assets: Res<AssetServer>,
-    cameras: Query<(Entity, &ExtractedView, Option<&RainPipeline>), With<RainTerms>>,
+    cameras: Query<PipelineView, With<RainTerms>>,
 ) {
-    for (camera, view, old) in &cameras {
+    for (camera, view, old, shifting) in &cameras {
         let format = view.target_format;
-        if old.is_some_and(|old| old.format == format) {
+        let joining = shifting.is_some_and(|shifting| shifting.with_rain);
+        if old.is_some_and(|old| (old.format, old.joining) == (format, joining)) {
             continue;
         }
         let layout = BindGroupLayoutDescriptor::new(
@@ -563,6 +568,15 @@ fn prepare(
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "rain.wesl");
+        let mut targets = vec![Some(ColorTargetState {
+            format,
+            blend: Some(BlendState::ALPHA_BLENDING),
+            write_mask: ColorWrites::COLOR,
+        })];
+        if joining {
+            let left_alone = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::empty() });
+            targets.extend([left_alone(HDR), left_alone(NEAREST)]);
+        }
         let pipeline = |name: &'static str, vertex: VertexState| RenderPipelineDescriptor {
             label: Some(name.into()),
             layout: vec![layout.clone()],
@@ -570,11 +584,7 @@ fn prepare(
             fragment: Some(FragmentState {
                 shader: shader.clone(),
                 entry_point: Some(name.into()),
-                targets: vec![Some(ColorTargetState {
-                    format,
-                    blend: Some(BlendState::ALPHA_BLENDING),
-                    write_mask: ColorWrites::COLOR,
-                })],
+                targets: targets.clone(),
                 ..default()
             }),
             ..default()
@@ -601,6 +611,7 @@ fn prepare(
             splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
             drips: pipelines.queue_render_pipeline(pipeline("rain_drops", drip)),
             format,
+            joining,
             layout,
             folds_layout,
         });
@@ -638,17 +649,53 @@ fn draw_on_joined(
     ctx: RenderContext,
 ) {
     let (target, joining) = finished.into_inner();
-    if let Ok(mut view) = scenes.get(joining.scene) {
+    if !joining.one_step
+        && let Ok(mut view) = scenes.get(joining.scene)
+    {
         view.0 = target;
         draw_on(view, shared, ctx);
     }
 }
 
-fn draw_on(
-    (target, depth, rain, pictures, folded, view, index, terms): <RainView as QueryData>::Item<'_, '_>,
-    (pipelines, views, uniforms, images, buffers): Shared,
-    mut ctx: RenderContext,
-) {
+/// What [`join`] needs to let the rain fall in the picture before that is stored.
+#[derive(SystemParam)]
+pub(super) struct RainInJoin<'w, 's> {
+    scenes: Query<'w, 's, RainView>,
+    shared: Shared<'w>,
+}
+
+impl RainInJoin<'_, '_> {
+    pub(super) fn ready(&self, scene: Entity, ctx: &mut RenderContext) -> Option<RainReady<'_>> {
+        ready(self.scenes.get(scene).ok().filter(|view| view.2.joining)?, &self.shared, ctx)
+    }
+}
+
+pub(super) struct RainReady<'a> {
+    /// The veil, drops, splashes and drips.
+    pipelines: [&'a RenderPipeline; 4],
+    bindings: BindGroup,
+    offsets: [u32; 2],
+    terms: &'a RainTerms,
+    pictures: &'a RainPictures,
+}
+
+fn draw_on(view: <RainView as QueryData>::Item<'_, '_>, shared: Shared, mut ctx: RenderContext) {
+    let target = view.0;
+    let Some(rain) = ready(view, &shared, &mut ctx) else { return };
+    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+        label: Some("rain"),
+        color_attachments: &[Some(target.get_unsampled_color_attachment())],
+        ..default()
+    });
+    draw_rain(&rain, &mut pass);
+}
+
+/// Draws the folds of the veils, which the rest reads.
+fn ready<'a>(
+    (_, depth, rain, pictures, folded, view, index, terms): <RainView as QueryData>::Item<'a, '_>,
+    (pipelines, views, uniforms, images, buffers): &'a Shared,
+    ctx: &mut RenderContext,
+) -> Option<RainReady<'a>> {
     let (Some(folds), Some(veil), Some(drops), Some(splashes), Some(drips)) = (
         pipelines.get_render_pipeline(rain.folds),
         pipelines.get_render_pipeline(rain.veil),
@@ -656,7 +703,7 @@ fn draw_on(
         pipelines.get_render_pipeline(rain.splashes),
         pipelines.get_render_pipeline(rain.drips),
     ) else {
-        return;
+        return None;
     };
     let (Some(views), Some(uniforms), Some(sky), Some(roofs), Some(places)) = (
         views.uniforms.binding(),
@@ -665,7 +712,7 @@ fn draw_on(
         images.get(pictures.roofs),
         buffers.get(pictures.drips),
     ) else {
-        return;
+        return None;
     };
     let offsets = [view.offset, index.index()];
     if terms.density > 0.0 && terms.folded != 0 && pictures.veil {
@@ -702,12 +749,12 @@ fn draw_on(
             &folded.0.default_view,
         )),
     );
-    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-        label: Some("rain"),
-        color_attachments: &[Some(target.get_unsampled_color_attachment())],
-        ..default()
-    });
-    pass.set_bind_group(0, &bindings, &offsets);
+    Some(RainReady { pipelines: [veil, drops, splashes, drips], bindings, offsets, terms, pictures })
+}
+
+pub(super) fn draw_rain(rain: &RainReady, pass: &mut wgpu::RenderPass) {
+    let RainReady { pipelines: [veil, drops, splashes, drips], bindings, offsets, terms, pictures } = rain;
+    pass.set_bind_group(0, bindings, offsets);
     if terms.density > 0.0 {
         if pictures.veil {
             pass.set_pipeline(veil);

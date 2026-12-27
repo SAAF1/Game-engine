@@ -4,7 +4,7 @@ use crate::{
     ahead::Ahead,
     bench::Benchmark,
     bevy_plugins,
-    cinema::{DrawnShare, Rain},
+    cinema::{DrawnShare, OneLastStep, Rain},
     engine_plugins,
     look::Look,
     models::CameraCut,
@@ -72,6 +72,8 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(Wetness(scene.wet))
     .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(scene.overhead)
+    .insert_resource(OneLastStep(!scene.many_last_steps))
     .insert_resource(SeaWork { rays: scene.sea_rays, ..default() })
     .insert_resource(match scene.share {
         Some(share) => DrawnShare(share),

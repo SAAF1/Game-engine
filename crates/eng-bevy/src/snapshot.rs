@@ -1,6 +1,7 @@
 //! F9 silently saves the view: a picture and a text file that says how to get back to it. Dev builds only.
 
 use crate::{
+    cinema::OverheadLight,
     look::{Look, Quality},
     options::SceneOptions,
     scene::{CurrentFrame, Eye, SceneData, SceneSet},
@@ -76,6 +77,8 @@ impl Snapshot {
             sea_rays: false,
             many_skies: false,
             no_card_clusters: false,
+            overhead: OverheadLight::default(),
+            many_last_steps: false,
         }
     }
 }

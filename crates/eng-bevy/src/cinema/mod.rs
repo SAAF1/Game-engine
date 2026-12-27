@@ -7,6 +7,7 @@ mod finish;
 mod gleam;
 mod haze;
 mod join;
+mod last;
 mod rain;
 mod roofs;
 pub(crate) mod smooth;
@@ -20,6 +21,7 @@ pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
+pub use last::OneLastStep;
 pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
 
@@ -131,10 +133,12 @@ impl Plugin for CinemaPlugin {
             finish::FinishPlugin,
             haze::HazePlugin,
             join::JoinPlugin,
+            last::LastPlugin,
             gleam::GleamPlugin,
             rain::RainPlugin,
         ))
         .init_resource::<Without>()
+        .init_resource::<OverheadLight>()
         .init_resource::<Wetness>()
         // Before anything asks for a model.
         .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
@@ -233,14 +237,27 @@ fn filter_textures(cinema: Res<Cinema>, look: Res<Look>, sampler: Option<Res<Def
     }
 }
 
+/// What becomes of the light from straight above that a sky without a sun adds. Its shadows are so soft that they can
+/// hardly be seen, but their maps cost as much as those of a sun.
+#[derive(Resource, clap::ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverheadLight {
+    Shadowed,
+    /// It shines through everything.
+    #[default]
+    Unshadowed,
+    /// Only the sky shines.
+    Off,
+}
+
 fn light_the_world(
     mut commands: Commands,
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
+    overhead: Res<OverheadLight>,
     old: Query<Entity, With<ScannedLight>>,
 ) {
-    if !cinema.is_changed() && !look.is_changed() && !without.is_changed() {
+    if !cinema.is_changed() && !look.is_changed() && !without.is_changed() && !overhead.is_changed() {
         return;
     }
     old.iter().for_each(|light| commands.entity(light).despawn());
@@ -250,7 +267,8 @@ fn light_the_world(
         Some(sun) => (light_direction(look.light, &cinema.choice), sun.lux, sun.color),
         None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
     };
-    if lux == 0.0 {
+    let above = cinema.sky.sun.is_none();
+    if lux == 0.0 || above && *overhead == OverheadLight::Off {
         return;
     }
     // Strength belongs in `illuminance`, and a color above 1 would be cut off by some tools.
@@ -262,7 +280,7 @@ fn light_the_world(
         DirectionalLight {
             illuminance: lux * most,
             color: Color::linear_rgb(color.x / most, color.y / most, color.z / most),
-            shadow_maps_enabled: !without.shadows,
+            shadow_maps_enabled: !without.shadows && !(above && *overhead == OverheadLight::Unshadowed),
             // See `look.rs`.
             shadow_depth_bias: 0.002,
             ..default()
@@ -333,7 +351,7 @@ fn dress_cameras(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
-    (share, skip): (Res<DrawnShare>, Res<SkipEmptyPass>),
+    (share, skip, one): (Res<DrawnShare>, Res<SkipEmptyPass>, Res<OneLastStep>),
     sky: Res<Sky>,
     cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
@@ -362,7 +380,7 @@ fn dress_cameras(
         let fewer = step.smoothing == Smoothing::Frames && share.0 < 1.0;
         // The camera of the finished picture, if it isn't the one that draws the scene.
         let last = match fewer {
-            true => join::split(&mut commands, scene, target, settings.order, share.0, skip.0),
+            true => join::split(&mut commands, scene, target, settings.order, share.0, (*skip, *one)),
             false => scene,
         };
         let mut camera = commands.entity(scene);

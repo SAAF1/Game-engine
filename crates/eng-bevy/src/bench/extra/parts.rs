@@ -25,11 +25,13 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         (change.without_coarsest, change.limits) = (2, EARLIER_LEVELS);
         change.surface_noise = SurfaceNoise::WorkedOut;
         change.shaded_at_once = true;
+        (change.overhead, change.many_last_steps) = (OverheadLight::Shadowed, true);
         change.sea = SeaWork { rays: true, traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
     };
     let everything = match part {
         Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
         Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
+        Part::C | Part::E => Change { overhead: OverheadLight::Shadowed, ..everything },
         _ => everything,
     };
     let lines: Vec<(&'static str, Turn)> = match part {
@@ -156,7 +158,11 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without glow", |change| change.without.glow = true),
             ("without tones", |change| change.without_tones = true),
             ("without sharpness and grain", |change| change.without.finish = true),
-            ("without the empty pass", |change| change.skip_empty_pass = true),
+        ],
+        Part::S => vec![
+            ("each last step by itself, without the empty pass", |change| {
+                (change.many_last_steps, change.skip_empty_pass) = (true, true)
+            }),
             ("joined pictures without what earlier ones hold", |change| change.join = JoinWork::Afresh),
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
             ("without any of these", |change| {
@@ -171,6 +177,11 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
                 (change.without.rain, change.without.wet_mirror) = (true, true);
                 (change.without_tones, change.without.smoothing) = (true, true);
             }),
+        ],
+        Part::R => vec![
+            ("glow, tones and sharpness each in a step of its own", |change| change.many_last_steps = true),
+            ("shadow maps for the light from above", |change| change.overhead = OverheadLight::Shadowed),
+            ("without the light from above", |change| change.overhead = OverheadLight::Off),
         ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
