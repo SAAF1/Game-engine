@@ -376,6 +376,24 @@ On the Mac at 2560×1440, best quality ([part 1 of `10-one-color-a-pixel`](https
 - The sea's own first pass for depth is worth keeping: without it the picture takes 4 ms longer.
 - The end of the picture still takes 7.5 ms, with the old rain in it. The cheaper rain isn't in this version yet.
 
+## Where a quiet picture's time goes
+
+Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/10-one-color-a-pixel)), one version (2d36f6f3) on the Mac, 2560×1440, best quality, middle of the rounds:
+
+| Scene | Whole picture | Without the sea |
+|---|---|---|
+| Sunset near land | 20.5 ms | 15.3 |
+| Calm, one ship | 21.9 ms | 20.6 |
+| Breeze, one ship | 23.0 ms | 21.0 |
+| Breeze from above | 24.7 ms | 15.9 |
+| Two ships, 100 men | 27.4 ms | |
+| The same with `--one-sky` | 24.5 ms | 22.5 |
+
+- **From a deck the sea is no longer what costs most.** Calm, breeze and battle spend about 20 ms on the rest.
+- **It drizzles in every `Overcast` scene** (`drizzle: 0.35` in the look), also in the calm one. The fine rain costs 3.7 ms in the battle, and the end of the picture is as dear in the calm (7.5 ms against 3.6 at sunset). So a dry grey day is that much faster already, and the cheaper rain helps all of these scenes.
+- **The light of the sky, about 3 ms:** seen between two runs so far, not in one. A clean pair is in job 11.
+- **What is left without rain and with one sky,** by earlier tests: building up to full size 3.5, shadows 2 to 3.5, surface noise 2.4, the depth pass 1. The rest, 5 to 6 ms, hasn't been taken apart yet: job 12.
+
 ## Thirteenth round: Gemini on what never goes away
 [ROUND13](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND13.md), checked against our code, Bevy's source and the Mac's numbers on 2026-12-27. Its papers weren't checked. It names no single change that makes all five parts cheaper, and neither do we know one.
 
