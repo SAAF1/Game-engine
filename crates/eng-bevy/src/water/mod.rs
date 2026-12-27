@@ -14,6 +14,7 @@ mod tests;
 mod view_grid;
 mod wake;
 
+use crate::cinema::Rain;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 use bevy::{
@@ -205,6 +206,8 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// See `drops.wesl`.
+    rain: f32,
     steepest: f32,
     /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
     windy: u32,
@@ -333,6 +336,7 @@ fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "water.wesl");
+        crate::drops::add(app);
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
@@ -497,7 +501,7 @@ type CameraOnly = (With<SceneCamera>, Without<Water>);
 fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
-    (origin, trails): (Res<Origin>, Res<Trails>),
+    (origin, trails, rain): (Res<Origin>, Res<Trails>, Option<Res<Rain>>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
@@ -532,6 +536,7 @@ fn update(
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
+    terms.rain = rain.map_or(0.0, |rain| rain.share());
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
     }
@@ -660,6 +665,7 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        rain: 0.0,
         steepest: swell.steepest,
         windy: swell.ripples.is_some() as u32,
         wakes,

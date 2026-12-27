@@ -1,3 +1,4 @@
+import super::super::drops::drops;
 import super::thin::flatness;
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
@@ -23,6 +24,21 @@ struct SurfaceTerms {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
+/// See `wet.rs`: rain, time and the number of wet places. Then each place with its radius, and how wet it is.
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage, read> places: array<vec4<f32>>;
+
+/// How wet what happened here has left this place. `ragged` is 0 on average.
+fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
+    var dry = 1.0;
+    for (var i = 0; i < i32(places[0].z); i++) {
+        let place = places[1 + 2 * i];
+        let off = distance(here, place.xyz) / place.w + ragged;
+        if off < 1.0 {
+            dry *= 1.0 - places[2 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
+        }
+    }
+    return 1.0 - dry;
+}
 
 /// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
 fn noise(p: vec3<f32>) -> f32 {
@@ -120,6 +136,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     let up = dot(normalize(place[1].xyz), pbr.world_normal);
     let pixel = length(fwidth(at));
+    let right = dpdx(at.xz);
+    let below = dpdy(at.xz);
 
     // The second set of texture coordinates: a number for each piece, then dirt below a half and wear above it.
     var piece = 0.5;
@@ -225,7 +243,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.
-    let wet = terms.wetness * outside;
+    var wet = terms.wetness;
+    if places[0].z > 0.0 {
+        wet = max(wet, splashed(in.world_position.xyz, 0.9 * (broad - 0.5) + 0.35 * (patches - 0.5)));
+    }
+    wet *= outside;
     var mirror = 0.0;
     if wet > 0.0 {
         let film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
@@ -243,6 +265,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
         // Level floors have shallow hollows a metre or two wide. Water fills them from the seams, and high boards stand out
         // of it longest. It runs away between pebbles and into earth.
+        var wettest = 0.12 * film * (1.0 - fibres);
         let level = smoothstep(0.93, 0.99, up) * (1.0 - ground) * (1.0 - fibres);
         mirror = 0.2 * film * level;
         if level > 0.0 {
@@ -258,6 +281,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             pbr.N = normalize(mix(pbr.N, vec3(0.0, 1.0, 0.0), puddle));
             // Light that would hide in the scan's own dents bounces off the water above them.
             pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
+            wettest = max(wettest, puddle);
+        }
+        // Drops ring in puddles, and burst on anything that faces up.
+        let open = outside * smoothstep(0.75, 0.95, up) * places[0].x;
+        if open > 0.0 {
+            let fallen = drops(at.xz, right, below, places[0].y, open);
+            let rings = normalize(place[0].xyz) * fallen.slope.x + normalize(place[2].xyz) * fallen.slope.y;
+            pbr.N = normalize(pbr.N - wettest * rings);
+            rough = mix(rough, min(1.0, sqrt(sqrt(pow(rough, 4.0) + 2.0 * fallen.hidden))), wettest);
+            color = mix(color, vec3(0.55), 0.6 * fallen.white * (1.0 - fibres));
         }
     }
 

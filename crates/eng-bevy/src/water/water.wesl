@@ -1,3 +1,4 @@
+import super::super::drops::drops;
 import bevy_pbr::render::{
     mesh_functions::get_tag,
     mesh_view_bindings::lights,
@@ -116,6 +117,7 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    rain: f32,
     steepest: f32,
     windy: u32,
     wakes: array<WakeTerm, 8>,
@@ -1622,6 +1624,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
+    let fallen = drops(in.rest + sea.noise_origin, dx, dy, sea.time, sea.rain);
     let passed = wakes(in.world.xz, ships.distance, dx, dy);
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
@@ -1658,6 +1661,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let rough = surf * 0.8;
         slope += rough * (vec2(lumps(in.rest + carried + vec2(lump, 0.0)), lumps(in.rest + carried + vec2(0.0, lump))) - lumps(in.rest + carried)) / lump;
     }
+    slope += fallen.slope;
     var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
@@ -1680,7 +1684,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let froth = foam(in.rest + carried, max(max(open_sea, surf), passed.foam), dx, dy);
-    let bubbles = froth.cover;
+    let bubbles = max(froth.cover, 0.7 * fallen.white);
     // Its lumps have a bright and a dark side.
     normal = normalize(normal - vec3(froth.slope.x, 0.0, froth.slope.y));
 
@@ -1716,7 +1720,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         pbr.world_normal = -normal;
         pbr.N = -normal;
     }
-    let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
+    let mirror = sqrt(sqrt(sea.roughness + 2.0 * (water.hidden + fallen.hidden)));
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.

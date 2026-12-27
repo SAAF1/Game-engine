@@ -3,7 +3,7 @@
 //!
 //! It can only mirror what the picture shows. Elsewhere the sky stays.
 
-use crate::surface::{Wetness, how_wet};
+use crate::surface::{WetPlaces, Wetness, how_wet};
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
@@ -81,8 +81,10 @@ fn extract(
     cameras: Extract<Query<(RenderEntity, &Gleam)>>,
     wetness: Extract<Res<Wetness>>,
     rain: Extract<Option<Res<super::Rain>>>,
+    places: Extract<Option<Res<WetPlaces>>>,
 ) {
-    let wet = how_wet(**wetness, rain.as_deref().copied()) > DAMP;
+    let splashed = places.as_ref().is_some_and(|places| places.any());
+    let wet = splashed || how_wet(**wetness, rain.as_deref().copied()) > DAMP;
     for (entity, gleam) in &cameras {
         let mut entity = commands.entity(entity);
         if wet {

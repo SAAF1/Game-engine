@@ -15,6 +15,7 @@ struct Rain {
     folds: array<vec4<f32>, 3>,
     shells: array<vec4<f32>, 3>,
     roofs: array<mat4x4<f32>, 4>,
+    on_roofs: array<mat4x4<f32>, 4>,
     rotation: vec4<f32>,
     lean: vec2<f32>,
     nits: f32,
@@ -27,6 +28,9 @@ struct Rain {
     folded: u32,
     drops: u32,
     gloom: f32,
+    splashes: u32,
+    splash: u32,
+    splashed: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -167,19 +171,128 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     return out;
 }
 
-@fragment
-fn rain_drops(in: Streak) -> @location(0) vec4<f32> {
-    let still = steady(on_picture(in.position.xy));
+/// How much of the picture's depth at this place of a steady camera is behind `code`.
+fn uncovered(position: vec2<f32>, code: f32) -> f32 {
+    let still = steady(on_picture(position));
     let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
     let middle = vec2<i32>(floor(place));
     var free = 0.0;
     for (var i = 0; i < 9; i++) {
         let at = middle + vec2(i % 3 - 1, i / 3 - 1);
-        free += select(0.0, counts(at, place), in.position.z > depth_at(at));
+        free += select(0.0, counts(at, place), code > depth_at(at));
     }
+    return free;
+}
+
+@fragment
+fn rain_drops(in: Streak) -> @location(0) vec4<f32> {
+    let free = uncovered(in.position.xy, in.position.z);
     let across = 1.0 - smoothstep(0.1, 1.0, abs(in.at.x));
     let along = 1.0 - smoothstep(0.55, 1.0, abs(in.at.y));
     return vec4(in.color.rgb, in.color.a * across * along * free);
+}
+
+struct Splash {
+    @builtin(position) position: vec4<f32>,
+    /// From -1 to 1 across, and from 0 at the floor to 1.
+    @location(0) at: vec2<f32>,
+    @location(1) @interpolate(flat) color: vec4<f32>,
+    /// How old it is, from 0 to 1, a random number, and the size of a pixel.
+    @location(2) @interpolate(flat) state: vec3<f32>,
+}
+
+/// Metres around the eye that splashes are drawn.
+const SPLASHES = 14.0;
+
+/// Each splash stands on one of the near roofs or decks, wherever the picture shows its floor at that height. They are placed
+/// in metres on the thing itself, so that they move with it.
+@vertex
+fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32) -> Splash {
+    var out: Splash;
+    out.position = vec4(0.0, 0.0, -1.0, 1.0);
+    var things = 0u;
+    while things < u32(NEAR_ROOFS) && rain.roofs[things][3][3] > 0.0 {
+        things++;
+    }
+    if things == 0u {
+        return out;
+    }
+    let which = number % things;
+    let beat = rain.splashed + random(vec3(number, 5u, 23u)).x;
+    let age = fract(beat);
+    let own = random(vec3(number, rain.splash + u32(beat), 41u));
+
+    // Around a place somewhat ahead of the eye.
+    let ahead = -view.world_from_view[2].xyz;
+    let middle = rain.roofs[which] * vec4(view.world_position + vec3(ahead.x, 0.0, ahead.z) * 0.4 * SPLASHES, 1.0);
+    let back = rain.on_roofs[which];
+    let size = vec2(length(back[0].xyz), length(back[2].xyz));
+    let around = middle.xz * size;
+    let spot = around + (fract(own.xy - around / SPLASHES + 0.5) - 0.5) * SPLASHES;
+    let part = spot / size;
+    if any(part <= vec2(0.0)) || any(part >= vec2(1.0)) {
+        return out;
+    }
+    let layer = i32(round(rain.roofs[which][3][3])) - 1;
+    let height = textureLoad(roofs, vec2<i32>(part * vec2<f32>(textureDimensions(roofs))), layer, 0).r;
+    if height < -900.0 {
+        return out;
+    }
+    var floor_at = (back * vec4(part.x, height, part.y, 1.0)).xyz;
+    var clip = view.unjittered_clip_from_world * vec4(floor_at, 1.0);
+    if clip.w < 0.4 || any(abs(clip.xy) > vec2(clip.w)) {
+        return out;
+    }
+    // Heights are rough. What the picture shows there says exactly where the floor is, or that something stands before it.
+    let there = clip.xy / clip.w;
+    let code = depth_at(vec2<i32>((there * vec2(0.5, -0.5) + 0.5) * view.viewport.zw));
+    let seen = view.world_from_clip * vec4(there, max(code, 1e-7), 1.0);
+    let place = seen.xyz / seen.w;
+    if abs(place.y - floor_at.y) > 0.2 || distance(place, floor_at) > 1.0 || sheltered(place + vec3(0.0, 0.3, 0.0)) {
+        return out;
+    }
+    floor_at = place;
+    let away = distance(place, view.world_position);
+    let tall = (0.035 + 0.045 * own.z) * (0.6 + 0.4 * rain.drop_size / 0.0024);
+    // Pixels in a metre there.
+    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / clip.w;
+    let shown = smoothstep(0.5 * SPLASHES, 0.25 * SPLASHES, away - 0.4 * SPLASHES) * smoothstep(0.5, 1.2, away) * smoothstep(1.0, 4.0, tall * metre);
+    if shown <= 0.0 {
+        return out;
+    }
+    let side = f32((corner & 1u) * 2u) - 1.0;
+    let top = select(-0.15, 1.1, corner == 2u || corner == 3u || corner == 4u);
+    // A little towards the eye, or the floor would cut its foot off.
+    let near = floor_at + (view.world_position - floor_at) / away * 0.02;
+    out.position = view.unjittered_clip_from_world * vec4(near + view.world_from_view[0].xyz * side * tall + vec3(0.0, top * tall, 0.0), 1.0);
+    out.at = vec2(side, top);
+    let ray = normalize(place - view.world_position);
+    out.color = vec4(light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), 0.75 * shown);
+    out.state = vec3(age, own.z, 1.0 / (tall * metre));
+    return out;
+}
+
+/// A small crown that opens, and a few droplets that fly out of it and fall.
+@fragment
+fn rain_splashes(in: Splash) -> @location(0) vec4<f32> {
+    let age = in.state.x;
+    let pixel = in.state.z;
+    var amount = 0.0;
+    for (var i = 0; i < 6; i++) {
+        let own = fract(in.state.y * vec2(7.13, 13.7) * (f32(i) + 1.3));
+        let aside = ((f32(i) + own.x) / 3.0 - 1.0) * 1.1;
+        let up = (0.45 + 0.55 * own.y) * (1.0 - 0.4 * abs(aside));
+        let drop = vec2(aside * age, up * 4.0 * age * (1.0 - age));
+        let real = 0.055 + 0.05 * own.y;
+        let shown = max(real, 0.8 * pixel);
+        amount += real / shown * (1.0 - smoothstep(0.4, 1.0, distance(in.at, drop) / shown));
+    }
+    let open = 0.12 + 0.5 * age;
+    let rim = 0.35 * sqrt(age) * (1.0 - age);
+    let wall = 1.0 - smoothstep(0.0, 0.12 + pixel, abs(abs(in.at.x) - open * (0.6 + in.at.y)));
+    amount += 0.5 * wall * step(0.0, in.at.y) * (1.0 - smoothstep(rim, rim + 0.15, in.at.y)) * (1.0 - age);
+    let whole = saturate(amount) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.75, 1.0, age));
+    return vec4(in.color.rgb, in.color.a * whole * uncovered(in.position.xy, in.position.z));
 }
 
 fn smooth_noise(at: vec2<f32>, seed: u32) -> f32 {

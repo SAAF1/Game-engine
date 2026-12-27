@@ -3,6 +3,11 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
+mod wet;
+
+pub use wet::MakeWet;
+pub(crate) use wet::WetPlaces;
+
 use crate::{cinema::Rain, models::SceneStatus};
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
@@ -12,7 +17,10 @@ use bevy::{
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     platform::collections::HashMap,
     prelude::*,
-    render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
+    render::{
+        render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError},
+        storage::ShaderBuffer,
+    },
     shader::ShaderRef,
 };
 use serde::Deserialize;
@@ -45,11 +53,15 @@ impl Plugin for SurfacePlugin {
         embedded_asset!(app, "thin.wesl");
         embedded_asset!(app, "vertex.wesl");
         embedded_asset!(app, "depth.wesl");
+        crate::drops::add(app);
         app.init_resource::<Wetness>()
+            .init_resource::<WetPlaces>()
+            .add_message::<MakeWet>()
             .init_resource::<ConstantNoise>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
+            .add_systems(PostUpdate, wet::remember.after(TransformSystems::Propagate))
             .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<ConstantNoise>)));
     }
 }
@@ -101,6 +113,9 @@ pub(crate) struct Surface {
     constant_noise: bool,
     #[uniform(100)]
     terms: SurfaceTerms,
+    /// Rain and wet places, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
+    #[storage(101, read_only)]
+    places: Handle<ShaderBuffer>,
 }
 
 /// Chooses the shader.
@@ -173,7 +188,7 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     mut made: ResMut<Made>,
-    (wetness, rain): (Res<Wetness>, Option<Res<Rain>>),
+    (wetness, rain, places): (Res<Wetness>, Option<Res<Rain>>, Res<WetPlaces>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -201,7 +216,10 @@ fn dress(
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            surfaces.add(ExtendedMaterial { base, extension: Surface { constant_noise: false, terms } })
+            surfaces.add(ExtendedMaterial {
+                base,
+                extension: Surface { constant_noise: false, terms, places: places.buffer.clone() },
+            })
         });
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.

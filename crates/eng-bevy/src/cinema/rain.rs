@@ -1,5 +1,6 @@
 //! Rain that falls in the world. Near drops are streaks as long as they fall while the shutter is open. Farther ones
-//! run together into veils that hang and lean with the wind. Drawn after smoothing over frames, which would erase it.
+//! run together into veils that hang and lean with the wind. Where drops land on something solid near the eye, they splash.
+//! Drawn after smoothing over frames, which would erase it. The rings on water are in `drops.wesl`.
 //!
 //! No drop is stored. Each has a fixed place in one of three boxes that repeat through the whole world, so its place
 //! follows from the time alone: the camera moves through the rain and never takes it along.
@@ -79,6 +80,11 @@ impl RainDetail {
             Self::Full => 36_000,
         }
     }
+
+    /// Splashes at a time in the hardest rain.
+    fn splashes(self) -> u32 {
+        self.drops() / 24
+    }
 }
 
 /// On an HDR camera without multisampling. Draws nothing while [`Rain`] is 0.
@@ -109,6 +115,8 @@ const SHELLS: [[f64; 3]; 3] = [[28.0, 11.0, 0.45], [95.0, 36.0, 1.5], [340.0, 13
 const REPEAT: f64 = 256.0;
 /// A wisp is this many times longer than wide.
 const WISP: f64 = 30.0;
+/// Seconds that a splash takes.
+const SPLASH: f64 = 0.2;
 
 #[derive(Component, ShaderType, Clone, Copy, Debug)]
 pub struct RainTerms {
@@ -124,6 +132,8 @@ pub struct RainTerms {
     shells: [Vec4; 3],
     /// From the world to a roof's own box, where x and z go from 0 to 1.
     roofs: [Mat4; MOST_NEAR],
+    /// And back.
+    on_roofs: [Mat4; MOST_NEAR],
     /// Turns a direction in the world into one in the sky.
     rotation: Vec4,
     /// How far the rain is carried sideways for each metre it falls.
@@ -144,6 +154,10 @@ pub struct RainTerms {
     drops: u32,
     /// How much darker the veils are than the sky. Thick clouds come with hard rain.
     gloom: f32,
+    splashes: u32,
+    /// How many splashes there have been one after the other in each place, and how far the latest is.
+    splash: u32,
+    splashed: f32,
 }
 
 #[derive(Component)]
@@ -265,8 +279,11 @@ fn let_it_fall(
         }
         let mut terms = terms(*rain, wind(state), &eye, time, rainy);
         terms.eye_speed = speed;
-        for (slot, roof) in terms.roofs.iter_mut().zip(roofs.near(to_render(eye.position, &origin))) {
-            *slot = roof;
+        for (i, roof) in roofs.near(to_render(eye.position, &origin)).enumerate() {
+            terms.roofs[i] = roof;
+            // The last number isn't part of the way there.
+            terms.on_roofs[i] =
+                Mat4::from_cols(roof.x_axis, roof.y_axis, roof.z_axis, roof.w_axis.with_w(1.0)).inverse();
         }
         commands.entity(camera).insert(Falling(terms, roofs.picture()));
     }
@@ -305,6 +322,7 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, time: f64, rainy: &Rainy) -> RainTe
             Vec4::new(fallen, away as f32, fold as f32, wisp as f32)
         }),
         roofs: [Mat4::ZERO; MOST_NEAR],
+        on_roofs: [Mat4::ZERO; MOST_NEAR],
         rotation: rainy.rotation.inverse().into(),
         lean: Vec2::new(lean.x as f32, lean.z as f32),
         nits: rainy.nits,
@@ -317,6 +335,9 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, time: f64, rainy: &Rainy) -> RainTe
         folded: u32::from(rainy.detail == RainDetail::Full),
         drops: (rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
         gloom: 0.4 * rain.share(),
+        splashes: (rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
+        splash: (time / SPLASH).rem_euclid(65_536.0) as u32,
+        splashed: (time / SPLASH).rem_euclid(1.0) as f32,
     }
 }
 
@@ -338,6 +359,7 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy,
 pub struct RainPipeline {
     veil: CachedRenderPipelineId,
     drops: CachedRenderPipelineId,
+    splashes: CachedRenderPipelineId,
     format: TextureFormat,
     layout: BindGroupLayoutDescriptor,
 }
@@ -387,9 +409,11 @@ fn prepare(
             ..default()
         };
         let streak = VertexState { shader: shader.clone(), entry_point: Some("streak".into()), ..default() };
+        let splash = VertexState { shader: shader.clone(), entry_point: Some("splash".into()), ..default() };
         commands.entity(camera).insert(RainPipeline {
             veil: pipelines.queue_render_pipeline(pipeline("rain_veil", whole_picture.to_vertex_state())),
             drops: pipelines.queue_render_pipeline(pipeline("rain_drops", streak)),
+            splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
             format,
             layout,
         });
@@ -415,9 +439,10 @@ fn draw(
     mut ctx: RenderContext,
 ) {
     let (target, depth, rain, pictures, view, index, terms) = view.into_inner();
-    let (Some(veil), Some(drops), Some(views), Some(uniforms), Some(sky), Some(roofs)) = (
+    let (Some(veil), Some(drops), Some(splashes), Some(views), Some(uniforms), Some(sky), Some(roofs)) = (
         pipelines.get_render_pipeline(rain.veil),
         pipelines.get_render_pipeline(rain.drops),
+        pipelines.get_render_pipeline(rain.splashes),
         views.uniforms.binding(),
         uniforms.binding(),
         images.get(pictures.sky),
@@ -447,6 +472,8 @@ fn draw(
     pass.draw(0..3, 0..1);
     pass.set_pipeline(drops);
     pass.draw(0..6, 0..terms.drops);
+    pass.set_pipeline(splashes);
+    pass.draw(0..6, 0..terms.splashes);
 }
 
 #[cfg(test)]
