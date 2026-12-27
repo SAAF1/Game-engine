@@ -156,6 +156,18 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Left: the hills are still greener than the target's, which comes from the grass picture of the test shore. The lower hull is an even olive where the target has weathered, warm wood. Far water is still too dark.
 - Tried without success: `warmth` in the grade (turns the whole picture pink).
 
+**Step 4, far sea, dry hills and drifting mist.** Pictures: [`far.jpg`](../../docs/pictures/2026-12-27-night/look/far.jpg) (before, after, target), [`far-storm.jpg`](../../docs/pictures/2026-12-27-night/look/far-storm.jpg), [`far-ship.jpg`](../../docs/pictures/2026-12-27-night/look/far-ship.jpg) (a ship 300 m away, in the mist). All without smoothing over time.
+- Far sea: paler, with the shape of the swell kept, and with more and crisper white caps. `FAR_LIGHT` and `CAPS` in `water.wesl` are chosen by eye to match the target, not measured from nature.
+- Hills: scanned grass is lawn green, so most of it is now dried, in broad patches of straw and olive.
+- Air: evening and overcast in the `golden` looks see 2 km far, so a ship 1 km away keeps about 70% of her contrast. The thick 0.6 km evening is a look of its own, `misty-sunset.look.ron`. It isn't in any package yet (`xtask/src/visual/package.rs` lists only `golden`).
+- `mist` in a look, from 0 to 1, hangs patches of haze over far land from some metres up. They drift at 3 m/s and stay in place when the render origin moves (`mist_stays_in_place_when_the_origin_moves`: 66% of the light changed without that, under 2% now).
+- Also new: `clear_m` has to be less than the visibility. Where there is no light from the sky, spray and wet film get no haze instead of black haze. Cameras that get haze later can read the depth too.
+- Cost: on Lavapipe at 1024 × 1024, with mist over the whole picture, 4 to 20 ms on top of 175 ms, so up to a tenth. Not measured on a Mac.
+- Off switch: `mist: 0` costs nothing, the lowest quality has none, and the speed test uses no look, so it has none either.
+- Outside this job's files: the dry hills are in `surface/surface.wesl` (Rain's directory), for ground with `untile`. Their colors are fixed in the shader and belong in the surface's own file one day.
+- Left: the lower hull is an even olive. Close to the ship, storm foam has more contrast than the target's.
+- Tried without success: only tinting the grass, which left it green.
+
 ### Shore
 **Step 1, no wall of water: done.**
 - **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.

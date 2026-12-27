@@ -8,8 +8,8 @@ struct Haze {
     rotation: vec4<f32>,
     nits: f32,
     mist: f32,
-    /// How far the mist has moved, in its largest patches.
-    drift: f32,
+    /// Where Bevy's (0, 0, 0) lies in the mist, in metres.
+    mist_origin: vec3<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -68,15 +68,18 @@ const LAYERS = array(130.0, 190.0, 280.0, 410.0);
 /// stay where they are in the world but for the wind, and begins some metres up, so the sea below stays clear.
 fn through_mist(away: vec3<f32>) -> f32 {
     let far = length(away);
+    let eye = view.world_position + terms.mist_origin;
+    // Farther layers lie even lower, or even higher.
+    let nearest = eye.y + away.y * (LAYERS[0] / far);
     var left = 1.0;
-    if terms.mist > 0.0 && far > 100.0 {
+    if terms.mist > 0.0 && far > 0.75 * LAYERS[0] && nearest > 2.0 && nearest < 145.0 {
         for (var i = 0; i < 4; i++) {
             let reach = LAYERS[i];
             let behind = smoothstep(0.75 * reach, 1.25 * reach, far);
-            let at = view.world_position + away * (reach / far);
+            let at = eye + away * (reach / far);
             let hangs = smoothstep(2.0, 16.0, at.y) * exp(-max(at.y - 16.0, 0.0) / 28.0);
             if behind * hangs > 0.01 {
-                let place = at / vec3(64.0, 24.0, 64.0) - vec3(terms.drift, 0.0, 0.0);
+                let place = at / vec3(64.0, 24.0, 64.0);
                 let much = 0.65 * cloud(place) + 0.35 * cloud(place * vec3(2.0, 3.0, 2.0));
                 left *= 1.0 - 0.6 * terms.mist * behind * hangs * smoothstep(0.4, 0.75, much);
             }

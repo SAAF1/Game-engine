@@ -6,7 +6,7 @@
 //! Glass and hair have none.
 
 use super::{Rainy, gleam::Gleam};
-use crate::scene::{CurrentFrame, SceneSet};
+use crate::scene::{CurrentFrame, Origin, SceneSet};
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
@@ -14,6 +14,7 @@ use bevy::{
         core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
         schedule::{Core3d, Core3dSystems},
     },
+    math::DVec3,
     pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
@@ -88,7 +89,8 @@ pub struct HazeTerms {
     rotation: Vec4,
     nits: f32,
     mist: f32,
-    drift: f32,
+    /// Where Bevy's (0, 0, 0) lies in the mist, in metres, see [`mist_origin`].
+    mist_origin: Vec3,
 }
 
 #[derive(Component)]
@@ -150,21 +152,29 @@ fn let_read_depth(new: On<Insert<(Haze, Rainy, Gleam, Camera3d)>>, mut cameras: 
     }
 }
 
+/// Metres to the side after which the mist repeats: 256 patches of 64.
+const MIST_PERIOD: f64 = 16384.0;
+
+/// The mist stays where it is in the world when the render origin moves, but for a wind of 3 m/s. Wrapped, so it stays exact.
+fn mist_origin(origin: DVec3, now: f64) -> Vec3 {
+    let wrap = |place: f64| place.rem_euclid(MIST_PERIOD);
+    DVec3::new(wrap(origin.x - 3.0 * now), origin.y, wrap(origin.z)).as_vec3()
+}
+
 fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Haze)>>,
-    now: Extract<Option<Res<CurrentFrame>>>,
+    (now, origin): (Extract<Option<Res<CurrentFrame>>>, Extract<Option<Res<Origin>>>),
 ) {
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
-    // The mist repeats after 256 patches of 64 metres. It drifts at 3 m/s.
-    let drift = (now * 3.0 / 64.0).rem_euclid(256.0) as f32;
+    let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), now);
     for (entity, haze) in &cameras {
         let terms = HazeTerms {
             air: haze.into(),
             rotation: haze.rotation.inverse().into(),
             nits: haze.nits,
             mist: haze.mist,
-            drift,
+            mist_origin,
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }

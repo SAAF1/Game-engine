@@ -324,6 +324,29 @@ fn mist_hangs_in_patches_over_far_land_only() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn mist_stays_in_place_when_the_origin_moves() {
+    // The same wall seen from the same place in the world. The eye is close enough to each origin to leave it there.
+    let [here, moved] = [DVec3::ZERO, DVec3::new(500.0, 0.0, -300.0)].map(|origin| {
+        let change = |choice: &mut SkyChoice| (choice.visibility_km, choice.mist) = (50.0, 1.0);
+        let (mut app, target) = under(Light::Noon, change, Quality::Medium, |_| {});
+        card(&mut app, 500.0, 2000.0, Color::BLACK, AlphaMode::Opaque);
+        let world = app.world_mut();
+        world.resource_mut::<Origin>().0 = origin;
+        for mut wall in world.query_filtered::<&mut Transform, With<Mesh3d>>().iter_mut(world) {
+            wall.translation -= origin.as_vec3();
+        }
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        assert_eq!(app.world().resource::<Origin>().0, origin);
+        picture
+    });
+    // Smoothing starts afresh when the origin moves, so single pixels at an edge may differ a little.
+    let all: f32 = here.iter().map(|p| p[1]).sum();
+    let change = here.iter().zip(&moved).map(|(a, b)| (a[1] - b[1]).abs()).sum::<f32>() / all;
+    assert!(all > 500.0 && change < 0.02, "changed by {change} of {all}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn rain_stands_still_with_the_time() {
     // The share of pixels that change by a tenth of a drop between pictures of the same moment, and the greatest change.
     let changes = |ropes: usize| {
