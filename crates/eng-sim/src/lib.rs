@@ -7,6 +7,7 @@ mod load;
 mod metrics;
 mod players;
 mod sim;
+mod splash;
 
 pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
@@ -233,7 +234,7 @@ pub struct Projectile {
     pub radius: f64,
 }
 
-/// See [`Frame::lost`].
+/// Which of the things that move. See [`Frame::lost`] and [`Splash::what`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lost {
     Object(String),
@@ -252,6 +253,23 @@ pub struct Impact {
     pub impulse: f64,
 }
 
+/// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about
+/// make none, nor do things that come up through it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Splash {
+    pub what: Lost,
+    /// On the water's surface.
+    pub point: DVec3,
+    /// Relative to the water, just before.
+    pub velocity: DVec3,
+    /// Of the water there.
+    pub water: DVec3,
+    /// Of a disc as large as what it looks like from ahead, metres.
+    pub radius: f64,
+    /// Joules that the water takes from it near the surface. A ball from a cannon keeps most of its own.
+    pub energy: f64,
+}
+
 /// Everything the renderer needs. It never touches physics directly.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -263,6 +281,7 @@ pub struct Frame {
     pub strides: Vec<Stride>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
+    pub splashes: Vec<Splash>,
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
     /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
     pub lost: Vec<Lost>,

@@ -5,7 +5,11 @@
 
 use super::{
     Prepared,
-    hulls::{self, MAX_HULLS},
+    aboard::{self, WetFilm, Wetted},
+    blows::{self, Blow, Blows},
+    hulls::MAX_HULLS,
+    splash::NoSplashes,
+    spouts::Spouts,
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
@@ -13,6 +17,7 @@ use crate::{
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
 };
+use bevy::math::Vec3Swizzles;
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::primitives::Aabb,
@@ -29,7 +34,7 @@ use eng_ocean::WaterSurface;
 use std::ops::Range;
 
 /// Places along each side of a hull. The same number is in the shader.
-const STATIONS: usize = 32;
+pub const STATIONS: usize = 32;
 /// Further away than this nobody can see it.
 const REACH: f32 = 300.0;
 /// Metres per second by which the wet edge sinks as planks dry.
@@ -47,10 +52,20 @@ impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
         add_air(app);
         embedded_asset!(app, "film.wesl");
-        app.add_plugins(MaterialPlugin::<FilmMaterial>::default()).init_resource::<Films>().add_systems(
-            Update,
-            (dress, soak).chain().in_set(Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
-        );
+        aboard::build(app);
+        app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
+            .init_resource::<Films>()
+            .init_resource::<Blows>()
+            .init_resource::<blows::Moments>()
+            .init_resource::<Spouts>()
+            .add_systems(
+                Update,
+                (dress, blows::feel, soak, aboard::wet, aboard::show)
+                    .chain()
+                    .in_set(Soak)
+                    .in_set(SceneSet::Draw)
+                    .run_if(resource_exists::<Prepared>),
+            );
     }
 }
 
@@ -107,6 +122,14 @@ pub enum Near {
     Unknown,
 }
 
+/// The corners of its triangles, three by three.
+pub fn order(mesh: &Mesh, corners: usize) -> Vec<usize> {
+    match mesh.try_indices() {
+        Ok(indices) => indices.iter().collect(),
+        Err(_) => (0..corners).collect(),
+    }
+}
+
 /// The triangles of a mesh that reach into a range of heights. `place` leads to the space of those heights.
 ///
 /// Planks that face the inside of a ship stay dry. Her `mask` tells which.
@@ -125,10 +148,7 @@ pub fn near_water(
     if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
         return Near::Unknown;
     }
-    let order: Vec<usize> = match mesh.try_indices() {
-        Ok(indices) => indices.iter().collect(),
-        Err(_) => (0..corners.len()).collect(),
-    };
+    let order = order(mesh, corners.len());
     let wanted: Vec<usize> = (order.chunks_exact(3))
         .filter(|t| {
             let at: Vec<Vec3> = t.iter().map(|i| place.transform_point(corners[*i].into())).collect();
@@ -138,7 +158,7 @@ pub fn near_water(
             // The mask lies a little inside the outer planks, so this looks a hand's breadth in front of the face.
             let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero() * 0.12;
             let middle = (at[0] + at[1] + at[2]) / 3.0 + front;
-            !mask.is_some_and(|mask| hulls::is_inside(mask, middle))
+            !mask.is_some_and(|mask| mask.contains(middle))
         })
         .flatten()
         .copied()
@@ -157,11 +177,17 @@ pub fn near_water(
 fn dress(
     mut commands: Commands,
     prepared: Res<Prepared>,
-    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>)>,
+    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>, Without<aboard::OnBoard>)>,
     above: Query<(Option<&Thing>, Option<&ChildOf>, Option<&Transform>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
+    (mut wetted, mut wet_films, mut wet_materials, foam): (
+        ResMut<Wetted>,
+        ResMut<aboard::WetFilms>,
+        ResMut<Assets<WetFilm>>,
+        Res<aboard::FoamPattern>,
+    ),
 ) {
     for (mesh, shape) in &new {
         let mut entity = mesh;
@@ -180,6 +206,22 @@ fn dress(
         let Some(name) = found else { continue };
         let floating = prepared.floating.iter().find(|(floating, _)| floating == name);
         let Some([low, high]) = floating.map(|(_, corners)| *corners) else { continue };
+        if let (Some(mask), Some(sides)) = (prepared.masks.get(name), prepared.sides.get(name)) {
+            let deck = meshes
+                .get(&shape.0)
+                .and_then(|mesh| wetted.board(name, mesh, &place, mask, sides[0].y as f32, [low, high]));
+            if let Some(part) = deck {
+                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted, &foam);
+                commands.spawn((
+                    aboard::OnBoard(name.clone()),
+                    Mesh3d(meshes.add(part)),
+                    MeshMaterial3d(material),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                    ChildOf(mesh),
+                ));
+            }
+        }
         // Only what the water can reach is drawn a second time.
         let (from, to) = match prepared.sides.get(name) {
             Some(sides) => (sides[0].y as f32 - 4.0, sides[0].y as f32 + 3.5),
@@ -224,7 +266,7 @@ fn soak(
     camera: Query<&Transform, With<SceneCamera>>,
     mut meshes: Query<(&GlobalTransform, &Aabb, &mut Visibility), With<Film>>,
     mut pasts: Local<HashMap<String, Past>>,
-    mut bursts: ResMut<Bursts>,
+    (mut bursts, blows, off): (ResMut<Bursts>, Res<Blows>, Res<NoSplashes>),
 ) {
     let Ok(eye) = camera.single() else { return };
     let mut thrown: Vec<(f32, Burst)> = Vec::new();
@@ -249,7 +291,7 @@ fn soak(
         let now = last.map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
         let past = pasts.entry(name.clone()).or_default();
         let sides = &prepared.sides[name];
-        past.learn(&*prepared.ocean, sides, trail.iter().filter(|p| p.time < now.time));
+        past.learn(&*prepared.past, sides, trail.iter().filter(|p| p.time < now.time));
         let far = to_render(object.value.position, &origin).distance(eye.translation);
         // Crates and rafts float too, but only a hull has a bow.
         let hull = prepared.masks.contains_key(name);
@@ -261,7 +303,9 @@ fn soak(
             let offset = inverse * (origin.0 - object.value.position);
             let terms = &mut material.terms;
             terms.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
+            let blows = blows.0.iter().filter(|(ship, _)| ship == name && !off.0).flat_map(|(_, blows)| blows);
             terms.lines = past.lines(now.time, &current);
+            splashed(&mut terms.lines, sides, blows, now.time);
             terms.time = (now.time % 3600.0) as f32;
             terms.speed = speed;
             terms.air = *air;
@@ -343,6 +387,25 @@ fn reached(ocean: &dyn WaterSurface, sides: &Sides, at: &TrailPoint) -> Heights 
         let world = at.pose.point_to_world(place);
         place.y + (ocean.sample(world.x, world.z, at.time).height - world.y) / upright
     })
+}
+
+/// Raises the edges of what is wet to where thrown water has been.
+fn splashed<'a>(lines: &mut [Vec4; 2 * STATIONS], sides: &Sides, blows: impl Iterator<Item = &'a Blow>, now: f64) {
+    for blow in blows.filter(|blow| blow.over == 0.0 && blow.time <= now) {
+        let ago = now - blow.time;
+        // Only its highest tongues get to the top.
+        let reached = blow.stood + 0.8 * blow.climbed(ago);
+        let fading = ((ago - MEMORY + 8.0) / 8.0).max(0.0);
+        let soaked = (reached - 2.0 * DRYING * ago - 3.0 * fading * fading) as f32;
+        let dripping = (reached - 0.2 * ago) as f32;
+        for (line, side) in lines.iter_mut().zip(sides) {
+            let off = side.xz() - blow.at;
+            if off.length() < 1.2 * blow.half && blow.faces.x * side.x >= 0.0 {
+                line.x = line.x.max(soaked);
+                line.y = line.y.max(dripping);
+            }
+        }
+    }
 }
 
 /// How high the water stood at every recorded moment. Only new moments are worked out.

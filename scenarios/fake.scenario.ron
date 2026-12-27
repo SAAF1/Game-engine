@@ -156,6 +156,8 @@
     events: [
         Walk(at: 1.0, character: "sailor", input: (walk: (0.0, 0.0, -1.4), jump: false)),
         Launch(at: 2.0, from: "hull", offset: (7.5, 1.0, 0.0), direction: (1.0, 0.0, 0.0), speed: 400.0, radius: 0.08, mass: 14.5),
+        // Drops into the water beside the hull, to show a splash that wets the deck.
+        Launch(at: 0.8, from: "hull", offset: (8.5, 2.5, 2.0), direction: (0.0, -1.0, 0.0), speed: 100.0, radius: 0.08, mass: 14.5),
     ],
     cameras: [
         (name: "outside", follow: FollowPosition("hull"), position: (45.0, 18.0, -45.0), look_at: (0.0, 0.0, 0.0), fov_deg: 50.0),

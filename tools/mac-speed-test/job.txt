@@ -1,8 +1,6 @@
-job 7-fast-sea
-commit 01a870a45e3915332f9f77e4fcef46afbf3bc103
-scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
-scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
-scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 3
-scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test p --size 2560x1440 --minutes 3
-scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test o --size 2560x1440 --minutes 3
-scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test q --size 2560x1440 --minutes 3
+job 11-four-ships-fast-sea
+commit 2d36f6f3f4a170e173cca9f49bee3cbbfefb4969
+scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --mac-test b --size 2560x1440 --minutes 3
+scenarios/battle.scenario.ron --quality medium --mirror --mac-test b --size 2560x1440 --minutes 2
+scenarios/battle.scenario.ron --quality medium --mirror --one-sky --mac-test b --size 2560x1440 --minutes 2
+scenarios/storm.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
