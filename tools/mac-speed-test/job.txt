@@ -1,7 +1,8 @@
-job 9-many-ships
-commit 01a870a45e3915332f9f77e4fcef46afbf3bc103
-scenarios/../out/../scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test d --size 2560x1440 --minutes 4
-scenarios/../out/../scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test b --size 2560x1440 --minutes 4
-scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test m --size 2560x1440 --minutes 5
-scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test c --size 2560x1440 --minutes 4
-scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+job 13-cheaper-rain-one-sky
+commit 3def1d62d26c68a83c5e799b6b618ecbf7c3585f
+scenarios/battle.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 3
+scenarios/breeze.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 2
+scenarios/flat_calm.scenario.ron --quality medium --mirror --one-sky --mac-test q --size 2560x1440 --minutes 3
+scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test o --size 2560x1440 --minutes 3
+scenarios/battle.scenario.ron --quality medium --mirror --one-sky --no-card-clusters --mac-test k --size 2560x1440 --minutes 2
+scenarios/live_sunset.scenario.ron --quality medium --mirror --one-sky --mac-test k --size 2560x1440 --minutes 2

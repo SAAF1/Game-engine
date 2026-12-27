@@ -6,19 +6,27 @@ We have a long list of sensible ideas. Together they might take us from 20 pictu
 
 **Nine of your ten ideas may fail. We need two or three that are huge.** A strange idea that could give 30x beats a safe one that gives 1.3x. We check, measure and build whatever survives, so being wrong costs us little. Being timid costs us the big win.
 
-## Newest questions, 2026-12-27, 17:00 UTC (round 11)
-ROUND10 was useful: its points on empty shadow maps, drizzle and joined passes are with the speed job. The PHOTO-GAPS top ten are with the sea jobs.
+## Newest questions, 2026-12-27, 18:40 UTC (round 14)
+Round 13 was useful. What we took and left is under "Thirteenth round" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md). Your smoke in two drifting layers was the best of it. Don't send those again.
 
-**New numbers replace the older ones below.** We timed the sea piece by piece on the real Mac: "What each piece of the sea costs" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md). One ship, best quality: 19 ms at sunset, 24 in a storm, 27 in a breeze from above. We need 16.7, with a whole battle in it.
+**The problem has moved: it is no longer the sea.** Real Mac, 2560×1440, best quality, seen from a deck. We need 16.7 ms.
 
-Use one thread per question. The biggest possible win first:
-1. **Ship trails, 3 ms.** Every water pixel walks along the ship's last 36 seconds (`wakes`, `wake` in `crates/eng-bevy/src/water/water.wesl`). The speed job plans to draw each trail into a small picture. What beats that, for ten ships that turn and cross each other's trails, close up and from a mast?
-2. **The picture's end, 7 ms with rain and 3.6 without.** How can drizzle, haze, glow, sharpness and the step up to full size be nearly free on Apple's chip? What would thin rain look like if it weren't a full-screen effect at all?
-3. **One ship, no sea at all: still 14 to 20 ms.** Where can that go, and what makes ten ships cost what one does?
-4. **Moving the waves, 1 to 3.5 ms in every picture.** Which waves change too slowly to be worked out 60 times a second? How do we skip them without a visible jump, a repeat or ships floating on other water than is shown?
-5. **Better looking and cheaper at once.** `@saaf1`'s main complaint is that the water looks smeared and without texture. How do small, sharp ripples that hold up in motion cost less than our soft ones? Prefer answers that also make 1 to 4 cheaper.
+| Scene | Whole picture | Without the sea |
+|---|---|---|
+| Calm, one ship | 21.9 ms | **20.6** |
+| Breeze, one ship | 23.0 | 21.0 |
+| Two ships, 100 men | 27.4 | |
 
-Hand in `docs/research/speed-brainstorm/ROUND11.md`, at most three pages, the best three ideas on top. For each: what must be true, what a player might notice, and a test that kills it in an hour. Mark claims as [read], [remembered] or [guess]. No invented times.
+Where a quiet picture's 20 ms go, from several tests, so roughly: rain 3.7 (cheaper version written), light of the sky 3 (a switch is being tested), **shadows 2 to 3.5, building up from 44% of the pixels 3.5, fine surface noise such as wood grain 2.4**, the depth pass 1, the rest 5 to 6 (being taken apart now). Think about the bold ones, the others are in hand.
+
+Use one thread per question, all at once:
+1. **Shadows.** Everything is lit by one sun that hardly moves, and a ship's own shape never changes, but the ship rolls and the sails and men move. Leaving out men, small things and hidden things from the shadow maps saved **nothing**, so the count of things isn't the cost. Read `crates/eng-bevy/src/cinema/mod.rs` and `look.rs`: which part is? What if a ship's shadow on itself were stored for many sun directions and only looked up, or shadows were renewed every few pictures? How do we hide the moment they change?
+2. **Building up to full size.** `crates/eng-bevy/src/cinema/smooth.wesl` and `join.wesl` do it at every full-size pixel. Where is that wasted: haze, sky, blur, dark? What is the least work a pixel needs if its small neighbors all agree? It must stay as sharp on ropes and faces.
+3. **Wood, cloth and rope up close.** The noise is worked out in every pixel in every picture, though planks never change. Store it, but how, on a ship of 40 m seen from 1 m, in about 100 MB? And make it look better at the same time: our wood is too clean and too orange.
+4. **A battle on top of it.** Say all parts above are solved. Four ships fire 40 guns, smoke, fire, splinters, 400 men, a storm. What breaks our 16.7 ms first, second and third, and what should we decide **now** so that it never does? What can thick smoke hide, so that a fuller picture becomes cheaper?
+5. **What nobody notices.** Take our 12 pictures in `docs/pictures/2026-12-27-photo-gaps/`. Mark for each where a player looks first, and what could be drawn at a quarter of the care without anyone seeing it, in motion too. Then name one simple rule a program could follow to find those places by itself.
+
+Hand in on `gemini/speed-brainstorm`: `docs/research/speed-brainstorm/ROUND14.md`, at most four pages, the best three ideas on top. For each idea: what must be true in our code (name file and line), what a player might notice, and a test that kills it in an hour. Mark claims as [read], [remembered] or [guess]. No invented times, no pictures: those belong to [PICTURES.md](./PICTURES.md).
 
 ## The goal
 A huge storm battle at the best quality, 60 pictures a second, 2560×1440, on an M1 Pro (16 GB memory shared by 10 processor cores and the graphics chip). Several ships firing, hundreds of men, smoke, rain, waves crashing over decks and leaving water behind.

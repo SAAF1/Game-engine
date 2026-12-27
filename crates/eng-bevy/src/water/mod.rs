@@ -8,6 +8,7 @@ mod film;
 mod grid;
 mod hulls;
 pub mod mirror;
+mod pools;
 mod ripples;
 mod sea;
 mod shore;

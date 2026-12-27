@@ -549,13 +549,17 @@ fn clusters() -> Image {
         let count = if mist {
             26
         } else if drops {
-            120
+            340
         } else {
             46
         };
         // Threads run up the picture, a little askew.
         let threads: Vec<Vec3> =
             (0..5).map(|_| Vec3::new(random() * 1.3 - 0.65, random() * 0.7 - 0.35, random())).collect();
+        // Drops keep together where the water they come from was thick.
+        let clumps: Vec<Vec3> = (0..6)
+            .map(|_| (Vec2::from_angle(random() * std::f32::consts::TAU) * random().sqrt() * 0.6).extend(random()))
+            .collect();
         for n in 0..count {
             let (at, long, wide, peak) = if mist {
                 let (turn, out) = (random() * std::f32::consts::TAU, random().sqrt() * 0.5);
@@ -567,10 +571,13 @@ fn clusters() -> Image {
                 let wide = 0.03 + 0.075 * random().powi(2);
                 (at, wide * (1.4 + 2.6 * random()), wide, 0.35 + 0.75 * random())
             } else {
-                // Many small ones and few large ones, more of them in the middle.
-                let (turn, out) = (random() * std::f32::consts::TAU, random().powf(0.7) * 0.9);
-                let wide = 0.014 + 0.045 * random().powi(5);
-                (Vec2::from_angle(turn) * out, wide * (1.0 + 0.5 * random()), wide, 0.9 + 1.3 * random())
+                // Many small ones and few large ones.
+                let (turn, out) = (random() * std::f32::consts::TAU, random().powf(1.4));
+                let clump = clumps[n * n % clumps.len()];
+                let at = if n % 5 == 0 { Vec2::ZERO } else { clump.truncate() };
+                let far = if n % 5 == 0 { 0.9 } else { 0.15 + 0.35 * clump.z };
+                let wide = 0.011 + 0.034 * random().powi(7);
+                (at + Vec2::from_angle(turn) * out * far, wide * (1.0 + 0.5 * random()), wide, 0.9 + 1.3 * random())
             };
             let lean = if drops { 0.0 } else { threads[n % threads.len()].y };
             // Fewer and thinner toward the edge, so that no card shows its outline.

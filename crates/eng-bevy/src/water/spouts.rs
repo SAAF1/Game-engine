@@ -95,8 +95,8 @@ pub fn spout(
     ocean: &dyn WaterSurface,
     time: f64,
 ) -> Option<Spout> {
-    // The high side stays dry. On a level deck a little still finds the way.
-    let much = stands * ((runs.x * hole.side + 0.15 * FULL) / FULL).clamp(0.0, 1.0);
+    // `stands` knows how she rolled. What is left on the high side is only a film.
+    let much = stands * ((runs.x * hole.side + 0.6 * FULL) / FULL).clamp(0.0, 1.0);
     if much < 0.04 {
         return None;
     }
