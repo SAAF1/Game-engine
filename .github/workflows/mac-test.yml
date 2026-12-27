@@ -44,9 +44,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  program:
-    runs-on: macos-15
-    timeout-minutes: 60
+  # GitHub is often out of Macs, so this waits in the line for several kinds. Each one that gets a Mac makes a whole package.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-14, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -55,64 +63,43 @@ jobs:
       - run: cargo build --release -p eng-bevy --bin eng-view
         env:
           CARGO_INCREMENTAL: 0
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: program
-          path: target/release/eng-view
-          if-no-files-found: error
-          retention-days: 7
-
-  pack:
-    runs-on: ubuntu-24.04
-    needs: [models, program]
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: live-models
-          path: out
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: program
-          path: program
+      # `models` started at the same time and is quicker than the build. If not, this waits for it.
+      - name: Get the models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for try in $(seq 40); do
+            rm -rf out && gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n live-models -D out && exit 0
+            sleep 15
+          done
+          exit 1
       - name: Pack
         run: |
-          mkdir -p mac-speed-test/results
-          cp -R scenarios out tools/mac-speed-test/test.sh LICENSE* mac-speed-test/ 2>/dev/null || true
-          mkdir mac-speed-test/assets
+          mkdir -p mac-speed-test/results mac-speed-test/assets
+          cp -R scenarios out tools/mac-speed-test/test.sh mac-speed-test/
           cp -R assets/looks assets/surfaces assets/cooked assets/skies assets/CREDITS.md mac-speed-test/assets/
-          cp program/eng-view mac-speed-test/
+          cp target/release/eng-view mac-speed-test/
           sed 1d .github/mac-test.txt > mac-speed-test/parts.txt
           echo "$GITHUB_SHA" > mac-speed-test/commit.txt
           chmod +x mac-speed-test/eng-view mac-speed-test/test.sh
           test -s mac-speed-test/parts.txt
-          tar -czf mac-speed-test.tar.gz mac-speed-test
+          COPYFILE_DISABLE=1 tar -czf mac-speed-test.tar.gz mac-speed-test
           shasum -a 256 mac-speed-test.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
           ls -l mac-speed-test.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mac-speed-test
+          name: mac-speed-test-${{ matrix.mac }}
           path: mac-speed-test.tar.gz
           if-no-files-found: error
-
-  # The package is there before this. It only shows that every part starts and writes its file.
-  try:
-    runs-on: macos-15
-    needs: pack
-    timeout-minutes: 45
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: mac-speed-test
-      - shell: bash
+      # The package is there already. This shows that it starts from its own folder, away from the repo.
+      - name: Try the first part
+        env:
+          MOST_SECONDS: 420
         run: |
-          tar -xzf mac-speed-test.tar.gz && cd mac-speed-test
-          MOST_SECONDS=420 ./test.sh < /dev/null
+          mkdir ~/try && tar -xzf mac-speed-test.tar.gz -C ~/try && cd ~/try/mac-speed-test
+          ./test.sh 1 < /dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: tried
-          path: mac-speed-test/results
+          name: tried-${{ matrix.mac }}
+          path: ~/try/mac-speed-test/results
