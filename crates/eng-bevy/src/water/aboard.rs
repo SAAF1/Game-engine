@@ -227,21 +227,18 @@ impl Wetted {
         let decks = from_edge.map(|x| self.deck(name, row * ACROSS + x)).filter(|y| *y < NO_FLOOR);
         decks.take(ACROSS / 4).reduce(f32::min).map(f64::from)
     }
-
 }
 
 /// Adds up how long a triangle is in each square at every height.
 fn wall(walls: &mut [[f32; SLICES]], at: [Vec3; 3], water: f32, low: Vec3, square: Vec2) {
     let (least, most) = (at[0].min(at[1]).min(at[2]).y, at[0].max(at[1]).max(at[2]).y);
     let first = ((least - water) / SLICE).ceil().max(0.0) as usize;
-    for slice in first..SLICES {
-        let y = water + slice as f32 * SLICE;
+    for (slice, y) in (first..SLICES).map(|slice| (slice, water + slice as f32 * SLICE)) {
         if y >= most {
             break;
         }
-        let cuts = [[at[0], at[1]], [at[1], at[2]], [at[2], at[0]]].map(|[a, b]| {
-            ((a.y > y) != (b.y > y)).then(|| a.xz().lerp(b.xz(), (y - a.y) / (b.y - a.y)))
-        });
+        let cuts = [[at[0], at[1]], [at[1], at[2]], [at[2], at[0]]]
+            .map(|[a, b]| ((a.y > y) != (b.y > y)).then(|| a.xz().lerp(b.xz(), (y - a.y) / (b.y - a.y))));
         let mut cuts = cuts.iter().flatten();
         let (Some(a), Some(b)) = (cuts.next(), cuts.next()) else { continue };
         let long = a.distance(*b);
@@ -399,7 +396,13 @@ fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
 impl FromWorld for Wetted {
     fn from_world(world: &mut World) -> Self {
         let buffer = world.resource_mut::<Assets<ShaderBuffer>>().add(buffer(std::iter::empty()));
-        Self { buffer, floors: HashMap::default(), walls: HashMap::default(), decks: HashMap::default(), wet: Vec::new() }
+        Self {
+            buffer,
+            floors: HashMap::default(),
+            walls: HashMap::default(),
+            decks: HashMap::default(),
+            wet: Vec::new(),
+        }
     }
 }
 
@@ -555,7 +558,12 @@ fn square(i: usize, low: Vec3, high: Vec3) -> DVec2 {
 /// The planks under running water now, as if it had come down at the last of the moments at which that counts.
 fn under(pools: &Pools, deck: &Deck, middle: DVec2, now: f64) -> Option<Patch> {
     let [at, half] = pools.most(deck)?;
-    Some(Patch { middle: middle + at, half: half.max(DVec2::splat(0.7)), much: 0.8, ago: now.rem_euclid(AGAIN) + SOAKS })
+    Some(Patch {
+        middle: middle + at,
+        half: half.max(DVec2::splat(0.7)),
+        much: 0.8,
+        ago: now.rem_euclid(AGAIN) + SOAKS,
+    })
 }
 
 /// How wet every square is.
@@ -575,13 +583,8 @@ pub fn wet(
     prepared: Res<Prepared>,
     data: Res<SceneData>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (blows, moments, off, mut spouts, look): (
-        Res<Blows>,
-        Res<Moments>,
-        Res<NoSplashes>,
-        ResMut<Spouts>,
-        Option<Res<Look>>,
-    ),
+    (blows, moments, off): (Res<Blows>, Res<Moments>, Res<NoSplashes>),
+    (mut spouts, look): (ResMut<Spouts>, Option<Res<Look>>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,

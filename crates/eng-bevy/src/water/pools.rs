@@ -124,7 +124,7 @@ fn luck(i: usize, seed: f64) -> f64 {
 
 /// The square before and the square after `i`, if they are there. `next` is 1 across and `ACROSS` along her.
 fn has(i: usize, next: usize) -> [bool; 2] {
-    if next == 1 { [i % ACROSS > 0, i % ACROSS < ACROSS - 1] } else { [i >= ACROSS, i + ACROSS < SQUARES] }
+    if next == 1 { [!i.is_multiple_of(ACROSS), i % ACROSS < ACROSS - 1] } else { [i >= ACROSS, i + ACROSS < SQUARES] }
 }
 
 impl State {
@@ -174,12 +174,11 @@ impl State {
         let step = STEP as f32;
         let slows = 1.0 / (1.0 + DRAG as f32 * step);
         let Vec2 { x: wide, y: long } = deck.size;
-        for (runs, next, wide, rises) in
-            [(&mut self.across, 1, wide, tilt.x), (&mut self.along, ACROSS, long, tilt.y)]
+        for (runs, next, wide, rises) in [(&mut self.across, 1, wide, tilt.x), (&mut self.along, ACROSS, long, tilt.y)]
         {
-            for i in 0..SQUARES {
+            for (i, run) in runs.iter_mut().enumerate() {
                 if !has(i, next)[1] || !deck.open[i] || !deck.open[i + next] {
-                    runs[i] = 0.0;
+                    *run = 0.0;
                     continue;
                 }
                 let floors = [deck.floor[i], deck.floor[i + next] + rises * wide];
@@ -187,11 +186,11 @@ impl State {
                 // Only what stands above both floors can run.
                 let deep = tops[0].max(tops[1]) - floors[0].max(floors[1]);
                 if deep <= 1e-4 {
-                    runs[i] = 0.0;
+                    *run = 0.0;
                     continue;
                 }
                 let faster = GRAVITY as f32 * deep * step * (tops[0] - tops[1]) / wide;
-                runs[i] = ((runs[i] + faster) * slows).clamp(-4.0 * deep, 4.0 * deep);
+                *run = ((*run + faster) * slows).clamp(-4.0 * deep, 4.0 * deep);
             }
         }
         // No square can give more than it has. What each gives goes with its share of the foam.
