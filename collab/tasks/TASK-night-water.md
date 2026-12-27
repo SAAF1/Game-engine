@@ -98,4 +98,4 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Cost:** four more reads of the floor for each pixel of water near a shore. Nothing elsewhere.
 - **Hook outside my files:** in `water/mod.rs`, water is not blended while a test measures its depth. The soft edge mixed the markers with the ground.
 - **Pictures:** `docs/pictures/2026-12-27-night/shore/`, `1-…` before and after at 20 m/s, without smoothing over time.
-- **Left:** the breaking wave is a smooth heap, not yet a curl. That is step 2. The wet band on the ground above the water (`film.wesl`) still assumes the old run-up, a little too high.
+- **Left:** the breaking wave is a smooth heap, not yet a curl. That is step 2. The wet band on the ground above the water (`film.wesl`) has its own estimate of the run-up, not yet compared with this one.
