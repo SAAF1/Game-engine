@@ -58,7 +58,7 @@ const AGAIN: f32 = 1.8;
 /// What covers less can't be seen.
 const LEAST: f32 = 0.004;
 /// Of the mist in the picture of clusters.
-const THICKEST: f32 = 0.77;
+const THICKEST: f32 = 0.79;
 /// How much of what is behind it mist hides at most. Only a wave between hull and sea is beaten to it.
 const MIST: f32 = 0.11;
 /// Seconds the picture's shutter is open.
@@ -162,13 +162,15 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     }
     out.world = place;
     out.position = position_world_to_clip(place);
-    out.uv = vec4(metres, at.y * lasts * fastest, at.x, at.y);
+    // A ring has no ends.
+    out.uv = vec4(metres, at.y * lasts * fastest, select(0.5, at.x, wall), at.y);
     let old = age / max(flight, 1e-3);
     out.state = vec3(old, s.much * (1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / max(flight, 1e-3))), 2.0);
     // Where it stands on the water keeps light from the rest.
     out.out_of = vec4(select(radial, away, wall), 0.6 * at.y);
-    // Water between hull and wave is beaten white. A stone or a crate lifts it whole.
-    out.right = vec3(select(0.35, 0.8, wall), f32(wall && !pours), s.seed);
+    // Water between hull and wave is beaten white, and so is what a fast ball throws up. A crate lifts it whole.
+    let beats = select(s.slender, f32(!pours), wall);
+    out.right = vec3(select(mix(0.35, 0.8, s.slender), 0.8, wall), beats, s.seed);
     out.up = normalize(thrown.velocity - s.water + vec3(0.0, 1e-3, 0.0));
     return out;
 }
@@ -290,6 +292,14 @@ fn vertex(in: Vertex) -> Drop {
         slows = mix(0.5, 2.6, three * three);
         // Few large clusters low down and many small ones above.
         size = s.size * mix(0.05, 0.22, pow(chance(card, seed, 5u), 3.0)) * mix(1.2, 0.75, two);
+        if kind >= 9u && chance(card, seed, 17u) < s.slender {
+            // The faster it struck, the more is torn to mist, which stops in the air and goes with the wind.
+            mist = 1.0;
+            slows = mix(0.35, 1.1, three * strong);
+            size = s.size * mix(0.2, 0.55, three);
+            // What flies highest flies straight up, so it ends in a few points and not in a block.
+            tilt *= mix(1.2, 0.35, sqrt(two) * strong);
+        }
     } else {
         // Then the pit closes and a jet shoots up from its middle.
         born = beat * (1.5 + 0.9 * one);
@@ -408,7 +418,7 @@ fn vertex(in: Vertex) -> Drop {
     }
     // A burst is one white mass at first, low down for longer.
     let low = exp(-max(from_axis.y, 0.0) / (0.3 * high));
-    let burst = MIST * (1.0 + select(0.0, s.slender, wall && !pours) * (5.0 + 6.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
+    let burst = MIST * (1.0 + select(select(0.4 * s.slender, s.slender, wall), 0.0, pours) * (5.0 + 6.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
     out.out_of = vec4(outward, select(dense, burst, mist > 0.5));
     out.right = side;
     out.up = along;
