@@ -68,6 +68,7 @@ struct ShoreTerm {
     turns: f32,
     height: f32,
     run_up: f32,
+    parts: vec2<f32>,
 }
 
 struct Bow {
@@ -1292,22 +1293,31 @@ fn floor_at(place: vec2<f32>) -> Floor {
     );
     // Beside a floating hull the picture stays with the simulation.
     let clear = 1.0 - smoothstep(-8.0, 3.0, inside_patches(place));
-    let share = (1.0 - smoothstep(1.5, 4.5, -mixed.x)) * clear;
+    let share = (1.0 - smoothstep(sea.shore.parts.y, sea.shore.parts.x, -mixed.x)) * clear;
     return Floor(mixed.x + sea.level, mixed.y, mixed.zw, share);
 }
 
 struct Swash {
-    /// Above the sea's middle level.
+    /// Above the sea's middle level. On dry ground it lies below the ground.
     height: f32,
     /// 0 just behind a crest, 1 just ahead of the next.
     since: f32,
     /// 0 to 1, how far the waves here have fallen over.
     broken: f32,
+    /// How many metres towards the beach the wave has moved the water.
+    carried: f32,
+}
+
+/// The larger of the two, without a crease where they meet.
+fn smooth_max(a: f32, b: f32, round: f32) -> f32 {
+    let near = max(round - abs(a - b), 0.0) / round;
+    return max(a, b) + 0.25 * near * near * round;
 }
 
 /// The shore's own waves. Their crests lie where a wave takes equally long to the beach.
 fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
-    let depth = max(sea.level - ground.height, 0.0);
+    // Below zero on land.
+    let depth = sea.level - ground.height;
     // Crests are never quite straight, nor equally high all along.
     let uneven = noise(place, 1.0 / 64.0) * 0.6 + noise(place, 1.0 / 16.0) * 0.4 + noise(place, 1.0 / 4.0) * 0.07;
     // 256 more, because a moment ago can lie before the count began again.
@@ -1320,17 +1330,32 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     // A beach that faces away from the waves gets only what bends around.
     let faces = 0.55 + 0.45 * saturate(0.3 + dot(ground.way, sea.shore.travel));
     let offshore = sea.shore.height * size * faces;
-    // Green's law: they grow as they slow down, until they stand too tall for the water and fall over.
-    let grown = offshore * clamp(pow(4.0 / max(depth, 0.3), 0.25), 0.8, 1.5);
-    let most = 0.55 * depth + sea.shore.run_up * size * faces;
-    let height = min(grown, most);
-    let broken = smoothstep(0.55, 1.05, grown / max(0.75 * depth, 0.01)) * smoothstep(0.02, 0.1, sea.shore.height);
-    // The front gets ever steeper. On the beach the water rushes up and takes its time to run back.
-    let front = mix(mix(0.42, 0.16, 1.0 - smoothstep(0.8, 3.0, depth)), 0.3, 1.0 - smoothstep(0.0, 0.4, depth));
+    // Waves pile the water up against the beach a little.
+    let wet = max(depth, 0.0) + 0.15 * offshore;
+    // Green's law: they grow as they slow down, until they stand too tall for the water and fall over. What is
+    // left then is never much more than half as high as the water is deep, so it is gone at the beach.
+    let grown = offshore * clamp(pow(4.0 / max(wet, 0.3), 0.25), 0.8, 1.5);
+    let tall = grown / max(0.9 * wet, 0.01);
+    let broken = smoothstep(0.8, 1.4, tall) * smoothstep(0.02, 0.1, sea.shore.height);
+    let high = min(grown, wet * mix(0.9, 0.55, smoothstep(1.0, 1.8, tall)));
+    // The front gets ever steeper.
+    let front = mix(0.42, 0.16, smoothstep(0.4, 1.1, tall));
     let bent = select(0.5 * part / (1.0 - front), 0.5 + 0.5 * (part - 1.0 + front) / front, part > 1.0 - front);
-    let peaked = mix(1.2, 2.2, broken);
-    let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), peaked);
-    return Swash(height * (shape - 0.3), part, broken);
+    let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), mix(1.2, 2.2, broken));
+    let wave = high * (shape - 0.3);
+
+    // The beach throws the broken wave's water up as a thin tongue, which slows down like a stone thrown uphill, and
+    // runs back until the next one comes.
+    let up = max(sea.shore.run_up * (0.55 + 0.9 * one) * faces, 0.01);
+    let reach = up * (1.0 - pow(1.0 - part / 0.42, 2.0));
+    let left = min((reach + depth) / up, 1.5);
+    // Blunt on its way up, and drawn out thin on its way back.
+    let thick = select(left, 0.24 * pow(max(left, 0.0), mix(0.6, 1.7, smoothstep(0.1, 0.7, part))), left > 0.0);
+    let tongue = up * thick - depth;
+    let round = 0.3 * up;
+    let height = smooth_max(wave, tongue, round);
+    let carried = mix(5.0 * wave, 7.0 * max(reach, 0.0), smoothstep(-round, round, tongue - wave));
+    return Swash(height, part, broken, carried);
 }
 
 fn lumps(at: vec2<f32>) -> f32 {
@@ -1652,7 +1677,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.24 + 0.6 * trail), 0.9 * edge);
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // The water carries its foam up the beach and back.
-        carried = -ground.way * ground.share * clamp(5.0 * here.height, -3.0, 4.0);
+        carried = -ground.way * ground.share * clamp(here.carried, -3.0, 9.0);
         // Broken water is lumpy.
         let lump = max(pixel, 0.04);
         let rough = surf * 0.8;

@@ -18,8 +18,11 @@ use eng_sim::Object;
 use std::f64::consts::TAU;
 
 /// In water this deep, in metres, the picture starts to leave the simulated waves, and at the second depth it has
-/// left them. The same numbers are in the shader.
-pub const PARTS: [f32; 2] = [4.5, 1.5];
+/// left them.
+const PARTS: [f32; 2] = [4.5, 1.5];
+/// Higher waves break further out. The same two depths as a share of their height, and the most the first can be.
+const PARTS_OF_HEIGHT: [f32; 2] = [4.5, 2.2];
+const DEEPEST_PART: f32 = 9.0;
 /// Ground above this never gets wet.
 const DRY: f32 = 4.0;
 const MOST_NODES: f32 = 512.0;
@@ -54,7 +57,15 @@ pub struct ShoreTerm {
     rate: f32,
     turns: f32,
     height: f32,
-    pub run_up: f32,
+    run_up: f32,
+    /// See [`PARTS`].
+    parts: Vec2,
+}
+
+fn parts(height: f32) -> Vec2 {
+    let [begin, end] = [0, 1].map(|i| PARTS[i].max(PARTS_OF_HEIGHT[i] * height));
+    let begin = begin.min(DEEPEST_PART - 1.0);
+    Vec2::new(begin, end.min(0.6 * begin))
 }
 
 fn is_ground(object: &Object) -> bool {
@@ -86,7 +97,7 @@ impl Floor {
 
     fn from_triangles(triangles: &[[DVec3; 3]]) -> Option<Self> {
         // Only the strip where land and shallow water meet matters.
-        let deepest = -2.0 * PARTS[0] as f64;
+        let deepest = -DEEPEST_PART as f64;
         let near = |t: &&[DVec3; 3]| {
             let heights = t.map(|p| p.y);
             let (low, high) = heights.iter().fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(*y), h.max(*y)));
@@ -97,7 +108,7 @@ impl Floor {
         for p in near.iter().copied().flatten() {
             (low, high) = (low.min(*p), high.max(*p));
         }
-        if near.is_empty() || high.y < -(PARTS[0] as f64) {
+        if near.is_empty() || high.y < -(DEEPEST_PART as f64) {
             return None;
         }
         (low, high) = (low - 2.0, high + 2.0);
@@ -160,6 +171,7 @@ impl Floor {
             height: swell.significant,
             // About what is measured on beaches of pebbles and sand.
             run_up: 0.5 * swell.significant,
+            parts: parts(swell.significant),
         }
     }
 }

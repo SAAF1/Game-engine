@@ -176,7 +176,8 @@ impl From<&WaterMaterial> for WaterKey {
             keep_every_pixel: material.keep_every_pixel,
             traced: material.sea.pixel > 0.0,
             grid: material.grid.exists(),
-            shore: material.sea.shore.exists(),
+            // Blending would mix up what the checks measure.
+            shore: material.sea.shore.exists() && material.sea.show_depth == 0,
         }
     }
 }
