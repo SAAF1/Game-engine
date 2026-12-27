@@ -46,6 +46,8 @@ pub struct Gleam {
     /// The way sunlight goes, and its lux. Zero without a sun.
     pub sunlight: Vec3,
     pub sun: Vec3,
+    /// One ray a pixel where pictures are smoothed over time, another in each. Otherwise three, as in single pictures.
+    pub one_ray: bool,
 }
 
 #[derive(Component, ShaderType, Clone, Copy)]
@@ -53,6 +55,7 @@ pub struct GleamTerms {
     /// Turns a direction in the world into one in the sky.
     rotation: Vec4,
     nits: f32,
+    one_ray: u32,
     large: FlatsNear,
 }
 
@@ -108,7 +111,12 @@ fn extract(
     for (entity, gleam) in &cameras {
         let mut entity = commands.entity(entity);
         if wet {
-            let terms = GleamTerms { rotation: gleam.rotation.inverse().into(), nits: gleam.nits, large: **large };
+            let terms = GleamTerms {
+                rotation: gleam.rotation.inverse().into(),
+                nits: gleam.nits,
+                one_ray: gleam.one_ray as u32,
+                large: **large,
+            };
             entity.insert((terms, GleamSky(gleam.sky.id())));
         } else {
             entity.remove::<(GleamTerms, GleamSky)>();

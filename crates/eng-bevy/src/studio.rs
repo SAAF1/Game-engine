@@ -47,7 +47,7 @@ pub struct Order {
     /// See [`Wetness`] and [`Rain`]. The light no longer has a say in what is given here.
     pub wet: Option<f32>,
     pub rain: Option<f32>,
-    /// Effects to leave out: shadows, occlusion, smoothing, glow.
+    /// Effects to leave out: shadows, occlusion, smoothing, glow, wet_mirror, one_mirror_ray.
     #[serde(default)]
     pub off: Vec<String>,
     /// Stays until the studio closes.
@@ -214,7 +214,12 @@ fn without(names: &[String]) -> Result<Without, String> {
             "occlusion" => &mut without.occlusion,
             "smoothing" => &mut without.smoothing,
             "glow" => &mut without.glow,
-            _ => return Err(format!("`{name}` can't be left out. Choose from shadows, occlusion, smoothing, glow")),
+            "wet_mirror" => &mut without.wet_mirror,
+            "one_mirror_ray" => &mut without.one_mirror_ray,
+            _ => {
+                let names = "shadows, occlusion, smoothing, glow, wet_mirror, one_mirror_ray";
+                return Err(format!("`{name}` can't be left out. Choose from {names}"));
+            }
         } = true;
     }
     Ok(without)

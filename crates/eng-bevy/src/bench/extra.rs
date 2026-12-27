@@ -223,6 +223,9 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("drops in the air and their splashes", |change| change.without.rain_drops = true),
         line("rings of drops on the sea and on wet things", |change| change.without.rain_rings = true),
         line("what wet things mirror", |change| change.without.wet_mirror = true),
+        line("one ray for that instead of three (below zero is what that saves)", |change| {
+            change.without.one_mirror_ray = true;
+        }),
         line("smoothing", |change| change.without.smoothing = true),
         line("shadows", |change| change.without.shadows = true),
         line("glow", |change| change.without.glow = true),
@@ -1028,6 +1031,7 @@ mod tests {
                     rain_drops,
                     rain_rings,
                     wet_mirror,
+                    one_mirror_ray,
                     finish,
                 } = change.without;
                 let switches = [
@@ -1044,6 +1048,7 @@ mod tests {
                     rain_drops,
                     rain_rings,
                     wet_mirror,
+                    one_mirror_ray,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,

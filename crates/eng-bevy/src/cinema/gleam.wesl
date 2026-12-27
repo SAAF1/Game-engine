@@ -7,12 +7,13 @@ import super::flats::{Flats, MOST_FLATS, faces, meets, shines};
 struct Gleam {
     rotation: vec4<f32>,
     nits: f32,
+    one_ray: u32,
     large: Flats,
 }
 
 /// The way of a reflection, looked along in steps that grow: from 10 cm to about 20 m in all, or to 8 m where the large things
 /// farther away are in the list. A puddle needs short ones, or they jump over a bulwark. Several ways are averaged, each with
-/// other steps.
+/// other steps. Where pictures are smoothed over time, each picture looks one way and the next ones look the others.
 const FIRST = 0.1;
 const FINE = vec2(28.0, 1.22);
 const COARSE = vec2(13.0, 1.55);
@@ -224,8 +225,9 @@ fn mirror(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let apart = dither(pixel);
     var change = vec3(0.0);
     // Ways that meet nothing count too: they keep the sky, or what is far away. So no reflection in a film ends at a sharp line.
-    for (var i = 0; i < WAYS; i++) {
-        let part = (f32(i) + apart) / f32(WAYS);
+    let ways = select(WAYS, 1, gleam.one_ray != 0u && view.mip_bias < 0.0);
+    for (var i = 0; i < ways; i++) {
+        let part = (f32(i) + apart) / f32(ways);
         let round = 6.2832 * fract(1.618 * f32(i) + 7.0 * apart);
         let off = mix(ROUGH.x, ROUGH.y, puddle) * sqrt(-log(1.0 - 0.95 * part)) * vec2(cos(round), sin(round));
         var ray = reflect(-to_eye, normalize(up + vec3(off.x, 0.0, off.y)));
@@ -242,6 +244,6 @@ fn mirror(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let sure = inside_picture(end.pixel) * (1.0 - smoothstep(gone.x, gone.y, reach)) / (1.0 + mix(0.3, 0.2, puddle) * reach);
         change += mix(far, colour(end.pixel) - sky_there(ray, mix(2.0, 0.3, puddle)), sure);
     }
-    change = mix(far, change / f32(WAYS), select(1.0, searched, listed));
+    change = mix(far, change / f32(ways), select(1.0, searched, listed));
     return vec4(max(old.rgb + share * change, 0.25 * old.rgb), 1.0);
 }

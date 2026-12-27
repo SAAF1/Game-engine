@@ -154,6 +154,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
             ("without what wet things mirror", |change| change.without.wet_mirror = true),
+            ("three rays for that, not one", |change| change.without.one_mirror_ray = true),
             ("without haze", |change| change.without.haze = true),
             ("without glow", |change| change.without.glow = true),
             ("without tones", |change| change.without_tones = true),

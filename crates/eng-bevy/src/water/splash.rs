@@ -163,8 +163,8 @@ impl Material for DropsMaterial {
         AlphaMode::Premultiplied
     }
     fn depth_bias(&self) -> f32 {
-        // After see-through water, like the spray.
-        1000.0
+        // After the spray, whose mesh holds the curls at every bow: a splash against the hull is in front of them.
+        2.0 * super::spray::AFTER_WATER
     }
     fn enable_prepass() -> bool {
         false
