@@ -1,0 +1,51 @@
+# One hour of speed tests on the owner's Mac: instructions for an AI there
+
+You are an AI with a terminal on `@saaf1`'s Mac. The owner lends the Mac for about an hour. Everything is built already: you only download, start and report. The owner isn't technical, so do the work yourself and explain in plain short sentences.
+
+## Rules
+- Work only in `~/ship-speed-hour`. Leave `~/ship-at-sunset` and `~/ship-at-sunset-2` as they are.
+- Install nothing, change no settings, don't use `sudo`.
+- The test window must open on the real screen and stay in front. If your terminal runs in a sandbox, a container or on another computer, say so and ask to run outside it.
+- Report what the files say, also when it is bad or strange. Never fill in or guess a number.
+- Leave out the user's name, the computer's name and paths under `/Users`: this repo is public.
+
+## 1. Look at the Mac
+```sh
+mkdir -p ~/ship-speed-hour && cd ~/ship-speed-hour
+uname -m; pmset -g batt | head -1; pmset -g | grep -i lowpowermode; df -h . | tail -1; gh auth status
+```
+It needs `arm64`, the charger, Low Power Mode off (`0`) and 2 GB free. Ask the owner to close games, video calls and browsers with many tabs, and not to use the Mac during a part.
+
+## 2. Get the program
+`RUN`, `NAME` and `SUM` are at the end of this file, under "Which package".
+```sh
+gh run download RUN -R SAAF1/Game-engine -n NAME -D .
+echo "SUM  mac-speed-test.tar.gz" | shasum -a 256 -c -
+tar -xzf mac-speed-test.tar.gz && cd mac-speed-test && cat commit.txt parts.txt
+```
+**If the check doesn't say `OK`, don't run it.** Tell the owner.
+
+## 3. Run it
+It takes about 25 minutes, one window after the other. Start it in the background, because your terminal may have a time limit:
+```sh
+nohup ./test.sh > all.log 2>&1 < /dev/null &
+```
+Each part writes `results/part-N.txt` as soon as it is done. `./test.sh 2` runs only part 2 again. If a part fails, look at `results/part-N.log`, run it once more, then go on.
+
+## 4. Report after every part, not only at the end
+The one who reads the results can then prepare the next package while the rest still runs. If the owner's message allows you to push, put the files on the branch `mac/speed-results` and on no other:
+```sh
+cd ~/ship-speed-hour
+[ -d results-repo ] || git clone --depth 1 --branch claude/relaxed-mccarthy-flg182 https://github.com/SAAF1/Game-engine.git results-repo
+cd results-repo && git switch mac/speed-results 2> /dev/null || git switch -c mac/speed-results
+mkdir -p docs/mac-speed-hour && cp ../mac-speed-test/results/*.txt docs/mac-speed-hour/
+grep -rl "/Users/" docs/mac-speed-hour && echo "take those paths out first"
+git add docs/mac-speed-hour && git commit -m "Speed results from a real M1 Pro" && git push -u origin mac/speed-results
+```
+Otherwise show the owner the text of the files to paste into the other chat.
+
+## 5. Look for a second package
+After the last part, `git fetch origin claude/relaxed-mccarthy-flg182` and read "Which package" there again. If it names a newer run and the owner still has time, do steps 2 to 4 with it in a new folder. Otherwise tell the owner that the Mac is free again, and give the three most important numbers in plain words.
+
+## Which package
+Not ready yet. This line will name the run and its checksum.
