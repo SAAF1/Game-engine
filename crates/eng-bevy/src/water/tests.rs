@@ -192,6 +192,13 @@ impl Studio {
     }
 }
 
+/// The scene's rock is there for the check of the shaders. With any ground the sea is drawn on its mesh alone, which is
+/// coarser in a wind (see `REQ-gate-5-water.md`), so tests of the open sea do without.
+fn without_ground(data: &mut SceneData) {
+    let ground = super::shore::ground(data);
+    data.scenario.objects.retain(|object| ground.iter().all(|(name, _)| *name != object.name));
+}
+
 fn fake_sim() -> FakeSim {
     FakeSim::load(Path::new(SCENARIO)).unwrap()
 }
@@ -666,7 +673,10 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
     println!("| Sea | Hull away | Lens | Pixels | More than 5 cm off | Worst |");
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = Some(sea.clone()));
+        let mut studio = Studio::sized(FULL, &sim, false, |data| {
+            data.sea = Some(sea.clone());
+            without_ground(data);
+        });
         for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (2000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
             let fov = f64::to_radians(fov_deg);
             // High enough to look over the swell.
@@ -1463,4 +1473,21 @@ fn motion_vectors_follow_the_water() {
     motion_is_true(&mut beside, &by_hand, 50.0, ship + DVec3::new(14.0, 8.0, 0.0), Vec3::new(-0.5, -0.8, -0.4));
     let wind = wind::wind_sea(1);
     motion_is_true(&mut open(&wind), &wind, 50.0, DVec3::Y * 12.0, look);
+}
+
+/// The pattern must fit the noise's period, or foam jumps when a ship crosses into the next one.
+#[test]
+fn foam_streaks_follow_the_wind_and_repeat_with_the_noise() {
+    for degrees in [0.0, 33.0, 145.0, 290.0f64] {
+        let heading = degrees.to_radians();
+        let grid = super::foam_grid(Some(heading));
+        let turns = |x: f64, z: f64| {
+            let grid = grid.to_array().map(f64::from);
+            (grid[0] * x + grid[1] * z).hypot(grid[2] * x + grid[3] * z)
+        };
+        let (sin, cos) = heading.sin_cos();
+        let (along, across) = (turns(sin, -cos), turns(cos, sin));
+        assert!((across / along - 4.0).abs() < 0.2, "{degrees} degrees: {along} along the wind, {across} across it");
+        assert!(grid.to_array().iter().all(|v| (v * super::NOISE_PERIOD as f32).fract() == 0.0), "{grid}");
+    }
 }
