@@ -48,6 +48,19 @@ Otherwise show the owner the text of the files to paste into the other chat.
 
 **If the owner asks you to look at section 5 now, do its step 1 and the readings of step 2 at once, while the parts go on, and push.**
 
+## Next: part 7, the most important one
+Do this as soon as the part that is running now has ended, before any other part. It needs no new package.
+
+The sea takes nearly all of the time because in open sea each pixel follows its own ray to the water. Where a scene has land, the sea is drawn as a mesh instead. So one small rock four kilometres away switches the cheaper way on. In the folder `mac-speed-test`:
+```bash
+awk '{print} /^    objects: \[$/ {print "        (name: \"far rock\", body: (kind: Static, layer: World, shape: Box(half: (3.0, 5.0, 3.0)), pose: (position: (3000.0, 0.0, 3000.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),"}' scenarios/battle.scenario.ron > scenarios/battle_rock.scenario.ron
+diff scenarios/battle.scenario.ron scenarios/battle_rock.scenario.ron | grep -c 'far rock'   # must say 1
+echo 'scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test b --size 2560x1440 --minutes 6' >> parts.txt
+grep -c . parts.txt   # must say 7
+./test.sh 7
+```
+Look at the window while it runs: is the sea there, are there black squares, does it move smoothly? Add that to `notes.txt`. Push `part-7.txt` like the others and tell the owner the frame time of "everything" next to that of part 4 (141 ms). Then go on with the parts that are left.
+
 ## 5. Before a second package: parts 2 and 3 don't fit together
 Part 2 says 17 ms a frame for "everything" and has no graphics card times. Part 3 says 149 ms for the same picture, with the card at 137 ms. At least one is wrong. After the last part, please:
 1. Copy what each run printed next to its results, without paths under `/Users`: `for n in 1 2 3 4 5 6; do sed 's#/Users/[^/ ]*#~#g' ../mac-speed-test/results/part-$n.log | tail -n 150 > docs/mac-speed-hour/part-$n.log.txt; done`
