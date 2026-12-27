@@ -1,5 +1,6 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
+mod deck_film;
 mod shore;
 mod wind;
 
