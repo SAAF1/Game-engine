@@ -1,6 +1,15 @@
-job 22-roofs-and-spyglass
+job 23-new-way-first
 commit c11d93f5d5df6b0889a8a821eabe551e60fa2365
-note Part 2 looks through a spyglass in a storm. No version was ever tested there and it could hang, so please say in notes.txt whether macOS's log has hangs in it. After job 21 please also write its hang counts, per part.
-scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test r
-scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test t
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 3 --mac-test r
+note Your point about the order, thank you. Here the new way always comes first for a scene, and the shaders are changed since job 21. Hangs per part in notes.txt as before, please, for job 22 too.
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/crowd.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/crowd.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
