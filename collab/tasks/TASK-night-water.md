@@ -113,6 +113,26 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | Simulation beside the picture, hulls side by side | – | the frame no longer waits for it; ~10 ms remain on the main thread | input is felt up to 6 steps later in a view that plays by itself | kept, `--in-line` |
 | Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
 | – 4 samples (`Low`) | 3–5 ms | – | lighter by 0.9 of 255 and coarser | dropped |
+| Marks on planks from one stored picture, read once, not once for each size | – | sea-less parts of the picture: main pass of the battle 1.4 ms shorter; whole surface noise 2.8 → 0.8 ms in the calm | marks sit elsewhere, same kind | kept, `SurfaceNoise` brings the old ways back |
+| Exact water beside hulls: one round of corrections, not three | – | **4.4 ms** with four ships (depth pass 8.2 → 5.3) | none, gate 5's tests pass | kept |
+| Under a grey sky, roofs keep the light from above off, not shadow maps | – | **5.0 ms** of the frame with four ships, 1.7 breeze (before the roofs were added, which cost a little) | deck 2.4 of 255 brighter; below deck the same, because the maps come on while the eye is there | kept, `--overhead shadowed` brings the maps back. Men seen under a roof from outside still get the light |
+| Rain falls while the picture is joined, not in a step of its own | – | battle: 1.69 ms on the card left, 2.01 of the frame. 2.5 before | none | kept |
+| – glow, tones and sharpness in one step too | 1–2 ms | card's marks 0.4–1.2 ms less, but the **frame 0.5–1.4 ms longer** in all six scenes | none | off, `--one-last-step`. Cheaper since, not timed again |
+| – a cheaper join | 1 ms | nothing | – | dropped |
+| The spyglass's shader is made ready on a triangle outside the picture | – | one picture of 330–422 ms at the start | none | kept. The old way hung the card in 4 of 27 starts of rough scenes, the new way in 0 of 27 (jobs 19 to 21): likely the cause, not proven |
+
+**Measured frames** (2560×1440, `Max`, wet, ms):
+
+| Scene | Frame | When |
+|---|---|---|
+| Battle, two ships, 100 men | 19.2 | 537a352b |
+| Four ships, 400 men | 21.2 | 0d4929f7 |
+| Storm, one ship | 19.2 (24.8 before tonight's last steps) | 0d4929f7 |
+| Sunset at a shore | 18.4 (20.2 in the morning) | 0d4929f7 |
+| Breeze | 16.4 | 537a352b |
+| Calm | 14.4 | 0d4929f7 |
+
+All of them with one last step, which is off since. So 60 pictures a second (16.7 ms) hold in the calm and the breeze, not yet in a battle.
 
 **A budget for the full battle:** 14 ms on the card at 2560×1440, `Max`. A plan, not a measurement; the last column says what makes the part fit.
 
