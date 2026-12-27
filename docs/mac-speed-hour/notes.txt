@@ -97,3 +97,7 @@ MAC-LOOP, JOB 7-fast-sea (loop started again at 12:19 with the newer loop.sh)
 MAC-LOOP, JOB 8-rest-of-fast-sea
 - The same version (01a870a4) and the same five tests as part 2 to 6 of job 7, which had all finished at 12:35. So it is a second
   measurement of those: job 8 part 1 to 5 can be compared with job 7 part 2 to 6.
+- All five parts: three pictures of the ship window each, all different, so they move. All have graphics card times.
+- "Everything" came out within 0.4 ms of job 7 in all five. breeze_from_above: 31.03 ms (job 7) and 31.01 ms (job 8). In job 6, with
+  version 07055ad8 and tests l and m, the same scene took 27.78 and 26.97 ms. So that difference repeats. Whether the version or the
+  different test (k) causes it is not known.
