@@ -25,6 +25,7 @@ use bevy::{
 pub use gaze::Gaze;
 use kinds::{AllDyes, Dyes, Kind};
 pub use looks::Looks;
+pub(crate) use looks::NotWorn;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;

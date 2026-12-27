@@ -11,8 +11,10 @@ from .add_small import CODES, Part, light, look_up, picture
 from .levels import Model
 
 # Parts with the same choice go together: `man` is skin and hair, `clothes` are shirt and trousers.
-CHOICES = ["man", "clothes", "kerchief"]
+CHOICES = ["man", "clothes", "kerchief", "hat", "cap"]
 WORN = dict(shirt="clothes", trousers="clothes", kerchief="kerchief")
+# Made by `add_hats`. A man wears one of them or none, and none if he is as the file has him.
+ON_HEADS = ["hat", "cap"]
 # As the engine takes them.
 MOST = 8
 
@@ -42,7 +44,8 @@ def dyes(model, many):
     row = lambda choice, bright, colors: dict(choice=CHOICES.index(choice), mean=round(float(bright), 4), shade=many["shade"][choice], colors=[[round(float(c), 4) for c in color] for color in colors])
     # As the file has him.
     own = [1, 1, 1, 0]
-    assert all(len(many[name]) < MOST for name in ("men", *CHOICES[1:])), f"at most {MOST - 1} of each"
+    assert all(len(many[name]) < MOST for name in ("men", *CHOICES[1:3])) and all(len(many[name]) <= MOST for name in ON_HEADS), f"at most {MOST - 1} of each"
+    assert sum(many["share"].values()) <= 1
     face = mean(model, "face", 2)
     # Skin keeps the red and the brown of its own picture and is only tinted.
     made = dict(skin=row("man", brightness(face), [own] + [[*as_light(one["skin"]) / face, 0] for one in many["men"]]))
@@ -50,6 +53,8 @@ def dyes(model, many):
     for name, choice in WORN.items():
         colors = [one[name] if isinstance(one, dict) else one for one in many[choice]]
         made[name] = row(choice, brightness(mean(model, name, 2)), [own] + [[*as_light(color), 1] for color in colors])
+    for name in ON_HEADS:
+        made[name] = row(name, brightness(mean(model, name, 2)), [[*as_light(color), 1] for color in many[name]])
     return made
 
 
@@ -59,7 +64,7 @@ def add(data, recipe):
     for name, one in made.items():
         print(f"{name}: average brightness {one['mean']}, {len(one['colors'])} to choose from")
     parts = dict(strands="hair", hair="hair", skin_face="skin", skin_neck="skin", skin_body="skin")
-    parts |= {name + side: name for name in WORN for side in ("", "_back")}
+    parts |= {name + side: name for name in WORN for side in ("", "_back")} | {name: name for name in ON_HEADS}
     # In the levels in one part, by what the alpha of a corner says.
     whole = [None] * 7
     for name, code in CODES.items():
@@ -68,6 +73,10 @@ def add(data, recipe):
         name = material["name"]
         if name in parts:
             material["extras"]["dyes"] = made[parts[name]]
+            if name in ON_HEADS:
+                # Of the men in a row from 0 to 1, those from here to there wear it.
+                start = sum(recipe["many"]["share"][other] for other in ON_HEADS[: ON_HEADS.index(name)])
+                material["extras"]["worn"] = [start, start + recipe["many"]["share"][name]]
             if name in ("skin_face", "skin_neck"):
                 # The scalp is painted dark under his hair.
                 material["extras"]["scalp"] = made["hair"]
