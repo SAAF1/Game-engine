@@ -250,3 +250,14 @@ MAC-LOOP, JOB 22-roofs-and-spyglass (c11d93f5)
 - battle, test r: 19.06 ms (18.64 to 19.87). Four ships, test r: 21.23 ms (20.52 to 22.33), job 17 the same test 21.19 ms.
 - Looked at one picture of part 1 and 3 and two of part 2: no black squares. Through the spyglass the other ship's hull is hidden behind waves
   in both pictures, only the stern shows in one.
+
+MAC-LOOP, JOB 23-new-way-first (c11d93f5)
+- HANGS IN macOS's LOG, PER PART: none in any of the 12 parts. New way (parts 1, 3, 5, 7, 9, 11): 0 of 6. Old way (parts 2, 4, ... 12): 0 of 6.
+  Job 22 by part: part 1: 0, part 2 (spyglass): 1, part 3: 0.
+- All together, job 19 to 23, without the spyglass: old way 4 of 33 starts with a hang, new way 0 of 33 starts and 0 of 6 longer parts. If both were
+  equally bad, all four would fall on the old way about 1 time in 20, as before. The old way didn't hang here either, so this job adds
+  little.
+- The shaders may not have been new for part 1: job 22 had just run this same version, four ships included. Part 1 needed 25 s to draw everything
+  once, part 2 24 s; in job 21 a first start took 38 s. The better evidence for a first start is job 22 itself: its part 1 and 3 were the
+  first ones after the shaders changed, the new way, and had no hang.
+- Slowest first picture of the old way: 202 (breeze) to 358 ms, none listed for live_sunset. The new way: none listed.
