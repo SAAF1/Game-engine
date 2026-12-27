@@ -116,18 +116,18 @@ fn low_clouds(away: vec3<f32>) -> vec4<f32> {
     let row = floor(sqrt(height / FIRST));
     let size = FIRST * (2.0 * row + 1.0);
     let up = (height - FIRST * row * row) / size;
-    let stretch = 1.19 / sqrt(size);
+    let stretch = 2.3 / sqrt(size);
     let billow = billows(way, up, row, stretch);
-    let thick = billow - mix(0.7, 0.47, terms.low_clouds) - 0.36 * pow(max(up - 0.12, 0.0), 1.3) - 0.5 * (1.0 - smoothstep(0.0, 0.14, up));
+    let thick = billow - mix(0.7, 0.47, terms.low_clouds) - 0.3 * pow(max(up - 0.2, 0.0), 1.5) - 0.5 * (1.0 - smoothstep(0.0, 0.14, up));
     if thick <= 0.0 {
         return vec4(0.0);
     }
     // Bright where it gets thinner toward the sun, and toward the top.
     let side = vec2(-way.y, way.x);
-    let nearer = normalize(way + 0.02 * clamp(3.0 * dot(side, terms.air.sun.xz), -1.0, 1.0) * side);
+    let nearer = normalize(way + 0.012 * clamp(3.0 * dot(side, terms.air.sun.xz), -1.0, 1.0) * side);
     let bright = smoothstep(0.0, 1.0, 0.5 + 2.8 * (billow - billows(nearer, up + 0.12, row, stretch)) + (up - 0.3) - 0.8 * thick);
-    let color = horizon(away) * mix(vec3(0.52, 0.55, 0.68), vec3(2.2, 1.75, 1.3), bright);
-    let covers = 0.92 * smoothstep(0.0, 0.08, thick) * smoothstep(0.01, 0.06, steep) * (1.0 - smoothstep(0.17, 0.26, steep));
+    let color = horizon(away) * mix(vec3(0.52, 0.55, 0.68), vec3(2.6, 1.95, 1.3), bright);
+    let covers = 0.92 * smoothstep(0.0, 0.13, thick) * smoothstep(0.01, 0.06, steep) * (1.0 - smoothstep(0.17, 0.26, steep));
     return vec4(color * covers, covers);
 }
 
