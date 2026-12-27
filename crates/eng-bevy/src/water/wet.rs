@@ -9,6 +9,7 @@ use super::{
     shore::ShoreTerm,
 };
 use crate::{
+    cinema::Air,
     look::{Look, Quality},
     scene::{SceneSet, Thing},
 };
@@ -55,6 +56,8 @@ struct WetTerms {
     level: f32,
     /// How many of the last waves count. With 0 the ground is evenly damp.
     waves: u32,
+    /// Haze is drawn before this, so it works out its own.
+    air: Air,
 }
 
 impl Material for WetMaterial {
@@ -128,7 +131,7 @@ fn dress(
 /// Keeps up with the water.
 fn follow(
     shore: Res<Shore>,
-    look: Option<Res<Look>>,
+    (look, air): (Option<Res<Look>>, Res<Air>),
     water: Query<(&Water, &MeshMaterial3d<WaterMaterial>)>,
     waters: Res<Assets<WaterMaterial>>,
     mut materials: ResMut<Assets<WetMaterial>>,
@@ -141,5 +144,6 @@ fn follow(
         noise_origin: water.sea.noise_origin,
         level: water.sea.level,
         waves: if low { 0 } else { WAVES },
+        air: *air,
     };
 }

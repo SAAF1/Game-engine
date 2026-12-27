@@ -2,7 +2,9 @@
 
 use crate::{
     bench::Benchmark,
-    bevy_plugins, engine_plugins,
+    bevy_plugins,
+    cinema::Rain,
+    engine_plugins,
     look::Look,
     models::CameraCut,
     options::{SceneOptions, cinema},
@@ -62,6 +64,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     ))
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
+    .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
     .insert_resource(data);
     if around {

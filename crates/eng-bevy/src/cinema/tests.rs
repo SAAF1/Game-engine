@@ -1,11 +1,19 @@
 //! Looks at rendered pixels. Needs a GPU or Lavapipe.
 
 use super::*;
-use crate::{bevy_plugins, look::Quality, models::ModelPlugin, scene::ScenePlugin, shaders::*};
+use crate::{
+    bevy_plugins,
+    look::{Quality, Without},
+    models::ModelPlugin,
+    scene::ScenePlugin,
+    shaders::*,
+    surface::{MakeWet, SurfacePlugin},
+};
 use bevy::{
     app::ScheduleRunnerPlugin,
     asset::{AssetPath, embedded_asset, embedded_path},
     camera::RenderTarget,
+    gltf::GltfMaterialExtras,
     log::LogPlugin,
     render::{
         RenderPlugin,
@@ -207,12 +215,77 @@ fn glass_nearby_has_no_haze_whatever_is_behind_it() {
     }
 }
 
+/// See `veil.wesl`. Like shallow water it isn't in the depth that is drawn first.
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+struct Veil {
+    #[uniform(0)]
+    air: Air,
+    alpha_mode: AlphaMode,
+}
+
+impl Material for Veil {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("veil.wesl")).with_source("embedded"))
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        self.alpha_mode
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+}
+
+/// What the camera sees of something black, `ahead` metres away, in front of a black wall that is all haze.
+fn black_in_haze(ahead: f32, own_haze: bool) -> [f32; 4] {
+    let change = |choice: &mut SkyChoice| {
+        (choice.visibility_km, choice.clear_m, choice.haze_glow) = (1.0, 0.0, 0.3);
+    };
+    let (mut app, target) = under(Light::Sunset, change, Quality::Low, |app| {
+        app.add_plugins(MaterialPlugin::<Veil>::default());
+        embedded_asset!(app, "veil.wesl");
+    });
+    card(&mut app, 8000.0, 9000.0, Color::BLACK, AlphaMode::Opaque);
+    let world = app.world_mut();
+    let haze = world.query::<&Haze>().single(world).unwrap();
+    let (air, alpha_mode) = match own_haze {
+        true => (haze.into(), AlphaMode::Premultiplied),
+        false => (Air::default(), AlphaMode::Opaque),
+    };
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(ahead, ahead));
+    let material = world.resource_mut::<Assets<Veil>>().add(Veil { air, alpha_mode });
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 50.0, -ahead)));
+    view(&mut app, &target, Vec3::NEG_Z)[(SIZE * SIZE / 2 + SIZE / 2) as usize]
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
-fn drizzle_stands_still_with_the_time() {
+fn haze_spares_what_is_near_and_is_measured_to_what_is_seen() {
+    let light = |ahead: f32| black_in_haze(ahead, false).iter().take(3).sum::<f32>();
+    let far = light(5000.0);
+    assert!(far > 0.1, "there is no haze: {far}");
+    let (near, half) = (light(100.0) / far, light(500.0) / far);
+    assert!(near < 0.01, "at a tenth of the visibility {near} of the haze covers it");
+    assert!((0.2..0.5).contains(&half), "at half the visibility {half} of the haze covers it");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn what_is_drawn_after_the_haze_gets_the_same_haze() {
+    for ahead in [200.0, 700.0] {
+        let (pass, own) = (black_in_haze(ahead, false), black_in_haze(ahead, true));
+        let apart = (0..3).map(|i| (pass[i] - own[i]).abs() / pass[i]).fold(0.0, f32::max);
+        assert!(apart < 0.03, "{ahead} m away: {own:?}, but the pass gives {pass:?}");
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn rain_stands_still_with_the_time() {
     // The share of pixels that change by a tenth of a drop between pictures of the same moment, and the greatest change.
     let changes = |ropes: usize| {
-        let (mut app, target) = under(Light::Overcast, |choice| choice.drizzle = 1.0, Quality::Medium, |_| {});
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.7, Quality::Medium, |_| {});
         // Before anything dark, drops show.
         card(&mut app, 60.0, 200.0, Color::BLACK, AlphaMode::Opaque);
         let world = app.world_mut();
@@ -240,6 +313,154 @@ fn drizzle_stands_still_with_the_time() {
     // Smoothing's shake moves the edges of thin things nearby. Drops may fade a little there, but not come and go.
     let (_, greatest) = changes(16);
     assert!(greatest < 0.5, "beside ropes a pixel changed by {greatest:.2} of a drop");
+}
+
+/// A level wooden floor 1.5 m below the eye of [`view`].
+fn floor(app: &mut App, light: f32) -> Entity {
+    let world = app.world_mut();
+    let floor = Plane3d::default().mesh().size(12.0, 12.0).build().with_generated_tangents().unwrap();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(floor);
+    let look = StandardMaterial { base_color: Color::linear_rgb(light, light, light), ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    let extras = r#"{"surface":{"variation":0,"wear":0,"wearColor":[0,0,0],"grime":0,"soak":1,"patina":0,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1],"untile":false}}"#;
+    let flat = Transform::from_xyz(0.0, 48.5, 0.0);
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), flat, GltfMaterialExtras { value: extras.into() })).id()
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_rain_falls_under_a_roof() {
+    // The brightest drop before something dark that stands nearer than the veils.
+    let brightest = |roof: Option<f32>| {
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.7, Quality::Medium, |_| {});
+        card(&mut app, 9.0, 40.0, Color::BLACK, AlphaMode::Opaque);
+        if let Some(y) = roof {
+            roofs::put_up(app.world_mut(), y, 20.0);
+        }
+        view(&mut app, &target, Vec3::NEG_Z).iter().map(|pixel| pixel[1]).fold(0.0, f32::max)
+    };
+    let (open, above, below) = (brightest(None), brightest(Some(60.0)), brightest(Some(40.0)));
+    assert!(open > 0.01 && below > 0.01, "no drops to be seen: {open} in the open, {below} over a roof");
+    assert!(above < 0.002, "it rains through the roof: {above}, and {open} without one");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_place_made_wet_is_dark_and_the_rest_stays_dry() {
+    let (mut app, target) = under(
+        Light::Overcast,
+        |choice| (choice.wetness, choice.rain) = (0.0, 0.0),
+        Quality::Medium,
+        |app| {
+            app.add_plugins(SurfacePlugin);
+        },
+    );
+    let on = floor(&mut app, 0.4);
+    // Where the eye looks, and some metres beyond. Straight down, the overcast light overhead would shine back.
+    let look = |app: &mut App| {
+        let picture = view(app, &target, Vec3::new(0.0, -1.0, -1.0));
+        let light = |x: u32, y: u32| {
+            let part = (0..64).map(|i| picture[((y + i / 8) * SIZE + x + i % 8) as usize][1]);
+            part.sum::<f32>() / 64.0
+        };
+        (light(60, 60), light(2, 2))
+    };
+    look(&mut app);
+    let dry = look(&mut app);
+    app.world_mut().write_message(MakeWet { on, at: Vec3::new(0.0, 48.5, -1.5), radius: 0.8, amount: 1.0 });
+    let wet = look(&mut app);
+    assert!(wet.0 < 0.75 * dry.0, "the wet place isn't darker: {} and {} before", wet.0, dry.0);
+    assert!((wet.1 / dry.1 - 1.0).abs() < 0.05, "it is wet far beside the place: {} and {} before", wet.1, dry.1);
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_wet_floor_mirrors_what_stands_on_it() {
+    // How much more red than blue there is on the floor, in front of a red wall.
+    let red = |wet: f32, quality: Quality| {
+        let (mut app, target) = under(
+            Light::Overcast,
+            |choice| (choice.wetness, choice.rain) = (wet, 0.0),
+            quality,
+            |app| {
+                app.add_plugins(SurfacePlugin);
+            },
+        );
+        card(&mut app, 6.0, 6.0, Color::linear_rgb(1.0, 0.0, 0.0), AlphaMode::Opaque);
+        floor(&mut app, 0.05);
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        // The wall ends in the floor 14° below the middle. This row is a little nearer.
+        let row = &picture[(SIZE * 13 / 16 * SIZE) as usize..][..SIZE as usize];
+        row.iter().map(|pixel| pixel[0] - pixel[2]).sum::<f32>() / SIZE as f32
+    };
+    let (dry, wet, plain) = (red(0.0, Quality::Medium), red(1.0, Quality::Medium), red(1.0, Quality::Low));
+    assert!(dry.abs() < 0.02 && plain.abs() < 0.02, "red without a mirror: dry {dry}, low quality {plain}");
+    assert!(wet > 0.02, "the floor doesn't mirror the wall: {wet}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn reflections_in_a_film_end_softly() {
+    let (mut app, target) = under(
+        Light::Overcast,
+        |choice| (choice.wetness, choice.rain) = (0.6, 0.0),
+        Quality::Medium,
+        |app| {
+            app.add_plugins(SurfacePlugin);
+        },
+    );
+    floor(&mut app, 0.05);
+    // A red wall one metre high. The film shows its top 23° below the middle of the picture, its foot at 14°.
+    let world = app.world_mut();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(12.0, 1.0));
+    let look = StandardMaterial { base_color: Color::linear_rgb(1.0, 0.0, 0.0), unlit: true, ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 49.0, -6.0)));
+    let picture = view(&mut app, &target, Vec3::NEG_Z);
+    let red = |y: u32| {
+        let row = &picture[(y * SIZE) as usize..][..SIZE as usize];
+        row.iter().map(|pixel| pixel[0] - pixel[2]).sum::<f32>() / SIZE as f32
+    };
+    let rows: Vec<_> = (SIZE * 3 / 4..SIZE).map(red).collect();
+    let most = rows.iter().copied().fold(0.0, f32::max);
+    let step = rows.windows(2).map(|two| (two[0] - two[1]).abs()).fold(0.0, f32::max) / most;
+    assert!(most > 0.02 && step < 0.2, "{step:.2} of the reflection ends from one row to the next, at most {most}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn drops_ring_and_burst_on_a_wet_floor() {
+    let floor_in = |rain: f32, quality: Quality, roof: f32| {
+        let (mut app, target) = under(
+            Light::Overcast,
+            |choice| (choice.wetness, choice.rain) = (1.0, rain),
+            quality,
+            |app| {
+                app.add_plugins(SurfacePlugin);
+                // It shakes the camera, so pictures would differ by how many frames went before them.
+                app.world_mut().resource_mut::<Without>().smoothing = true;
+            },
+        );
+        floor(&mut app, 0.05);
+        roofs::put_up(app.world_mut(), roof, 20.0);
+        view(&mut app, &target, Vec3::new(0.0, -1.0, -1.0)).iter().map(|pixel| pixel[1]).collect::<Vec<_>>()
+    };
+    // How much neighboring pixels differ. Under a roof high above there are neither streaks nor splashes, but rings don't know
+    // of it.
+    let restless = |quality: Quality| {
+        let picture = floor_in(0.7, quality, 60.0);
+        picture.windows(2).map(|two| (two[0] - two[1]).abs()).sum::<f32>() / picture.iter().sum::<f32>()
+    };
+    let (rings, none) = (restless(Quality::Medium), restless(Quality::Low));
+    assert!(rings > 1.1 * none, "no rings to be seen: {rings}, and {none} without them");
+    // The same streaks fall at the same moment, whether what they land on is known or lies far below the floor.
+    let splashes = |rain: f32| {
+        let (with, without) = (floor_in(rain, Quality::Medium, 48.5), floor_in(rain, Quality::Medium, 20.0));
+        let light = without.iter().sum::<f32>() / without.len() as f32;
+        with.iter().zip(&without).filter(|(a, b)| **a > **b + 0.05 * light).count()
+    };
+    let (some, none) = (splashes(0.7), splashes(0.0));
+    assert!(some > 50 && 3 * none < some, "{some} pixels show splashes, and {none} without rain");
 }
 
 /// See `flicker.wesl`.
@@ -270,6 +491,8 @@ fn smoothing_forgets_restless_water_sooner() {
     let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(50.0, 50.0));
     let material = world.resource_mut::<Assets<Flicker>>().add(Flicker {});
     world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 50.0, -10.0)));
+    // Turning the camera starts smoothing afresh, so it settles after that.
+    view(&mut app, &target, Vec3::NEG_Z);
     (0..40).for_each(|_| update(&mut app));
     let picture = view(&mut app, &target, Vec3::NEG_Z);
     let contrast = |from: u32| {
@@ -281,9 +504,9 @@ fn smoothing_forgets_restless_water_sooner() {
         (part.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / part.len() as f32).sqrt()
     };
     let (still, restless) = (contrast(12), contrast(76));
-    // The board itself has 0.2. Without the rule for water both are 0.032.
-    assert!(still < 0.05, "smoothing doesn't smooth: {still}");
-    assert!(restless > 1.5 * still, "{restless} on water, {still} elsewhere");
+    // The board itself has 0.2. Without the rule for water both are 0.0004, with it water has 0.038.
+    assert!(still < 0.005, "smoothing doesn't smooth: {still}");
+    assert!(restless > 0.02, "{restless} on water, {still} elsewhere");
 }
 
 /// The number stands by hand in both shaders.

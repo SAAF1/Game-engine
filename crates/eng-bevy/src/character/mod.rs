@@ -13,6 +13,7 @@ mod person;
 mod surface;
 mod swatches;
 
+use crate::surface::HowWet;
 use bevy::{
     asset::embedded_asset,
     gltf::GltfMaterialExtras,
@@ -87,13 +88,22 @@ impl Plugin for CharacterPlugin {
             ))
             .add_plugins((gaze::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
-            .add_systems(Update, (dress, renew, retune, forget).chain());
+            .add_systems(Update, (get_wet, dress, renew, retune, forget).chain());
     }
 
     fn finish(&self, app: &mut App) {
         if app.is_plugin_added::<crate::shaders::DumpShaders>() {
             app.add_systems(Update, swatches::show);
         }
+    }
+}
+
+/// In steps, so that slowly rising wetness doesn't make all materials again for every picture.
+fn get_wet(everywhere: Option<Res<HowWet>>, mut look: ResMut<CharacterLook>) {
+    let Some(everywhere) = everywhere else { return };
+    let wet = (everywhere.get() * 32.0).round() / 32.0;
+    if look.wet != wet {
+        look.wet = wet;
     }
 }
 

@@ -1,5 +1,6 @@
 //! The text files a look is made of, and what makes them wrong.
 
+use super::RainDetail;
 use crate::look::Quality;
 use bevy::prelude::*;
 use eng_sim::Light;
@@ -36,9 +37,12 @@ pub struct SkyChoice {
     /// her blacks while the land behind her fades.
     #[serde(default)]
     pub clear_m: f32,
-    /// How thick the drizzle falls, from 0 to 1.
+    /// How much of the sunlight the haze sends on, from 0 to 1. It warms the haze before far hills in the evening.
     #[serde(default)]
-    pub drizzle: f32,
+    pub haze_glow: f32,
+    /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
+    #[serde(default, alias = "drizzle")]
+    pub rain: f32,
     /// How wet everything is at least, from 0 to 1. `--wet` can only add to it.
     #[serde(default)]
     pub wetness: f32,
@@ -116,11 +120,30 @@ pub struct Step {
     pub occlusion: Occlusion,
     pub shadows: Shadows,
     pub haze: bool,
+    /// Only counts while it rains. `Few` for `low` and `Full` for `medium` if left out.
+    #[serde(default)]
+    pub rain: Option<RainDetail>,
+    /// Whether wet floors mirror what stands on them. Only counts while something is wet. Only `medium` does if left out.
+    #[serde(default)]
+    pub wet_mirror: Option<bool>,
     /// How many samples a texture seen at a flat angle may take: 1, 2, 4, 8 or 16.
     pub texture_samples: u16,
     pub glare: bool,
     /// Grain, dark edges and sharpness. They share one pass.
     pub finish: bool,
+}
+
+impl Step {
+    pub fn rain(&self, quality: Quality) -> RainDetail {
+        self.rain.unwrap_or(match quality {
+            Quality::Low => RainDetail::Few,
+            Quality::Medium => RainDetail::Full,
+        })
+    }
+
+    pub fn wet_mirror(&self, quality: Quality) -> bool {
+        self.wet_mirror.unwrap_or(quality == Quality::Medium)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -203,7 +226,8 @@ impl LookFile {
             within("ev100", choice.ev100, 0.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
-            within("drizzle", choice.drizzle, 0.0, 1.0)?;
+            within("haze_glow", choice.haze_glow, 0.0, 1.0)?;
+            within("rain", choice.rain, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
             if self.skies[..i].iter().any(|other| other.light == choice.light) {

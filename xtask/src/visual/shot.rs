@@ -26,6 +26,9 @@ pub struct Scene {
     /// How wet everything is, from 0 (dry) to 1 (streaming)
     #[arg(long)]
     pub wet: Option<String>,
+    /// How hard it rains, from 0 (dry) through 0.2 (a light drizzle) to 1 (a heavy storm)
+    #[arg(long)]
+    pub rain: Option<String>,
     /// Mirror ships in the water
     #[arg(long)]
     pub mirror: bool,
@@ -51,6 +54,9 @@ impl Scene {
         }
         if let Some(wet) = &self.wet {
             options.extend(["--wet", wet]);
+        }
+        if let Some(rain) = &self.rain {
+            options.extend(["--rain", rain]);
         }
         options
     }
