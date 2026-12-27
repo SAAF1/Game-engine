@@ -20,6 +20,7 @@ mod view_grid;
 mod wake;
 mod wet;
 
+use crate::cinema::{Air, Rain, Rainy, rings};
 use crate::look::Look;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
@@ -59,6 +60,25 @@ use wake::WakeTerm;
 pub use splash::NoSplashes;
 
 pub struct WaterPlugin;
+
+/// Whether the camera is in the water that the picture shows. Only kept up to date while it rains.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EyeInWater(pub bool);
+
+/// Waves of the open sea don't reach over land, and there is no water inside ships.
+fn in_water(prepared: &Prepared, frame: &CurrentFrame, eye: DVec3) -> bool {
+    let depth = prepared.floor.as_ref().map_or(f32::MAX, |(floor, _)| floor.depth(eye.x, eye.z));
+    // Near land, the shore's own low waves take the place of the simulation's.
+    let Vec2 { x: deep, y: shallow } = shore::parts(prepared.swell.significant);
+    let open = ((depth - shallow) / (deep - shallow)).clamp(0.0, 1.0) as f64;
+    if depth <= 0.0 || eye.y >= prepared.ocean.sample(eye.x, eye.z, frame.0.time).height * open {
+        return false;
+    }
+    !prepared.masks.iter().any(|(name, mask)| {
+        let ship = frame.0.objects.iter().find(|o| o.name == *name);
+        ship.is_some_and(|ship| mask.contains(ship.value.point_to_local(eye).as_vec3()))
+    })
+}
 
 /// Changes how water is drawn, to measure it. The defaults give the normal picture.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -217,6 +237,8 @@ struct SeaTerms {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    /// See `drops.wesl`.
+    rain: f32,
     steepest: f32,
     /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
     windy: u32,
@@ -244,6 +266,7 @@ struct SeaTerms {
     marks: [splash::Mark; splash::MARKS],
     /// The real waves' phases when the last picture was drawn, for motion vectors.
     phases_before: [Vec4; MAX_WAVES / 4],
+    air: Air,
 }
 
 impl Material for WaterMaterial {
@@ -352,10 +375,12 @@ impl Plugin for WaterPlugin {
         bevy::shader::load_shader_library!(app, "breaker.wesl");
         bevy::shader::load_shader_library!(app, "swash.wesl");
         embedded_asset!(app, "water.wesl");
+        crate::drops::add(app);
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
+            .init_resource::<EyeInWater>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((
@@ -552,13 +577,14 @@ fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
+    (rain, rainy, mut eye_in_water): (Option<Res<Rain>>, Query<&Rainy>, ResMut<EyeInWater>),
     (checks, mirror, look): (Res<WaterChecks>, Res<WaterMirror>, Option<Res<Look>>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, Option<&Square>, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
-    (bursts, marks): (Res<film::Bursts>, Res<splash::Marks>),
+    (bursts, marks, air): (Res<film::Bursts>, Res<splash::Marks>, Res<Air>),
     mut last: Local<Option<f64>>,
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
@@ -590,6 +616,10 @@ fn update(
     }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     (terms.marks, terms.mark_count) = (marks.0, marks.1);
+    terms.rain = rings(rain.as_deref(), &rainy);
+    eye_in_water.0 =
+        rain.is_some_and(|rain| rain.share() > 0.0) && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
+    terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
     }
@@ -723,6 +753,7 @@ fn sea_terms(
         roughness: swell.roughness,
         whitecaps: swell.whitecaps,
         time: (t % 3600.0) as f32,
+        rain: 0.0,
         steepest: swell.steepest,
         windy: swell.ripples.is_some() as u32,
         wakes,
@@ -742,5 +773,6 @@ fn sea_terms(
         mark_count: 0,
         since: (t - before) as f32,
         phases_before: swell.real_phases(origin.0, before),
+        air: Air::default(),
     }
 }

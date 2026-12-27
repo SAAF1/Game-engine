@@ -6,11 +6,15 @@ import bevy_pbr::render::{
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
     pbr_types::pbr_input_new,
 };
+import super::super::cinema::{air::Air, through_air::through_air};
 import super::film::noise;
 import super::aboard::{running, water_at};
 
 struct WetFilm {
     ship_from_render: mat4x4<f32>,
+    air: Air,
+    /// 0 where the surfaces themselves show that they are wet. Then this is only the water that runs over them.
+    soaks: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> deck: WetFilm;
@@ -22,7 +26,7 @@ struct WetFilm {
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let water = water_at(in.world_position.xyz);
     let wetness = water.x;
-    if wetness < 0.02 {
+    if max(wetness * deck.soaks, water.y) < 0.02 {
         discard;
     }
     let p = (deck.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
@@ -40,10 +44,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let spots = mix(noise(p * runs), 0.5, smoothstep(0.05, 0.2, pixel));
     let fine = mix(noise(p * runs * 3.7 + 7.0), 0.5, smoothstep(0.015, 0.06, pixel));
     let ragged = 0.45 * broad + 0.35 * spots + 0.2 * fine;
-    let damp = smoothstep(0.0, 0.3, 1.5 * wetness - ragged * 0.9);
+    let damp = deck.soaks * smoothstep(0.0, 0.3, 1.5 * wetness - ragged * 0.9);
     // Water runs off soon. What is left stands in shallow pools, and the rest is only dark.
     let pools = 0.6 * noise(p * vec3(0.9, 0.9, 0.35) + 11.0) + 0.25 * spots + 0.15 * fine;
-    var film = smoothstep(0.0, 0.1, 0.9 * wetness - pools - 0.36);
+    var film = deck.soaks * smoothstep(0.0, 0.1, 0.9 * wetness - pools - 0.36);
     // A sea that came aboard: clear, a hand deep, with ripples. White only in broken lines along its front.
     var white = 0.0;
     var waves = vec2(0.0);
@@ -84,5 +88,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     var light = apply_pbr_lighting(pbr).rgb * max(max(0.18 * damp, film), white);
     // The picture can't hold more than 65504, and the sun in still water comes near.
     light = min(light, vec3(200.0));
-    return main_pass_post_lighting_processing(pbr, vec4(light, mix(mix(0.42 * damp, 0.74, stands), 0.92, white)));
+    let color = vec4(light, mix(mix(0.42 * damp, 0.74, stands), 0.92, white));
+    return through_air(deck.air, main_pass_post_lighting_processing(pbr, color), in.world_position.xyz);
 }

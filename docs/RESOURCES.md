@@ -27,3 +27,10 @@ Tools and projects from outside that we looked at and don't use yet. Each entry 
 - **What fits us:** `ship_pinnace`, `dutch_ship_large_01`, `dutch_ship_large_02`, `dutch_ship_medium`, `cannon_01`, `coast_rocks_01` to `05`, `coast_land_rocks_02` to `04`, `coastal_cliff_01` to `04`, `modular_wooden_pier`, barrels, crates, lanterns, buckets, a treasure chest, grass and shrubs.
 - **Tried:** `ship_pinnace` (168,317 faces, 61 MB with 2K textures) in Blender, beside our own ship in the same light. Up close it has far more detail. Not tried in the engine.
 - **Watch out for:** the scanned rocks have 1 to 3 million faces and need simpler copies. The ships need collision shapes and detail levels from the cooker.
+
+## Four tools for moving characters
+Project pages read on 2026-12-27, nothing was run. For [animation (G5)](./specs/SPEC-M3-any-game.md#jobs), when it starts.
+- **[Gait Motion](https://github.com/na-bey/gait-motion): the one to try.** Plain Python that makes walking, running and the change between them as BVH files, without recorded people. MIT. It has a skeleton of its own, so its motion must be fitted to our man. No climbing, fighting or rope work. Very new: 2 commits. First test: its walk on our man, beside the walk we have.
+- **[Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging): only for the idea.** A hand stays planted while a body vaults over a wall, and checks find skin that bends badly. We need the same for rails and ropes. **No license is shown, so don't use or copy its files.**
+- **[Scenario's Blender plugin](https://github.com/scenario-labs/blender-plugin): no.** Needs an account and paid credits, and its page doesn't mention motion.
+- **[Motion Lab](https://patch.gg/blendi/motion-lab): not read,** our network blocks it. Said to be a dragon with 17 animations for Three.js.

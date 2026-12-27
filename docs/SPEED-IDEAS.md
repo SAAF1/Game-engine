@@ -18,6 +18,21 @@ A line through the two sizes gives **about 31 ms that grow with the pixels and 2
 
 The parts overlap and come from different scenes, so they don't add up to 51.
 
+**The storm battle on a real M1 Pro, 2026-12-27** (`battle`, `Medium`, 2560×1440 with 44% of the pixels drawn, middle of 3 rounds; reports on the branch `mac/speed-results`):
+
+| ms | Every pixel follows a ray to the sea (part 4) | The sea is a mesh (part 7) |
+|---|---|---|
+| Whole picture | 141 | **26.8** |
+| Graphics card | 139 | 26.6 |
+| Depth and normals | 69 | 3.5 |
+| Ships, things, sea, sky | 51 | 12.0 |
+| Glow, tones, smooth edges | 7 | 7.0 |
+| Shadows | 5.3 | 4.4 |
+
+The mesh also shows none of the black squares. With it, leaving one thing out saves: the sea 4 to 6, shadows 4, people 3, haze and drizzle 2 to 3, surface noise 2 to 3, building up to full size about 5. The mirror, corner shading and ropes: nothing that can be told from noise. For 60 pictures a second 10 ms are left to find.
+
+**Four ships and 400 men in the same storm** (parts 6 and 8): 225 ms with rays, **47.6 ms** with the mesh. Now the processor holds it up: a picture with a quarter of the pixels takes just as long, while the graphics card needs 37.4 ms. Drawing the 400 men costs the picture about 12 ms, drawing the ships nothing. 34 ms stay with a single man in the picture. Our guess: in that package the simulation runs in line with the pictures, and the slower the picture, the more steps it owes.
+
 ## The ten best
 Savings are for each idea **alone, on today's 51 ms**. Together they give less: see "What multiplies".
 
@@ -120,6 +135,76 @@ MetalFX makes a picture between two drawn ones.
 | Sky light | No. Already 0.02 ms in this look |
 | Shadows off | No. Only 1.4 ms on the detailed ship, and it would show |
 | Physics | No. 1.2 ms on one processor core |
+
+## Second round: how often is everything worked out?
+On 27 December the code of `night/speed` (d1fde807) was read with one question: how fast does each thing really change, and can its last result be used again? **All milliseconds are estimates from counted reads and points, nothing was timed.** For 2560×1440 with 44% of the pixels drawn. They overlap: together 3 to 6 ms in a storm on the open sea. Paths are in `crates/eng-bevy/src/`.
+
+| Idea | Now → instead | Might save, ms | Cheapest test |
+|---|---|---|---|
+| Follow the ray to the sea coarsely, finish exactly (`water/water.wesl`, `trace`) | 24 reads a step → 2 while high above the water | 1–2.5 with sea in half the view, none near a shore | 1 round of correction instead of 3, compare depths |
+| End the sea's grid where haze hides it (`water/view_grid.rs`) | 40 km, 776,000 points → 1.5 km, 262,000 | 0.5–1, whatever the number of pixels. Little in clear air | a limit from the haze |
+| The wake in a map around each ship (`wakes`) | every pixel tests up to 24 pieces of path per ship → one read, map renewed 10–20 times a second | 0.3–0.9 | no wake at all: the most it can save |
+| Four noises in one texture, with smaller versions (`surface/surface.wesl`) | 20–44 reads a pixel, each for one value | 0.3–0.8 | surface noise off: the most it can save |
+| Join: one `exp`, tones once for each small pixel, one target fewer (`cinema/join.wesl`) | 27 of each for every full pixel | 0.3–0.7 | `SkipEmptyPass` first |
+| Filter ripples less at a slant (`water/ripples.rs`) | 8 samples everywhere → 2 to 4 | 0.3–0.6 | 2 instead of 8, slow pan |
+| Noise only where it does something: `ragged` near a hull, gusts for each grid point | every pixel of the sea | 0.2–0.35 | pictures must stay the same |
+| Shadows on the sea only where a ship can cast them | 8–16 reads within 200 m | 0.1–0.3 | the sea without shadows |
+| The shore's noise, which never changes, in a texture (`water/swash.wesl`) | about 8 noises, 3 to 6 times a pixel | 0.3–0.8 at a beach | constants instead |
+| The shore's sea mesh worked out once a picture | 3 times | 0.2–0.4 at a beach | half as many points |
+
+**Redesigns, weeks each:** all of the sea worked out once a picture and read by every pass (maybe 2–4 ms); wear, dirt and corner shading stored on the ship, where they never change (1–2 ms); shaders written for each material at build time (10–25% of the main pass).
+
+**Two things the reading had wrong or didn't know:** it took shadows for 1.4 ms (speed test 2, one ship), but on GitHub's Mac they are the largest part of the battle. It took the simulation for 1.2 ms, but `battle_four_ships` takes 8.7 ms a step on one core of our Linux machine, so spare processor cores do help there.
+
+## Third round: Gemini's big swings
+Gemini was asked for [wild ideas](../collab/gemini/SPEED-BRAINSTORM.md) and handed in [twelve](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/SWINGS.md), read on 2026-12-27. The main sources exist. **Every saving in it is a guess,** many overlap with each other and with what is built, so they must not be added up.
+
+**Tested first, in this order:**
+1. **Men with stored poses.** All poses are worked out at build time and kept in one small texture. All but the nearest men are then drawn together, without bones. It removes three costs at once: the main thread's work on bones (found the same day: about half of 71 ms a picture with 400 men, on a slow machine), the bending of skins, and one draw per mesh. Killed if a man at 12 m looks stiff or jumps when he changes to the full model.
+2. **Ships keep their own shadows.** A hull's shadow on herself changes only as the sun turns, seen from her. Draw it again after a small turn, not in every picture. Sails, men and other ships stay live. First find out, here and without a Mac: after how many degrees does a reused shadow show?
+3. **A storm that hides work.** Haze, rain and smoke decide smoothly how much is spent behind them. First step: the sea ends where haze hides it.
+
+**Next, if the Mac's numbers point there:** far sky, sea and ships drawn about 10 times a second and turned with the camera; big steps through a pyramid of wave heights in place of up to 600 small ones; hulls floating on 16 slices; crews simulated on a deck that stands still.
+
+**Waits for a Mac that is often free:** a program that tries thousands of shader variants and keeps the fastest that looks the same ([paper](https://arxiv.org/abs/2612.40376)).
+
+**For Milestone 5:** smoke with stored light from four sides, and holes punched into a merged hull with loose planks only there.
+
+**Doubts:**
+- One pass inside the chip's tile memory is said to save 11 to 17 ms. Our own sum gives 0.3 ms for writing and reading one full-size picture, so the traffic can't explain that much, and it means replacing much of Bevy's renderer.
+- Drawing the screen's edges coarser needs changes to wgpu. We draw 44% of the pixels already, so it saves a share of what is left.
+- The saving for men counts shadow triangles that lighter men have removed since.
+
+## Fourth round: Gemini reads our code
+[A list of bigger changes](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND4-1000X.md) for the whole engine, and seven findings in our code. We checked four against the source on 2026-12-27:
+- **True, and worth doing now:** each column of a hull asks for the full sum of waves three times a step. Its two ends lie almost above each other, so one sum with its slope could serve both. Hulls are about half of the simulation.
+- **True, small, easy:** every man is looked up by name twice a picture, among all men. That grows with the square of the crew.
+- **True, but known:** patterns on surfaces are worked out for every pixel. The stored block that replaces most of that work is in the current Mac test. "300 to 400 a pixel" is too high, because lumps smaller than a pixel are skipped.
+- **Small:** textures that shaders may write to can lose Apple's compression. Of the prepass textures only the one for motion is marked so.
+
+The "1000x" in its title is a guess. Light, smoke, sound and crowds from the list belong to later milestones, and each needs its own small test first. NVIDIA's ocean library WaveWorks 2.2 [is reported to be under MIT now](https://www.tomshw.it/hardware/nvidia-rende-open-source-waveworks-22-con-licenza-mit). NVIDIA's own pages we found still name the older licence, so check the licence file before using anything.
+
+## Fifth round: Gemini drops the maths
+Judged from [ROUND5-UNBOUNDED.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND5-UNBOUNDED.md). Its big totals multiply savings that belong to different parts of a picture. Those only add up: a part that takes 5 ms can never save more than 5.
+
+- **Take, with the fighting:** a few splinter bursts worked out beforehand and turned to fit each hit, with only the two to four big pieces as real bodies. Small splinters that fly by formula and bounce once on a height map. Planks welded together until something hits them.
+- **Take, with the crowds:** one brain per gun crew or watch, not per man.
+- **Take, when sound gets there:** drop sounds that a cannon drowns out before any ray is cast for them.
+- **Try:** work out a surface's age, grime and paint once and keep the result. The most it can save is what surface noise costs: 4.7 to 6.2 ms at 1920×1080 in [speed test 2](MAC-RESULTS-2026-12-27.md). Needs memory for every surface in view, so less useful than stored noise until proven.
+- **Later:** far islands and fleets drawn once every few pictures. Rooms behind ship windows as one flat drawing.
+- **Last resort:** in-between pictures (idea 10). They add delay and look wrong around rigging, and they need a steady 30 first.
+- **On our list already:** slower clocks for slow things, waves as formulas, changing the size with the load.
+
+## Sixth round: Gemini starts from nothing
+Judged from [ROUND6-PARADIGM-SHIFT.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND6-PARADIGM-SHIFT.md). Most of it is about later milestones, and nearly all of its factors are marked as guesses.
+
+- **Take, soon:** a number per man that sets his height, build, cloth colors, dirt, hat and scars, on one shared body drawn in one go. Our hundred men look alike today, and this fits the stored poses.
+- **Take, cheap:** swap detail levels and clear wreckage while a cannon flash, lightning or a fast turn hides it.
+- **Take, with the fighting:** a hit feels heavy through sound, a very short stop, dust and a small jolt of the camera, not through more physics.
+- **Later:** a list per room of what can be seen from it, for below decks and towns. Sails bent by a few stored shapes in place of full cloth.
+- **Test first:** one rough distance field per hull for smoke, spray and water inside. Not in place of Jolt, the meshes and the shadows, as Gemini wants: too coarse for deck, stairs and guns.
+- **Doubtful:** work for the Neural Engine. It shares its memory traffic with the graphics chip, wgpu can't reach it, and nothing slow today is of that kind.
+- **Known already:** shadows drawn again only where something moved (third round), and a machine that searches for faster shaders. That one now needs a Mac that is often free.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.

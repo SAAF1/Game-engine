@@ -3,11 +3,12 @@
 
 use crate::{
     capture::{Director, From, Step, Take, spawn_camera},
-    cinema::Cinema,
+    cinema::{Cinema, Rain},
     look::{Look, Quality, Without},
     remote::RemoteServer,
     scene::{Eye, Hits, SceneCamera, SceneData, SceneSet, Thing},
     shaders::ShaderProblems,
+    surface::Wetness,
 };
 use bevy::{
     camera::{primitives::Aabb, visibility::RenderLayers},
@@ -43,6 +44,9 @@ pub struct Order {
     pub focus: Option<String>,
     /// Draw nothing but this object or character, and the sky.
     pub only: Option<String>,
+    /// See [`Wetness`] and [`Rain`]. The light no longer has a say in what is given here.
+    pub wet: Option<f32>,
+    pub rain: Option<f32>,
     /// Effects to leave out: shadows, occlusion, smoothing, glow.
     #[serde(default)]
     pub off: Vec<String>,
@@ -82,6 +86,8 @@ struct Desk {
     from: Option<From>,
     at: f64,
     size: (u32, u32),
+    wet: Option<f32>,
+    rain: Option<f32>,
 }
 
 struct Working {
@@ -101,12 +107,15 @@ impl<S: SimApi + Send + Sync + 'static> Plugin for Studio<S> {
             from: None,
             at: 0.0,
             size: (1280, 720),
+            wet: None,
+            rain: None,
         })
         .add_plugins((RemotePlugin::default()
             .with_method_main("studio.order", take_order)
             .with_method_main("studio.result", result),))
         .add_systems(First, rest)
         .add_systems(Update, (start::<S>, finish::<S>).chain().before(SceneSet::Camera))
+        .add_systems(Update, weather.after(start::<S>).before(SceneSet::Camera))
         .add_systems(Update, focus.after(SceneSet::Camera).before(SceneSet::Draw));
     }
 }
@@ -185,6 +194,16 @@ fn result(_: In<Option<Value>>, desk: Res<Desk>) -> BrpResult {
         Some(Ok(cost)) => json!({"state": "done", "cost": cost}),
         Some(Err(problem)) => json!({"state": "failed", "problem": problem}),
     })
+}
+
+/// Every light brings its own, so this says again what was asked for.
+fn weather(desk: Res<Desk>, mut wetness: ResMut<Wetness>, mut rain: ResMut<Rain>) {
+    if let Some(wet) = desk.wet {
+        wetness.set_if_neq(Wetness(wet));
+    }
+    if let Some(wanted) = desk.rain {
+        rain.set_if_neq(Rain(wanted));
+    }
 }
 
 fn without(names: &[String]) -> Result<Without, String> {
@@ -311,6 +330,8 @@ fn start<S: SimApi + Send + Sync + 'static>(
     // A new camera each time: simpler than undoing everything the last light and quality added.
     old.iter().for_each(|camera| commands.entity(camera).despawn());
     desk.size = order.size.unwrap_or(desk.size);
+    desk.wet = order.wet.or(desk.wet);
+    desk.rain = order.rain.or(desk.rain);
     let layers = if order.only.is_some() { alone } else { NORMAL };
     director.last = None;
     director.target = spawn_camera(&mut commands, &mut images, desk.size.0, desk.size.1, layers);

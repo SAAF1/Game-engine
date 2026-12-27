@@ -8,6 +8,7 @@ import bevy_pbr::render::{
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
 };
+import super::super::cinema::{air::Air, through_air::through_air};
 import super::film::noise;
 
 struct Strike {
@@ -36,13 +37,14 @@ struct Strike {
     grows: f32,
 }
 
-struct Air {
+struct Thrown {
     strikes: array<Strike, 32>,
     wind: vec2<f32>,
     cards: f32,
+    air: Air,
 }
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> air: Air;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> thrown: Thrown;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var clusters: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var cluster_sampler: sampler;
 
@@ -89,7 +91,7 @@ struct Flight {
 
 fn fly(v: vec3<f32>, age: f32, slows: f32) -> Flight {
     let left = exp(-age / slows);
-    let last = vec3(air.wind.x, 0.0, air.wind.y) * 0.6 - vec3(0.0, G * slows, 0.0);
+    let last = vec3(thrown.wind.x, 0.0, thrown.wind.y) * 0.6 - vec3(0.0, G * slows, 0.0);
     return Flight(last * age + (v - last) * slows * (1.0 - left), last + (v - last) * left);
 }
 
@@ -168,7 +170,7 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
 fn vertex(in: Vertex) -> Drop {
     var out: Drop;
     out.position = vec4(2.0, 2.0, 2.0, 1.0);
-    let s = air.strikes[get_tag(in.instance_index)];
+    let s = thrown.strikes[get_tag(in.instance_index)];
     if in.position.z < 0.0 {
         if s.size > 0.0 {
             return sheet(in.position.xy, s);
@@ -176,7 +178,7 @@ fn vertex(in: Vertex) -> Drop {
         return out;
     }
     var card = u32(in.position.z);
-    if s.size <= 0.0 || s.much <= 0.0 || in.position.z >= s.share * air.cards {
+    if s.size <= 0.0 || s.much <= 0.0 || in.position.z >= s.share * thrown.cards {
         return out;
     }
     let seed = s.seed;
@@ -295,7 +297,7 @@ fn vertex(in: Vertex) -> Drop {
     }
     let leaves = radial * sin(tilt) + vec3(0.0, cos(tilt), 0.0);
     let v = leaves * speed + vec3(s.push.x, 0.0, s.push.y) * mix(1.0, 0.4, one) + s.water;
-    let carried = vec3(air.wind.x, 0.0, air.wind.y) * 0.6;
+    let carried = vec3(thrown.wind.x, 0.0, thrown.wind.y) * 0.6;
     let thrown = fly(v, age, slows);
     let way = thrown.way;
     var velocity = thrown.velocity;
@@ -525,5 +527,5 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
     }
     // The picture can't hold more than 65504, and the sun in a wet skin comes near.
     light = min(light, vec3(200.0));
-    return main_pass_post_lighting_processing(pbr, vec4(light * skin.shows, skin.hides));
+    return through_air(thrown.air, main_pass_post_lighting_processing(pbr, vec4(light * skin.shows, skin.hides)), in.world);
 }

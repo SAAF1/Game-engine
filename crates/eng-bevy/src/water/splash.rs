@@ -12,6 +12,7 @@ use super::{
     spouts::{Spout, Spouts},
 };
 use crate::{
+    cinema::Air,
     look::{Look, Quality},
     play::{Splashed, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render},
@@ -102,16 +103,17 @@ pub struct Mark {
 }
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
-struct Air {
+struct Thrown {
     strikes: [Strike; STRIKES],
     wind: Vec2,
     cards: f32,
+    air: Air,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 struct DropsMaterial {
     #[uniform(0)]
-    air: Air,
+    thrown: Thrown,
     #[texture(1)]
     #[sampler(2)]
     clusters: Handle<Image>,
@@ -201,8 +203,8 @@ fn spawn(
     if data.sea.is_none() {
         return;
     }
-    let air = Air { wind: wind_over(&data), cards: CARDS as f32, ..default() };
-    let material = materials.add(DropsMaterial { air, clusters: images.add(clusters()) });
+    let thrown = Thrown { wind: wind_over(&data), cards: CARDS as f32, ..default() };
+    let material = materials.add(DropsMaterial { thrown, clusters: images.add(clusters()) });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
@@ -448,7 +450,8 @@ fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Ma
 fn throw(
     prepared: Res<Prepared>,
     (data, frame, origin, trails): (Res<SceneData>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (look, off, blows, spouts): (Option<Res<Look>>, Res<NoSplashes>, Res<Blows>, Res<Spouts>),
+    (look, haze): (Option<Res<Look>>, Res<Air>),
+    (off, blows, spouts): (Res<NoSplashes>, Res<Blows>, Res<Spouts>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
     mut materials: ResMut<Assets<DropsMaterial>>,
@@ -497,7 +500,8 @@ fn throw(
     }
     if !thrown.is_empty() {
         for (_, material) in materials.iter_mut() {
-            material.air.strikes = std::array::from_fn(|i| thrown.get(i).copied().unwrap_or_default());
+            material.thrown.air = *haze;
+            material.thrown.strikes = std::array::from_fn(|i| thrown.get(i).copied().unwrap_or_default());
         }
     }
     let struck = blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0);
