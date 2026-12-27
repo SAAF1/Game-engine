@@ -46,8 +46,14 @@ Otherwise show the owner the text of the files to paste into the other chat.
 
 **Black squares in the picture:** if you see any, note the part, the seconds since its start and the line it was measuring. If you can, also save a picture of the ship window alone, never of the rest of the screen, as `docs/mac-speed-hour/squares-N.png`.
 
-## 5. Look for a second package
-After the last part, `git fetch origin claude/relaxed-mccarthy-flg182` and read "Which package" there again. If it names a newer run and the owner still has time, do steps 2 to 4 with it in a new folder. Otherwise tell the owner that the Mac is free again, and give the three most important numbers in plain words.
+## 5. Before a second package: parts 2 and 3 don't fit together
+Part 2 says 17 ms a frame for "everything" and has no graphics card times. Part 3 says 149 ms for the same picture, with the card at 137 ms. At least one is wrong. After the last part, please:
+1. Copy what each run printed next to its results, without paths under `/Users`: `for n in 1 2 3 4 5 6; do sed 's#/Users/[^/ ]*#~#g' ../mac-speed-test/results/part-$n.log | tail -n 150 > docs/mac-speed-hour/part-$n.log.txt; done`
+2. Add to `notes.txt`: how many copies of `eng-view` are running (`pgrep -x eng-view | wc -l`, it should be 0 between parts), the last line of `memory_pressure`, the line `sysctl vm.swapusage`, and whether the picture moved, stood still or was black during part 2.
+3. Run part 2 again as `part-2-again.txt`, with nothing else busy, and push it all. Keep the first one.
+
+## 6. Look for a second package
+After that, `git fetch origin claude/relaxed-mccarthy-flg182` and read "Which package" there again. If it names a newer run and the owner still has time, do steps 2 to 4 with it in a new folder. Otherwise tell the owner that the Mac is free again, and give the three most important numbers in plain words.
 
 ## Which package
 - `RUN`: `52114272470`
