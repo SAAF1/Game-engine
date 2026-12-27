@@ -1,0 +1,38 @@
+{
+  "about": "Thick tarred hemp ropes laid side by side, circa 1800 standing rigging",
+  "scan": "rope_tarred",
+  "size": 0.2,
+  "grain": "v",
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "saturation": 1.0
+  },
+  "roughness": [
+    0.0,
+    1.0
+  ],
+  "metal": 0.0,
+  "look": {
+    "variation": 0.2,
+    "wear": 0.3,
+    "wearColor": [
+      0.48,
+      0.38,
+      0.26
+    ],
+    "grime": 0.55,
+    "soak": 0.65,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ],
+    "translucent": 0
+  }
+}

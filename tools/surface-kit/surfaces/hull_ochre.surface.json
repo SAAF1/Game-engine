@@ -1,0 +1,56 @@
+{
+  "about": "Weathered ochre-painted hull planks, rubbed and flaking at seams",
+  "scan": "hull_ochre",
+  "size": 1.0,
+  "grain": "u",
+  "boards": [
+    [
+      0.01,
+      0.2398
+    ],
+    [
+      0.2598,
+      0.4906
+    ],
+    [
+      0.5106,
+      0.7386
+    ],
+    [
+      0.7586,
+      0.99
+    ]
+  ],
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "saturation": 1.0
+  },
+  "roughness": [
+    0.0,
+    1.0
+  ],
+  "metal": 0.0,
+  "look": {
+    "variation": 0.22,
+    "wear": 0.55,
+    "wearColor": [
+      0.3,
+      0.22,
+      0.14
+    ],
+    "grime": 0.55,
+    "soak": 0.35,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ],
+    "translucent": 0
+  }
+}

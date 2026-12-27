@@ -1,0 +1,37 @@
+{
+  "about": "Heavy off-white flax sailcloth, hand-woven circa 1800, close-up weave",
+  "scan": "sail_weave",
+  "size": 0.1,
+  "textureSize": 1024,
+  "color": {
+    "tint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "saturation": 1.0
+  },
+  "roughness": [
+    0.0,
+    1.0
+  ],
+  "metal": 0.0,
+  "look": {
+    "variation": 0.12,
+    "wear": 0.12,
+    "wearColor": [
+      0.74,
+      0.68,
+      0.56
+    ],
+    "grime": 0.3,
+    "soak": 0.6,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ],
+    "translucent": 0.42
+  }
+}

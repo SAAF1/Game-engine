@@ -1,0 +1,38 @@
+{
+  "about": "High-water wrack line of dry seaweed, shells and driftwood on pebbles",
+  "scan": "weed_line",
+  "size": 2.0,
+  "grain": "u",
+  "textureSize": 512,
+  "color": {
+    "tint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "saturation": 1.0
+  },
+  "roughness": [
+    0.0,
+    1.0
+  ],
+  "metal": 0.0,
+  "look": {
+    "variation": 0.3,
+    "wear": 0.2,
+    "wearColor": [
+      0.46,
+      0.42,
+      0.36
+    ],
+    "grime": 0.4,
+    "soak": 0.75,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ],
+    "translucent": 0
+  }
+}

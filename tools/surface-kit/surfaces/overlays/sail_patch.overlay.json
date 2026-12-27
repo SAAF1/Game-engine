@@ -1,0 +1,32 @@
+{
+  "about": "Isolated sewn canvas repair patch (non-repeating masked decal)",
+  "overlay": "sail_patch",
+  "mode": "decal",
+  "repeat": {
+    "u": false,
+    "v": false
+  },
+  "size": 1.0,
+  "textureSize": 768,
+  "activeBounds": {
+    "u": [
+      0.3008,
+      0.7083
+    ],
+    "v": [
+      0.3503,
+      0.6641
+    ]
+  },
+  "files": {
+    "diff": "sail_patch_diff.webp",
+    "nor": "sail_patch_nor.webp",
+    "arm": "sail_patch_arm.webp",
+    "mask": "sail_patch_mask.webp"
+  },
+  "blend": {
+    "color": "alpha_over",
+    "normal": "reoriented_rnm",
+    "arm": "alpha_over"
+  }
+}

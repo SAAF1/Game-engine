@@ -1,0 +1,32 @@
+{
+  "about": "Sewn horizontal reef reinforcing band with two rows of eyelets and reef points (tiles along U, masked across V)",
+  "overlay": "sail_reef",
+  "mode": "strip_h",
+  "repeat": {
+    "u": true,
+    "v": false
+  },
+  "size": 1.0,
+  "textureSize": 768,
+  "activeBounds": {
+    "u": [
+      0.0,
+      1.0
+    ],
+    "v": [
+      0.3932,
+      0.6927
+    ]
+  },
+  "files": {
+    "diff": "sail_reef_diff.webp",
+    "nor": "sail_reef_nor.webp",
+    "arm": "sail_reef_arm.webp",
+    "mask": "sail_reef_mask.webp"
+  },
+  "blend": {
+    "color": "alpha_over",
+    "normal": "reoriented_rnm",
+    "arm": "alpha_over"
+  }
+}

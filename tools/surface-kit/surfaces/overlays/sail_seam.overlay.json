@@ -1,0 +1,32 @@
+{
+  "about": "Flat double-felled vertical sail cloth seam (tiles along V, masked across U)",
+  "overlay": "sail_seam",
+  "mode": "strip_v",
+  "repeat": {
+    "u": false,
+    "v": true
+  },
+  "size": 1.0,
+  "textureSize": 768,
+  "activeBounds": {
+    "u": [
+      0.4427,
+      0.5768
+    ],
+    "v": [
+      0.0,
+      1.0
+    ]
+  },
+  "files": {
+    "diff": "sail_seam_diff.webp",
+    "nor": "sail_seam_nor.webp",
+    "arm": "sail_seam_arm.webp",
+    "mask": "sail_seam_mask.webp"
+  },
+  "blend": {
+    "color": "alpha_over",
+    "normal": "reoriented_rnm",
+    "arm": "alpha_over"
+  }
+}

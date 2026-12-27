@@ -1,0 +1,37 @@
+{
+  "about": "Wet glistening coastal shingle pebbles right after wave run-up",
+  "scan": "shingle_wet",
+  "size": 2.0,
+  "textureSize": 512,
+  "color": {
+    "tint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "saturation": 1.0
+  },
+  "roughness": [
+    0.0,
+    1.0
+  ],
+  "metal": 0.0,
+  "look": {
+    "variation": 0.25,
+    "wear": 0.1,
+    "wearColor": [
+      0.24,
+      0.22,
+      0.2
+    ],
+    "grime": 0.25,
+    "soak": 0.2,
+    "patina": 0,
+    "patinaColor": [
+      0,
+      0,
+      0
+    ],
+    "translucent": 0
+  }
+}
