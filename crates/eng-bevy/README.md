@@ -42,8 +42,12 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   same haze themselves, with `through_air.wesl`. Glass and hair get none. That is right nearby. A big pane kilometres away would look too clear.
 - **`visibility_km` is the one number for how thick the haze is.** It grows with the distance cubed: at a tenth of the
   visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
-  thick fog. `haze_glow` lets it take the sun's color. The lowest two degrees of
-  the sky blend into it, or a line would show where the sea ends. What rain hides comes on top, so a light with rain needs a larger `visibility_km` than without.
+  thick fog. `haze_glow` lets it take the sun's color, and `haze_tint` warms or cools it on its own. The lowest degrees of
+  the sky blend into it, or a line would show where the sea ends. `haze_band` says how far up, in degrees.
+  What rain hides comes on top, so a light with rain needs a larger `visibility_km` than without.
+- **`mist`** hangs patches of haze over far land, from some metres up, so the sea below stays clear. They are four soft layers
+  around the eye that take their shape from places in the world, so they pass by as one sails, and drift with the time. It
+  doesn't know the land: hills far higher than 60 m stand out of it. 0 costs nothing, and the lowest quality leaves it out.
 - **Rain, wetness and `clear_m`** belong to a light, and are the least there is: `--rain` and `--wet`, or the resources `Rain` and
   `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
 - **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they

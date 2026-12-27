@@ -1,0 +1,5 @@
+What the owner's Mac should build and measure next. loop.sh there looks here every half minute. A new name starts a new job, "job stop" ends the loop.
+job 1b-open-sea
+commit 33ab5fab8b95352e5d221bc3a2d45660eed155d5
+scenarios/../../mac-speed-test/scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test j --size 2560x1440 --minutes 5
+scenarios/../../mac-speed-test/scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --mac-test k --size 2560x1440 --minutes 5

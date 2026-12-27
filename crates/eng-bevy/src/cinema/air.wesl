@@ -10,6 +10,10 @@ struct Air {
     glow: vec3<f32>,
     /// Metres that stay free of haze.
     clear: f32,
+    /// Times the sky at the horizon.
+    tint: vec3<f32>,
+    /// Sine of the angle above the horizon up to which it covers the sky.
+    band: f32,
 }
 
 /// The share of the light that is left from something `away` from the eye. It falls very slowly at first, so what is near

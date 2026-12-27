@@ -40,6 +40,9 @@ fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
     return 1.0 - dry;
 }
 
+/// How much corners darken sunlight: 0 not at all, 1 fully.
+const CORNERS_IN_SUN: f32 = 0.7;
+
 /// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
 fn noise(p: vec3<f32>) -> f32 {
 @if(CONSTANT_NOISE) {
@@ -187,7 +190,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     if terms.grain.x + terms.grain.y > 0.0 {
         let age = fract(piece * 13.7) + (broad - 0.5) * 0.5;
         let grey = vec3(dot(color, vec3(0.3, 0.6, 0.1)));
-        color = mix(color, grey * vec3(1.12, 1.04, 0.92), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
+        color = mix(color, grey * vec3(1.18, 1.0, 0.84), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
         color *= mix(1.0, 0.62, (1.0 - smoothstep(0.08, 0.32, age)) * saturate(terms.variation * 1.4));
     }
 
@@ -200,9 +203,11 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         let spots = rough_noise(at * 0.31 + 30.0, slant * 0.31);
         // Olive, green and straw in broad patches. Clumps of a metre or so fray their edges and stand out themselves.
         let clumps = (rough_noise(at * vec3(0.9, 1.6, 0.9) + 70.0, slant * 1.2) - 0.5) + 0.8 * (spots - 0.5);
-        var tint = mix(vec3(0.62, 0.64, 0.42), vec3(0.95, 1.0, 0.62), smoothstep(0.4, 0.56, field + 0.5 * clumps));
-        tint = mix(tint, vec3(1.7, 1.28, 0.78), smoothstep(0.5, 0.64, other + 0.6 * clumps));
-        color = mix(color, color * tint, saturate(terms.variation * 1.6));
+        var tint = mix(vec3(0.6, 0.5, 0.46), vec3(0.95, 0.8, 0.7), smoothstep(0.4, 0.56, field + 0.5 * clumps));
+        tint = mix(tint, vec3(1.55, 1.2, 0.98), smoothstep(0.5, 0.64, other + 0.6 * clumps));
+        // Scanned grass is as green as on a lawn. On open hills most of it has dried.
+        let dried = dot(color, vec3(0.3, 0.6, 0.1)) * vec3(1.08, 0.92, 0.78);
+        color = mix(color, mix(color, dried, 0.65) * tint, saturate(terms.variation * 1.6));
         color *= clamp(1.0 + 3.6 * terms.variation * clumps, 0.45, 1.7);
     }
 
@@ -226,6 +231,19 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * terms.wear);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
     rough = mix(rough, mix(0.75, 0.38, pbr.material.metallic), wear);
+
+    // Sun, spray and rubbing ropes strip dark tar and paint from the upright sides of ships and sheds in long patches,
+    // some planks before others. In between it has run and stayed thick.
+    let dark = 1.0 - smoothstep(0.07, 0.2, light);
+    if repeat > 0.0 && dark > 0.0 {
+        let side = dark * (1.0 - abs(up)) * (1.0 - corner);
+        let stripped = rough_noise(at * vec3(0.4, 0.9, 0.4) + 80.0, pixel * 0.9) + 0.35 * (chips - 0.5) + 0.25 * tone;
+        let bare = smoothstep(0.44, 0.68, stripped) * side * saturate(2.4 * terms.wear);
+        // Old tar is dull, or low sun would shine on it in one even color.
+        rough = mix(rough, max(rough, 0.85), side);
+        color *= 1.0 - 0.45 * side * (1.0 - smoothstep(0.3, 0.46, stripped));
+        color = mix(color, terms.wear_color * vec3(1.15, 0.92, 0.72) * (0.45 + 4.0 * light) * (0.6 + 0.8 * grain), bare);
+    }
 
     // Dirt lies in corners, and water carries it down upright faces in runs of different lengths.
     let steep = 1.0 - abs(up);
@@ -319,17 +337,33 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         // Cloth is never clean or flat: old stains, thin and thick places, and small folds that catch the light.
         let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
         let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
-        color *= mix(vec3(1.02), vec3(0.8, 0.75, 0.68), old) * mix(1.0, 0.92, damp);
+        color *= mix(vec3(0.86, 0.85, 0.84), vec3(0.62, 0.58, 0.54), old) * mix(1.0, 0.86, damp);
         // Two layers of cloth, sewn: thread, shadow and dirt make a seam darker from the lit side too.
-        color *= 1.0 - 0.22 * smoothstep(0.3, 0.7, corner);
-        pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
+        color *= 1.0 - 0.45 * smoothstep(0.3, 0.7, corner);
+        // Dirt that rain has washed down in streaks, folds, and thick and thin threads. They darken the cloth and hold
+        // back the light behind it.
         let h = folds(at, pixel);
+        let streak = smoothstep(0.42, 0.72, run) * steep;
+        let marks = (1.0 - 0.3 * streak) * (1.0 - 0.3 * h) * (0.8 + 0.4 * grain);
+        color *= 0.85 * marks * mix(vec3(1.0), vec3(1.0, 0.93, 0.82), streak);
+        pbr.material.diffuse_transmission *= (0.7 + 0.6 * patches) * (1.0 - 0.3 * old) * (1.0 - 0.2 * damp);
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
         let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
         pbr.N = normalize(pbr.N - 0.8 * (bend - pbr.N * dot(bend, pbr.N)));
     }
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);
+
+    // Corner shade only takes away light from the sky. Low sun is dimmed in corners too: whatever stands around them
+    // hides part of the glow around the sun, and small bumps shade each other.
+    if pbr.material.diffuse_transmission <= 0.0 {
+        let shaded = dot(pbr.diffuse_occlusion, vec3(0.3333));
+        color *= mix(1.0, shaded * shaded, CORNERS_IN_SUN);
+        // Gaps between planks are deep and full of tar. From far away they are thinner than a pixel and would break up
+        // into dots, so the edges beside them darken instead.
+        let gap = max(smoothstep(0.15, 0.6, corner), smoothstep(0.1, 0.7, edge) * smoothstep(0.006, 0.02, pixel));
+        color *= 1.0 - 0.6 * gap * f32(terms.grain.x + terms.grain.y > 0.0);
+    }
 
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);

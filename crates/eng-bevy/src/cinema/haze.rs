@@ -5,8 +5,8 @@
 //! because the pass can't know how far they are. Spray and the wet film on hulls work out their own, with `through_air.wesl`.
 //! Glass and hair have none.
 
-use super::Rainy;
-use crate::scene::SceneSet;
+use super::{Rainy, gleam::Gleam};
+use crate::scene::{CurrentFrame, Origin, SceneSet};
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
@@ -14,6 +14,7 @@ use bevy::{
         core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
         schedule::{Core3d, Core3dSystems},
     },
+    math::DVec3,
     pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
@@ -49,6 +50,12 @@ pub struct Haze {
     pub sun: Vec3,
     /// cd/m² that sunlight adds to thick haze, averaged over all directions.
     pub glow: Vec3,
+    /// Its color is that of the sky at the horizon times this.
+    pub tint: Vec3,
+    /// Radians above the horizon up to which it covers the sky.
+    pub band: f32,
+    /// Patches of it that drift over the land, from 0 to 1. 0 costs nothing.
+    pub mist: f32,
 }
 
 /// How haze thickens with the distance. All zeros is clear air. The same as in `air.wesl`.
@@ -58,6 +65,9 @@ pub struct Air {
     density: f32,
     glow: Vec3,
     clear: f32,
+    tint: Vec3,
+    /// Sine of the angle.
+    band: f32,
 }
 
 impl From<&Haze> for Air {
@@ -67,6 +77,8 @@ impl From<&Haze> for Air {
             density: 20f32.ln().cbrt() / (haze.visibility - haze.clear).max(1.0),
             glow: haze.glow,
             clear: haze.clear,
+            tint: haze.tint,
+            band: haze.band.sin(),
         }
     }
 }
@@ -76,6 +88,9 @@ pub struct HazeTerms {
     air: Air,
     rotation: Vec4,
     nits: f32,
+    mist: f32,
+    /// Where Bevy's (0, 0, 0) lies in the mist, in metres, see [`mist_origin`].
+    mist_origin: Vec3,
 }
 
 #[derive(Component)]
@@ -104,7 +119,7 @@ impl Plugin for HazePlugin {
     fn build(&self, app: &mut App) {
         add_air(app);
         embedded_asset!(app, "haze.wesl");
-        app.add_systems(PostUpdate, let_read_depth).add_systems(Update, fill_the_air.before(SceneSet::Draw));
+        app.add_observer(let_read_depth).add_systems(Update, fill_the_air.before(SceneSet::Draw));
         app.add_plugins((SyncComponentPlugin::<Haze>::default(), UniformComponentPlugin::<HazeTerms>::default()));
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -123,22 +138,45 @@ impl Plugin for HazePlugin {
 }
 
 /// For materials that are drawn after the pass.
-fn fill_the_air(cameras: Query<&Haze>, mut air: ResMut<Air>) {
+/// They take the haze's color from the light of the sky. Without that it would be black, so then they get none.
+fn fill_the_air(cameras: Query<&Haze, With<EnvironmentMapLight>>, mut air: ResMut<Air>) {
     air.set_if_neq(cameras.iter().next().map(Air::from).unwrap_or_default());
 }
 
-type NeedsDepth = Or<(Added<Haze>, Added<Rainy>, Added<super::gleam::Gleam>)>;
+type ReadsDepth = Or<(With<Haze>, With<Rainy>, With<Gleam>)>;
 
-/// The passes read how far everything is.
-fn let_read_depth(mut cameras: Query<&mut Camera3d, NeedsDepth>) {
-    for mut camera in &mut cameras {
+/// The passes read how far everything is. At once, or the first picture of a new camera would ask for a depth it can't read.
+fn let_read_depth(new: On<Insert<(Haze, Rainy, Gleam, Camera3d)>>, mut cameras: Query<&mut Camera3d, ReadsDepth>) {
+    if let Ok(mut camera) = cameras.get_mut(new.entity) {
         camera.depth_texture_usages.0 |= TextureUsages::TEXTURE_BINDING.bits();
     }
 }
 
-fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Haze)>>) {
+/// Metres to the side after which the mist repeats: 256 patches of 64.
+const MIST_PERIOD: f64 = 16384.0;
+
+/// The mist stays where it is in the world when the render origin moves, but for a wind of 3 m/s. Wrapped, so it stays exact.
+fn mist_origin(origin: DVec3, now: f64) -> Vec3 {
+    let wrap = |place: f64| place.rem_euclid(MIST_PERIOD);
+    DVec3::new(wrap(origin.x - 3.0 * now), origin.y, wrap(origin.z)).as_vec3()
+}
+
+fn extract(
+    mut commands: Commands,
+    cameras: Extract<Query<(RenderEntity, &Haze)>>,
+    now: Extract<Option<Res<CurrentFrame>>>,
+    origin: Extract<Option<Res<Origin>>>,
+) {
+    let now = now.as_ref().map_or(0.0, |now| now.0.time);
+    let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), now);
     for (entity, haze) in &cameras {
-        let terms = HazeTerms { air: haze.into(), rotation: haze.rotation.inverse().into(), nits: haze.nits };
+        let terms = HazeTerms {
+            air: haze.into(),
+            rotation: haze.rotation.inverse().into(),
+            nits: haze.nits,
+            mist: haze.mist,
+            mist_origin,
+        };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }
 }
