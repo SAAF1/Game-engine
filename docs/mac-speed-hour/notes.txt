@@ -171,3 +171,14 @@ WHY THE PICTURE FREEZES: THE GRAPHICS CARD HANGS (read from the Mac's own system
 - Suggestions: (1) let eng-view stop with an error when a command buffer fails, so a frozen run can't look fast; (2) let the loop run such a
   part once more; (3) print a line before each warm-up drawing, so the next hang names its drawing.
 - To see it on a Mac: log show --last 10m --predicate 'process == "eng-view" AND eventMessage CONTAINS "CommandBufferCallbackError"'
+
+MAC-LOOP, JOB 17-one-last-step (0d4929f7)
+- Part 1 to 6: three different pictures each, all have graphics card times, nothing NOT MEASURED. Looked at one of each: no black squares.
+- battle, test n, the one that froze in job 15 and 16, went through: 19.56 ms (18.42 to 20.40).
+- The card still hangs: once at 14:54:15 (part 4, battle) and once at 14:58:07 (part 6, battle_new_men), 13 s into each part. Both ran on.
+  So this version does not cure the freeze, it was luck that no second hang followed.
+- THE ONE LAST STEP MAKES THE CARD FASTER BUT THE FRAME SLOWER, in all four test r parts. With each step by itself instead:
+  four ships: card +0.44 ms, frame -0.82 ms; breeze: card +1.18, frame -0.47; flat calm: card +0.62, frame -0.46; battle_new_men: card +0.45,
+  frame -1.15. For four ships the rounds disagree (-0.56 to 1.13); in the other three they agree. Test s (part 4) shows the same: frame -1.37.
+  The cause is not known. Worth a look before it stays the default.
+- No shadow maps under an overcast sky helps both: frame 4.96 ms with four ships, 2.64 battle_new_men, 1.71 breeze, 1.62 flat calm.
