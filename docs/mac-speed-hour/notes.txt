@@ -346,3 +346,8 @@ MAC-LOOP, JOB 29, WRITTEN WHILE IT RUNS: WHY TEST W CAN HARDLY SHOW THE CRASH
 - So a job for this crash should change the window's size many times, for example test w with ten turns between 1707 x 960 and 2560 x 1440. One start
   of that would try it more often than 24 starts of test w.
 - This is from reading the code and the two logs. I have not tried it.
+
+MAC-LOOP, JOB 29-twenty-four-starts (90353212), RESULT
+- 0 OF THE 24 PARTS ENDED WITH ANOTHER EXIT CODE THAN 0. No "Failed to wait for GPU" in any log. Hangs in macOS's log: 0 in all 24.
+- It does not clear the crash, see above: these parts set the window's size only once, at the start. It does speak well for the new way of making the
+  spyglass's shader ready: with jobs 19 to 28, no hang at any start the new way.
