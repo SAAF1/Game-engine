@@ -23,19 +23,19 @@ Use the first way that works.
 ### 2A. With the `gh` program, if it is signed in to GitHub
 ```sh
 cd ~/ship-at-sunset
-gh run download RUN_ID -R SAAF1/Game-engine -n live-scene-macos -D .
+gh run download 52043161565 -R SAAF1/Game-engine -n live-scene-macos -D .
 ```
 
 ### 2B. With the browser, if it is signed in to GitHub
-**Ask** the owner to open <https://github.com/SAAF1/Game-engine/actions/runs/RUN_ID>, scroll down to **Artifacts**, click **live-scene-macos** and tell you when it has downloaded. Then move `live-scene-macos.tar.gz` into `~/ship-at-sunset`. It may still be inside `live-scene-macos.zip`: unzip that first.
+**Ask** the owner to open <https://github.com/SAAF1/Game-engine/actions/runs/52043161565>, scroll down to **Artifacts**, click **live-scene-macos** and tell you when it has downloaded. It is about 190 MB. Any GitHub account works, but without signing in there is no download. Then move `live-scene-macos.tar.gz` into `~/ship-at-sunset`. It may still be inside `live-scene-macos.zip`: unzip that first.
 
 ### After 2A or 2B: check it, then unpack
 ```sh
 cd ~/ship-at-sunset
-echo "CHECKSUM  live-scene-macos.tar.gz" | shasum -a 256 -c -
+echo "eaa253a494b22678064c4cf6d33461a1ca2a65273771fce3a6cb050679d1ee89  live-scene-macos.tar.gz" | shasum -a 256 -c -
 tar -xzf live-scene-macos.tar.gz && cd live-scene-macos && ls
 ```
-**If the check doesn't say `OK`, don't run the file.** Tell the owner and use 2C. GitHub's own Mac built this file from this repo and started it.
+**If the check doesn't say `OK`, don't run the file.** Tell the owner and use 2C. GitHub's own Mac built this file from commit `affb6b4a` of this repo and started it. It can be downloaded until 27 March 2027.
 
 ### 2C. Build it here
 Needs Apple's command line tools (`xcode-select -p` prints a path if they are there), `git`, `cargo` from [rustup](https://rustup.rs), [Node](https://nodejs.org) 22.15 or newer, [CMake](https://cmake.org) and Python 3.10 or newer. **Ask** once, with a list of what is missing, before installing.
