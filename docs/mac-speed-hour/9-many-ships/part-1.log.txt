@@ -1,0 +1,142 @@
+[2m2026-12-27T17:51:02.387031Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T17:51:02.387623Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T17:51:02.452071Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T17:51:02.538703Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T17:51:02.538772Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T17:51:02.697468Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/../out/../scenarios/four_rock.scenario.ron (65v0)
+[2m2026-12-27T17:51:02.899671Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T17:51:05.917194Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T17:51:22.053347Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: four_rock.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: BATTERY, plug in the charger for a fair result
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+[2m2026-12-27T17:51:22.117795Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T17:51:32.917832Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T17:51:33.857184Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T17:51:34.569951Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(426, 240), views: 1 }
+[2m2026-12-27T17:51:35.266704Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+
+everything was drawn once before measuring: 27 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 34.4 ms, graphics card 32.84 ms
+[2m2026-12-27T17:51:44.586133Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T17:51:49.467124Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1920 x 1080: 5.43 ms of the graphics card, 4.3 ms of the frame
+[2m2026-12-27T17:51:54.403606Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(426, 240), views: 1 }
+[2m2026-12-27T17:51:59.248089Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1280 x 720: 8.99 ms of the graphics card, 8.7 ms of the frame
+  1 man: 5.34 ms of the graphics card, 5.2 ms of the frame
+  100 men: 1.66 ms of the graphics card, 0.2 ms of the frame
+  200 men: 2.60 ms of the graphics card, 0.7 ms of the frame
+  1 ship: 1.74 ms of the graphics card, -0.5 ms of the frame
+  2 ships: 1.84 ms of the graphics card, -0.2 ms of the frame
+  2 ships and 100 men: 3.41 ms of the graphics card, 4.2 ms of the frame
+[2m2026-12-27T17:53:02.823861Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T17:53:07.702992Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1920 x 1080: 3.88 ms of the graphics card, 3.9 ms of the frame
+[2m2026-12-27T17:53:12.624383Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(426, 240), views: 1 }
+[2m2026-12-27T17:53:17.454344Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1280 x 720: 7.66 ms of the graphics card, 8.8 ms of the frame
+  1 man: 5.54 ms of the graphics card, 5.8 ms of the frame
+  100 men: 2.63 ms of the graphics card, 3.2 ms of the frame
+  200 men: 1.31 ms of the graphics card, 0.9 ms of the frame
+  1 ship: 1.58 ms of the graphics card, -0.3 ms of the frame
+  2 ships: 0.91 ms of the graphics card, 0.3 ms of the frame
+  2 ships and 100 men: 4.03 ms of the graphics card, 4.2 ms of the frame
+[2m2026-12-27T17:54:20.992897Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T17:54:25.822358Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1920 x 1080: 2.97 ms of the graphics card, 4.6 ms of the frame
+[2m2026-12-27T17:54:30.787255Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(426, 240), views: 1 }
+[2m2026-12-27T17:54:35.619126Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1280 x 720: 6.60 ms of the graphics card, 9.0 ms of the frame
+  1 man: 6.44 ms of the graphics card, 2.4 ms of the frame
+  100 men: 4.19 ms of the graphics card, 2.4 ms of the frame
+  200 men: 3.06 ms of the graphics card, 2.7 ms of the frame
+  1 ship: 0.65 ms of the graphics card, 0.2 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 33.29 ms (31.26 to 35.33)  frame 34.44 ms (33.18 to 36.71)
+  1920 x 1080: graphics card 3.88 ms (2.97 to 5.43)  frame 4.32 ms (3.89 to 4.58)
+  1280 x 720: graphics card 7.66 ms (6.60 to 8.99)  frame 8.83 ms (8.67 to 9.01)
+  1 man: graphics card 5.54 ms (5.34 to 6.44)  frame 5.20 ms (2.38 to 5.82)
+  100 men: graphics card 2.63 ms (1.66 to 4.19)  frame 2.35 ms (0.18 to 3.23)
+  200 men: graphics card 2.60 ms (1.31 to 3.06)  frame 0.88 ms (0.72 to 2.72)
+  1 ship: graphics card 1.58 ms (0.65 to 1.74)  frame -0.34 ms (-0.53 to 0.23)
+  2 ships: graphics card 1.84 ms (0.91 to 1.84)  frame 0.31 ms (-0.22 to 0.31)
+  2 ships and 100 men: graphics card 4.03 ms (3.41 to 4.03)  frame 4.21 ms (4.19 to 4.21)
+
+Everything, first: 32.84 ms of the graphics card, 34.4 ms of the frame. Last: 32.65 ms of the graphics card, 34.7 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 34.44 | 9.83 | 30.82 | 33.29 | 3.73 | 6.35 | 0.26 | 15.67 | 7.06 | 2560 x 1440 | 372 men move
+  1920 x 1080: 29.99 | 9.97 | 26.22 | 28.78 | 5.81 | 6.13 | 0.02 | 13.20 | 4.22 | 1920 x 1080 | 382 men move
+  1280 x 720: 25.61 | 10.61 | 22.06 | 25.30 | 4.85 | 5.89 | 0.02 | 11.90 | 2.27 | 1280 x 720 | 282 men move
+  1 man: 29.49 | 6.60 | 28.78 | 27.33 | 3.78 | 4.53 | 0.02 | 11.90 | 7.16 | 2560 x 1440 | 1 men move
+  100 men: 31.95 | 6.98 | 30.66 | 30.64 | 3.34 | 5.19 | 0.18 | 15.15 | 7.10 | 2560 x 1440 | 43 men move
+  200 men: 33.30 | 8.48 | 31.17 | 31.71 | 3.41 | 5.59 | 0.19 | 15.17 | 7.11 | 2560 x 1440 | 143 men move
+  1 ship: 34.99 | 9.88 | 31.37 | 32.62 | 3.63 | 6.28 | 0.02 | 15.09 | 7.05 | 2560 x 1440 | 282 men move
+  2 ships: 35.60 | 9.95 | 31.83 | 32.71 | 3.73 | 6.35 | 0.04 | 15.36 | 7.06 | 2560 x 1440 | 282 men move
+  2 ships and 100 men: 31.29 | 7.04 | 29.87 | 29.49 | 3.16 | 4.68 | 0.02 | 14.40 | 7.11 | 2560 x 1440 | 43 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1920 x 1080: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 927 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1280 x 720: 54 pictures timed (56 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 834 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1 man: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  100 men: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  200 men: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  1 ship: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  2 ships: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  2 ships and 100 men: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  1920 x 1080: 48 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 932 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  1280 x 720: 54 pictures timed (56 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 839 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  1 man: 51 pictures timed (53 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  100 men: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  200 men: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1 ship: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  2 ships: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  2 ships and 100 men: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1920 x 1080: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 936 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1280 x 720: 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 844 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 45%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  1 man: 51 pictures timed (53 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  100 men: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 38 pictures timed (40 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  200 men: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  1 ship: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1069 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+
+saved in results/part-1.txt
+[2m2026-12-27T17:55:19.478841Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(531144918912)
