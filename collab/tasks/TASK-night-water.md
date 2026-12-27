@@ -81,3 +81,16 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - `smoothing_forgets_restless_water_sooner` settled the picture *before* it turned the camera, which starts smoothing afresh, so it measured 6 frames after a cut. It now settles after that, on a board that isn't grey, and its limits are stricter: still parts under 0.005 (was 0.05), water over 0.02. Without the rule for water it still fails.
 - Cost: a few multiplications per pixel in a pass that was there already. Not measured on a Mac.
 - Tried without success: distance squared (greys the ship or leaves the distance too clear), a second, low layer of haze (not needed), taking the haze's color closer to the horizon (gets the sea's dark blue).
+
+**Step 2, the sea.** Pictures: [`sea.jpg`](../../docs/pictures/2026-12-27-night/look/sea.jpg) (before, after, target), [`sea-storm.jpg`](../../docs/pictures/2026-12-27-night/look/sea-storm.jpg), [`sea-near.jpg`](../../docs/pictures/2026-12-27-night/look/sea-near.jpg) (the side, and toward the sun).
+- Dark slate troughs: Bevy's mirror curve for rough surfaces is nearly level at the low angles a sea is seen from, so every side of a wave looked alike. The sea now has the curve of water (`water_mirrors`). Hollows between ripples see less sky, and the water itself is a little darker.
+- Crisp ripples: they run across the wind in long crests instead of all ways, the two shortest layers are steeper, and less of them is blurred away before smoothing. The glitter toward the sun comes from the same ripples, no extra light.
+- Foam: thick strands are white, thin ones let water through, with a veil of fine bubbles around them. The hull has a dark line at the water. Beside her the foam now lies in patches with dark water between, no longer as an even speckle.
+- The mirrored ship reaches further down the waves. Her mirror picture shows twice the height for that, squeezed into the same number of pixels.
+- A thin straight line in the water behind the stern is gone: the waves of the wake jumped where two pieces of the ship's path meet.
+- Outside this job's files: two lines in `surface/surface.wesl` (Rain's directory) make sailcloth darker and its seams clearer.
+- Cost: some arithmetic per water pixel. No new textures or lookups. Not measured on a Mac.
+- The two scenarios are rebuilt: the ship now stands off the shore as in the owner's picture, with the sun where they saw it (`assets/looks/golden-left.look.ron`, which is `golden-behind` with the sky turned). Step 1's pictures show the older view.
+- The pictures of this step are taken without smoothing over time, before and after alike, because it takes minutes per picture here.
+- Left: far water is darker than the target's, which has more white caps and haze; the hull's plank seams are too faint; no gusts on the water.
+- Tried without success: a mirror picture with twice the pixels (a test holds its size, rightly), hollows from all four ripple layers (moss), foam strands twice as large (leopard spots, flat from nearby), ripples that run all ways alike (fur).

@@ -1064,7 +1064,15 @@ struct Surface {
     /// variance that is too small to see from here.
     bunched: f32,
     unseen: f32,
+    /// How much of the sky ripples leave free here: less than 1 between them, more on their tops, 1 on average.
+    open: f32,
 }
+
+/// How much darker it is between ripples: they hide the sky from each other.
+const HOLLOW: f32 = 1.6;
+
+/// Tint of murky northern water.
+const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
 
 /// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye. `start` holds what
 /// is already known of the real waves.
@@ -1127,8 +1135,19 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
     if windy {
         var ripples = vec2(0.0);
         var bunched = 0.0;
+        var short = 0.0;
         for (var i = 0u; i < 4u; i++) {
-            let ripple = tile(i, rest, dx, dy);
+            var ripple = tile(i, rest, dx, dy);
+            // Measured spectra leave the shortest ripples too faint to be seen crisply on a screen.
+            if i == 2u {
+                ripple *= vec4(1.3, 1.3, 1.69, 1.3);
+            }
+            if i == 3u {
+                ripple *= vec4(1.5, 1.5, 2.25, 1.5);
+            }
+            if i == 1u || i == 2u {
+                short += gusts * ripple.w;
+            }
             ripples += gusts * ripple.xy;
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
@@ -1141,6 +1160,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
         // all run one way.
         out.slope += ripples / max(1.0 - bunched, 0.35);
+        out.open = clamp(0.9 + HOLLOW * short, 0.3, 1.1);
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -1208,9 +1228,9 @@ fn breaks(rest: vec2<f32>, crest: f32) -> f32 {
     return smoothstep(1.02, 1.4, 0.45 * crest + 1.35 * patches) * sea.whitecaps;
 }
 
-/// Thick foam sends back about three quarters of the light. Thin foam lets some of the water through.
+/// Thick foam sends back about three quarters of the light. Thin foam lets most of the water through.
 fn foam_color(thick: f32) -> vec3<f32> {
-    return mix(vec3(0.46, 0.54, 0.55), vec3(0.75, 0.77, 0.77), thick);
+    return mix(vec3(0.38, 0.45, 0.46), vec3(0.75, 0.77, 0.77), thick);
 }
 
 struct Foam {
@@ -1239,10 +1259,12 @@ fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     let much = 0.94 * saturate(amount);
     let local = saturate(much + 2.6 * much * (1.0 - much) * (wide.x - 0.5));
     // Where a pixel holds many strands, how many of them are white.
-    let soft = 0.05 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
+    let soft = 0.09 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
     let over = near.x - (1.0 - local);
-    let cover = smoothstep(-soft, soft, over) * smoothstep(0.0, 0.05, local);
-    return Foam(cover, saturate(over / 0.5), near.zw * cover);
+    // Fine bubbles drift off the strands, a thin veil that water shows through.
+    let veil = 0.3 * smoothstep(-0.4, 0.05, over);
+    let cover = max(smoothstep(-soft, soft, over), veil) * smoothstep(0.0, 0.05, local);
+    return Foam(cover, saturate(0.2 + over / 0.5) * (0.7 + 0.3 * wide.x), 2.0 * near.zw * cover);
 }
 
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
@@ -1254,6 +1276,13 @@ fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
     let lean = deviation * flat_angle;
     // Exact for small and for large `lean`, where only the sides facing the eye are left.
     return normalize(to_eye.xz + vec2(1e-6, 0.0)) * deviation * lean / (1.0 + 0.8 * lean);
+}
+
+/// How much of the light water mirrors, seen at this cosine, when ripples too small to see tilt it by `variance`
+/// along one direction (Bruneton, Neyret and Holzschuch 2010).
+fn water_mirrors(cosine: f32, variance: f32) -> f32 {
+    let deviation = sqrt(variance);
+    return 0.02 + 0.98 * pow(1.0 - saturate(cosine), 5.0 * exp(-2.69 * deviation)) / (1.0 + 22.7 * pow(deviation, 1.5));
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -1407,6 +1436,7 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
     var ago = 0.0;
     var speed = 0.0;
     var ahead = vec2(0.0);
+    var all = 0.0;
     // Where a path crosses or doubles back on itself, both of its bands are there. So each piece counts, and not
     // only the nearest one.
     var lace = 0.0;
@@ -1426,13 +1456,22 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
         churned = max(churned, band.y);
         if dot(away, away) < nearest {
             nearest = dot(away, away);
-            behind = a.w + long * t;
-            ago = mix(a.z, b.z, t);
-            speed = long / max(b.z - a.z, 0.05);
-            ahead = -path / long;
-            side = dot(away, vec2(-ahead.y, ahead.x));
+            side = length(away) * sign(dot(away, vec2(path.y, -path.x)));
         }
+        // The path is made of straight pieces. Taking only the nearest would draw a line across the waves where two
+        // meet, so pieces about as near count too.
+        let near = 1.0 / (1.0 + dot(away, away) / (beam * beam));
+        let counts = near * near * near * near * near * near * near * near;
+        all += counts;
+        behind += counts * (a.w + long * t);
+        ago += counts * mix(a.z, b.z, t);
+        speed += counts * long / max(b.z - a.z, 0.05);
+        ahead -= counts * path / long;
     }
+    behind /= max(all, 1e-37);
+    ago /= max(all, 1e-37);
+    speed /= max(all, 1e-37);
+    ahead /= max(length(ahead), 1e-37);
     let going = smoothstep(1.0, 3.5, speed);
     let past_bow = behind + half_length;
     let torn = noise(place, 0.5) * 0.6 + noise(place, 0.125) * 0.8;
@@ -1448,11 +1487,12 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
     let pushed = lead * exp(-from_bow / (1.0 + 1.5 * speed)) * exp(-hull / (0.3 + 0.22 * speed));
     let peeled = hull - 0.2 * from_bow;
     let curl = lead * exp(-peeled * peeled / (0.25 + 0.05 * from_bow)) * exp(-from_bow / (3.0 * speed)) * step(hull, 900.0);
-    // What broke there drifts aft beside the hull in a loose sheet.
+    // What broke there drifts aft beside the hull in loose patches, with dark water between them.
+    let patches = smoothstep(0.45, 0.7, noise(place, 0.125));
     let beside = lead * smoothstep(0.0, 3.0, from_bow) * exp(-from_bow / (5.0 * speed)) * (1.0 - smoothstep(0.3, 1.0 + 0.2 * from_bow, hull)) * step(from_bow, 2.0 * half_length);
     let from_stern = behind - half_length;
     let milky = saturate(max(churned, going * 0.8 * pushed)) * bubbly;
-    let foam = max(going * max(max(1.25 * pushed, 1.05 * curl), 0.62 * beside), lace) * (0.35 + 0.85 * torn);
+    let foam = max(going * max(max(1.25 * pushed, 1.05 * curl * mix(1.0, patches, smoothstep(4.0, 14.0, from_bow))), 0.62 * patches * beside), lace) * (0.35 + 0.85 * torn);
 
     // The V behind every ship (Kelvin): short waves along both arms, 19.5 degrees off her course, and long
     // ones across between them. They keep pace with her, so their length follows from her speed.
@@ -1523,9 +1563,11 @@ fn mirrored_ship(world: vec3<f32>, normal: vec3<f32>, to_eye: vec3<f32>, roughne
     var sum = vec4(0.0);
     // Ripples too small to see spread the reflection up and down.
     for (var i = -2; i <= 2; i++) {
-        let bent = normalize(ray + vec3(0.0, f32(i) * 0.5 * roughness * roughness, 0.0));
+        let bent = normalize(ray + vec3(0.0, f32(i) * roughness * roughness, 0.0));
         let hit = world + bent * reach;
-        let clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        var clip = view.unjittered_clip_from_world * vec4(hit.x, 2.0 * sea.level - hit.y, hit.z, 1.0);
+        // See `mirror.wesl`.
+        clip.y = 0.5 * (clip.y + clip.w);
         let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
         if clip.w > 0.0 && all(uv >= vec2(0.0)) && all(uv <= vec2(1.0)) {
             sum += textureSampleLevel(mirror_picture, mirror_sampler, uv, 0.0);
@@ -1569,9 +1611,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var in = seen;
     var front = facing_us;
     var picture: Picture;
-    // Smoothing over several frames asks for finer detail than one frame can hold. Half of
+    // Smoothing over several frames asks for finer detail than one frame can hold. Not quite
     // what textures get, because the whole of it makes the ripples crawl.
-    let finer = exp2(0.5 * view.mip_bias);
+    let finer = exp2(0.8 * view.mip_bias);
     @if(!TRACED) {
         in.world = back_into_cell(seen);
     }
@@ -1618,7 +1660,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
 
-    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
     @if(GRID) {
         let mixed = mix_points(hit);
         start.slope = seen_slope(hit, mixed, view.world_position, dx, dy);
@@ -1694,7 +1736,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let thin = smoothstep(-0.2, 1.0, crest) * (1.0 - 0.7 * abs(to_eye.y));
     // Beside a hull less light gets in: she covers half of the sky, and shades the water under her.
     let lit = mix(0.35, 1.0, smoothstep(0.0, 6.0, ships.distance));
-    let clear = lit * mix(vec3(0.004, 0.016, 0.018), vec3(0.012, 0.06, 0.052), thin * 0.5);
+    let clear = lit * mix(vec3(0.004, 0.015, 0.016), vec3(0.012, 0.048, 0.044), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
     // Northern water is murky, so it is a dull green and not a bright one.
     let shoal = mix(clear, vec3(0.022, 0.06, 0.05), ground.share * exp(-0.25 * max(depth, 0.0)));
@@ -1729,15 +1771,20 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
-        ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
-        // The ship hides the sky behind it.
-        pbr.specular_occlusion = 1.0 - ship.a;
+        ship = mirrored_ship(in.world, normalize(pbr.N + vec3(0.0, 0.4, 0.0)), to_eye, mirror) * (1.0 - bubbles);
     }
+    let square = max(dot(pbr.N, to_eye), 0.0001);
+    // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
+    // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
+    let usual_share = F_AB(pbr.material.perceptual_roughness, square);
+    let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
+    let corrected = mix(share / (0.02 * usual_share.x + usual_share.y), 1.0, bubbles);
+    // The ship hides the sky behind it.
+    pbr.specular_occlusion = corrected * mix(water.open, 1.0, bubbles) * (1.0 - ship.a);
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
-    // The same share as of the sky she hides. With more, her dark side would not darken the water.
-    let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
-    light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
+    light += vec4(ship.rgb * share * water.open, 0.0);
+    light *= vec4(mix(SLATE, vec3(1.0), bubbles) * mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance)), 1.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if hides >= 0.995 {
         picture.color = main_pass_post_lighting_processing(pbr, light);

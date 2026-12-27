@@ -171,6 +171,8 @@ impl Tile {
         let turn = degrees.to_radians().sin_cos();
         let step = TAU / metres;
         let half = side as i32 / 2;
+        let heading = wind.heading_deg.to_radians();
+        let downwind = (heading.sin(), -heading.cos());
         let mut waves = Vec::new();
         for j in -half + 1..half {
             for i in -half + 1..half {
@@ -181,7 +183,10 @@ impl Tile {
                 }
                 // Back from the tile's axes to the world's.
                 let (x, z) = (turn.1 * u - turn.0 * v, turn.0 * u + turn.1 * v);
-                let variance = wind.density([x, z]) * step * step;
+                // Measured spectra spread waves this short nearly all ways, which looks like moss. Seen from a ship
+                // they form long crests across the wind. The share of all energy stays the same.
+                let along = (x * downwind.0 + z * downwind.1) / k;
+                let variance = wind.density([x, z]) * (0.35 + 1.73 * along.powi(4)) * step * step;
                 // Heights of a random sea follow the bell curve, so single waves follow Rayleigh's.
                 let amplitude = (2.0 * variance * -(1.0 - random.next()).ln()).sqrt();
                 let index =
