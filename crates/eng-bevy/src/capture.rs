@@ -6,6 +6,7 @@ use crate::{
     engine_plugins,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
+    one_sky,
     options::cinema,
     play::{Player, Trails},
     scene::*,
@@ -60,6 +61,8 @@ pub struct CaptureSettings {
     pub share: f32,
     /// See [`SeaWork::rays`].
     pub sea_rays: bool,
+    /// See [`crate::one_sky`].
+    pub one_sky: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -87,6 +90,7 @@ impl Default for CaptureSettings {
             mirror: false,
             share: 1.0,
             sea_rays: false,
+            one_sky: false,
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -298,7 +302,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.add_plugins((
         bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
+            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..one_sky(settings.one_sky) })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
         engine_plugins(&data),

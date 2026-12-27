@@ -41,6 +41,9 @@ pub struct SceneOptions {
     /// Follow a ray to the open sea for each pixel, as a spyglass does, instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
+    /// See [`crate::one_sky`].
+    #[arg(long)]
+    pub one_sky: bool,
 }
 
 impl SceneOptions {

@@ -9,7 +9,7 @@ const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
 /// The first pieces that [`Part::M`] takes away.
 fn up_to(count: usize) -> u16 {
     use SeaPiece::*;
-    let order = [Foam, Wakes, Noise, Ripples, Ships, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
+    let order = [Foam, Wakes, Noise, Ripples, Hulls, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
     order[..count].iter().fold(0, |all, piece| all | piece.bit())
 }
 
@@ -51,7 +51,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without people", |change| change.people = Some(0)),
             ("without the mirror", |change| change.mirror = Some(false)),
             ("without corner shading", |change| change.without.occlusion = true),
-            ("without haze and drizzle", |change| change.without.haze = true),
+            ("without haze", |change| change.without.haze = true),
+            ("without rain", |change| change.without.rain = true),
             ("without glow", |change| change.without.glow = true),
             ("without the ships' ropes", |change| change.without_ropes = true),
             ("without surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
@@ -144,6 +145,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without sky light", |change| change.without.sky_light = true),
         ],
         Part::N => vec![
+            ("without rain", |change| change.without.rain = true),
+            ("without what wet things mirror", |change| change.without.wet_mirror = true),
             ("without haze", |change| change.without.haze = true),
             ("without glow", |change| change.without.glow = true),
             ("without tones", |change| change.without_tones = true),
@@ -151,16 +154,19 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the empty pass", |change| change.skip_empty_pass = true),
             ("without any of these", |change| {
                 (change.without.haze, change.without.glow, change.without.finish) = (true, true, true);
+                (change.without.rain, change.without.wet_mirror) = (true, true);
                 (change.without_tones, change.skip_empty_pass) = (true, true);
             }),
             ("the same, and nothing built up to full size", |change| {
                 let small = |side: u32| (side as f32 * change.share).round() as u32;
                 change.size = (small(change.size.0), small(change.size.1));
                 (change.without.haze, change.without.glow, change.without.finish) = (true, true, true);
+                (change.without.rain, change.without.wet_mirror) = (true, true);
                 (change.without_tones, change.without.smoothing) = (true, true);
             }),
         ],
         Part::O => vec![
+            ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
             ("not in the depth pass", |change| change.sea.without = SeaPiece::Depth.bit()),
             ("nothing beyond 1.5 km", |change| change.sea.without = SeaPiece::Far.bit()),
             ("without holes", |change| change.sea_keeps_pixels = true),
@@ -179,9 +185,9 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
-            ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Ships.bit()),
+            ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Hulls.bit()),
             ("water without shine through crests", |change| change.sea.without = SeaPiece::Shine.bit()),
-            ("water that knows no shore", |change| change.sea.without = SeaPiece::Shore.bit()),
+            ("with the whole of each wake looked at", |change| change.sea.whole_wakes = true),
             ("water without air before it", |change| change.sea.without = SeaPiece::Air.bit()),
             ("waves standing still", |change| change.sea.frozen = true),
             ("without corner shading", |change| change.without.occlusion = true),

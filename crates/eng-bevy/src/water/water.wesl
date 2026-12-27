@@ -23,6 +23,8 @@ import bevy_pbr::render::forward_io::Vertex;
 import bevy_pbr::prepass::utils::prepass_motion_vector;
 @if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
 import bevy_pbr::prepass::utils::prepass_depth as drawn_before;
+@if(FROM_DEPTH && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+import bevy_pbr::render::mesh_view_bindings::normal_prepass_texture;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
@@ -68,6 +70,10 @@ struct WakeTerm {
     half_length: f32,
     half_beam: f32,
     reach: f32,
+    corner: vec2<f32>,
+    along: vec2<f32>,
+    across: vec2<f32>,
+    cells: array<vec4<u32>, 48>,
 }
 
 struct Bow {
@@ -220,6 +226,14 @@ fn vertex(in: Vertex) -> Varyings {
     // The `SEA_NO_…` ones only measure what a piece costs, see `SeaPiece`.
     @if(SEA_NO_DEPTH && PREPASS_PIPELINE) {
         out.position = vec4(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    @if(FROM_DEPTH) {
+        // One triangle over the whole picture, see `once.rs`.
+        let at = 4.0 * in.position.xz - 1.0;
+        let toward = view.view_from_clip * vec4(at, 1.0, 1.0);
+        out.world = view.world_position + (view.world_from_view * vec4(200.0 * toward.xyz / -toward.z, 0.0)).xyz;
+        out.position = vec4(at, 1.0, 1.0);
         return out;
     }
     @if(TRACED) {
@@ -464,14 +478,14 @@ fn see_through(in: Varyings) -> bool {
 }
 
 /// Traced water draws all of the sea by itself, and so does the mesh of `corners.rs`.
-@if(TRACED || CORNERS)
+@if(TRACED || CORNERS || FROM_DEPTH)
 fn covered_by_patch(in: Varyings) -> bool {
     return false;
 }
 
 /// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
 /// seam of only 0.1 m, about one pixel in six million stayed empty.
-@if(!TRACED && !CORNERS)
+@if(!TRACED && !CORNERS && !FROM_DEPTH)
 fn covered_by_patch(in: Varyings) -> bool {
     if in.part >= FIRST_SQUARE {
         return inside_squares(in.rest) < 0.0;
@@ -897,6 +911,32 @@ fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
     return hit;
 }
 
+/// The water that the depth prepass put into this pixel. Finds what `trace` finds, as far as the mesh is right.
+@if(FROM_DEPTH && DEPTH_PREPASS && !PREPASS_PIPELINE)
+fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
+    let ahead = -(view.view_from_world * vec4(ray, 0.0)).z;
+    let t = view.clip_from_view[3][2] / max(drawn_before(pixel, 0u), 1e-12) / ahead;
+    let flat_part = max(length(ray.xz), 1e-7);
+    let place = t * flat_part;
+    // The last ring before it.
+    var ring = 0u;
+    var end = grid.rings - 1u;
+    while ring + 1u < end {
+        let middle = (ring + end) / 2u;
+        if ring_radius(middle) <= place {
+            ring = middle;
+        } else {
+            end = middle;
+        }
+    }
+    let cell = cell_at(ring, turn_of(ray));
+    let x = saturate((place - cell.r) / cell.size);
+    let at = eye + t * ray;
+    var drift = vec2(0.0);
+    let water = look(cell, eye, ray.xz / flat_part, x, t, &drift, 3);
+    return Hit(true, points[0].side >= 0.0, at, at.xz - water.moved - drift, water.slope, ring, x, cell.turn);
+}
+
 /// Leaves out what lies behind something.
 @if(!PREPASS_PIPELINE && TRACED && DEPTH_PREPASS && GRID)
 fn visible(found: Hit, depth: f32) -> Hit {
@@ -1220,7 +1260,7 @@ fn seen_slope(hit: Hit, mixed: Mixed, eye: vec3<f32>, dx: vec2<f32>, dy: vec2<f3
 
 /// How far one pixel reaches over water that slopes like this, along x and z. `turn` is how much the ray
 /// turns from one pixel to the next.
-@if(TRACED)
+@if(TRACED || FROM_DEPTH)
 fn reach(hit: Hit, eye: vec3<f32>, ray: vec3<f32>, turn: vec3<f32>) -> vec2<f32> {
     let normal = normalize(vec3(-hit.slope.x, 1.0, -hit.slope.y));
     // Only so that it never divides by zero: far out the eye looks along the water at a hundredth and less.
@@ -1247,9 +1287,11 @@ struct Ships {
 
 fn check_ships(world: vec3<f32>) -> Ships {
     var result = Ships(false, 1000.0);
-    @if(!SEA_NO_SHIPS)
+    @if(!SEA_NO_HULLS)
     for (var i = 0u; i < sea.hull_count; i++) {
         let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
+        // The prepass leaves out what is inside a ship.
+        @if(!FROM_DEPTH || PREPASS_PIPELINE)
         if all(p >= sea.hulls[i].low) && all(p <= sea.hulls[i].high) && is_inside(i, p) {
             result.inside = true;
         }
@@ -1768,10 +1810,18 @@ struct Wake {
 fn wakes(place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
     var out = Wake(0.0, 0.0, vec2(0.0));
     for (var i = 0u; i < sea.wake_count; i++) {
-        if sea.wakes[i].count < 2u || distance(place, sea.wakes[i].points[0].xy) > sea.wakes[i].reach {
+        // See `sort` in `wake.rs`.
+        let at = vec2(dot(place, sea.wakes[i].along), dot(place, sea.wakes[i].across)) - sea.wakes[i].corner;
+        if sea.wakes[i].count < 2u || any(at < vec2(0.0)) || any(at >= vec2(32.0, 12.0)) {
             continue;
         }
-        let one = wake(i, place, hull, dx, dy);
+        let cell = u32(at.y) * 32u + u32(at.x);
+        let pieces = (sea.wakes[i].cells[cell / 8u][cell / 2u % 4u] >> (16u * (cell % 2u))) & 0xffffu;
+        if pieces == 0u {
+            continue;
+        }
+        let first = pieces & 0xffu;
+        let one = wake(i, first, first + (pieces >> 8u), place, hull, dx, dy);
         out.foam = max(out.foam, one.foam);
         out.milky = max(out.milky, one.milky);
         out.slope += one.slope;
@@ -1798,7 +1848,8 @@ fn band_behind(from_stern: f32, ago: f32, speed: f32, side: f32, eddies: f32, ha
     return band * vec2(0.75 * exp(-age / 3.5) + 0.42 * edges * exp(-age / 14.0), exp(-age / 11.0));
 }
 
-fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
+/// Looks at the pieces of the path from `first` up to `end`.
+fn wake(i: u32, first_piece: u32, end: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wake {
     let half_length = sea.wakes[i].half_length;
     let beam = sea.wakes[i].half_beam;
     // The nearest point on the ship's path: metres behind her middle, metres to the side, when, how fast.
@@ -1814,7 +1865,7 @@ fn wake(i: u32, place: vec2<f32>, hull: f32, dx: vec2<f32>, dy: vec2<f32>) -> Wa
     var lace = 0.0;
     var churned = 0.0;
     let eddies = noise(place, 0.125) + 0.6 * noise(place, 0.5) - 0.8;
-    for (var n = 0u; n + 1u < sea.wakes[i].count; n++) {
+    for (var n = first_piece; n < end; n++) {
         let a = sea.wakes[i].points[n];
         let b = sea.wakes[i].points[n + 1u];
         let path = b.xy - a.xy;
@@ -1986,26 +2037,37 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Smoothing over several frames asks for finer detail than one frame can hold. Not quite
     // what textures get, because the whole of it makes the ripples crawl.
     let finer = exp2(0.8 * view.mip_bias);
-    @if(!TRACED) {
+    @if(!TRACED && !FROM_DEPTH) {
         in.world = back_into_cell(seen);
     }
-    @if(!TRACED)
+    @if(!TRACED && !FROM_DEPTH)
     let dx = dpdx(in.rest) * finer;
-    @if(!TRACED)
+    @if(!TRACED && !FROM_DEPTH)
     let dy = dpdy(in.rest) * finer;
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let ray = normalize(in.world - view.world_position);
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let turn_x = dpdx(ray);
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let turn_y = dpdy(ray);
+    @if(FROM_DEPTH && !(NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)) {
+        discard;
+        return picture;
+    }
+    @if(FROM_DEPTH && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+    if textureLoad(normal_prepass_texture, vec2<i32>(seen.position.xy), 0).a > 0.5 {
+        discard;
+        return picture;
+    }
+    @if(FROM_DEPTH && DEPTH_PREPASS)
+    let hit = from_depth(view.world_position, ray, seen.position);
     @if(TRACED && !(DEPTH_PREPASS && GRID && !TRACED_TWICE))
     let hit = trace(view.world_position, ray);
     @if(TRACED && DEPTH_PREPASS && GRID && !TRACED_TWICE)
     let hit = trace_again(view.world_position, ray, seen.position);
-    @if(TRACED)
+    @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
     let dx = reach(hit, view.world_position, ray, turn_x) * finer;
-    @if(TRACED)
+    @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
     let dy = reach(hit, view.world_position, ray, turn_y) * finer;
     @if(TRACED) {
         if !hit.found {
@@ -2015,6 +2077,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         in.rest = hit.rest;
         front = hit.above;
         picture.depth = traced_depth(hit.world);
+    }
+    @if(FROM_DEPTH && DEPTH_PREPASS) {
+        in.world = hit.world;
+        in.rest = hit.rest;
+        in.position = position_world_to_clip(hit.world);
+        in.position = vec4(seen.position.xy, in.position.z / in.position.w, in.position.w);
+        front = hit.above;
     }
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
@@ -2039,7 +2108,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
     var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
-    @if(GRID && !TRACED)
+    @if(GRID && !TRACED && !FROM_DEPTH)
     let hit = place_in_grid(in.world, in.rest);
     @if(GRID) {
         let mixed = mix_points(hit);
@@ -2056,9 +2125,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let passed = Wake(0.0, 0.0, vec2(0.0));
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
-    @if(TRACED)
+    @if(TRACED || FROM_DEPTH)
     let to_eye = -ray;
-    @if(!TRACED)
+    @if(!TRACED && !FROM_DEPTH)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
     if windy {
@@ -2128,12 +2197,16 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
-    @if(!SEA_NO_NOISE)
-    let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
-    @if(SEA_NO_NOISE)
-    let ragged = 0.5;
-    let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
-    let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+    var churned = 0.0;
+    // Farther out there is none, however ragged. `noise` is never above 1.
+    if ships.distance < 1.6 {
+        @if(!SEA_NO_NOISE)
+        let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
+        @if(SEA_NO_NOISE)
+        let ragged = 0.5;
+        let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
+        churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+    }
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
     @if(SEA_NO_FOAM)
@@ -2266,7 +2339,8 @@ fn fragment(seen: Varyings) -> PrepassOutput {
         out.depth = prepass_depth(in.world);
     }
     @if(NORMAL_PREPASS)
-    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 1.0);
+    // Everything else writes an alpha of 1. So `from_depth` knows what is water.
+    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 0.0);
     @if(MOTION_VECTOR_PREPASS) {
         let now = view.unjittered_clip_from_world * vec4(in.world, 1.0);
         let before = previous_view_uniforms.unjittered_clip_from_world * vec4(in.before, 1.0);

@@ -270,14 +270,19 @@ mod tests {
     /// Prints how many corners there are, and checks that ships get theirs.
     #[test]
     fn there_is_room_for_every_view() {
-        let seas =
-            [include_str!("../../../../scenarios/m2.sea.ron"), include_str!("../../../../scenarios/storm.sea.ron")];
-        for file in seas {
+        let seas = [
+            ("m2", include_str!("../../../../scenarios/m2.sea.ron")),
+            ("light wind", include_str!("../../../../scenarios/light_wind.sea.ron")),
+            ("storm", include_str!("../../../../scenarios/storm.sea.ron")),
+        ];
+        for (name, file) in seas {
             let sea = SeaState::from_ron(file).unwrap();
             let (swell, ocean) = (Swell::new(&sea), GerstnerOcean::new(sea).unwrap());
             let (spacings, straight) = (Spacings::new(&swell), Straight::new(&ocean));
             for (fov, height, down) in [
                 (60f32, 3.0, 0.1),
+                (60.0, 6.0, 0.3),
+                (40.0, 18.0, 0.3),
                 (50.0, 3.0, 0.1),
                 (50.0, 18.0, 0.1),
                 (50.0, 70.0, 2.0),
@@ -301,7 +306,7 @@ mod tests {
                     let start = std::time::Instant::now();
                     let c = CornerTerms::new(&grid, &view, &straight, ships);
                     println!(
-                        "lens {fov}, {height} m up, {} ships: {} rings x {} = {} k, in {:?}",
+                        "{name}, lens {fov}, {height} m up, {} ships: {} rings x {} = {} k, in {:?}",
                         ships.len(),
                         c.rings,
                         c.spokes,

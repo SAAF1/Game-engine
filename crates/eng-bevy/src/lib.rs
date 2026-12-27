@@ -43,12 +43,27 @@ use bevy::{
     DefaultPlugins,
     app::{PluginGroup, PluginGroupBuilder},
     asset::{AssetPlugin, UnapprovedPathMode},
+    render::{
+        RenderPlugin,
+        settings::{WgpuFeatures, WgpuSettings},
+    },
 };
 
 /// Bevy's `DefaultPlugins`, set up so that models, and the textures beside them, load from any folder.
 /// Bevy blocks that by default because of files from strangers. Ours come with the game.
 pub fn bevy_plugins() -> PluginGroupBuilder {
     DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Allow, ..Default::default() })
+}
+
+/// Whether shaders may count on a single sky. Where a graphics chip has arrays of pictures, Bevy otherwise lets every
+/// pixel search a list of them for the light around it, to blend several rooms, and we have one sky. Our own materials
+/// don't use such arrays for anything else.
+pub fn one_sky(only: bool) -> RenderPlugin {
+    let disabled_features = only.then_some(WgpuFeatures::TEXTURE_BINDING_ARRAY);
+    RenderPlugin {
+        render_creation: WgpuSettings { disabled_features, ..Default::default() }.into(),
+        ..Default::default()
+    }
 }
 
 /// [`EnginePlugins`] for one scene. Without a sea, nothing about water is loaded.

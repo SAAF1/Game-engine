@@ -8,6 +8,7 @@ use crate::{
     engine_plugins,
     look::Look,
     models::CameraCut,
+    one_sky,
     options::{SceneOptions, cinema},
     orbit::OrbitPlugin,
     play::{PlayAgain, PlayPlugin},
@@ -62,7 +63,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         app.insert_resource(cinema);
     }
     app.add_plugins((
-        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(scene.one_sky)),
         engine_plugins(&data),
     ))
     .insert_resource(look)

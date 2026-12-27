@@ -429,7 +429,7 @@ fn dress_cameras(
                 mist: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.mist },
             });
         }
-        if step.rain(look.quality) != RainDetail::Off {
+        if !without.rain && step.rain(look.quality) != RainDetail::Off {
             let (sunlight, sun) = match scan.sun {
                 Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
                 None => (Vec3::NEG_Y, Vec3::ZERO),
@@ -437,7 +437,7 @@ fn dress_cameras(
             let (sky, nits) = (sky.reflections.clone(), scan.nits);
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail: step.rain(look.quality) });
         }
-        if step.wet_mirror(look.quality) {
+        if !without.wet_mirror && step.wet_mirror(look.quality) {
             camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });
         }
         let mut camera = commands.entity(last);

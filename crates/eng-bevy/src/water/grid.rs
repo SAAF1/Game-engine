@@ -247,6 +247,11 @@ fn flat_mesh(along: u32, across: u32) -> Mesh {
     mesh(corners, indices)
 }
 
+/// For [`super::once`]. The shader stretches it over the whole picture.
+pub fn one_triangle() -> Mesh {
+    mesh(vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], vec![0, 1, 2])
+}
+
 /// A square of [`super::breaker`], from 0 to 1.
 pub fn square_mesh() -> Mesh {
     flat_mesh(SQUARE_CELLS, SQUARE_CELLS)

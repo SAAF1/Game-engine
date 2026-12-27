@@ -206,7 +206,9 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("reading surface noise instead of working it out (below zero is what that saves)", |change| {
             change.surface_noise = SurfaceNoise::WorkedOut;
         }),
-        line("haze and drizzle", |change| change.without.haze = true),
+        line("haze", |change| change.without.haze = true),
+        line("rain", |change| change.without.rain = true),
+        line("what wet things mirror", |change| change.without.wet_mirror = true),
         line("smoothing", |change| change.without.smoothing = true),
         line("shadows", |change| change.without.shadows = true),
         line("glow", |change| change.without.glow = true),
@@ -923,7 +925,7 @@ mod tests {
     fn a_few_lines_can_be_picked() {
         let picked = |only| Costs { size: (1280, 720), minutes: 1.0, only, part: None };
         let names: Vec<_> = changes(Kind::Costs(picked("glow, mirror"))).iter().map(|change| change.name).collect();
-        assert_eq!(names, ["everything", "mirror", "glow"]);
+        assert_eq!(names, ["everything", "mirror", "what wet things mirror", "glow"]);
         assert_eq!(picked("no such thing").count(), 0);
         assert!(picked("").count() > 10);
     }
@@ -940,7 +942,8 @@ mod tests {
         {
             let (first, rest) = (&changes[0], &changes[1..]);
             for change in rest.iter().filter(|change| change.name != "like the first again") {
-                let Without { shadows, occlusion, smoothing, glow, sky_light, haze, finish } = change.without;
+                let Without { shadows, occlusion, smoothing, glow, sky_light, haze, rain, wet_mirror, finish } =
+                    change.without;
                 let switches = [
                     shadows,
                     occlusion,
@@ -950,6 +953,8 @@ mod tests {
                     change.sea_keeps_pixels,
                     change.surface_noise != first.surface_noise,
                     haze,
+                    rain,
+                    wet_mirror,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,

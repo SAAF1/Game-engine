@@ -3,7 +3,7 @@
 (wind: Some((
     wind_speed_10m: 3.0,
     heading_deg: 210.0,
-    fetch: 40000.0,
+    fetch: 15000.0,
     seed: 1,
     sharpness: 1.0,
     swell: [(height: 0.3, period: 9.0, heading_deg: 185.0)],
