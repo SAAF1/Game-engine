@@ -64,6 +64,10 @@ struct Detail {
 /// Metres from the middle to the farthest corner. A person has about 1.1.
 const SMALL: f32 = 2.0;
 
+/// How many of the coarsest detail levels small things do without, to measure what those save.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct WithoutCoarsest(pub usize);
+
 /// The detail level for a shadow map that covers `reach` metres. Never finer than what is `seen`: that would only cost.
 /// For ships, the map for close-ups has to match the outline exactly. Further away the coarsest does.
 fn shadow_level(quality: Quality, reach: f32, small: bool, seen: usize, last: usize) -> usize {
@@ -129,6 +133,7 @@ impl Plugin for ModelPlugin {
         app.init_resource::<SceneStatus>()
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
+            .init_resource::<WithoutCoarsest>()
             .add_systems(PreUpdate, (add_scenes, check_status))
             .add_systems(Update, choose_levels.after(SceneSet::Draw))
             .add_systems(
@@ -267,7 +272,7 @@ fn choose_levels(
     mut models: Query<(Entity, &mut Model)>,
     mut cut: ResMut<CameraCut>,
     suns: Query<&CascadeShadowConfig>,
-    look: Option<Res<Look>>,
+    (look, without): (Option<Res<Look>>, Res<WithoutCoarsest>),
     mut commands: Commands,
 ) {
     let quality = look.map(|look| look.quality).unwrap_or_default();
@@ -281,9 +286,12 @@ fn choose_levels(
         let radius = parts.radius * place.scale().max_element();
         let small = radius < SMALL;
         let height = screen_height(radius, distance, fov);
-        let limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
+        let mut limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
+        if small {
+            limits.truncate(limits.len().saturating_sub(without.0).max(1));
+        }
         let level = choose(&limits, height, parts.level.filter(|_| !cut));
-        let last = lods.len().saturating_sub(1);
+        let last = limits.len().saturating_sub(1);
         let shadows =
             suns.iter().flat_map(|maps| &maps.bounds).map(|&reach| shadow_level(quality, reach, small, level, last));
         let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);

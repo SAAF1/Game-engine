@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     cinema::DrawnShare,
     look::Without,
+    models::WithoutCoarsest,
     scene::{SceneCamera, Thing},
     shaders::ShaderProblems,
     surface::ConstantNoise,
@@ -36,6 +37,7 @@ struct Change {
     constant_noise: bool,
     /// How many of the people are drawn. All of them if `None`.
     people: Option<usize>,
+    without_coarsest: usize,
     share: f32,
     /// `None` leaves it as the program was started.
     mirror: Option<bool>,
@@ -64,6 +66,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         sea: SeaWork::default(),
         constant_noise: false,
         people: None,
+        without_coarsest: 0,
         share: 1.0,
         mirror: None,
         without_sea: false,
@@ -122,6 +125,12 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("following rays to the sea only once (below zero is what that saves)", |change| {
             change.sea.traced_twice = true;
         }),
+        line("keeping the waves from picture to picture (below zero is what that saves)", |change| {
+            change.sea.added_up = true;
+        }),
+        line("near a shore, reading the waves instead of adding them up for each pixel (the same)", |change| {
+            change.sea.added_up_per_pixel = true;
+        }),
         line("mirror", |change| change.mirror = Some(false)),
         line("corner shading", |change| change.without.occlusion = true),
         line("surface noise", |change| change.constant_noise = true),
@@ -131,6 +140,9 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("glow", |change| change.without.glow = true),
         line("sharpness and grain", |change| change.without.finish = true),
         line("people", |change| change.people = Some(0)),
+        line("small things' coarsest detail level (below zero is what that saves)", |change| {
+            change.without_coarsest = 1
+        }),
         line("three quarters of all pixels", |change| {
             change.size = (change.size.0 / 2, change.size.1 / 2);
         }),
@@ -225,7 +237,7 @@ fn switch(
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<ConstantNoise>),
-    (mut share, mut mirror): (ResMut<DrawnShare>, ResMut<WaterMirror>),
+    (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     sea: Query<Entity, Sea>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
@@ -242,6 +254,7 @@ fn switch(
     work.set_if_neq(change.sea);
     noise.set_if_neq(ConstantNoise(change.constant_noise));
     share.set_if_neq(DrawnShare(change.share));
+    coarsest.set_if_neq(WithoutCoarsest(change.without_coarsest));
     if let Some(on) = change.mirror
         && mirror.0 != on
     {
@@ -619,6 +632,7 @@ mod tests {
                     haze,
                     finish,
                     change.people.is_some(),
+                    change.without_coarsest != first.without_coarsest,
                     change.share != first.share,
                     change.mirror != first.mirror,
                     change.without_sea,
