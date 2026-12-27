@@ -386,7 +386,7 @@ fn covered_by_patch(in: Varyings) -> bool {
 
 /// Triangles as small as a pixel of a spyglass would take a million of them. So there each pixel follows its
 /// own ray to the waves, and gets exact water. That also holds still however the camera moves.
-@if(TRACED)
+@if(TRACED || GRID)
 struct Hit {
     found: bool,
     above: bool,
@@ -701,6 +701,32 @@ fn look(cell: Cell, eye: vec3<f32>, along: vec2<f32>, x: f32, t: f32, drift: ptr
     return Look(height.x + chop.x, slope, moved);
 }
 
+/// Where a place on the mesh lies between the points, and how the long waves slope there.
+@if(GRID && !TRACED)
+fn place_in_grid(world: vec3<f32>, rest: vec2<f32>) -> Hit {
+    let away = world.xz - grid.eye.xz;
+    let turn = turn_of(vec3(away.x, 0.0, away.y));
+    let r = max(length(away), 0.01);
+    var ring = 0u;
+    var end = grid.rings - 1u;
+    while ring + 1u < end {
+        let middle = (ring + end) / 2u;
+        if ring_radius(middle) <= r {
+            ring = middle;
+        } else {
+            end = middle;
+        }
+    }
+    let cell = cell_at(ring, turn);
+    let near = cell.near;
+    let far = cell.far;
+    let x = saturate((r - cell.r) / cell.size);
+    let rise = curve(near.height.x, near.rise.x * cell.size, far.height.x, far.rise.x * cell.size, x).y / cell.size;
+    let turned = curve(near.height.y, near.rise.y * cell.size, far.height.y, far.rise.y * cell.size, x).x / r;
+    let along = away / r;
+    return Hit(true, true, world, rest, along * rise + vec2(-along.y, along.x) * turned, ring, x, turn);
+}
+
 /// How far from a hit the exact water can be. The flatter the ray, the further.
 @if(GRID)
 fn exact_within(hit: Hit, ray: vec3<f32>, side: f32, t: f32) -> f32 {
@@ -718,7 +744,7 @@ fn turn_of(ray: vec3<f32>) -> f32 {
 /// What `trace` finds, but quickly: the depth prepass already followed this ray, so this only looks at the water where
 /// the prepass ended. If it ended at something else, no water is seen here, and nothing is found. The sea writes its own
 /// depth, so without this the graphics card would work out all water behind ships and decks too.
-@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID && !TRACED_TWICE)
+@if(!PREPASS_PIPELINE && TRACED && DEPTH_PREPASS && GRID && !TRACED_TWICE)
 fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
     var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     let side = points[0].side;
@@ -774,7 +800,7 @@ fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
 }
 
 /// Leaves out what lies behind something.
-@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
+@if(!PREPASS_PIPELINE && TRACED && DEPTH_PREPASS && GRID)
 fn visible(found: Hit, depth: f32) -> Hit {
     var hit = found;
     // Water itself is there too, a rounding error nearer or further.
@@ -783,7 +809,7 @@ fn visible(found: Hit, depth: f32) -> Hit {
 }
 
 /// Whether a line passes over the box with the shore in it.
-@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
+@if(!PREPASS_PIPELINE && TRACED && DEPTH_PREPASS && GRID)
 fn crosses_shore(a: vec2<f32>, b: vec2<f32>) -> bool {
     if sea.shore.size.x == 0u {
         return false;
@@ -800,7 +826,7 @@ fn crosses_shore(a: vec2<f32>, b: vec2<f32>) -> bool {
 }
 
 /// Finds the first water a ray meets, between the points that `view_grid.wesl` worked out for this picture.
-@if(GRID)
+@if(TRACED && GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     let side = points[0].side;
@@ -975,7 +1001,7 @@ fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
 }
 
 /// As `real_water`, with chop. `drift` is how far the chop carries this water sideways.
-@if(GRID)
+@if(TRACED && GRID)
 fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<function, vec2<f32>>, t: f32) -> vec3<f32> {
     var water = real_water(at - *drift, sideways);
     var chop = chop_at(at - *drift - *sideways, t);
@@ -989,7 +1015,7 @@ fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<fun
 }
 
 /// Follows a ray along a short `stretch` to the exact waves. Too slow for every pixel.
-@if(GRID)
+@if(TRACED && GRID)
 fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, moved: vec2<f32>) -> Hit {
     var hit = Hit(false, side > 0.0, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     var sideways = moved;
@@ -1752,6 +1778,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
 
     var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    @if(GRID && !TRACED)
+    let hit = place_in_grid(in.world, in.rest);
     @if(GRID) {
         let mixed = mix_points(hit);
         start.slope = seen_slope(hit, mixed, view.world_position, dx, dy);

@@ -8,6 +8,7 @@
 
 use super::{
     grid::View,
+    kept::{self, Kept, KeptTerms, Plan, Reach},
     sea::{MAX_WAVES, Swell, WaveTerm},
 };
 use bevy::{
@@ -20,14 +21,21 @@ use bevy::{
         extract_resource::{ExtractResource, ExtractResourcePlugin},
         render_asset::RenderAssets,
         render_resource::{
-            binding_types::{storage_buffer_sized, uniform_buffer},
+            binding_types::{storage_buffer_read_only_sized, storage_buffer_sized, uniform_buffer},
             *,
         },
         renderer::{RenderContext, RenderGraph, RenderQueue},
         storage::{GpuShaderBuffer, ShaderBuffer},
     },
 };
-use std::f32::consts::{PI, TAU};
+use eng_core::DVec3;
+use std::{
+    f32::consts::{PI, TAU},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+};
 
 /// The same number, divided by 4, is in both shaders.
 const MOST_RINGS: usize = 8192;
@@ -348,15 +356,39 @@ impl GridTerms {
         (self.side, self.chop) = (if above_water { 1.0 } else { -1.0 }, chop);
     }
 
+    /// Decides what to work out of the waves in this view, see [`kept`]. `origin` is Bevy's (0, 0, 0), and
+    /// `lens` the height of the picture in radians.
+    pub fn plan(&self, kept: &mut Kept, origin: DVec3, waves: &[WaveTerm], time: f64, lens: f32) -> Option<Plan> {
+        let radii = self.radii.iter().flat_map(|r| r.to_array()).take(self.rings as usize);
+        let rings: Vec<_> = radii.enumerate().map(|(i, r)| (r, r * self.step * self.stride(i as u32) as f32)).collect();
+        let half = (self.spokes - 1) as f32 * self.step / 2.0;
+        let reach = Reach { rings: &rings, middle: self.ahead.to_angle() + self.first_angle + half, half, lens };
+        kept.plan(&reach, self.eye.as_dvec3() + origin, origin, waves, time)
+    }
+
+    /// The shader has the same.
+    fn stride(&self, ring: u32) -> u32 {
+        1 << self.sparse.to_array().iter().filter(|before| ring < **before).count()
+    }
+
     /// Whether there is anything to draw it from.
     pub fn exists(&self) -> bool {
         self.rings > 0
     }
 
+    /// Where some of the points are, and how far from the eye.
     #[cfg(test)]
-    fn count(&self) -> u32 {
-        let stride = |ring: u32| 1 << self.sparse.to_array().iter().filter(|before| ring < **before).count();
-        (0..self.rings).map(|ring| self.spokes.div_ceil(stride(ring))).sum()
+    pub fn places(&self, rings: usize, spokes: usize) -> impl Iterator<Item = (Vec2, f32)> {
+        let radii = self.radii.iter().flat_map(|r| r.to_array()).take(self.rings as usize).step_by(rings);
+        radii.flat_map(move |r| {
+            let angles = (0..self.spokes).step_by(spokes).map(|i| self.first_angle + i as f32 * self.step);
+            angles.map(move |angle| (self.eye.xz() + r * self.ahead.rotate(Vec2::from_angle(angle)), r))
+        })
+    }
+
+    #[cfg(test)]
+    pub fn count(&self) -> u32 {
+        (0..self.rings).map(|ring| self.spokes.div_ceil(self.stride(ring))).sum()
     }
 }
 
@@ -371,18 +403,44 @@ pub struct ViewGrid {
     pub motions: Handle<ShaderBuffer>,
     /// The points are already there, from an earlier picture.
     pub worked_out: bool,
+    /// Whether rays are followed to the points. Otherwise nobody asks how steeply a line climbs to them.
+    pub traced: bool,
+    /// What to do for the waves that are kept. Without it, all of them are added up for every point.
+    pub plan: Option<Arc<Plan>>,
+    nodes: Handle<ShaderBuffer>,
+    sums: Handle<ShaderBuffer>,
+    /// Set when a picture's plan was not carried out, so that the next has to start afresh.
+    missed: Arc<AtomicBool>,
 }
 
 impl ViewGrid {
     /// A sea written by hand has so few waves that it doesn't need this, and only gets the smallest buffers.
     pub fn new(needed: bool, buffers: &mut Assets<ShaderBuffer>) -> Self {
-        let mut buffer = |bytes: u64| {
-            let count = if needed { MOST_POINTS as u64 } else { 1 };
-            buffers.add(ShaderBuffer::with_size(count * bytes, RenderAssetUsages::RENDER_WORLD))
+        let mut sized = |bytes: u64| {
+            let bytes = if needed { bytes } else { POINT_BYTES };
+            buffers.add(ShaderBuffer::with_size(bytes, RenderAssetUsages::RENDER_WORLD))
         };
-        let (points, climbs, motions) = (buffer(POINT_BYTES), buffer(8), buffer(16));
+        let [points, climbs, motions, sums] = [POINT_BYTES, 8, 16, 8].map(|bytes| sized(MOST_POINTS as u64 * bytes));
+        let nodes = sized(kept::buffer_bytes());
         let (place, waves) = (GridTerms::default(), [WaveTerm::default(); MAX_WAVES]);
-        Self { place, waves, points, climbs, motions, worked_out: false }
+        Self {
+            place,
+            waves,
+            points,
+            climbs,
+            motions,
+            worked_out: false,
+            traced: true,
+            plan: None,
+            nodes,
+            sums,
+            missed: default(),
+        }
+    }
+
+    /// Whether the last plan was not carried out. Asks only once.
+    pub fn missed(&self) -> bool {
+        self.missed.swap(false, Relaxed)
     }
 }
 
@@ -397,11 +455,23 @@ impl Plugin for ViewGridPlugin {
     }
 }
 
+/// In the order they run in.
+const STEPS: [&str; 7] = [
+    "work_out_nodes",
+    "work_out_hidden",
+    "work_out_spread",
+    "work_out_points",
+    "add_up_slopes",
+    "work_out_slopes",
+    "work_out_climbs",
+];
+
 #[derive(Resource)]
 struct Steps {
     layout: BindGroupLayoutDescriptor,
-    points: CachedComputePipelineId,
-    climbs: CachedComputePipelineId,
+    pipelines: [CachedComputePipelineId; STEPS.len()],
+    /// Of the last plan that was carried out.
+    number: u64,
 }
 
 fn start(mut commands: Commands, assets: Res<AssetServer>, pipelines: Res<PipelineCache>) {
@@ -415,11 +485,15 @@ fn start(mut commands: Commands, assets: Res<AssetServer>, pipelines: Res<Pipeli
                 storage_buffer_sized(false, None),
                 storage_buffer_sized(false, None),
                 storage_buffer_sized(false, None),
+                uniform_buffer::<KeptTerms>(false),
+                storage_buffer_sized(false, None),
+                storage_buffer_read_only_sized(false, None),
+                storage_buffer_sized(false, None),
             ),
         ),
     );
     let shader = load_embedded_asset!(&*assets, "view_grid.wesl");
-    let step = |name: &'static str| {
+    let pipelines = STEPS.map(|name| {
         pipelines.queue_compute_pipeline(ComputePipelineDescriptor {
             label: Some(name.into()),
             layout: vec![layout.clone()],
@@ -427,28 +501,41 @@ fn start(mut commands: Commands, assets: Res<AssetServer>, pipelines: Res<Pipeli
             entry_point: Some(name.into()),
             ..default()
         })
-    };
-    let (points, climbs) = (step("work_out_points"), step("work_out_climbs"));
-    commands.insert_resource(Steps { layout, points, climbs });
+    });
+    commands.insert_resource(Steps { layout, pipelines, number: 0 });
 }
 
 fn work_out(
     mut context: RenderContext,
     grid: Option<Res<ViewGrid>>,
-    steps: Res<Steps>,
+    mut steps: ResMut<Steps>,
     pipelines: Res<PipelineCache>,
     buffers: Res<RenderAssets<GpuShaderBuffer>>,
     queue: Res<RenderQueue>,
     cameras: Query<(), With<ExtractedCamera>>,
 ) {
-    let Some(grid) = grid.filter(|grid| grid.place.exists() && !grid.worked_out && !cameras.is_empty()) else { return };
-    let [Some(points), Some(climbs), Some(motions)] =
-        [&grid.points, &grid.climbs, &grid.motions].map(|buffer| buffers.get(buffer))
+    let Some(grid) = grid.filter(|grid| grid.place.exists() && !grid.worked_out) else { return };
+    // Whatever stops this, the next plan has to know.
+    let plan = grid.plan.as_ref().filter(|plan| plan.fresh || plan.number == steps.number + 1);
+    grid.missed.store(grid.plan.is_some(), Relaxed);
+    if cameras.is_empty() {
+        return;
+    }
+    let [Some(points), Some(climbs), Some(motions), Some(nodes), Some(sums)] =
+        [&grid.points, &grid.climbs, &grid.motions, &grid.nodes, &grid.sums].map(|buffer| buffers.get(buffer))
     else {
         return;
     };
-    let (Some(first), Some(second)) =
-        (pipelines.get_compute_pipeline(steps.points), pipelines.get_compute_pipeline(steps.climbs))
+    let ready = steps.pipelines.map(|id| pipelines.get_compute_pipeline(id));
+    let [
+        Some(work_nodes),
+        Some(hidden),
+        Some(spread),
+        Some(work_points),
+        Some(add_up),
+        Some(slopes),
+        Some(work_climbs),
+    ] = ready
     else {
         return;
     };
@@ -456,6 +543,10 @@ fn work_out(
     place.write_buffer(context.render_device(), &queue);
     let mut waves = UniformBuffer::from(grid.waves);
     waves.write_buffer(context.render_device(), &queue);
+    let mut kept = UniformBuffer::from(plan.map_or_else(default, |plan| plan.terms));
+    kept.write_buffer(context.render_device(), &queue);
+    let mut table = StorageBuffer::from(plan.map_or_else(Vec::new, |plan| plan.table.clone()));
+    table.write_buffer(context.render_device(), &queue);
     let group = context.render_device().create_bind_group(
         "view_grid",
         &pipelines.get_bind_group_layout(&steps.layout),
@@ -465,16 +556,36 @@ fn work_out(
             points.buffer.as_entire_buffer_binding(),
             climbs.buffer.as_entire_buffer_binding(),
             motions.buffer.as_entire_buffer_binding(),
+            &kept,
+            nodes.buffer.as_entire_buffer_binding(),
+            &table,
+            sums.buffer.as_entire_buffer_binding(),
         )),
     );
     let mut pass =
         context.command_encoder().begin_compute_pass(&ComputePassDescriptor { label: Some("view_grid"), ..default() });
     pass.set_bind_group(0, &group, &[]);
-    pass.set_pipeline(first);
     let GridTerms { rings, spokes, .. } = grid.place;
-    pass.dispatch_workgroups(rings.div_ceil(8), spokes.div_ceil(8), 1);
-    pass.set_pipeline(second);
-    pass.dispatch_workgroups(spokes.div_ceil(16), 1, 1);
+    let mut run = |pipeline, [x, y]: [u32; 2]| {
+        pass.set_pipeline(pipeline);
+        pass.dispatch_workgroups(x, y, 1);
+    };
+    let each_point = [rings.div_ceil(8), spokes.div_ceil(8)];
+    if let Some(plan) = plan {
+        run(work_nodes, [plan.jobs, 1]);
+        run(hidden, [17, 5]);
+        run(spread, [rings.div_ceil(64), 1]);
+        run(work_points, each_point);
+        run(add_up, [spokes.div_ceil(16), 1]);
+        run(slopes, each_point);
+        steps.number = plan.number;
+        grid.missed.store(false, Relaxed);
+    } else {
+        run(work_points, each_point);
+    }
+    if grid.traced {
+        run(work_climbs, [spokes.div_ceil(16), 1]);
+    }
 }
 
 #[cfg(test)]

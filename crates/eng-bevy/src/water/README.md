@@ -6,6 +6,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `sea.rs` | Wave phases in `f64`, relative to the render origin. Adds distant waves and ripples that only tilt the light |
 | `ripples.rs` | The short waves of a wind's sea: three tiles of slopes, transformed on the CPU each frame |
 | `view_grid.rs`, `view_grid.wesl` | A wind's sea, worked out once per picture on the GPU for the pixels to read |
+| `kept.rs` | Which parts of that sea are kept from picture to picture, on the processor. It has no GPU code of its own |
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
@@ -28,6 +29,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
 - **A sea made by a wind** ([how](../../../eng-ocean/README.md#a-sea-made-by-a-wind)) needs no made-up waves. Its long waves are the simulation's, and `ripples.rs` adds the rest of the same spectrum.
 - **A wind's sea is worked out once per picture, not per pixel** (`view_grid.rs`). A compute step adds up the 112 long waves at up to 1.4 million points on spokes around the eye, inside the view only. Each pixel looks along one spoke, so it finds the first water it meets by halving a list, and reads the exact shape between the points. That passes gate 5 through every lens: at most 4 mm nearby and 0.80 pixels further out. A normal lens needs about 0.5 million points, so half as many wave sums as one for every pixel. A spyglass needs 1.2 million. Not measured on a real GPU.
+- **Its waves are added up only now and then** (`kept.rs`). Tiles of 9 × 9 nodes stay at their place in the world, 2 to 90 metres between nodes, and hold two moments each. The points on the spokes are curves through those nodes and a mix of the two moments, about 25 times less work. Lenses narrower than 26° still add up every wave, because the nodes aren't exact enough for them. Near a shore the mesh draws the sea, and its pixels read their slopes from the same points.
 - **Motion vectors** follow the real waves' surface, from the phases in the last picture. Ripples and foam are only shading
   that slides over it, so smoothing over several frames still softens them a little.
 - **Wakes** follow from a ship's recorded path, never from earlier pictures. They change light and foam only, not the surface.

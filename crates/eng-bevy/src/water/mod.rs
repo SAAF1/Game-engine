@@ -4,6 +4,7 @@ mod chop;
 mod film;
 mod grid;
 mod hulls;
+mod kept;
 pub mod mirror;
 mod ripples;
 mod sea;
@@ -40,10 +41,12 @@ use eng_core::DVec3;
 use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
+use kept::Kept;
 use sea::{MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
 use spray::{BURSTS, Bow, Burst, SprayMaterial};
 use std::collections::HashMap;
+use std::sync::Arc;
 use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
@@ -73,6 +76,10 @@ pub struct SeaWork {
     pub traced_twice: bool,
     /// The waves aren't worked out again for each picture. They stand still.
     pub frozen: bool,
+    /// All waves are added up again for every point of every picture, instead of kept as [`kept`] does.
+    pub added_up: bool,
+    /// With a shore, every pixel adds up all waves for its light, instead of reading them from [`view_grid`].
+    pub added_up_per_pixel: bool,
 }
 
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
@@ -92,6 +99,7 @@ struct WaterMaterial {
     keep_every_pixel: bool,
     /// See [`SeaWork`].
     traced_twice: bool,
+    added_up_per_pixel: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
@@ -176,7 +184,7 @@ struct WaterKey {
     traced_twice: bool,
     /// Each pixel follows its own ray to the water, as through a spyglass. A normal lens doesn't pay for it.
     traced: bool,
-    /// Those rays read the water from [`view_grid`].
+    /// Pixels read the water from [`view_grid`].
     grid: bool,
     /// Only where there is a shore is water see-through.
     shore: bool,
@@ -188,7 +196,7 @@ impl From<&WaterMaterial> for WaterKey {
             keep_every_pixel: material.keep_every_pixel,
             traced_twice: material.traced_twice,
             traced: material.sea.pixel > 0.0,
-            grid: material.grid.exists(),
+            grid: material.grid.exists() && !material.added_up_per_pixel,
             shore: material.sea.shore.exists(),
         }
     }
@@ -448,8 +456,8 @@ fn spawn(
     if prepared.swell.ripples.is_some() && GridTerms::too_rough(&prepared.swell, &prepared.spacings) > TOO_ROUGH {
         warn!("this sea is so rough that far water may be more than a pixel off through a strong spyglass");
     }
-    // The shore's waves are drawn on the mesh, which the grid doesn't know about.
-    let view_grid = ViewGrid::new(prepared.swell.ripples.is_some() && prepared.floor.is_none(), &mut buffers);
+    commands.insert_resource(Kept::new(&prepared.swell));
+    let view_grid = ViewGrid::new(prepared.swell.ripples.is_some(), &mut buffers);
     let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
     let material = materials.add(WaterMaterial {
         grid: view_grid.place,
@@ -458,6 +466,7 @@ fn spawn(
         motions: view_grid.motions.clone(),
         keep_every_pixel: false,
         traced_twice: false,
+        added_up_per_pixel: false,
         mirror,
         ripples_0,
         ripples_1,
@@ -523,7 +532,7 @@ fn update(
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
-    (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
+    (mut view_grid, mut kept, mut sprays): (ResMut<ViewGrid>, ResMut<Kept>, ResMut<Assets<SprayMaterial>>),
     bursts: Res<film::Bursts>,
     mut last: Local<Option<f64>>,
 ) {
@@ -538,11 +547,15 @@ fn update(
         drawn.pictures += 1;
         terms.pixel = view.pixel;
     }
-    if prepared.swell.ripples.is_some() && prepared.floor.is_none() {
+    let windy = prepared.swell.ripples.is_some();
+    // The shore's waves are drawn on the mesh, which the points don't know about. Only the light reads them there.
+    if windy && prepared.floor.is_none() {
         terms.pixel = view.pixel;
-        view_grid.worked_out = work.frozen && view_grid.place.exists();
     }
-    if prepared.swell.ripples.is_some() && prepared.floor.is_none() && !view_grid.worked_out {
+    view_grid.traced = terms.pixel > 0.0;
+    view_grid.worked_out =
+        !windy || (work.frozen && view_grid.place.exists()) || (work.added_up_per_pixel && prepared.floor.is_some());
+    if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
         let eye = view.eye.as_dvec3() + origin.0;
@@ -551,6 +564,11 @@ fn update(
             .place
             .see(eye.y >= water, prepared.swell.chop.as_ref().map_or(0.0, |c| chop::highest(c, frame.0.time)));
         view_grid.waves = terms.waves;
+        if view_grid.missed() || work.added_up {
+            kept.forget();
+        }
+        let plan = || view_grid.place.plan(&mut kept, origin.0, &terms.waves, frame.0.time, view.pixel * 1080.0);
+        view_grid.plan = (!work.added_up).then(plan).flatten().map(Arc::new);
     }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
@@ -562,9 +580,10 @@ fn update(
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
     let current = water.iter().next().and_then(|(_, _, material)| materials.get(&material.0));
-    let wanted = (keep_every_pixel.0, work.traced_twice);
-    if let Some(mut other) = current.filter(|now| (now.keep_every_pixel, now.traced_twice) != wanted).cloned() {
-        (other.keep_every_pixel, other.traced_twice) = wanted;
+    let wanted = (keep_every_pixel.0, work.traced_twice, work.added_up_per_pixel && prepared.floor.is_some());
+    let now = |of: &WaterMaterial| (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel);
+    if let Some(mut other) = current.filter(|current| now(current) != wanted).cloned() {
+        (other.keep_every_pixel, other.traced_twice, other.added_up_per_pixel) = wanted;
         let other = materials.add(other);
         water.iter_mut().for_each(|(_, _, mut material)| material.0 = other.clone());
     }
