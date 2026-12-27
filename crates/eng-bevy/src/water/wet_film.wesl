@@ -9,11 +9,11 @@ import bevy_pbr::render::{
 import super::film::noise;
 import super::wet::wetness_at;
 
-struct DeckFilm {
+struct WetFilm {
     ship_from_render: mat4x4<f32>,
 }
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> deck: DeckFilm;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> deck: WetFilm;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {

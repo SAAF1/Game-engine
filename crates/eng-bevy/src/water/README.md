@@ -14,7 +14,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `splash.rs`, `drops.wesl`, `splash.wesl` | What falls into the sea: the drops it throws up, and the ring of foam and waves it leaves |
 | `blows.rs` | Where waves strike a hull, how hard, and when: ten places along each side and the stern. `splash.rs` throws up the water |
 | `wet.rs`, `wet.wesl` | How wet every place on a ship is after spray came on board, for any material to ask |
-| `wet_deck.wesl` | A film of water on deck, until materials ask that themselves |
+| `wet_film.wesl` | A film of water on deck, until materials ask that themselves |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
 | `shore.rs` | How deep the water is near land and when waves arrive there |

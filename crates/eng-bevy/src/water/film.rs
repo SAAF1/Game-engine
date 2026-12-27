@@ -9,7 +9,7 @@ use super::{
     hulls::MAX_HULLS,
     splash::NoSplashes,
     spray::{BURSTS, Bow, Burst, FLIGHT},
-    wet::{self, DeckFilm, Wetted},
+    wet::{self, WetFilm, Wetted},
 };
 use crate::{
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
@@ -174,12 +174,12 @@ fn near_water(
 fn dress(
     mut commands: Commands,
     prepared: Res<Prepared>,
-    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>, Without<wet::OnDeck>)>,
+    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>, Without<wet::OnBoard>)>,
     above: Query<(Option<&Thing>, Option<&ChildOf>, Option<&Transform>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
-    (mut wetted, mut decks, mut deck_materials): (ResMut<Wetted>, ResMut<wet::Decks>, ResMut<Assets<DeckFilm>>),
+    (mut wetted, mut wet_films, mut wet_materials): (ResMut<Wetted>, ResMut<wet::WetFilms>, ResMut<Assets<WetFilm>>),
 ) {
     for (mesh, shape) in &new {
         let mut entity = mesh;
@@ -207,9 +207,9 @@ fn dress(
                 .get(&shape.0)
                 .and_then(|mesh| wetted.board(name, mesh, &place, mask, sides[0].y as f32, [low, high]));
             if let Some(part) = deck {
-                let material = decks.get_or_add(name, &mut deck_materials, &wetted);
+                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted);
                 commands.spawn((
-                    wet::OnDeck(name.clone()),
+                    wet::OnBoard(name.clone()),
                     Mesh3d(meshes.add(part)),
                     MeshMaterial3d(material),
                     Visibility::Hidden,

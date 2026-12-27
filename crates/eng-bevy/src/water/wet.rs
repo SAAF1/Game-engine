@@ -79,7 +79,7 @@ fn buffer(ships: impl Iterator<Item = Rows>) -> ShaderBuffer {
 pub struct Wetted {
     pub buffer: Handle<ShaderBuffer>,
     /// How high the deck is, by the ship's name.
-    decks: HashMap<String, Box<Deck>>,
+    floors: HashMap<String, Box<Floor>>,
     /// The ships with something wet on them.
     wet: Vec<String>,
 }
@@ -87,8 +87,8 @@ pub struct Wetted {
 /// In each square the deck is looked for at a few places, or a gun or a gap between planks would count as the deck.
 const PROBES: [[f32; 2]; 5] = [[0.5, 0.5], [0.2, 0.25], [0.8, 0.3], [0.25, 0.8], [0.75, 0.75]];
 /// Higher than anything, where no deck was found.
-const NO_DECK: f32 = 1.0e9;
-type Deck = [[f32; PROBES.len()]; SQUARES];
+const NO_FLOOR: f32 = 1.0e9;
+type Floor = [[f32; PROBES.len()]; SQUARES];
 
 impl Wetted {
     /// The part of `mesh` that is inside the ship `name`, above `water`: her deck and what stands on it, and rooms, which
@@ -107,7 +107,7 @@ impl Wetted {
         if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
             return None;
         }
-        let deck = self.decks.entry(name.to_owned()).or_insert_with(|| Box::new([[f32::MIN; PROBES.len()]; SQUARES]));
+        let deck = self.floors.entry(name.to_owned()).or_insert_with(|| Box::new([[f32::MIN; PROBES.len()]; SQUARES]));
         let square = Vec2::new((high.x - low.x) / ACROSS as f32, (high.z - low.z) / ALONG as f32);
         let mut wanted = Vec::new();
         for t in order(mesh, corners.len()).chunks_exact(3) {
@@ -157,42 +157,42 @@ impl Wetted {
     }
 
     fn deck(&self, name: &str, square: usize) -> f32 {
-        let Some(deck) = self.decks.get(name) else { return NO_DECK };
+        let Some(deck) = self.floors.get(name) else { return NO_FLOOR };
         let found = deck[square].iter().copied().filter(|y| *y > f32::MIN);
-        found.reduce(f32::min).unwrap_or(NO_DECK)
+        found.reduce(f32::min).unwrap_or(NO_FLOOR)
     }
 }
 
 /// The film of water over one mesh on a ship's deck. Materials that ask `wetness_at` themselves don't need it.
 #[derive(Component)]
-pub struct OnDeck(pub String);
+pub struct OnBoard(pub String);
 
 /// One for each ship.
 #[derive(Resource, Default)]
-pub struct Decks(HashMap<String, Handle<DeckFilm>>);
+pub struct WetFilms(HashMap<String, Handle<WetFilm>>);
 
-impl Decks {
-    pub fn get_or_add(&mut self, name: &str, films: &mut Assets<DeckFilm>, wetted: &Wetted) -> Handle<DeckFilm> {
-        let new = || DeckFilm { ship_from_render: Mat4::IDENTITY, wet_ships: wetted.buffer.clone() };
+impl WetFilms {
+    pub fn get_or_add(&mut self, name: &str, films: &mut Assets<WetFilm>, wetted: &Wetted) -> Handle<WetFilm> {
+        let new = || WetFilm { ship_from_render: Mat4::IDENTITY, wet_ships: wetted.buffer.clone() };
         self.0.entry(name.to_owned()).or_insert_with(|| films.add(new())).clone()
     }
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
-pub struct DeckFilm {
+pub struct WetFilm {
     #[uniform(0)]
     ship_from_render: Mat4,
     #[storage(110, read_only)]
     wet_ships: Handle<ShaderBuffer>,
 }
 
-impl Material for DeckFilm {
+impl Material for WetFilm {
     fn vertex_shader() -> ShaderRef {
         // The same places as the surfaces it lies on.
         "embedded://eng_bevy/surface/vertex.wesl".into()
     }
     fn fragment_shader() -> ShaderRef {
-        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("wet_deck.wesl")).with_source("embedded"))
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("wet_film.wesl")).with_source("embedded"))
     }
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
@@ -215,19 +215,19 @@ struct Shared(#[allow(dead_code)] Handle<Shader>);
 
 pub fn build(app: &mut App) {
     embedded_asset!(app, "wet.wesl");
-    embedded_asset!(app, "wet_deck.wesl");
+    embedded_asset!(app, "wet_film.wesl");
     let shared = AssetPath::from_path_buf(embedded_path!("wet.wesl")).with_source("embedded");
     let shared = app.world().resource::<AssetServer>().load(shared);
     app.insert_resource(Shared(shared));
-    app.add_plugins(MaterialPlugin::<DeckFilm>::default()).init_resource::<Wetted>().init_resource::<Decks>();
+    app.add_plugins(MaterialPlugin::<WetFilm>::default()).init_resource::<Wetted>().init_resource::<WetFilms>();
 }
 
 /// Shows the film on ships that have something wet on deck, and only there.
 pub fn show(
     wetted: Res<Wetted>,
-    (decks, frame, origin): (Res<Decks>, Res<CurrentFrame>, Res<Origin>),
-    mut films: ResMut<Assets<DeckFilm>>,
-    mut parts: Query<(&OnDeck, &mut Visibility)>,
+    (own, frame, origin): (Res<WetFilms>, Res<CurrentFrame>, Res<Origin>),
+    mut films: ResMut<Assets<WetFilm>>,
+    mut parts: Query<(&OnBoard, &mut Visibility)>,
 ) {
     for (on, mut visibility) in &mut parts {
         let wet = wetted.wet.contains(&on.0);
@@ -235,7 +235,7 @@ pub fn show(
     }
     for name in &wetted.wet {
         let object = frame.0.objects.iter().find(|o| o.name == *name);
-        let film = decks.0.get(name).and_then(|film| films.get_mut(film));
+        let film = own.0.get(name).and_then(|film| films.get_mut(film));
         if let (Some(object), Some(mut film)) = (object, film) {
             film.ship_from_render = ship_from_render(&object.value, &origin);
         }
@@ -250,7 +250,7 @@ fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
 impl FromWorld for Wetted {
     fn from_world(world: &mut World) -> Self {
         let buffer = world.resource_mut::<Assets<ShaderBuffer>>().add(buffer(std::iter::empty()));
-        Self { buffer, decks: HashMap::default(), wet: Vec::new() }
+        Self { buffer, floors: HashMap::default(), wet: Vec::new() }
     }
 }
 
@@ -498,10 +498,10 @@ mod tests {
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, up);
         let mask = box_mask(LOW * 1.1, HIGH * 1.1);
-        let mut wetted = Wetted { buffer: Handle::default(), decks: HashMap::default(), wet: Vec::new() };
+        let mut wetted = Wetted { buffer: Handle::default(), floors: HashMap::default(), wet: Vec::new() };
         assert!(wetted.board("ship", &mesh, &Transform::IDENTITY, &mask, -1.5, [LOW, HIGH]).is_some());
         assert!((0..SQUARES).all(|square| (wetted.deck("ship", square) - 1.0).abs() < 1e-4));
-        assert_eq!(wetted.deck("other", 0), NO_DECK);
+        assert_eq!(wetted.deck("other", 0), NO_FLOOR);
     }
 
     fn box_mask(low: Vec3, high: Vec3) -> MaskMesh {
