@@ -169,6 +169,17 @@ Gemini was asked for [wild ideas](../collab/gemini/SPEED-BRAINSTORM.md) and hand
 
 The "1000x" in its title is a guess. Light, smoke, sound and crowds from the list belong to later milestones, and each needs its own small test first. NVIDIA's ocean library WaveWorks 2.2 [is reported to be under MIT now](https://www.tomshw.it/hardware/nvidia-rende-open-source-waveworks-22-con-licenza-mit). NVIDIA's own pages we found still name the older licence, so check the licence file before using anything.
 
+## Fifth round: Gemini drops the maths
+Judged from [ROUND5-UNBOUNDED.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND5-UNBOUNDED.md). Its big totals multiply savings that belong to different parts of a picture. Those only add up: a part that takes 5 ms can never save more than 5.
+
+- **Take, with the fighting:** a few splinter bursts worked out beforehand and turned to fit each hit, with only the two to four big pieces as real bodies. Small splinters that fly by formula and bounce once on a height map. Planks welded together until something hits them.
+- **Take, with the crowds:** one brain per gun crew or watch, not per man.
+- **Take, when sound gets there:** drop sounds that a cannon drowns out before any ray is cast for them.
+- **Try:** work out a surface's age, grime and paint once and keep the result. The most it can save is what surface noise costs: 4.7 to 6.2 ms at 1920×1080 in [speed test 2](MAC-RESULTS-2026-12-27.md). Needs memory for every surface in view, so less useful than stored noise until proven.
+- **Later:** far islands and fleets drawn once every few pictures. Rooms behind ship windows as one flat drawing.
+- **Last resort:** in-between pictures (idea 10). They add delay and look wrong around rigging, and they need a steady 30 first.
+- **On our list already:** slower clocks for slow things, waves as formulas, changing the size with the load.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
