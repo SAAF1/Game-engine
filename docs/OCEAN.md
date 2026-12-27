@@ -6,7 +6,7 @@
 
 | Sea | How it looks today | What is missing most | Target | Speed on the M1 Pro |
 |---|---|---|---|---|
-| Calm, hardly any wind | Not looked at in this round | Patches of wind and smooth streaks, soft mirror of the sky | P1, P15 | **17.6 ms**, one ship, with drizzle ([job 13](SPEED-IDEAS.md)) |
+| Calm, hardly any wind | Not looked at in this round | Patches of wind and smooth streaks, soft mirror of the sky | P1, P15 | **15.5 ms**, one ship, with drizzle (17.6 before the stored noise). The first scene past 60 FPS ([job 13](SPEED-IDEAS.md)) |
 | Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | **19.7 ms** from the deck, one ship. Sunset near land: 19 ms, 5 of them the sea. From above, water in most of the picture: **27 to 31 ms, 12 to 15 of them the sea**, ship trails first ([piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
 | Strong wind, whitecaps | Even foam | Three ages of foam, green bubbles below it | P3 | Not measured |
 | Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, **24.8 as a mesh**, 2.3 of them the sea. With one sky and the cheaper rain, battle 23.3, four ships and 400 men 30.8, then **26.4** with cheaper exact water around far ships |

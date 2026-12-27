@@ -9,7 +9,7 @@
 | Four ships, 400 men, storm | 37.1 ms | **26.4** |
 | Two ships, 100 men, storm | 27.4 | 23.3 |
 | Breeze, one ship | 23.0 | 19.7 |
-| Calm, one ship | 21.9 | 17.6 |
+| Calm, one ship | 21.9 | **15.5, reached** |
 | **Goal** | | **16.7** |
 
 ## 1. What did we forget?

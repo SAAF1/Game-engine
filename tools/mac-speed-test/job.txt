@@ -5,3 +5,4 @@ scenarios/battle_four_ships_old_men.scenario.ron --quality medium --wet 1 --mirr
 scenarios/battle_new_men.scenario.ron --quality medium --mirror --mac-test h --size 2560x1440 --minutes 2
 scenarios/battle_old_men.scenario.ron --quality medium --mirror --mac-test h --size 2560x1440 --minutes 2
 scenarios/breeze.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 2
+scenarios/battle.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 2
