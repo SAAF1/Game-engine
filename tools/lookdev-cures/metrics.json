@@ -1,0 +1,119 @@
+{
+  "cure_a_shore": {
+    "after_surf_foam_coverage": 0.7596,
+    "after_swash_hf_detail": 0.0356,
+    "after_wet_to_dry_ratio": 0.9712,
+    "before_surf_foam_coverage": 0.82,
+    "before_swash_hf_detail": 0.03617,
+    "before_wet_to_dry_ratio": 0.9942,
+    "parameters": {
+      "beach_slope_deg": 9.1,
+      "dry_roughness": 0.78,
+      "foam_alpha_gamma": 1.35,
+      "foam_inner_fade_m": [
+        0.0,
+        0.28
+      ],
+      "foam_outer_fade_m": [
+        0.55,
+        1.35
+      ],
+      "kelp_wrack_band_m": [
+        1.05,
+        1.85
+      ],
+      "swash_width_m": 1.4,
+      "wet_albedo_multiplier": 0.42,
+      "wet_coat_ior": 1.333,
+      "wet_coat_roughness": 0.06,
+      "wet_coat_weight": 0.85,
+      "wet_roughness": 0.14
+    },
+    "swash_mean_delta_luma": 0.0317
+  },
+  "cure_b_bow": {
+    "after_fg_foam_apron_cov": 0.1587,
+    "after_ocean_chop_detail": 0.0038,
+    "after_waterline_cutoff_grad": 0.01799,
+    "after_wet_hull_luma": 0.3348,
+    "before_fg_foam_apron_cov": 0.7945,
+    "before_ocean_chop_detail": 0.00268,
+    "before_waterline_cutoff_grad": 0.05186,
+    "before_wet_hull_luma": 0.3112,
+    "parameters": {
+      "before_soot_albedo_multiplier": 0.15,
+      "dry_oak_roughness": 0.74,
+      "foam_apron_alpha_gamma": 1.12,
+      "foam_apron_width_m": 2.6,
+      "ocean_chop_bump_strength": 0.46,
+      "spray_plume_layers": 4,
+      "wet_band_height_m": 0.92,
+      "wet_oak_albedo_multiplier": 0.58,
+      "wet_oak_albedo_range": [
+        0.55,
+        0.65
+      ],
+      "wet_oak_coat_roughness": 0.08,
+      "wet_oak_coat_weight": 0.6,
+      "wet_oak_roughness": 0.2,
+      "wet_oak_roughness_range": [
+        0.18,
+        0.25
+      ]
+    }
+  },
+  "cure_c_face": {
+    "after_brow_density": {
+      "LOD0": 0.0547,
+      "LOD1": 0.0473,
+      "LOD2": 0.0581
+    },
+    "after_lod2_brow_retention": 1.0614,
+    "after_meniscus_glint_p995": 0.8114,
+    "after_skin_micro_detail": 0.00492,
+    "after_tzone_vs_cheek_p95_diff": 0.0003,
+    "before_brow_density": {
+      "LOD0": 0.0632,
+      "LOD1": 0.0431,
+      "LOD2": 0.0461
+    },
+    "before_lod2_brow_retention": 0.7289,
+    "before_meniscus_glint_p995": 0.821,
+    "before_skin_micro_detail": 0.00526,
+    "before_tzone_vs_cheek_p95_diff": -0.0162,
+    "parameters": {
+      "before_flat_roughness": 0.42,
+      "before_hard_cutout_threshold": 0.46,
+      "brow_base_tint_strength": 0.46,
+      "cheek_roughness": 0.58,
+      "eyelid_lip_roughness": 0.28,
+      "hair_soft_alpha_range": [
+        0.08,
+        0.58
+      ],
+      "lod_distances_m": {
+        "LOD0": 0.5,
+        "LOD1": 1.5,
+        "LOD2": 3.0
+      },
+      "lod_strand_widen_scale": {
+        "LOD0": 1.0,
+        "LOD1": 1.28,
+        "LOD2": 1.65
+      },
+      "meniscus_coat_weight": 1.0,
+      "meniscus_ior": 1.336,
+      "meniscus_roughness": 0.03,
+      "meniscus_transmission": 0.95,
+      "scalp_base_tint_strength": 0.55,
+      "skin_micro_bump_strength": 0.14,
+      "skin_sss_radius": [
+        1.0,
+        0.35,
+        0.18
+      ],
+      "skin_sss_weight": 0.18,
+      "tzone_roughness": 0.34
+    }
+  }
+}
