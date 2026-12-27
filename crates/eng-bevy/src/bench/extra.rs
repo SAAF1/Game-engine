@@ -42,6 +42,8 @@ const COSTS_FRAMES_SECONDS: f32 = 2.0;
 const COSTS_CARD_SECONDS: f32 = 1.5;
 const COSTS_LONGEST_SETTLE: f32 = 4.0;
 const WARM: f32 = 0.4;
+/// Milliseconds of the card. Slower than any picture should be, even the first of its kind.
+const SLOW: f32 = 100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Change {
@@ -81,7 +83,7 @@ struct Change {
     without_tones: bool,
     overhead: OverheadLight,
     /// See [`OneLastStep`].
-    many_last_steps: bool,
+    one_last_step: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,7 +129,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         map_size: None,
         one_shadow_sample: false,
         less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
-        skip_empty_pass: false,
+        skip_empty_pass: true,
         join: JoinWork::Joined,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
@@ -135,7 +137,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         without_sky: false,
         without_tones: false,
         overhead: OverheadLight::default(),
-        many_last_steps: false,
+        one_last_step: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -436,7 +438,7 @@ fn switch(
     less.set_if_neq(change.less_in_shadows);
     join.set_if_neq(change.join);
     overhead.set_if_neq(change.overhead);
-    one_step.set_if_neq(OneLastStep(!change.many_last_steps));
+    one_step.set_if_neq(OneLastStep(change.one_last_step));
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -513,10 +515,6 @@ fn measure(
         let what = extra.changes.get(extra.current).map_or("the end", |change| change.name);
         match extra.answers.look(&queue, frame) {
             Answer::Fine => {}
-            Answer::Late(seconds) => {
-                let picture = extra.pictures;
-                bench.add(&format!("  the card took {seconds:.2} s, at picture {picture} of \"{what}\"\n"));
-            }
             Answer::Never => {
                 bench.add(&format!(
                     "\nThe graphics card stopped answering while \"{what}\" was drawn. NOTHING MEASURED.\n"
@@ -532,10 +530,16 @@ fn measure(
         if extra.warming {
             if let Some(change) = extra.changes.get(extra.current) {
                 println!("drawn once: {}", change.name);
+                gpu.measure(true);
                 extra.go(Step::Switch);
                 return;
             }
             bench.add(&format!("\neverything was drawn once before measuring: {:.0} s\n", bench.running));
+            if extra.costs.is_some_and(|costs| matches!(costs.part, Some(Part::W | Part::V))) {
+                bench.add("\nNothing else was to be done. Any picture the card lost is named above.\n");
+                exit.write(bench.finish());
+                return;
+            }
             (extra.warming, extra.current) = (false, 0);
         }
         if extra.current == 0 {
@@ -610,6 +614,11 @@ fn measure(
                 return;
             }
             if extra.warming {
+                let (times, faults) = gpu.take();
+                gpu.measure(false);
+                if let Some(line) = first_pictures(extra.changes[extra.current].name, &times, &faults) {
+                    bench.add(&line);
+                }
                 if !broken.is_empty() {
                     bench.add(&format!("  {}: its shaders weren't ready\n", extra.changes[extra.current].name));
                 }
@@ -655,6 +664,22 @@ fn measure(
             finish(extra, bench, middles(&times), true, &problems.list());
         }
     }
+}
+
+/// What the card did when something was drawn for the first time, if that was slow or lost.
+fn first_pictures(what: &str, times: &Times, faults: &Faults) -> Option<String> {
+    let whole = |parts: &[f32; PARTS.len()]| parts.iter().sum::<f32>();
+    let slowest = times.iter().max_by(|a, b| whole(a).total_cmp(&whole(b)));
+    let mut line = String::new();
+    if let Some(parts) = slowest.filter(|parts| whole(parts) > SLOW) {
+        let each: Vec<_> = PARTS.iter().zip(parts).map(|(part, time)| format!("{part} {time:.0}")).collect();
+        line = format!("  {what}: its slowest picture took the card {:.0} ms ({})\n", whole(parts), each.join(", "));
+    }
+    if faults.missing.iter().any(|&lost| lost > 0) || faults.impossible > 0 {
+        let (marks, odd) = (faults.missing.map(|lost| lost.to_string()).join("/"), faults.impossible);
+        line += &format!("  {what}: pictures the card lost, by mark: {marks}, with impossible times: {odd}\n");
+    }
+    (!line.is_empty()).then_some(line)
 }
 
 type Card = Option<([f32; PARTS.len()], f32)>;
@@ -1034,7 +1059,7 @@ mod tests {
                     change.map_size.is_some(),
                     change.one_shadow_sample,
                     change.less_in_shadows != first.less_in_shadows,
-                    change.skip_empty_pass,
+                    change.skip_empty_pass != first.skip_empty_pass,
                     change.join != first.join,
                     change.fewer_corner_samples,
                     change.without_overlay.is_some(),

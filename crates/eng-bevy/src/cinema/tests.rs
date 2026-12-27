@@ -325,6 +325,28 @@ fn mist_hangs_in_patches_over_far_land_only() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn low_clouds_hang_over_the_horizon_only() {
+    // The share of the picture they change by a twentieth or more, looking so many degrees up. Without smoothing, which
+    // shifts every edge by part of a pixel from one run to the next.
+    let changed = |quality: Quality, much: f32, up: f32| {
+        let [without, with] = [0.0, much].map(|low_clouds| {
+            let change = |choice: &mut SkyChoice| (choice.visibility_km, choice.low_clouds) = (50.0, low_clouds);
+            let (mut app, target) = under(Light::Noon, change, quality, |app| {
+                app.insert_resource(Without { smoothing: true, ..default() });
+            });
+            view(&mut app, &target, Quat::from_rotation_x(up.to_radians()) * Vec3::NEG_Z)
+        });
+        let changed = without.iter().zip(&with).filter(|(a, b)| (a[1] - b[1]).abs() > 0.05 * a[1]).count();
+        changed as f32 / without.len() as f32
+    };
+    let (many, few) = (changed(Quality::Medium, 1.0, 5.0), changed(Quality::Medium, 0.5, 5.0));
+    assert!(many > 0.01 && many < 0.5 && few < 0.7 * many, "{many} with all, {few} with half");
+    assert_eq!(changed(Quality::Medium, 1.0, 70.0), 0.0, "high up there are none");
+    assert_eq!(changed(Quality::Low, 1.0, 5.0), 0.0, "the lowest quality has none");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn mist_stays_in_place_when_the_origin_moves() {
     // The same wall seen from the same place in the world. The eye is close enough to each origin to leave it there.
     let [here, moved] = [DVec3::ZERO, DVec3::new(500.0, 0.0, -300.0)].map(|origin| {

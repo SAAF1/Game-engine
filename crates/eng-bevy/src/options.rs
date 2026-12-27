@@ -41,6 +41,9 @@ pub struct SceneOptions {
     /// Follow a ray to the open sea for each pixel, as a spyglass does, instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
+    /// Draw the sea with those rays in the first ten pictures, as it used to be. Only eng-view has it, to compare
+    #[arg(long)]
+    pub rays_first: bool,
     /// Let every pixel search a list of skies for the light around it, as Bevy usually does, to measure what that costs
     #[arg(long)]
     pub many_skies: bool,
@@ -50,9 +53,9 @@ pub struct SceneOptions {
     /// What a sky without a sun does with the light from straight above
     #[arg(long, value_enum, default_value_t)]
     pub overhead: OverheadLight,
-    /// Rain, glow, tones and sharpness each in a step of its own over the whole picture, to compare
+    /// Glow, tones and sharpness in one step over the whole picture, to compare
     #[arg(long)]
-    pub many_last_steps: bool,
+    pub one_last_step: bool,
 }
 
 impl SceneOptions {

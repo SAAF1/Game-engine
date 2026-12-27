@@ -68,7 +68,7 @@ pub struct CaptureSettings {
     pub no_card_clusters: bool,
     pub overhead: OverheadLight,
     /// See [`OneLastStep`].
-    pub many_last_steps: bool,
+    pub one_last_step: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -99,7 +99,7 @@ impl Default for CaptureSettings {
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
-            many_last_steps: false,
+            one_last_step: false,
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -358,7 +358,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
-        .insert_resource(OneLastStep(!settings.many_last_steps))
+        .insert_resource(OneLastStep(settings.one_last_step))
         .insert_resource(SeaWork { rays: settings.sea_rays, ..default() })
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {

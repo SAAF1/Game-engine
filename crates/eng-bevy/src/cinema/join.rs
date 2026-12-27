@@ -65,9 +65,15 @@ pub struct Joining {
 }
 
 /// The second camera has no objects of its own, so Bevy's pass for them only writes an empty picture. This leaves it out.
-/// Off until it is measured on a real graphics card. Read when a [`SceneCamera`] appears.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+/// Read when a [`SceneCamera`] appears.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct SkipEmptyPass(pub bool);
+
+impl Default for SkipEmptyPass {
+    fn default() -> Self {
+        Self(true)
+    }
+}
 
 /// How much work goes into building the finished picture. Anything but the default is only for measuring.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,10 +116,7 @@ pub struct Shifted(pub RenderTarget);
 
 /// The same in the render world.
 #[derive(Component, Clone, Copy)]
-pub struct Shifting {
-    /// Whether rain falls while the picture is joined, and not in a step of its own.
-    pub(super) with_rain: bool,
-}
+pub struct Shifting;
 
 impl SyncComponent<RenderApp> for Joined {
     type Target = (Joining, Histories);
@@ -162,8 +165,6 @@ pub fn split(
     (SkipEmptyPass(skip), OneLastStep(one_step)): (SkipEmptyPass, OneLastStep),
 ) -> Entity {
     let target = target.cloned().unwrap_or_default();
-    // Nothing would read what it writes.
-    let skip = skip || one_step;
     commands.entity(scene).insert((
         Shifted(target.clone()),
         // Its picture stays in the texture it was drawn in, where the second camera finds it. Without a target Bevy
@@ -260,7 +261,7 @@ fn extract(
             fresh: joined.fresh,
             work: **work,
         });
-        commands.entity(scene).insert(Shifting { with_rain: joined.one_step });
+        commands.entity(scene).insert(Shifting);
     }
 }
 
@@ -315,6 +316,8 @@ pub struct Histories {
 
 #[derive(Resource, Clone)]
 pub(super) struct Pipeline {
+    /// The same, with the veils of the rain before it.
+    with_rain: CachedRenderPipelineId,
     id: CachedRenderPipelineId,
     layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
@@ -350,23 +353,29 @@ fn prepare(
             ),
         );
         let target = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL });
-        let id = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
-            label: Some("join".into()),
-            layout: vec![layout.clone()],
-            vertex: whole_picture.to_vertex_state(),
-            fragment: Some(FragmentState {
-                shader: load_embedded_asset!(assets.as_ref(), "join.wesl"),
-                targets: vec![target(HDR), target(HDR), target(NEAREST)],
+        let shader = load_embedded_asset!(assets.as_ref(), "join.wesl");
+        let queue = |rain: Option<BindGroupLayoutDescriptor>| {
+            pipelines.queue_render_pipeline(RenderPipelineDescriptor {
+                label: Some("join".into()),
+                layout: vec![rain.clone().unwrap_or_default(), layout.clone()],
+                vertex: whole_picture.to_vertex_state(),
+                fragment: Some(FragmentState {
+                    shader: shader.clone(),
+                    shader_defs: rain.is_some().then(|| "RAIN".into()).into_iter().collect(),
+                    targets: vec![target(HDR), target(HDR), target(NEAREST)],
+                    ..default()
+                }),
                 ..default()
-            }),
-            ..default()
-        });
+            })
+        };
+        let id = queue(None);
+        let with_rain = queue(Some(super::rain::layout()));
         let sampler = device.create_sampler(&SamplerDescriptor {
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             ..default()
         });
-        commands.insert_resource(Pipeline { id, layout, sampler });
+        commands.insert_resource(Pipeline { id, with_rain, layout, sampler });
     }
     let written = pipeline.is_some_and(|pipeline| pipelines.get_render_pipeline(pipeline.id).is_some());
     for (camera, target, old) in &mut cameras {
@@ -450,7 +459,13 @@ pub(super) fn join(
     let attach = |view| {
         Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations::default() })
     };
-    let rain = joining.one_step.then(|| rain.ready(joining.scene, &mut ctx)).flatten();
+    let rain = rain.ready(joining.scene, &mut ctx);
+    let veil = rain.as_ref().filter(|rain| rain.veils()).and(pipelines.get_render_pipeline(pipeline.with_rain));
+    let empty = ctx.render_device().create_bind_group(
+        "join without rain",
+        &pipelines.get_bind_group_layout(&BindGroupLayoutDescriptor::default()),
+        &[],
+    );
     let picture = target.post_process_write();
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("join"),
@@ -461,10 +476,14 @@ pub(super) fn join(
         ],
         ..default()
     });
-    pass.set_pipeline(ready);
-    pass.set_bind_group(0, &bindings, &[]);
+    pass.set_pipeline(veil.unwrap_or(ready));
+    match &rain {
+        Some(rain) if veil.is_some() => rain.bind(&mut pass),
+        _ => pass.set_bind_group(0, &empty, &[]),
+    }
+    pass.set_bind_group(1, &bindings, &[]);
     pass.draw(0..3, 0..1);
     if let Some(rain) = &rain {
-        draw_rain(rain, &mut pass);
+        draw_rain(rain, veil.is_none(), &mut pass);
     }
 }

@@ -24,6 +24,9 @@ struct WetFilm {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    // Must stay in front of the loop in `water_at`: the first look at the view. For hidden pixels Linux's software driver leaves
+    // a loop too soon, and what was first looked up in there is lost after it. `tests/deck_film.rs` dies without this.
+    let toward_eye = calculate_view(in.world_position, false);
     let water = water_at(in.world_position.xyz);
     let wetness = water.wet;
     if max(wetness * deck.soaks, 20.0 * water.depth) < 0.02 {
@@ -91,7 +94,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
     pbr.world_position = in.world_position;
-    pbr.V = calculate_view(in.world_position, false);
+    pbr.V = toward_eye;
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     pbr.world_normal = world_normal;
     pbr.N = normalize(world_normal + (vec3(broad, spots, fine) - 0.5) * 0.06 + vec3(waves.x, 0.0, waves.y) * mix(0.35, 0.9, stands)

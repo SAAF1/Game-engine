@@ -440,43 +440,58 @@ fn veiled(seen: f32, thick: vec3<f32>, hung: f32) -> vec2<f32> {
     return vec2(1.0 - through, part);
 }
 
-/// Blended over the picture: all drops too far away to see one by one.
-@fragment
-fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let still = steady(on_picture(in.position.xy));
+/// All drops too far away to see one by one: their light, and how much of it is before what else there is at `position`.
+/// `codes` are the depths around it: row by row, those of the pixel that it is in and of the eight beside that.
+fn veil_before(position: vec2<f32>, uv: vec2<f32>, codes: array<f32, 9>) -> vec4<f32> {
+    let still = steady(on_picture(position));
     let away = towards(still);
     let ray = normalize(away);
     var thick = vec3(1.0);
     var hung = 0.0;
     if rain.folded != 0u {
-        let fold = textureSampleLevel(folds, sky_sampler, in.uv, 0.0);
+        let fold = textureSampleLevel(folds, sky_sampler, uv, 0.0);
         thick = fold.xyz;
         hung = fold.w;
     }
     // Clouds hang at 900 m.
     let most = min(900.0 / max(ray.y, 0.01), 20000.0);
-    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
-    let middle = vec2<i32>(floor(place));
     let far = length(away) * 0.001;
-    var codes: array<f32, 9>;
-    var nearest = 0.0;
-    var farthest = 1.0;
-    for (var i = 0; i < 9; i++) {
-        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
-        nearest = max(nearest, codes[i]);
-        farthest = min(farthest, codes[i]);
-    }
+    let a = vec4(codes[0], codes[1], codes[2], codes[3]);
+    let b = vec4(codes[5], codes[6], codes[7], codes[8]);
+    let high = max(a, b);
+    let low = min(a, b);
+    let nearest = max(max(max(high.x, high.y), max(high.z, high.w)), codes[4]);
+    let farthest = min(min(min(low.x, low.y), min(low.z, low.w)), codes[4]);
     var veil = vec2(0.0);
     if nearest - farthest <= 0.03 * nearest {
         // No edge here, as nearly everywhere.
         veil = veiled(min(far / max(codes[4], 1e-9), most), thick, hung);
     } else {
+        let place = shown_at(still);
+        let middle = vec2<i32>(floor(place));
+        var each = codes;
         for (var i = 0; i < 9; i++) {
             let weight = counts(middle + vec2(i % 3 - 1, i / 3 - 1), place);
-            veil += weight * veiled(min(far / max(codes[i], 1e-9), most), thick, hung);
+            veil += weight * veiled(min(far / max(each[i], 1e-9), most), thick, hung);
         }
     }
     // The thicker it falls ahead, the less light comes through to the eye.
     let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.2 * (hung - 0.2) * veil.y);
     return vec4(light(ray, 2.5) * shade, veil.x);
+}
+
+/// In pixels of the depth.
+fn shown_at(still: vec2<f32>) -> vec2<f32> {
+    return (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
+}
+
+/// Blended over the picture. Where that is joined out of smaller ones, `join.wesl` does it.
+@fragment
+fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let middle = vec2<i32>(floor(shown_at(steady(on_picture(in.position.xy)))));
+    var codes: array<f32, 9>;
+    for (var i = 0; i < 9; i++) {
+        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+    }
+    return veil_before(in.position.xy, in.uv, codes);
 }

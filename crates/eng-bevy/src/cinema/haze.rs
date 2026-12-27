@@ -56,6 +56,8 @@ pub struct Haze {
     pub band: f32,
     /// Patches of it that drift over the land, from 0 to 1. 0 costs nothing.
     pub mist: f32,
+    /// Small clouds low over the horizon, from 0 to 1. 0 costs nothing.
+    pub low_clouds: f32,
 }
 
 /// How haze thickens with the distance. All zeros is clear air. The same as in `air.wesl`.
@@ -91,6 +93,7 @@ pub struct HazeTerms {
     mist: f32,
     /// Where Bevy's (0, 0, 0) lies in the mist, in metres, see [`mist_origin`].
     mist_origin: Vec3,
+    low_clouds: f32,
 }
 
 #[derive(Component)]
@@ -176,6 +179,7 @@ fn extract(
             nits: haze.nits,
             mist: haze.mist,
             mist_origin,
+            low_clouds: haze.low_clouds,
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }

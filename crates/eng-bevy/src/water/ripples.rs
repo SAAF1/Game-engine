@@ -30,6 +30,8 @@ pub struct Ripples {
     /// Slope variance of what no tile shows.
     pub roughness: f32,
     streaks: Vec<u8>,
+    /// Where the wind blows to, in radians.
+    pub heading: f64,
 }
 
 struct Tile {
@@ -75,7 +77,12 @@ impl Ripples {
             let factor = (less * (1.0 + more * short(w))).sqrt() as f32;
             w.slope = w.slope.map(|s| s * factor);
         }
-        Self { tiles, roughness: (measured * TOO_SHORT) as f32, streaks: streaks(wind) }
+        Self {
+            tiles,
+            roughness: (measured * TOO_SHORT) as f32,
+            streaks: streaks(wind),
+            heading: wind.heading_deg.to_radians(),
+        }
     }
 
     /// A tile at time `t`, with smaller copies for the distance.

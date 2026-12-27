@@ -71,6 +71,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
+pub use pools::{Pour, Poured};
 pub use splash::NoSplashes;
 
 pub struct WaterPlugin;
@@ -110,6 +111,11 @@ pub struct WaterChecks {
 /// While true, no pixel of the water is left out, so it shows inside ships. Only to measure what leaving them out costs.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeepEveryPixel(pub bool);
+
+/// The first pictures follow a ray to the sea for each pixel, only to have the spyglass's shader ready. That took 1.5 s
+/// on an M1 Pro, and is what was drawn when its graphics card hung. Only to compare, see [`Unseen`] for what is done now.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RaysFirst(pub bool);
 
 /// Changes how much work the open sea is, only to measure it. The defaults are the normal way.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -370,6 +376,8 @@ struct SeaTerms {
     steepest: f32,
     /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
     windy: u32,
+    /// Turns metres into points on the foam pattern's larger copy, row by row, see [`foam_grid`].
+    foam_grid: Vec4,
     /// Of the nearest ships whose wakes are in view. Not in the order of the patches.
     wakes: [WakeTerm; MAX_HULLS],
     shore: ShoreTerm,
@@ -567,6 +575,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
+            .init_resource::<RaysFirst>()
             .init_resource::<SeaWork>()
             .init_resource::<SeaDrawn>()
             .init_resource::<EyeInWater>()
@@ -725,8 +734,18 @@ fn spawn(
     let sea = materials.get(&material).expect("just added").sea.clone();
     commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
+    let through_spyglass = materials.get(&material).expect("just added").clone();
     let seen = WaterMaterial { from_depth: true, ..materials.get(&material).expect("just added").clone() };
     once::spawn(&mut commands, &mut meshes, materials.add(seen));
+    commands.spawn((
+        Unseen,
+        MeshTag::new(UNSEEN),
+        Mesh3d(meshes.add(grid::one_triangle())),
+        MeshMaterial3d(materials.add(through_spyglass)),
+        Visibility::Hidden,
+        NoFrustumCulling,
+        NotShadowCaster,
+    ));
     commands.insert_resource(SeaMeshes { rings: sea.clone(), corners: default() });
     for number in 0..=prepared.floating.len().min(MAX_HULLS) as u32 {
         commands.spawn((
@@ -761,7 +780,20 @@ fn spawn(
 /// The foam pattern repeats after this many metres. The same number is in the shader.
 const NOISE_PERIOD: f64 = 1024.0;
 
-/// How many pictures use the spyglass's shader at the start, whatever the lens.
+/// The foam pattern's larger copy lies crosswise and four times as large as the small one, 8 m wide. A wind blowing
+/// toward `heading` draws it out into streaks.
+fn foam_grid(heading: Option<f64>) -> Vec4 {
+    let Some((sin, cos)) = heading.map(f64::sin_cos) else {
+        return Vec4::new(0.0, 0.125, 0.125, 0.0);
+    };
+    const WIDE: f64 = 5.0;
+    const LONG: f64 = 20.0;
+    // Repeats with the noise, or it would jump where the origin's place starts again at 0.
+    let whole = |per_metre: f64| ((per_metre * NOISE_PERIOD).round() / NOISE_PERIOD) as f32;
+    Vec4::new(whole(cos / WIDE), whole(sin / WIDE), whole(sin / LONG), whole(-cos / LONG))
+}
+
+/// In how many pictures at the start [`Unseen`] exists.
 pub(crate) const SPYGLASS_FIRST: u32 = 10;
 
 /// How the latest picture's sea is drawn, in words. Speeds only compare between seas that are drawn alike.
@@ -779,6 +811,15 @@ struct Drawn {
 /// Lets Bevy see that the camera and the water are never the same entity.
 type CameraOnly = (With<SceneCamera>, Without<Water>);
 
+/// A triangle outside of every picture, drawn with the spyglass's shader. So that is ready before anyone zooms in.
+#[derive(Component)]
+struct Unseen;
+/// The shader knows it by this number.
+const UNSEEN: u32 = u32::MAX;
+
+type UnseenOnly = (With<Unseen>, Without<once::WholePicture>, Without<Water>);
+type ToUnseen = (&'static mut Visibility, &'static MeshMaterial3d<WaterMaterial>);
+
 #[allow(clippy::too_many_arguments)]
 fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
@@ -786,9 +827,13 @@ fn update(
     (origin, trails): (Res<Origin>, Res<Trails>),
     (rain, rainy, mut eye_in_water): (Option<Res<Rain>>, Query<&Rainy>, ResMut<EyeInWater>),
     (checks, mirror, look): (Res<WaterChecks>, Res<WaterMirror>, Option<Res<Look>>),
-    (keep_every_pixel, work): (Res<KeepEveryPixel>, Res<SeaWork>),
+    (keep_every_pixel, work, rays_first): (Res<KeepEveryPixel>, Res<SeaWork>, Res<RaysFirst>),
     camera: Query<(&Transform, &Projection, &Camera, Has<NormalPrepass>, &Msaa), CameraOnly>,
-    (mut water, mut whole): (Query<Surface>, Query<once::Whole, once::WholeOnly>),
+    (mut water, mut whole, mut unseen): (
+        Query<Surface>,
+        Query<once::Whole, once::WholeOnly>,
+        Query<ToUnseen, UnseenOnly>,
+    ),
     mut once: ResMut<Once>,
     (mut materials, mut small_waves): (ResMut<Assets<WaterMaterial>>, ResMut<SmallWaves>),
     (mut view_grid, mut kept, mut sprays): (ResMut<ViewGrid>, ResMut<Kept>, ResMut<Assets<SprayMaterial>>),
@@ -808,10 +853,10 @@ fn update(
     // The shore's waves are drawn on the mesh, which the points don't know about. Only the light reads them there.
     let open = windy && prepared.floor.is_none();
     let traced = if open { work.rays || view.spyglass() } else { terms.pixel > 0.0 };
-    // The first pictures use the spyglass's shader, so that it is ready before anyone zooms in. The sky's light
-    // arrives after a few pictures and needs another version of it.
-    let first = drawn.pictures < SPYGLASS_FIRST && (prepared.swell.traceable || open);
-    drawn.pictures += first as u32;
+    // The sky's light arrives after a few pictures and needs another version of the spyglass's shader.
+    let early = drawn.pictures < SPYGLASS_FIRST && (prepared.swell.traceable || open);
+    drawn.pictures += early as u32;
+    let first = early && rays_first.0;
     terms.pixel = if traced || first { view.pixel } else { 0.0 };
     let meshed = !(open && work.rays);
     // The shore's own waves need the other mesh.
@@ -819,7 +864,6 @@ fn update(
     // The prepass of the normals says what is water. Whatever asks for it here asks for the depth too.
     let once_each =
         knows_water && *msaa == Msaa::Off && !work.color_on_mesh && work.without & SeaPiece::Depth.bit() == 0;
-    // Also in the first pictures, so that its shader is ready when it is needed.
     let from_depth = once_each && open && !work.added_up_per_pixel && !work.rays && (cornered || first);
     let kind = match () {
         _ if first => told.0,
@@ -904,6 +948,13 @@ fn update(
         once.color = Some(entity);
         if from_depth && let Some(mut material) = materials.get_mut(&material.0) {
             material.sea = terms.clone();
+            material.grid = view_grid.place;
+        }
+    }
+    for (mut visibility, material) in &mut unseen {
+        visibility.set_if_neq(if early { Visibility::Inherited } else { Visibility::Hidden });
+        if early && let Some(mut material) = materials.get_mut(&material.0) {
+            material.sea = SeaTerms { pixel: view.pixel, ..terms.clone() };
             material.grid = view_grid.place;
         }
     }
@@ -1055,6 +1106,7 @@ fn sea_terms(
         rain: 0.0,
         steepest: swell.steepest,
         windy: swell.ripples.is_some() as u32,
+        foam_grid: foam_grid(swell.ripples.as_ref().map(|r| r.heading)),
         wakes,
         shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),
         bursts: [Burst::default(); BURSTS],

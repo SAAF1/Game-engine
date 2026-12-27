@@ -12,7 +12,7 @@ use super::{
     blows::{Blow, Blows, Moments},
     film::order,
     hulls::MAX_HULLS,
-    pools::{Basin, DRAG, Pools, Pour, Runs},
+    pools::{Basin, DRAG, Pools, Pour, Poured, Runs},
     splash::{NoSplashes, thrown_height},
     spouts::{self, Hole, Spouts},
 };
@@ -94,6 +94,22 @@ fn buffer(ships: impl Iterator<Item = Rows>) -> ShaderBuffer {
     // Always the same size, so materials can go on using it.
     all.resize(MAX_HULLS * size_of::<Rows>() / size_of::<[f32; 4]>(), [0.0; 4]);
     ShaderBuffer::new(all, RenderAssetUsages::all())
+}
+
+/// The map of one ship that lies still between `low` and `high` and is dripping everywhere, or of none.
+#[cfg(test)]
+pub fn dripping(ship: Option<[Vec3; 2]>) -> ShaderBuffer {
+    let squares = || Box::new([[pack(1.0, 0.0), 0.0, 0.0, pack_speed(Vec2::ZERO)]; SQUARES]);
+    let turned = Mat4::IDENTITY;
+    let ship = ship.map(|[low, high]| WetShip {
+        ship_from_render: turned,
+        low,
+        high,
+        wettest: 1.0,
+        time: 0.0,
+        squares: squares(),
+    });
+    buffer(ship.iter().map(WetShip::rows))
 }
 
 /// The maps of the nearest ships, for materials.
@@ -355,6 +371,7 @@ pub fn build(app: &mut App) {
     let shared = [assets.load(wet), assets.load(thin)];
     app.insert_resource(Shared(shared));
     app.add_plugins(MaterialPlugin::<WetFilm>::default()).init_resource::<Wetted>().init_resource::<WetFilms>();
+    app.init_resource::<Poured>();
 }
 
 /// Shows the film on ships that have something wet on deck, and only there.
@@ -591,7 +608,7 @@ pub fn wet(
     prepared: Res<Prepared>,
     data: Res<SceneData>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (blows, moments, off): (Res<Blows>, Res<Moments>, Res<NoSplashes>),
+    (blows, poured, moments, off): (Res<Blows>, Res<Poured>, Res<Moments>, Res<NoSplashes>),
     (mut spouts, look): (ResMut<Spouts>, Option<Res<Look>>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
@@ -636,7 +653,9 @@ pub fn wet(
         let near = far < SEEN;
         let middle = ((*low + *high) / 2.0).xz().as_dvec2();
         let struck = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
-        let pours: Vec<Pour> = struck.filter(|_| near).filter_map(|blow| pour(blow, wind, middle)).collect();
+        let mut pours: Vec<Pour> = struck.filter(|_| near).filter_map(|blow| pour(blow, wind, middle)).collect();
+        let others = poured.on(name, now).filter(|_| near);
+        pours.extend(others.map(|pour| Pour { middle: pour.middle - middle, ..pour }));
         let mut pools = None;
         if !pours.is_empty() {
             if !wetted.decks.contains_key(name) {
@@ -725,7 +744,8 @@ pub fn wet(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_sim::{Lost, Named, SimApi, Splash, fake::FakeSim};
+    use bevy::render::storage::ShaderBufferData;
+    use eng_sim::{Frame, Lost, Named, SimApi, Splash, fake::FakeSim};
 
     const LOW: Vec3 = Vec3::new(-3.0, -2.0, -12.0);
     const HIGH: Vec3 = Vec3::new(3.0, 2.0, 12.0);
@@ -904,20 +924,22 @@ mod tests {
         assert!(((both % 4096.0) / 4095.0 - 0.25).abs() < 2e-4 && (both / 4096.0).floor() == 4095.0);
     }
 
-    /// Prints how long `wet` takes on average and at worst: `cargo test --release --features dev -- --ignored four_wet`.
-    #[test]
-    #[ignore = "measures time"]
-    fn four_wet_ships_cost_little() {
-        const SHIPS: [&str; 4] = ["a", "b", "c", "d"];
-        let corners = [0, 1, 2, 3, 4, 5, 6, 7]
-            .map(|i| Vec3::new([LOW.x, HIGH.x][i & 1], [LOW.y, HIGH.y][i >> 1 & 1], [LOW.z, HIGH.z][i >> 2]));
-        let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-        let box_mask = MaskMesh {
-            vertices: corners.to_vec(),
-            triangles: faces.iter().flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]).collect(),
-        };
+    const SHIPS: [&str; 4] = ["a", "b", "c", "d"];
+
+    fn named(name: &&str) -> String {
+        (*name).to_owned()
+    }
+
+    fn pose(ship: usize, time: f64) -> Pose {
+        Pose {
+            position: DVec3::X * 20.0 * ship as f64,
+            rotation: eng_core::DQuat::from_rotation_z(0.2 * (time + ship as f64).sin()),
+        }
+    }
+
+    /// Four rolling ships near the camera, for `wet`, and the first picture of a scene.
+    fn four_ships() -> (World, Frame) {
         let swell = super::super::Swell::new(&default());
-        let named = |name: &&str| (*name).to_owned();
         let mut world = World::new();
         world.insert_resource(Prepared {
             radii: super::super::grid::radii(&swell),
@@ -926,7 +948,7 @@ mod tests {
             hulls: default(),
             floating: SHIPS.iter().map(|name| (named(name), [LOW, HIGH])).collect(),
             sides: default(),
-            masks: SHIPS.iter().map(|name| (named(name), box_mask.clone())).collect(),
+            masks: SHIPS.iter().map(|name| (named(name), box_mask(LOW, HIGH))).collect(),
             ocean: Box::new(eng_ocean::FlatWater::default()),
             past: Box::new(eng_ocean::FlatWater::default()),
             straight: super::super::Straight::new(&eng_ocean::FlatWater::default()),
@@ -940,10 +962,6 @@ mod tests {
         world.init_resource::<Wetted>();
         let floor = || Box::new([[1.0; PROBES.len()]; SQUARES]);
         world.resource_mut::<Wetted>().floors = SHIPS.iter().map(|name| (named(name), floor())).collect();
-        let pose = |ship: usize, time: f64| Pose {
-            position: DVec3::X * 20.0 * ship as f64,
-            rotation: eng_core::DQuat::from_rotation_z(0.2 * (time + ship as f64).sin()),
-        };
         let mut trails = Trails::default();
         for (i, name) in SHIPS.iter().enumerate() {
             let point = |time: f64| TrailPoint { time, pose: pose(i, time), sailed: 0.0 };
@@ -955,17 +973,31 @@ mod tests {
         world.init_resource::<Origin>();
         world.init_resource::<Spouts>();
         world.init_resource::<Blows>();
+        world.init_resource::<Poured>();
         world.spawn((SceneCamera, Transform::default()));
-        let mut frame = sim.frame().clone();
+        let frame = sim.frame().clone();
+        (world, frame)
+    }
+
+    /// The four ships as they are at `now`.
+    fn picture(world: &mut World, frame: &mut Frame, now: f64) {
+        frame.time = now;
+        frame.objects =
+            (SHIPS.iter().enumerate()).map(|(i, name)| Named { name: named(name), value: pose(i, now) }).collect();
+        world.insert_resource(CurrentFrame(frame.clone()));
+    }
+
+    /// Prints how long `wet` takes on average and at worst: `cargo test --release --features dev -- --ignored four_wet`.
+    #[test]
+    #[ignore = "measures time"]
+    fn four_wet_ships_cost_little() {
+        let (mut world, mut frame) = four_ships();
         let mut schedule = Schedule::default();
         schedule.add_systems(wet);
         let mut took = Vec::new();
         for i in 0..2400 {
             let now = 40.0 + f64::from(i) / 60.0;
-            frame.time = now;
-            frame.objects =
-                (SHIPS.iter().enumerate()).map(|(i, name)| Named { name: named(name), value: pose(i, now) }).collect();
-            world.insert_resource(CurrentFrame(frame.clone()));
+            picture(&mut world, &mut frame, now);
             // Each is hit every two seconds, all in the same picture.
             let hits = (0..60).map(|n| 2.0 * f64::from(n)).filter(|time| (0.3..DRY).contains(&(now - time)));
             let hits: Vec<Blow> = hits.map(|time| Blow { time, over: 0.6, seed: time, ..blow(2.0) }).collect();
@@ -980,5 +1012,48 @@ mod tests {
         took.sort_by(f64::total_cmp);
         let mean = took.iter().sum::<f64>() / took.len() as f64;
         println!("mean {mean:.3} ms, 99% {:.3} ms, worst {:.3} ms", took[took.len() * 99 / 100], took[took.len() - 1]);
+    }
+
+    #[test]
+    fn any_source_can_pour_water_on_a_ship() {
+        let (mut world, mut frame) = four_ships();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(wet);
+        let water = |time: f64, x: f64| Pour {
+            time,
+            middle: DVec2::new(x, 0.0),
+            half: DVec2::splat(2.0),
+            deep: 0.3,
+            speed: DVec2::X,
+            seed: 7.0,
+        };
+        let on = |ship: &str, pour: Pour| (ship.to_owned(), pour);
+        // Two sources at the same time on one ship, one on another, and one that is still to come.
+        let first = vec![on("a", water(45.0, 1.0)), on("b", water(45.0, 0.0)), on("c", water(50.0, 0.0))];
+        world.resource_mut::<Poured>().0.insert("one".into(), first);
+        world.resource_mut::<Poured>().0.insert("two".into(), vec![on("a", water(45.0, -1.0))]);
+        let mut show = |world: &mut World, now: f64, pictures: usize| {
+            picture(world, &mut frame, now);
+            (0..pictures).for_each(|_| schedule.run(world));
+            let map = world.resource::<Wetted>().buffer.clone();
+            let ShaderBufferData::Initialized { data: map, .. } =
+                world.resource::<Assets<ShaderBuffer>>().get(&map).unwrap().data.clone()
+            else {
+                panic!("it is empty")
+            };
+            (world.resource::<Wetted>().wet.clone(), map.to_vec())
+        };
+        show(&mut world, 44.0, 1);
+        assert!(world.resource::<Wetted>().wet.is_empty());
+        for i in 0..120 {
+            show(&mut world, 44.0 + f64::from(i) / 60.0, 1);
+        }
+        let (wet, played) = show(&mut world, 46.0, 1);
+        assert_eq!(wet, [("a".to_owned(), true), ("b".to_owned(), true)]);
+        // After a jump away and back it looks the same.
+        show(&mut world, 200.0, 1);
+        assert!(world.resource::<Wetted>().wet.is_empty());
+        let (_, jumped) = show(&mut world, 46.0, 10);
+        assert!(played == jumped);
     }
 }

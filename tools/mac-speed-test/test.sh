@@ -1,5 +1,6 @@
 #!/bin/bash
 # Runs the parts in parts.txt, one after the other, on a Mac. `./test.sh 2 3` runs only those.
+# `--fresh` in a part runs it under a name of its own, because macOS may keep a program's finished shaders by its name.
 # Each part leaves its own files in results/ as soon as it is done, so stopping early loses nothing before it.
 cd "$(dirname "$0")" || exit 1
 # The longest a part may take before it is stopped.
@@ -20,21 +21,32 @@ about() {
 about | tee results/mac.txt
 
 number=0 failed=0
-while read -r -a options <&3; do
+while read -r -a words <&3; do
+  # The program doesn't know this one.
+  options=() fresh=
+  for word in ${words[@]+"${words[@]}"}; do
+    if [ "$word" = --fresh ]; then fresh=yes; else options+=("$word"); fi
+  done
   [ ${#options[@]} -gt 0 ] || continue
   number=$((number + 1))
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$number"; then continue; fi
   report=results/part-$number.txt
   rm -f "$report"
   echo; echo "=== part $number, $(date +%H:%M:%S): ${options[*]}"
-  ./eng-view "${options[@]}" --benchmark "$report" < /dev/null > "results/part-$number.log" 2>&1 &
+  view=./eng-view
+  if [ -n "$fresh" ]; then
+    view=./eng-view-$(date +%s)-$number
+    cp ./eng-view "$view" || { failed=$((failed + 1)); continue; }
+  fi
+  "$view" "${options[@]}" --benchmark "$report" < /dev/null > "results/part-$number.log" 2>&1 &
   program=$!
   ( sleep "$most"; kill $program ) 2> /dev/null &
   guard=$!
   wait $program; code=$?
   # Its `sleep` too, or it lives on.
   pkill -P $guard 2> /dev/null; kill $guard 2> /dev/null; wait $guard 2> /dev/null
-  { echo; echo "part $number, exit code $code, ended $(date +%H:%M:%S)"; pmset -g therm 2> /dev/null; } >> "$report"
+  if [ -n "$fresh" ]; then rm -f "$view"; fi
+  { echo; echo "part $number, exit code $code, run as $view, ended $(date +%H:%M:%S)"; pmset -g therm 2> /dev/null; } >> "$report"
   # The system writes here when the card refused work. Nothing else tells.
   {
     echo; echo "What the log says about trouble, each kind once:"

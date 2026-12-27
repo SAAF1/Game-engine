@@ -16,6 +16,7 @@ fn studio(sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
 fn sized_studio(size: UVec2, sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
     let mut studio = Studio::sized(size, sim, false, |data| {
         data.sea = Some(sea.clone());
+        without_ground(data);
         if !with_ship {
             data.scenario.objects.clear();
         }

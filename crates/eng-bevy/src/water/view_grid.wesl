@@ -37,7 +37,7 @@ struct Point {
     slope: u32,
     /// Slope variance too small to see, and steepness at crests.
     looks: u32,
-    /// 1 if the eye is above water or else -1. Only in the first ring in view.
+    /// 1 if the eye is above water or else -1.
     side: f32,
 }
 
@@ -477,6 +477,8 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     if !sum.known {
         rest = at;
+        // It adds to this.
+        seen = Seen();
         sum = direct_sum(at, spacing, along, pixel_reach(r), &rest, &seen);
     }
     var height = sum.height;
@@ -515,7 +517,7 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
         out.slope = pack2x16float(solve(seen.stretch, seen.slope));
     }
     out.looks = pack2x16float(vec2(seen.hidden, seen.crest));
-    out.side = 0.0;
+    out.side = grid.side;
     points[id.y * grid.rings + ring] = out;
     motions[id.y * grid.rings + ring] = vec4(
         pack2x16float(along - solve(stretch, along)),
@@ -589,7 +591,6 @@ fn work_out_climbs(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let above = grid.eye.y - grid.level;
     let side = grid.side;
-    points[id.x * grid.rings].side = side;
     var most = -1e30;
     for (var ring = 0u; ring + 1u < grid.rings; ring++) {
         let r = radius(ring);

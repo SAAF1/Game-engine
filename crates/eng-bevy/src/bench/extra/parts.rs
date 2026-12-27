@@ -25,13 +25,13 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         (change.without_coarsest, change.limits) = (2, EARLIER_LEVELS);
         change.surface_noise = SurfaceNoise::WorkedOut;
         change.shaded_at_once = true;
-        (change.overhead, change.many_last_steps) = (OverheadLight::Shadowed, true);
+        change.overhead = OverheadLight::Shadowed;
         change.sea = SeaWork { rays: true, traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
     };
     let everything = match part {
         Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
         Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
-        Part::C | Part::E => Change { overhead: OverheadLight::Shadowed, ..everything },
+        Part::C | Part::E | Part::V => Change { overhead: OverheadLight::Shadowed, ..everything },
         _ => everything,
     };
     let lines: Vec<(&'static str, Turn)> = match part {
@@ -106,7 +106,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::F => vec![
             ("33% drawn, not 44%", |change| change.share = 0.577),
             ("25% drawn, not 44%", |change| change.share = 0.5),
-            ("without the empty pass", |change| change.skip_empty_pass = true),
+            ("with the empty pass", |change| change.skip_empty_pass = false),
             ("four corner shading samples, not six", |change| change.fewer_corner_samples = true),
             ("all: 25%, no empty pass, four samples", |change| {
                 (change.share, change.skip_empty_pass, change.fewer_corner_samples) = (0.5, true, true);
@@ -151,7 +151,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("one shadow sample a pixel, not eight", |change| change.one_shadow_sample = true),
             ("without sky light", |change| change.without.sky_light = true),
         ],
-        Part::N => vec![
+        Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
             ("without what wet things mirror", |change| change.without.wet_mirror = true),
             ("without haze", |change| change.without.haze = true),
@@ -160,9 +160,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without sharpness and grain", |change| change.without.finish = true),
         ],
         Part::S => vec![
-            ("each last step by itself, without the empty pass", |change| {
-                (change.many_last_steps, change.skip_empty_pass) = (true, true)
-            }),
+            ("glow, tones and sharpness in one step", |change| change.one_last_step = true),
             ("joined pictures without what earlier ones hold", |change| change.join = JoinWork::Afresh),
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
             ("without any of these", |change| {
@@ -178,8 +176,15 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
                 (change.without_tones, change.without.smoothing) = (true, true);
             }),
         ],
+        Part::T => vec![
+            ("without rain", |change| change.without.rain = true),
+            ("without the grey of far rain", |change| change.without.rain_veil = true),
+            ("without drops in the air and their splashes", |change| change.without.rain_drops = true),
+            ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
+        ],
         Part::R => vec![
-            ("glow, tones and sharpness each in a step of its own", |change| change.many_last_steps = true),
+            ("glow, tones and sharpness in one step", |change| change.one_last_step = true),
+            ("light from above through every roof", |change| change.overhead = OverheadLight::Unshadowed),
             ("shadow maps for the light from above", |change| change.overhead = OverheadLight::Shadowed),
             ("without the light from above", |change| change.overhead = OverheadLight::Off),
         ],

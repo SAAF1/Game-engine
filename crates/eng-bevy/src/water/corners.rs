@@ -114,7 +114,7 @@ impl CornerTerms {
             let (rings, spokes) = (layout.counts[SAMPLES] + 2.0, 2.0 * half / (grid.step() * layout.step) + 16.0);
             rings > MOST_RINGS_AT_SEA || spokes > MOST_SPOKES_AT_SEA || rings * spokes > MOST_AT_SEA
         };
-        while too_many(&layout) {
+        while too_many(&layout) && layout.coarser < 1e4 {
             layout = Layout::new(straight, view.pixel, grid.step(), 1.1 * layout.coarser);
         }
         // Looking down or up takes more spokes, up to a full turn.
@@ -225,7 +225,8 @@ impl Layout {
         let allowed = |r: f32| {
             let pixels = PIXELS * pixel * r;
             let far = ((r - FAR[0]) / (FAR[1] - FAR[0])).clamp(0.0, 1.0);
-            let near = pixels.clamp(SMALLEST, NEAR_ERROR);
+            // Water close by only gives way if nothing else helps, as in a window that is all width.
+            let near = pixels.clamp(SMALLEST, NEAR_ERROR) * (coarser / 20.0).max(1.0);
             near + (coarser * pixels.max(NEAR_ERROR) - near) * far
         };
         // Half of the error is for the gaps between spokes.
@@ -317,6 +318,36 @@ mod tests {
                     assert!(radii.is_sorted() && radii.len() > 50, "{radii:?}");
                     let turns: Vec<f32> = c.turns.iter().flat_map(|t| t.to_array()).take(c.spokes as usize).collect();
                     assert!(turns.is_sorted() && turns.len() > 20, "{turns:?}");
+                }
+            }
+        }
+    }
+
+    /// However odd the window and however rough the sea, there is an end to making room.
+    #[test]
+    fn odd_windows_in_a_hurricane_get_a_mesh() {
+        let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();
+        let wind = eng_ocean::WindSea { wind_speed_10m: 30.0, fetch: 1500e3, ..sea.wind.unwrap() };
+        let sea = SeaState { wind: Some(wind), ..default() };
+        let (swell, ocean) = (Swell::new(&sea), GerstnerOcean::new(sea).unwrap());
+        let (spacings, straight) = (Spacings::new(&swell), Straight::new(&ocean));
+        for aspect_ratio in [0.05, 0.3, 1.0, 4.0, 30.0] {
+            for fov in [2f32, 50.0, 120.0, 170.0] {
+                for (height, down, pixels) in
+                    [(0.3, 0.0, 2160.0), (3.0, 0.1, 90.0), (18.0, 0.3, 1440.0), (60.0, 5.0, 4320.0)]
+                {
+                    let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio, ..default() };
+                    let place = Transform::from_xyz(5.0, height, 7.0).looking_to(Vec3::new(0.4, -down, -1.0), Vec3::Y);
+                    let view = View::new(&place, &Projection::Perspective(lens), 0.0);
+                    let grid = GridTerms::new(&view, &swell, &spacings, pixels);
+                    let start = std::time::Instant::now();
+                    let c = CornerTerms::new(&grid, &view, &straight, &[]);
+                    let took = start.elapsed();
+                    assert!(took.as_millis() < 200, "{took:?} for {aspect_ratio}, lens {fov}, {height} m up");
+                    let radii: Vec<f32> = c.places.iter().flat_map(|p| [p.x, p.z]).take(c.rings as usize).collect();
+                    assert!(radii.is_sorted() && radii.iter().all(|r| r.is_finite()), "{radii:?}");
+                    let turns = || c.turns.iter().flat_map(|t| t.to_array()).take(c.spokes as usize);
+                    assert!(turns().is_sorted() && turns().all(f32::is_finite), "{aspect_ratio}, lens {fov}");
                 }
             }
         }
