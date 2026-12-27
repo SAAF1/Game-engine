@@ -1,0 +1,67 @@
+[2m2026-12-27T18:22:42.206175Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T18:22:42.206491Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T18:22:42.260364Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T18:22:42.290803Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T18:22:42.290870Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T18:22:42.328706Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle.scenario.ron (65v0)
+[2m2026-12-27T18:22:42.546886Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T18:22:43.018137Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T18:22:53.222438Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+[2m2026-12-27T18:22:53.265688Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T18:23:03.530673Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+
+everything was drawn once before measuring: 20 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 25.0 ms, graphics card 25.41 ms
+  rays to the sea, no mesh: -146.48 ms of the graphics card, -174.9 ms of the frame
+  without the sea: 2.67 ms of the graphics card, 2.4 ms of the frame
+  rays to the sea, no mesh: -102.05 ms of the graphics card, -99.3 ms of the frame
+  without the sea: 2.29 ms of the graphics card, 1.5 ms of the frame
+  rays to the sea, no mesh: -166.52 ms of the graphics card, -113.1 ms of the frame
+  without the sea: 1.53 ms of the graphics card, 1.9 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 23.98 ms (23.23 to 25.41)  frame 24.54 ms (23.86 to 25.38)
+  rays to the sea, no mesh: graphics card -146.48 ms (-166.52 to -102.05)  frame -113.05 ms (-174.85 to -99.32)
+  without the sea: graphics card 2.29 ms (1.53 to 2.67)  frame 1.94 ms (1.51 to 2.37)
+
+Everything, first: 25.41 ms of the graphics card, 25.0 ms of the frame. Last: 23.48 ms of the graphics card, 24.5 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 24.54 | 6.25 | 23.30 | 23.98 | 4.12 | 2.84 | 0.04 | 9.49 | 7.57 | 2560 x 1440 | 100 men move
+  rays to the sea, no mesh: 137.53 | 7.86 | 136.18 | 171.27 | 5.81 | 97.43 | 0.03 | 50.71 | 7.56 | 2560 x 1440 | 98 men move
+  without the sea: 22.45 | 6.23 | 21.41 | 21.80 | 3.61 | 1.37 | 0.05 | 8.88 | 7.60 | 2560 x 1440 | 44 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1008 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  rays to the sea, no mesh: 7 pictures timed (9 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1008 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 58 pictures timed (60 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1049 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  without the sea: 67 pictures timed (69 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1049 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 61 pictures timed (63 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1049 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  rays to the sea, no mesh: 10 pictures timed (12 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1050 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 58 pictures timed (60 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1050 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  without the sea: 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1050 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  everything: 58 pictures timed (60 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1051 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  rays to the sea, no mesh: 8 pictures timed (10 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1050 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 60 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1051 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 44%
+  without the sea: 63 pictures timed (65 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1051 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+  everything: 60 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1051 MB of 12124 recommended, swap total = 5120.00M  used = 3639.31M  free = 1480.69M  (encrypted), system-wide memory free percentage: 43%
+
+saved in results/part-3.txt
+[2m2026-12-27T18:24:21.841518Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(518152357760)
