@@ -246,7 +246,7 @@ fn start<S: SimApi + Send + Sync + 'static>(
     things: Query<(Entity, &Thing)>,
     children: Query<&Children>,
     painted: Query<&MeshMaterial3d<StandardMaterial>>,
-    meshes: Query<(), With<Mesh3d>>,
+    meshes: Query<(), (With<Mesh3d>, bevy::ecs::query::Without<crate::character::NotWorn>)>,
     mut welcomed: Local<bool>,
 ) {
     if !matches!(director.step, Step::Next) {
