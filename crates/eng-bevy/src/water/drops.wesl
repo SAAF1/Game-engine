@@ -353,7 +353,7 @@ fn vertex(in: Vertex) -> Drop {
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
     // Nothing larger holds together for long.
-    size = min(size, select(select(0.6, 0.3, wall), 1.0, mist > 0.5));
+    size = min(size, select(select(0.6, select(0.3, 0.18, pours), wall), 1.0, mist > 0.5));
     size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 3.0 * part, mist);
 
     // Never less than about a pixel, but then see-through.
@@ -381,8 +381,12 @@ fn vertex(in: Vertex) -> Drop {
     out.world = place + side * in.position.x * drawn / sqrt(threads) + along * in.position.y * long * threads;
     out.position = position_world_to_clip(out.world);
     let pick = chance(card, seed, 9u);
+    // Fast drops are drawn out along their way. No two cards change over at the same moment.
+    let four = u32(pick * 3.99);
+    let streaks = fast > mix(0.8, 2.6, chance(card, seed, 16u));
+    let broken = select(8u + four % 2u, 6u + four % 2u + 4u * (four / 2u), streaks);
     let tile = select(u32(pick * 5.99), 12u + u32(pick * 3.99), mist > 0.5);
-    out.uv = vec4(in_tile(tile, in.position.xy), in_tile(6u + u32(pick * 5.99), in.position.xy));
+    out.uv = vec4(in_tile(tile, in.position.xy), in_tile(broken, in.position.xy));
     if mist > 0.5 {
         // Its drops are finer: four pictures of them side by side, those around the corner of 6, 7, 10 and 11.
         out.uv = vec4(out.uv.xy, (vec2(3.0, 2.0) + in.position.xy * 0.98) / 4.0);
@@ -488,7 +492,7 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metr
         // It is full of drops too small to fly far. They make it more than a fog.
         let blurs = 0.08 + 1.2 * sqrt(max(drops.a - drops.b * drops.b, 0.0));
         let fine = near * smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
-        alpha = min(in.out_of.w * (0.45 + 3.0 * fine * (1.0 - smoothstep(0.12, 0.4, in.state.x))), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
+        alpha = min(in.out_of.w * (0.45 + 2.5 * fine * (1.0 - smoothstep(0.12, 0.4, in.state.x))), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
     }
     alpha *= in.state.y;
     let bump = (select(water.rg, 0.5 * (water.rg + drops.rg), mist) * 2.0 - 1.0) * 1.3;
