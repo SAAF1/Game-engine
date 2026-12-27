@@ -5,6 +5,9 @@
 - **Engine revision:** `46b0c284`
 - **Crate:** `eng-physics`, `eng-ocean`, `eng-sim`
 
+## Rule from @saaf1 (2026-12-27)
+The engine must allow ships to capsize, even where no scene does it yet. Never a limit on roll, hidden help to right a ship, or a lower sea for a ship's sake in `crates/`. Stability comes from hull, mass and ballast in the ship's file. A scene may choose a calmer sea. Tests may say what one ship does in one sea, not that ships stay upright. On 2026-12-27 a search found no such limit in the code.
+
 ## Problem
 1. **Feet stick to a deck that falls faster than a man would.** `character.rs`: `slip()` lets the grip of the feet (10 m/s²) also pull downward, and that is more than gravity. He should come off the deck.
 2. **A ship on its side jumps in the water.** `buoyancy.rs` treats each float column as a line. At 90° of heel it goes from dry to fully wet within a millimeter.
@@ -15,5 +18,6 @@
 The sixth finding, other bits on other computers, is [REQ-same-bits-on-other-processors](./REQ-same-bits-on-other-processors.md).
 
 ## Done when
+- [ ] A ship is rolled past 90° by the sea or by a push, floats bottom up, and can come back or sink, with nothing jumping or blowing up
 - [ ] Each of the five has a test that fails today, or is struck out as not true
 - [ ] The physics gates pass without looser limits
