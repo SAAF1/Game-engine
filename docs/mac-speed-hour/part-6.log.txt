@@ -49,3 +49,37 @@ camera deck, everything on, 2560 x 1440. What each part costs:
   1920 x 1080: 89.70 ms of the graphics card, -53.8 ms of the frame
 [2m2026-12-27T14:29:21.707568Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(426, 240), views: 1 }
 [2m2026-12-27T14:29:28.658066Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+  1280 x 720: 114.43 ms of the graphics card, 38.6 ms of the frame
+  1 man: -33.27 ms of the graphics card, -42.1 ms of the frame
+  100 men: 11.16 ms of the graphics card, 0.5 ms of the frame
+  200 men: -32.92 ms of the graphics card, 46.5 ms of the frame
+  1 ship: -25.33 ms of the graphics card, -9.6 ms of the frame
+  2 ships: -67.28 ms of the graphics card, 6.4 ms of the frame
+  2 ships and 100 men: 12.66 ms of the graphics card, 65.2 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything: graphics card 236.65 ms (178.93 to 348.44)  frame 224.84 ms (181.94 to 366.55)
+  1920 x 1080: graphics card 89.70 ms (43.64 to 89.70)  frame 65.43 ms (-53.76 to 65.43)
+  1280 x 720: graphics card 114.43 ms (51.97 to 114.43)  frame 38.64 ms (36.07 to 38.64)
+  1 man: graphics card -10.75 ms (-33.27 to -10.75)  frame 39.44 ms (-42.13 to 39.44)
+  100 men: graphics card 69.03 ms (11.16 to 69.03)  frame 13.98 ms (0.47 to 13.98)
+  200 men: graphics card 7.89 ms (-32.92 to 7.89)  frame 46.45 ms (-3.07 to 46.45)
+  1 ship: graphics card 64.12 ms (-25.33 to 64.12)  frame 44.49 ms (-9.62 to 44.49)
+  2 ships: graphics card -34.81 ms (-67.28 to -34.81)  frame 18.65 ms (6.41 to 18.65)
+  2 ships and 100 men: graphics card 12.66 ms (-11.98 to 12.66)  frame 65.17 ms (17.47 to 65.17)
+
+Everything, first: 303.11 ms of the graphics card, 366.6 ms of the frame. Last: 197.70 ms of the graphics card, 202.7 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 224.84 | 236.65 | 7.51 | 121.93 | 0.03 | 97.14 | 7.00 | 2560 x 1440
+  1920 x 1080: 249.77 | 228.11 | 7.55 | 104.75 | 0.07 | 99.62 | 4.36 | 1920 x 1080
+  1280 x 720: 174.20 | 170.58 | 7.45 | 82.42 | 0.04 | 77.38 | 2.49 | 1280 x 720
+  1 man: 302.60 | 339.72 | 6.35 | 188.09 | 0.08 | 138.12 | 7.22 | 2560 x 1440
+  100 men: 294.10 | 260.69 | 7.25 | 136.47 | 0.38 | 111.41 | 7.06 | 2560 x 1440
+  200 men: 222.10 | 226.18 | 7.40 | 135.50 | 0.36 | 83.14 | 7.07 | 2560 x 1440
+  1 ship: 265.20 | 227.72 | 7.38 | 104.96 | 0.06 | 101.16 | 7.01 | 2560 x 1440
+  2 ships: 282.91 | 271.98 | 7.27 | 151.20 | 0.04 | 134.07 | 7.06 | 2560 x 1440
+  2 ships and 100 men: 222.82 | 257.05 | 7.22 | 118.24 | 0.03 | 124.85 | 7.04 | 2560 x 1440
+
+saved in results/part-6.txt
+[2m2026-12-27T14:31:16.983282Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(517181392768)
