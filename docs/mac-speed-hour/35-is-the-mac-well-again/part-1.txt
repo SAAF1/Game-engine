@@ -1,0 +1,11 @@
+NOT FINISHED. Please run the benchmark again.
+
+part 1, exit code 1, run as ./eng-view, ended 18:59:38
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-27T23:59:38.526276Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(524007049088)
+vm.swapusage: total = 8192.00M  used = 6668.25M  free = 1523.75M  (encrypted)
+System-wide memory free percentage: 78%
