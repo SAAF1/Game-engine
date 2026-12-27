@@ -33,6 +33,17 @@ The mesh also shows none of the black squares. With it, leaving one thing out sa
 
 **Four ships and 400 men in the same storm** (parts 6 and 8): 225 ms with rays, **47.6 ms** with the mesh. Now the processor holds it up: a picture with a quarter of the pixels takes just as long, while the graphics card needs 37.4 ms. Drawing the 400 men costs the picture about 12 ms, drawing the ships nothing. 34 ms stay with a single man in the picture. Our guess: in that package the simulation runs in line with the pictures, and the slower the picture, the more steps it owes.
 
+**The switch in the build itself** (2026-12-27, 09:55 on the Mac, [part 1 of `1-open-sea`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/1-open-sea/part-1.txt), two ships and 100 men in a storm, graphics card only):
+
+| | Whole card | Waves and shadows | Depth | Ships, sea, sky | Full-screen end |
+|---|---|---|---|---|---|
+| Rays | 141.9 ms | 6.0 | 70.9 | 54.4 | 7.1 |
+| Mesh | 28.0 ms | 4.4 | 3.5 | 13.1 | 7.0 |
+| Mesh, waves standing still | 26.1 ms | 2.4 | 3.7 | 12.5 | 7.0 |
+| No sea at all | 23.5 ms | 4.3 | 1.5 | 10.7 | 7.1 |
+
+So the sea now costs about 4.5 ms, near the 4 ms that round 7 aims at, plus 2 ms for its waves, which go on in the line without a sea. **The other 21 ms are the next target:** ships and men, the full-screen end, shadows.
+
 ## The ten best
 Savings are for each idea **alone, on today's 51 ms**. Together they give less: see "What multiplies".
 
