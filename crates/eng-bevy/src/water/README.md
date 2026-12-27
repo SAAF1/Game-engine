@@ -39,6 +39,6 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Short waves have sharp crests,** because water bunches up there. The bunching is exact only for waves that all run one way.
 - **Foam** is decided in two steps: first how much of the water it covers here, then which spots. `lace.png` holds for each spot from how much foam on it is white, so the share stays right at any distance.
 - **The sheet at a bow is only foam.** It stands up to 1 m high at 4 m/s and 2.3 m at 8, but the water under it isn't raised, and nothing floats on it. Only things with an `interior_mask` have one.
-- **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
+- **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, or up to 9 m under high waves, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.

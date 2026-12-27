@@ -1297,6 +1297,20 @@ fn floor_at(place: vec2<f32>) -> Floor {
     return Floor(mixed.x + sea.level, mixed.y, mixed.zw, share);
 }
 
+/// The way ashore for a whole stretch of coast. `Floor::way` turns with each bay and rock, which would shear foam that
+/// slides some metres along it.
+fn coast(place: vec2<f32>) -> vec2<f32> {
+    let node = vec2<i32>((place - sea.shore.low) * sea.shore.nodes_per_metre);
+    let far = i32(15.0 * sea.shore.nodes_per_metre);
+    let x = time_ashore(node - vec2(far, 0)) - time_ashore(node + vec2(far, 0));
+    let y = time_ashore(node - vec2(0, far)) - time_ashore(node + vec2(0, far));
+    return vec2(x, y) / max(length(vec2(x, y)), 0.01);
+}
+
+fn time_ashore(node: vec2<i32>) -> f32 {
+    return min(floor_node(vec2<u32>(clamp(node, vec2(0), vec2<i32>(sea.shore.size) - 1))).y, 20.0);
+}
+
 struct Swash {
     /// Above the sea's middle level. On dry ground it lies below the ground.
     height: f32,
@@ -1354,8 +1368,11 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let tongue = up * thick - depth;
     let round = 0.3 * up;
     let height = smooth_max(wave, tongue, round);
-    let carried = mix(5.0 * wave, 7.0 * max(reach, 0.0), smoothstep(-round, round, tongue - wave));
-    return Swash(height, part, broken, carried);
+    // The whole tongue slides as one, by the time at the water's edge. By the time of each place, foam would be torn
+    // into streaks.
+    let edge = fract(256.0 + sea.shore.turns - sea.shore.rate * ago + uneven);
+    let slid = up * max(1.0 - pow(1.0 - edge / 0.42, 2.0), 0.0) * (1.0 - smoothstep(0.0, 2.5 * up, depth));
+    return Swash(height, part, broken, 7.0 * slid);
 }
 
 fn lumps(at: vec2<f32>) -> f32 {
@@ -1677,7 +1694,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.24 + 0.6 * trail), 0.9 * edge);
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // The water carries its foam up the beach and back.
-        carried = -ground.way * ground.share * clamp(here.carried, -3.0, 9.0);
+        carried = -coast(in.rest) * ground.share * min(here.carried, 9.0);
         // Broken water is lumpy.
         let lump = max(pixel, 0.04);
         let rough = surf * 0.8;

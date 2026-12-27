@@ -197,8 +197,25 @@ fn solid(shape: &Shape, pose: Pose) -> Vec<[DVec3; 3]> {
 /// lines of equal time are the lines its crests take, bent towards the beach.
 fn travel_times(heights: &[f32], size: UVec2, cell: f32) -> Vec<f32> {
     let (width, height) = (size.x as i64, size.y as i64);
-    let mut times: Vec<f32> = heights.iter().map(|h| if *h >= 0.0 { 0.0 } else { NEVER }).collect();
     let slow: Vec<f32> = heights.iter().map(|h| cell / (9.81 * (-h).clamp(THINNEST, 60.0)).sqrt()).collect();
+    // The water's edge lies between nodes. Counted from the nodes, it would be a staircase.
+    let start = |n: usize| {
+        if heights[n] >= 0.0 {
+            return 0.0;
+        }
+        let (x, z) = (n as i64 % width, n as i64 / width);
+        let to_land = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(i, j)| {
+            let (x, z) = (x + i, z + j);
+            let inside = x >= 0 && z >= 0 && x < width && z < height;
+            let land = if inside { heights[(z * width + x) as usize] } else { DEEP };
+            if land >= 0.0 && heights[n] > DEEP { -heights[n] / (land - heights[n]) } else { f32::MAX }
+        });
+        // With land on two sides, the edge runs across the cell at a slant.
+        let (a, b) = (to_land[0].min(to_land[1]), to_land[2].min(to_land[3]));
+        let away = if a.max(b) < f32::MAX { a * b / a.hypot(b).max(1e-6) } else { a.min(b) };
+        if away < f32::MAX { away * slow[n] } else { NEVER }
+    };
+    let mut times: Vec<f32> = (0..heights.len()).map(start).collect();
     // Fast sweeping: each pass carries times on in one of the four diagonal directions.
     for sweep in 0..8 {
         for i in 0..height {
@@ -255,6 +272,23 @@ mod tests {
             assert!((node(x).y / exact(x as f32) - 1.0).abs() < 0.12, "{x}: {} {}", node(x).y, exact(x as f32));
         }
         assert!(node(-30.0).z > 0.99, "{}", node(-30.0));
+    }
+
+    #[test]
+    fn the_waters_edge_is_no_staircase() {
+        // Seen from above, this beach lies at a slant to the nodes.
+        let uphill = DVec3::new(0.8, 0.0, 0.6);
+        let p = |x: f64, z: f64| DVec3::new(x, DVec3::new(x, 0.0, z).dot(uphill) / 10.0, z);
+        let (a, b, c, d) = (p(-60.0, -60.0), p(60.0, -60.0), p(-60.0, 60.0), p(60.0, 60.0));
+        let floor = Floor::from_triangles(&[[a, c, b], [b, c, d]]).unwrap();
+        // All nodes about 2 m from the edge, away from the corners.
+        let times = floor.nodes.iter().enumerate().filter_map(|(i, node)| {
+            let at = UVec2::new(i as u32 % floor.size.x, i as u32 / floor.size.x);
+            let inside = at.min_element() > 15 && (floor.size - at).min_element() > 15;
+            (inside && (node.x + 0.2).abs() < 0.011).then_some(node.y)
+        });
+        let (least, most) = times.fold((f32::MAX, 0.0_f32), |(a, b), time| (a.min(time), b.max(time)));
+        assert!(least > 0.5 && most / least < 1.2, "from {least} to {most} s");
     }
 
     #[test]

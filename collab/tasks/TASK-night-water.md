@@ -81,3 +81,21 @@ An optimization counts only with a time before and after from the same machine a
 
 ## Notes per job
 Each job adds its own part here when it ends a step: done, left, tried without success.
+
+### Shore
+**Step 1, no wall of water: done.**
+- **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.
+- **Waves break further out when they are high.** The picture used to leave the simulated waves in 4.5 m of water whatever the wind. Now it does so where waves of this height feel the ground, in at most 9 m.
+- **Foam slides with the tongue as one.** Each place used to have its own time, which tore the foam into streaks. The water's edge was also a staircase of 1 m steps, which showed as zigzags.
+- **Test:** `no_wall_of_water_stands_on_the_beach`, with an unbroken slope of 15%. Water on dry ground, with the old shader and with the new one:
+
+| Wind | Waves | Before | After | Allowed |
+|---|---|---|---|---|
+| 5 m/s | 0.63 m | 0.24 m | 0.09 m | 0.13 m |
+| 10 m/s | 1.24 m | 0.56 m | 0.19 m | 0.25 m |
+| 20 m/s | 2.33 m | 0.88 m | 0.31 m | 0.47 m |
+
+- **Cost:** four more reads of the floor for each pixel of water near a shore. Nothing elsewhere.
+- **Hook outside my files:** in `water/mod.rs`, water is not blended while a test measures its depth. The soft edge mixed the markers with the ground.
+- **Pictures:** `docs/pictures/2026-12-27-night/shore/`, `1-…` before and after at 20 m/s, without smoothing over time.
+- **Left:** the breaking wave is a smooth heap, not yet a curl. That is step 2. The wet band on the ground above the water (`film.wesl`) still assumes the old run-up, a little too high.
