@@ -7,7 +7,7 @@
 use crate::scene::SceneCamera;
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
-    camera::{CameraOutputMode, RenderTarget, visibility::RenderLayers},
+    camera::{CameraOutputMode, CameraUpdateSystems, RenderTarget, visibility::RenderLayers},
     core_pipeline::{
         FullscreenShader,
         prepass::{DepthPrepass, MotionVectorPrepass, ViewPrepassTextures},
@@ -97,7 +97,9 @@ impl Plugin for JoinPlugin {
         embedded_asset!(app, "join.wesl");
         app.add_plugins((SyncComponentPlugin::<Joined>::default(), SyncComponentPlugin::<Shifted>::default()))
             .init_resource::<DrawnShare>()
-            .add_systems(First, fit)
+            .add_systems(First, (begin, fit).chain())
+            // Also for a camera that was made since then, or it would draw its first picture tiny.
+            .add_systems(PostUpdate, fit.before(CameraUpdateSystems))
             // In the same frame, or its last picture would be black.
             .add_systems(Last, close);
         // There is none without graphics, as in tests.
@@ -172,6 +174,10 @@ fn small(full: UVec2, share: f32) -> UVec2 {
     (full.as_vec2() * share).round().as_uvec2().max(UVec2::splat(SMALLEST))
 }
 
+fn begin(mut cameras: Query<&mut Joined>) {
+    cameras.iter_mut().for_each(|mut joined| joined.fresh = false);
+}
+
 /// Keeps the small picture at its share of the full one.
 fn fit(
     mut cameras: Query<(&mut Joined, &RenderTarget)>,
@@ -180,7 +186,6 @@ fn fit(
     images: Res<Assets<Image>>,
 ) {
     for (mut joined, target) in &mut cameras {
-        joined.fresh = false;
         let full = match target {
             RenderTarget::Image(image) => images.get(&image.handle).map(|image| image.size()),
             RenderTarget::Window(_) => {

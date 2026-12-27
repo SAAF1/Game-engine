@@ -5,12 +5,15 @@ use super::*;
 use crate::{
     cinema::{Cinema, DrawnShare, Occlusion},
     look::Without,
-    models::WithoutCoarsest,
+    models::{OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{SceneCamera, Thing},
     shaders::ShaderProblems,
     surface::SurfaceNoise,
     water::{KeepEveryPixel, SeaWork, WaterMirror},
 };
+use eng_physics::Layer;
+
+mod parts;
 
 /// The one with the most work, in `benchmark.scenario.ron`. Other scenarios use their first.
 const CAMERA: &str = "deck";
@@ -27,7 +30,9 @@ const LONGEST_RUN: f32 = 220.0;
 const COSTS_FRAMES_SECONDS: f32 = 2.0;
 const COSTS_CARD_SECONDS: f32 = 1.5;
 const COSTS_LONGEST_SETTLE: f32 = 4.0;
+const WARM: f32 = 0.4;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Change {
     name: &'static str,
     size: (u32, u32),
@@ -44,6 +49,25 @@ struct Change {
     /// `None` leaves it as the program was started.
     mirror: Option<bool>,
     without_sea: bool,
+    /// How many ships are drawn. All of them if `None`.
+    ships: Option<usize>,
+    without_ropes: bool,
+    /// Instead of the first limits of small things' detail levels.
+    limits: &'static [f32],
+    /// See [`WithoutMaps`].
+    without_maps: u8,
+    unshadowed: Option<Casters>,
+    /// How wide each shadow map is. As the look wants it if `None`.
+    map_size: Option<usize>,
+    one_shadow_sample: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Casters {
+    People,
+    Ships,
+    /// Everything else: land, crates.
+    Others,
 }
 
 /// The most important first, because the time may run out.
@@ -73,7 +97,19 @@ fn changes(kind: Kind) -> Vec<Change> {
         shaded_at_once: false,
         mirror: None,
         without_sea: false,
+        ships: None,
+        without_ropes: false,
+        limits: &[],
+        without_maps: 0,
+        unshadowed: None,
+        map_size: None,
+        one_shadow_sample: false,
     };
+    if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
+        let everything =
+            Change { size, share: DrawnShare::BUILT_UP.0, mirror: Some(true), ..change("everything", all) };
+        return parts::lines(part, everything);
+    }
     if let Kind::Costs(Costs { size, only, .. }) = kind {
         let mut lines: Vec<_> = costs(size).into_iter().map(|part| part(change("", all))).collect();
         let first = lines.remove(0);
@@ -199,6 +235,10 @@ pub(super) struct Extra {
     costs: Option<Costs>,
     /// What was measured of each change, in the order it happened. `None` where it failed.
     rounds: Vec<(usize, Option<Cost>)>,
+    /// The card's time for each of [`PARTS`], for every one of `rounds` that has it.
+    parts: Vec<(usize, [f32; PARTS.len()])>,
+    /// Before a part of the test is measured, everything it will draw is drawn once, so that all shaders are there.
+    warming: bool,
 }
 
 impl Extra {
@@ -219,11 +259,18 @@ impl Extra {
             first: None,
             costs: None,
             rounds: Vec::new(),
+            parts: Vec::new(),
+            warming: false,
         }
     }
 
     pub(super) fn costs(cameras: &[&str], costs: Costs) -> Self {
-        Self { costs: Some(costs), size: costs.size, ..Self::new(cameras, Kind::Costs(costs)) }
+        Self {
+            costs: Some(costs),
+            size: costs.size,
+            warming: costs.part.is_some(),
+            ..Self::new(cameras, Kind::Costs(costs))
+        }
     }
 
     fn go(&mut self, step: Step) {
@@ -244,14 +291,22 @@ impl Plugin for ExtraPlugin {
     }
 }
 
+/// A mesh that casts no shadow for as long as a [`Change`] says so.
+#[derive(Component)]
+struct Muted;
+
 /// Before `look` runs, so that not one frame is drawn half changed.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn switch(
     mut extra: ResMut<Extra>,
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
+    (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
+    (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
+    meshes: Query<(Entity, Option<&Name>, Has<Muted>), With<Mesh3d>>,
+    (parents, owners): (Query<&ChildOf>, Query<&Thing>),
     (sea, cinema): (Query<Entity, Sea>, Option<ResMut<Cinema>>),
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
@@ -277,7 +332,12 @@ fn switch(
     if let Some(mut cinema) = cinema.filter(|_| extra.costs.is_some()) {
         // The sky and the rest of the look stay as they are.
         let shading = if change.shaded_at_once { Occlusion::High } else { Occlusion::OverFrames };
-        cinema.bypass_change_detection().shade_corners(shading);
+        let cinema = cinema.bypass_change_detection();
+        cinema.shade_corners(shading);
+        let size = change.map_size.unwrap_or(*own_size.get_or_insert(cinema.shadow_size()));
+        if cinema.shape_shadows(size, change.one_shadow_sample) {
+            map_size.size = size;
+        }
     }
     // See `super::measure`.
     for sea in &sea {
@@ -286,10 +346,39 @@ fn switch(
     if (window.physical_width(), window.physical_height()) != change.size {
         window.resolution.set_physical_resolution(change.size.0, change.size.1);
     }
-    let people = things.iter_mut().filter(|(thing, _)| matches!(thing, Thing::Character(_)));
-    for (i, (_, mut visibility)) in people.enumerate() {
-        let shown = change.people.is_none_or(|most| i < most);
+    limits.set_if_neq(OtherLimits(change.limits));
+    maps.set_if_neq(WithoutMaps(change.without_maps));
+    let scenario = &data.scenario;
+    let ships = || scenario.objects.iter().filter(|object| object.body.layer == Layer::Hull);
+    for (thing, mut visibility) in &mut things {
+        let shown = match thing {
+            Thing::Character(name) => {
+                let place = scenario.characters.iter().position(|person| person.name == *name);
+                change.people.zip(place).is_none_or(|(most, i)| i < most)
+            }
+            Thing::Object(name) => {
+                let place = ships().position(|ship| ship.name == *name);
+                change.ships.zip(place).is_none_or(|(most, i)| i < most)
+            }
+        };
         visibility.set_if_neq(if shown { Visibility::default() } else { Visibility::Hidden });
+    }
+    for (mesh, name, muted) in &meshes {
+        let owner = || std::iter::once(mesh).chain(parents.iter_ancestors(mesh)).find_map(|part| owners.get(part).ok());
+        let casters = || match owner()? {
+            Thing::Character(_) => Some(Casters::People),
+            Thing::Object(name) if ships().any(|ship| ship.name == *name) => Some(Casters::Ships),
+            Thing::Object(_) => Some(Casters::Others),
+        };
+        let mute = change.unshadowed.is_some() && casters() == change.unshadowed;
+        if mute && !muted {
+            commands.entity(mesh).insert((Muted, NotShadowCaster));
+        } else if muted && !mute {
+            commands.entity(mesh).remove::<(Muted, NotShadowCaster)>();
+        }
+        if extra.costs.is_some_and(|costs| costs.part.is_some()) && name.is_some_and(|name| name.contains("rope")) {
+            commands.entity(mesh).insert(RenderLayers::layer(if change.without_ropes { 31 } else { 0 }));
+        }
     }
     if let Some(camera) = &extra.camera {
         commands.insert_resource(ActiveCamera(camera.clone()));
@@ -319,6 +408,14 @@ fn measure(
     let occluded = occluded.read().last().map(|now| now.occluded);
     let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded, frame);
     if extra.step == Step::Next {
+        if extra.warming {
+            if extra.current < extra.changes.len() {
+                extra.go(Step::Switch);
+                return;
+            }
+            bench.add(&format!("\neverything was drawn once before measuring: {:.0} s\n", bench.running));
+            (extra.warming, extra.current) = (false, 0);
+        }
         if extra.current == 0 {
             let camera = extra.camera.as_deref().unwrap_or("none");
             if let Some(costs) = extra.costs {
@@ -380,16 +477,23 @@ fn measure(
             if frame > HITCH || resized || unprepared {
                 extra.calm = 0.0;
             }
-            extra.steady = extra.calm >= SETTLE;
+            extra.steady = extra.calm >= if extra.warming { WARM } else { SETTLE };
             let longest = match extra.costs {
                 _ if unprepared => LONGEST_SHADERS,
+                Some(_) if extra.warming => WARM * 4.0,
                 Some(_) => COSTS_LONGEST_SETTLE,
                 None => LONGEST_SETTLE,
             };
             if !extra.steady && extra.elapsed < longest {
                 return;
             }
-            if broken.is_empty() {
+            if extra.warming {
+                if !broken.is_empty() {
+                    bench.add(&format!("  {}: its shaders weren't ready\n", extra.changes[extra.current].name));
+                }
+                extra.current += 1;
+                extra.go(Step::Next);
+            } else if broken.is_empty() {
                 extra.go(Step::Frames);
             } else {
                 not_ready(extra, bench, &broken);
@@ -430,6 +534,9 @@ fn finish(extra: &mut Extra, bench: &mut Bench, card: Card, timer: bool, broken:
     if extra.costs.is_some() {
         extra.frames.sort_by(f32::total_cmp);
         let measured = (share(&extra.frames, 0.5), card.map(|(_, whole)| whole));
+        if let Some((parts, _)) = card {
+            extra.parts.push((extra.current, parts));
+        }
         let line = remember(extra, Some(measured));
         return next_cost(extra, bench, &line);
     }
@@ -532,6 +639,38 @@ fn table(extra: &Extra) -> String {
         text.truncate(text.trim_end().len());
         text += "\n";
     }
+    if let [first, .., last] = &whole[..] {
+        let say = |(frame, card): &Cost| match card {
+            Some(card) => format!("{card:.2} ms of the graphics card, {frame:.1} ms of the frame"),
+            None => format!("{frame:.1} ms of the frame"),
+        };
+        writeln!(text, "\nEverything, first: {}. Last: {}. If they differ, it got warm.", say(first), say(last))
+            .unwrap();
+    }
+    if extra.costs.is_some_and(|costs| costs.part.is_some()) {
+        text += &itself(extra);
+    }
+    text
+}
+
+/// What each line took itself, not the difference, and how the card spent it.
+fn itself(extra: &Extra) -> String {
+    let middle = |mut times: Vec<f32>| {
+        times.sort_by(f32::total_cmp);
+        (!times.is_empty()).then(|| share(&times, 0.5))
+    };
+    let mut text = format!("\nThe times themselves, in ms: frame | graphics card | {}\n", PARTS.join(" | "));
+    for (i, change) in extra.changes.iter().enumerate() {
+        let costs: Vec<Cost> = extra.rounds.iter().filter(|(of, _)| *of == i).filter_map(|(_, cost)| *cost).collect();
+        let parts: Vec<_> = extra.parts.iter().filter(|(of, _)| *of == i).map(|(_, parts)| *parts).collect();
+        let mut times = vec![
+            middle(costs.iter().map(|cost| cost.0).collect()),
+            middle(costs.iter().filter_map(|cost| cost.1).collect()),
+        ];
+        times.extend((0..PARTS.len()).map(|part| middle(parts.iter().map(|parts| parts[part]).collect())));
+        let times: Vec<_> = times.iter().map(|time| time.map_or("-".into(), |time| format!("{time:.2}"))).collect();
+        writeln!(text, "  {}: {}", change.name, times.join(" | ")).unwrap();
+    }
     text
 }
 
@@ -606,7 +745,7 @@ mod tests {
 
     #[test]
     fn a_cost_is_what_is_missing_beside_its_neighbours() {
-        let mut extra = Extra::costs(&["deck"], Costs { size: (1280, 720), minutes: 1.0, only: "" });
+        let mut extra = Extra::costs(&["deck"], Costs { size: (1280, 720), minutes: 1.0, only: "", part: None });
         for (current, frame) in [(0, 50.0), (1, 40.0), (0, 54.0), (2, 53.0), (0, 58.0)] {
             extra.current = current;
             remember(&mut extra, Some((frame, Some(frame - 10.0))));
@@ -626,7 +765,7 @@ mod tests {
 
     #[test]
     fn costs_take_whole_rounds_until_the_time_is_over() {
-        let costs = Costs { size: (1280, 720), minutes: 2.0, only: "" };
+        let costs = Costs { size: (1280, 720), minutes: 2.0, only: "", part: None };
         let round: Vec<_> =
             (1..changes(Kind::Costs(costs)).len()).flat_map(|i| [(0, None::<Cost>), (i, None)]).collect();
         let whole: Vec<_> = round.iter().copied().chain([(0, None)]).collect();
@@ -636,7 +775,7 @@ mod tests {
 
     #[test]
     fn a_few_lines_can_be_picked() {
-        let picked = |only| Costs { size: (1280, 720), minutes: 1.0, only };
+        let picked = |only| Costs { size: (1280, 720), minutes: 1.0, only, part: None };
         let names: Vec<_> = changes(Kind::Costs(picked("glow, mirror"))).iter().map(|change| change.name).collect();
         assert_eq!(names, ["everything", "mirror", "glow"]);
         assert_eq!(picked("no such thing").count(), 0);
@@ -649,7 +788,7 @@ mod tests {
             Kind::Plain,
             Kind::Surfaces,
             Kind::People,
-            Kind::Costs(Costs { size: (2560, 1440), minutes: 5.0, only: "" }),
+            Kind::Costs(Costs { size: (2560, 1440), minutes: 5.0, only: "", part: None }),
         ]
         .map(changes)
         {
@@ -673,6 +812,13 @@ mod tests {
                     change.mirror != first.mirror,
                     change.without_sea,
                     change.sea != first.sea,
+                    change.ships.is_some(),
+                    change.without_ropes,
+                    !change.limits.is_empty(),
+                    change.without_maps != 0,
+                    change.unshadowed.is_some(),
+                    change.map_size.is_some(),
+                    change.one_shadow_sample,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

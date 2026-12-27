@@ -53,12 +53,24 @@ pub struct Cinema {
     file: LookFile,
     choice: SkyChoice,
     sky: SkyFile,
+    /// Only to measure what more cost.
+    one_shadow_sample: bool,
 }
 
 impl Cinema {
     /// For measuring. Cameras that are there already keep what they have.
     pub(crate) fn shade_corners(&mut self, occlusion: Occlusion) {
         self.file.medium.occlusion = occlusion;
+    }
+
+    /// The same for shadows: how wide each map is, and one sample instead of eight. Returns whether the size changed.
+    pub(crate) fn shape_shadows(&mut self, size: usize, one_sample: bool) -> bool {
+        self.one_shadow_sample = one_sample;
+        std::mem::replace(&mut self.file.medium.shadows.size, size) != size
+    }
+
+    pub(crate) fn shadow_size(&self) -> usize {
+        self.file.medium.shadows.size
     }
 
     pub fn load(path: &Path, light: Light) -> Result<Self, String> {
@@ -77,7 +89,7 @@ impl Cinema {
                 ));
             }
         }
-        Ok(Self { path: path.to_owned(), file, choice, sky })
+        Ok(Self { path: path.to_owned(), file, choice, sky, one_shadow_sample: false })
     }
 
     /// The same look in another light.
@@ -355,6 +367,9 @@ fn dress_cameras(
             Smoothing::Frames => {
                 camera.insert((TemporalAntiAliasing::default(), ShadowFilteringMethod::Temporal));
             }
+        }
+        if cinema.one_shadow_sample {
+            camera.insert(ShadowFilteringMethod::Hardware2x2);
         }
         let occlusion = match step.occlusion {
             Occlusion::Off => None,

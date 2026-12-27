@@ -72,6 +72,15 @@ const SPECK: f32 = 0.05;
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct WithoutCoarsest(pub usize);
 
+/// Used in place of the first limits (`min_screen_height`) of small things, to compare with other choices of levels. A
+/// level whose limit is infinite is never seen.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct OtherLimits(pub &'static [f32]);
+
+/// Shadow maps that nothing is drawn into, one bit each, the nearest first. Only to measure what they cost.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct WithoutMaps(pub u8);
+
 /// The detail level for a shadow map that covers `reach` metres. Never finer than what is `seen`: that would only cost.
 /// For ships, the map for close-ups has to match the outline exactly. Further away the coarsest does.
 fn shadow_level(quality: Quality, reach: f32, (small, speck): (bool, bool), seen: usize, last: usize) -> usize {
@@ -140,6 +149,8 @@ impl Plugin for ModelPlugin {
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
             .init_resource::<WithoutCoarsest>()
+            .init_resource::<OtherLimits>()
+            .init_resource::<WithoutMaps>()
             .add_systems(PreUpdate, (add_scenes, check_status))
             .add_systems(Update, choose_levels.after(SceneSet::Draw))
             .add_systems(
@@ -278,7 +289,7 @@ fn choose_levels(
     mut models: Query<(Entity, &mut Model)>,
     mut cut: ResMut<CameraCut>,
     suns: Query<&CascadeShadowConfig>,
-    (look, without): (Option<Res<Look>>, Res<WithoutCoarsest>),
+    (look, without, other): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>),
     mut commands: Commands,
 ) {
     let quality = look.map(|look| look.quality).unwrap_or_default();
@@ -294,6 +305,7 @@ fn choose_levels(
         let height = screen_height(radius, distance, fov);
         let mut limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
         if small {
+            limits.iter_mut().zip(other.0).for_each(|(limit, other)| *limit = *other);
             limits.truncate(limits.len().saturating_sub(without.0).max(1));
         }
         let level = choose(&limits, height, parts.level.filter(|_| !cut));
@@ -320,7 +332,7 @@ fn choose_levels(
 /// Every level that any pass needs is visible as far as Bevy knows. This leaves each pass only its own.
 fn pick_levels(
     details: Query<&Detail>,
-    look: Option<Res<Look>>,
+    (look, without): (Option<Res<Look>>, Res<WithoutMaps>),
     mut cameras: Query<&mut VisibleEntities>,
     mut suns: Query<(&CascadeShadowConfig, &mut CascadesVisibleEntities)>,
 ) {
@@ -336,7 +348,12 @@ fn pick_levels(
     }
     for (maps, mut casters) in &mut suns {
         for view in casters.entities.values_mut() {
-            for (meshes, &reach) in view.iter_mut().zip(&maps.bounds) {
+            // A map for close-ups comes before the others and isn't counted.
+            let others = maps.bounds.iter().filter(|&&reach| reach <= 3.0).count();
+            for (i, (meshes, &reach)) in view.iter_mut().zip(&maps.bounds).enumerate() {
+                if i.checked_sub(others).is_some_and(|i| without.0 & 1 << i != 0) {
+                    meshes.entities.clear();
+                }
                 meshes.entities.retain(|mesh| {
                     belongs(*mesh, &|detail| {
                         shadow_level(quality, reach, (detail.small, detail.speck), detail.seen, detail.last)

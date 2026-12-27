@@ -1,0 +1,96 @@
+//! The parts of the test for a real graphics card. All of them compare with the highest quality as players get it.
+
+use super::*;
+use crate::bench::Part;
+
+/// The people's detail levels as they were before there was one for the middle distance. That one is never seen.
+const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
+
+pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
+    type Turn = fn(&mut Change);
+    let earlier: Turn = |change| {
+        change.share = 1.0;
+        (change.without_coarsest, change.limits) = (2, EARLIER_LEVELS);
+        change.surface_noise = SurfaceNoise::WorkedOut;
+        change.shaded_at_once = true;
+        change.sea = SeaWork { traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
+    };
+    let lines: Vec<(&'static str, Turn)> = match part {
+        // Below zero is what the new way saves.
+        Part::A => vec![
+            ("all as before tonight", earlier),
+            ("every pixel drawn, not 44%", |change| change.share = 1.0),
+            ("without light men and far men, also in shadows", |change| change.without_coarsest = 2),
+            ("without far men, also in shadows", |change| change.without_coarsest = 1),
+            ("without the men for the middle distance", |change| change.limits = EARLIER_LEVELS),
+            ("surface noise worked out, not stored", |change| change.surface_noise = SurfaceNoise::WorkedOut),
+            ("corner shading in three directions, not one", |change| change.shaded_at_once = true),
+            ("rays followed to the sea twice, not once", |change| change.sea.traced_twice = true),
+            ("waves added up in each picture, not kept", |change| change.sea.added_up = true),
+        ],
+        Part::B => vec![
+            ("without shadows", |change| change.without.shadows = true),
+            ("without the sea", |change| change.without_sea = true),
+            ("without people", |change| change.people = Some(0)),
+            ("without the mirror", |change| change.mirror = Some(false)),
+            ("without corner shading", |change| change.without.occlusion = true),
+            ("without haze and drizzle", |change| change.without.haze = true),
+            ("without glow", |change| change.without.glow = true),
+            ("without the ships' ropes", |change| change.without_ropes = true),
+            ("without surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
+            ("the 44% alone, nothing built up to full size, simpler corner shading", |change| {
+                let small = |side: u32| (side as f32 * change.share).round() as u32;
+                change.size = (small(change.size.0), small(change.size.1));
+                change.without.smoothing = true;
+            }),
+        ],
+        Part::C => vec![
+            ("without shadows", |change| change.without.shadows = true),
+            ("nothing in the near map (to 14 m)", |change| change.without_maps = 1),
+            ("nothing in the middle map (to about 53 m)", |change| change.without_maps = 2),
+            ("nothing in the far map (to 200 m)", |change| change.without_maps = 4),
+            ("nothing in any map, but maps read as usual", |change| change.without_maps = 7),
+            ("no shadows of people", |change| change.unshadowed = Some(Casters::People)),
+            ("no shadows of ships and ropes", |change| change.unshadowed = Some(Casters::Ships)),
+            ("no shadows of anything else", |change| change.unshadowed = Some(Casters::Others)),
+            ("maps 4096 wide, not 2048", |change| change.map_size = Some(4096)),
+            ("maps 1024 wide, not 2048", |change| change.map_size = Some(1024)),
+            ("one shadow sample a pixel, not eight", |change| change.one_shadow_sample = true),
+        ],
+        Part::D => vec![
+            ("1920 x 1080", |change| change.size = (1920, 1080)),
+            ("1280 x 720", |change| change.size = (1280, 720)),
+            ("1 man", |change| change.people = Some(1)),
+            ("100 men", |change| change.people = Some(100)),
+            ("200 men", |change| change.people = Some(200)),
+            ("1 ship", |change| change.ships = Some(1)),
+            ("2 ships", |change| change.ships = Some(2)),
+            ("2 ships and 100 men", |change| (change.ships, change.people) = (Some(2), Some(100))),
+        ],
+    };
+    let change = |(name, turn): (&'static str, Turn)| {
+        let mut change = Change { name, ..everything };
+        turn(&mut change);
+        change
+    };
+    std::iter::once(everything).chain(lines.into_iter().map(change)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::ValueEnum;
+
+    #[test]
+    fn every_line_of_a_part_changes_something() {
+        for part in Part::value_variants() {
+            let costs = Costs { size: (2560, 1440), minutes: 5.0, only: "", part: Some(*part) };
+            let lines = changes(Kind::Costs(costs));
+            assert_eq!(lines[0].share, DrawnShare::BUILT_UP.0, "compared with what players get");
+            for (i, line) in lines.iter().enumerate() {
+                let same = |other: &Change| Change { name: "", ..*line } == Change { name: "", ..*other };
+                assert!(!lines[..i].iter().any(same), "{}", line.name);
+            }
+        }
+    }
+}

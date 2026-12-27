@@ -16,7 +16,7 @@ use bevy::{
     camera::visibility::{NoFrustumCulling, RenderLayers},
     diagnostic::{DiagnosticsStore, SystemInfo},
     image::{CompressedImageFormatSupport, CompressedImageFormats},
-    light::NotShadowCaster,
+    light::{DirectionalLightShadowMap, NotShadowCaster},
     platform::time::Instant,
     prelude::*,
     render::{
@@ -88,7 +88,25 @@ pub struct Costs {
     pub minutes: f32,
     /// Words with commas between them: only the lines that hold one of them. Empty for all.
     pub only: &'static str,
+    /// Instead of those lines, one part of the test for a real graphics card.
+    pub part: Option<Part>,
 }
+
+/// The test for a real graphics card, so that each part can be stopped without losing the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Part {
+    /// What each of the newest savings brings.
+    A,
+    /// Where the time goes.
+    B,
+    /// Shadows, split up.
+    C,
+    /// How much fits into the picture.
+    D,
+}
+
+/// Rounds of a [`Part`].
+const ROUNDS: usize = 3;
 
 impl Costs {
     /// How many lines there are, without the first.
@@ -101,7 +119,12 @@ impl Costs {
         let most = self.count();
         let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
         let whole = changes >= most && rounds.last().is_some_and(|(change, _)| *change == 0);
-        whole && running >= self.minutes * 60.0
+        let over = running >= self.minutes * 60.0;
+        match self.part {
+            // Also in the middle of a round: what is missing says so.
+            Some(_) => rounds.last().is_some_and(|(change, _)| *change == 0) && (over || changes >= most * ROUNDS),
+            None => whole && over,
+        }
     }
 }
 
