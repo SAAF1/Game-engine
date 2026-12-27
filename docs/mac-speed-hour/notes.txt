@@ -43,3 +43,9 @@ PART 1 (SECOND TRY): THE PICTURE STOOD STILL, SO DON'T TRUST ITS TIMES
 - I looked only at that moment, not during the rest of part 1.
 - Part 1 has no graphics card times, like part 2, and says 17.6 ms. The parts that do have those times (3 to 8) moved
   whenever I looked at them: part 7 and 8. I did not test part 3 to 6 for movement.
+
+PART 2 AGAIN: STOPPED EARLY ON PURPOSE (for MAC-LOOP.md), BUT IT ANSWERS THE QUESTION
+- This time the picture moved: 6 pictures of the ship window at 09:49:05 to 09:49:20, while it measured, were all different.
+- This time there ARE graphics card times, and "everything" says 190.5 ms a frame with the card at 160.71 ms. Not 17 ms.
+- So the 17 ms of the first part 2 and the 17.6 ms of part 1 look like runs in which the picture had stopped. Seen directly only
+  for part 1. For the first part 2 I conclude it from the same signs: about 17 ms, and no graphics card times.
