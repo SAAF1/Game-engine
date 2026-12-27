@@ -5,5 +5,5 @@ Apple M1 Pro
       Chipset Model: Apple M1 Pro
       Total Number of Cores: 16
           Resolution: 3456 x 2234 Retina
-Now drawing from 'Battery Power'
+Now drawing from 'AC Power'
  lowpowermode         0
