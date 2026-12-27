@@ -139,6 +139,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Streams from scuppers reach the sea from up to 15 m instead of 4 m.
 - **Hooks in files of others:** one line in `view.rs` for `Moments`.
 
+**Step 7, done: water on deck has depth, and spray is whiter and finer.** Pictures: `splash/9-deck-before.jpg` and `9-deck-after.jpg`, `9-bow-before.jpg` and `9-bow-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- Water on deck is now worked out on a small height map per ship (16 by 64 squares, `pools.rs`). It pools behind the bulwark, sloshes as she rolls, parts around masts, hatches and guns, and leaves through the scuppers.
+- It is clear, so the wet planks show through. Foam is torn and thins out, and stays a second or two where the water lies still.
+- A bow that falls onto a wave now throws its water up to 30% faster, so over the rail and onto the deck, and the burst starts as one dense white mass. Drops are finer and there are more of them, with froth low along the planks and large pieces only in the first moment. Dense water is white from the side too, not only against the sun.
+- **For Rain:** `MakeWet` with an amount near 1 leaves puddles on the narrow top of a rail, which look like snow or a mirror with a hard edge. Splash now asks for 0.55 at most.
+- **Hooks in files of others:** none. **Off switch:** `NoSplashes`; `Low` draws no water on deck. **Cost:** four ships that are all hit every two seconds take 0.37 ms of processor time a picture together, 99% of the pictures stay under 0.62 ms and the worst took 0.96 ms, in a release build on the shared cloud machine (`four_wet_ships_cost_little` prints it). Not measured on a Mac. The film reads the foam pattern six times instead of four. Not measured on a graphics card.
+- **After the review:** a hit is remembered for as long as its water shows, the picture no longer mixes with a dry deck while water is still being worked out, runs that aren't shown wait their turn, and small boats hold less water so it stays calm. The divisions in `drops.wesl` can't be by zero any more.
+- **Left:** drops within a few metres of the camera still look like small balls, and a few flakes stay at the rail. The water doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.

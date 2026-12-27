@@ -58,9 +58,9 @@ const AGAIN: f32 = 1.8;
 /// What covers less can't be seen.
 const LEAST: f32 = 0.004;
 /// Of the mist in the picture of clusters.
-const THICKEST: f32 = 0.75;
+const THICKEST: f32 = 0.77;
 /// How much of what is behind it mist hides at most. Only a wave between hull and sea is beaten to it.
-const MIST: f32 = 0.07;
+const MIST: f32 = 0.11;
 /// Seconds the picture's shutter is open.
 const SHUTTER: f32 = 0.012;
 
@@ -163,8 +163,8 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     out.world = place;
     out.position = position_world_to_clip(place);
     out.uv = vec4(metres, at.y * lasts * fastest, at.x, at.y);
-    let old = age / flight;
-    out.state = vec3(old, s.much * (1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / flight)), 2.0);
+    let old = age / max(flight, 1e-3);
+    out.state = vec3(old, s.much * (1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / max(flight, 1e-3))), 2.0);
     // Where it stands on the water keeps light from the rest.
     out.out_of = vec4(select(radial, away, wall), 0.6 * at.y);
     // Water between hull and wave is beaten white. A stone or a crate lifts it whole.
@@ -248,8 +248,9 @@ fn vertex(in: Vertex) -> Drop {
         tilt = mix(1.2, 0.35, two * strong);
         from_middle = 0.3 * three * s.size;
         slows = 1.5;
-        size = s.size * mix(0.12, 0.42, pow(chance(card, seed, 5u), 2.0));
-        if kind == 15u {
+        // Large pieces only where it tips over. What falls on board is torn small.
+        size = s.size * mix(0.06, mix(0.3, 0.14, smoothstep(0.1, 0.4, one)), pow(chance(card, seed, 5u), 2.0));
+        if kind >= 13u {
             mist = 1.0;
             size = s.size * mix(0.3, 0.6, three);
         }
@@ -265,11 +266,20 @@ fn vertex(in: Vertex) -> Drop {
         tilt = mix(0.12, 0.35, s.slender) + 0.3 * chance(its, seed, 93u) + 0.6 * three * three;
         from_middle = 0.05 + 0.25 * three * s.size;
         slows = mix(0.45, 2.0, three * three);
-        size = s.size * mix(0.07, 0.3, pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
-        if kind >= 14u {
+        // Large pieces only in the first moment. After that fine drops and mist carry it.
+        size = s.size * mix(0.06, mix(0.26, 0.13, smoothstep(0.1, 0.4, one)), pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
+        if kind >= 10u && kind < 13u {
+            // Froth that stays low, all along the planks where the wave meets them.
+            starts = along_hull * (2.0 * two - 1.0) * s.half * 1.4;
+            speed *= 0.35;
+            tilt = 0.4 + 0.7 * three;
+            size = s.size * mix(0.07, 0.2, chance(card, seed, 5u));
+        }
+        if kind >= 13u {
             mist = 1.0;
-            slows = 0.32;
-            size = s.size * mix(0.3, 0.7, three);
+            // A bow's burst takes its mist up with it, along a wave's it soon stops in the air.
+            slows = mix(0.32, 0.9, s.slender * two);
+            size = s.size * mix(0.2, 0.6, three);
         }
     } else if kind < 12u {
         // The crown: what leaves first flies highest.
@@ -339,12 +349,12 @@ fn vertex(in: Vertex) -> Drop {
         // It stays whole for most of the way.
         flight = select(3.0 * drop, 0.6, foot);
     }
-    let part = saturate(age / flight);
+    let part = saturate(age / max(flight, 1e-3));
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
     // Nothing larger holds together for long.
-    size = min(size, select(0.6, 0.42, wall && mist < 0.5) + 4.0 * mist);
-    size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 4.0 * part, mist);
+    size = min(size, select(select(0.6, 0.3, wall), 1.0, mist > 0.5));
+    size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 3.0 * part, mist);
 
     // Never less than about a pixel, but then see-through.
     let away = (view.clip_from_world * vec4(place, 1.0)).w;
@@ -372,21 +382,30 @@ fn vertex(in: Vertex) -> Drop {
     out.position = position_world_to_clip(out.world);
     let pick = chance(card, seed, 9u);
     let tile = select(u32(pick * 5.99), 12u + u32(pick * 3.99), mist > 0.5);
-    out.uv = vec4(in_tile(tile, in.position.xy), in_tile(select(6u + u32(pick * 5.99), tile, mist > 0.5), in.position.xy));
+    out.uv = vec4(in_tile(tile, in.position.xy), in_tile(6u + u32(pick * 5.99), in.position.xy));
+    if mist > 0.5 {
+        // Its drops are finer: four pictures of them side by side, those around the corner of 6, 7, 10 and 11.
+        out.uv = vec4(out.uv.xy, (vec2(3.0, 2.0) + in.position.xy * 0.98) / 4.0);
+    }
     out.state = vec3(part, covers, mist);
     // Water in front of the sun keeps light from what is behind it, most of all low down where it is dense.
     let middle = s.place + s.water * s.ago;
     let from_axis = place - middle;
     let wide = s.radius + 0.8 * s.size + 0.5 * fastest * s.ago * sin(0.5);
     var outward = vec3(from_axis.x, 0.0, from_axis.z) / max(wide, 0.05);
-    var dense = exp(-max(from_axis.y, 0.0) / (0.45 * s.height)) * (1.0 - 0.7 * part);
+    // What runs out of a hole isn't thrown up at all.
+    let high = max(s.height, 0.05);
+    var dense = exp(-max(from_axis.y, 0.0) / (0.45 * high)) * (1.0 - 0.7 * part);
     if wall {
         // A sheet has lumps and hollows. Without them it is one flat, bright patch.
         let lump = vec3(chance(its, seed, 94u), chance(card, seed, 11u), chance(card, seed, 12u)) - 0.5;
         outward = 0.6 * away_from_hull + 1.5 * lump;
         dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
-    out.out_of = vec4(outward, select(dense, MIST, mist > 0.5));
+    // A burst is one white mass at first, low down for longer.
+    let low = exp(-max(from_axis.y, 0.0) / (0.3 * high));
+    let burst = MIST * (1.0 + select(0.0, s.slender, wall && !pours) * (5.0 + 6.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
+    out.out_of = vec4(outward, select(dense, burst, mist > 0.5));
     out.right = side;
     out.up = along;
     return out;
@@ -420,7 +439,9 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let ends = in.right.y * smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
     let thins = smoothstep(0.03, mix(0.55, 0.5, in.right.y), in.state.x);
     let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, 0.4, in.uv.w)) + 0.3 * ends;
-    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y;
+    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y
+        // Then drops carry on. What is left of a sheet for longer looks like flakes.
+        * (1.0 - smoothstep(select(0.35, 0.1, in.right.x > 0.5), select(0.6, 0.3, in.right.x > 0.5), in.state.x));
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
     let white = max(0.85 * rim, beaten);
@@ -453,7 +474,7 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
 }
 
 /// A cluster of drops, or mist.
-fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> Skin {
+fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metres: f32) -> Skin {
     // Threads thin out and break into round drops, and the small ones are gone first.
     let broken = smoothstep(0.02, 0.2, in.state.x);
     let water = mix(sheet, drops, broken);
@@ -461,28 +482,38 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     let soft = 0.05 + 1.2 * sqrt(max(water.a - water.b * water.b, 0.0));
     var alpha = smoothstep(least - soft, least + soft, water.b) * smoothstep(0.0, 0.06, water.b);
     let mist = in.state.z > 0.5;
+    // Drops of mist wider than a few centimetres would look like snowballs. A card that large is only fog.
+    let near = 1.0 - smoothstep(3.0, 6.0, metres);
     if mist {
-        alpha = in.out_of.w * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
+        // It is full of drops too small to fly far. They make it more than a fog.
+        let blurs = 0.08 + 1.2 * sqrt(max(drops.a - drops.b * drops.b, 0.0));
+        let fine = near * smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
+        alpha = min(in.out_of.w * (0.45 + 3.0 * fine * (1.0 - smoothstep(0.12, 0.4, in.state.x))), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
     }
     alpha *= in.state.y;
-    let bump = (water.rg * 2.0 - 1.0) * 1.3;
+    let bump = (select(water.rg, 0.5 * (water.rg + drops.rg), mist) * 2.0 - 1.0) * 1.3;
     let skin = normalize(in.right * bump.x + in.up * bump.y + to_eye);
     let thick = smoothstep(least, least + 0.5, water.b);
     var through = 1.0;
     var toward = 0.0;
+    var sunward = vec3(0.0);
     if lights.n_directional_lights > 0u {
         let sun = lights.directional_lights[0].direction_to_light;
         let behind = 0.5 - 0.5 * clamp(dot(in.out_of.xyz, normalize(vec3(sun.x, 1e-3, sun.z))), -1.0, 1.0);
         through = select(exp(-2.6 * in.out_of.w * behind), 1.0, in.state.z > 0.5);
         toward = saturate(dot(-to_eye, sun));
+        sunward = sun;
     }
     var out: Skin;
     // Light finds its way around in broken water, so it is brighter above than below but never dark. The splash as a
     // whole has a bright and a dark side too.
-    out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
+    // In dense water it goes from drop to drop and comes out on all sides, also where the sun is beside it.
+    let dense = max(thick, in.state.z);
+    out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0) + 0.9 * dense * through * sunward);
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
-    let white = mix(vec3(0.4, 0.45, 0.46), vec3(0.84, 0.86, 0.87), max(thick, in.state.z));
-    out.color = white * mix(0.65, 1.0, through);
+    let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), dense);
+    // Between the drops of mist it is a little darker, as if they were in each other's shadow.
+    out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.85, 1.0, saturate(2.0 * drops.b + 1.0 - near)), mist);
     out.rough = mix(0.3, 1.0, in.state.z);
     // Only what is thick or full of air hides what is behind it.
     out.hides = alpha * select(mix(0.35, 1.0, thick) * mix(1.0, 0.6, broken), 1.0, mist);
@@ -501,14 +532,19 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
     let across = dpdx(in.world);
     let down = dpdy(in.world);
     let pixel = length(fwidth(in.uv.xy));
+    let dx = dpdx(in.uv.zw);
+    let dy = dpdy(in.uv.zw);
     let to_eye = normalize(view.world_position - in.world);
     var skin: Skin;
     if in.state.z > 1.5 {
         skin = torn(in, to_eye, across, down, pixel);
     } else {
-        skin = cluster(in, to_eye, sheet, drops);
+        // How wide the picture of clusters would be here, metres.
+        let metres = (length(across) + length(down)) / max(length(dx) + length(dy), 1e-6);
+        skin = cluster(in, to_eye, sheet, drops, metres);
     }
-    if skin.hides < LEAST {
+    // The other way round, something that isn't a number would be drawn.
+    if !(skin.hides >= LEAST) {
         discard;
     }
     var pbr = pbr_input_new();
