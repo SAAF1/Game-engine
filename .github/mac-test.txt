@@ -1,4 +1,4 @@
-A change to this file on night/speed packs the test for the owner's Mac. Each line after this one is a part: options for `eng-view`.
+A change to this file on night/speed packs the test for the owner's Mac. Each line after this one is a part: options for `eng-view`. 
 scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test a --size 2560x1440 --minutes 6
 scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test c --size 2560x1440 --minutes 6
 scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test b --size 2560x1440 --minutes 6
