@@ -6,7 +6,7 @@ use super::{
     *,
 };
 use crate::{
-    cinema::{Cinema, DrawnShare, Occlusion, SkipEmptyPass},
+    cinema::{Cinema, DrawnShare, JoinWork, Occlusion, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{Crowd, LeftOut, SceneCamera, Thing},
@@ -71,6 +71,7 @@ struct Change {
     one_shadow_sample: bool,
     less_in_shadows: LessInShadows,
     skip_empty_pass: bool,
+    join: JoinWork,
     fewer_corner_samples: bool,
     crowd: Crowd,
     without_overlay: Option<Overlay>,
@@ -122,6 +123,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         one_shadow_sample: false,
         less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
         skip_empty_pass: false,
+        join: JoinWork::Joined,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
         without_overlay: None,
@@ -368,7 +370,7 @@ fn switch(
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
-    (mut less, mut skip, mut crowd): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>, ResMut<Crowd>),
+    (mut less, mut skip, mut crowd, mut join): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>, ResMut<Crowd>, ResMut<JoinWork>),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
@@ -417,6 +419,7 @@ fn switch(
     }
     limits.set_if_neq(OtherLimits(change.limits));
     less.set_if_neq(change.less_in_shadows);
+    join.set_if_neq(change.join);
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -990,6 +993,7 @@ mod tests {
                     change.one_shadow_sample,
                     change.less_in_shadows != first.less_in_shadows,
                     change.skip_empty_pass,
+                    change.join != first.join,
                     change.fewer_corner_samples,
                     change.without_overlay.is_some(),
                     change.without_sky,

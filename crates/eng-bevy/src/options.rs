@@ -41,10 +41,10 @@ pub struct SceneOptions {
     /// Follow a ray to the open sea for each pixel, as a spyglass does, instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
-    /// See [`crate::one_sky`].
+    /// Let every pixel search a list of skies for the light around it, as Bevy usually does, to measure what that costs
     #[arg(long)]
-    pub one_sky: bool,
-    /// See [`crate::sort_lamps`].
+    pub many_skies: bool,
+    /// Sort lamps on the main processor. The graphics card then has fewer passes in every picture
     #[arg(long)]
     pub no_card_clusters: bool,
 }

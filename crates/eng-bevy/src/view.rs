@@ -64,7 +64,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         app.insert_resource(cinema);
     }
     app.add_plugins((
-        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(scene.one_sky)),
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(!scene.many_skies)),
         engine_plugins(&data),
     ))
     .add_systems(PreStartup, sort_lamps(!scene.no_card_clusters))

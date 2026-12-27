@@ -63,7 +63,7 @@ pub struct CaptureSettings {
     /// See [`SeaWork::rays`].
     pub sea_rays: bool,
     /// See [`crate::one_sky`].
-    pub one_sky: bool,
+    pub many_skies: bool,
     /// See [`crate::sort_lamps`].
     pub no_card_clusters: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
@@ -93,7 +93,7 @@ impl Default for CaptureSettings {
             mirror: false,
             share: 1.0,
             sea_rays: false,
-            one_sky: false,
+            many_skies: false,
             no_card_clusters: false,
             camera: None,
             allow_stand_ins: false,
@@ -306,7 +306,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.add_plugins((
         bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..one_sky(settings.one_sky) })
+            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..one_sky(!settings.many_skies) })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
         engine_plugins(&data),

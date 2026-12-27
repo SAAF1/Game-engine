@@ -26,6 +26,11 @@ struct SurfaceTerms {
 /// A number for each corner of 128 x 128 x 128 cells, see `noise.rs`.
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var block: texture_3d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var block_sampler: sampler;
+/// Lumps of four sizes added up, the largest 16 to an edge.
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var rough: texture_3d<f32>;
+
+/// Turns the block, so that its repeats never line up with a floor or a wall.
+const SKEWED: mat3x3<f32> = mat3x3(0.7071068, 0.4082483, 0.5773503, -0.7071068, 0.4082483, 0.5773503, 0.0, -0.8164966, 0.5773503);
 
 /// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then how far down
 /// sails are wet, and dry again. Then each place with its radius, and how wet it is.
@@ -83,6 +88,10 @@ fn scramble(corners: vec4<u32>) -> vec4<u32> {
 fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
 @if(CONSTANT_NOISE) {
     return 0.5;
+}
+@if(!NOISE_BY_SIZE && !WORKED_OUT_NOISE) {
+    // Smaller lumps vanish in the block's smaller copies.
+    return textureSampleLevel(rough, block_sampler, SKEWED * p / 16.0 + 0.5 / 128.0, log2(max(10.0 * pixel, 1.0))).r;
 }
     var sum = 0.0;
     var size = 0.5;

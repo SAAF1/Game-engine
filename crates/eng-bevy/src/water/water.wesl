@@ -336,8 +336,13 @@ fn corner(n: u32, spoke: u32) -> Hit {
     let fine = select(0.0, smoothstep(0.0, 3.0, inside_patches(at)), r > 40.0);
     if fine > 0.0 {
         var moved = water.moved;
-        let exact = whole_water(at, &moved, &drift, 0.0);
-        water.height = mix(water.height, exact.x, fine);
+        // The points around it already say to a few centimetres how far the waves carry this water. So one round is
+        // enough, and what is left is made up for with the slope.
+        let exact = real_water(at - drift, &moved, 1);
+        let chop = chop_at(at - drift - moved, 0.0);
+        let height = exact.x + chop.x - dot(exact.yz, chop.yz - drift);
+        drift = chop.yz;
+        water.height = mix(water.height, height, fine);
         water.moved = moved;
     }
     let world = vec3(at.x, grid.level + water.height, at.y);
@@ -516,13 +521,13 @@ struct Hit {
 
 /// Real water at a place in the world: height, slope along x and z.
 @if(TRACED || CORNERS)
-fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
+fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, rounds: i32) -> vec3<f32> {
     var height = 0.0;
     var slope = vec2(0.0);
     // Waves carry water sideways, so the water found here rests somewhere else. Each round comes several
     // times closer, starting from the last answer.
     var left = vec2(0.0);
-    for (var round = 0; round < 2; round++) {
+    for (var round = 0; round < rounds; round++) {
         let rest = at - *sideways;
         var moved = vec2(0.0);
         height = 0.0;
@@ -574,7 +579,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
     var sideways = vec2(0.0);
     let start = eye.y - sea.level;
-    hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways).x);
+    hit.above = start >= sea.top || (start > -sea.top && start > real_water(eye.xz, &sideways, 2).x);
     // Seen from below, everything is upside down.
     let up = select(-1.0, 1.0, hit.above);
     let height = up * start;
@@ -594,7 +599,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     var before = t;
     sideways = vec2(0.0);
     for (var i = 0; i < MOST_STEPS; i++) {
-        var water = real_water(eye.xz + t * ray.xz, &sideways);
+        var water = real_water(eye.xz + t * ray.xz, &sideways, 2);
         var gap = height + t * climb - up * water.x;
         // Beside a hull, water has to be right to 5 cm at any distance.
         let close = clamp(0.2 * sea.pixel * t, 0.001, 0.02);
@@ -603,7 +608,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
             var under = t;
             for (var half = 0; half < 24 && abs(gap) > close; half++) {
                 t = 0.5 * (before + under);
-                gap = height + t * climb - up * real_water(eye.xz + t * ray.xz, &sideways).x;
+                gap = height + t * climb - up * real_water(eye.xz + t * ray.xz, &sideways, 2).x;
                 if gap > 0.0 {
                     before = t;
                 } else {
@@ -614,7 +619,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         }
         if gap <= close {
             let at = eye.xz + t * ray.xz;
-            water = real_water(at, &sideways);
+            water = real_water(at, &sideways, 2);
             hit.found = true;
             hit.world = eye + t * ray;
             hit.rest = at - sideways;
@@ -1144,11 +1149,11 @@ fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
 /// As `real_water`, with chop. `drift` is how far the chop carries this water sideways.
 @if((TRACED || CORNERS) && GRID)
 fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<function, vec2<f32>>, t: f32) -> vec3<f32> {
-    var water = real_water(at - *drift, sideways);
+    var water = real_water(at - *drift, sideways, 2);
     var chop = chop_at(at - *drift - *sideways, t);
     for (var round = 0; round < 2; round++) {
         *drift = chop.yz;
-        water = real_water(at - *drift, sideways);
+        water = real_water(at - *drift, sideways, 2);
         chop = chop_at(at - *drift - *sideways, t);
     }
     water.x += chop.x;

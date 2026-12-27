@@ -40,6 +40,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without light men and far men, also in shadows", |change| change.without_coarsest = 2),
             ("without far men, also in shadows", |change| change.without_coarsest = 1),
             ("without the men for the middle distance", |change| change.limits = EARLIER_LEVELS),
+            ("surface noise read once for each size", |change| change.surface_noise = SurfaceNoise::OneBySize),
             ("surface noise worked out, not stored", |change| change.surface_noise = SurfaceNoise::WorkedOut),
             ("corner shading in three directions, not one", |change| change.shaded_at_once = true),
             ("rays to the sea, no mesh", |change| change.sea.rays = true),
@@ -59,6 +60,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without glow", |change| change.without.glow = true),
             ("without the ships' ropes", |change| change.without_ropes = true),
             ("without surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
+            ("surface noise read once for each size", |change| change.surface_noise = SurfaceNoise::OneBySize),
             ("the 44% alone, nothing built up to full size, simpler corner shading", |change| {
                 let small = |side: u32| (side as f32 * change.share).round() as u32;
                 change.size = (small(change.size.0), small(change.size.1));
@@ -155,6 +157,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without tones", |change| change.without_tones = true),
             ("without sharpness and grain", |change| change.without.finish = true),
             ("without the empty pass", |change| change.skip_empty_pass = true),
+            ("joined pictures without what earlier ones hold", |change| change.join = JoinWork::Afresh),
+            ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
             ("without any of these", |change| {
                 (change.without.haze, change.without.glow, change.without.finish) = (true, true, true);
                 (change.without.rain, change.without.wet_mirror) = (true, true);

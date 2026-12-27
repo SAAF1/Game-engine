@@ -18,7 +18,7 @@ pub use finish::Finish;
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
-pub use join::{DrawnShare, SkipEmptyPass};
+pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
 pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};

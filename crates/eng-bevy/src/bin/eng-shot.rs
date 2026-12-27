@@ -86,7 +86,7 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         mirror: args.scene.mirror,
         share: args.scene.share.unwrap_or(1.0),
         sea_rays: args.scene.sea_rays,
-        one_sky: args.scene.one_sky,
+        many_skies: args.scene.many_skies,
         no_card_clusters: args.scene.no_card_clusters,
         camera: args.camera,
         allow_stand_ins: args.scene.allow_stand_ins(),

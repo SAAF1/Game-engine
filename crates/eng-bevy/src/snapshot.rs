@@ -74,7 +74,7 @@ impl Snapshot {
             mirror: self.mirror,
             share: None,
             sea_rays: false,
-            one_sky: false,
+            many_skies: false,
             no_card_clusters: false,
         }
     }

@@ -109,7 +109,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | – pixels look only at the pieces of a wake that matter there | – | to be timed | none | kept, `whole_wakes` |
 | – mesh left out of the depth pass, nothing past 1.5 km, no holes, one shadow sample | 1–2 ms | nothing certain | – | dropped |
 | No sorting of lamps on the card (`--no-card-clusters`) | its passes run in every picture, also without a lamp | to be timed | none expected; scenes with lanterns need it | a switch until timed |
-| One sky instead of a searched array of them (`--one-sky`) | 3 ms: sky light costs 3.2–3.8 ms | to be timed | none | a switch until timed |
+| One sky instead of a searched array of them | 3 ms: sky light costs 3.2–3.8 ms | **2.8 ms** in the battle: 27.4 → 24.5, in parts measured one after the other | none | kept, `--many-skies` brings the array back |
 | Simulation beside the picture, hulls side by side | – | the frame no longer waits for it; ~10 ms remain on the main thread | input is felt up to 6 steps later in a view that plays by itself | kept, `--in-line` |
 | Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
 | – 4 samples (`Low`) | 3–5 ms | – | lighter by 0.9 of 255 and coarser | dropped |

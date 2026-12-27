@@ -11,14 +11,24 @@ use bevy::{
 /// lumps, and each repeats elsewhere.
 const SIZE: u32 = 128;
 
-/// The block, which all surfaces share. One byte per lump, 2 MB.
-#[derive(Resource)]
-pub(super) struct Block(pub Handle<Image>);
+/// The largest lumps along each edge of the block of [`rough`] ones.
+const LARGEST: u32 = 16;
 
-impl FromWorld for Block {
+/// The blocks, which all surfaces share. A few MB.
+#[derive(Resource)]
+pub(super) struct Blocks {
+    /// One byte per lump.
+    pub lumps: Handle<Image>,
+    pub rough: Handle<Image>,
+}
+
+impl FromWorld for Blocks {
     fn from_world(world: &mut World) -> Self {
         // Without graphics, as in tests, there is nowhere to put it and nothing that reads it.
-        Self(world.get_resource_mut::<Assets<Image>>().map(|mut images| images.add(fill())).unwrap_or_default())
+        let Some(mut images) = world.get_resource_mut::<Assets<Image>>() else {
+            return Self { lumps: default(), rough: default() };
+        };
+        Self { lumps: images.add(fill()), rough: images.add(rough()) }
     }
 }
 
@@ -41,15 +51,85 @@ fn fill() -> Image {
     let size = Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: SIZE };
     let mut image =
         Image::new(size, TextureDimension::D3, bytes, TextureFormat::R8Unorm, RenderAssetUsages::RENDER_WORLD);
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+    image.sampler = repeating();
+    image
+}
+
+/// Lumps with smaller and smaller ones on top, four sizes in all, and smaller copies of the block for places far away. So
+/// one read gives what would take four.
+fn rough() -> Image {
+    let edge = SIZE as usize;
+    let mut sum = vec![0.0_f32; edge.pow(3)];
+    for size in 0..4 {
+        let count = LARGEST << size;
+        // Of one corner to the next, how far along each step of the block is.
+        let steps: Vec<_> = (0..SIZE)
+            .map(|i| {
+                let along = i as f32 * count as f32 / SIZE as f32;
+                let part = along.fract();
+                (along as usize, (along as usize + 1) % count as usize, part * part * (3.0 - 2.0 * part))
+            })
+            .collect();
+        let shift = IVec3::splat(200 * size);
+        let corners =
+            (0..count).flat_map(|z| (0..count).flat_map(move |y| (0..count).map(move |x| UVec3::new(x, y, z))));
+        let corners: Vec<_> = corners.map(|corner| lump(corner.as_ivec3() + shift)).collect();
+        let at = |x: usize, y: usize, z: usize| corners[x + count as usize * (y + count as usize * z)];
+        let mix = |a: f32, b: f32, share: f32| a + (b - a) * share;
+        let share = 0.5_f32.powi(size + 1) / 0.9375;
+        let mut spots = sum.iter_mut();
+        for &(z, next_z, up) in &steps {
+            for &(y, next_y, deep) in &steps {
+                let row = |x: usize| {
+                    mix(
+                        mix(at(x, y, z), at(x, next_y, z), deep),
+                        mix(at(x, y, next_z), at(x, next_y, next_z), deep),
+                        up,
+                    )
+                };
+                let row: Vec<_> = (0..count as usize).map(row).collect();
+                for &(x, next_x, wide) in &steps {
+                    *spots.next().expect("as many as steps") += share * mix(row[x], row[next_x], wide);
+                }
+            }
+        }
+    }
+    let mut bytes = Vec::with_capacity(sum.len() * 8 / 7 + 8);
+    let (mut edge, mut level) = (edge, sum);
+    loop {
+        bytes.extend(level.iter().map(|spot| (spot * 255.0).round() as u8));
+        if edge == 1 {
+            break;
+        }
+        let half = edge / 2;
+        let spot = |i: usize| {
+            let (x, y, z) = (2 * (i % half), 2 * (i / half % half), 2 * (i / (half * half)));
+            let eight = (0..8).map(|k| level[x + (k & 1) + edge * (y + (k >> 1 & 1) + edge * (z + (k >> 2)))]);
+            eight.sum::<f32>() / 8.0
+        };
+        (level, edge) = ((0..half.pow(3)).map(spot).collect(), half);
+    }
+    let mut image = Image::default();
+    image.texture_descriptor.size = Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: SIZE };
+    image.texture_descriptor.dimension = TextureDimension::D3;
+    image.texture_descriptor.format = TextureFormat::R8Unorm;
+    image.texture_descriptor.mip_level_count = SIZE.ilog2() + 1;
+    image.data = Some(bytes);
+    image.asset_usage = RenderAssetUsages::RENDER_WORLD;
+    image.sampler = repeating();
+    image
+}
+
+fn repeating() -> ImageSampler {
+    ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
         address_mode_v: ImageAddressMode::Repeat,
         address_mode_w: ImageAddressMode::Repeat,
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
         ..default()
-    });
-    image
+    })
 }
 
 #[cfg(test)]
@@ -65,5 +145,23 @@ mod tests {
         assert!((at(3, 126, 5) - lump(IVec3::new(3, -2, 5))).abs() < 0.003);
         let mean = bytes.iter().map(|&b| b as f64).sum::<f64>() / bytes.len() as f64 / 255.0;
         assert!((mean - 0.5).abs() < 0.002, "{mean}");
+    }
+
+    #[test]
+    fn rough_lumps_are_even_and_fade_into_the_middle_further_away() {
+        let bytes = rough().data.unwrap();
+        let edge = |level: usize| 128_usize >> level;
+        let starts: Vec<_> = (0..=8).map(|level| (0..level).map(|l| edge(l).pow(3)).sum::<usize>()).collect();
+        assert_eq!(bytes.len(), starts[8]);
+        let mut spread = 1.0;
+        for level in 0..8 {
+            let spots = bytes[starts[level]..starts[level + 1]].iter().map(|&b| b as f64 / 255.0);
+            let count = spots.len() as f64;
+            let mean = spots.clone().sum::<f64>() / count;
+            let now = (spots.map(|spot| (spot - mean).powi(2)).sum::<f64>() / count).sqrt();
+            assert!((mean - 0.5).abs() < 0.01, "level {level}: {mean}");
+            assert!(now <= spread, "level {level}: {now} after {spread}");
+            spread = now;
+        }
     }
 }

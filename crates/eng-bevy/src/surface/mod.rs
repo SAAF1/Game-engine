@@ -46,9 +46,11 @@ fn how_wet(wetness: Wetness, rain: Option<Rain>) -> f32 {
 /// Where the lumps come from that wear, dirt and water follow. Anything but the default is only for measuring.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SurfaceNoise {
-    /// Read from a small block that is filled once, see [`noise`].
+    /// Read from small blocks that are filled once, see [`noise`]. One read gives lumps of four sizes.
     #[default]
     Stored,
+    /// A read for each size.
+    OneBySize,
     /// The same lumps, worked out in every pixel.
     WorkedOut,
     /// None: every surface has the same middling wear everywhere.
@@ -69,7 +71,7 @@ impl Plugin for SurfacePlugin {
             .init_resource::<HowWet>()
             .add_message::<MakeWet>()
             .init_resource::<SurfaceNoise>()
-            .init_resource::<noise::Block>()
+            .init_resource::<noise::Blocks>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
@@ -127,6 +129,8 @@ pub(crate) struct Surface {
     #[texture(101, dimension = "3d")]
     #[sampler(102)]
     block: Handle<Image>,
+    #[texture(104, dimension = "3d")]
+    rough: Handle<Image>,
     /// Rain and how wet it is, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
     #[storage(103, read_only)]
     places: Handle<ShaderBuffer>,
@@ -177,6 +181,7 @@ impl MaterialExtension for Surface {
         if let Some(fragment) = &mut descriptor.fragment {
             match key.bind_group_data.noise {
                 SurfaceNoise::Stored => {}
+                SurfaceNoise::OneBySize => fragment.shader_defs.push("NOISE_BY_SIZE".into()),
                 SurfaceNoise::WorkedOut => fragment.shader_defs.push("WORKED_OUT_NOISE".into()),
                 SurfaceNoise::Constant => fragment.shader_defs.push("CONSTANT_NOISE".into()),
             }
@@ -204,7 +209,7 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
-    (noise, block, places): (Res<SurfaceNoise>, Res<noise::Block>, Res<WetPlaces>),
+    (noise, blocks, places): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -232,8 +237,9 @@ fn dress(
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            let (block, places) = (block.0.clone(), places.buffer.clone());
-            surfaces.add(ExtendedMaterial { base, extension: Surface { noise: *noise, terms, block, places } })
+            let (block, rough) = (blocks.lumps.clone(), blocks.rough.clone());
+            let extension = Surface { noise: *noise, terms, block, rough, places: places.buffer.clone() };
+            surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.

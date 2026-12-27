@@ -53,12 +53,24 @@ pub struct Joining {
     pub(super) scene: Entity,
     skip: bool,
     fresh: bool,
+    work: JoinWork,
 }
 
 /// The second camera has no objects of its own, so Bevy's pass for them only writes an empty picture. This leaves it out.
 /// Off until it is measured on a real graphics card. Read when a [`SceneCamera`] appears.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SkipEmptyPass(pub bool);
+
+/// How much work goes into building the finished picture. Anything but the default is only for measuring.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum JoinWork {
+    #[default]
+    Joined,
+    /// As in the first picture: nothing is kept from earlier ones.
+    Afresh,
+    /// Every pixel gets the nearest one of the small picture.
+    Stretched,
+}
 
 /// How wide and high the scene is drawn, as a share of the finished picture. Below 1 the picture is built out of several
 /// small ones. Only for a [`super::Cinema`] that smooths over frames, and read when a [`SceneCamera`] appears.
@@ -108,6 +120,7 @@ impl Plugin for JoinPlugin {
         app.add_plugins((SyncComponentPlugin::<Joined>::default(), SyncComponentPlugin::<Shifted>::default()))
             .init_resource::<DrawnShare>()
             .init_resource::<SkipEmptyPass>()
+            .init_resource::<JoinWork>()
             .add_systems(First, (begin, fit).chain())
             // Also for a camera that was made since then, or it would draw its first picture tiny.
             .add_systems(PostUpdate, fit.before(CameraUpdateSystems))
@@ -223,10 +236,11 @@ fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Joined)>>,
     scenes: Extract<Query<RenderEntity, With<Shifted>>>,
+    work: Extract<Res<JoinWork>>,
 ) {
     for (camera, joined) in &cameras {
         let Ok(scene) = scenes.get(joined.scene) else { continue };
-        commands.entity(camera).insert(Joining { scene, skip: joined.skip, fresh: joined.fresh });
+        commands.entity(camera).insert(Joining { scene, skip: joined.skip, fresh: joined.fresh, work: **work });
         commands.entity(scene).insert(Shifting);
     }
 }
@@ -264,6 +278,7 @@ struct Terms {
     small: Vec2,
     full: Vec2,
     fresh: f32,
+    stretched: f32,
 }
 
 /// What was joined so far, and what was nearest at each pixel. Two of each: one is read, the other written.
@@ -369,8 +384,9 @@ fn prepare(
 }
 
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
-/// Depth needs all of its digits. Two depths and nothing else, because this is as large as the finished picture.
-const NEAREST: TextureFormat = TextureFormat::Rg32Float;
+/// Two depths and nothing else, because this is as large as the finished picture. Half as many digits as a depth are enough
+/// to tell whether something was as far away to 4%: they run out tens of kilometres from the eye.
+const NEAREST: TextureFormat = TextureFormat::Rg16Float;
 
 pub(super) fn join(
     view: ViewQuery<(&ViewTarget, &Joining, &Histories)>,
@@ -393,7 +409,8 @@ pub(super) fn join(
         jitter: jitter.offset,
         small: size(scene.main_texture().size()),
         full: size(histories.size),
-        fresh: f32::from(joining.fresh || histories.empty),
+        fresh: f32::from(joining.fresh || histories.empty || joining.work == JoinWork::Afresh),
+        stretched: f32::from(joining.work == JoinWork::Stretched),
     });
     terms.write_buffer(ctx.render_device(), &queue);
     let (write, read) = (histories.turn, 1 - histories.turn);

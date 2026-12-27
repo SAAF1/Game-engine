@@ -58,8 +58,8 @@ pub fn bevy_plugins() -> PluginGroupBuilder {
 }
 
 /// Whether shaders may count on a single sky. Where a graphics chip has arrays of pictures, Bevy otherwise lets every
-/// pixel search a list of them for the light around it, to blend several rooms, and we have one sky. Our own materials
-/// don't use such arrays for anything else.
+/// pixel search a list of them for the light around it, to blend several rooms, and we have one sky. In a
+/// battle that took 3 ms of each picture on an M1 Pro. Our own materials don't use such arrays for anything else.
 pub fn one_sky(only: bool) -> RenderPlugin {
     let disabled_features = only.then_some(WgpuFeatures::TEXTURE_BINDING_ARRAY);
     RenderPlugin {
