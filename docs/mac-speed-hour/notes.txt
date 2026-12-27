@@ -195,3 +195,8 @@ MAC-LOOP, JOB 18-sunset-storm-and-four-ships (0d4929f7)
 - Part 1 and 2: three different pictures each, all have graphics card times, no hang. Looked at one of each: no black squares.
 - live_sunset, test s: 18.36 ms (17.68 to 19.21). storm, test s: 19.20 ms (18.03 to 20.13).
 - The one last step again: card less, frame more. Each step by itself: sunset card +0.72 ms, frame -1.39; storm card +0.70, frame -0.73.
+- CORRECTION to "which drawing hangs": the 1 s alone does not explain it. Job 17 and 18 show pictures of 0.8 s or more in eight of nine parts,
+  and most ran on: job 17 part 1 had three in a row (1.04, 1.00, 1.00 s) with no hang in the Mac's log, and live_sunset had
+  1.00 s with no hang. So "macOS stops a picture that takes about 1 s" was a guess, and it does not fit. So many at almost exactly 1.00 s may be a
+  wait running out rather than real work of the card. What stands: in job 18 part 3 both hangs came in the first pictures of the deck camera
+  with everything on, before any change was tried.
