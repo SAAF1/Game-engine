@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     bevy_plugins,
-    look::Quality,
+    look::{Quality, Without},
     models::ModelPlugin,
     scene::ScenePlugin,
     shaders::*,
@@ -437,6 +437,8 @@ fn drops_ring_and_burst_on_a_wet_floor() {
             quality,
             |app| {
                 app.add_plugins(SurfacePlugin);
+                // It shakes the camera, so pictures would differ by how many frames went before them.
+                app.world_mut().resource_mut::<Without>().smoothing = true;
             },
         );
         floor(&mut app, 0.05);
