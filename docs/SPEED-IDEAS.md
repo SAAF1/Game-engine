@@ -350,6 +350,17 @@ Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-
 - **For ten ships that differ:** `Surface` in `surface/mod.rs` isn't `#[bindless]`, so each material is bound by itself. Dirt and wear baked into pictures once. Far ships as flat pictures with depth, one renewed at a time.
 - **Not right:** the mesh that adds up all waves for each point is the old one, `corners.rs` reads finished points. Two ripple pictures that slide over each other show from a mast, so first work ours out less often. Taking away the light we add to far water is a question of looks, not of speed.
 
+## Twelfth round: Gemini digs deeper
+[ROUND12-DEEP-IDEATION](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND12-DEEP-IDEATION.md), checked against the code and the Mac's numbers on 2026-12-27. Its papers weren't checked.
+
+- **Take now: sailors far away.** Right, and it explains a number of ours. The coarsest man still has 9,854 triangles in 17 pieces, 4,808 of them hair, beard and brows, however small he is. 100 men cost about 4 ms, in triangles. A job of its own is on it (`night/men`).
+- **Take next:** the shared 256 × 256 map of cloud shadows, squalls and fog banks. It is mostly a gain in looks: sunlit patches drifting over a dark sea. The fog volume belongs to smoke and cannons later.
+- **Take later:** simple motion for ships far away, one shared set of wood and cloth textures for many different ships, holes in sails from a mask, broken hulls from pieces cut beforehand. All of these matter with ten different ships, not with two.
+- **Look, worth a try:** water color from what floats in it, light thrown up from the sea onto the hull, lanterns drawn out over the water at night, the sea curving away so that far ships sink behind it.
+- **Try last: pictures made up between two real ones** (MetalFX). It would show 60 for every 30 we draw, but ropes and spray may smear, and steering would still feel like 30. It is no replacement for a faster picture.
+- **Wrong or already measured:** holes in the sea cost nothing we can measure (0.2 ms, part 5 of `7-fast-sea`). `gaze.rs` doesn't search through every man for each picture, it finds the eyes once. Loading ASTC instead of BC7 alone saves no memory, as both take one byte per pixel here. Only bigger ASTC blocks would.
+- **Leave:** shaders bred by a program over night, and work for the chip's neural part. Both are big projects, and nothing we measured points at them.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
