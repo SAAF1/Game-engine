@@ -75,6 +75,9 @@ impl Studio {
 
     fn sized(size: UVec2, sim: &FakeSim, with_ships: bool, change: impl FnOnce(&mut SceneData)) -> Self {
         let mut data = SceneData::new(sim, Path::new(SCENARIO), true).unwrap();
+        // These tests hold the open sea against the simulation. The scene's rock would change the waves around it, and
+        // isn't drawn here, so dry rock would look like a hole. Tests of the shore bring their own ground.
+        data.scenario.objects.retain(|object| object.body.layer != eng_physics::Layer::World);
         change(&mut data);
         let mut app = App::new();
         app.add_plugins((
