@@ -626,6 +626,7 @@ mod tests {
             outward: DVec2::Y,
             half: 1.0,
             force,
+            slams: 0.0,
             velocity: DVec3::ZERO,
             rail: 1.5,
             seed: 0.0,

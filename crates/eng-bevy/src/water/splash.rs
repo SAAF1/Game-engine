@@ -38,6 +38,8 @@ const STRIKES: usize = 32;
 pub const MARKS: usize = 24;
 /// Clusters of drops in the largest splash.
 const CARDS: u32 = 1600;
+/// Squares of the sheet that breaks into them, along the hull or around the pit, and up.
+const SHEET: UVec2 = UVec2::new(72, 14);
 /// Seconds for which a wave that hit a hull goes on throwing water up. The same number is in the shader.
 const SLAP: f64 = 0.6;
 /// How high a rail stands above the floor behind it, metres.
@@ -195,9 +197,18 @@ fn spawn(
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
-    let indices = (0..CARDS).flat_map(|card| [0, 1, 2, 0, 2, 3].map(|i| card * 4 + i));
+    let cards = (0..CARDS).flat_map(|card| [0, 1, 2, 0, 2, 3].map(|i| card * 4 + i));
+    let row = SHEET.x + 1;
+    let points =
+        (0..row * (SHEET.y + 1)).map(|i| (UVec2::new(i % row, i / row).as_vec2() / SHEET.as_vec2()).extend(-1.0));
+    let squares = (0..SHEET.element_product()).flat_map(|i| {
+        let first = CARDS * 4 + i / SHEET.x * row + i % SHEET.x;
+        [0, 1, row + 1, 0, row + 1, row].map(|i| first + i)
+    });
+    // The sheet first: its drops are in front of it more often than behind.
+    let indices = squares.chain(cards);
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.collect::<Vec<_>>())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.chain(points).collect::<Vec<_>>())
         .with_inserted_indices(Indices::U32(indices.collect()));
     let mesh = meshes.add(mesh);
     for slot in 0..STRIKES {
@@ -298,8 +309,10 @@ fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
         ago: ago as f32,
         seed: blow.seed.rem_euclid(4093.0) as f32,
         height: height as f32,
-        share: (0.05 + 0.1 * height * blow.half).min(0.6) as f32,
-        half: blow.half as f32,
+        share: (0.01 + 0.15 * height * blow.half).min(1.0) as f32,
+        slender: blow.slams as f32,
+        // The bow throws more of the sea aside than she touches.
+        half: (blow.half * (1.0 + 0.6 * blow.slams)) as f32,
         outward: blow.outward.as_vec2(),
         rail: blow.rail as f32,
         ..default()
@@ -591,6 +604,7 @@ mod tests {
                 outward: DVec2::X,
                 half: 1.0,
                 force: 2.0,
+                slams: 0.0,
                 velocity: DVec3::new(0.0, 1.0, 4.0),
                 rail: 0.0,
                 seed: 7.0,

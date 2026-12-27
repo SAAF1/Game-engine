@@ -57,6 +57,8 @@ pub struct Blow {
     pub half: f64,
     /// How fast water and hull met, m/s.
     pub force: f64,
+    /// From 0 for a wave that ran into her side to 1 for her bow that came down on one, which throws it out.
+    pub slams: f64,
     /// Of the hull there.
     pub velocity: DVec3,
     /// Height of the rail above `place`.
@@ -76,7 +78,7 @@ impl Blow {
     /// so the harder it was hit. No two waves are the same shape when they strike.
     pub fn fastest(&self) -> f64 {
         let luck = 0.75 + 0.6 * (self.seed * 0.618_034).fract();
-        (5.0 * luck * self.force.powf(1.4)).min(12.0)
+        (4.2 * luck * self.force.powf(1.3)).min(13.0)
     }
 
     /// How far up the planks it has been `ago` seconds later, from the water.
@@ -177,13 +179,18 @@ impl Course {
             let above = sea.height - place.y;
             // Crests strike. In a trough the water flows back toward the other side, but there is nothing behind it.
             // And water over the rail has nothing left to strike: it comes on board.
-            let stands = if above < piece.rail { ((above + 0.15) / 0.4).clamp(0.0, 1.0) } else { 0.0 };
+            // A bow is wider above, so when she falls into a wave she presses it aside before it is up to her line.
+            let bow = (-2.0 * piece.outward.z).clamp(0.0, 1.0);
+            let from = 0.15 + 0.45 * bow;
+            let stands = if above < piece.rail { ((above + from) / 0.4).clamp(0.0, 1.0) } else { 0.0 };
+            let slams = (0.35 + 0.9 * bow) * rises;
             Blow {
                 time,
                 place: place.with_y(sea.height),
                 outward: DVec2::new(outward.x, outward.z),
                 half: piece.half,
-                force: stands * (meets + 0.35 * rises + 0.12 * sails.dot(outward).max(0.0)),
+                force: stands * (meets.max(-0.5 * slams) + slams + 0.12 * sails.dot(outward).max(0.0)),
+                slams: bow * (rises / (rises + meets.max(0.0) + 0.5)),
                 velocity,
                 rail: piece.rail - above,
                 seed: (time * 10.0).round() * 31.0 + i as f64 * 7.0,

@@ -8,6 +8,7 @@ import bevy_pbr::render::{
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
 };
+import super::film::noise;
 
 struct Strike {
     place: vec3<f32>,
@@ -17,7 +18,8 @@ struct Strike {
     push: vec2<f32>,
     radius: f32,
     seed: f32,
-    /// 0 for a round pit, 1 for a tall and narrow one.
+    /// 0 for a round pit, 1 for a tall and narrow one. For a hull: 0 if a wave climbs her side, 1 if her bow comes down
+    /// on it and throws it out.
     slender: f32,
     height: f32,
     share: f32,
@@ -54,12 +56,13 @@ struct Drop {
     @location(0) world: vec3<f32>,
     /// Of the torn sheet, and of the drops it turns into.
     @location(1) uv: vec4<f32>,
-    /// How far it has come apart, how much of it covers, and whether it is mist.
-    @location(2) @interpolate(flat) state: vec3<f32>,
+    /// How far it has come apart, how much of it covers, and what it is: 0 for drops, 1 for mist, 2 for the sheet. For
+    /// that, `uv` is where in it, in metres and from 0 to 1.
+    @location(2) state: vec3<f32>,
     @location(3) @interpolate(flat) right: vec3<f32>,
-    @location(4) @interpolate(flat) up: vec3<f32>,
+    @location(4) up: vec3<f32>,
     /// Which way is out of the splash, and how dense the rest of it is there.
-    @location(5) @interpolate(flat) out_of: vec4<f32>,
+    @location(5) out_of: vec4<f32>,
 }
 
 /// From 0 to 1, always the same for the same three.
@@ -74,11 +77,100 @@ fn in_tile(tile: u32, corner: vec2<f32>) -> vec2<f32> {
     return (vec2(f32(tile % 4u), f32(tile / 4u)) + 0.5 + corner * 0.49) / 4.0;
 }
 
+/// How far something thrown at `v` has come after `age` seconds in the wind, and how fast it is then.
+struct Flight {
+    way: vec3<f32>,
+    velocity: vec3<f32>,
+}
+
+fn fly(v: vec3<f32>, age: f32, slows: f32) -> Flight {
+    let left = exp(-age / slows);
+    let last = vec3(air.wind.x, 0.0, air.wind.y) * 0.6 - vec3(0.0, G * slows, 0.0);
+    return Flight(last * age + (v - last) * slows * (1.0 - left), last + (v - last) * left);
+}
+
+/// Before water breaks into drops it is one sheet. `at.x` runs around the pit or along the hull, `at.y` from what left
+/// first, the rim, to what leaves last.
+fn sheet(at: vec2<f32>, s: Strike) -> Drop {
+    var out: Drop;
+    out.position = vec4(2.0, 2.0, 2.0, 1.0);
+    let beat = sqrt(s.size / G);
+    let fastest = sqrt(2.0 * G * s.height);
+    let wall = s.half > 0.0;
+    let pours = s.pours > 0.0;
+    let lasts = select(1.2 * beat, SLAP, wall);
+    let flight = select(2.0 * fastest / G, fastest / G + sqrt(2.0 * (s.height + max(s.pours, 0.0)) / G), pours);
+    if s.pours < 0.0 || s.ago > lasts + flight {
+        return out;
+    }
+    // What hasn't left yet waits at the water.
+    let born = min(at.y * lasts, s.ago);
+    let age = s.ago - born;
+    let away = vec3(s.outward.x, 0.0, s.outward.y);
+    let along = vec3(-s.outward.y, 0.0, s.outward.x);
+    let part = 2.0 * at.x - 1.0;
+    let angle = at.x * TAU;
+    var place: vec3<f32>;
+    var metres: f32;
+    if wall {
+        metres = part * s.half * 1.3;
+        place = along * metres;
+    } else {
+        place = vec3(cos(angle), 0.0, sin(angle)) * (s.radius + 0.4 * s.size * at.y);
+        metres = angle * (s.radius + 0.3 * s.size);
+    }
+    // The rim has broad tongues and narrow fingers.
+    let broad = noise(place / (0.55 * s.size) + s.seed * 1.37);
+    let narrow = noise(place / (0.13 * s.size) + s.seed * 0.71);
+    var strong = 0.35 + 0.6 * broad + 0.7 * (narrow - 0.6) * pow(1.0 - at.y, 3.0);
+    var radial = vec3(cos(angle), 0.0, sin(angle));
+    var tilt = mix(0.62, 0.2, s.slender) * (0.8 + 0.4 * broad);
+    var speed = fastest * mix(1.0, 0.35, at.y);
+    if pours {
+        radial = normalize(-away + along * 0.4 * part);
+        tilt = 1.2 - 0.6 * broad;
+        strong = 0.6 + 0.6 * broad;
+        place -= vec3(0.0, (s.pours - 1.1) * at.y, 0.0);
+    } else if wall {
+        radial = normalize(away + along * 0.8 * part);
+        tilt = mix(0.12 + 0.3 * broad, 0.3 + 0.35 * narrow, s.slender) + 0.2 * at.y;
+        strong = (0.55 + 0.35 * broad + 0.5 * (narrow - 0.6) * pow(1.0 - at.y, 3.0) + 0.1 * s.slender) * (1.0 - 0.6 * part * part);
+        speed = fastest * mix(1.0, 0.45, at.y);
+    }
+    let leaves = radial * sin(tilt) + vec3(0.0, cos(tilt), 0.0);
+    let thrown = fly(leaves * speed * strong + vec3(s.push.x, 0.0, s.push.y) * mix(1.0, 0.4, at.y) + s.water, age, 1.4);
+    place += s.place + s.water * born + thrown.way;
+    if wall && !pours {
+        let base = s.place + s.water * s.ago;
+        let clear = dot(place - base, away);
+        if clear < 0.08 && place.y - base.y < s.rail {
+            place += away * (0.08 - clear);
+        }
+    }
+    out.world = place;
+    out.position = position_world_to_clip(place);
+    out.uv = vec4(metres, at.y * lasts * fastest, at.x, at.y);
+    let old = age / flight;
+    out.state = vec3(old, 1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / flight), 2.0);
+    // Where it stands on the water keeps light from the rest.
+    out.out_of = vec4(select(radial, away, wall), 0.6 * at.y);
+    // Water between hull and wave is beaten white. A stone or a crate lifts it whole.
+    out.right = vec3(select(0.35, 0.8, wall), f32(wall && !pours), s.seed);
+    out.up = normalize(thrown.velocity - s.water + vec3(0.0, 1e-3, 0.0));
+    return out;
+}
+
 @vertex
 fn vertex(in: Vertex) -> Drop {
     var out: Drop;
     out.position = vec4(2.0, 2.0, 2.0, 1.0);
     let s = air.strikes[get_tag(in.instance_index)];
+    if in.position.z < 0.0 {
+        if s.size > 0.0 {
+            return sheet(in.position.xy, s);
+        }
+        return out;
+    }
     var card = u32(in.position.z);
     if s.size <= 0.0 || in.position.z >= s.share * air.cards {
         return out;
@@ -156,11 +248,11 @@ fn vertex(in: Vertex) -> Drop {
         born = SLAP * one * mix(0.5, 1.0, abs(part));
         radial = normalize(away_from_hull + along_hull * (0.9 * part + 1.2 * (chance(card, seed, 10u) - 0.5)));
         speed = fastest * strong_here * mix(1.0, 0.45, one) * mix(0.3, 1.0, sqrt(two));
-        tilt = 0.1 + 0.25 * chance(its, seed, 93u) + 0.6 * three * three;
+        tilt = mix(0.12, 0.35, s.slender) + 0.3 * chance(its, seed, 93u) + 0.6 * three * three;
         from_middle = 0.05 + 0.25 * three * s.size;
         slows = mix(0.45, 2.0, three * three);
-        size = s.size * mix(0.09, 0.32, pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
-        if kind == 15u {
+        size = s.size * mix(0.07, 0.3, pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
+        if kind >= 14u {
             mist = 1.0;
             slows = 0.32;
             size = s.size * mix(0.3, 0.7, three);
@@ -172,8 +264,8 @@ fn vertex(in: Vertex) -> Drop {
         tilt = mix(0.62, 0.2, s.slender) * (0.75 + 0.5 * chance(its, seed, 93u)) + 0.12 * (three - 0.5);
         from_middle = s.radius + s.size * mix(0.45, 0.2, s.slender) * one;
         slows = mix(0.5, 2.6, three * three);
-        // Few large sheets low down and many small clusters above.
-        size = s.size * mix(0.07, 0.24, pow(chance(card, seed, 5u), 2.0)) * mix(1.2, 0.75, two);
+        // Few large clusters low down and many small ones above.
+        size = s.size * mix(0.05, 0.22, pow(chance(card, seed, 5u), 3.0)) * mix(1.2, 0.75, two);
     } else if kind < 15u {
         // Then the pit closes and a jet shoots up from its middle.
         born = beat * (1.5 + 0.9 * one);
@@ -199,11 +291,9 @@ fn vertex(in: Vertex) -> Drop {
     let leaves = radial * sin(tilt) + vec3(0.0, cos(tilt), 0.0);
     let v = leaves * speed + vec3(s.push.x, 0.0, s.push.y) * mix(1.0, 0.4, one) + s.water;
     let carried = vec3(air.wind.x, 0.0, air.wind.y) * 0.6;
-    let left = exp(-age / slows);
-    let falls = vec3(0.0, -G * slows, 0.0);
-    let final_speed = carried + falls;
-    let way = final_speed * age + (v - final_speed) * slows * (1.0 - left);
-    var velocity = final_speed + (v - final_speed) * left;
+    let thrown = fly(v, age, slows);
+    let way = thrown.way;
+    var velocity = thrown.velocity;
     let deepest = select(0.6 * s.size + 0.5, s.pours - 0.1 + starts.y, pours);
     if !drains && velocity.y < 0.0 && way.y < -deepest {
         return out;
@@ -230,11 +320,12 @@ fn vertex(in: Vertex) -> Drop {
         // Nothing flies through the planks. Only above the rail does the wind carry it across the deck.
         let base = s.place + s.water * s.ago;
         let clear = dot(place - base, away_from_hull);
-        if clear < 0.06 && place.y - base.y < s.rail {
+        let least = 0.06 + 0.35 * three * s.size;
+        if clear < least && place.y - base.y < s.rail {
             if velocity.y < 0.0 && clear < -0.3 {
                 return out;
             }
-            place += away_from_hull * (0.06 - clear);
+            place += away_from_hull * (least - clear);
         }
     }
     var flight = select(2.0 * fastest / G, fastest / G + sqrt(2.0 * (s.height + max(s.pours, 0.0)) / G), pours);
@@ -264,7 +355,7 @@ fn vertex(in: Vertex) -> Drop {
     let side = cross(along, to_eye) * select(-1.0, 1.0, chance(card, seed, 8u) < 0.5);
     let long = drawn + min(0.5 * SHUTTER * fast, 1.5 * drawn);
     // Clusters are drawn stretched too, because water leaves in threads.
-    let threads = select(mix(1.7, 1.0, max(smoothstep(0.0, 0.5, part), mist)), 3.0, drains && !foot);
+    let threads = select(mix(1.25, 1.0, max(smoothstep(0.0, 0.3, part), mist)), 3.0, drains && !foot);
     out.world = place + side * in.position.x * drawn / sqrt(threads) + along * in.position.y * long * threads;
     out.position = position_world_to_clip(out.world);
     let pick = chance(card, seed, 9u);
@@ -283,9 +374,111 @@ fn vertex(in: Vertex) -> Drop {
         outward = 0.6 * away_from_hull + 1.5 * lump;
         dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
-    out.out_of = vec4(outward, dense);
+    // A wave between hull and sea is beaten to mist, a stone makes little.
+    out.out_of = vec4(outward, select(dense, select(0.014, 0.07, wall), mist > 0.5));
     out.right = side;
     out.up = along;
+    return out;
+}
+
+/// What the light falls on.
+struct Skin {
+    normal: vec3<f32>,
+    color: vec3<f32>,
+    rough: f32,
+    /// How much of what is behind is hidden, and how much of this one's own light is there.
+    hides: f32,
+    shows: f32,
+    /// How much of the sun behind it comes through, from 0 to 1.
+    glows: f32,
+}
+
+/// The sheet: see-through where it is whole, white where air is beaten in and where it tears.
+fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: f32) -> Skin {
+    // It is pulled out along its way, so what it is made of is long and narrow.
+    let p = vec3(in.uv.x, in.uv.y * 0.4, in.right.z * 1.7);
+    let ripple = mix(noise(p * vec3(6.3, 5.0, 1.0) + 3.0), 0.5, smoothstep(0.08, 0.3, pixel));
+    let fine = mix(noise(p * vec3(19.0, 13.0, 1.0) + 9.0), 0.5, smoothstep(0.025, 0.1, pixel));
+    let grain = mix(noise(p * vec3(47.0, 29.0, 1.0) + 17.0), 0.5, smoothstep(0.01, 0.04, pixel));
+    let large = noise(p * 1.9);
+    // Beaten water is all lumps and crumbs, whole water is smooth.
+    let calm = 0.45 * large + 0.35 * ripple + 0.2 * fine;
+    let rough = 0.15 * large + 0.2 * ripple + 0.35 * fine + 0.3 * grain;
+    let water = saturate(0.5 + 1.5 * (mix(calm, rough, in.right.y) - 0.5));
+    // Holes open first at the rim, and everywhere as it gets thin.
+    let ends = in.right.y * smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
+    let thins = smoothstep(0.03, mix(0.75, 0.5, in.right.y), in.state.x);
+    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + 0.3 * (1.0 - smoothstep(0.0, 0.3, in.uv.w)) + 0.3 * ends;
+    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.35, in.right.y), water) * in.state.y;
+    let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
+    let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
+    let white = max(0.85 * rim, beaten);
+
+    // The slope of the lumps, from how high they are at the pixels beside this one.
+    let skin = cross(across, down);
+    let flat_one = normalize(skin * sign(dot(skin, to_eye)) + to_eye * 1e-6);
+    let bumps = (vec3(ripple, fine, large) - 0.5) * vec3(1.6, 1.2, 1.0);
+    let normal = normalize(flat_one + in.up * bumps.x + cross(in.up, flat_one) * (bumps.y + bumps.z));
+    // Seen along the sheet there is more water in the way.
+    let deep = 1.0 - pow(0.8, 1.0 / max(abs(dot(normal, to_eye)), 0.15));
+
+    var out: Skin;
+    out.normal = normalize(normal + white * (0.6 * in.out_of.xyz + vec3(0.0, 0.5, 0.0)));
+    let beaten_white = vec3(0.88, 0.9, 0.91) * mix(1.0, 0.45 + 0.75 * water, in.right.y);
+    out.color = mix(vec3(0.02, 0.05, 0.05), beaten_white, white);
+    out.rough = mix(0.08, 0.7, white);
+    out.hides = whole * mix(deep, mix(0.95, 0.8, in.right.y), white);
+    // A mirror is as bright on thin water as on deep.
+    out.shows = whole * mix(0.7, 1.0, white);
+    // Light from behind comes through, scattered where it is white and bent where it is clear.
+    var sun = vec3(0.0, 1.0, 0.0);
+    if lights.n_directional_lights > 0u {
+        sun = lights.directional_lights[0].direction_to_light;
+    }
+    let shaded = exp(-1.5 * in.out_of.w);
+    let toward = saturate(dot(-to_eye, sun));
+    out.glows = shaded * (0.16 * white * saturate(-dot(normal, sun)) + 0.12 * (1.0 - white) * pow(toward, 8.0));
+    return out;
+}
+
+/// A cluster of drops, or mist.
+fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> Skin {
+    // Threads thin out and break into round drops, and the small ones are gone first.
+    let broken = smoothstep(0.02, 0.2, in.state.x);
+    let water = mix(sheet, drops, broken);
+    let least = mix(mix(0.1, 0.6, in.state.x / 0.42), mix(0.15, 0.5, in.state.x), broken);
+    let soft = 0.05 + 1.2 * sqrt(max(water.a - water.b * water.b, 0.0));
+    var alpha = smoothstep(least - soft, least + soft, water.b) * smoothstep(0.0, 0.06, water.b);
+    let mist = in.state.z > 0.5;
+    if mist {
+        alpha = in.out_of.w * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
+    }
+    alpha *= in.state.y;
+    let bump = (water.rg * 2.0 - 1.0) * 1.3;
+    let skin = normalize(in.right * bump.x + in.up * bump.y + to_eye);
+    let thick = smoothstep(least, least + 0.5, water.b);
+    var through = 1.0;
+    var toward = 0.0;
+    if lights.n_directional_lights > 0u {
+        let sun = lights.directional_lights[0].direction_to_light;
+        let behind = 0.5 - 0.5 * clamp(dot(in.out_of.xyz, normalize(vec3(sun.x, 1e-3, sun.z))), -1.0, 1.0);
+        through = select(exp(-2.6 * in.out_of.w * behind), 1.0, in.state.z > 0.5);
+        toward = saturate(dot(-to_eye, sun));
+    }
+    var out: Skin;
+    // Light finds its way around in broken water, so it is brighter above than below but never dark. The splash as a
+    // whole has a bright and a dark side too.
+    out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
+    // Thin water lets what is behind it show, so it takes on the dark of the sea.
+    let white = mix(vec3(0.4, 0.45, 0.46), vec3(0.84, 0.86, 0.87), max(thick, in.state.z));
+    out.color = white * mix(0.45, 1.0, through);
+    out.rough = mix(0.3, 1.0, in.state.z);
+    // Only what is thick or full of air hides what is behind it.
+    out.hides = alpha * select(mix(0.35, 1.0, thick), 1.0, mist);
+    out.shows = out.hides;
+    // Drops bend light on, so they glow in front of the sun, most of all at their thin edges.
+    let thin = (1.0 - thick) * (1.0 - thick);
+    out.glows = through * mix(0.02, 0.2, thin) * pow(toward, 8.0);
     return out;
 }
 
@@ -294,55 +487,35 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
     // The slopes of the water's skin, how thick it is, and that squared.
     let sheet = textureSample(clusters, cluster_sampler, in.uv.xy);
     let drops = textureSample(clusters, cluster_sampler, in.uv.zw);
-    // Threads thin out and break into round drops, and the small ones are gone first.
-    let broken = smoothstep(0.12, 0.42, in.state.x);
-    let water = mix(sheet, drops, broken);
-    let least = mix(mix(0.1, 0.6, in.state.x / 0.42), mix(0.15, 0.5, in.state.x), broken);
-    let soft = 0.05 + 1.2 * sqrt(max(water.a - water.b * water.b, 0.0));
-    var alpha = smoothstep(least - soft, least + soft, water.b) * smoothstep(0.0, 0.06, water.b);
-    if in.state.z > 0.5 {
-        alpha = 0.014 * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
+    let across = dpdx(in.world);
+    let down = dpdy(in.world);
+    let pixel = length(fwidth(in.uv.xy));
+    let to_eye = normalize(view.world_position - in.world);
+    var skin: Skin;
+    if in.state.z > 1.5 {
+        skin = torn(in, to_eye, across, down, pixel);
+    } else {
+        skin = cluster(in, to_eye, sheet, drops);
     }
-    alpha *= in.state.y;
-    if alpha < 0.004 {
+    if skin.hides < 0.004 {
         discard;
     }
-    let to_eye = normalize(view.world_position - in.world);
-    let bump = (water.rg * 2.0 - 1.0) * 1.3;
-    let skin = normalize(in.right * bump.x + in.up * bump.y + to_eye);
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
     pbr.world_position = vec4(in.world, 1.0);
     pbr.V = to_eye;
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
-    // Light finds its way around in broken water, so it is brighter above than below but never dark. The splash as a
-    // whole has a bright and a dark side too.
-    let normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
-    pbr.world_normal = normal;
-    pbr.N = normal;
-    let thick = smoothstep(least, least + 0.5, water.b);
-    var through = 1.0;
-    if lights.n_directional_lights > 0u {
-        let sun = lights.directional_lights[0].direction_to_light;
-        let behind = 0.5 - 0.5 * clamp(dot(in.out_of.xyz, normalize(vec3(sun.x, 1e-3, sun.z))), -1.0, 1.0);
-        through = exp(-2.6 * in.out_of.w * behind);
-    }
-    // Thin water lets what is behind it show, so it takes on the dark of the sea.
-    let white = mix(vec3(0.3, 0.35, 0.36), vec3(0.78, 0.8, 0.81), max(thick, in.state.z)) * mix(0.45, 1.0, through);
-    pbr.material.base_color = vec4(white, 1.0);
-    pbr.material.perceptual_roughness = mix(0.3, 1.0, in.state.z);
+    pbr.world_normal = skin.normal;
+    pbr.N = skin.normal;
+    pbr.material.base_color = vec4(skin.color, 1.0);
+    pbr.material.perceptual_roughness = skin.rough;
     pbr.material.reflectance = vec3(0.354);
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var light = apply_pbr_lighting(pbr).rgb;
     if lights.n_directional_lights > 0u {
-        // Drops bend light on, so they glow in front of the sun, most of all at their thin edges.
-        let sun = lights.directional_lights[0];
-        let toward = saturate(dot(-to_eye, sun.direction_to_light));
-        let thin = (1.0 - thick) * (1.0 - thick);
-        light += sun.color.rgb * view.exposure * through * mix(0.02, 0.2, thin) * pow(toward, 8.0);
+        light += lights.directional_lights[0].color.rgb * view.exposure * skin.glows;
     }
-    if in.state.z < 0.5 {
-        alpha *= mix(0.7, 1.0, thick);
-    }
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    // The picture can't hold more than 65504, and the sun in a wet skin comes near.
+    light = min(light, vec3(200.0));
+    return main_pass_post_lighting_processing(pbr, vec4(light * skin.shows, skin.hides));
 }
