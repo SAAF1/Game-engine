@@ -12,7 +12,7 @@ use super::{
     blows::{Blow, Blows, Moments},
     film::order,
     hulls::MAX_HULLS,
-    pools::{DRAG, Deck, Pools, Pour, Runs},
+    pools::{Basin, DRAG, Pools, Pour, Runs},
     splash::{NoSplashes, thrown_height},
     spouts::{self, Hole, Spouts},
 };
@@ -105,7 +105,7 @@ pub struct Wetted {
     /// What stands on deck, by the same names: how long upright things are in every square at each height above water.
     walls: HashMap<String, Vec<[f32; SLICES]>>,
     /// What water runs over, and where it runs out again. Found when it is first needed.
-    decks: HashMap<String, (Deck, Vec<Hole>)>,
+    decks: HashMap<String, (Basin, Vec<Hole>)>,
     /// The ships with something wet on them, and whether water still runs there.
     wet: Vec<(String, bool)>,
 }
@@ -192,7 +192,7 @@ impl Wetted {
     }
 
     /// `sides` are the corners of the ship, `water` is how high it stands beside her, all in her own space.
-    fn found(&self, name: &str, mask: &MaskMesh, water: f64, sides: [Vec3; 2]) -> (Deck, Vec<Hole>) {
+    fn found(&self, name: &str, mask: &MaskMesh, water: f64, sides: [Vec3; 2]) -> (Basin, Vec<Hole>) {
         let [low, high] = sides;
         let holes = spouts::holes(mask, low, high, water, |z, side| self.edge(name, z, side, sides));
         let floors: Vec<f32> = (0..SQUARES).map(|i| self.deck(name, i)).collect();
@@ -200,7 +200,7 @@ impl Wetted {
         let walls = self.walls.get(name);
         let walls: Vec<f32> = (0..SQUARES).map(|i| walls.map_or(0.0, |walls| walls[i][slice(floors[i])])).collect();
         let size = (high - low).xz() / Vec2::new(ACROSS as f32, ALONG as f32);
-        (Deck::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides))), holes)
+        (Basin::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides))), holes)
     }
 
     fn deck(&self, name: &str, square: usize) -> f32 {
@@ -556,7 +556,7 @@ fn square(i: usize, low: Vec3, high: Vec3) -> DVec2 {
 }
 
 /// The planks under running water now, as if it had come down at the last of the moments at which that counts.
-fn under(pools: &Pools, deck: &Deck, middle: DVec2, now: f64) -> Option<Patch> {
+fn under(pools: &Pools, deck: &Basin, middle: DVec2, now: f64) -> Option<Patch> {
     let [at, half] = pools.most(deck)?;
     Some(Patch {
         middle: middle + at,

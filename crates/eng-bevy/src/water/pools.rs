@@ -43,7 +43,7 @@ const STANDS: f32 = 0.2;
 
 /// What water runs over.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Deck {
+pub struct Basin {
     /// Of one square.
     size: Vec2,
     /// How high the planks are. Under what stands there, as high as beside it.
@@ -135,7 +135,7 @@ impl State {
     }
 
     /// `pours` in the order of their times.
-    fn step(&mut self, deck: &Deck, from: f64, pours: &[Pour], trail: &[TrailPoint]) {
+    fn step(&mut self, deck: &Basin, from: f64, pours: &[Pour], trail: &[TrailPoint]) {
         let time = from + f64::from(self.steps) * STEP;
         self.steps += 1;
         let begun = pours.iter().take_while(|pour| pour.time <= time).count();
@@ -152,7 +152,7 @@ impl State {
         self.dry = self.depth.iter().chain(&self.been).all(|left| *left == 0.0);
     }
 
-    fn pour(&mut self, deck: &Deck, pour: &Pour) {
+    fn pour(&mut self, deck: &Basin, pour: &Pour) {
         for i in (0..SQUARES).filter(|i| deck.open[*i]) {
             let off = ((deck.middle(i) - pour.middle) / pour.half).length_squared();
             if off >= 1.0 {
@@ -170,7 +170,7 @@ impl State {
     }
 
     /// `tilt` is how much higher the deck gets for each metre across and along her.
-    fn run(&mut self, deck: &Deck, tilt: Vec2) {
+    fn run(&mut self, deck: &Basin, tilt: Vec2) {
         let step = STEP as f32;
         let slows = 1.0 / (1.0 + DRAG as f32 * step);
         let Vec2 { x: wide, y: long } = deck.size;
@@ -278,7 +278,7 @@ impl Run {
     }
 
     /// To just past `now`, so that it lies between two steps. Says how many of the `most` steps are left.
-    fn go(&mut self, deck: &Deck, pours: &[Pour], trail: &[TrailPoint], now: f64, mut most: usize) -> usize {
+    fn go(&mut self, deck: &Basin, pours: &[Pour], trail: &[TrailPoint], now: f64, mut most: usize) -> usize {
         while self.time() <= now && most > 0 {
             if self.now.steps.is_multiple_of(KEPT) {
                 self.kept.swap(0, 1);
@@ -302,7 +302,7 @@ impl Run {
     }
 }
 
-impl Deck {
+impl Basin {
     /// `size` is that of a square. `found` says how high her deck is, and `walls` how long upright things are a little above
     /// it, in metres for each square.
     pub fn new(size: Vec2, found: &[f32], walls: &[f32], scuppers: impl Iterator<Item = [usize; 2]>) -> Self {
@@ -352,7 +352,7 @@ impl Runs {
     /// `most` steps are worked out: after a jump a window fills in over a few pictures.
     pub fn at(
         &mut self,
-        deck: &Deck,
+        deck: &Basin,
         mut pours: Vec<Pour>,
         trail: &[TrailPoint],
         now: f64,
@@ -397,7 +397,7 @@ impl Pools {
     }
 
     /// Water reaches as far as what stands in it. The shader blends squares, so those get what is beside them.
-    fn fill(&mut self, deck: &Deck) {
+    fn fill(&mut self, deck: &Basin) {
         for i in (0..SQUARES).filter(|i| !deck.open[*i]) {
             let (x, z) = (i % ACROSS, i / ACROSS);
             let rows = z.saturating_sub(1)..=(z + 1).min(ALONG - 1);
@@ -416,12 +416,12 @@ impl Pools {
     }
 
     /// Of the water beside a square, metres.
-    pub fn beside(&self, deck: &Deck, at: [usize; 2]) -> f32 {
+    pub fn beside(&self, deck: &Basin, at: [usize; 2]) -> f32 {
         deck.nearest(at).map_or(0.0, |i| self.depth[i])
     }
 
     /// The middle of the planks it has wetted, from the middle of the ship, and how far they reach.
-    pub fn most(&self, deck: &Deck) -> Option<[DVec2; 2]> {
+    pub fn most(&self, deck: &Basin) -> Option<[DVec2; 2]> {
         let wet = || self.wet.iter().enumerate().filter(|(_, wet)| **wet > 0.3).map(|(i, wet)| (i, f64::from(*wet)));
         let all: f64 = wet().map(|(_, wet)| wet).sum();
         let mean = |of: &dyn Fn(DVec2) -> DVec2| wet().map(|(i, wet)| of(deck.middle(i)) * wet).sum::<DVec2>() / all;
@@ -438,9 +438,9 @@ mod tests {
 
     const SIZE: Vec2 = Vec2::new(0.4, 0.4);
 
-    fn deck(stands: impl Fn(usize, usize) -> bool) -> Deck {
+    fn deck(stands: impl Fn(usize, usize) -> bool) -> Basin {
         let found: Vec<f32> = (0..SQUARES).map(|i| if stands(i % ACROSS, i / ACROSS) { 2.0 } else { 1.0 }).collect();
-        Deck::new(SIZE, &found, &[0.0; SQUARES], std::iter::empty())
+        Basin::new(SIZE, &found, &[0.0; SQUARES], std::iter::empty())
     }
 
     /// She leans to starboard by `lean`.
@@ -457,7 +457,7 @@ mod tests {
         Pour { time, middle: DVec2::new(1.5, 0.0), half: DVec2::new(1.5, 2.0), deep: 0.3, speed, seed: 3.0 }
     }
 
-    fn at(deck: &Deck, pours: &[Pour], trail: &[TrailPoint], now: f64) -> Option<Pools> {
+    fn at(deck: &Basin, pours: &[Pour], trail: &[TrailPoint], now: f64) -> Option<Pools> {
         Runs::default().at(deck, pours.to_vec(), trail, now, usize::MAX)
     }
 
@@ -479,8 +479,8 @@ mod tests {
         assert_eq!(at(&deck, &[pour(40.0)], &trail(|_| 0.2), 95.0), None, "dry again");
         // Scuppers take most of it sooner.
         let holes = (0..ALONG).step_by(6).map(|z| [ACROSS - 1, z]);
-        let drained = Deck::new(SIZE, &[1.0; SQUARES], &[0.0; SQUARES], holes);
-        let left = |deck: &Deck| sum(&at(deck, &[pour(40.0)], &trail(|_| 0.2), 50.0).unwrap(), |_, _| true);
+        let drained = Basin::new(SIZE, &[1.0; SQUARES], &[0.0; SQUARES], holes);
+        let left = |deck: &Basin| sum(&at(deck, &[pour(40.0)], &trail(|_| 0.2), 50.0).unwrap(), |_, _| true);
         assert!(left(&drained) < 0.7 * left(&deck), "{} {}", left(&drained), left(&deck));
     }
 
@@ -505,7 +505,7 @@ mod tests {
         let (deck, clear) = (deck(block), deck(|_, _| false));
         assert!((0..SQUARES).all(|i| deck.open[i] != block(i % ACROSS, i / ACROSS) && deck.floor[i] == 1.0));
         // From starboard past it to port, while it is still on its way.
-        let behind = |deck: &Deck| {
+        let behind = |deck: &Basin| {
             let pools = at(deck, &[pour(40.0)], &trail(|_| -0.15), 41.2).unwrap();
             sum(&pools, |x, z| (4..6).contains(&x) && (31..33).contains(&z))
         };
