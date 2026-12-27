@@ -2,7 +2,7 @@
 
 use crate::{
     look::{Look, Quality},
-    scene::{SceneCamera, SceneSet},
+    scene::{Crowd, SceneCamera, SceneSet},
 };
 use bevy::{
     asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
@@ -10,6 +10,7 @@ use bevy::{
         primitives::Aabb,
         visibility::{CascadesVisibleEntities, NoFrustumCulling, VisibilitySystems, VisibleEntities},
     },
+    ecs::entity_disabling::Disabled,
     gltf::GltfLoaderSettings,
     light::{CascadeShadowConfig, Cascades, SimulationLightSystems},
     mesh::skinning::SkinnedMesh,
@@ -94,10 +95,10 @@ pub struct LessInShadows {
 }
 
 /// The part of the view that one shadow map is for: planes that point inwards, `(normal, distance)`.
-struct Slice([(Vec3, f32); 6]);
+pub(crate) struct Slice([(Vec3, f32); 6]);
 
 impl Slice {
-    fn new(eye: &GlobalTransform, lens: &PerspectiveProjection, from: f32, to: f32) -> Self {
+    pub(crate) fn new(eye: &GlobalTransform, lens: &PerspectiveProjection, from: f32, to: f32) -> Self {
         let up = (lens.fov / 2.0).tan();
         let (place, right, above, ahead) = (eye.translation(), eye.right(), eye.up(), eye.forward());
         let plane = |normal: Vec3, through: Vec3| (normal, -normal.dot(through));
@@ -113,7 +114,7 @@ impl Slice {
     }
 
     /// Whether the shadow of a ball may fall into it. Can say yes too often, never no.
-    fn reached(&self, middle: Vec3, radius: f32, light: Vec3) -> bool {
+    pub(crate) fn reached(&self, middle: Vec3, radius: f32, light: Vec3) -> bool {
         self.0.iter().all(|(normal, distance)| normal.dot(middle) + distance > -radius || normal.dot(light) > 0.0)
     }
 }
@@ -196,7 +197,7 @@ impl Plugin for ModelPlugin {
             .init_resource::<WithoutMaps>()
             .init_resource::<LessInShadows>()
             .add_systems(PreUpdate, (add_scenes, check_status))
-            .add_systems(Update, choose_levels.after(SceneSet::Draw))
+            .add_systems(Update, (rest, choose_levels).chain().after(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
                 pick_levels
@@ -327,6 +328,29 @@ fn find_parts(
     model.parts = Some(Parts { meshes, center, radius, level: None, drawn: 0 });
 }
 
+/// A person has about ninety meshes for all his detail levels, and Bevy keeps every one of them up to date in every
+/// picture. Those that nothing draws are put aside until [`choose_levels`] wants them.
+#[allow(clippy::type_complexity)]
+fn rest(
+    mut commands: Commands,
+    crowd: Res<Crowd>,
+    idle: Query<(Entity, Ref<Visibility>), (With<Detail>, With<SkinnedMesh>)>,
+    resting: Query<Entity, (With<Detail>, With<Disabled>)>,
+) {
+    if *crowd == Crowd::AllUpToDate {
+        for mesh in &resting {
+            commands.entity(mesh).remove::<Disabled>();
+        }
+        return;
+    }
+    for (mesh, visibility) in &idle {
+        // One picture later, or the graphics card would never hear that it is hidden.
+        if *visibility == Visibility::Hidden && !visibility.is_changed() {
+            commands.entity(mesh).insert(Disabled);
+        }
+    }
+}
+
 fn choose_levels(
     camera: Query<(&Transform, &Projection), With<SceneCamera>>,
     places: TransformHelper,
@@ -367,7 +391,12 @@ fn choose_levels(
             for (mesh, shown) in &parts.meshes {
                 let levels = shown.iter().enumerate().fold(0, |bits, (level, shown)| bits | (*shown as u8) << level);
                 let now = if levels & drawn != 0 { Visibility::Inherited } else { Visibility::Hidden };
-                commands.entity(*mesh).insert((now, Detail { levels, seen: level, last, small, speck }));
+                let mut mesh = commands.entity(*mesh);
+                mesh.insert((now, Detail { levels, seen: level, last, small, speck }));
+                if now == Visibility::Inherited {
+                    // Its place may be old.
+                    mesh.remove::<Disabled>().entry::<Transform>().and_modify(|mut place| place.set_changed());
+                }
             }
         }
     }

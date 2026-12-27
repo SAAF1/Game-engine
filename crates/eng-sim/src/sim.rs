@@ -17,6 +17,8 @@ const NO_GROUND: f64 = -1000.0;
 
 /// kg/m³, at sea level and 15 degrees.
 const AIR_DENSITY: f64 = 1.225;
+/// A hull with fewer columns is done before a new thread has started.
+const WORTH_A_THREAD: usize = 100;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
@@ -340,17 +342,25 @@ impl<P: PhysicsApi> Runner<P> {
         for (i, (float, forces)) in self.floats.iter().zip(&mut self.forces).enumerate() {
             let Some(float) = float else { continue };
             let (state, mass) = (self.physics.body(self.bodies[i])?, self.scenario.objects[i].body.mass);
-            hulls.push(move || {
+            let work = move || {
                 buoyancy(ocean, float, mass, &state.pose, state.center_of_mass, &state.motion, t, forces);
-            });
+            };
+            hulls.push((float.columns.len(), work));
         }
+        // The biggest first, and whoever is done takes the next.
+        hulls.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
         let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
+        let threads = hulls.iter().filter(|(size, _)| *size >= WORTH_A_THREAD).count().min(cores);
+        let hulls = std::sync::Mutex::new(hulls.into_iter());
+        let work = || {
+            let next = || hulls.lock().ok()?.next();
+            while let Some((_, mut hull)) = next() {
+                hull();
+            }
+        };
         std::thread::scope(|scope| {
-            let most = hulls.len().div_ceil(cores).max(1);
-            let mut shares = hulls.chunks_mut(most);
-            let own = shares.next();
-            shares.for_each(|share| drop(scope.spawn(|| share.iter_mut().for_each(|hull| hull()))));
-            own.into_iter().flatten().for_each(|hull| hull());
+            (1..threads).for_each(|_| drop(scope.spawn(work)));
+            work();
         });
         for (float, (id, forces)) in self.floats.iter().zip(self.bodies.iter().zip(&self.forces)) {
             if float.is_some() {

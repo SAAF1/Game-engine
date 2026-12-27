@@ -87,6 +87,12 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
                 (change.share, change.skip_empty_pass, change.fewer_corner_samples) = (0.5, true, true);
             }),
         ],
+        Part::H => vec![
+            ("every man kept up to date, seen or not", |change| change.crowd = Crowd::AllUpToDate),
+            ("without men", |change| change.people = Some(0)),
+            ("100 men", |change| change.people = Some(100)),
+            ("1280 x 720", |change| change.size = (1280, 720)),
+        ],
     };
     let change = |(name, turn): (&'static str, Turn)| {
         let mut change = Change { name, ..everything };

@@ -12,10 +12,11 @@ use std::{
     sync::mpsc::{Receiver, sync_channel},
 };
 
-/// How many steps may wait to be shown: the most that one slow picture plays, see `play::LONGEST_CATCH_UP`. Whoever
-/// wants to act on a simulation that runs like this is felt that much later.
+/// How many steps may wait to be shown: the most that one slow picture plays, see `play::LONGEST_CATCH_UP`.
 const STEPS: usize = 6;
 
+/// Never for a simulation that a player steers: it can take no input, and would feel it up to [`STEPS`] late.
+///
 /// Behaves like the simulation inside. The thread ends when this is dropped, or with the first problem.
 pub struct Ahead<S> {
     scenario: Scenario,

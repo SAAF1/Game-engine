@@ -6,11 +6,13 @@ use crate::{
     cinema::{Cinema, DrawnShare, Occlusion, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
-    scene::{SceneCamera, Thing},
+    scene::{Crowd, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
+    stats::MainThread,
     surface::SurfaceNoise,
     water::{KeepEveryPixel, SeaWork, WaterMirror},
 };
+use bevy::ecs::{entity_disabling::Disabled, query::Allow};
 use eng_physics::Layer;
 
 mod parts;
@@ -63,6 +65,7 @@ struct Change {
     less_in_shadows: LessInShadows,
     skip_empty_pass: bool,
     fewer_corner_samples: bool,
+    crowd: Crowd,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +113,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
         skip_empty_pass: false,
         fewer_corner_samples: false,
+        crowd: Crowd::default(),
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -131,7 +135,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         let one = Change { people: Some(1), ..change("with one of the people in the picture", all) };
         let none = Change {
             people: Some(0),
-            ..change("without people in the picture (they still move, and keep their close-up shadow map)", all)
+            ..change("without people in the picture (they keep their close-up shadow map)", all)
         };
         return vec![first, large, none, one, again];
     }
@@ -243,6 +247,10 @@ pub(super) struct Extra {
     rounds: Vec<(usize, Option<Cost>)>,
     /// The card's time for each of [`PARTS`], for every one of `rounds` that has it.
     parts: Vec<(usize, [f32; PARTS.len()])>,
+    /// The main thread's time in each frame since this step began.
+    main: Vec<f32>,
+    /// The middle of those for `rounds` that have a time, and how many people were near enough to the picture to move.
+    mains: Vec<(usize, f32, usize)>,
     /// The size each of `rounds` that has a time was really drawn at.
     sizes: Vec<(usize, (u32, u32))>,
     /// Before a part of the test is measured, everything it will draw is drawn once, so that all shaders are there.
@@ -268,6 +276,8 @@ impl Extra {
             costs: None,
             rounds: Vec::new(),
             parts: Vec::new(),
+            main: Vec::new(),
+            mains: Vec::new(),
             sizes: Vec::new(),
             warming: false,
         }
@@ -287,6 +297,7 @@ impl Extra {
         if step == Step::Settle {
             self.calm = 0.0;
             self.frames.clear();
+            self.main.clear();
         }
     }
 }
@@ -313,14 +324,14 @@ fn switch(
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
-    (mut less, mut skip): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>),
+    (mut less, mut skip, mut crowd): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>, ResMut<Crowd>),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
-    meshes: Query<(Entity, Option<&Name>, Has<Muted>), With<Mesh3d>>,
+    meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
     (sea, cinema): (Query<Entity, Sea>, Option<ResMut<Cinema>>),
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
-    mut things: Query<(&Thing, &mut Visibility)>,
+    things: Query<(Entity, &Thing)>,
     mut commands: Commands,
 ) {
     if extra.step != Step::Switch {
@@ -360,9 +371,10 @@ fn switch(
     less.set_if_neq(change.less_in_shadows);
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
+    crowd.set_if_neq(change.crowd);
     let scenario = &data.scenario;
     let ships = || scenario.objects.iter().filter(|object| object.body.layer == Layer::Hull);
-    for (thing, mut visibility) in &mut things {
+    for (entity, thing) in &things {
         let shown = match thing {
             Thing::Character(name) => {
                 let place = scenario.characters.iter().position(|person| person.name == *name);
@@ -373,7 +385,11 @@ fn switch(
                 change.ships.zip(place).is_none_or(|(most, i)| i < most)
             }
         };
-        visibility.set_if_neq(if shown { Visibility::default() } else { Visibility::Hidden });
+        if shown {
+            commands.entity(entity).remove::<LeftOut>();
+        } else {
+            commands.entity(entity).insert(LeftOut);
+        }
     }
     for (mesh, name, muted) in &meshes {
         let owner = || std::iter::once(mesh).chain(parents.iter_ancestors(mesh)).find_map(|part| owners.get(part).ok());
@@ -407,7 +423,8 @@ fn measure(
     mut extra: ResMut<Extra>,
     mut bench: ResMut<Bench>,
     time: Res<Time<Real>>,
-    gpu: Res<GpuTimes>,
+    (gpu, main): (Res<GpuTimes>, Res<MainThread>),
+    people: Query<(&Thing, &Visibility)>,
     shown: Res<Shown>,
     mut occluded: MessageReader<WindowOccluded>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -513,9 +530,15 @@ fn measure(
         }
         Step::Frames => {
             extra.frames.push(frame * 1000.0);
+            extra.main.push(main.0);
             if extra.elapsed < if extra.costs.is_some() { COSTS_FRAMES_SECONDS } else { FRAMES_SECONDS } {
                 return;
             }
+            let moving = |(thing, shown): &(&Thing, &Visibility)| {
+                matches!(thing, Thing::Character(_)) && **shown != Visibility::Hidden
+            };
+            extra.main.sort_by(f32::total_cmp);
+            extra.mains.push((extra.current, share(&extra.main, 0.5), people.iter().filter(moving).count()));
             if gpu.supported() {
                 gpu.measure(true);
                 extra.go(Step::Card);
@@ -699,18 +722,23 @@ fn itself(extra: &Extra) -> String {
         times.sort_by(f32::total_cmp);
         (!times.is_empty()).then(|| share(&times, 0.5))
     };
-    let mut text =
-        format!("\nThe times themselves, in ms: frame | graphics card | {} | real size\n", PARTS.join(" | "));
+    let mut text = format!(
+        "\nThe times themselves, in ms: frame | main thread | graphics card | {} | real size\n",
+        PARTS.join(" | ")
+    );
     for (i, change) in extra.changes.iter().enumerate() {
         let costs: Vec<Cost> = extra.rounds.iter().filter(|(of, _)| *of == i).filter_map(|(_, cost)| *cost).collect();
         let parts: Vec<_> = extra.parts.iter().filter(|(of, _)| *of == i).map(|(_, parts)| *parts).collect();
         let mut times = vec![
             middle(costs.iter().map(|cost| cost.0).collect()),
+            middle(extra.mains.iter().filter(|(of, ..)| *of == i).map(|(_, main, _)| *main).collect()),
             middle(costs.iter().filter_map(|cost| cost.1).collect()),
         ];
         times.extend((0..PARTS.len()).map(|part| middle(parts.iter().map(|parts| parts[part]).collect())));
         let times: Vec<_> = times.iter().map(|time| time.map_or("-".into(), |time| format!("{time:.2}"))).collect();
-        writeln!(text, "  {}: {} | {}", change.name, times.join(" | "), real_size(extra, i)).unwrap();
+        write!(text, "  {}: {} | {}", change.name, times.join(" | "), real_size(extra, i)).unwrap();
+        let moving = extra.mains.iter().filter(|(of, ..)| *of == i).map(|(.., moving)| *moving).max();
+        writeln!(text, " | {} men move", moving.unwrap_or(0)).unwrap();
     }
     text
 }

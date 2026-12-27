@@ -16,7 +16,10 @@ use bevy::{
     },
 };
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Cost {
@@ -62,12 +65,21 @@ impl LastStats {
     }
 }
 
+/// Milliseconds that the main thread worked on the last picture, without waiting for the one before to be handed on.
+#[derive(Resource, Default)]
+pub struct MainThread(pub f32, Option<Instant>);
+
 pub struct StatsPlugin;
 
 impl Plugin for StatsPlugin {
     fn build(&self, app: &mut App) {
         let stats = LastStats::default();
-        app.insert_resource(stats.clone());
+        app.insert_resource(stats.clone())
+            .init_resource::<MainThread>()
+            .add_systems(First, |mut main: ResMut<MainThread>| main.1 = Some(Instant::now()))
+            .add_systems(Last, |mut main: ResMut<MainThread>| {
+                main.0 = main.1.map_or(0.0, |start| start.elapsed().as_secs_f32() * 1e3);
+            });
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render

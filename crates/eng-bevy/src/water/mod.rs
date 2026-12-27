@@ -22,11 +22,12 @@ use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 
 use bevy::{
-    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    asset::{AssetEventSystems, AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::{
         primitives::{Frustum, Sphere},
         visibility::NoFrustumCulling,
     },
+    ecs::system::NonSendMarker,
     light::NotShadowCaster,
     mesh::{MeshTag, MeshVertexBufferLayoutRef},
     pbr::{MaterialPipeline, MaterialPipelineKey},
@@ -39,14 +40,17 @@ use bevy::{
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
+    tasks::{ComputeTaskPool, Task, block_on},
+    transform::TransformSystems,
 };
 use breaker::Square;
 use eng_assets::MaskMesh;
 use eng_core::{DVec3, Pose};
-use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
+use eng_ocean::{Chop, FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
 use kept::Kept;
+use ripples::Ripples;
 use sea::{MAX_WAVES, Swell, WaveTerm};
 use shore::{Floor, ShoreTerm};
 use spray::{BURSTS, Bow, Burst, SprayMaterial};
@@ -377,6 +381,8 @@ impl Plugin for WaterPlugin {
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, wet::WetPlugin, view_grid::ViewGridPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
+            .init_resource::<SmallWaves>()
+            .add_systems(PostUpdate, show_small_waves.after(TransformSystems::Propagate).before(AssetEventSystems))
             .add_systems(Update, update.after(film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
 }
@@ -557,7 +563,7 @@ fn update(
     (keep_every_pixel, work): (Res<KeepEveryPixel>, Res<SeaWork>),
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, Option<&Square>, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
-    (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
+    (mut materials, mut small_waves): (ResMut<Assets<WaterMaterial>>, ResMut<SmallWaves>),
     (mut view_grid, mut kept, mut sprays): (ResMut<ViewGrid>, ResMut<Kept>, ResMut<Assets<SprayMaterial>>),
     bursts: Res<film::Bursts>,
     mut last: Local<Option<f64>>,
@@ -631,18 +637,35 @@ fn update(
             material.grid = view_grid.place;
             // Half a megabyte for the GPU, so not again while the game is paused.
             let t = frame.0.time;
-            if let Some((ripples, chop)) = prepared.swell.ripples.as_ref().zip(prepared.swell.chop.as_deref())
+            if let Some((ripples, chop)) = prepared.swell.ripples.as_ref().zip(prepared.swell.chop.as_ref())
                 && drawn.ripples_at.replace(t) != Some(t)
             {
                 let WaterMaterial { ripples_0, ripples_1, ripples_2, ripples_3, shape, .. } = &*material;
-                let pictures =
-                    chop::slopes(chop, t).into_iter().chain(ripples.pictures(t)).chain([chop::shape(chop, t)]);
-                for (handle, data) in [ripples_0, ripples_1, ripples_2, ripples_3, shape].into_iter().zip(pictures) {
-                    if let Some(mut image) = images.get_mut(handle) {
-                        image.data = Some(data);
-                    }
-                }
+                let mut work = |picture: &Handle<Image>, make: fn(&Chop, &Ripples, f64) -> Vec<u8>| {
+                    let (chop, ripples) = (chop.clone(), ripples.clone());
+                    let data = ComputeTaskPool::get_or_init(default).spawn(async move { make(&chop, &ripples, t) });
+                    small_waves.0.push((picture.clone(), data));
+                };
+                work(ripples_0, |chop, _, t| chop::slopes(chop, 0, t));
+                work(ripples_1, |chop, _, t| chop::slopes(chop, 1, t));
+                work(ripples_2, |_, ripples, t| ripples.picture(0, t));
+                work(ripples_3, |_, ripples, t| ripples.picture(1, t));
+                work(shape, |chop, _, t| chop::shape(chop, t));
             }
+        }
+    }
+}
+
+/// Pictures of the smallest waves that other threads work on while the rest of a picture is made ready.
+#[derive(Resource, Default)]
+struct SmallWaves(Vec<(Handle<Image>, Task<Vec<u8>>)>);
+
+/// Runs in the main thread, so that waiting never holds up a thread that has the work to do.
+fn show_small_waves(mut done: ResMut<SmallWaves>, mut images: ResMut<Assets<Image>>, _: NonSendMarker) {
+    for (picture, data) in done.0.drain(..) {
+        let data = block_on(data);
+        if let Some(mut image) = images.get_mut(&picture) {
+            image.data = Some(data);
         }
     }
 }

@@ -107,6 +107,8 @@ pub enum Part {
     E,
     /// Cheaper work for each pixel that could become the normal way.
     F,
+    /// What keeps the processor busy.
+    H,
 }
 
 /// Rounds of a [`Part`].

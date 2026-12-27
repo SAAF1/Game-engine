@@ -12,7 +12,6 @@ use bevy::{
     },
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    tasks::ComputeTaskPool,
 };
 use eng_core::{DVec3, GRAVITY};
 use eng_ocean::{CHOP_SIDE, Chop, SHORTEST_CHOP, SHORTEST_FELT, WindSea};
@@ -79,13 +78,9 @@ impl Ripples {
         Self { tiles, roughness: (measured * TOO_SHORT) as f32, streaks: streaks(wind) }
     }
 
-    /// Every tile at time `t`, with smaller copies for the distance.
-    pub fn pictures(&self, t: f64) -> Vec<Vec<u8>> {
-        ComputeTaskPool::get_or_init(default).scope(|scope| {
-            for tile in &self.tiles {
-                scope.spawn(async move { tile.picture(t) });
-            }
-        })
+    /// A tile at time `t`, with smaller copies for the distance.
+    pub fn picture(&self, tile: usize, t: f64) -> Vec<u8> {
+        self.tiles[tile].picture(t)
     }
 
     /// Where each tile lies as seen from the render origin: its offset, and its sine and cosine per metre.
@@ -102,9 +97,9 @@ impl Ripples {
 
     /// In the order of [`Ripples::places`]. The streaks of foam stay the same.
     pub fn images(&self, chop: &Chop) -> Vec<Image> {
-        let chop = chop::slopes(chop, 0.0).into_iter().map(|data| image(CHOP_SIDE, data));
-        let tiles = self.tiles.iter().zip(self.pictures(0.0)).map(|(tile, data)| image(tile.side, data));
-        chop.chain(tiles).chain([image(STREAKS.0, self.streaks.clone())]).collect()
+        let slopes = [0, 1].map(|i| image(CHOP_SIDE, chop::slopes(chop, i, 0.0)));
+        let tiles = self.tiles.iter().map(|tile| image(tile.side, tile.picture(0.0)));
+        slopes.into_iter().chain(tiles).chain([image(STREAKS.0, self.streaks.clone())]).collect()
     }
 }
 
@@ -467,7 +462,7 @@ mod tests {
     fn as_steep_as_measured_at_sea_and_quick() {
         let ripples = ripples();
         let started = std::time::Instant::now();
-        let pictures = (0..20).map(|i| ripples.pictures(f64::from(i))).next_back().unwrap();
+        let pictures = (0..20).map(|i| [0, 1].map(|tile| ripples.picture(tile, f64::from(i)))).next_back().unwrap();
         let took = started.elapsed().as_secs_f64() * 1e3 / 20.0;
         // The last bytes are the smallest copy: the average of the whole tile.
         let squares: Vec<f64> =
