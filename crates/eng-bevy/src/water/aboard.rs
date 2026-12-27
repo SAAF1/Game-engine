@@ -652,7 +652,7 @@ pub fn wet(
             let moves = moves(&trail, &pose, now);
             let (deck, holes) = &wetted.decks[name];
             runs_out.extend(holes.iter().filter_map(|hole| {
-                let stands = (f64::from(pools.beside(deck, inside(hole, [*low, *high]))) / 0.12).min(1.0);
+                let stands = (f64::from(pools.beside(deck, inside(hole, [*low, *high]))) / 0.05).min(1.0);
                 spouts::spout(hole, &pose, moves, stands, downhill(&pose), &*prepared.ocean, now)
             }));
         }

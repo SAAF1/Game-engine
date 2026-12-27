@@ -400,8 +400,9 @@ fn vertex(in: Vertex) -> Drop {
         outward = 0.6 * away_from_hull + 1.5 * lump;
         dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
-    // A burst is one white mass at first.
-    let burst = MIST * (1.0 + 2.5 * select(0.0, s.slender, wall && !pours) * (1.0 - smoothstep(0.0, 0.3, part)));
+    // A burst is one white mass at first, low down for longer.
+    let low = exp(-max(from_axis.y, 0.0) / (0.3 * s.height));
+    let burst = MIST * (1.0 + select(0.0, s.slender, wall && !pours) * (2.5 + 4.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
     out.out_of = vec4(outward, select(dense, burst, mist > 0.5));
     out.right = side;
     out.up = along;
@@ -482,7 +483,9 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     if mist {
         // It is full of drops too small to fly far. They make it more than a fog.
         let blurs = 0.08 + 1.2 * sqrt(max(drops.a - drops.b * drops.b, 0.0));
-        let fine = smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
+        // As a card grows, so would they: before they look like snowballs they are only fog.
+        let near = 1.0 - smoothstep(0.08, 0.3, in.state.x);
+        let fine = near * smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
         alpha = min(in.out_of.w * (0.45 + 3.0 * fine), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
     }
     alpha *= in.state.y;
@@ -504,7 +507,7 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
     let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), max(thick, in.state.z));
     // Between the drops of mist it is a little darker, as if they were in each other's shadow.
-    out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.72, 1.0, saturate(2.0 * drops.b)), mist);
+    out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.72, 1.0, saturate(2.0 * drops.b + 4.0 * in.state.x)), mist);
     out.rough = mix(0.3, 1.0, in.state.z);
     // Only what is thick or full of air hides what is behind it.
     out.hides = alpha * select(mix(0.35, 1.0, thick) * mix(1.0, 0.6, broken), 1.0, mist);
