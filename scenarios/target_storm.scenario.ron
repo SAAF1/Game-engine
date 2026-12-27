@@ -24,7 +24,7 @@
         Walk(at: 0.25, character: "man", input: (walk: (0.0, 0.0, 0.0), jump: false)),
     ],
     cameras: [
-        (name: "behind", follow: FollowPosition("ship"), position: (33.0, 13.0, -4.0), look_at: (3.0, 4.5, 2.0), fov_deg: 50.0),
+        (name: "behind", follow: FollowPosition("ship"), position: (27.5, 13.0, 3.5), look_at: (-0.6, 4.5, 6.5), fov_deg: 55.0),
         (name: "side", follow: FollowPosition("ship"), position: (20.0, 7.0, 16.0), look_at: (2.0, 1.0, 0.0), fov_deg: 45.0),
         (name: "sail", follow: FollowPose("ship"), position: (-6.0, 6.0, 12.0), look_at: (0.0, 8.0, -4.0), fov_deg: 40.0),
         (name: "water", follow: FollowPosition("ship"), position: (12.0, 2.5, 22.0), look_at: (-10.0, -0.5, 34.0), fov_deg: 50.0),
@@ -36,5 +36,5 @@
         (at: 30.0, camera: "water"),
     ],
     light: Sunset,
-    look: "../assets/looks/golden.look.ron",
+    look: "../assets/looks/golden-behind.look.ron",
 )

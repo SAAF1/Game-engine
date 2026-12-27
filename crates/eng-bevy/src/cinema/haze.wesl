@@ -1,14 +1,12 @@
+import super::air::{Air, light_left, sunlit};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
 struct Haze {
+    air: Air,
     /// Turns a direction in the world into one in the sky.
     rotation: vec4<f32>,
     nits: f32,
-    /// How much of the light one metre takes away.
-    density: f32,
-    /// Metres that stay free of haze.
-    clear: f32,
     drizzle: f32,
     /// Seconds.
     time: f32,
@@ -16,6 +14,7 @@ struct Haze {
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> terms: Haze;
+/// Of everything drawn so far, also of shallow water, which leaves itself out of the depth that is drawn first.
 @group(0) @binding(2) var depth: texture_depth_2d;
 @group(0) @binding(3) var sky: texture_cube<f32>;
 @group(0) @binding(4) var sky_sampler: sampler;
@@ -49,10 +48,16 @@ fn from_eye(spot: vec2<f32>, distance_code: f32) -> vec3<f32> {
 fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
     if distance_code == 0.0 {
-        discard; // The sky has its haze already.
+        // The sky has its haze already. Only its lowest 2 degrees run into the color of the farthest sea, so no line parts them.
+        let away = normalize(from_eye(spot(in.uv), 0.001));
+        let low = max(away.y, 0.0) / 0.02;
+        return vec4(horizon(away), exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0))));
     }
     let away = from_eye(spot(in.uv), distance_code);
-    return vec4(horizon(away), 1.0 - exp(-max(length(away) - terms.clear, 0.0) * terms.density));
+    let left = light_left(terms.air, away);
+    // The sky behind has the sunlight already, so at the far end only its own color is left.
+    let color = horizon(away) + sunlit(terms.air, normalize(away)) * view.exposure * left;
+    return vec4(color, 1.0 - left);
 }
 
 fn random(at: vec2<i32>, seed: u32) -> f32 {

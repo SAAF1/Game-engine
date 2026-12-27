@@ -37,8 +37,13 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   the sky is bright: 3% of it already turns black into dark gray.
 - **Corners** darken from what the picture shows, so nothing outside it counts. `corners.thickness` matters more than its reach.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
-  over the solid parts of the picture, not Bevy's fog, which knows only one color. Glass, spray and hair are drawn after it and get
-  no haze themselves. That is right nearby. A big pane kilometres away would look too clear.
+  over the solid parts of the picture and the sea, not Bevy's fog, which knows only one color. It reads the depth of what is
+  drawn, not the one drawn first, in which shallow water is missing. Spray and the wet film are drawn after it and work out the
+  same haze themselves, with `through_air.wesl`. Glass and hair get none. That is right nearby. A big pane kilometres away would look too clear.
+- **`visibility_km` is the one number for how thick the haze is.** It grows with the distance cubed: at a tenth of the
+  visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
+  thick fog. `haze_glow` lets it take the sun's color. The lowest two degrees of
+  the sky blend into it, or a line would show where the sea ends.
 - **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
   it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).

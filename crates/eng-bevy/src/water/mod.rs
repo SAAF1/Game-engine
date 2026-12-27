@@ -14,6 +14,7 @@ mod tests;
 mod view_grid;
 mod wake;
 
+use crate::cinema::Air;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 use bevy::{
@@ -229,6 +230,7 @@ struct SeaTerms {
     since: f32,
     /// The real waves' phases when the last picture was drawn, for motion vectors.
     phases_before: [Vec4; MAX_WAVES / 4],
+    air: Air,
 }
 
 impl Material for WaterMaterial {
@@ -504,7 +506,7 @@ fn update(
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
-    bursts: Res<film::Bursts>,
+    (bursts, air): (Res<film::Bursts>, Res<Air>),
     mut last: Local<Option<f64>>,
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
@@ -532,6 +534,7 @@ fn update(
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
+    terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
     }
@@ -677,5 +680,6 @@ fn sea_terms(
         }),
         since: (t - before) as f32,
         phases_before: swell.real_phases(origin.0, before),
+        air: Air::default(),
     }
 }

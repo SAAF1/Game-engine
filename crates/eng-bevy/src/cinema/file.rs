@@ -36,6 +36,9 @@ pub struct SkyChoice {
     /// her blacks while the land behind her fades.
     #[serde(default)]
     pub clear_m: f32,
+    /// How much of the sunlight the haze sends on, from 0 to 1. It warms the haze before far hills in the evening.
+    #[serde(default)]
+    pub haze_glow: f32,
     /// How thick the drizzle falls, from 0 to 1.
     #[serde(default)]
     pub drizzle: f32,
@@ -203,6 +206,7 @@ impl LookFile {
             within("ev100", choice.ev100, 0.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
+            within("haze_glow", choice.haze_glow, 0.0, 1.0)?;
             within("drizzle", choice.drizzle, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
