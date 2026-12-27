@@ -8,7 +8,7 @@ use crate::{
     models::WithoutCoarsest,
     scene::{SceneCamera, Thing},
     shaders::ShaderProblems,
-    surface::ConstantNoise,
+    surface::SurfaceNoise,
     water::{KeepEveryPixel, SeaWork, WaterMirror},
 };
 
@@ -34,7 +34,7 @@ struct Change {
     without: Without,
     sea_keeps_pixels: bool,
     sea: SeaWork,
-    constant_noise: bool,
+    surface_noise: SurfaceNoise,
     /// How many of the people are drawn. All of them if `None`.
     people: Option<usize>,
     without_coarsest: usize,
@@ -64,7 +64,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         without,
         sea_keeps_pixels: false,
         sea: SeaWork::default(),
-        constant_noise: false,
+        surface_noise: SurfaceNoise::Stored,
         people: None,
         without_coarsest: 0,
         share: 1.0,
@@ -87,7 +87,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         return vec![first, large, none, one, again];
     }
     if kind == Kind::Surfaces {
-        let plain = Change { constant_noise: true, ..change("surfaces without their noise", all) };
+        let plain = Change { surface_noise: SurfaceNoise::Constant, ..change("surfaces without their noise", all) };
         return vec![first, large, plain, change("without shadows", Without { shadows: true, ..all }), again];
     }
     vec![
@@ -133,7 +133,10 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         }),
         line("mirror", |change| change.mirror = Some(false)),
         line("corner shading", |change| change.without.occlusion = true),
-        line("surface noise", |change| change.constant_noise = true),
+        line("surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
+        line("reading surface noise instead of working it out (below zero is what that saves)", |change| {
+            change.surface_noise = SurfaceNoise::WorkedOut;
+        }),
         line("haze and drizzle", |change| change.without.haze = true),
         line("smoothing", |change| change.without.smoothing = true),
         line("shadows", |change| change.without.shadows = true),
@@ -236,7 +239,7 @@ fn switch(
     mut extra: ResMut<Extra>,
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
-    (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<ConstantNoise>),
+    (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     sea: Query<Entity, Sea>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
@@ -252,7 +255,7 @@ fn switch(
     without.set_if_neq(change.without);
     water.set_if_neq(KeepEveryPixel(change.sea_keeps_pixels));
     work.set_if_neq(change.sea);
-    noise.set_if_neq(ConstantNoise(change.constant_noise));
+    noise.set_if_neq(change.surface_noise);
     share.set_if_neq(DrawnShare(change.share));
     coarsest.set_if_neq(WithoutCoarsest(change.without_coarsest));
     if let Some(on) = change.mirror
@@ -628,7 +631,7 @@ mod tests {
                     glow,
                     sky_light,
                     change.sea_keeps_pixels,
-                    change.constant_noise,
+                    change.surface_noise != first.surface_noise,
                     haze,
                     finish,
                     change.people.is_some(),

@@ -23,12 +23,22 @@ struct SurfaceTerms {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
+/// A number for each corner of 128 x 128 x 128 cells, see `noise.rs`.
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var block: texture_3d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var block_sampler: sampler;
 
-/// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
+/// Smooth noise from 0 to 1, with lumps about one unit wide.
 fn noise(p: vec3<f32>) -> f32 {
 @if(CONSTANT_NOISE) {
     return 0.5;
 }
+@if(!WORKED_OUT_NOISE) {
+    // The sampler blends the eight corners. It would do so in straight lines, so the way between them is bent first.
+    let corner = floor(p);
+    let part = p - corner;
+    return textureSampleLevel(block, block_sampler, (corner + part * part * (3.0 - 2.0 * part) + 0.5) / 128.0, 0.0).r;
+}
+    // The same without the block, to measure what that saves. All eight corners of a cell are hashed at once.
     let cell = vec3<i32>(floor(p));
     let f = p - vec3<f32>(cell);
     let s = f * f * (3.0 - 2.0 * f);

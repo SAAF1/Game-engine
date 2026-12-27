@@ -3,6 +3,8 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
+mod noise;
+
 use crate::models::SceneStatus;
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
@@ -27,9 +29,17 @@ impl Wetness {
     }
 }
 
-/// While true, every surface has the same middling wear everywhere. Only to measure what working out the noise costs.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ConstantNoise(pub bool);
+/// Where the lumps come from that wear, dirt and water follow. Anything but the default is only for measuring.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SurfaceNoise {
+    /// Read from a small block that is filled once, see [`noise`].
+    #[default]
+    Stored,
+    /// The same lumps, worked out in every pixel.
+    WorkedOut,
+    /// None: every surface has the same middling wear everywhere.
+    Constant,
+}
 
 pub struct SurfacePlugin;
 
@@ -40,11 +50,12 @@ impl Plugin for SurfacePlugin {
         embedded_asset!(app, "vertex.wesl");
         embedded_asset!(app, "depth.wesl");
         app.init_resource::<Wetness>()
-            .init_resource::<ConstantNoise>()
+            .init_resource::<SurfaceNoise>()
+            .init_resource::<noise::Block>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
-            .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<ConstantNoise>)));
+            .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<SurfaceNoise>)));
     }
 }
 
@@ -91,22 +102,24 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 #[bind_group_data(SurfaceKey)]
 pub(crate) struct Surface {
-    /// See [`ConstantNoise`].
-    constant_noise: bool,
+    noise: SurfaceNoise,
     #[uniform(100)]
     terms: SurfaceTerms,
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    block: Handle<Image>,
 }
 
 /// Chooses the shader.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SurfaceKey {
-    constant_noise: bool,
+    noise: SurfaceNoise,
 }
 
 impl From<&Surface> for SurfaceKey {
     fn from(surface: &Surface) -> Self {
-        Self { constant_noise: surface.constant_noise }
+        Self { noise: surface.noise }
     }
 }
 
@@ -140,10 +153,12 @@ impl MaterialExtension for Surface {
         _: &MeshVertexBufferLayoutRef,
         key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        if key.bind_group_data.constant_noise
-            && let Some(fragment) = &mut descriptor.fragment
-        {
-            fragment.shader_defs.push("CONSTANT_NOISE".into());
+        if let Some(fragment) = &mut descriptor.fragment {
+            match key.bind_group_data.noise {
+                SurfaceNoise::Stored => {}
+                SurfaceNoise::WorkedOut => fragment.shader_defs.push("WORKED_OUT_NOISE".into()),
+                SurfaceNoise::Constant => fragment.shader_defs.push("CONSTANT_NOISE".into()),
+            }
         }
         Ok(())
     }
@@ -167,7 +182,7 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     mut made: ResMut<Made>,
-    wetness: Res<Wetness>,
+    (wetness, noise, block): (Res<Wetness>, Res<SurfaceNoise>, Res<noise::Block>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -195,7 +210,7 @@ fn dress(
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            surfaces.add(ExtendedMaterial { base, extension: Surface { constant_noise: false, terms } })
+            surfaces.add(ExtendedMaterial { base, extension: Surface { noise: *noise, terms, block: block.0.clone() } })
         });
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
@@ -207,15 +222,15 @@ fn dress(
 
 /// Gives every surface a new material, because one that is already drawn keeps its shader.
 fn change_noise(
-    noise: Res<ConstantNoise>,
+    noise: Res<SurfaceNoise>,
     mut parts: Query<&mut MeshMaterial3d<SurfaceMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
 ) {
     let mut others = HashMap::new();
     for mut part in &mut parts {
         let other = others.entry(part.id()).or_insert_with(|| {
-            let mut other = surfaces.get(&part.0).filter(|now| now.extension.constant_noise != noise.0)?.clone();
-            other.extension.constant_noise = noise.0;
+            let mut other = surfaces.get(&part.0).filter(|now| now.extension.noise != *noise)?.clone();
+            other.extension.noise = *noise;
             Some(surfaces.add(other))
         });
         if let Some(other) = other {
