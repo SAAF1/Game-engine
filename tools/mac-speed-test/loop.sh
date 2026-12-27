@@ -49,7 +49,8 @@ run_job() {
     say_it "$job: the build failed"; report "$folder/results" "$job"; return
   fi
   echo "built $commit in $(( $(date +%s) - start )) s" | tee "$folder/results/build.txt"
-  ln -s "$source/scenarios" "$folder/scenarios"; ln -s "$source/assets" "$folder/assets"
+  # A copy, not a link: scenarios name their models as ../out, and through a link that is another folder.
+  cp -R "$source/scenarios" "$folder/scenarios"; ln -s "$source/assets" "$folder/assets"
   ln -s "$base/mac-speed-test/out" "$folder/out"
   cp "$base/target/release/eng-view" "$source/tools/mac-speed-test/test.sh" "$folder/"
   echo "$commit" > "$folder/commit.txt"
