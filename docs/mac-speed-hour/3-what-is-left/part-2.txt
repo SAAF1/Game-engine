@@ -1,0 +1,124 @@
+Benchmark 3
+scene: four_rock.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+
+everything was drawn once before measuring: 37 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 33.2 ms, graphics card 31.07 ms
+  without shadows: 3.62 ms of the graphics card, 4.9 ms of the frame
+  without the sea: 5.96 ms of the graphics card, 4.2 ms of the frame
+  without people: 4.48 ms of the graphics card, 4.7 ms of the frame
+  without the mirror: -0.12 ms of the graphics card, -0.2 ms of the frame
+  without corner shading: 1.62 ms of the graphics card, 0.1 ms of the frame
+  without haze and drizzle: 5.88 ms of the graphics card, 2.6 ms of the frame
+  without glow: 0.95 ms of the graphics card, 1.0 ms of the frame
+  without the ships' ropes: -1.91 ms of the graphics card, 0.2 ms of the frame
+  without surface noise: 2.28 ms of the graphics card, 1.2 ms of the frame
+  the 44% alone, nothing built up to full size, simpler corner shading: 3.69 ms of the graphics card, 5.7 ms of the frame
+  without shadows: 2.88 ms of the graphics card, 5.0 ms of the frame
+  without the sea: 5.00 ms of the graphics card, 5.1 ms of the frame
+  without people: 4.12 ms of the graphics card, 3.9 ms of the frame
+  without the mirror: 2.42 ms of the graphics card, 0.4 ms of the frame
+  without corner shading: 1.83 ms of the graphics card, -0.3 ms of the frame
+  without haze and drizzle: 3.95 ms of the graphics card, 2.6 ms of the frame
+  without glow: -0.92 ms of the graphics card, 0.5 ms of the frame
+  without the ships' ropes: -1.46 ms of the graphics card, -0.9 ms of the frame
+  without surface noise: 3.76 ms of the graphics card, 0.2 ms of the frame
+  the 44% alone, nothing built up to full size, simpler corner shading: 5.96 ms of the graphics card, 5.0 ms of the frame
+  without shadows: 4.98 ms of the graphics card, 6.6 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 32.26 ms (29.92 to 34.91)  frame 33.91 ms (32.00 to 36.61)
+  without shadows: graphics card 3.62 ms (2.88 to 4.98)  frame 4.99 ms (4.88 to 6.58)
+  without the sea: graphics card 5.96 ms (5.00 to 5.96)  frame 5.09 ms (4.16 to 5.09)
+  without people: graphics card 4.48 ms (4.12 to 4.48)  frame 4.71 ms (3.95 to 4.71)
+  without the mirror: graphics card 2.42 ms (-0.12 to 2.42)  frame 0.40 ms (-0.21 to 0.40)
+  without corner shading: graphics card 1.83 ms (1.62 to 1.83)  frame 0.05 ms (-0.26 to 0.05)
+  without haze and drizzle: graphics card 5.88 ms (3.95 to 5.88)  frame 2.63 ms (2.61 to 2.63)
+  without glow: graphics card 0.95 ms (-0.92 to 0.95)  frame 1.02 ms (0.47 to 1.02)
+  without the ships' ropes: graphics card -1.46 ms (-1.91 to -1.46)  frame 0.15 ms (-0.87 to 0.15)
+  without surface noise: graphics card 3.76 ms (2.28 to 3.76)  frame 1.23 ms (0.25 to 1.23)
+  the 44% alone, nothing built up to full size, simpler corner shading: graphics card 5.96 ms (3.69 to 5.96)  frame 5.66 ms (5.01 to 5.66)  WRONG SIZE: 1708 x 960, NOT the 1707 x 960 asked for, the window didn't fit
+
+Everything, first: 31.07 ms of the graphics card, 33.2 ms of the frame. Last: 31.10 ms of the graphics card, 36.6 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 33.91 | 9.91 | 30.50 | 32.26 | 3.81 | 5.68 | 0.24 | 15.66 | 6.97 | 2560 x 1440 | 379 men move
+  without shadows: 28.42 | 9.14 | 25.52 | 28.74 | 1.00 | 7.67 | 0.04 | 12.67 | 6.99 | 2560 x 1440 | 382 men move
+  without the sea: 29.62 | 10.00 | 26.34 | 26.93 | 2.78 | 3.18 | 0.02 | 13.60 | 7.00 | 2560 x 1440 | 282 men move
+  without people: 30.87 | 6.68 | 30.31 | 27.52 | 3.77 | 4.47 | 0.02 | 12.22 | 7.06 | 2560 x 1440 | 0 men move
+  without the mirror: 34.15 | 9.94 | 30.80 | 32.20 | 3.88 | 5.64 | 0.66 | 15.18 | 6.97 | 2560 x 1440 | 281 men move
+  without corner shading: 34.47 | 9.99 | 31.05 | 31.87 | 4.00 | 5.36 | 0.27 | 15.06 | 6.97 | 2560 x 1440 | 271 men move
+  without haze and drizzle: 31.30 | 9.96 | 27.62 | 28.61 | 3.78 | 5.86 | 0.27 | 15.18 | 3.50 | 2560 x 1440 | 282 men move
+  without glow: 33.56 | 10.58 | 29.81 | 33.17 | 5.85 | 5.43 | 0.02 | 15.98 | 6.52 | 2560 x 1440 | 282 men move
+  without the ships' ropes: 34.28 | 9.97 | 30.65 | 33.66 | 4.02 | 6.39 | 0.27 | 16.08 | 6.98 | 2560 x 1440 | 281 men move
+  without surface noise: 32.80 | 10.03 | 29.37 | 29.16 | 3.76 | 5.44 | 0.42 | 12.56 | 6.99 | 2560 x 1440 | 282 men move
+  the 44% alone, nothing built up to full size, simpler corner shading: 27.96 | 9.19 | 24.30 | 28.41 | 5.86 | 3.58 | 0.02 | 16.72 | 2.47 | 1708 x 960, NOT the 1707 x 960 asked for, the window didn't fit | 282 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  without shadows: 48 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1010 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  without the sea: 48 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  without people: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  without the mirror: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1055 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  without corner shading: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1037 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 39%
+  without haze and drizzle: 46 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 39%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 40%
+  without glow: 43 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1086 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  without the ships' ropes: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  without surface noise: 46 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  the 44% alone, nothing built up to full size, simpler corner shading: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 865 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  without shadows: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1016 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 41%
+  without the sea: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 42%
+  everything: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without people: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without the mirror: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without corner shading: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1091 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 42%
+  without haze and drizzle: 46 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1092 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 42%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1092 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without glow: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1090 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1093 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without the ships' ropes: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1093 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1093 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without surface noise: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1094 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1094 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  the 44% alone, nothing built up to full size, simpler corner shading: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 895 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  everything: 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1094 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  without shadows: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1046 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+  everything: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1095 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 43%
+
+part 2, exit code 0, ended 10:21:31
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-27T15:21:31.229440Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(517578426240)
+   1 [2m2026-12-27T15:17:22.432811Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted)
+System-wide memory free percentage: 55%
