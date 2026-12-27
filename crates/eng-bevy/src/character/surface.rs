@@ -1,4 +1,4 @@
-//! The four materials and their settings. Each extends Bevy's own, so every light in the scene works.
+//! The materials and their settings. Each extends Bevy's own, so every light in the scene works.
 
 use super::Extended;
 use bevy::{
@@ -128,6 +128,13 @@ pub struct Cloth {
     settings: Vec4,
 }
 
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+pub struct Small {
+    /// x: sheen of cloth.
+    #[uniform(100)]
+    settings: Vec4,
+}
+
 impl MaterialExtension for Skin {
     fn fragment_shader() -> ShaderRef {
         shader!("skin.wesl")
@@ -186,6 +193,11 @@ impl MaterialExtension for Strand {
 impl MaterialExtension for Cloth {
     fn fragment_shader() -> ShaderRef {
         shader!("cloth.wesl")
+    }
+}
+impl MaterialExtension for Small {
+    fn fragment_shader() -> ShaderRef {
+        shader!("small.wesl")
     }
 }
 
@@ -270,6 +282,15 @@ pub fn tears(material: &mut StandardMaterial) {
     material.base_color = Color::linear_rgba(0.0, 0.0, 0.0, 0.0);
     material.perceptual_roughness = 0.08;
     material.reflectance = 0.5;
+}
+
+/// A whole man who is small in the picture. Without the light through his shirt he would turn grey when he walks away.
+pub fn small(mut base: StandardMaterial, sheen: f32, thin: f32, look: &CharacterLook, high: bool) -> Extended<Small> {
+    if high {
+        base.diffuse_transmission = thin * look.thin;
+        base.thickness = 0.002;
+    }
+    Extended { base, extension: Small { settings: Vec4::new(sheen * look.fuzz, 0.0, 0.0, 0.0) } }
 }
 
 /// A repeating picture of pores and the fine lines between them: slopes in red and green, depth in blue.

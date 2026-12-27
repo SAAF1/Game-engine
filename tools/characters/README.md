@@ -68,7 +68,13 @@ Light left in the photos is taken out. Pores become pits where the photo has sma
 Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **The code holds no values that describe a man.** What a recipe leaves out has no effect, comes from those landmarks, or stops the build.
 
 ## The file
-`<name>.glb` holds all detail levels, in nodes that end in `_LOD0`, `_LOD1` and so on, with one set of pictures and joints. The build makes four of them; `finest = 1` in a recipe leaves out the finest, which is what the public man does. `python -m man.add_far` adds a last one of about 2,800 triangles to a finished man, for shadows and for a crowd more than about 13 m away. After it, `python -m man.add_middle` puts one between `_LOD2` and `_LOD3`, with half the single hairs, for the men who stand round you, and `python -m man.add_speck` adds one of about 460 triangles in one part without pictures, for wide shadow maps and for men under about 14 pixels tall. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
+`<name>.glb` holds all detail levels, in nodes that end in `_LOD0`, `_LOD1` and so on, with one set of pictures and joints. The build makes four of them; `finest = 1` in a recipe leaves out the finest, which is what the public man does. Three more steps add levels to a finished man, in this order:
+
+- `python -m man.add_small` adds two for men under about 0.2 and 0.08 of the picture's height: about 2,400 and 800 triangles, each in one part with one opaque material. All his pictures are in one small sheet. Brows and stubble are painted on his skin, longer hair is a solid shape, and his eyes go with his head. The alpha of a corner's colour says whether it is hair, skin, cloth or thin cloth (`small.wesl` reads it), so that low sun still shines through his shirt.
+- `python -m man.add_speck` adds one of about 460 triangles without pictures, for wide shadow maps and for men under about 14 pixels tall.
+- `python -m man.add_middle` puts one between `_LOD2` and `_LOD3`, with half the single hairs, for the men who stand round you.
+
+`<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
 
 ## Face shapes
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.

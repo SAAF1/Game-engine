@@ -6,6 +6,7 @@ use crate::scene::CurrentFrame;
 use bevy::{
     ecs::{entity_disabling::Disabled, query::Allow},
     mesh::morph::MorphWeights,
+    platform::collections::HashMap,
     prelude::*,
     transform::TransformSystems,
 };
@@ -30,6 +31,10 @@ const BLINK: f64 = 0.22;
 #[derive(Component)]
 struct EyeOf(Entity);
 
+/// An eyeball of a man with a [`Gaze`]. Only his finer detail levels have them.
+#[derive(Component)]
+struct BallOf(Entity);
+
 /// A face of a man with a [`Gaze`], and which of its shapes shut the lids.
 #[derive(Component)]
 struct LidsOf(Entity, Vec<usize>);
@@ -45,7 +50,7 @@ fn find(
     men: Query<(), With<Gaze>>,
     new: Query<Entity, Added<Gaze>>,
     new_parts: Query<Entity, (Or<(Added<Name>, Added<MorphWeights>)>, Allow<Disabled>)>,
-    parts: Query<(Option<&Name>, Option<&MorphWeights>), Allow<Disabled>>,
+    parts: Query<(Option<&Name>, Option<&MorphWeights>, Has<Mesh3d>), Allow<Disabled>>,
     (above, below): (Query<&ChildOf, Allow<Disabled>>, Query<&Children>),
     meshes: Res<Assets<Mesh>>,
 ) {
@@ -53,8 +58,11 @@ fn find(
     let of_others =
         new_parts.iter().filter_map(|part| Some((part, above.iter_ancestors(part).find(|a| men.contains(*a))?)));
     for (part, man) in of_new_men.chain(of_others) {
-        let Ok((name, face)) = parts.get(part) else { continue };
-        if name.is_some_and(|name| matches!(name.as_str(), "eye_l" | "eye_r")) {
+        let Ok((name, face, has_mesh)) = parts.get(part) else { continue };
+        let name = name.map_or("", |name| name.as_str());
+        if has_mesh && name.starts_with("eye_") {
+            commands.entity(part).insert(BallOf(man));
+        } else if matches!(name, "eye_l" | "eye_r") {
             commands.entity(part).insert(EyeOf(man));
         }
         let shapes = face.and_then(|face| meshes.get(face.first_mesh()?)?.morph_target_names());
@@ -69,12 +77,18 @@ fn look(
     frame: Option<Res<CurrentFrame>>,
     men: Query<&Gaze>,
     out_of_view: OutOfView,
+    balls: Query<(&BallOf, &Visibility, Has<Disabled>), Allow<Disabled>>,
     mut eyes: Query<(&EyeOf, &mut Transform)>,
     mut faces: Query<(&LidsOf, &mut MorphWeights)>,
 ) {
     let time = frame.map_or(0.0, |frame| frame.0.time);
+    // Whether one of his balls is drawn. Those of other detail levels are hidden or put aside. See `models`.
+    let mut sees = HashMap::<Entity, bool>::default();
+    for (BallOf(man), shown, aside) in &balls {
+        *sees.entry(*man).or_default() |= !aside && *shown != Visibility::Hidden;
+    }
     let now = |man: Entity| {
-        let gaze = men.get(man).ok().filter(|_| !out_of_view.has(man))?;
+        let gaze = men.get(man).ok().filter(|_| sees.get(&man) != Some(&false) && !out_of_view.has(man))?;
         let (way, shut) = match *gaze {
             Gaze::Idle(seed) => (glance(seed, time), blink(seed, time)),
             Gaze::Fixed { left, up } => (Vec2::new(left, up), 0.0),
@@ -150,5 +164,30 @@ mod tests {
         assert!((0..steps).all(|i| glance(7, at(i)).abs().cmple(FARTHEST).all()));
         assert_ne!(glance(7, 10.0), glance(8, 10.0));
         assert_eq!(glance(7, 10.0), glance(7, 10.0));
+    }
+
+    #[test]
+    fn only_eyes_that_are_drawn_move() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>();
+        plugin(&mut app);
+        // His joint, after a picture in which his eyeballs, if he has any, are as `balls` says.
+        let mut turned = |balls: &[(Visibility, bool)]| {
+            let man = app.world_mut().spawn((Gaze::Fixed { left: 20.0, up: 0.0 }, Transform::default())).id();
+            let joint = app.world_mut().spawn((Name::new("eye_l"), Transform::default(), ChildOf(man))).id();
+            for &(shown, aside) in balls {
+                let ball = (Name::new("eye_l"), Mesh3d::default(), Transform::default(), shown, ChildOf(man));
+                let ball = app.world_mut().spawn(ball).id();
+                if aside {
+                    app.world_mut().entity_mut(ball).insert(Disabled);
+                }
+            }
+            app.update();
+            app.world().get::<Transform>(joint).unwrap().rotation != Quat::IDENTITY
+        };
+        assert!(turned(&[(Visibility::Inherited, false), (Visibility::Hidden, false)]));
+        assert!(!turned(&[(Visibility::Hidden, false), (Visibility::Inherited, true)]));
+        // Another workshop may call them something else.
+        assert!(turned(&[]));
     }
 }

@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from .add_far import Model, as_share, simplify
+from .levels import Model, as_share, simplify, write
 
 LEVEL = "_LOD2B"
 # From which share of the picture's height up the finest three levels are drawn: a ball around him, so a man who fills
@@ -75,10 +75,4 @@ def add_to_manifest(text, names):
 
 
 if __name__ == "__main__":
-    source, target, manifest, new_manifest = sys.argv[1:]
-    data, names = add(open(source, "rb").read())
-    text = add_to_manifest(open(manifest).read(), names)
-    with open(target, "wb") as file:
-        file.write(data)
-    with open(new_manifest, "w") as file:
-        file.write(text)
+    write(add, add_to_manifest, sys.argv[1:])
