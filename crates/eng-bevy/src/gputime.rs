@@ -7,6 +7,7 @@
 //! That stops the card from working on two parts at once, which makes pictures slower. So it only runs while
 //! [`GpuTimes::measure`] is on, never while whole frames are timed.
 
+use crate::cinema::Joining;
 use bevy::{
     core_pipeline::{
         Core3d, Core3dSystems,
@@ -52,7 +53,42 @@ struct Shared {
     /// Raised by every start and stop, so that late results aren't counted for the wrong stretch.
     stretch: u32,
     times: Times,
-    unusable: usize,
+    faults: Faults,
+}
+
+/// Pictures without a time. A card that refuses work says so nowhere else: `wgpu` takes failed work on a Mac for
+/// finished.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Faults {
+    /// Pictures that were to be timed.
+    pub asked: usize,
+    /// How often each mark had no time at all: the work it was handed over with was never done.
+    pub missing: [usize; MARKS],
+    /// Pictures whose time ran backwards, stood still or was far too long.
+    pub impossible: usize,
+    /// Pictures whose times couldn't be read back.
+    pub unread: usize,
+}
+
+impl std::fmt::Display for Faults {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let marks: Vec<_> = self.missing.iter().map(usize::to_string).collect();
+        write!(
+            f,
+            "{} pictures asked for, marks missing {}, impossible {}, not read back {}",
+            self.asked,
+            marks.join("/"),
+            self.impossible,
+            self.unread
+        )
+    }
+}
+
+impl Faults {
+    /// Pictures that came back without a usable time.
+    pub fn pictures(&self) -> usize {
+        self.missing.iter().max().unwrap() + self.impossible + self.unread
+    }
 }
 
 impl GpuTimes {
@@ -67,7 +103,7 @@ impl GpuTimes {
         shared.on = on;
         shared.stretch += 1;
         shared.times.clear();
-        shared.unusable = 0;
+        shared.faults = default();
     }
 
     /// Pictures measured so far.
@@ -75,10 +111,10 @@ impl GpuTimes {
         self.0.lock().unwrap().times.len()
     }
 
-    /// What was measured since [`GpuTimes::measure`], and how many pictures had impossible times.
-    pub fn take(&self) -> (Times, usize) {
+    /// What was measured since [`GpuTimes::measure`], and what went wrong.
+    pub fn take(&self) -> (Times, Faults) {
         let mut shared = self.0.lock().unwrap();
-        (std::mem::take(&mut shared.times), std::mem::take(&mut shared.unusable))
+        (std::mem::take(&mut shared.times), std::mem::take(&mut shared.faults))
     }
 }
 
@@ -266,7 +302,8 @@ fn start(
     marker.active = None;
     // Not locked any longer than this: `submit` hands out older results, which takes the lock too.
     let (on, stretch) = {
-        let shared = times.0.lock().unwrap();
+        let mut shared = times.0.lock().unwrap();
+        shared.faults.asked += shared.on as usize;
         (shared.on, shared.stretch)
     };
     // With two cameras it wouldn't be clear whose time is measured.
@@ -293,8 +330,13 @@ fn finish(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
     view: Query<View>,
+    joined: Query<&ViewTarget, With<Joining>>,
 ) {
-    let (Some(stretch), Ok(view)) = (marker.active, view.single()) else { return };
+    let (Some(stretch), Ok(mut view)) = (marker.active, view.single()) else { return };
+    // The last picture may be another camera's, built out of what this one drew.
+    if let Ok(finished) = joined.single() {
+        view.0 = finished;
+    }
     let device = device.wgpu_device();
     let size = MARKS as u64 * 2 * 8;
     let buffer = |usage| {
@@ -315,18 +357,31 @@ fn finish(
 
     let (times, period) = (times.clone(), queue.get_timestamp_period());
     read.clone().slice(..).map_async(wgpu::MapMode::Read, move |result| {
-        let Ok(range) = result.map(|()| read.slice(..).get_mapped_range()) else { return };
-        let Ok(range) = range else { return };
-        let ticks: Vec<u64> = range.chunks_exact(8).map(|t| u64::from_le_bytes(t.try_into().unwrap())).collect();
+        let range = result.ok().and_then(|()| read.slice(..).get_mapped_range().ok());
+        let ticks: Option<Vec<u64>> =
+            range.map(|range| range.chunks_exact(8).map(|t| u64::from_le_bytes(t.try_into().unwrap())).collect());
         let mut shared = times.0.lock().unwrap();
         if shared.stretch != stretch {
             return;
         }
+        let Some(ticks) = ticks else {
+            shared.faults.unread += 1;
+            return;
+        };
+        let missing = missing(&ticks);
         match split(&ticks, period) {
             Some(parts) => shared.times.push(parts),
-            None => shared.unusable += 1,
+            None if missing.contains(&true) => {
+                shared.faults.missing.iter_mut().zip(missing).for_each(|(all, one)| *all += one as usize);
+            }
+            None => shared.faults.impossible += 1,
         }
     });
+}
+
+/// Which marks have no end. A Mac writes the highest number there when it couldn't take the time.
+fn missing(ticks: &[u64]) -> [bool; MARKS] {
+    std::array::from_fn(|mark| matches!(ticks[mark * 2 + 1], 0 | u64::MAX))
 }
 
 /// Milliseconds between the ends of the marks. `ticks` has the start and end of each. `None` if they can't be true:
@@ -335,7 +390,7 @@ fn split(ticks: &[u64], period: f32) -> Option<[f32; PARTS.len()]> {
     let ends: Vec<u64> = ticks.chunks_exact(2).map(|mark| mark[1]).collect();
     let mut parts = [0.0; PARTS.len()];
     for (part, pair) in parts.iter_mut().zip(ends.windows(2)) {
-        if pair[0] == 0 || pair[1] < pair[0] {
+        if pair[0] == 0 || pair[1] < pair[0] || pair[1] == u64::MAX {
             return None;
         }
         *part = (pair[1] - pair[0]) as f32 * period / 1e6;
@@ -361,6 +416,10 @@ mod tests {
         let mut ticks: Vec<u64> = (1..=MARKS as u64 * 2).collect();
         ticks[5] = 0;
         assert_eq!(split(&ticks, 1.0), None);
+        assert_eq!(missing(&ticks), [false, false, true, false, false, false]);
+        ticks[5] = u64::MAX;
+        assert_eq!(split(&ticks, 1.0), None);
+        assert!(missing(&ticks)[2]);
         assert_eq!(split(&[0; MARKS * 2], 1.0), None);
         assert_eq!(split(&[7; MARKS * 2], 1.0), None, "a clock that stands still");
     }

@@ -2,7 +2,7 @@
 
 use super::{Gaze, Moves};
 use crate::scene::{CurrentFrame, SceneData, SceneSet};
-use bevy::prelude::*;
+use bevy::{platform::collections::HashMap, prelude::*};
 use eng_physics::{STEP_LENGTH, Stride};
 
 /// Put this beside the [`Model`](crate::models::Model) of a person, with the entity that follows the
@@ -25,11 +25,12 @@ fn lead(
     data: Option<Res<SceneData>>,
     mut people: Query<(Entity, &Person, Option<&mut Moves>)>,
 ) {
+    let strides: HashMap<_, _> = frame.0.characters.iter().map(|c| &c.name).zip(&frame.0.strides).collect();
+    let all = data.iter().flat_map(|data| &data.scenario.characters);
+    let stands: HashMap<_, _> = all.filter_map(|c| Some((&c.name, c.stands.as_deref()?))).collect();
     for (entity, person, old) in &mut people {
-        let who = frame.0.characters.iter().position(|c| c.name == person.0);
-        let stride = who.and_then(|i| frame.0.strides.get(i)).copied().unwrap_or_default();
-        let who = data.as_ref().and_then(|data| data.scenario.characters.iter().find(|c| c.name == person.0));
-        let stands = who.and_then(|who| who.stands.as_deref()).unwrap_or("stand");
+        let stride = strides.get(&person.0).copied().copied().unwrap_or_default();
+        let stands = stands.get(&person.0).copied().unwrap_or("stand");
         let new = moves(&person.0, stride, stands);
         match old {
             Some(mut old) => drop(old.set_if_neq(new)),

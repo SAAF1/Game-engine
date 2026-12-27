@@ -69,7 +69,7 @@ The other keys, if the owner asks:
 |---|---|
 | C | Stay with the ship, or fly freely while she sails on |
 | L | Light: sunset, morning, noon, grey day |
-| P | Picture: smooth (fastest), beautiful, max (every pixel, slowest) |
+| P | Picture: smooth (fastest), beautiful, max, and max with every pixel drawn (slowest). The last two should look nearly the same |
 | X | Leaves out one effect at a time, to see what it does |
 | T | Wet or dry |
 | 1 2 3 4 | The ship, on deck, the sailor, from the shore |

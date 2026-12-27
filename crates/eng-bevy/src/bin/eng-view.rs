@@ -3,7 +3,7 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Upscaler, begin, finished},
+    bench::{Benchmark, Costs, Part, Upscaler, begin, finished},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
@@ -33,16 +33,55 @@ struct Args {
     /// What enlarges the picture in the benchmark. Only `off` works so far.
     #[arg(long, value_enum, default_value_t, requires = "benchmark")]
     upscaler: Upscaler,
+    /// Instead of every camera, list what each part of the picture costs: the sea, the mirror, haze and so on.
+    #[arg(long, requires = "benchmark", conflicts_with = "processor")]
+    costs: bool,
+    /// The size for `--costs`.
+    #[arg(long, value_parser = size, default_value = "2560x1440")]
+    size: (u32, u32),
+    /// How long `--costs` measures. It always finishes one round, which takes about three.
+    #[arg(long, default_value_t = 5.0)]
+    minutes: f32,
+    /// Only these lines of `--costs`, such as `mirror,glow`: more rounds in the same time.
+    #[arg(long, default_value = "", hide_default_value = true)]
+    only: String,
+    /// Instead, one part of the test for a real graphics card, at `--size` and at most `--minutes` long: `a` what the
+    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality.
+    #[arg(long, value_enum, requires = "benchmark", conflicts_with_all = ["costs", "processor", "only"])]
+    mac_test: Option<Part>,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
     #[arg(long, conflicts_with = "benchmark")]
     around: bool,
+    /// Play the simulation before each picture instead of beside it, to compare
+    #[arg(long)]
+    in_line: bool,
     /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
     #[arg(long, requires = "around")]
     tour: Option<PathBuf>,
 }
 
+fn size(text: &str) -> Result<(u32, u32), String> {
+    let side = |text: &str| text.parse().ok().filter(|side| (64..=8192).contains(side));
+    let sides = text.split_once('x').and_then(|(wide, high)| side(wide).zip(side(high)));
+    sides.ok_or("expected a width and a height such as 2560x1440".into())
+}
+
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds, processor, upscaler, around, tour } = Args::parse();
+    let Args {
+        scene,
+        benchmark,
+        seconds,
+        processor,
+        upscaler,
+        costs,
+        size,
+        minutes,
+        only,
+        mac_test,
+        around,
+        tour,
+        in_line,
+    } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
@@ -50,13 +89,20 @@ fn main() -> AppExit {
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
     }
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, scene: String::new() });
+    // It lives as long as the program anyway.
+    let part = mac_test;
+    let costs = (costs || part.is_some()).then_some(Costs { size, minutes, only: only.leak(), part });
+    if costs.is_some_and(|costs| costs.count() == 0) {
+        eprintln!("no line of the list of costs holds one of the words of --only");
+        return AppExit::error();
+    }
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, costs, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, benchmark, around, tour })
+                open(ViewSettings { scene: snapshot.options(), start, benchmark, around, tour, in_line })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -64,7 +110,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, benchmark, around, tour })
+    open(ViewSettings { scene, start: None, benchmark, around, tour, in_line })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

@@ -7,7 +7,10 @@ const LEAST = 1.4;
 /// The width of a pixel at `position`, in metres.
 fn pixel_at(position: vec3<f32>) -> f32 {
     let away = (view.clip_from_world * vec4(position, 1.0)).w;
-    return 2.0 * away / (view.clip_from_view[1][1] * view.viewport.w);
+    // Smoothing over frames asks for -1, and for less only where small pictures are joined into a finer one. The pixels
+    // that count are those of the finer one.
+    let finer = exp2(0.5 * min(view.mip_bias + 1.0, 0.0));
+    return finer * 2.0 * away / (view.clip_from_view[1][1] * view.viewport.w);
 }
 
 /// 1 for a rope about a pixel wide, 0 for one wide enough to show its round shape. A thin one shows either its lit side

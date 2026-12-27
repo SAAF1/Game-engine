@@ -1,0 +1,99 @@
+"""Writes scenarios/battle.scenario.ron and scenarios/battle_four_ships.scenario.ron out of crowd.scenario.ron: men who
+walk, crates on deck, more ships. For measuring speed: `python3 tools/battle.py`."""
+import math
+import re
+from pathlib import Path
+
+folder = Path(__file__).parent.parent / "scenarios"
+crowd = (folder / "crowd.scenario.ron").read_text()
+lines = crowd.splitlines()
+ships = [line for line in lines if "detailed_ship" in line]
+men = [line for line in lines if '(name: "man' in line and "height" in line]
+cameras = crowd[crowd.index("    cameras: [") :]
+SIN, COS = 0.8660254037844386, -0.5  # All ships are turned by 120 degrees.
+
+
+def place(line):
+    return [float(v) for v in re.search(r"position: \(([^)]*)\)", line).group(1).split(",")]
+
+
+def moved(line, x, z):
+    px, py, pz = place(line)
+    return re.sub(r"position: \([^)]*\)", f"position: ({px + x:.3f}, {py}, {pz + z:.3f})", line, count=1)
+
+
+def renamed(line, name):
+    return re.sub(r'name: "[^"]*"', f'name: "{name}"', line, count=1)
+
+
+def crate(name, ship, x, z):
+    at = place(ship)
+    px, pz = at[0] + COS * x + SIN * z, at[2] - SIN * x + COS * z
+    return (
+        f'        (name: "{name}", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.25, 0.25, 0.25)), pose: '
+        f"(position: ({px:.3f}, 2.7, {pz:.3f}), rotation: (0.0, {SIN}, 0.0, 0.5)), motion: (linear: (-4.76, 0.0, 2.75), "
+        "angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, "
+        "continuous: false), float: None, model: None),"
+    )
+
+
+def scenario(name, about, objects, people, events):
+    text = "#![enable(implicit_some)]\n" + about + "// Made by tools/battle.py.\n(\n    seed: 1,\n    duration: 420.0,\n"
+    text += '    sea: "storm.sea.ron",\n    objects: [\n' + "\n".join(objects) + "\n    ],\n    characters: [\n"
+    text += "\n".join(people) + "\n    ],\n    events: [\n" + "\n".join(events) + "\n    ],\n" + cameras
+    if not text.endswith("\n"):
+        text += "\n"
+    (folder / name).write_text(text)
+
+
+rows = [-7.7, -5.8, -3.9, -2.0, 0.0, 1.9, 3.7, 5.6, 7.6, 9.4]
+crates = [
+    crate(f"crate {i * 20 + j * 2 + k + 1}", ship, x, z)
+    for i, ship in enumerate(ships)
+    for j, z in enumerate(rows)
+    for k, x in enumerate((-1.75, 1.85))
+]
+keep = [line.rstrip() for line in lines if "Walk(" in line]
+# Along the ship and back again, all in step, so that nobody runs into the next one.
+turn, speed = 15.0, 0.3
+walks = []
+for step in range(int(420 / turn)):
+    way = speed if step % 2 else -speed
+    for i in range(2, 101):
+        walks.append(f'        Walk(at: {step * turn}, character: "man {i}", input: (walk: ({SIN * way:.2f}, 0.0, {COS * way:.2f}), jump: false)),')
+scenario(
+    "battle.scenario.ron",
+    "// Two ships side by side in a storm, a hundred men walking about on them, forty loose crates. For measuring speed, on a\n"
+    "// computer with a real graphics card.\n",
+    ships + crates,
+    men,
+    keep + walks,
+)
+
+ahead = (-0.8660254, 0.5)
+first, second = place(ships[0]), place(ships[1])
+objects, people = list(ships), list(men)
+for i, (metres, ship) in enumerate(((70.0, 0), (60.0, 1))):
+    x, z = ahead[0] * metres, ahead[1] * metres
+    objects.append(renamed(moved(ships[ship], x, z), f"ship {i + 3}"))
+    for j, man in enumerate(men[50:] + men[50:]):
+        # The second fifty stand between the first.
+        x2, z2 = (second[0], second[2])
+        to = place(ships[ship])
+        dx, dz = to[0] - x2 + x, to[2] - z2 + z
+        if j >= 50:
+            dx, dz = dx + SIN * 0.95, dz + COS * 0.95
+        people.append(renamed(moved(man, dx, dz), f"man {100 + i * 100 + j + 1}"))
+more = []
+for j, man in enumerate(men[50:] + men[50:]):
+    # A hundred on each of the four: fifty more on the first two.
+    to = place(ships[0]) if j < 50 else (second[0], 0.0, second[2])
+    dx, dz = to[0] - second[0] + SIN * 0.95, to[2] - second[2] + COS * 0.95
+    more.append(renamed(moved(man, dx, dz), f"man {300 + j + 1}"))
+scenario(
+    "battle_four_ships.scenario.ron",
+    "// Four ships in a storm with a hundred men on each, to find out how much fits into the picture.\n",
+    objects,
+    people + more,
+    keep,
+)

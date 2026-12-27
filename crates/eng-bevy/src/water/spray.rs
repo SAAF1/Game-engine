@@ -148,6 +148,7 @@ pub fn spray(
     (
         Mesh3d(mesh.add(cards)),
         MeshMaterial3d(materials.add(SprayMaterial { sea, interiors, lace })),
+        super::Overlay::Spray,
         NoFrustumCulling,
         NotShadowCaster,
     )

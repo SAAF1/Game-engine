@@ -230,6 +230,7 @@ fn ships_in_view_come_first() {
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
         spacings: super::Spacings::new(&Swell::new(&default())),
+        straight: super::Straight::new(&eng_ocean::FlatWater::default()),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
@@ -266,6 +267,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
         spacings: super::Spacings::new(&Swell::new(&default())),
+        straight: super::Straight::new(&eng_ocean::FlatWater::default()),
         swell: Swell::new(&default()),
         hulls: Vec::new(),
         floating: vec![("ship".into(), corners)],
@@ -351,6 +353,9 @@ struct Errors {
     /// tell where along a triangle a pixel lies, so a single pixel may read metres off, even above every wave.
     most_pixels: f64,
     nearly_all_pixels: f64,
+    /// The largest share of what [`used_up`] allows. Pixels in the small pictures of these tests are larger than
+    /// those of 1080 lines.
+    used_up: f64,
 }
 
 fn errors(
@@ -371,6 +376,9 @@ fn errors(
         pixels: share(&pixels, 1.0),
         most_pixels: share(&pixels, 0.99),
         nearly_all_pixels: share(&pixels, 0.999),
+        used_up: (near.iter())
+            .map(|p| used_up(error(p), p.distance(eye), pixel * HEIGHT as f64 / FULL.y as f64))
+            .fold(0.0, f64::max),
     }
 }
 
@@ -441,10 +449,22 @@ fn seas() -> [(&'static str, SeaState); 3] {
     [("m1", fake_sim().sea().unwrap().clone()), ("breeze", breeze), ("swell", swell)]
 }
 
+/// How much of what gate 5 allows on open water an error uses up, `distance` away. `pixel` is one of 1080 lines.
+fn used_up(error: f64, distance: f64, pixel: f64) -> f64 {
+    let allowed = match distance {
+        ..50.0 => 0.05,
+        ..150.0 => 0.5,
+        _ => 3.0 * pixel * distance,
+    };
+    error / allowed
+}
+
 /// One row of gate 5's measurements.
 struct Row {
     sea: &'static str,
     fov_deg: f64,
+    /// The largest share of what [`used_up`] allows.
+    used_up: f64,
     /// Largest error within 150 m, in metres.
     near: f64,
     /// Largest error beyond, in pixels.
@@ -461,7 +481,7 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
     let mut rows = Vec::new();
     println!("around {home}");
     println!(
-        "| Sea | Lens | Camera height | Worst within 150 m | Pixels beyond | 99% | 99.9% | Worst | Worst, not edge-on |"
+        "| Sea | Lens | Camera height | Worst within 50 m | 150 m | Pixels beyond | 99% | 99.9% | Worst | Worst, not edge-on | Of the limit |"
     );
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
@@ -475,21 +495,18 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
             for (height, time) in [(3.0, 2.0), (18.0, 47.0), (70.0, 90.0)] {
                 let eye = home + DVec3::Y * height;
                 let (mut near, mut far, mut face_on) = (Vec::new(), Vec::new(), 0f64);
+                let (mut closest, mut used) = (0f64, 0f64);
                 for bearing in [0.3, 1.9, 3.4, 5.0] {
                     // The horizon lies in the upper part of the picture.
                     let look = DQuat::from_rotation_y(bearing) * DQuat::from_rotation_x(-0.3 * fov) * DVec3::NEG_Z;
                     studio.aim(home, eye, look.as_vec3(), fov, time);
                     let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
-                    // For each pixel: whether it is near, the error, and whether the surface is seen edge-on.
+                    // For each pixel: how far away it is, the error, and whether the surface is seen edge-on.
                     let measure = |p: &DVec3| {
                         let (distance, sample) = (p.distance(eye), ocean.sample(p.x, p.z, time));
                         let error = (p.y - sample.height).abs();
                         let edge_on = (eye - *p).normalize().dot(sample.normal).abs() < 0.01;
-                        if distance < 150.0 {
-                            (true, error, edge_on)
-                        } else {
-                            (false, error / (distance * pixel), edge_on)
-                        }
+                        (distance, error, edge_on)
                     };
                     let parts: Vec<Vec<_>> = std::thread::scope(|scope| {
                         let work: Vec<_> = (water.chunks(water.len() / 4))
@@ -497,25 +514,36 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
                             .collect();
                         work.into_iter().map(|part| part.join().unwrap()).collect()
                     });
-                    for (is_near, error, edge_on) in parts.into_iter().flatten() {
-                        if is_near {
-                            near.push(error)
-                        } else {
-                            far.push(error)
+                    for (distance, error, edge_on) in parts.into_iter().flatten() {
+                        used = used.max(used_up(error, distance, pixel));
+                        if distance < 50.0 {
+                            closest = closest.max(error);
                         }
-                        if !is_near && !edge_on {
+                        if distance < 150.0 {
+                            near.push(error);
+                            continue;
+                        }
+                        let error = error / (distance * pixel);
+                        far.push(error);
+                        if !edge_on {
                             face_on = face_on.max(error);
                         }
                     }
                 }
-                let closest = share(&near, 1.0);
+                let close = share(&near, 1.0);
                 let [most, nearly_all, worst] = [0.99, 0.999, 1.0].map(|part| share(&far, part));
-                let shown = if near.is_empty() { "none in view".into() } else { format!("{:.0} mm", closest * 1000.0) };
+                let shown = |metres: f64| match near.is_empty() {
+                    true => "none in view".into(),
+                    false => format!("{:.0} mm", metres * 1000.0),
+                };
                 println!(
-                    "| {name} | {fov_deg}° | {height} m | {shown} | {} | {most:.2} | {nearly_all:.2} | {worst:.3} | {face_on:.3} |",
-                    far.len()
+                    "| {name} | {fov_deg}° | {height} m | {} | {} | {} | {most:.2} | {nearly_all:.2} | {worst:.3} | {face_on:.3} | {:.0}% |",
+                    shown(closest),
+                    shown(close),
+                    far.len(),
+                    used * 100.0
                 );
-                rows.push(Row { sea: name, fov_deg, near: closest, far: worst });
+                rows.push(Row { sea: name, fov_deg, used_up: used, near: close, far: worst });
             }
         }
     }
@@ -1387,6 +1415,7 @@ fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
         let prepared = Prepared {
             radii: super::grid::radii(&swell()),
             spacings: super::Spacings::new(&swell()),
+            straight: super::Straight::new(&eng_ocean::FlatWater::default()),
             swell: swell(),
             hulls: Vec::new(),
             floating: Vec::new(),

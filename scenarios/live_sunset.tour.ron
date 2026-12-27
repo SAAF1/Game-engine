@@ -14,5 +14,5 @@
     (say: "The same without soft shade in corners", camera: "deck", light: Noon, left_out: CornerShade),
     (say: "The same without light from the sky", camera: "deck", light: Noon, left_out: SkyLight),
     (say: "Smooth: fewer details, more pictures a second", camera: "ship", light: Sunset, level: Smooth),
-    (say: "Max: every pixel. The sharpest, but slow", camera: "ship", light: Sunset, level: Max),
+    (say: "Max: as sharp as the window, but slower", camera: "ship", light: Sunset, level: Max),
 ]

@@ -9,6 +9,7 @@
 //! | `character` | Characters |
 //! | `surface`, `drops` | Assets |
 
+pub mod ahead;
 pub mod bench;
 pub mod bench_physics;
 pub mod capture;
@@ -42,12 +43,39 @@ use bevy::{
     DefaultPlugins,
     app::{PluginGroup, PluginGroupBuilder},
     asset::{AssetPlugin, UnapprovedPathMode},
+    ecs::system::ResMut,
+    light::cluster::GlobalClusterSettings,
+    render::{
+        RenderPlugin,
+        settings::{WgpuFeatures, WgpuSettings},
+    },
 };
 
 /// Bevy's `DefaultPlugins`, set up so that models, and the textures beside them, load from any folder.
 /// Bevy blocks that by default because of files from strangers. Ours come with the game.
 pub fn bevy_plugins() -> PluginGroupBuilder {
     DefaultPlugins.set(AssetPlugin { unapproved_path_mode: UnapprovedPathMode::Allow, ..Default::default() })
+}
+
+/// Whether shaders may count on a single sky. Where a graphics chip has arrays of pictures, Bevy otherwise lets every
+/// pixel search a list of them for the light around it, to blend several rooms, and we have one sky. In a
+/// battle that took 3 ms of each picture on an M1 Pro. Our own materials don't use such arrays for anything else.
+pub fn one_sky(only: bool) -> RenderPlugin {
+    let disabled_features = only.then_some(WgpuFeatures::TEXTURE_BINDING_ARRAY);
+    RenderPlugin {
+        render_creation: WgpuSettings { disabled_features, ..Default::default() }.into(),
+        ..Default::default()
+    }
+}
+
+/// Which lamps reach which part of the picture is worked out on the graphics card, unless `on_card` is false. That takes
+/// passes of its own in every picture, also in a scene without a single lamp.
+pub fn sort_lamps(on_card: bool) -> impl Fn(ResMut<GlobalClusterSettings>) {
+    move |mut settings| {
+        if !on_card {
+            settings.gpu_clustering = None;
+        }
+    }
 }
 
 /// [`EnginePlugins`] for one scene. Without a sea, nothing about water is loaded.

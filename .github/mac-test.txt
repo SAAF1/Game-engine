@@ -1,4 +1,3 @@
-A change to this file on night/speed packs the test for the owner's Mac. Each line after this one is a part: options for `eng-view`.
-scenarios/crowd.scenario.ron --quality medium --wet 1 --mirror --costs --size 2560x1440 --minutes 5 --only thirds,coarsest,direction,reading,following,keeping
-scenarios/crowd.scenario.ron --quality medium --wet 1 --mirror --costs --size 2560x1440 --minutes 7 --only shadows,sea,people,mirror,corner,haze,smoothing,glow,quarters
-scenarios/live_sunset.scenario.ron --quality medium --mirror --costs --size 2560x1440 --minutes 4 --only thirds,shadows,sea,quarters
+A change to this file on night/speed packs the test for the owner's Mac. Each line after this one is a part: options for `eng-view`. 
+scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test j --size 2560x1440 --minutes 7
+scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --mac-test k --size 2560x1440 --minutes 5

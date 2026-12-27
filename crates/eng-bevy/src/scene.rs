@@ -2,7 +2,7 @@
 
 use crate::{
     character::Person,
-    models::{Model, SceneStatus},
+    models::{Model, SceneStatus, Slice},
     shapes,
 };
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
@@ -141,6 +141,7 @@ impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CurrentFrame>()
             .init_resource::<Hits>()
+            .init_resource::<Crowd>()
             .init_resource::<Origin>()
             .init_resource::<Eye>()
             .init_resource::<Balls>()
@@ -289,16 +290,63 @@ fn place_camera(
     }
 }
 
-fn place_things(frame: Res<CurrentFrame>, origin: Res<Origin>, mut things: Query<(&Thing, &mut Transform)>) {
-    for (thing, mut transform) in &mut things {
-        let (list, name) = match thing {
-            Thing::Object(name) => (&frame.0.objects, name),
-            Thing::Character(name) => (&frame.0.characters, name),
-        };
-        if let Some(now) = list.iter().find(|n| n.name == *name) {
-            transform.translation = to_render(now.value.position, &origin);
-            transform.rotation = now.value.rotation.as_quat();
+/// Farther than anyone sees.
+const HORIZON: f32 = 100_000.0;
+
+/// Whether people that nobody sees cost anything.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub enum Crowd {
+    #[default]
+    OnlySeen,
+    /// Every man moves, with all his detail levels, as it was until 27 December 2026. To measure the difference.
+    AllUpToDate,
+}
+
+/// A [`Thing`] that isn't drawn at all, to measure what it costs.
+#[derive(Component)]
+pub(crate) struct LeftOut;
+
+/// Hides people while neither they nor their shadows can be in the picture, and leaves them where they are: everything
+/// that moves with a man, about sixty bones, then costs nothing. The view is taken a little wider, so that he is in
+/// place and moving before he comes into it.
+#[allow(clippy::type_complexity)]
+pub(crate) fn place_things(
+    (frame, origin, status, crowd): (Res<CurrentFrame>, Res<Origin>, Res<SceneStatus>, Res<Crowd>),
+    mut things: Query<(&Thing, &mut Transform, &mut Visibility, Has<LeftOut>)>,
+    cameras: Query<(&Transform, &Projection), (With<SceneCamera>, Without<Thing>)>,
+    suns: Query<&GlobalTransform, With<DirectionalLight>>,
+    lamps: Query<(), Or<(With<PointLight>, With<SpotLight>)>>,
+) {
+    let objects: HashMap<_, _> = frame.0.objects.iter().map(|now| (&now.name, now.value)).collect();
+    let people: HashMap<_, _> = frame.0.characters.iter().map(|now| (&now.name, now.value)).collect();
+    // A lamp throws shadows any way, and a model is only complete once it has loaded.
+    let view = match cameras.single() {
+        Ok((eye, Projection::Perspective(lens)))
+            if lamps.is_empty() && *status == SceneStatus::Ready && *crowd == Crowd::OnlySeen =>
+        {
+            Some((eye.translation, Slice::new(&(*eye).into(), lens, 0.0, HORIZON)))
         }
+        _ => None,
+    };
+    let seen = |feet: Vec3| {
+        let Some((eye, view)) = &view else { return true };
+        let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.distance(feet));
+        view.reached(middle, radius, Vec3::ZERO) || suns.iter().any(|sun| view.reached(middle, radius, *sun.forward()))
+    };
+    for (thing, mut transform, mut shown, left_out) in &mut things {
+        let (now, person) = match thing {
+            Thing::Object(name) => (objects.get(name), false),
+            Thing::Character(name) => (people.get(name), true),
+        };
+        let Some(now) = now else { continue };
+        let place = to_render(now.position, &origin);
+        if left_out || person && !seen(place) {
+            shown.set_if_neq(Visibility::Hidden);
+            continue;
+        }
+        shown.set_if_neq(Visibility::Inherited);
+        transform.translation = place;
+        transform.rotation = now.rotation.as_quat();
     }
 }
 
@@ -330,7 +378,7 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use eng_sim::{CameraKey, SimApi, fake::FakeSim};
+    use eng_sim::{CameraKey, Named, SimApi, fake::FakeSim};
     use std::path::Path;
 
     #[test]
@@ -359,5 +407,41 @@ mod tests {
             (eye.position.x, eye.fov_deg)
         };
         assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
+    }
+
+    /// Nobody may vanish while his shadow still falls into the picture.
+    #[test]
+    fn only_people_out_of_the_picture_with_their_shadows_are_put_aside() {
+        let mut world = World::new();
+        world.init_resource::<Origin>();
+        world.insert_resource(SceneStatus::Ready);
+        world.init_resource::<Crowd>();
+        let lens = PerspectiveProjection { fov: 1.0, aspect_ratio: 1.6, ..default() };
+        // Looks along -z.
+        world.spawn((SceneCamera, Transform::from_xyz(0.0, 1.7, 0.0), Projection::Perspective(lens)));
+        // Its light goes to the right and down.
+        let sun = Transform::default().looking_to(Vec3::new(1.0, -0.2, 0.0), Vec3::Y);
+        let sun = world.spawn((DirectionalLight::default(), GlobalTransform::from(sun))).id();
+        let places = [("before", 0.0, -20.0), ("behind", 0.0, 20.0), ("left", -40.0, -20.0), ("right", 40.0, -20.0)];
+        let characters = places.map(|(name, x, z)| {
+            world.spawn((Thing::Character(name.into()), Transform::default(), Visibility::default()));
+            let value = Pose { position: DVec3::new(x, 0.0, z), ..Default::default() };
+            Named { name: name.into(), value }
+        });
+        world.insert_resource(CurrentFrame(Frame { characters: characters.into(), ..Default::default() }));
+        let shown = |world: &mut World| {
+            world.run_system_once(place_things).unwrap();
+            let mut things = world.query::<(&Thing, &Visibility)>();
+            let shown = things.iter(world).filter(|(_, visibility)| **visibility != Visibility::Hidden);
+            let mut names: Vec<_> = shown.map(|(thing, _)| thing.name().to_owned()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(shown(&mut world), ["before", "left"]);
+        world.despawn(sun);
+        assert_eq!(shown(&mut world), ["before"]);
+        // Everybody loads in place.
+        world.insert_resource(SceneStatus::Loading);
+        assert_eq!(shown(&mut world).len(), 4);
     }
 }
