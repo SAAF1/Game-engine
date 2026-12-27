@@ -49,3 +49,10 @@ PART 2 AGAIN: STOPPED EARLY ON PURPOSE (for MAC-LOOP.md), BUT IT ANSWERS THE QUE
 - This time there ARE graphics card times, and "everything" says 190.5 ms a frame with the card at 160.71 ms. Not 17 ms.
 - So the 17 ms of the first part 2 and the 17.6 ms of part 1 look like runs in which the picture had stopped. Seen directly only
   for part 1. For the first part 2 I conclude it from the same signs: about 17 ms, and no graphics card times.
+
+MAC-LOOP, JOB 1-open-sea
+- First try, 09:54: built in 210 s, but both parts stopped at once with "scenarios/../out/detailed_ship/detailed_ship.model.ron:
+  no such model". loop.sh links `scenarios` into the job folder, so "scenarios/../out" points at source/out, which did not exist.
+  Fixed on the Mac with a link source/out -> mac-speed-test/out, and the job started again. loop.sh itself is unchanged.
+- Second try, 09:55. Part 1: 6 pictures of the ship window while it measured, all different, so it moves. In the one I looked at
+  (first line "everything") the sea is there with waves and foam, and no black squares. There are graphics card times.

@@ -1,1 +1,100 @@
-scenarios/../out/detailed_ship/detailed_ship.model.ron: no such model. Models that aren't in the repo have to be made first: the notes at the top of the scenario, or tools/cooker/README.md, say how
+[2m2026-12-27T14:55:09.843128Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T14:55:09.843721Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T14:55:09.908476Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T14:55:09.948758Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T14:55:09.948830Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T14:55:09.978987Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle.scenario.ron (65v0)
+[2m2026-12-27T14:55:10.151028Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T14:55:12.068258Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T14:55:18.445741Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+[2m2026-12-27T14:55:18.485701Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T14:55:22.337589Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+
+everything was drawn once before measuring: 17 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 225.7 ms, graphics card 163.71 ms
+  the sea as a mesh: 141.96 ms of the graphics card, 162.8 ms of the frame
+  the sea as a mesh, waves standing still: 124.82 ms of the graphics card, 113.7 ms of the frame
+  the sea as a mesh, waves added up for each pixel: 118.27 ms of the graphics card, 93.3 ms of the frame
+  without the sea: 131.38 ms of the graphics card, 111.0 ms of the frame
+  rays to the sea, never a second look: -46.72 ms of the graphics card, 14.7 ms of the frame
+  the sea as a mesh: 132.23 ms of the graphics card, 113.8 ms of the frame
+  the sea as a mesh, waves standing still: 132.88 ms of the graphics card, 106.4 ms of the frame
+  the sea as a mesh, waves added up for each pixel: 108.29 ms of the graphics card, 102.0 ms of the frame
+  without the sea: 120.40 ms of the graphics card, 113.5 ms of the frame
+  rays to the sea, never a second look: 5.15 ms of the graphics card, 25.7 ms of the frame
+  the sea as a mesh: 116.38 ms of the graphics card, 99.8 ms of the frame
+  the sea as a mesh, waves standing still: 122.67 ms of the graphics card, 114.2 ms of the frame
+  the sea as a mesh, waves added up for each pixel: 118.24 ms of the graphics card, 130.1 ms of the frame
+  without the sea: 93.00 ms of the graphics card, 79.0 ms of the frame
+  rays to the sea, never a second look: 19.39 ms of the graphics card, 28.9 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 141.85 ms (62.72 to 183.87)  frame 140.28 ms (61.04 to 225.71)
+  the sea as a mesh: graphics card 132.23 ms (116.38 to 141.96)  frame 113.80 ms (99.79 to 162.81)
+  the sea as a mesh, waves standing still: graphics card 124.82 ms (122.67 to 132.88)  frame 113.67 ms (106.43 to 114.17)
+  the sea as a mesh, waves added up for each pixel: graphics card 118.24 ms (108.29 to 118.27)  frame 102.03 ms (93.28 to 130.10)
+  without the sea: graphics card 120.40 ms (93.00 to 131.38)  frame 110.97 ms (78.95 to 113.53)
+  rays to the sea, never a second look: graphics card 5.15 ms (-46.72 to 19.39)  frame 25.68 ms (14.65 to 28.95)
+
+Everything, first: 163.71 ms of the graphics card, 225.7 ms of the frame. Last: 62.72 ms of the graphics card, 95.7 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 140.28 | 7.92 | 139.16 | 141.85 | 6.04 | 70.86 | 0.03 | 54.37 | 7.05 | 2560 x 1440 | 99 men move
+  the sea as a mesh: 28.56 | 6.29 | 26.91 | 28.03 | 4.37 | 3.54 | 0.03 | 13.05 | 7.04 | 2560 x 1440 | 100 men move
+  the sea as a mesh, waves standing still: 27.45 | 5.08 | 26.05 | 26.05 | 2.37 | 3.66 | 0.04 | 12.52 | 7.04 | 2560 x 1440 | 95 men move
+  the sea as a mesh, waves added up for each pixel: 28.60 | 5.05 | 27.45 | 27.18 | 2.40 | 3.82 | 0.03 | 13.80 | 7.02 | 2560 x 1440 | 45 men move
+  without the sea: 23.97 | 6.30 | 22.69 | 23.47 | 4.30 | 1.51 | 0.02 | 10.73 | 7.05 | 2560 x 1440 | 50 men move
+  rays to the sea, never a second look: 116.94 | 8.10 | 115.50 | 147.64 | 6.01 | 81.99 | 0.03 | 52.50 | 7.05 | 2560 x 1440 | 45 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 8 pictures timed (10 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 982 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  the sea as a mesh: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 982 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  everything: 8 pictures timed (10 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 982 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  the sea as a mesh, waves standing still: 54 pictures timed (56 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 981 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 45%
+  everything: 10 pictures timed (12 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 983 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  the sea as a mesh, waves added up for each pixel: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 981 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 45%
+  everything: 8 pictures timed (10 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 983 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  without the sea: 59 pictures timed (61 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 983 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  everything: 9 pictures timed (11 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 984 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  rays to the sea, never a second look: 7 pictures timed (9 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 984 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  everything: 9 pictures timed (11 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 984 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  the sea as a mesh: 51 pictures timed (53 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 984 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 47%
+  everything: 7 pictures timed (9 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 47%
+  the sea as a mesh, waves standing still: 57 pictures timed (59 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 983 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 48%
+  everything: 10 pictures timed (12 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 47%
+  the sea as a mesh, waves added up for each pixel: 56 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 983 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 47%
+  everything: 9 pictures timed (11 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  without the sea: 59 pictures timed (61 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  everything: 9 pictures timed (11 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  rays to the sea, never a second look: 9 pictures timed (11 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 986 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  everything: 7 pictures timed (9 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 986 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  the sea as a mesh: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 986 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  everything: 9 pictures timed (11 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 986 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 45%
+  the sea as a mesh, waves standing still: 53 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 46%
+  everything: 8 pictures timed (10 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 987 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 45%
+  the sea as a mesh, waves added up for each pixel: 52 pictures timed (54 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 985 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 45%
+  everything: 10 pictures timed (12 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 987 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  without the sea: 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 987 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  everything: 13 pictures timed (15 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 988 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  rays to the sea, never a second look: 19 pictures timed (21 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 988 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+  everything: 20 pictures timed (22 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 988 MB of 12124 recommended, swap total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted), system-wide memory free percentage: 44%
+
+saved in results/part-1.txt
+[2m2026-12-27T14:59:03.585626Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(534868330368)
