@@ -2,11 +2,11 @@
   "name": "sea_boulder",
   "source": {
     "file": "sea_boulder.glb",
-    "bytes": 269944,
-    "unzippedBytes": 269944,
+    "bytes": 269164,
+    "unzippedBytes": 269164,
     "nodes": 3,
     "meshes": 3,
-    "vertices": 3998,
+    "vertices": 3984,
     "triangles": 6984,
     "attributes": 15,
     "materials": 1,
@@ -19,16 +19,16 @@
   },
   "cooked": {
     "sea_boulder.glb": {
-      "bytes": 270004,
-      "sha256": "c69879e5b4139c51273c89a1d1f4318a059921ce926407c0c408695f2ee92085"
+      "bytes": 269224,
+      "sha256": "adfa5603252100ad5d6c7d201f0cf953a340d9661e02b3c3fff27fcaa3975f86"
     },
     "sea_boulder.astc.glb": {
-      "bytes": 270008,
-      "sha256": "9c6d073bb2993bb3315c19199ddf7c2529eea87a0d8244bb54a49cd9b3c9c5ae"
+      "bytes": 269228,
+      "sha256": "97b8135241bf49fb2349183dc44437954d2ade6018d354868cb05b52dfd73f19"
     },
     "sea_boulder.model.ron": {
-      "bytes": 3047,
-      "sha256": "93c68acd8145ef8d98021e283266c716430e09e3629d3778a6cb439ba7154eff"
+      "bytes": 3046,
+      "sha256": "ffb744621f486f2af4a8a96eb461c7f3bd877f39a25c4ed15ff3ca572bd6a34e"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",

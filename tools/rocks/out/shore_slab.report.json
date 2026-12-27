@@ -2,11 +2,11 @@
   "name": "shore_slab",
   "source": {
     "file": "shore_slab.glb",
-    "bytes": 271284,
-    "unzippedBytes": 271284,
+    "bytes": 271056,
+    "unzippedBytes": 271056,
     "nodes": 3,
     "meshes": 3,
-    "vertices": 4022,
+    "vertices": 4018,
     "triangles": 6984,
     "attributes": 15,
     "materials": 1,
@@ -19,16 +19,16 @@
   },
   "cooked": {
     "shore_slab.glb": {
-      "bytes": 271344,
-      "sha256": "f5499e9dd3ad99784bc8b21e56f2d1399098f55c40011dd64759f3cd121b699e"
+      "bytes": 271116,
+      "sha256": "379d809e830f5d9166b9f0bf5dacd465a5a13b7f59504f71138fcc832eacd28a"
     },
     "shore_slab.astc.glb": {
-      "bytes": 271344,
-      "sha256": "891aaca997f94e97e7916c9c8b4c01222929130a51c3b966fac728d85fd47490"
+      "bytes": 271120,
+      "sha256": "47c7adaee7b544a26aed1555eec61df16fa7542805d46c376ba92fefe6e953dc"
     },
     "shore_slab.model.ron": {
-      "bytes": 3033,
-      "sha256": "39339fa0ee5a83cb999c96d86f137a19a4f999a18ec685ea9e5163a35b1e6a5b"
+      "bytes": 3038,
+      "sha256": "0e2c17b6b3ca4eaa3c015094c4a93664d6842c2226f8e4c0f9aa01acec87d95b"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",

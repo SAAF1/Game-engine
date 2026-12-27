@@ -334,19 +334,23 @@ def _aim_camera(cam_obj: bpy.types.Object, eye: Vector, target: Vector, lens_mm:
 
 
 def _build_shingle_shore_ground(shingle_dry_path: Path, shingle_wet_path: Path, with_water: bool = True) -> None:
-    """Create a sloping northern coastal shingle beach + optional wet surf edge."""
-    # Undulating shingle ground plane
-    bpy.ops.mesh.primitive_grid_add(x_subdivisions=48, y_subdivisions=48, size=32.0, location=(0.0, 2.0, 0.0))
+    """Create a wide sloping northern coastal shingle beach (extending past horizon) + wind-rippled surf edge."""
+    # Large undulating shingle ground plane extending far beyond camera frustum (no cut-off corners!)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=64, y_subdivisions=64, size=180.0, location=(0.0, 20.0, 0.0))
     ground = bpy.context.active_object
     ground.name = "NorthernShingleBeach"
     bm = bmesh.new()
     bm.from_mesh(ground.data)
     for v in bm.verts:
-        # Subtle natural beach micro-undulation, keeping rock placement zone near z = 0
-        dist_center = math.hypot(v.co.x * 0.25, v.co.y * 0.45)
-        slope = -0.05 * max(0.0, -v.co.y - 2.2) if with_water else 0.0
-        ripple = 0.025 * math.sin(v.co.x * 0.9) * math.cos(v.co.y * 1.1) * min(1.0, dist_center * 0.35)
-        v.co.z = slope + ripple - 0.015
+        # Gentle beach slope into water (-Y) and rising coastal shingle berm (+Y)
+        if with_water:
+            sea_slope = -0.055 * max(0.0, -v.co.y - 1.4)
+            berm_rise = 0.045 * max(0.0, v.co.y - 4.5)
+        else:
+            sea_slope = 0.0
+            berm_rise = 0.02 * max(0.0, v.co.y - 5.0)
+        ripple = 0.03 * math.sin(v.co.x * 0.45) * math.cos(v.co.y * 0.55) * min(1.0, abs(v.co.y) * 0.25)
+        v.co.z = sea_slope + berm_rise + ripple - 0.015
     for f in bm.faces:
         f.smooth = True
     bm.normal_update()
@@ -362,7 +366,7 @@ def _build_shingle_shore_ground(shingle_dry_path: Path, shingle_wet_path: Path, 
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (0.55, 0.55, 0.55)
+    mp.inputs["Scale"].default_value = (0.52, 0.52, 0.52)
     nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
 
     t_dry = nt.nodes.new("ShaderNodeTexImage")
@@ -379,8 +383,8 @@ def _build_shingle_shore_ground(shingle_dry_path: Path, shingle_wet_path: Path, 
     wet_mask = nt.nodes.new("ShaderNodeMapRange")
     wet_mask.clamp = True
     wet_mask.interpolation_type = "SMOOTHSTEP"
-    wet_mask.inputs["From Min"].default_value = -2.8
-    wet_mask.inputs["From Max"].default_value = 1.8
+    wet_mask.inputs["From Min"].default_value = -2.4
+    wet_mask.inputs["From Max"].default_value = 2.0
     wet_mask.inputs["To Min"].default_value = 0.0
     wet_mask.inputs["To Max"].default_value = 1.0
     nt.links.new(sep.outputs["Y"], wet_mask.inputs["Value"])
@@ -400,8 +404,8 @@ def _build_shingle_shore_ground(shingle_dry_path: Path, shingle_wet_path: Path, 
     nt.links.new(wet_mask.outputs["Result"], rough.inputs["Value"])
 
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.35
-    bump.inputs["Distance"].default_value = 0.03
+    bump.inputs["Strength"].default_value = 0.42
+    bump.inputs["Distance"].default_value = 0.035
     nt.links.new(mix.outputs["Result"], bump.inputs["Height"])
 
     nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
@@ -411,24 +415,44 @@ def _build_shingle_shore_ground(shingle_dry_path: Path, shingle_wet_path: Path, 
     ground.data.materials.append(mat)
 
     if with_water:
-        # Subtle coastal seawater plane lapping at the lower edge
-        bpy.ops.mesh.primitive_plane_add(size=40.0, location=(0.0, -4.5, -0.045))
+        # Realistic wind-rippled northern coastal seawater lapping at the lower beach edge
+        bpy.ops.mesh.primitive_plane_add(size=180.0, location=(0.0, -35.0, -0.05))
         water = bpy.context.active_object
         water.name = "CoastalWater"
         wmat = bpy.data.materials.new("NorthernSeaWater")
         wmat.use_nodes = True
         wnt = wmat.node_tree
         wbsdf = wnt.nodes.get("Principled BSDF")
-        wbsdf.inputs["Base Color"].default_value = (0.04, 0.08, 0.09, 1.0)
-        wbsdf.inputs["Roughness"].default_value = 0.09
+        wbsdf.inputs["Base Color"].default_value = (0.03, 0.065, 0.075, 1.0)
+        wbsdf.inputs["Roughness"].default_value = 0.16
         wbsdf.inputs["IOR"].default_value = 1.333
-        wn = wnt.nodes.new("ShaderNodeTexNoise")
-        wn.inputs["Scale"].default_value = 4.5
-        wn.inputs["Detail"].default_value = 5.0
+
+        wtc = wnt.nodes.new("ShaderNodeTexCoord")
+        # Dual-scale anisotropic wind swell + fine capillary chop (no flat plastic mirror!)
+        wmap1 = wnt.nodes.new("ShaderNodeMapping")
+        wmap1.inputs["Scale"].default_value = (1.6, 4.2, 1.0)
+        wnt.links.new(wtc.outputs["Object"], wmap1.inputs["Vector"])
+        wn1 = wnt.nodes.new("ShaderNodeTexNoise")
+        wn1.inputs["Scale"].default_value = 3.2
+        wn1.inputs["Detail"].default_value = 6.0
+        wn1.inputs["Roughness"].default_value = 0.58
+        wnt.links.new(wmap1.outputs["Vector"], wn1.inputs["Vector"])
+
+        wn2 = wnt.nodes.new("ShaderNodeTexNoise")
+        wn2.inputs["Scale"].default_value = 18.0
+        wn2.inputs["Detail"].default_value = 4.0
+        wnt.links.new(wtc.outputs["Object"], wn2.inputs["Vector"])
+
+        wmix = wnt.nodes.new("ShaderNodeMath")
+        wmix.operation = "MULTIPLY_ADD"
+        wmix.inputs[1].default_value = 0.35
+        wnt.links.new(wn2.outputs["Fac"], wmix.inputs[0])
+        wnt.links.new(wn1.outputs["Fac"], wmix.inputs[2])
+
         wb = wnt.nodes.new("ShaderNodeBump")
-        wb.inputs["Strength"].default_value = 0.12
-        wb.inputs["Distance"].default_value = 0.02
-        wnt.links.new(wn.outputs["Fac"], wb.inputs["Height"])
+        wb.inputs["Strength"].default_value = 0.32
+        wb.inputs["Distance"].default_value = 0.045
+        wnt.links.new(wmix.outputs["Value"], wb.inputs["Height"])
         wnt.links.new(wb.outputs["Normal"], wbsdf.inputs["Normal"])
         water.data.materials.append(wmat)
 
@@ -733,14 +757,14 @@ def render_vs_photo_sheet(
         _setup_northern_sky(sun_elev_deg=17.0, sun_azim_deg=-62.0, overcast=0.30)
         _build_shingle_shore_ground(shingle_dry_path, shingle_wet_path, with_water=True)
 
-        # Natural northern coastal composition: wet boulders near surf, outcrop & crag inland
+        # Natural northern coastal composition: all 6 rocks visible in frame on wet/dry shingle
         layout = [
-            ("shore_slab", (-3.2, -1.05, -0.04), 18.0),
-            ("sea_boulder", (-1.1, -0.70, -0.05), -24.0),
-            ("tidal_outcrop", (1.65, -0.15, -0.06), 12.0),
-            ("split_talus", (-2.1, 1.45, -0.03), 38.0),
-            ("skerry_crag", (0.75, 2.35, -0.05), -14.0),
-            ("mossy_cobble_cluster", (3.65, 1.35, -0.04), -32.0),
+            ("shore_slab", (-3.15, -0.85, -0.02), 16.0),
+            ("sea_boulder", (-0.85, -0.55, -0.02), -22.0),
+            ("tidal_outcrop", (1.95, -0.10, -0.03), 10.0),
+            ("split_talus", (-2.25, 1.55, -0.01), 34.0),
+            ("skerry_crag", (0.55, 2.35, -0.02), -14.0),
+            ("mossy_cobble_cluster", (3.55, 1.55, -0.01), -28.0),
         ]
         rock_objs = {}
         for name, loc, yaw_deg in layout:
@@ -767,7 +791,7 @@ def render_vs_photo_sheet(
         cam_obj = bpy.data.objects.new("ShoreCam", cam_data)
         bpy.context.collection.objects.link(cam_obj)
         bpy.context.scene.camera = cam_obj
-        _aim_camera(cam_obj, Vector((-3.8, -6.2, 1.85)), Vector((0.35, 0.55, 0.72)), lens_mm=34.0)
+        _aim_camera(cam_obj, Vector((-3.6, -6.9, 2.05)), Vector((0.35, 0.65, 0.72)), lens_mm=32.0)
 
         hero_png = td_path / "shore_hero.png"
         bpy.context.scene.render.filepath = str(hero_png)
@@ -775,7 +799,7 @@ def render_vs_photo_sheet(
 
         # ---- 2) Close-up surface & crack fidelity shot of sea_boulder + tidal_outcrop ----
         _setup_cycles_render(close_w, close_h, samples=samples, seed=2027)
-        _aim_camera(cam_obj, Vector((0.25, -3.25, 1.25)), Vector((0.45, -0.30, 0.52)), lens_mm=50.0)
+        _aim_camera(cam_obj, Vector((0.45, -3.35, 1.30)), Vector((0.65, -0.20, 0.50)), lens_mm=46.0)
         close_png = td_path / "shore_closeup.png"
         bpy.context.scene.render.filepath = str(close_png)
         bpy.ops.render.render(write_still=True)

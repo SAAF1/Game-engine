@@ -2,11 +2,11 @@
   "name": "skerry_crag",
   "source": {
     "file": "skerry_crag.glb",
-    "bytes": 270504,
-    "unzippedBytes": 270504,
+    "bytes": 270844,
+    "unzippedBytes": 270844,
     "nodes": 3,
     "meshes": 3,
-    "vertices": 4008,
+    "vertices": 4014,
     "triangles": 6984,
     "attributes": 15,
     "materials": 1,
@@ -19,16 +19,16 @@
   },
   "cooked": {
     "skerry_crag.glb": {
-      "bytes": 270564,
-      "sha256": "c75684dedb7955d5d00ffd46d5ff751ac6e63cfbcf2fa0851968c6783865259b"
+      "bytes": 270904,
+      "sha256": "9d18fb798dadb338c185f4cada583f446a56122ffc235ef064f242300e85b955"
     },
     "skerry_crag.astc.glb": {
-      "bytes": 270568,
-      "sha256": "b1c1f07b845d2c33d093f5ed28d8a954a862f2f460ed8f1cb25948678a25c816"
+      "bytes": 270908,
+      "sha256": "708258627a1269ff69af5ab0c22e77afa3ab96ac1f46e6e5b7e1e915d2259dc3"
     },
     "skerry_crag.model.ron": {
       "bytes": 3678,
-      "sha256": "f4e70c27fe23988e67fa4200e85164997898eb7e3dd72a99a91fad692c07899f"
+      "sha256": "cdbfd47fc4cb6c1c143f12601764eae05e62e2829793c94411d10b1cd5f6f37f"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",

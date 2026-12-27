@@ -2,11 +2,11 @@
   "name": "mossy_cobble_cluster",
   "source": {
     "file": "mossy_cobble_cluster.glb",
-    "bytes": 269944,
-    "unzippedBytes": 269944,
+    "bytes": 271400,
+    "unzippedBytes": 271400,
     "nodes": 3,
     "meshes": 3,
-    "vertices": 3996,
+    "vertices": 4022,
     "triangles": 6984,
     "attributes": 15,
     "materials": 1,
@@ -19,16 +19,16 @@
   },
   "cooked": {
     "mossy_cobble_cluster.glb": {
-      "bytes": 270008,
-      "sha256": "7c2da4c8c414ec62d0b0d7112c1c2782b539e46686813b93bc7dd43c1f1f286e"
+      "bytes": 271460,
+      "sha256": "ba4edea00a202f3dd10ee3a7e887e12c0ff962c91090aa9e76e064cf1a80616f"
     },
     "mossy_cobble_cluster.astc.glb": {
-      "bytes": 270008,
-      "sha256": "1dd10773f218b86cb1e724d80cd4720df1864c13082a43ee192262acd36a4d55"
+      "bytes": 271464,
+      "sha256": "e144c760a777b8c0dc8883cc9b961d2fcbdbd3ee3010350eaa3487fa1d27d66b"
     },
     "mossy_cobble_cluster.model.ron": {
-      "bytes": 3085,
-      "sha256": "6101b8199a1b82b14c46e330d864a1a6e69f85ce01ec9c8a7be45fe26de1ce71"
+      "bytes": 3092,
+      "sha256": "317cf597a862a6f2bacbb7f56d072a65902cf0bc8dc5c0c14e58913609aaddfe"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",

@@ -2,7 +2,7 @@
   "rocks": [
     {
       "name": "sea_boulder",
-      "description": "Wave-rounded granite shore boulder with weathered bedding cracks (~2.1 m wide)",
+      "description": "Massive asymmetric sea-worn granite shore boulder with broad weathered faces and diagonal joint fissures (~2.2 m wide)",
       "seed": 104729,
       "highpoly_tris": 81920,
       "highpoly_verts": 40962,
@@ -23,57 +23,57 @@
         "2": 0.0
       },
       "dims_m_xyz": [
-        2.3586,
-        1.1072,
-        1.8881
+        2.2412,
+        0.9717,
+        1.9899
       ],
       "hulls": 4,
       "material": "surface:rock",
       "cook_mode": "surface_rock",
       "scales_m": {
         "macro": [
-          0.42,
-          1.25
+          0.4,
+          1.5
         ],
         "meso": [
-          0.21,
-          0.52
+          0.34,
+          0.58
         ],
         "micro": [
           0.013,
-          0.058
+          0.055
         ]
       },
-      "raw_glb_sha256": "da2f0b62f9236a46e3629a97f982a445031b065d7f1e2246a4a7aff72c980428",
+      "raw_glb_sha256": "018e6905e29a90ce4f623b919ee35b358c4107784cb1a4200bcd8ff12215d932",
       "normal_map": "maps/sea_boulder_normal.webp",
-      "normal_sha256": "8313e33466ae517327255be5e77ab6f1911f615e46d40c77c408adafb7eccad0",
-      "normal_bytes": 88860,
+      "normal_sha256": "18295835d14146c791cdac12b1fdb00025c97d5e476fd9cbb38574943f31aada",
+      "normal_bytes": 99440,
       "normal_res": [
         1024,
         1024
       ],
       "normal_mean_rgb": [
-        127.78,
-        127.31,
-        254.37
+        127.41,
+        127.83,
+        254.63
       ],
       "normal_std_rgb": [
-        13.48,
-        13.86,
-        4.2
+        12.11,
+        12.52,
+        3.03
       ],
-      "normal_min_b": 188,
-      "normal_webp_rmse_deg": 2.053,
+      "normal_min_b": 215,
+      "normal_webp_rmse_deg": 2.007,
       "normal_repaired_gutter_texels": 0,
       "ao_map": "maps/sea_boulder_ao.webp",
-      "ao_sha256": "39f253b4246044b315940f2ec684fcc2ababa12a567d52497224682758a00d6a",
-      "ao_bytes": 124562,
-      "ao_mean": 232.35,
-      "ao_std": 23.76
+      "ao_sha256": "e3dbf0a1f7ae96b2d3a4db3d4d85713fa0c019d56292ae12f63660ec95f7198d",
+      "ao_bytes": 130926,
+      "ao_mean": 239.96,
+      "ao_std": 19.86
     },
     {
       "name": "tidal_outcrop",
-      "description": "Layered coastal bedrock shelf with wet tidal base and lichened top (~3.4 m wide)",
+      "description": "Low tilted coastal bedrock shelf (~22 deg dip) of overlapping stepped diagonal ledges with wet tidal base (~3.4 m wide)",
       "seed": 209715,
       "highpoly_tris": 81920,
       "highpoly_verts": 40962,
@@ -94,57 +94,57 @@
         "2": 0.0
       },
       "dims_m_xyz": [
-        3.7153,
-        1.0232,
-        2.6767
+        3.4679,
+        1.3049,
+        2.6825
       ],
       "hulls": 4,
       "material": "surface:rock",
       "cook_mode": "surface_rock",
       "scales_m": {
         "macro": [
-          0.3,
-          1.45
+          0.4,
+          1.5
         ],
         "meso": [
-          0.24,
-          0.64
+          0.32,
+          0.62
         ],
         "micro": [
           0.013,
-          0.058
+          0.055
         ]
       },
-      "raw_glb_sha256": "4b47ffe8eef50a5474703645f7806027205438c4723b750db1e44213c072a501",
+      "raw_glb_sha256": "1c4c8ef44648d29581cc5cfc410c20d99e0c123b18a397ca22c3f266fc189042",
       "normal_map": "maps/tidal_outcrop_normal.webp",
-      "normal_sha256": "3f2a7faf9eb00b92ceade71b34b0cee9f8f1e4179883ebb1b79153d30d4c1c9b",
-      "normal_bytes": 112816,
+      "normal_sha256": "198bfd17ef40f788a8f695f9acbf761f2679e725cfce8d70f0b221559e8ef9ae",
+      "normal_bytes": 88754,
       "normal_res": [
         1024,
         1024
       ],
       "normal_mean_rgb": [
-        127.66,
-        128.62,
-        252.96
+        127.87,
+        127.95,
+        254.28
       ],
       "normal_std_rgb": [
-        19.82,
-        16.02,
-        6.09
+        13.63,
+        13.88,
+        3.89
       ],
-      "normal_min_b": 153,
-      "normal_webp_rmse_deg": 2.449,
-      "normal_repaired_gutter_texels": 2,
+      "normal_min_b": 89,
+      "normal_webp_rmse_deg": 2.032,
+      "normal_repaired_gutter_texels": 331,
       "ao_map": "maps/tidal_outcrop_ao.webp",
-      "ao_sha256": "e59c074efc2f00875ce244c9ef57da2bf0069cc8eefd3e4103d7413d0d79ba11",
-      "ao_bytes": 174216,
-      "ao_mean": 230.24,
-      "ao_std": 37.39
+      "ao_sha256": "4063ba8caaf4884a38aaedcd03b161d6d0ba6e4457e864da2e44928500d9f1d1",
+      "ao_bytes": 141138,
+      "ao_mean": 230.93,
+      "ao_std": 29.18
     },
     {
       "name": "split_talus",
-      "description": "Fractured angular cliff-fall block with weathered cleaved faces and stepped strata (~1.8 m wide)",
+      "description": "Angular cliff-fall granite block with bold cleaved fracture faces meeting at crisp weathered ridges (~1.85 m wide)",
       "seed": 314159,
       "highpoly_tris": 81920,
       "highpoly_verts": 40962,
@@ -165,57 +165,57 @@
         "2": 0.0
       },
       "dims_m_xyz": [
-        1.9777,
-        1.1773,
-        1.7389
+        1.8636,
+        0.9834,
+        1.7045
       ],
       "hulls": 4,
       "material": "surface:rock",
       "cook_mode": "surface_rock",
       "scales_m": {
         "macro": [
-          0.34,
-          0.95
+          0.4,
+          1.5
         ],
         "meso": [
-          0.19,
-          0.46
+          0.26,
+          0.5
         ],
         "micro": [
           0.013,
-          0.058
+          0.055
         ]
       },
-      "raw_glb_sha256": "9436970950b0106dea6fba0e9171dfa3319d049af3bc251e34aee12a9bc35b37",
+      "raw_glb_sha256": "be97db6173a9a868fe753ba636ed6586131ae02af16d04b4fec9289ee58ecff8",
       "normal_map": "maps/split_talus_normal.webp",
-      "normal_sha256": "248dd2b0f668b4e6bae741c41a456cf5f333c805265a96e4d246f223356e97f8",
-      "normal_bytes": 114106,
+      "normal_sha256": "232904f83e102593383da2b11fc5ffeae989c1c93a2520b879d2832d5b34e323",
+      "normal_bytes": 106922,
       "normal_res": [
         1024,
         1024
       ],
       "normal_mean_rgb": [
-        127.09,
-        127.69,
-        252.62
+        127.7,
+        127.77,
+        253.94
       ],
       "normal_std_rgb": [
-        20.26,
-        18.15,
-        5.89
+        14.84,
+        15.22,
+        4.19
       ],
-      "normal_min_b": 176,
-      "normal_webp_rmse_deg": 2.334,
-      "normal_repaired_gutter_texels": 3,
+      "normal_min_b": 90,
+      "normal_webp_rmse_deg": 2.129,
+      "normal_repaired_gutter_texels": 287,
       "ao_map": "maps/split_talus_ao.webp",
-      "ao_sha256": "a8983d9d607bd3fad5728e423b53481221facebae6efaeefa9e9b6ed98d62886",
-      "ao_bytes": 184610,
-      "ao_mean": 222.46,
-      "ao_std": 33.88
+      "ao_sha256": "f189bcba26be98706053923c2990035e08158b25bb78b55555375cbb274a4d26",
+      "ao_bytes": 164088,
+      "ao_mean": 227.59,
+      "ao_std": 30.5
     },
     {
       "name": "shore_slab",
-      "description": "Low tilted bedded slab with deep erosion fissures for beach/quay edge (~2.6 m wide)",
+      "description": "Flat-topped broken-edged tilted coastal flagstone slab with stepped cliff sides and transverse split (~2.65 m wide)",
       "seed": 428571,
       "highpoly_tris": 81920,
       "highpoly_verts": 40962,
@@ -236,57 +236,57 @@
         "2": 0.0
       },
       "dims_m_xyz": [
-        2.9026,
-        0.6771,
-        2.1445
+        2.6826,
+        0.6495,
+        1.8506
       ],
       "hulls": 4,
       "material": "surface:rock",
       "cook_mode": "surface_rock",
       "scales_m": {
         "macro": [
-          0.22,
-          1.2
+          0.4,
+          1.5
         ],
         "meso": [
-          0.22,
+          0.28,
           0.56
         ],
         "micro": [
           0.013,
-          0.058
+          0.055
         ]
       },
-      "raw_glb_sha256": "3ec4f52f3a5f48bd0eceb4f23b33b5c252a788e2661e3bd2fc9924b831745274",
+      "raw_glb_sha256": "ab60db318a429210de3cc80524e8fe806b1ef4b33f6265c17d4c1ed0095959ff",
       "normal_map": "maps/shore_slab_normal.webp",
-      "normal_sha256": "3ca350003bc70f7138f888f2bd086fd52519a20e572a887b6fb55ae3b3960ab3",
-      "normal_bytes": 108902,
+      "normal_sha256": "c5c4773924fc545b6fda72673f92ad96b7deedabdb502dfafefcb9744c526594",
+      "normal_bytes": 90086,
       "normal_res": [
         1024,
         1024
       ],
       "normal_mean_rgb": [
-        128.03,
-        128.25,
-        253.56
+        127.61,
+        126.97,
+        254.54
       ],
       "normal_std_rgb": [
-        15.42,
-        16.16,
-        5.61
+        11.27,
+        13.39,
+        4.75
       ],
-      "normal_min_b": 141,
-      "normal_webp_rmse_deg": 2.452,
-      "normal_repaired_gutter_texels": 2,
+      "normal_min_b": 103,
+      "normal_webp_rmse_deg": 2.046,
+      "normal_repaired_gutter_texels": 2070,
       "ao_map": "maps/shore_slab_ao.webp",
-      "ao_sha256": "6202c2c1f1e9f6b94237c724309d471348cd784eaf6184b015aabd646c7e9c5b",
-      "ao_bytes": 141464,
-      "ao_mean": 232.77,
-      "ao_std": 36.25
+      "ao_sha256": "e4ce17769243e55fb171a80cd096aa96f5b8a844cdcd5cf17afaa5d2056054d0",
+      "ao_bytes": 123572,
+      "ao_mean": 231.53,
+      "ao_std": 27.88
     },
     {
       "name": "skerry_crag",
-      "description": "Tall wind-and-wave-eroded headland crag with stratified ledges (~3.0 m wide x 2.2 m tall)",
+      "description": "Asymmetric jagged headland crag with steep fractured seaward cliff face, dipping landward backslope, and fused buttress (~3.1 m x 2.15 m)",
       "seed": 539281,
       "highpoly_tris": 81920,
       "highpoly_verts": 40962,
@@ -307,57 +307,57 @@
         "2": 0.0
       },
       "dims_m_xyz": [
-        3.4374,
-        2.0998,
-        2.5265
+        3.1017,
+        1.9461,
+        2.5135
       ],
       "hulls": 5,
       "material": "surface:rock",
       "cook_mode": "surface_rock",
       "scales_m": {
         "macro": [
-          0.38,
-          1.35
+          0.4,
+          1.5
         ],
         "meso": [
-          0.24,
-          0.6
+          0.34,
+          0.64
         ],
         "micro": [
           0.013,
-          0.058
+          0.055
         ]
       },
-      "raw_glb_sha256": "77b1473577779a681cedbfeb7ad93122b486070328e2366b67f5edba01a17b39",
+      "raw_glb_sha256": "9dcbb8ee1ad079a3fcfdac48cb04a0c71f475e176f8bdd13c8f8d0f83db9bdb3",
       "normal_map": "maps/skerry_crag_normal.webp",
-      "normal_sha256": "b8312033ac51b94cdda297f8fdfabf97d2429b7a45290b00d197635cbed7c159",
-      "normal_bytes": 120582,
+      "normal_sha256": "92ff4bb335e98bd2ea084ded06ce9db0d24113b19e9777cc0e8d52c284c4ffd2",
+      "normal_bytes": 87784,
       "normal_res": [
         1024,
         1024
       ],
       "normal_mean_rgb": [
-        127.44,
-        127.9,
-        251.17
+        127.55,
+        127.86,
+        254.15
       ],
       "normal_std_rgb": [
-        22.05,
-        23.52,
-        7.86
+        14.09,
+        14.77,
+        3.86
       ],
-      "normal_min_b": 164,
-      "normal_webp_rmse_deg": 2.36,
+      "normal_min_b": 137,
+      "normal_webp_rmse_deg": 1.977,
       "normal_repaired_gutter_texels": 5,
       "ao_map": "maps/skerry_crag_ao.webp",
-      "ao_sha256": "22ed8b2565aede9180c22aaa1ca897df7f938728bc91468ecdfdb1fbfd039d51",
-      "ao_bytes": 209280,
-      "ao_mean": 214.36,
-      "ao_std": 41.97
+      "ao_sha256": "dd2493744798921ec739261355ad83765a19941d13b21079cb1906318ddf3713",
+      "ao_bytes": 139476,
+      "ao_mean": 230.89,
+      "ao_std": 25.1
     },
     {
       "name": "mossy_cobble_cluster",
-      "description": "Partially embedded rounded headland boulder cluster for turf/wall transitions (~1.3 m wide)",
+      "description": "Natural embedded headland outcrop with 3 fused unequal asymmetric granite shoulders for turf/wall transitions (~1.55 m wide)",
       "seed": 647381,
       "highpoly_tris": 81920,
       "highpoly_verts": 40962,
@@ -378,53 +378,53 @@
         "2": 0.0
       },
       "dims_m_xyz": [
-        1.5978,
-        0.6279,
-        1.3095
+        1.5877,
+        0.6072,
+        1.136
       ],
       "hulls": 4,
       "material": "surface:rock",
       "cook_mode": "surface_rock",
       "scales_m": {
         "macro": [
-          0.28,
-          0.72
+          0.4,
+          1.5
         ],
         "meso": [
-          0.15,
-          0.36
+          0.22,
+          0.4
         ],
         "micro": [
           0.013,
-          0.058
+          0.055
         ]
       },
-      "raw_glb_sha256": "773ea1c633088cb9bb59eb1cf16d77bd92a4946d073bcc5fc449c3aaa96b5819",
+      "raw_glb_sha256": "ee450ff4532895b6cbe378f5987f0564e8386509feb3851d47e9dd2bd00107ba",
       "normal_map": "maps/mossy_cobble_cluster_normal.webp",
-      "normal_sha256": "f65c394ff592ed5b85a0a41eda3c471c3aed970b48a914f737f8da8145b71879",
-      "normal_bytes": 109316,
+      "normal_sha256": "6f30c76b07d6dccc6a28b98191c27a9f8f162bf94b2fe587f887f82c11a74311",
+      "normal_bytes": 97896,
       "normal_res": [
         1024,
         1024
       ],
       "normal_mean_rgb": [
-        126.81,
-        127.48,
-        253.63
+        127.77,
+        127.8,
+        254.71
       ],
       "normal_std_rgb": [
-        17.32,
-        14.05,
-        5.1
+        12.0,
+        11.96,
+        2.88
       ],
-      "normal_min_b": 161,
-      "normal_webp_rmse_deg": 2.302,
-      "normal_repaired_gutter_texels": 8,
+      "normal_min_b": 223,
+      "normal_webp_rmse_deg": 2.036,
+      "normal_repaired_gutter_texels": 0,
       "ao_map": "maps/mossy_cobble_cluster_ao.webp",
-      "ao_sha256": "11d7d5f908fda66c459480013834d8d207a3d1a64fed97e63aa516abc3e978e2",
-      "ao_bytes": 158316,
-      "ao_mean": 232.38,
-      "ao_std": 32.32
+      "ao_sha256": "0befc15a7bd8b8f13125b4242c9f591e65d426de6c69ff78629eb413fcdf4f98",
+      "ao_bytes": 128726,
+      "ao_mean": 238.45,
+      "ao_std": 20.61
     }
   ]
 }

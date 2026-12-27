@@ -2,11 +2,11 @@
   "name": "tidal_outcrop",
   "source": {
     "file": "tidal_outcrop.glb",
-    "bytes": 269908,
-    "unzippedBytes": 269908,
+    "bytes": 271256,
+    "unzippedBytes": 271256,
     "nodes": 3,
     "meshes": 3,
-    "vertices": 3997,
+    "vertices": 4021,
     "triangles": 6984,
     "attributes": 15,
     "materials": 1,
@@ -19,16 +19,16 @@
   },
   "cooked": {
     "tidal_outcrop.glb": {
-      "bytes": 269972,
-      "sha256": "11f5f571b9d3d3b634e65402358b1b6271cd5a90665bc85f0f68885fa166b0c2"
+      "bytes": 271320,
+      "sha256": "8d560e08972093c26cd982f48a80d9f6c115ea93cd4cfe85074398b01cefa3e6"
     },
     "tidal_outcrop.astc.glb": {
-      "bytes": 269972,
-      "sha256": "bd004e9a7103e7178383a6c110851d9905ace94243af4d2491a2a2ec994d9086"
+      "bytes": 271320,
+      "sha256": "f5cc22b407c806218648fdc066f084cb0fc0a3c40a740489b1ecc246906e03e7"
     },
     "tidal_outcrop.model.ron": {
-      "bytes": 3047,
-      "sha256": "8e99c7d6a59f7f3cdac37b4d8ea0092775b491051a6a4624e76cb6f0296fb82b"
+      "bytes": 3056,
+      "sha256": "d4830967aefc1bc152219238e04caa59dca565cf89cafc656aea00f676347aa8"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",

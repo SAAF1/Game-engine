@@ -2,11 +2,11 @@
   "name": "split_talus",
   "source": {
     "file": "split_talus.glb",
-    "bytes": 269332,
-    "unzippedBytes": 269332,
+    "bytes": 274096,
+    "unzippedBytes": 274096,
     "nodes": 3,
     "meshes": 3,
-    "vertices": 3987,
+    "vertices": 4072,
     "triangles": 6984,
     "attributes": 15,
     "materials": 1,
@@ -19,16 +19,16 @@
   },
   "cooked": {
     "split_talus.glb": {
-      "bytes": 269392,
-      "sha256": "fd294e4b4ee70eba18bbc3dab85926500b96bee4ac383d5b0a9cb56adc39fb31"
+      "bytes": 274156,
+      "sha256": "eac4ad9d7d7b4b8b8a6b6b25059bdfb1f71f5d4bbd485d27b2bb46707b9e3a96"
     },
     "split_talus.astc.glb": {
-      "bytes": 269396,
-      "sha256": "f849401aad5c1cd25d59baae1b47841b6566e61e537b0f32e11797f1c6761f5b"
+      "bytes": 274160,
+      "sha256": "4370dd82eaaa1005b62d0c263e817e39bb0ec16fa15d480e54148e4f20caa41e"
     },
     "split_talus.model.ron": {
-      "bytes": 3046,
-      "sha256": "7b5a7519406cf677d172fb661a1da5721efe34e5181feee695df688582caedbf"
+      "bytes": 3042,
+      "sha256": "7cee0906b2694acd53ef212a60a55e58b6c9083a34bac76bb9e211aeb27fbca0"
     }
   },
   "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
