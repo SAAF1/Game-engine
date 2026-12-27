@@ -64,3 +64,5 @@ MAC-LOOP, JOB 2b-beside-the-picture
   For 2b that makes no difference: "scenarios/../out/.." leads to mac-speed-test/scenarios either way.
 - Part 1: while loading (10:02:40 to 10:02:49) six pictures were the same, with sea and sky but no ship yet. While measuring
   (10:03:08) three pictures were all different, so it moves.
+- Part 2 to 4: three pictures of the ship window in each, taken as measuring began, all different within each part, so they move.
+  All parts have graphics card times. I did not look at these pictures for black squares.
