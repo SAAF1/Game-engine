@@ -44,6 +44,8 @@ The mesh also shows none of the black squares. With it, leaving one thing out sa
 
 So the sea now costs about 4.5 ms, near the 4 ms that round 7 aims at, plus 2 ms for its waves, which go on in the line without a sea. **The other 21 ms are the next target:** ships and men, the full-screen end, shadows.
 
+**Not the normal way yet.** This mesh fails gate 5: within 150 m the drawn water is 34 to 41 cm off the water the ships float on (5 cm allowed), and further out up to 2.8 pixels (1 allowed), because the small waves are only shaded, not in its shape. Views narrower than 45° also still follow rays. Pictures from the deck look the same, so comparing pictures doesn't show it. The speed job is building a mesh whose corners take the exact water, which costs something these numbers don't hold yet.
+
 ## The ten best
 Savings are for each idea **alone, on today's 51 ms**. Together they give less: see "What multiplies".
 
