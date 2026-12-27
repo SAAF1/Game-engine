@@ -171,6 +171,7 @@ fn bad_seas_are_rejected_with_a_reason() {
 fn whatever_is_let_in_gives_numbers() {
     let sea = |amplitude: f64, wavelength: f64| SeaState {
         waves: vec![Wave { amplitude, wavelength, heading_deg: 45.0, steepness: 0.0, phase: 0.0 }],
+        wind: None,
     };
     for wavelength in [1e-200, 1e-4, 1e10, 0.0, -1.0] {
         let error = sea(1.0, wavelength).validate().unwrap_err().to_string();
