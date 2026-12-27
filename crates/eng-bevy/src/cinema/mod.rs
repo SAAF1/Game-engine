@@ -4,6 +4,7 @@
 mod drips;
 mod file;
 mod finish;
+mod flats;
 mod gleam;
 mod haze;
 mod join;
@@ -16,6 +17,8 @@ mod tests;
 
 pub use file::*;
 pub use finish::Finish;
+pub use flats::{Flat, Flats};
+pub(crate) use flats::{FlatsNear, Listed, add_flats};
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
@@ -496,18 +499,18 @@ fn dress_cameras(
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
             });
         }
+        let (sunlight, sun) = match scan.sun {
+            Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
+            None => (Vec3::NEG_Y, Vec3::ZERO),
+        };
         if !without.rain && step.rain(look.quality) != RainDetail::Off {
-            let (sunlight, sun) = match scan.sun {
-                Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
-                None => (Vec3::NEG_Y, Vec3::ZERO),
-            };
             let (sky, nits) = (sky.reflections.clone(), scan.nits);
             let detail = step.rain(look.quality);
             let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
         if !without.wet_mirror && step.wet_mirror(look.quality) {
-            camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });
+            camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits, sunlight, sun });
         }
         let mut camera = commands.entity(last);
         camera.insert((

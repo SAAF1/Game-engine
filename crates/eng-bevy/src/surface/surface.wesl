@@ -38,17 +38,24 @@ const SKEWED: mat3x3<f32> = mat3x3(0.7071068, 0.4082483, 0.5773503, -0.7071068, 
 /// sails are wet, and dry again. Then each place with its radius, and how wet it is.
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var<storage, read> places: array<vec4<f32>>;
 
+/// Many small splashes add up to this and no more: it takes one that brings enough water by itself to leave puddles. The same
+/// as in `wet.rs`.
+const SOAKED = 0.7;
+
 /// How wet what happened here has left this place. `ragged` is 0 on average.
 fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
     var dry = 1.0;
+    var most = 0.0;
     for (var i = 0; i < i32(places[0].z); i++) {
         let place = places[2 + 2 * i];
         let off = distance(here, place.xyz) / place.w + ragged;
         if off < 1.0 {
-            dry *= 1.0 - places[3 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
+            let wet = places[3 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
+            dry *= 1.0 - wet;
+            most = max(most, wet);
         }
     }
-    return 1.0 - dry;
+    return min(1.0 - dry, max(most, SOAKED));
 }
 
 /// See `cinema/roofs.rs`: metres that something is up over each spot of an object, along its own axes.
@@ -363,12 +370,17 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     if max(wet, soaked) > 0.0 {
         var film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
         film = max(film, soaked);
-        // Wet wood keeps nearly half its light and more of its color. Any darker, and all one sees of it is gray sky.
-        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * 0.5, film * select(terms.soak, 0.95, down >= 0.0));
+        // Wet things keep about half their light and more of their color. Water fills the gray fibres of old wood, and the
+        // brown below shows again.
+        let wood = f32(terms.grain.x + terms.grain.y > 0.0) * terms.soak;
+        let brown = mix(vec3(1.0), vec3(1.22, 0.92, 0.6), wood);
+        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * mix(0.5, 0.42, wood) * brown, film * select(terms.soak, 0.95, down >= 0.0));
         // Fibres hold no smooth film: wet cloth, rope and grass only gleam.
         let fibres = max(rope, max(ground * terms.soak, f32(pbr.material.diffuse_transmission > 0.0)));
         let gloss = mix(mix(0.12, 0.26, terms.soak), 0.5, fibres);
-        rough = mix(rough, min(rough, gloss + 0.12 * (patches - 0.5)), film);
+        // Water lies in the grain in long threads: here a glint, beside it a dull stretch.
+        let threads = saturate(0.55 + 4.0 * (chips - 0.5)) * wood;
+        rough = mix(rough, min(rough, gloss + 0.12 * (patches - 0.5) + 0.16 * (wood - 2.0 * threads)), film);
         // Water reflects half as much as the varnish-like default when looked down on.
         pbr.material.reflectance = mix(pbr.material.reflectance, vec3(0.35), film * (1.0 - pbr.material.metallic));
         // No two boards lie quite level, so each shows another part of the sky.
@@ -380,7 +392,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         var wettest = 0.12 * film * (1.0 - fibres);
         let level = smoothstep(0.93, 0.99, up) * (1.0 - ground) * (1.0 - fibres);
         // Seams break it, and no two boards shine alike.
-        mirror = 0.2 * film * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3));
+        mirror = 0.2 * film * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3)) * (1.0 + 0.6 * (2.0 * threads - wood));
         if level > 0.0 {
             // Smooth lumps, longer along the boards, so pools are round. Only what the boards do breaks their outline.
             let ground_plan = at * vec3(1.0, 0.0, 0.5) + 11.0;
