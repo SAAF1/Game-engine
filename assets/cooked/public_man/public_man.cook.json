@@ -11,6 +11,9 @@
     0.012,
     0.0
   ],
+  "ends": [
+    "*"
+  ],
   "maxTextureSize": 2048,
   "textures": {
     "hair": {
