@@ -82,7 +82,7 @@ struct Kept {
 /// The same numbers are in `kept.rs`.
 const CELLS: u32 = 8u;
 const NODES: u32 = 81u;
-const SPREAD: u32 = 16384u * NODES * 6u;
+const SPREAD: u32 = 24576u * NODES * 6u;
 const HIDDEN: u32 = SPREAD + 3u * 8192u;
 const HIDDEN_RINGS: u32 = 128u;
 const HIDDEN_SPOKES: u32 = 32u;

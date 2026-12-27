@@ -13,13 +13,13 @@ use super::{
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
-    cinema::{Air, add_air},
+    cinema::{Air, Listed, add_air, add_flats},
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
 };
 use bevy::math::Vec3Swizzles;
 use bevy::{
-    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    asset::{AssetEventSystems, AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::primitives::Aabb,
     light::NotShadowCaster,
     mesh::PrimitiveTopology,
@@ -51,6 +51,7 @@ pub struct Soak;
 impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
         add_air(app);
+        add_flats(app);
         embedded_asset!(app, "film.wesl");
         aboard::build(app);
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
@@ -65,7 +66,8 @@ impl Plugin for FilmPlugin {
                     .in_set(Soak)
                     .in_set(SceneSet::Draw)
                     .run_if(resource_exists::<Prepared>),
-            );
+            )
+            .add_systems(PostUpdate, aboard::mirror.after(Listed).before(AssetEventSystems));
     }
 }
 

@@ -1,6 +1,6 @@
-job 27-spyglass-on-the-mesh
-commit 52ec8231a726faec74e5ab82922624f86e02240b
-note The spyglass took 304 ms a picture in job 22 and hung the card once. It draws a mesh now, like the normal view. Parts 1 and 2 look through a lens of 5 degrees, part 3 through one of 15. Please say if any part hangs or shows missing water, squares or flicker far away. If part 1 is slower than 60 ms, that matters more than anything else here.
-scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test t
-scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+job 33-why-scenes-slow-down
+commit cfc47d78cf489600afa5df56c82aac5c457d5afc
+note Two scenes get slower while they run: breeze goes from 16.6 to 21.4 ms in 4 minutes, target_storm from 25 to 32. Which part grows? The later rounds are what matters. Also what the wet deck's new mirror costs. Please look at the window about 10 seconds after each part starts and again near its end, and write in your notes what the deck and sea look like then (turned another way? wetter? more foam or spray?).
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test q
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test q
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test n

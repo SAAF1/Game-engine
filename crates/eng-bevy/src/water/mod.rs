@@ -393,6 +393,8 @@ struct SeaTerms {
     /// Standard deviation of how much the chop squeezes the water, which decides with the long waves where
     /// crests break. Shorter waves change so fast that foam would flicker.
     bunching: f32,
+    /// Metres per second.
+    wind: f32,
     /// Up to where the two tiles of chop have a shape, in metres. Further out it would be less than a pixel.
     chop_ends: Vec2,
     mark_count: u32,
@@ -919,7 +921,8 @@ fn update(
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
-        spray.crest_cards = spray::crest_cards(quality, off.0);
+        // Mist in front of the water would hide what is measured.
+        spray.crest_cards = spray::crest_cards(quality, off.0 || terms.show_depth != 0);
     }
     // Traced water is exact everywhere, and that of `corners` around ships, so they need no patches. The mirror still asks them
     // where ships are.
@@ -1121,6 +1124,7 @@ fn sea_terms(
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
         bunching: swell.chop.as_ref().map_or(0.0, |chop| chop.variances()[2].sqrt().max(1e-6) as f32),
+        wind: swell.wind,
         chop_ends: swell.chop.as_ref().map_or(Vec2::ZERO, |chop| {
             let end = |i: usize| 4.5 * chop.tiles[i].variances()[0].sqrt() as f32 / (0.2 * view.pixel);
             Vec2::new(end(0), end(1))

@@ -6,5 +6,6 @@
     fetch: 6500.0,
     seed: 1,
     sharpness: 1.0,
-    swell: [(height: 0.5, period: 9.5, heading_deg: 185.0)],
+    // The second is what a wind of some hours ago left behind: without it a calm would have nothing but ripples.
+    swell: [(height: 0.5, period: 9.5, heading_deg: 185.0), (height: 0.45, period: 4.0, heading_deg: 235.0)],
 )))

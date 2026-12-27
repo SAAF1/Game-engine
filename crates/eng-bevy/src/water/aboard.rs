@@ -17,7 +17,7 @@ use super::{
     spouts::{self, Hole, Spouts},
 };
 use crate::{
-    cinema::Air,
+    cinema::{Air, FlatsNear},
     look::{Look, Quality},
     play::{FASTEST, Splashed, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, Thing, to_render},
@@ -297,7 +297,12 @@ impl WetFilms {
         foam: &FoamPattern,
     ) -> Handle<WetFilm> {
         let new = || WetFilm {
-            terms: WetFilmTerms { ship_from_render: Mat4::IDENTITY, air: Air::default(), soaks: 1.0 },
+            terms: WetFilmTerms {
+                ship_from_render: Mat4::IDENTITY,
+                air: Air::default(),
+                soaks: 1.0,
+                large: FlatsNear::default(),
+            },
             wet_ships: wetted.buffer.clone(),
             foam: foam.0.clone(),
         };
@@ -311,6 +316,8 @@ struct WetFilmTerms {
     air: Air,
     /// 0 where the surfaces themselves show that they are wet.
     soaks: f32,
+    /// See [`mirror`].
+    large: FlatsNear,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -400,7 +407,20 @@ pub fn show(
                 ship_from_render: ship_from_render(&object.value, &origin),
                 air: *air,
                 soaks: if soaked.contains(name) { 0.0 } else { 1.0 },
+                large: film.terms.large,
             };
+        }
+    }
+}
+
+/// Large things that the water on deck mirrors. Where they are is known only once everything has moved.
+pub fn mirror(wetted: Res<Wetted>, large: Res<FlatsNear>, own: Res<WetFilms>, mut films: ResMut<Assets<WetFilm>>) {
+    for (name, _) in &wetted.wet {
+        let Some(film) = own.0.get(name) else { continue };
+        if films.get(film).is_some_and(|film| film.terms.large != *large)
+            && let Some(mut film) = films.get_mut(film)
+        {
+            film.terms.large = *large;
         }
     }
 }
