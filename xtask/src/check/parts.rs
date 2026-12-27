@@ -15,7 +15,32 @@ use std::process::Stdio;
 const MOVABLE: &str = "water::tests::";
 
 /// Seconds on GitHub's Linux machines. Old numbers only make the split less even.
-const SECONDS: [(&str, u32); 0] = [];
+const SECONDS: [(&str, u32); 24] = [
+    ("water_beside_a_hull_is_exact_at_any_distance", 606),
+    ("patches_leave_no_gaps", 244),
+    ("open_water_is_right_to_a_pixel_through_a_spyglass", 222),
+    ("overlapping_parts_stay_dry", 124),
+    ("water_near_the_horizon_is_right_from_low_down", 111),
+    ("a_spyglass_shows_the_first_water_it_meets", 67),
+    ("water_holds_still_while_the_camera_moves", 66),
+    ("a_curved_listing_hull_is_cut_out_exactly", 59),
+    ("open_water_is_right_to_a_pixel_through_a_normal_lens", 33),
+    ("no_water_inside_a_moving_hull", 28),
+    ("the_mirror_is_no_second_camera", 26),
+    ("a_ship_behind_another_is_mirrored_whole", 22),
+    ("only_water_in_front_of_a_ship_mirrors_her", 22),
+    ("a_far_ships_waterline_is_right_through_a_spyglass", 16),
+    ("far_water_is_right_to_about_a_pixel", 16),
+    ("the_mirror_shows_textures", 15),
+    ("a_bow_wave_stays_outside", 14),
+    ("no_water_shows_through_an_open_hatch", 14),
+    ("drawn_height_matches_the_simulated_height", 13),
+    ("a_wake_stays_when_its_ship_is_out_of_view", 0),
+    ("motion_starts_from_the_same_waves", 0),
+    ("open_water_is_right_to_a_pixel_through_every_lens", 0),
+    ("ships_in_view_come_first", 0),
+    ("water_beside_a_hull_is_exact_in_every_sea", 0),
+];
 /// For tests that aren't in the list above.
 const UNKNOWN_SECONDS: u32 = 60;
 /// What the first machine does besides these tests: lint, all other tests, pictures, the separate project.
