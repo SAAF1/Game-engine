@@ -230,7 +230,13 @@ fn final_scene(sea: &str) -> Scenario {
 
     let man = |name: &str, x, y, z| {
         let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
-        Person { name: name.into(), value, speed: 1.4, model: Some("../assets/cooked/public_man/public_man".into()) }
+        Person {
+            name: name.into(),
+            value,
+            speed: 1.4,
+            stands: None,
+            model: Some("../assets/cooked/public_man/public_man".into()),
+        }
     };
     scene.characters = vec![
         man("walker", 1.0, 1.7, -4.0),
