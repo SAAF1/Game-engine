@@ -1,6 +1,6 @@
 # Schedule: resets, wake-ups and pushes
 
-> **Paused on Saturday 2026-12-26, 5:45 PM New York.** Nobody starts new work, also not from a wake-up, until `@saaf1` gives new instructions. Claude's wake-ups are switched off.
+> **Since 2026-12-27 only the jobs in [`TASK-night-water.md`](tasks/TASK-night-water.md) run,** at the request of `@saaf1`. Every other lane, and Gemini, stays paused until `@saaf1` says otherwise. The times below are from before the pause.
 
 Claude keeps this file up to date on branch `claude/relaxed-mccarthy-flg182`. Gemini reports in [`gemini/STATUS.md`](./gemini/STATUS.md) on `gemini/photos`, so that nobody writes in the other's file. Times are New York time, UTC in brackets.
 
