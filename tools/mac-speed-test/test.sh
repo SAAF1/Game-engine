@@ -35,6 +35,13 @@ while read -r -a options <&3; do
   # Its `sleep` too, or it lives on.
   pkill -P $guard 2> /dev/null; kill $guard 2> /dev/null; wait $guard 2> /dev/null
   { echo; echo "part $number, exit code $code, ended $(date +%H:%M:%S)"; pmset -g therm 2> /dev/null; } >> "$report"
+  # The system writes here when the card refused work. Nothing else tells.
+  {
+    echo; echo "What the log says about trouble, each kind once:"
+    grep -E "command buffer|Insufficient Memory|abort|Timeout|Ignored|ERROR|WARN|panic|lost" "results/part-$number.log" \
+      | sed -E 's/^[^ ]*Z //; s/0x[0-9a-f]+/0x/g' | cut -c1-300 | sort | uniq -c | sort -rn | head -n 20
+    sysctl vm.swapusage 2> /dev/null; memory_pressure -Q 2> /dev/null | tail -1
+  } >> "$report"
   cat "$report"
   if [ $code != 0 ]; then failed=$((failed + 1)); tail -n 15 "results/part-$number.log"; fi
 done 3< parts.txt

@@ -35,6 +35,9 @@ pub struct SceneOptions {
     /// Usually 1, and two thirds with `--around`.
     #[arg(long, value_parser = share)]
     pub share: Option<f32>,
+    /// Draw an open sea in a wind as a mesh, instead of following a ray for each pixel. For comparing.
+    #[arg(long)]
+    pub mesh_sea: bool,
 }
 
 impl SceneOptions {

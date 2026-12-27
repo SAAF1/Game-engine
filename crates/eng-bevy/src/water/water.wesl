@@ -816,6 +816,7 @@ fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
     hit.between = x;
     hit.turn = cell.turn;
     hit.rest = at.xz - water.moved - drift;
+    @if(!WITHOUT_SECOND_LOOK)
     if gap > 1.5 * close + 1e-6 * t || (place > 100.0 && near_a_hull(at, 6.0 + exact_within(hit, ray, side, t))) {
         return visible(trace(eye, ray), depth);
     }

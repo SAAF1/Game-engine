@@ -1,18 +1,24 @@
 //! The dearest camera again, in Medium, with one thing changed at a time. Each change is one line of the report.
 //! Whatever goes wrong with one of them only costs that line.
 
-use super::*;
+use super::{
+    memory::{Memory, memory},
+    *,
+};
 use crate::{
     cinema::{Cinema, DrawnShare, Occlusion, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{Crowd, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
-    stats::MainThread,
+    stats::{MainThread, RenderThread},
     surface::SurfaceNoise,
     water::{KeepEveryPixel, SeaWork, WaterMirror},
 };
-use bevy::ecs::{entity_disabling::Disabled, query::Allow};
+use bevy::{
+    ecs::{entity_disabling::Disabled, query::Allow},
+    render::renderer::RenderDevice,
+};
 use eng_physics::Layer;
 
 mod parts;
@@ -253,6 +259,11 @@ pub(super) struct Extra {
     mains: Vec<(usize, f32, usize)>,
     /// The size each of `rounds` that has a time was really drawn at.
     sizes: Vec<(usize, (u32, u32))>,
+    /// After each measured line: how many pictures were timed, what went wrong with the others, and the memory in use.
+    health: Vec<(usize, usize, Faults, Memory)>,
+    /// The render thread's time, like `main`.
+    render: Vec<f32>,
+    renders: Vec<(usize, f32)>,
     /// Before a part of the test is measured, everything it will draw is drawn once, so that all shaders are there.
     warming: bool,
 }
@@ -279,6 +290,9 @@ impl Extra {
             main: Vec::new(),
             mains: Vec::new(),
             sizes: Vec::new(),
+            health: Vec::new(),
+            render: Vec::new(),
+            renders: Vec::new(),
             warming: false,
         }
     }
@@ -298,6 +312,7 @@ impl Extra {
             self.calm = 0.0;
             self.frames.clear();
             self.main.clear();
+            self.render.clear();
         }
     }
 }
@@ -423,7 +438,7 @@ fn measure(
     mut extra: ResMut<Extra>,
     mut bench: ResMut<Bench>,
     time: Res<Time<Real>>,
-    (gpu, main): (Res<GpuTimes>, Res<MainThread>),
+    (gpu, main, render, device): (Res<GpuTimes>, Res<MainThread>, Res<RenderThread>, Res<RenderDevice>),
     people: Query<(&Thing, &Visibility)>,
     shown: Res<Shown>,
     mut occluded: MessageReader<WindowOccluded>,
@@ -531,6 +546,7 @@ fn measure(
         Step::Frames => {
             extra.frames.push(frame * 1000.0);
             extra.main.push(main.0);
+            extra.render.push(render.milliseconds());
             if extra.elapsed < if extra.costs.is_some() { COSTS_FRAMES_SECONDS } else { FRAMES_SECONDS } {
                 return;
             }
@@ -539,6 +555,8 @@ fn measure(
             };
             extra.main.sort_by(f32::total_cmp);
             extra.mains.push((extra.current, share(&extra.main, 0.5), people.iter().filter(moving).count()));
+            extra.render.sort_by(f32::total_cmp);
+            extra.renders.push((extra.current, share(&extra.render, 0.5)));
             if gpu.supported() {
                 gpu.measure(true);
                 extra.go(Step::Card);
@@ -552,8 +570,10 @@ fn measure(
             if !enough && extra.elapsed < LONGEST_PARTS {
                 return;
             }
-            let (times, _) = gpu.take();
+            let (times, faults) = gpu.take();
             gpu.measure(false);
+            let memory = memory(&device);
+            extra.health.push((extra.current, times.len(), faults, memory));
             finish(extra, bench, middles(&times), true, &problems.list());
         }
     }
@@ -675,6 +695,9 @@ fn table(extra: &Extra) -> String {
             }
         }
         text.truncate(text.trim_end().len());
+        if extra.health.iter().any(|(of, timed, ..)| *of == i && *timed == 0) {
+            text += "  NOT VALID, the card gave no times at least once";
+        }
         if !fitted(extra, i) {
             write!(text, "  WRONG SIZE: {}", real_size(extra, i)).unwrap();
         }
@@ -723,7 +746,7 @@ fn itself(extra: &Extra) -> String {
         (!times.is_empty()).then(|| share(&times, 0.5))
     };
     let mut text = format!(
-        "\nThe times themselves, in ms: frame | main thread | graphics card | {} | real size\n",
+        "\nThe times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | {} | real size\n",
         PARTS.join(" | ")
     );
     for (i, change) in extra.changes.iter().enumerate() {
@@ -732,6 +755,7 @@ fn itself(extra: &Extra) -> String {
         let mut times = vec![
             middle(costs.iter().map(|cost| cost.0).collect()),
             middle(extra.mains.iter().filter(|(of, ..)| *of == i).map(|(_, main, _)| *main).collect()),
+            middle(extra.renders.iter().filter(|(of, _)| *of == i).map(|(_, render)| *render).collect()),
             middle(costs.iter().filter_map(|cost| cost.1).collect()),
         ];
         times.extend((0..PARTS.len()).map(|part| middle(parts.iter().map(|parts| parts[part]).collect())));
@@ -739,6 +763,15 @@ fn itself(extra: &Extra) -> String {
         write!(text, "  {}: {} | {}", change.name, times.join(" | "), real_size(extra, i)).unwrap();
         let moving = extra.mains.iter().filter(|(of, ..)| *of == i).map(|(.., moving)| *moving).max();
         writeln!(text, " | {} men move", moving.unwrap_or(0)).unwrap();
+    }
+    text += "\nWhether the card did its work, after each line, in the order measured:\n";
+    for (change, timed, faults, memory) in &extra.health {
+        let verdict = if *timed == 0 { "NOT VALID, the card gave no times. " } else { "" };
+        let name = extra.changes[*change].name;
+        writeln!(text, "  {name}: {verdict}{timed} pictures timed ({faults}), {memory}").unwrap();
+    }
+    if let Some((.., memory)) = extra.health.last() {
+        text += &memory.largest;
     }
     text
 }

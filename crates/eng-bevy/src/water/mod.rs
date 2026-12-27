@@ -87,8 +87,13 @@ pub struct SeaWork {
     pub frozen: bool,
     /// All waves are added up again for every point of every picture, instead of kept as [`kept`] does.
     pub added_up: bool,
-    /// With a shore, every pixel adds up all waves for its light, instead of reading them from [`view_grid`].
+    /// With a shore or [`Self::mesh`], every pixel adds up all waves for its light, instead of reading them from [`view_grid`].
     pub added_up_per_pixel: bool,
+    /// An open sea in a wind is drawn as a mesh, like one with a shore. Otherwise every pixel follows its ray to it.
+    /// A spyglass always does.
+    pub mesh: bool,
+    /// Where the prepass isn't right to a hair, rays aren't followed once more.
+    pub without_second_look: bool,
 }
 
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
@@ -109,6 +114,7 @@ struct WaterMaterial {
     /// See [`SeaWork`].
     traced_twice: bool,
     added_up_per_pixel: bool,
+    without_second_look: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
@@ -191,6 +197,7 @@ struct WaterKey {
     /// Without `discard`.
     keep_every_pixel: bool,
     traced_twice: bool,
+    without_second_look: bool,
     /// Each pixel follows its own ray to the water, as through a spyglass. A normal lens doesn't pay for it.
     traced: bool,
     /// Pixels read the water from [`view_grid`].
@@ -204,6 +211,7 @@ impl From<&WaterMaterial> for WaterKey {
         Self {
             keep_every_pixel: material.keep_every_pixel,
             traced_twice: material.traced_twice,
+            without_second_look: material.without_second_look,
             traced: material.sea.pixel > 0.0,
             grid: material.grid.exists() && !material.added_up_per_pixel,
             // Blending would mix up what the checks measure.
@@ -294,6 +302,11 @@ impl Material for WaterMaterial {
             && let Some(fragment) = &mut descriptor.fragment
         {
             fragment.shader_defs.push("TRACED_TWICE".into());
+        }
+        if key.bind_group_data.without_second_look
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("WITHOUT_SECOND_LOOK".into());
         }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
@@ -483,6 +496,7 @@ fn spawn(
         motions: view_grid.motions.clone(),
         keep_every_pixel: false,
         traced_twice: false,
+        without_second_look: false,
         added_up_per_pixel: false,
         mirror,
         ripples_0,
@@ -581,12 +595,12 @@ fn update(
     }
     let windy = prepared.swell.ripples.is_some();
     // The shore's waves are drawn on the mesh, which the points don't know about. Only the light reads them there.
-    if windy && prepared.floor.is_none() {
+    let meshed = prepared.floor.is_some() || work.mesh;
+    if windy && !meshed {
         terms.pixel = view.pixel;
     }
     view_grid.traced = terms.pixel > 0.0;
-    view_grid.worked_out =
-        !windy || (work.frozen && view_grid.place.exists()) || (work.added_up_per_pixel && prepared.floor.is_some());
+    view_grid.worked_out = !windy || (work.frozen && view_grid.place.exists()) || (work.added_up_per_pixel && meshed);
     if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
@@ -615,10 +629,11 @@ fn update(
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
     let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
-    let wanted = (keep_every_pixel.0, work.traced_twice, work.added_up_per_pixel && prepared.floor.is_some());
-    let now = |of: &WaterMaterial| (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel);
+    let wanted = (keep_every_pixel.0, work.traced_twice, work.added_up_per_pixel && meshed, work.without_second_look);
+    let now =
+        |of: &WaterMaterial| (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel, of.without_second_look);
     if let Some(mut other) = current.filter(|current| now(current) != wanted).cloned() {
-        (other.keep_every_pixel, other.traced_twice, other.added_up_per_pixel) = wanted;
+        (other.keep_every_pixel, other.traced_twice, other.added_up_per_pixel, other.without_second_look) = wanted;
         let other = materials.add(other);
         water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
     }

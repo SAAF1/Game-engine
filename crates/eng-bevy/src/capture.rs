@@ -12,7 +12,7 @@ use crate::{
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
     surface::Wetness,
-    water::WaterMirror,
+    water::{SeaWork, WaterMirror},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -56,6 +56,8 @@ pub struct CaptureSettings {
     pub mirror: bool,
     /// See [`DrawnShare`].
     pub share: f32,
+    /// See [`SeaWork::mesh`].
+    pub mesh_sea: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -81,6 +83,7 @@ impl Default for CaptureSettings {
             wetness: 0.0,
             mirror: false,
             share: 1.0,
+            mesh_sea: false,
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -336,6 +339,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Wetness(settings.wetness))
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(DrawnShare(settings.share))
+        .insert_resource(SeaWork { mesh: settings.mesh_sea, ..default() })
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             // The lead-up to a picture may start before the picture before it was taken.

@@ -93,6 +93,19 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("100 men", |change| change.people = Some(100)),
             ("1280 x 720", |change| change.size = (1280, 720)),
         ],
+        Part::J => vec![
+            ("the sea as a mesh", |change| change.sea.mesh = true),
+            ("the sea as a mesh, waves standing still", |change| (change.sea.mesh, change.sea.frozen) = (true, true)),
+            ("the sea as a mesh, waves added up for each pixel", |change| {
+                (change.sea.mesh, change.sea.added_up_per_pixel) = (true, true);
+            }),
+            ("without the sea", |change| change.without_sea = true),
+            ("rays to the sea, never a second look", |change| change.sea.without_second_look = true),
+        ],
+        Part::K => vec![
+            ("the sea as a mesh", |change| change.sea.mesh = true),
+            ("without the sea", |change| change.without_sea = true),
+        ],
     };
     let change = |(name, turn): (&'static str, Turn)| {
         let mut change = Change { name, ..everything };

@@ -14,7 +14,7 @@ use crate::{
     scene::*,
     show::{self, Tour},
     surface::Wetness,
-    water::WaterMirror,
+    water::{SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -68,6 +68,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
     .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(SeaWork { mesh: scene.mesh_sea, ..default() })
     .insert_resource(match scene.share {
         Some(share) => DrawnShare(share),
         None if around => DrawnShare::BUILT_UP,

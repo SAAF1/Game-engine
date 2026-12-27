@@ -2,9 +2,10 @@
 //! changed, see [`extra`]. Ends with a text report to paste in chat.
 
 mod extra;
+mod memory;
 
 use crate::{
-    gputime::{GpuTimePlugin, GpuTimes, PARTS, Times},
+    gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
     look::{Look, Quality},
     models::SceneStatus,
     scene::{ActiveCamera, SceneData, SceneSet},
@@ -109,6 +110,10 @@ pub enum Part {
     F,
     /// What keeps the processor busy.
     H,
+    /// What following a ray to the sea for each pixel costs.
+    J,
+    /// The same, only the most important lines.
+    K,
 }
 
 /// Rounds of a [`Part`].
@@ -167,7 +172,7 @@ struct Measured {
     frames: Vec<f32>,
     parts: Times,
     without_sea: Times,
-    unusable: usize,
+    faults: Faults,
     /// Whether the card says it has a timer.
     timer: bool,
     /// Seconds in which this window wasn't the active one.
@@ -563,7 +568,7 @@ fn measure(
             if gpu.supported() { Stage::Parts } else { Stage::Frames }
         }
         Stage::Parts => {
-            (result.parts, result.unusable) = gpu.take();
+            (result.parts, result.faults) = gpu.take();
             Stage::WithoutSea
         }
         Stage::WithoutSea => {
@@ -739,8 +744,8 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
     if result.unfocused > 0.0 {
         writeln!(text, "  note: this window wasn't the active one for {:.0} s", result.unfocused.ceil()).unwrap();
     }
-    if result.unusable > 0 {
-        writeln!(text, "  {} pictures had impossible times and weren't counted", result.unusable).unwrap();
+    if result.faults.pictures() > 0 {
+        writeln!(text, "  not every picture could be timed: {}", result.faults).unwrap();
     }
     let Stats { view, shadows, texture_bytes } = &result.stats;
     let megabytes = *texture_bytes as f64 / (1 << 20) as f64;
