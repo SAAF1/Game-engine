@@ -256,6 +256,8 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 
 **Most of a picture's time doesn't follow the pixels.** Four ships and 400 men ([part 1 of `2b`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-1.txt)): 32.2 ms on the card at 2560×1440, and still 24.8 with a quarter of the pixels. Ships, men and sea in color only fall from 15.3 to 12.4. So triangles and draws are the likely cost there (*guess*), and cheaper shading of the sea alone will save little from the deck. It counts more where the sea fills the view. The 400 men cost 3.5 ms of the card and 4.8 of the frame.
 
+**The simulation beside the picture** instead of in line with it takes the main thread from 22.7 to 10.2 ms in the same scene ([part 2](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-2.txt)). The picture is no faster yet (34.4 and 34.0 ms), because it waits for the card. At 60 pictures a second it would have waited for the processor.
+
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
 
 ## Eighth round: Gemini looks for what our sea lacks
