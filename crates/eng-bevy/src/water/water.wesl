@@ -1258,7 +1258,7 @@ fn breaks(rest: vec2<f32>, crest: f32) -> f32 {
 
 /// Thick foam sends back about three quarters of the light. Thin foam lets most of the water through.
 fn foam_color(thick: f32) -> vec3<f32> {
-    return mix(vec3(0.38, 0.45, 0.46), vec3(0.75, 0.77, 0.77), thick);
+    return mix(vec3(0.36, 0.45, 0.48), vec3(0.70, 0.77, 0.83), thick);
 }
 
 struct Foam {
@@ -1271,6 +1271,7 @@ struct Foam {
 }
 
 const LACE_TILE: f32 = 2.0;
+const WIDE_LACE_TILE: f32 = 4.096;
 
 /// Foam where `amount` of the water is covered: thin strands around holes at first, then ever smaller holes. In the
 /// pattern each spot knows from how much foam on it is white. So the share is right however small the pattern gets.
@@ -1283,12 +1284,21 @@ fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     // Also larger and turned, so that no one sees the pattern repeat. A wind draws this one out into streaks.
     let grid = mat2x2(sea.foam_grid.xz, sea.foam_grid.yw);
     let wide = textureSampleGrad(lace, ripple_sampler, grid * at, grid * dx, grid * dy);
-    let near = textureSampleGrad(lace, ripple_sampler, at / LACE_TILE, dx / LACE_TILE, dy / LACE_TILE);
+    // Holes too small to see from here would blur to grey. From there on they are larger, as in foam that has drifted.
+    let coarse = smoothstep(0.010, 0.018, sqrt(length(dx) * length(dy)));
+    var near = vec4(0.0);
+    if coarse < 1.0 {
+        near = (1.0 - coarse) * textureSampleGrad(lace, ripple_sampler, at / LACE_TILE, dx / LACE_TILE, dy / LACE_TILE);
+    }
+    if coarse > 0.0 {
+        near += coarse * textureSampleGrad(lace, ripple_sampler, at.yx / WIDE_LACE_TILE, dx.yx / WIDE_LACE_TILE, dy.yx / WIDE_LACE_TILE).xywz
+            * vec4(1.0, 1.0, 0.5, 0.5);
+    }
     // It never closes quite.
     let much = 0.94 * saturate(amount);
     let local = saturate(much + 3.6 * much * (1.0 - much) * (wide.x - 0.5));
     // Where a pixel holds many strands, how many of them are white.
-    let soft = 0.15 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
+    let soft = 0.12 + 1.3 * sqrt(max(near.y - near.x * near.x, 0.0));
     let over = near.x - (1.0 - local);
     // Fine bubbles drift off the strands, a thin veil that water shows through.
     let veil = 0.2 * smoothstep(-0.55, 0.1, over);
