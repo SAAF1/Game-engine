@@ -118,3 +118,12 @@ MAC-LOOP, JOB 10-one-color-a-pixel (2d36f6f3)
   With 01a870a4 in between it was 30 to 31 ms (tests k and m). So the 3 ms are won back, and about 3 more.
 - live_sunset, test k, "everything": 19.55 ms (19.02 to 20.73) with 01a870a4 in job 9, 20.47 ms (20.09 to 21.45) here. The ranges
   overlap, and the picture itself may have changed between these versions.
+
+MAC-LOOP, JOB 11-four-ships-fast-sea (2d36f6f3)
+- Part 1 to 4: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times. Looked at one picture of each part: sea with waves and foam, rain, no black squares.
+- Part 2 and 3 got through one round only, and part 3 (--one-sky) has four lines NOT MEASURED. Their "everything" was measured
+  often: 27.41 ms (26.64 to 29.33) with the usual sky, 24.37 ms (23.54 to 25.59) with --one-sky, the same test b.
+- Four ships and 400 men, test b, "everything": 37.10 ms (35.88 to 39.67) here. In job 9, with 01a870a4 and four_rock.scenario.ron
+  (the same scene plus the far rock), 33.86 ms (32.03 to 36.55). "depth and normals" went from 5.70 to 8.42 ms, the other columns
+  changed by 0.7 ms or less. Whether the version or the rock causes it is not known.
