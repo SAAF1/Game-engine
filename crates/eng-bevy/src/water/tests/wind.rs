@@ -12,6 +12,7 @@ pub fn wind_sea(seed: u64) -> SeaState {
 fn studio(sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
     let mut studio = Studio::new(sim, false, |data| {
         data.sea = Some(sea.clone());
+        without_ground(data);
         if !with_ship {
             data.scenario.objects.clear();
         }

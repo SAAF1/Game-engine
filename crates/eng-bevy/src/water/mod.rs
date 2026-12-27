@@ -59,6 +59,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
+pub use pools::{Pour, Poured};
 pub use splash::NoSplashes;
 
 pub struct WaterPlugin;
@@ -244,6 +245,8 @@ struct SeaTerms {
     steepest: f32,
     /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
     windy: u32,
+    /// Turns metres into points on the foam pattern's larger copy, row by row, see [`foam_grid`].
+    foam_grid: Vec4,
     /// Of the nearest ships whose wakes are in view. Not in the order of the patches.
     wakes: [WakeTerm; MAX_HULLS],
     shore: ShoreTerm,
@@ -560,6 +563,19 @@ fn spawn(
 /// The foam pattern repeats after this many metres. The same number is in the shader.
 const NOISE_PERIOD: f64 = 1024.0;
 
+/// The foam pattern's larger copy lies crosswise and four times as large as the small one, 8 m wide. A wind blowing
+/// toward `heading` draws it out into streaks.
+fn foam_grid(heading: Option<f64>) -> Vec4 {
+    let Some((sin, cos)) = heading.map(f64::sin_cos) else {
+        return Vec4::new(0.0, 0.125, 0.125, 0.0);
+    };
+    const WIDE: f64 = 5.0;
+    const LONG: f64 = 20.0;
+    // Repeats with the noise, or it would jump where the origin's place starts again at 0.
+    let whole = |per_metre: f64| ((per_metre * NOISE_PERIOD).round() / NOISE_PERIOD) as f32;
+    Vec4::new(whole(cos / WIDE), whole(sin / WIDE), whole(sin / LONG), whole(-cos / LONG))
+}
+
 /// How many pictures use the spyglass's shader at the start, whatever the lens.
 pub(crate) const SPYGLASS_FIRST: u32 = 10;
 
@@ -758,6 +774,7 @@ fn sea_terms(
         rain: 0.0,
         steepest: swell.steepest,
         windy: swell.ripples.is_some() as u32,
+        foam_grid: foam_grid(swell.ripples.as_ref().map(|r| r.heading)),
         wakes,
         shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),
         bursts: [Burst::default(); BURSTS],

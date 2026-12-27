@@ -118,6 +118,7 @@ struct Sea {
     rain: f32,
     steepest: f32,
     windy: u32,
+    foam_grid: vec4<f32>,
     wakes: array<WakeTerm, 8>,
     shore: ShoreTerm,
     bursts: array<Burst, 16>,
@@ -1101,11 +1102,15 @@ struct Surface {
 const HOLLOW: f32 = 1.6;
 
 /// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
-const FAR_LIGHT: f32 = 1.45;
+const FAR_LIGHT: f32 = 1.8;
 
 /// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
 /// sea, mostly in a breeze: a gale has plenty already.
-const CAPS: f32 = 0.8;
+const CAPS: f32 = 0.93;
+
+/// The lowest threshold far away, in standard deviations. A gale's own is lower, and there the thin foam between caps
+/// joined them into flat bands.
+const FAR_CAPS: f32 = 1.6;
 
 /// Tint of murky northern water.
 const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
@@ -1202,9 +1207,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         out.slope += ripples / max(1.0 - bunched, 0.35);
         // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
         // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
-        let coarse = smoothstep(0.05, 0.4, sqrt(length(dx) * length(dy)));
+        let coarse = smoothstep(0.02, 0.3, sqrt(length(dx) * length(dy)));
         let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, 1e-6);
-        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.4, coarse));
+        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -1253,7 +1258,7 @@ fn breaks(rest: vec2<f32>, crest: f32) -> f32 {
 
 /// Thick foam sends back about three quarters of the light. Thin foam lets most of the water through.
 fn foam_color(thick: f32) -> vec3<f32> {
-    return mix(vec3(0.38, 0.45, 0.46), vec3(0.75, 0.77, 0.77), thick);
+    return mix(vec3(0.36, 0.45, 0.48), vec3(0.70, 0.77, 0.83), thick);
 }
 
 struct Foam {
@@ -1266,6 +1271,7 @@ struct Foam {
 }
 
 const LACE_TILE: f32 = 2.0;
+const WIDE_LACE_TILE: f32 = 4.096;
 
 /// Foam where `amount` of the water is covered: thin strands around holes at first, then ever smaller holes. In the
 /// pattern each spot knows from how much foam on it is white. So the share is right however small the pattern gets.
@@ -1275,19 +1281,29 @@ fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     }
     let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 0.5 + vec2(0.13, 0.07) * sea.time;
     let at = rest + drift + sea.noise_origin;
-    // Also four times as large, and turned, so that no one sees the pattern repeat.
-    let wide = textureSampleGrad(lace, ripple_sampler, at.yx / (4.0 * LACE_TILE), dx.yx / (4.0 * LACE_TILE), dy.yx / (4.0 * LACE_TILE));
-    let near = textureSampleGrad(lace, ripple_sampler, at / LACE_TILE, dx / LACE_TILE, dy / LACE_TILE);
+    // Also larger and turned, so that no one sees the pattern repeat. A wind draws this one out into streaks.
+    let grid = mat2x2(sea.foam_grid.xz, sea.foam_grid.yw);
+    let wide = textureSampleGrad(lace, ripple_sampler, grid * at, grid * dx, grid * dy);
+    // Holes too small to see from here would blur to grey. From there on they are larger, as in foam that has drifted.
+    let coarse = smoothstep(0.010, 0.018, sqrt(length(dx) * length(dy)));
+    var near = vec4(0.0);
+    if coarse < 1.0 {
+        near = (1.0 - coarse) * textureSampleGrad(lace, ripple_sampler, at / LACE_TILE, dx / LACE_TILE, dy / LACE_TILE);
+    }
+    if coarse > 0.0 {
+        near += coarse * textureSampleGrad(lace, ripple_sampler, at.yx / WIDE_LACE_TILE, dx.yx / WIDE_LACE_TILE, dy.yx / WIDE_LACE_TILE).xywz
+            * vec4(1.0, 1.0, 0.5, 0.5);
+    }
     // It never closes quite.
     let much = 0.94 * saturate(amount);
-    let local = saturate(much + 2.6 * much * (1.0 - much) * (wide.x - 0.5));
+    let local = saturate(much + 3.6 * much * (1.0 - much) * (wide.x - 0.5));
     // Where a pixel holds many strands, how many of them are white.
-    let soft = 0.09 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
+    let soft = 0.12 + 1.3 * sqrt(max(near.y - near.x * near.x, 0.0));
     let over = near.x - (1.0 - local);
     // Fine bubbles drift off the strands, a thin veil that water shows through.
-    let veil = 0.3 * smoothstep(-0.4, 0.05, over);
+    let veil = 0.2 * smoothstep(-0.55, 0.1, over);
     let cover = max(smoothstep(-soft, soft, over), veil) * smoothstep(0.0, 0.05, local);
-    return Foam(cover, saturate(0.2 + over / 0.5) * (0.7 + 0.3 * wide.x), 2.0 * near.zw * cover);
+    return Foam(cover, saturate(0.1 + over / 0.7) * (0.6 + 0.4 * wide.x), 2.0 * near.zw * cover);
 }
 
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
@@ -1306,6 +1322,19 @@ fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
 fn water_mirrors(cosine: f32, variance: f32) -> f32 {
     let deviation = sqrt(variance);
     return 0.02 + 0.98 * pow(1.0 - saturate(cosine), 5.0 * exp(-2.69 * deviation)) / (1.0 + 22.7 * pow(deviation, 1.5));
+}
+
+/// How much more of the sun ripples mirror here than Bevy's curve says. Real slopes follow a bell curve. Bevy's has long
+/// tails, in which a low sun paints water brown that is nowhere near its glitter.
+fn glint_shape(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
+    if lights.n_directional_lights == 0u {
+        return 1.0;
+    }
+    let half_way = saturate(dot(normal, normalize(to_eye + lights.directional_lights[0].direction_to_light)));
+    let up = max(half_way * half_way, 0.001);
+    // The slope that would mirror it, squared, in parts of the usual one.
+    let steep = (1.0 - up) / (up * max(pow(roughness, 4.0), 1e-6));
+    return max(exp(-steep) * (1.0 + steep) * (1.0 + steep), 0.02);
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -1996,8 +2025,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
         // A narrow edge and a full middle, or caps would be gray smears. Holes stay in all of it.
-        let soft = 0.6 + sqrt(lost);
-        breaking = min(1.35 * smoothstep(-soft, soft, mixed - CAPS * sea.whitecaps), 0.72);
+        // Far away no lace fills a wide edge, so it would be a flat smear.
+        let blurred = smoothstep(0.02, 0.12, pixel);
+        let soft = mix(1.2, 0.45, blurred) + sqrt(lost);
+        breaking = min(1.35 * smoothstep(-soft, soft, mixed - max(CAPS * sea.whitecaps, FAR_CAPS * blurred)), 0.72);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
@@ -2057,18 +2088,21 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
-    pbr.material.reflectance = vec3(0.354);
+    let bell = select(1.0, mix(glint_shape(pbr.N, to_eye, mirror), 1.0, bubbles), windy);
+    pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
-        ship = mirrored_ship(in.world, normalize(pbr.N + vec3(0.0, 0.4, 0.0)), to_eye, mirror) * (1.0 - bubbles);
+        ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
     }
     let square = max(dot(pbr.N, to_eye), 0.0001);
     // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
     // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
     let usual_share = F_AB(pbr.material.perceptual_roughness, square);
     let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
-    let corrected = mix(share / (0.02 * usual_share.x + usual_share.y), 1.0, bubbles);
+    // Bevy also dims the sky in what mirrors less than 2%. `bell` is about the sun alone.
+    let dimmed = min(0.99 * bell, 1.0) / 0.99;
+    let corrected = mix(share / (0.02 * bell * usual_share.x + usual_share.y), 1.0, bubbles) / dimmed;
     // The ship hides the sky behind it.
     pbr.specular_occlusion = corrected * mix(water.open, 1.0, bubbles) * (1.0 - ship.a);
     var light = apply_pbr_lighting(pbr);
