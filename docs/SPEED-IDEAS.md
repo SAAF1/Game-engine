@@ -500,7 +500,7 @@ No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 p
 
 So with four ships **about 20 of the card's 29 ms have nothing to do with pixels** (6.5 is three quarters of what pixels cost, so all pixels cost about 9). They go to points and triangles, or to work done for each of them: the sea's and the men's. Ideas that make a pixel cheaper can't win more than that 9. Leaving out three ships saves next to nothing, because that line only hides them: the sea stays fine around all four.
 
-**Counted since:** this scene's sea has 330,000 corners, 187,000 without ships. So the limit of 1.83 million isn't reached, and the number of corners alone doesn't explain what ships add. Each corner near a far ship added up all waves six times; since 8c697dc5 once. Job 15 on the Mac shows whether that was it.
+**Counted since:** this scene's sea has 330,000 corners, 187,000 without ships. So the limit of 1.83 million isn't reached, and the number of corners alone doesn't explain what ships add. Each corner near a far ship added up all waves six times; since 8c697dc5 once. **On the Mac (job 15): 30.8 → 26.4 ms for the picture, 29.1 → 24.6 for the card;** the depth pass, where the sea is, 8.1 → 5.3. So most of what ships added was that. The sea still costs 4.3 here against about 2 with two ships, so finer patches for each ship may still pay. The cheaper joining of pictures changed nothing: 5.2 ms before and after.
 
 **What deserves more than we gave it, best first.** "At most" is what we measured for that part; all of it is never won.
 
@@ -513,6 +513,8 @@ So with four ships **about 20 of the card's 29 ms have nothing to do with pixels
 | **Fine ripples and single glints added after joining,** at full size | 1, 11, 13, SWINGS 5 | Smeared water; glitter as a white sheet | Looks; costs a little | A clip with and without |
 | **Wood's color at its sources** | 14 | Too orange and clean. "Silver" wood is peach, wet wood is raised to a power, spars are tinted twice | Looks, free | Change the values; four skies, dry and wet |
 | **Crests that break in open water,** with the shore's curl on the steepest ones | 6, 7, 12 | The storm never breaks | Looks; costs a little | One curl on one crest |
+
+**Overcast, tried in pictures:** [with the overhead light above, without it below](pictures/2026-12-27-night/lead/overcast-overhead-light-above-without-below.jpg) (`m2_overcast`, `overhead_lux` 3500 and 0). On deck and from outside the two are nearly the same: without it the deck is a little darker and the soft shade under the shrouds and the man is gone. A closed deck below wasn't looked at. So the shadow maps can go in overcast, and little has to be put back.
 
 **To build in from the start of the fighting:**
 - Everything that flies (spray, splinters, sparks) is one kind of thing: when, where, how fast, how large, what. The card works out its flight.
