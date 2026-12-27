@@ -101,3 +101,10 @@ MAC-LOOP, JOB 8-rest-of-fast-sea
 - "Everything" came out within 0.4 ms of job 7 in all five. breeze_from_above: 31.03 ms (job 7) and 31.01 ms (job 8). In job 6, with
   version 07055ad8 and tests l and m, the same scene took 27.78 and 26.97 ms. So that difference repeats. Whether the version or the
   different test (k) causes it is not known.
+
+MAC-LOOP, JOB 9-many-ships
+- Part 1 to 5: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times. I did not look at these pictures for black squares.
+- breeze_from_above with the SAME test (m), "everything": 26.97 ms (26.28 to 29.29) with 07055ad8 in job 6, 30.18 ms (29.44 to 31.50)
+  with 01a870a4 here. So the newer version is about 3 ms slower in this scene, and not because of the test. Nearly all of it is in
+  "ships, things, sea and sky": 14.54 ms then, 17.57 ms now. The other columns differ by 0.5 ms or less.
