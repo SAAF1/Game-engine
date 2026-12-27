@@ -18,8 +18,11 @@ use eng_sim::Object;
 use std::f64::consts::TAU;
 
 /// In water this deep, in metres, the picture starts to leave the simulated waves, and at the second depth it has
-/// left them. The same numbers are in the shader.
-pub const PARTS: [f32; 2] = [4.5, 1.5];
+/// left them.
+const PARTS: [f32; 2] = [4.5, 1.5];
+/// Higher waves break further out. The same two depths as a share of their height, and the most the first can be.
+const PARTS_OF_HEIGHT: [f32; 2] = [4.5, 2.2];
+const DEEPEST_PART: f32 = 9.0;
 /// Ground above this never gets wet.
 const DRY: f32 = 4.0;
 const MOST_NODES: f32 = 512.0;
@@ -28,22 +31,27 @@ const DEEP: f32 = -1000.0;
 const NEVER: f32 = 1e6;
 /// Even the thinnest water moves a little. Metres of depth.
 const THINNEST: f32 = 0.15;
+/// Metres to each side over which the way up the beach is smoothed, three times.
+const SMOOTH: f32 = 12.0;
 
 /// The sea floor as a grid of heights, in the world.
 pub struct Floor {
-    low: DVec3,
+    pub low: DVec3,
     cell: f32,
     size: UVec2,
     /// The highest ground at each node, also far above the water.
     land: Vec<f32>,
     /// For each node: height, seconds a wave needs from here to the shore, and the way it goes (x, z).
     pub nodes: Vec<Vec4>,
+    /// For each node: the way ashore for a whole stretch of coast, also on dry land. Shorter where shores to several
+    /// sides pull at it.
+    coast: Vec<Vec2>,
 }
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 pub struct ShoreTerm {
     /// In Bevy's space.
-    low: Vec2,
+    pub low: Vec2,
     nodes_per_metre: f32,
     /// Where the nodes start in the buffer.
     first: u32,
@@ -56,16 +64,26 @@ pub struct ShoreTerm {
     rate: f32,
     turns: f32,
     height: f32,
-    pub run_up: f32,
+    run_up: f32,
+    /// See [`PARTS`].
+    pub parts: Vec2,
+    /// How far from the camera waves curl over, see [`super::breaker`].
+    pub curls: f32,
+}
+
+pub fn parts(height: f32) -> Vec2 {
+    let [begin, end] = [0, 1].map(|i| PARTS[i].max(PARTS_OF_HEIGHT[i] * height));
+    let begin = begin.min(DEEPEST_PART - 1.0);
+    Vec2::new(begin, end.min(0.6 * begin))
 }
 
 fn is_ground(object: &Object) -> bool {
     object.body.kind == BodyKind::Static && object.body.layer == Layer::World
 }
 
-/// Names of everything that makes up the ground.
-pub fn ground(data: &SceneData) -> Vec<String> {
-    data.scenario.objects.iter().filter(|o| is_ground(o)).map(|o| o.name.clone()).collect()
+/// Names of everything that makes up the ground, and where it is.
+pub fn ground(data: &SceneData) -> Vec<(String, Pose)> {
+    data.scenario.objects.iter().filter(|o| is_ground(o)).map(|o| (o.name.clone(), o.body.pose)).collect()
 }
 
 impl ShoreTerm {
@@ -88,7 +106,7 @@ impl Floor {
 
     fn from_triangles(triangles: &[[DVec3; 3]]) -> Option<Self> {
         // Only the strip where land and shallow water meet matters.
-        let deepest = -2.0 * PARTS[0] as f64;
+        let deepest = -DEEPEST_PART as f64;
         let near = |t: &&[DVec3; 3]| {
             let heights = t.map(|p| p.y);
             let (low, high) = heights.iter().fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(*y), h.max(*y)));
@@ -99,7 +117,7 @@ impl Floor {
         for p in near.iter().copied().flatten() {
             (low, high) = (low.min(*p), high.max(*p));
         }
-        if near.is_empty() || high.y < -(PARTS[0] as f64) {
+        if near.is_empty() || high.y < -(DEEPEST_PART as f64) {
             return None;
         }
         (low, high) = (low - 2.0, high + 2.0);
@@ -126,7 +144,8 @@ impl Floor {
                 Vec4::new(heights[i as usize], times[i as usize], way.x, way.y)
             })
             .collect();
-        Some(Self { low, cell, size, land, nodes })
+        let coast = coast(&heights, &times, size, cell);
+        Some(Self { low, cell, size, land, nodes, coast })
     }
 
     /// Metres of still water. Below 0 is dry land.
@@ -135,6 +154,25 @@ impl Floor {
         let node = at.round().as_ivec2();
         let inside = node.cmpge(IVec2::ZERO).all() && node.cmplt(self.size.as_ivec2()).all();
         if inside { -self.land[(node.y as u32 * self.size.x + node.x as u32) as usize] } else { -DEEP }
+    }
+
+    /// The nodes as the shader's `unpacked` reads them, with both ways in one.
+    pub fn packed(&self) -> impl Iterator<Item = Vec4> {
+        self.nodes.iter().zip(&self.coast).map(|(node, coast)| {
+            // 12 bits each. A number that large is still exact.
+            let steps = |way: Vec2| ((way.clamp(Vec2::NEG_ONE, Vec2::ONE) + 1.0) * 2047.0).round();
+            let both = steps(node.zw()) + 4096.0 * steps(*coast);
+            Vec4::new(node.x, node.y, both.x, both.y)
+        })
+    }
+
+    /// The nodes where the ground lies between two heights, in metres from the corner.
+    pub fn places(&self, from: f32, to: f32) -> impl Iterator<Item = Vec2> {
+        let wide = self.size.x as usize;
+        let within = move |(i, node): (usize, &Vec4)| {
+            ((from..=to).contains(&node.x)).then(|| Vec2::new((i % wide) as f32, (i / wide) as f32) * self.cell)
+        };
+        self.nodes.iter().enumerate().filter_map(within)
     }
 
     /// `first` is where the nodes start in the buffer.
@@ -154,6 +192,8 @@ impl Floor {
             height: swell.significant,
             // About what is measured on beaches of pebbles and sand.
             run_up: 0.5 * swell.significant,
+            parts: parts(swell.significant),
+            curls: 0.0,
         }
     }
 }
@@ -202,8 +242,25 @@ fn solid(shape: &Shape, pose: Pose) -> Vec<[DVec3; 3]> {
 /// lines of equal time are the lines its crests take, bent towards the beach.
 fn travel_times(heights: &[f32], size: UVec2, cell: f32) -> Vec<f32> {
     let (width, height) = (size.x as i64, size.y as i64);
-    let mut times: Vec<f32> = heights.iter().map(|h| if *h >= 0.0 { 0.0 } else { NEVER }).collect();
     let slow: Vec<f32> = heights.iter().map(|h| cell / (9.81 * (-h).clamp(THINNEST, 60.0)).sqrt()).collect();
+    // The water's edge lies between nodes. Counted from the nodes, it would be a staircase.
+    let start = |n: usize| {
+        if heights[n] >= 0.0 {
+            return 0.0;
+        }
+        let (x, z) = (n as i64 % width, n as i64 / width);
+        let to_land = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(i, j)| {
+            let (x, z) = (x + i, z + j);
+            let inside = x >= 0 && z >= 0 && x < width && z < height;
+            let land = if inside { heights[(z * width + x) as usize] } else { DEEP };
+            if land >= 0.0 && heights[n] > DEEP { -heights[n] / (land - heights[n]) } else { f32::MAX }
+        });
+        // With land on two sides, the edge runs across the cell at a slant.
+        let (a, b) = (to_land[0].min(to_land[1]), to_land[2].min(to_land[3]));
+        let away = if a.max(b) < f32::MAX { a * b / a.hypot(b).max(1e-6) } else { a.min(b) };
+        if away < f32::MAX { away * slow[n] } else { NEVER }
+    };
+    let mut times: Vec<f32> = (0..heights.len()).map(start).collect();
     // Fast sweeping: each pass carries times on in one of the four diagonal directions.
     for sweep in 0..8 {
         for i in 0..height {
@@ -232,12 +289,58 @@ fn travel_times(heights: &[f32], size: UVec2, cell: f32) -> Vec<f32> {
     times
 }
 
+/// Foam slides up and down the beach by metres. With [`Floor::nodes`]' ways, which turn at every rock, neighbouring
+/// bits of it would slide apart, and tear into streaks.
+fn coast(heights: &[f32], times: &[f32], size: UVec2, cell: f32) -> Vec<Vec2> {
+    let (wide, high) = (size.x as usize, size.y as usize);
+    // Dry land goes on uphill, as if the waves took ever less than no time. Where the ground isn't known, only what is
+    // known around it counts.
+    let start = |(height, time): (&f32, &f32)| match *height {
+        h if h <= DEEP => 0.0,
+        h if h >= 0.0 => -2.0 * h.min(2.0),
+        _ => time.min(20.0),
+    };
+    let mut field: Vec<f32> = heights.iter().zip(times).map(start).collect();
+    let mut known: Vec<f32> = heights.iter().map(|h| (*h > DEEP) as u32 as f32).collect();
+    let reach = (SMOOTH / cell).ceil() as usize;
+    // An even blur, three times, is close to a round one.
+    for _ in 0..3 {
+        for all in [&mut field, &mut known] {
+            (0..high).for_each(|z| blur(all, z * wide, 1, wide, reach));
+            (0..wide).for_each(|x| blur(all, x, wide, high, reach));
+        }
+    }
+    field.iter_mut().zip(&known).for_each(|(value, known)| *value /= known.max(1e-3));
+    let at = |x: usize, z: usize| field[z.min(high - 1) * wide + x.min(wide - 1)];
+    (0..wide * high)
+        .map(|i| {
+            let (x, z) = (i % wide, i / wide);
+            let way = Vec2::new(at(x.saturating_sub(1), z) - at(x + 1, z), at(x, z.saturating_sub(1)) - at(x, z + 1));
+            let way = way / (2.0 * cell);
+            way / (way.length_squared() + 0.05f32.powi(2)).sqrt()
+        })
+        .collect()
+}
+
+/// Replaces each of `count` numbers, `step` apart, by the mean of all up to `reach` to each side. The outermost count
+/// as going on for ever.
+fn blur(field: &mut [f32], first: usize, step: usize, count: usize, reach: usize) {
+    let old: Vec<f32> = (0..count).map(|i| field[first + i * step]).collect();
+    let get = |i: isize| old[i.clamp(0, count as isize - 1) as usize] as f64;
+    let reach = reach as isize;
+    let mut sum: f64 = (-reach..=reach).map(get).sum();
+    for i in 0..count as isize {
+        field[first + i as usize * step] = (sum / (2 * reach + 1) as f64) as f32;
+        sum += get(i + reach + 1) - get(i - reach);
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// A beach that rises towards +x by 1 in 10, with its edge at x = 0.
-    fn beach() -> Floor {
+    pub fn beach() -> Floor {
         let p = |x: f64, z: f64| DVec3::new(x, x / 10.0, z);
         let (a, b, c, d) = (p(-60.0, -80.0), p(30.0, -80.0), p(-60.0, 80.0), p(30.0, 80.0));
         Floor::from_triangles(&[[a, c, b], [b, c, d]]).unwrap()
@@ -275,6 +378,63 @@ mod tests {
             assert!((floor.depth(x, 0.0) + x as f32 / 10.0).abs() < 0.11, "{x}: {}", floor.depth(x, 0.0));
         }
         assert!(floor.depth(-500.0, 0.0) > 100.0);
+    }
+
+    #[test]
+    fn the_waters_edge_is_no_staircase() {
+        // Seen from above, this beach lies at a slant to the nodes.
+        let uphill = DVec3::new(0.8, 0.0, 0.6);
+        let p = |x: f64, z: f64| DVec3::new(x, DVec3::new(x, 0.0, z).dot(uphill) / 10.0, z);
+        let (a, b, c, d) = (p(-60.0, -60.0), p(60.0, -60.0), p(-60.0, 60.0), p(60.0, 60.0));
+        let floor = Floor::from_triangles(&[[a, c, b], [b, c, d]]).unwrap();
+        // All nodes about 2 m from the edge, away from the corners.
+        let times = floor.nodes.iter().enumerate().filter_map(|(i, node)| {
+            let at = UVec2::new(i as u32 % floor.size.x, i as u32 / floor.size.x);
+            let inside = at.min_element() > 15 && (floor.size - at).min_element() > 15;
+            (inside && (node.x + 0.2).abs() < 0.011).then_some(node.y)
+        });
+        let (least, most) = times.fold((f32::MAX, 0.0_f32), |(a, b), time| (a.min(time), b.max(time)));
+        assert!(least > 0.5 && most / least < 1.2, "from {least} to {most} s");
+    }
+
+    #[test]
+    fn foam_slides_up_a_rocky_beach_without_tearing() {
+        // The same beach, with rocks that stand out of the water at its edge.
+        let p = |x: f64, z: f64| DVec3::new(x, x / 10.0, z);
+        let (a, b, c, d) = (p(-60.0, -80.0), p(30.0, -80.0), p(-60.0, 80.0), p(30.0, 80.0));
+        let mut triangles = vec![[a, c, b], [b, c, d]];
+        for (x, z) in [(-4.0, -12.0), (-2.0, 3.0), (-6.0, 9.0), (1.0, 20.0)] {
+            let q = |i: f64, j: f64| DVec3::new(x + i, 1.0, z + j);
+            triangles.push([q(-1.5, -1.5), q(-1.5, 1.5), q(2.0, 0.0)]);
+        }
+        let floor = Floor::from_triangles(&triangles).unwrap();
+        // How far the ways of neighbours are apart, per metre, where foam slides.
+        let most = |way: &dyn Fn(usize) -> Vec2| {
+            let shift = |i: usize| [i + 1, i + floor.size.x as usize].map(|j| way(j).distance(way(i)) / floor.cell);
+            let near = |i: &usize| (-0.6..0.8).contains(&floor.nodes[*i].x);
+            (0..floor.nodes.len())
+                .filter(near)
+                .filter(|i| (20..140).contains(&(i / floor.size.x as usize)))
+                .flat_map(shift)
+                .fold(0f32, f32::max)
+        };
+        let (nodes, coast) = (most(&|i| floor.nodes[i].zw()), most(&|i| floor.coast[i]));
+        println!("ways turn by {nodes} per metre at the rocks, {coast} smoothed");
+        // Foam slides by up to 9 m. Up to about a third of its length it may be drawn out.
+        assert!(coast * 9.0 < 0.35 && coast < 0.1 * nodes);
+        let ashore = floor.nodes.iter().zip(&floor.coast).filter(|(n, _)| (-1.0..1.0).contains(&n.x));
+        assert!(ashore.clone().count() > 1000 && ashore.into_iter().all(|(_, way)| way.x > 0.6));
+    }
+
+    #[test]
+    fn both_ways_fit_into_one_node() {
+        let floor = beach();
+        for ((node, coast), packed) in floor.nodes.iter().zip(&floor.coast).zip(floor.packed()) {
+            // As in `swash.wesl`.
+            let high = (packed.zw() / 4096.0).floor();
+            let way = (packed.zw() - 4096.0 * high - 2047.0) / 2047.0;
+            assert!(way.distance(node.zw()) < 0.001 && ((high - 2047.0) / 2047.0).distance(*coast) < 0.001);
+        }
     }
 
     #[test]

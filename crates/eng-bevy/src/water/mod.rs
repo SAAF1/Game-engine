@@ -1,5 +1,6 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
+mod breaker;
 mod chop;
 mod film;
 mod grid;
@@ -13,10 +14,13 @@ mod spray;
 mod tests;
 mod view_grid;
 mod wake;
+mod wet;
 
 use crate::cinema::{Air, Rain, Rainy, rings};
+use crate::look::Look;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
+
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::{
@@ -36,8 +40,9 @@ use bevy::{
     },
     shader::ShaderRef,
 };
+use breaker::Square;
 use eng_assets::MaskMesh;
-use eng_core::DVec3;
+use eng_core::{DVec3, Pose};
 use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
@@ -58,7 +63,7 @@ pub(crate) struct EyeInWater(pub bool);
 fn in_water(prepared: &Prepared, frame: &CurrentFrame, eye: DVec3) -> bool {
     let depth = prepared.floor.as_ref().map_or(f32::MAX, |(floor, _)| floor.depth(eye.x, eye.z));
     // Near land, the shore's own low waves take the place of the simulation's.
-    let [deep, shallow] = shore::PARTS;
+    let Vec2 { x: deep, y: shallow } = shore::parts(prepared.swell.significant);
     let open = ((depth - shallow) / (deep - shallow)).clamp(0.0, 1.0) as f64;
     if depth <= 0.0 || eye.y >= prepared.ocean.sample(eye.x, eye.z, frame.0.time).height * open {
         return false;
@@ -196,7 +201,8 @@ impl From<&WaterMaterial> for WaterKey {
             keep_every_pixel: material.keep_every_pixel,
             traced: material.sea.pixel > 0.0,
             grid: material.grid.exists(),
-            shore: material.sea.shore.exists(),
+            // Blending would mix up what the checks measure.
+            shore: material.sea.shore.exists() && material.sea.show_depth == 0,
         }
     }
 }
@@ -314,7 +320,7 @@ fn shader() -> ShaderRef {
     ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("water.wesl")).with_source("embedded"))
 }
 
-/// The sea is number 0, the patches count from 1. The shader reads the number from the `MeshTag`.
+/// The sea is number 0, the patches count from 1, and [`breaker`] has numbers of its own. The shader reads the number from the `MeshTag`.
 #[derive(Component)]
 struct Water(u32);
 
@@ -338,7 +344,7 @@ struct Prepared {
     /// The sea floor and where it starts in the buffer.
     floor: Option<(Floor, u32)>,
     /// Names of everything that makes up the ground, if there is a shore.
-    ground: Vec<String>,
+    ground: Vec<(String, Pose)>,
 }
 
 /// Corners of a hull known only by its float columns, which are upright boxes of unknown width.
@@ -355,6 +361,8 @@ fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
 
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
+        bevy::shader::load_shader_library!(app, "breaker.wesl");
+        bevy::shader::load_shader_library!(app, "swash.wesl");
         embedded_asset!(app, "water.wesl");
         crate::drops::add(app);
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
@@ -364,7 +372,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<EyeInWater>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
-            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, view_grid::ViewGridPlugin))
+            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, wet::WetPlugin, view_grid::ViewGridPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.after(film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
@@ -375,7 +383,7 @@ fn spawn(
     mut commands: Commands,
     data: Res<SceneData>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<WaterMaterial>>,
+    (mut materials, mut wets): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<wet::WetMaterial>>),
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
     mut sprays: ResMut<Assets<SprayMaterial>>,
@@ -417,7 +425,7 @@ fn spawn(
     }
     let floor = Floor::new(&data).map(|floor| {
         let first = interiors.len() as u32;
-        interiors.extend(&floor.nodes);
+        interiors.extend(floor.packed());
         (floor, first)
     });
     if interiors.is_empty() {
@@ -457,6 +465,9 @@ fn spawn(
     // The shore's waves are drawn on the mesh, which the grid doesn't know about.
     let view_grid = ViewGrid::new(prepared.swell.ripples.is_some() && prepared.floor.is_none(), &mut buffers);
     let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
+    if prepared.floor.is_some() {
+        commands.insert_resource(wet::Shore::new(&mut wets, interiors.clone()));
+    }
     let material = materials.add(WaterMaterial {
         grid: view_grid.place,
         points: view_grid.points.clone(),
@@ -497,6 +508,21 @@ fn spawn(
             NotShadowCaster,
         ));
     }
+    let breaking = prepared.floor.as_ref().map(|(floor, _)| {
+        let height = prepared.swell.significant;
+        Square::all(floor, shore::parts(height).y, 0.2 * height)
+    });
+    let square = meshes.add(grid::square_mesh());
+    for one in breaking.into_iter().flatten() {
+        commands.spawn((
+            (Water(one.tag()), one, Visibility::Hidden),
+            MeshTag::new(one.tag()),
+            Mesh3d(square.clone()),
+            MeshMaterial3d(material.clone()),
+            NoFrustumCulling,
+            NotShadowCaster,
+        ));
+    }
     commands.insert_resource(view_grid);
     commands.insert_resource(prepared);
 }
@@ -524,10 +550,10 @@ fn update(
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
     (rain, rainy, mut eye_in_water): (Option<Res<Rain>>, Query<&Rainy>, ResMut<EyeInWater>),
-    (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
+    (checks, mirror, look): (Res<WaterChecks>, Res<WaterMirror>, Option<Res<Look>>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
-    mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
+    mut water: Query<(&Water, Option<&Square>, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
     (bursts, air): (Res<film::Bursts>, Res<Air>),
@@ -557,6 +583,9 @@ fn update(
     }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
+    if terms.shore.exists() && terms.pixel == 0.0 {
+        terms.shore.curls = breaker::reach(look.map(|look| look.quality).unwrap_or_default());
+    }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     terms.rain = rings(rain.as_deref(), &rainy);
     eye_in_water.0 =
@@ -568,14 +597,19 @@ fn update(
     // Traced water is exact everywhere, so it needs no patches. The mirror still asks them where ships are.
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
-    let current = water.iter().next().and_then(|(_, _, material)| materials.get(&material.0));
+    let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
     if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
         other.keep_every_pixel = keep_every_pixel.0;
         let other = materials.add(other);
-        water.iter_mut().for_each(|(_, _, mut material)| material.0 = other.clone());
+        water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
     }
-    for (water, mut visibility, material) in &mut water {
-        visibility.set_if_neq(if water.0 <= drawn_patches { Visibility::Inherited } else { Visibility::Hidden });
+    let shore = &terms.shore;
+    for (water, square, mut visibility, material) in &mut water {
+        let shown = match square {
+            Some(square) => square.in_view(shore.low, view.sea_level, view.eye, shore.curls, &frustum),
+            None => water.0 <= drawn_patches,
+        };
+        visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
         // All of them share one material.
         if water.0 == 0
             && let Some(mut material) = materials.get_mut(&material.0)
