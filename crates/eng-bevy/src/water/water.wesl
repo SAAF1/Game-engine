@@ -140,6 +140,7 @@ struct Sea {
     top: f32,
     pixel: f32,
     bunching: f32,
+    wind: f32,
     chop_ends: vec2<f32>,
     mark_count: u32,
     since: f32,
@@ -1411,13 +1412,23 @@ struct Surface {
     unseen: f32,
     /// How much of the sky ripples leave free here: less than 1 between them, more on their tops, 1 on average.
     open: f32,
+    /// Slope variance of the shortest ripples, which nobody ever sees one by one.
+    rough: f32,
 }
+
+/// Metres per second of wind that begin to raise ripples, and that raise all of them. In a light wind the lulls are
+/// below that, and the water there lies like glass between ruffled patches.
+const LULL: vec2<f32> = vec2(1.4, 2.6);
 
 /// How much darker it is between ripples: they hide the sky from each other.
 const HOLLOW: f32 = 1.6;
 
 /// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
 const FAR_LIGHT: f32 = 1.8;
+
+/// Waves less steep than this hide less of the sky from each other. A breeze's are a little steeper. A calm's swell
+/// tilts by a degree and hides nothing: measured against its own steepness, it lay on the horizon in black and white bars.
+const HIDES: f32 = 0.25;
 
 /// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
 /// sea, mostly in a breeze: a gale has plenty already.
@@ -1496,6 +1507,8 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         var bunched = 0.0;
         var short = 0.0;
         var long = 0.0;
+        let raised = smoothstep(LULL.x, LULL.y, gusts * sea.wind);
+        out.rough *= max(raised * raised, 0.02);
         for (var i = 0u; i < 4u; i++) {
             var ripple = tile(i, rest, dx, dy);
             // Measured spectra leave the shortest ripples too faint to be seen crisply on a screen.
@@ -1504,6 +1517,10 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
             }
             if i == 3u {
                 ripple *= vec4(1.5, 1.5, 2.25, 1.5);
+            }
+            // The chop came from further off, so it runs on through a lull.
+            if i > 1u {
+                ripple *= vec4(raised, raised, raised * raised, raised);
             }
             if i == 0u {
                 long = gusts * ripple.w;
@@ -1526,8 +1543,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
         // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
         let coarse = smoothstep(0.02, 0.3, sqrt(length(dx) * length(dy)));
-        let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, 1e-6);
-        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
+        let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, HIDES);
+        let far_light = mix(1.0, FAR_LIGHT, saturate(sea.steepest / HIDES));
+        out.open = clamp(mix(0.9, far_light, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -2254,7 +2272,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u));
         return picture;
     }
-    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
+    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 1.0, sea.roughness);
     @if(GRID && !TRACED && !FROM_DEPTH)
     let hit = place_in_grid(in.world, in.rest);
     @if(GRID) {
@@ -2283,7 +2301,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
     if windy {
-        slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
+        slope -= unseen_tilt(0.5 * (water.rough + water.hidden), to_eye);
     }
     @if(!SEA_NO_SHORE)
     let ground = floor_at(in.rest);
@@ -2456,7 +2474,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         pbr.world_normal = -normal;
         pbr.N = -normal;
     }
-    let mirror = sqrt(sqrt(sea.roughness + 2.0 * (water.hidden + fallen.hidden)));
+    let mirror = sqrt(sqrt(water.rough + 2.0 * (water.hidden + fallen.hidden)));
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
@@ -2472,7 +2490,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
     // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
     let usual_share = F_AB(pbr.material.perceptual_roughness, square);
-    let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
+    let share = water_mirrors(square, 0.5 * (water.rough + water.hidden));
     // Bevy also dims the sky in what mirrors less than 2%. `bell` is about the sun alone.
     let dimmed = min(0.99 * bell, 1.0) / 0.99;
     let corrected = mix(share / (0.02 * bell * usual_share.x + usual_share.y), 1.0, bubbles) / dimmed;
