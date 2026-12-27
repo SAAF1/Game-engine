@@ -71,6 +71,13 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | Store the added-up waves, on the open sea and near a shore | 3–5 ms on deck, >10 where the sea fills the view | 25–29× fewer wave sums in the storm. **One stray reading on a virtual Mac had it slower: open** | at most 0.82 pixels and 1 cm beside a hull | kept, to be measured |
 | – the same with the first, coarser settings | a little more | – | up to 1.64 pixels through a narrow lens and 11 cm beside a distant hull; three tests failed | dropped |
 | Lightest men (2,800 triangles, not 9,900) for crowds and shadows | 5–8 ms with idea 7 | crowd: 2.59 → 1.11 million triangles | none seen | kept |
+| Far men (458 triangles in one part, no pictures) for the two widest shadow maps and for men under 14 pixels | shadows' share of the ~20 ms that don't depend on pixels | crowd in the widest map: 2,755 → 458 triangles and 11 → 1 draws a man | 0.08 of 255 on average seen from above the deck, 0.004 from 250 m; nothing seen | kept |
+| – draw the widest shadow maps in turn | – | – | shadows on a moving ship would jump by about 2 pixels, and with far men little is left in those maps | dropped |
+| – leave ships outside the picture out of the mirror | 72,604 triangles in 40 draws | – | – | dropped, too small |
+| – ropes that keep more or less of their width | – | – | ropes kept 63% (slow turn) to 68% (slow pan), against 68% now; more or less error by view | dropped |
+| Joined picture: distance in 8 bytes a pixel, not 16 | 59 MB of memory traffic a picture at 1440p | counted, not timed | none: 45 of 45 pictures the same | kept |
+| – sharpening, tones and the last copy in one pass | ~0.2 ms | – | – | later |
+| – sketchier man from the third level, earlier | – | – | gaps in his shirt and spiky hair at 420 pixels | dropped, a level in between instead |
 | – sew the edges of the lightest shirt together | – | – | changed nothing | dropped |
 | Wear and dirt from a small stored block | 5–8 ms | this noise is read, no longer worked out per pixel. **One stray reading had it slower: open** | marks sit elsewhere, same kind | kept, to be measured |
 | `Max` draws 44% of the pixels, built up over time and sharpened | 12–21 ms | 56% of the pixels | small ties and finest foam a bit softer at 2×; 68% of ropes kept against 75% (slow pan); no trails seen | kept, off with "every pixel" |
@@ -83,7 +90,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 
 | Part | ms | What makes it fit |
 |---|---|---|
-| Depth and shadows | 2.0 | light men and ships, far maps in turn |
+| Depth and shadows | 2.0 | light men and ships, far men in the wide maps |
 | Ships and people | 3.0 | 44% of the pixels, stored noise |
 | Sea with mirror | 2.5 | stored waves, foam read and not worked out |
 | Water on deck, waves crashing over it | 1.0 | thin layers, nothing where it is dry |
@@ -94,4 +101,4 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 
 **In files of others:** `water.wesl` (following the ray, start of `fragment`), the drizzle hook, `noise()` in `surface.wesl` with bindings 101 and 102, one word (`occlusion: OverFrames`) in `golden.look.ron`, `cinema/` (join, sharpness, corner shading), the levels in `show.rs`.
 
-**Left:** Mac times; men as simple shapes in the farthest shadow map; mirror without ships outside the picture; far shadow maps in turn; fewer tile stores; drawing size that follows the time; MetalFX.
+**Left:** Mac times; men in the middle distance (about half of all triangles on deck are their single hairs); fewer tile stores; drawing size that follows the time; MetalFX.

@@ -17,14 +17,14 @@ struct Join {
 @group(0) @binding(2) var depths: texture_depth_2d;
 @group(0) @binding(3) var motions: texture_2d<f32>;
 @group(0) @binding(4) var history: texture_2d<f32>;
-/// The nearest thing around each full-size pixel in the last picture: its depth and its motion.
+/// The depths of the nearest and the farthest thing around each full-size pixel in the last picture.
 @group(0) @binding(5) var nearest_before: texture_2d<f32>;
 @group(0) @binding(6) var smooth_sampler: sampler;
 
 struct Output {
     @location(0) picture: vec4<f32>,
     @location(1) history: vec4<f32>,
-    @location(2) nearest: vec4<f32>,
+    @location(2) nearest: vec2<f32>,
 }
 
 /// Pictures that count as much as all before them together. More would smear what motion vectors can't follow.
@@ -74,8 +74,8 @@ fn before(uv: vec2<f32>) -> vec4<f32> {
     return max(sum / all, vec4(0.0));
 }
 
-fn nearest_then(at: vec2<f32>) -> vec4<f32> {
-    return textureLoad(nearest_before, clamp(vec2<i32>(at), vec2(0), vec2<i32>(join.full) - 1), 0);
+fn nearest_then(at: vec2<f32>) -> vec2<f32> {
+    return textureLoad(nearest_before, clamp(vec2<i32>(at), vec2(0), vec2<i32>(join.full) - 1), 0).xy;
 }
 
 fn same_place(a: f32, b: f32) -> bool {
@@ -154,7 +154,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     if join.fresh != 0.0 || !inside {
         out.picture = vec4(undim(from_tones(soft)), 1.0);
         out.history = vec4(from_tones(soft), 0.3);
-        out.nearest = vec4(nearest, farthest, 0.0, 0.0);
+        out.nearest = vec2(nearest, farthest);
         return out;
     }
 
@@ -198,6 +198,6 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let joined = mix(held, color, share / (so_far + share));
     out.history = vec4(max(from_tones(joined), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
-    out.nearest = vec4(nearest, farthest, 0.0, 0.0);
+    out.nearest = vec2(nearest, farthest);
     return out;
 }

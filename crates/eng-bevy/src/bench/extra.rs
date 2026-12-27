@@ -156,6 +156,7 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("small things' coarsest detail level (below zero is what that saves)", |change| {
             change.without_coarsest = 1
         }),
+        line("small things' two coarsest detail levels (the same)", |change| change.without_coarsest = 2),
         line("three quarters of all pixels", |change| {
             change.size = (change.size.0 / 2, change.size.1 / 2);
         }),

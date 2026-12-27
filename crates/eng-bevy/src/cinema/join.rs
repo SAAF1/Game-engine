@@ -341,8 +341,8 @@ fn prepare(
 }
 
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
-/// Depth needs all of its digits.
-const NEAREST: TextureFormat = TextureFormat::Rgba32Float;
+/// Depth needs all of its digits. Two depths and nothing else, because this is as large as the finished picture.
+const NEAREST: TextureFormat = TextureFormat::Rg32Float;
 
 pub(super) fn join(
     view: ViewQuery<(&ViewTarget, &Joining, &Histories)>,
