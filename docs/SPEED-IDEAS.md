@@ -392,7 +392,7 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **From a deck the sea is no longer what costs most.** Calm, breeze and battle spend about 20 ms on the rest.
 - **It drizzles in every `Overcast` scene** (`drizzle: 0.35` in the look), also in the calm one. The fine rain costs 3.7 ms in the battle, and the end of the picture is as dear in the calm (7.5 ms against 3.6 at sunset). So a dry grey day is that much faster already, and the cheaper rain helps all of these scenes.
 - **The light of the sky, 3 ms:** two ships, clean pair in job 11: 27.4 ms with many skies, 24.4 with one (`--one-sky`). It becomes the default.
-- **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
+- **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7, calm sea 17.6** (21.9 before)**.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
 - **What is left without rain and with one sky,** by earlier tests: building up to full size 3.5, shadows 2 to 3.5, surface noise 2.4, the depth pass 1. The rest, 5 to 6 ms, hasn't been taken apart yet: job 13.
 
 ## Not a lighter version: not at all
@@ -410,6 +410,17 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 **Three depths for crew:** near a player, a full body that collides and can be pushed. Farther, a stored movement that follows the deck. Out of reach, no man at all: one gun crew is a timer and a few numbers (men left, loaded, aimed at what), and it sends the same "gun fired" as the full one. So ball, flash, smoke, sound and damage don't know the difference.
 
 **Rules that keep it honest:** depth follows the distance to any player and what can touch what, **never where a camera looks**: turning round mustn't change a battle, and saves, replays and two players depend on it ([ADR-010](decisions/ADR-010-keep-multiplayer-possible.md)). Numbers carry over in both directions: three men lost far away are missing when one comes near. A ship close enough to be boarded or watched through a spyglass has her men back before one can see it.
+
+**What does follow the look** (`@saaf1`, the same day): everything that exists only for the picture. Look away and a man, a ship or a wave keeps only its place and what it is doing. Look back and it is there in the same picture, because a pose is a function of the clock: nothing has to catch up. This holds for every lens, so a spyglass drops all that lies outside it. Checked in the code of `night/men` (af46c9a9):
+
+| | Outside the view |
+|---|---|
+| Meshes, and the points of the sea | Not drawn. The sea's points cover only the view |
+| **A man's bones** | **Still moved in every picture:** `keep_time` in `character/moves.rs` rests only men whom the game itself has hidden. To do |
+| Shadows into the view | Drawn, as they must be. Leaving out the ones that can't reach it exists, but saved nothing on the Mac |
+| The mirror on the water | Has its own view. A man out of sight can still be mirrored |
+
+So a man may rest only if the camera, the mirror and his shadow all do without him, with a margin for a fast turn. It saves the processor's time, not the graphics card's.
 
 **What it gives:** drawing, at most what men cost now, 2 to 7 ms a picture, and more once smoke hides whole ships. Simulating runs beside the picture, so there it buys larger battles rather than a faster picture. Crew logic belongs to the game, the switch between depths to the engine. The hidden things come first, the crew's depths with the fighting.
 
