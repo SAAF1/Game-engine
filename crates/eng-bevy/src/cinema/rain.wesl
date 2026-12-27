@@ -408,7 +408,7 @@ fn curtain(ray: vec3<f32>) -> f32 {
     let foot = rain.curtains.xy + (there.xz + rain.lean * there.y) / rain.curtains.w;
     let thick = 0.72 * smooth_noise(foot, 21u) + 0.28 * smooth_noise(3.0 * foot, 23u);
     // Higher up they are lost in the clouds they fall from.
-    return smoothstep(0.42, 0.72, thick) * (1.0 - smoothstep(0.08, 0.5, ray.y));
+    return smoothstep(0.4, 0.78, thick) * (1.0 - smoothstep(0.08, 0.5, ray.y));
 }
 
 /// Blended over the picture: all drops too far away to see one by one.
@@ -437,13 +437,13 @@ fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let seen = min(length(away) * 0.001 / max(code, 1e-9), most);
         // Metres of it in each shell. The first begins where drops are streaks.
         let reach = clamp(vec3(seen) - vec3(12.0, 50.0, 180.0), vec3(0.0), vec3(38.0, 130.0, 20000.0));
-        // They begin where the last shell does and are thickest from there to twice as far.
-        let part = 1.0 - exp(-max(seen - 0.35 * rain.curtains.z, 0.0) / (0.5 * rain.curtains.z));
+        // They thicken slowly, or a hill in front of them would shine.
+        let part = 1.0 - exp(-max(seen - 0.1 * rain.curtains.z, 0.0) / (0.3 * rain.curtains.z));
         let through = exp(-rain.density * dot(reach, thick)) * (1.0 - min(3.0 * rain.gloom, 0.95) * hung * part);
         amount += weight * (1.0 - through);
         beyond += weight * part;
     }
     // The thicker it falls ahead, the less light comes through to the eye.
-    let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.7 * (hung - 0.2) * beyond);
+    let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.2 * (hung - 0.2) * beyond);
     return vec4(light(ray, 2.5) * shade, amount);
 }
