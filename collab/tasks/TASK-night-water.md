@@ -233,6 +233,16 @@ All of them with one last step, which is off since. So 60 pictures a second (16.
 - **Hooks in files of others:** `water.wesl` (spray part only), three lines in `water/mod.rs`. **Cost:** 5184 cards for crests, those behind the camera left out at once, one more texture read for each spray pixel. Not measured on a graphics card. **Off switch:** `NoSplashes`; `Low` draws only the crests within 50 m. `Tossed` costs nothing while it is empty.
 - **Left:** mist close to the camera is still a little patchy. The wisps are thin, so in a flat light they hardly show.
 
+**Gemini's round 16:** three of its mistakes were in my files, all true, now fixed and each with a test: a ship on her side had no direction to throw water in, marks of fallen things vanished at once when the table was full, water on deck lost its up when a ship was turned over within one step. A fourth, in `gleam.wesl`, wasn't the zero it named, but the floor's slope was wrong along the picture's edge; fixed too.
+
+**Step 10, tests still running: wet decks mirror the sails.** Pictures: `splash/12-deck-before.jpg` and `12-deck-after.jpg`, the same moment, to lay beside Gemini's `a/05-deck-wet-3.jpg`.
+- The mirror on wet wood only found what the picture shows, and 20 m away at most, so looking down on deck it never found a sail. Now the 12 nearest large flat things within 60 m are in a list (`cinema/flats.rs`), and each wet pixel asks where its ray meets them. Water that stands on deck uses the same list.
+- **For everyone:** sails are found by themselves, once per ship, when something first gets wet: cloth that light shines through, nearly flat, 6 m² or more. Anything else joins by getting the component `eng_bevy::cinema::Flats`: four corners, a color, how much light goes through.
+- **Cost, counted and not measured:** 12 plane tests without any texture read, then at most 4 reads where a ray hits. The search in the picture got shorter in return, from 13 steps to 11 for a film and from 28 to 23 for a puddle, each a depth read, three times per pixel. More pixels take part, though: wet wood seen from above mirrors 0.4% or more of what is over it and used to be skipped. Please time it on the Mac. **Off switch:** `wet_mirror: false`.
+- **For Rain:** wet wood still looks too grey beside the target. It wants to be darker and keep its brown where it is soaked (`surface.wesl`, the line that raises the color to 1.3). That is your file, so I left it.
+- **Hooks in files of others:** `gleam.rs` and `gleam.wesl` (the lead gave me this step), `sky_light` split off in `through_air.wesl`, one word in `roofs.rs`, a few lines in `cinema/mod.rs`.
+- **Left:** a sail is mirrored as a flat sheet of one color where the picture doesn't show it, without its seams and shadows.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
