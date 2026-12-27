@@ -275,3 +275,5 @@ MAC-LOOP, JOB 24-everything-joined (e58d8c4e)
   the line in the middle. Whether the scene changes (waves that break) or the Mac got warm is not known; the parts after it were not slow. Its
   lines below "everything" were each measured once while that changed, so don't trust them, apart from the sea's 10.59 ms perhaps.
 - Four or more lines are NOT MEASURED in every finished part: 2 minutes are too short for test b.
+
+- The owner lets the loop run until 18:00. It was started again at 16:15, between jobs 24 and the next.
