@@ -409,6 +409,8 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 ## Four ships and 400 men, on the Mac
 **Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
 
+**Measured again without the rock** ([job 11, part 1](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/11-four-ships-fast-sea/part-1.txt), wet decks, old rain): **37.1 ms, no better than the old sea.** Left out one at a time: men 7.3, the sea 6.9, shadows 5.8, rain 5.3, haze 1.6, surface noise 1.3. The sea costs 5.1 ms of the first pass here, against about 1.5 with two ships, so something in it grows with the ships. First suspect: cutting the sea out of every hull, for each pixel. The lines below are from the old sea.
+
 A large battle in a storm, seen from a deck at 2560×1440, best quality. On battery; the second run below had the charger and was as fast. Middle of three rounds:
 
 | | Whole picture | Graphics chip |
