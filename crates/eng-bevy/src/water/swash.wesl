@@ -81,6 +81,11 @@ fn climb_of(place: vec2<f32>, number: f32) -> f32 {
     return size_of(place, number) + 0.3 * (noise_at(own, 0.25) - 0.5) + 0.14 * (noise_at(own, 1.0) - 0.5);
 }
 
+/// 0 to 1, where a thin film of water fills the gaps between the stones, so that it lies smooth and mirrors the sky.
+fn filled_at(place: vec2<f32>) -> f32 {
+    return smoothstep(0.42, 0.6, 0.65 * noise_at(place, 0.5) + 0.35 * noise_at(place + 7.0, 2.0));
+}
+
 /// A beach that faces away from the waves gets only what bends around.
 fn faces(way: vec2<f32>, travel: vec2<f32>) -> f32 {
     return 0.55 + 0.45 * saturate(0.3 + dot(way, travel));

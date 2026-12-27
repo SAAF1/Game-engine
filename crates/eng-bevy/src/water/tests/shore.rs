@@ -209,6 +209,37 @@ fn no_line_is_drawn_along_the_waters_edge() {
     assert!(middle < 0.12 && most < 0.3, "a line runs along the water's edge");
 }
 
+/// On black ground, seen from low down, all light is mirrored sky. Where the water has just left, a film still fills
+/// the gaps in some patches and mirrors it, and pebbles in between stay dark. It once was one dull gray.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn ground_that_the_water_just_left_mirrors_the_sky_in_patches() {
+    let _alone = alone();
+    let mut studio = painted_beach(&windy(20.0), Color::BLACK);
+    let wide = studio.size.x as usize;
+    let mut left = Vec::new();
+    for time in [33.4, 34.1, 34.8, 35.5] {
+        studio.aim(DVec3::ZERO, DVec3::new(6.0, 3.5, 10.0), Vec3::new(0.0, -0.3, -1.0), 0.4, time);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        studio.shoot(WaterChecks::default());
+        let light: Vec<f32> = studio.photograph().into_iter().map(|(.., pixel)| pixel[1]).collect();
+        // Three pixels beside the edge, because smoothing spreads it. The beach rises to the right.
+        for at in (0..water.len()).filter(|at| at % wide + 4 < wide) {
+            if water[at].is_some_and(|p| p.z > -15.0) && water[at + 1..at + 4].iter().all(Option::is_none) {
+                left.push(light[at + 3]);
+            }
+        }
+    }
+    assert!(left.len() > 300, "the picture shows too little of the water's edge");
+    left.sort_by(f32::total_cmp);
+    let quarter = left.len() / 4;
+    let mean = |of: &[f32]| of.iter().sum::<f32>() / of.len() as f32;
+    let (dark, bright) = (mean(&left[..quarter]), mean(&left[left.len() - quarter..]));
+    println!("{} places beside the water: light {dark} at the darkest quarter, {bright} at the brightest", left.len());
+    assert!(bright > 0.013, "no wet ground mirrors the sky");
+    assert!(dark < 0.2 * bright, "all of the wet ground is one mirror");
+}
+
 /// Near its top a wave is thin, so light comes through it from behind, and it is green there. It once was one dark
 /// wall from its foot to its crest.
 #[test]

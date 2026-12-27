@@ -15,7 +15,7 @@ import bevy_pbr::render::{
 };
 import super::splash::{left_by, Left, Mark};
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
-import super::swash::{between, climb_of, climbed, early, faces, noise_at, random, size_of, unpacked, Bed, RISING, ShoreTerm};
+import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, random, size_of, unpacked, Bed, RISING, ShoreTerm};
 @if(PREPASS_PIPELINE)
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
@@ -1930,6 +1930,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var roll = 0.0;
     // How much light comes through a steep wave from behind: much, near its thin top.
     var thinned = 0.0;
+    var ground_slope = vec2(0.0);
     if ground.share > 0.0 {
         let step = max(0.08, pixel);
         let here = swash(in.rest, ground, 0.0);
@@ -1940,6 +1941,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         }
         let ground_east = floor_at(in.rest + vec2(step, 0.0));
         let ground_south = floor_at(in.rest + vec2(0.0, step));
+        ground_slope = vec2(ground_east.height - ground.height, ground_south.height - ground.height) / step;
         let east = swash(in.rest + vec2(step, 0.0), ground_east, 0.0);
         let south = swash(in.rest + vec2(0.0, step), ground_south, 0.0);
         let own = vec2(east.height - here.height, south.height - here.height) / step;
@@ -1997,16 +1999,19 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let rough = surf * 0.8;
         let place = select(in.rest + carried, in.world.xz - downhill * in.world.y, fall.heap > 0.1);
         // The roll is round: its front stands up steeply, and it slopes down again behind.
-        let deeper = own - vec2(ground_east.height - ground.height, ground_south.height - ground.height) / step;
+        let deeper = own - ground_slope;
         slope += roll * mix(7.0, -3.0, smoothstep(0.02, 0.08, depth)) * deeper;
         slope += rough * (vec2(lumps(place + vec2(lump, 0.0)), lumps(place + vec2(0.0, lump))) - lumps(place)) / lump;
     }
-    // A thin film follows every pebble, as in `wet.wesl`.
-    let film = ground.share * (1.0 - smoothstep(0.02, 0.1, depth)) * (1.0 - smoothstep(0.02, 0.1, pixel));
+    // A thin film lies as the ground does and follows every pebble, as in `wet.wesl`.
+    let film = ground.share * (1.0 - smoothstep(0.02, 0.1, depth)) * (1.0 - roll);
+    var filled = 0.0;
     if film > 0.0 {
-        // Where it only just runs back, it fills the gaps between them, and mirrors the sky.
-        let filled = smoothstep(0.35, 0.65, noise(in.rest, 0.5)) * smoothstep(0.03, 0.06, depth);
-        slope = mix(slope, mix(0.6, 0.1, filled) * (vec2(noise(in.rest, 16.0), noise(in.rest + 9.0, 16.0)) - 0.5), film * (1.0 - roll));
+        // Where it fills the gaps between them, it is smooth and mirrors the sky.
+        filled = filled_at(in.rest + sea.noise_origin);
+        let uneven = mix(0.6, 0.05, filled) * (1.0 - smoothstep(0.02, 0.1, pixel));
+        let pebbles = vec2(noise(in.rest, 16.0), noise(in.rest + 9.0, 16.0)) - 0.5;
+        slope = mix(slope, ground_slope - uneven * pebbles, film);
     }
     slope += fallen.slope;
     var normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) + leaning);
@@ -2084,7 +2089,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         pbr.world_normal = -normal;
         pbr.N = -normal;
     }
-    let mirror = sqrt(sqrt(sea.roughness + 2.0 * (water.hidden + fallen.hidden)));
+    // Wind can't ripple a film.
+    let mirror = mix(sqrt(sqrt(sea.roughness + 2.0 * (water.hidden + fallen.hidden))), mix(0.2, 0.08, filled), film);
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
@@ -2099,12 +2105,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
     // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
     let usual_share = F_AB(pbr.material.perceptual_roughness, square);
-    let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
+    let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden) * (1.0 - film));
     // Bevy also dims the sky in what mirrors less than 2%. `bell` is about the sun alone.
     let dimmed = min(0.99 * bell, 1.0) / 0.99;
     let corrected = mix(share / (0.02 * bell * usual_share.x + usual_share.y), 1.0, bubbles) / dimmed;
+    let open = mix(water.open, 1.0, max(bubbles, film));
     // The ship hides the sky behind it.
-    pbr.specular_occlusion = corrected * mix(water.open, 1.0, bubbles) * (1.0 - ship.a);
+    pbr.specular_occlusion = corrected * open * (1.0 - ship.a);
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * share * water.open, 0.0);
