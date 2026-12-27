@@ -2818,6 +2818,7 @@ dependencies = [
  "eng-input",
  "eng-ocean",
  "eng-physics",
+ "libm",
  "ron",
  "serde",
  "serde_ignored",

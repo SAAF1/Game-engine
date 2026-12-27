@@ -1,5 +1,7 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
+mod aboard;
+mod blows;
 mod breaker;
 mod chop;
 mod film;
@@ -9,6 +11,8 @@ pub mod mirror;
 mod ripples;
 mod sea;
 mod shore;
+mod splash;
+mod spouts;
 mod spray;
 #[cfg(test)]
 mod tests;
@@ -53,6 +57,9 @@ use std::collections::HashMap;
 use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
+pub use blows::Moments;
+pub use splash::NoSplashes;
+
 pub struct WaterPlugin;
 
 /// Whether the camera is in the water that the picture shows. Only kept up to date while it rains.
@@ -70,7 +77,7 @@ fn in_water(prepared: &Prepared, frame: &CurrentFrame, eye: DVec3) -> bool {
     }
     !prepared.masks.iter().any(|(name, mask)| {
         let ship = frame.0.objects.iter().find(|o| o.name == *name);
-        ship.is_some_and(|ship| hulls::is_inside(mask, ship.value.point_to_local(eye).as_vec3()))
+        ship.is_some_and(|ship| mask.contains(ship.value.point_to_local(eye).as_vec3()))
     })
 }
 
@@ -255,8 +262,11 @@ struct SeaTerms {
     bunching: f32,
     /// Up to where the two tiles of chop have a shape, in metres. Further out it would be less than a pixel.
     chop_ends: Vec2,
+    mark_count: u32,
     /// Seconds since the last picture, for motion vectors.
     since: f32,
+    /// What fell into the sea lately. Has to start at a multiple of 16 bytes.
+    marks: [splash::Mark; splash::MARKS],
     /// The real waves' phases when the last picture was drawn, for motion vectors.
     phases_before: [Vec4; MAX_WAVES / 4],
     air: Air,
@@ -343,6 +353,8 @@ struct Prepared {
     masks: HashMap<String, MaskMesh>,
     /// The simulation's sea.
     ocean: Box<dyn WaterSurface>,
+    /// The same sea for looks at other moments than the picture's. It only remembers the last moment it worked out.
+    past: Box<dyn WaterSurface>,
     /// The sea floor and where it starts in the buffer.
     floor: Option<(Floor, u32)>,
     /// Names of everything that makes up the ground, if there is a shore.
@@ -374,10 +386,23 @@ impl Plugin for WaterPlugin {
             .init_resource::<EyeInWater>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
-            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, wet::WetPlugin, view_grid::ViewGridPlugin))
+            .add_plugins((
+                mirror::MirrorPlugin,
+                film::FilmPlugin,
+                splash::SplashPlugin,
+                wet::WetPlugin,
+                view_grid::ViewGridPlugin,
+            ))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
-            .add_systems(Update, update.after(film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+            .add_systems(
+                Update,
+                update
+                    .after(film::Soak)
+                    .after(splash::Throw)
+                    .in_set(SceneSet::Draw)
+                    .run_if(resource_exists::<Prepared>),
+            );
     }
 }
 
@@ -434,9 +459,11 @@ fn spawn(
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
     let swell = Swell::new(sea);
-    let ocean: Box<dyn WaterSurface> = match GerstnerOcean::new(sea.clone()) {
-        Ok(ocean) => Box::new(ocean),
-        Err(_) => Box::new(FlatWater::default()),
+    let ocean = || -> Box<dyn WaterSurface> {
+        match GerstnerOcean::new(sea.clone()) {
+            Ok(ocean) => Box::new(ocean),
+            Err(_) => Box::new(FlatWater::default()),
+        }
     };
     let masks =
         (data.models.iter()).filter_map(|(name, model)| Some((name.clone(), model.interior_mask.clone()?))).collect();
@@ -448,7 +475,8 @@ fn spawn(
         hulls,
         floating,
         sides,
-        ocean,
+        ocean: ocean(),
+        past: ocean(),
         ground: if floor.is_some() { shore::ground(&data) } else { Vec::new() },
         floor,
     };
@@ -496,6 +524,7 @@ fn spawn(
             None,
         ),
     });
+    commands.insert_resource(aboard::FoamPattern(lace.clone()));
     let sea = materials.get(&material).expect("just added").sea.clone();
     commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
@@ -571,7 +600,7 @@ fn update(
     mut water: Query<(&Water, Option<&Square>, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
-    (bursts, air): (Res<film::Bursts>, Res<Air>),
+    (bursts, marks, air): (Res<film::Bursts>, Res<splash::Marks>, Res<Air>),
     mut last: Local<Option<f64>>,
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
@@ -602,6 +631,7 @@ fn update(
         terms.shore.curls = breaker::reach(look.map(|look| look.quality).unwrap_or_default());
     }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
+    (terms.marks, terms.mark_count) = (marks.0, marks.1);
     terms.rain = rings(rain.as_deref(), &rainy);
     eye_in_water.0 =
         rain.is_some_and(|rain| rain.share() > 0.0) && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
@@ -756,6 +786,8 @@ fn sea_terms(
             let end = |i: usize| 4.5 * chop.tiles[i].variances()[0].sqrt() as f32 / (0.2 * view.pixel);
             Vec2::new(end(0), end(1))
         }),
+        marks: default(),
+        mark_count: 0,
         since: (t - before) as f32,
         phases_before: swell.real_phases(origin.0, before),
         air: Air::default(),
