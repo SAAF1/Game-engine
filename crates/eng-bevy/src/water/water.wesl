@@ -9,6 +9,7 @@ import bevy_pbr::render::{
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
 };
+import super::splash::{left_by, Left, Mark};
 @if(PREPASS_PIPELINE)
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
@@ -130,7 +131,9 @@ struct Sea {
     pixel: f32,
     bunching: f32,
     chop_ends: vec2<f32>,
+    mark_count: u32,
     since: f32,
+    marks: array<Mark, 12>,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
 }
@@ -1622,7 +1625,12 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
-    let passed = wakes(in.world.xz, ships.distance, dx, dy);
+    var passed = wakes(in.world.xz, ships.distance, dx, dy);
+    // Where something fell in, see `splash.wesl`.
+    for (var i = 0u; i < sea.mark_count; i++) {
+        let fell = left_by(sea.marks[i], in.rest, pixel);
+        passed = Wake(max(passed.foam, fell.foam), max(passed.milky, fell.milky), passed.slope + fell.slope);
+    }
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
     @if(TRACED)

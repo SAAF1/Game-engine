@@ -1,6 +1,7 @@
 use crate::facing::Facing;
 use crate::metrics::outline;
 use crate::players::Player;
+use crate::splash::Meeting;
 use crate::*;
 use std::collections::BTreeMap;
 
@@ -46,6 +47,10 @@ pub struct Runner<P> {
     /// By place in the scenario, those that already have.
     lost_objects: Vec<usize>,
     lost_people: Vec<usize>,
+    /// By place in the scenario, how each object and person meets the water. `None` for what never can.
+    meetings: Vec<Option<Meeting>>,
+    /// No wave is higher.
+    highest_water: f64,
     forces: Vec<ForceAt>,
     frame: Frame,
 }
@@ -66,6 +71,7 @@ pub struct Flight {
     radius: f64,
     /// `None` once it has sunk.
     body: Option<BodyId>,
+    meeting: Meeting,
 }
 
 /// A place on an object. `local` is in the object's own space, so it can be compared while the object moves.
@@ -99,6 +105,7 @@ impl<P: PhysicsApi> Runner<P> {
         let models = load_models(path, &scenario)?;
 
         let (mut bodies, mut floats) = (Vec::new(), Vec::new());
+        let mut meetings = Vec::new();
         let mut lowest = sea.as_ref().map(|_| 0.0);
         for object in &scenario.objects {
             let fail = |message: String| SimError::Scenario {
@@ -113,6 +120,7 @@ impl<P: PhysicsApi> Runner<P> {
             {
                 lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
+            meetings.push(Meeting::of(&body));
             let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
             for ladder in &object.ladders {
                 physics.add_ladder(body, ladder).map_err(|e| fail(e.to_string()))?;
@@ -126,6 +134,7 @@ impl<P: PhysicsApi> Runner<P> {
                 path: path.to_owned(),
                 message: format!("character `{name}`: {e}"),
             })?);
+            meetings.push(Some(Meeting::of_person(value)));
         }
 
         let named = |name: &String| Named { name: name.clone(), value: Pose::IDENTITY };
@@ -145,6 +154,7 @@ impl<P: PhysicsApi> Runner<P> {
                 None => None,
             }));
         }
+        let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let mut runner = Self {
             steering_for: Vec::new(),
             path: path.to_owned(),
@@ -165,10 +175,15 @@ impl<P: PhysicsApi> Runner<P> {
             bottom: lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH),
             lost_objects: Vec::new(),
             lost_people: Vec::new(),
+            meetings,
+            highest_water,
             forces: Vec::new(),
             frame,
         };
         runner.update_frame()?;
+        // What lies in the water from the start doesn't fall into it.
+        runner.find_splashes()?;
+        runner.frame.splashes.clear();
         Ok(runner)
     }
 
@@ -281,6 +296,7 @@ impl<P: PhysicsApi> Runner<P> {
                         hit: None,
                         radius: *radius,
                         body: Some(ball),
+                        meeting: Meeting::of_ball(*radius, *mass),
                     });
                 }
                 _ => {}
@@ -441,6 +457,39 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
+    /// Notices what has just gone into the water.
+    fn find_splashes(&mut self) -> Result<(), SimError> {
+        self.frame.splashes.clear();
+        let Some(ocean) = &self.ocean else { return Ok(()) };
+        // Below the waterline a ship is dry inside.
+        let holds: Vec<_> = (self.scenario.objects.iter().zip(&self.frame.objects))
+            .filter_map(|(o, now)| Some((now.value, self.models.get(&o.name)?.interior_mask.as_ref()?)))
+            .collect();
+        let dry = |p: DVec3| holds.iter().any(|(pose, mask)| mask.contains(pose.point_to_local(p).as_vec3()));
+        let water = splash::Water { ocean: ocean.as_ref(), time: self.tick as f64 * DT, highest: self.highest_water, dry };
+        let objects = self.scenario.objects.len();
+        for (i, meeting) in self.meetings.iter_mut().enumerate() {
+            let Some(meeting) = meeting else { continue };
+            let (what, pose, motion) = if i < objects {
+                let body = self.physics.body(self.bodies[i])?;
+                (Lost::Object(self.scenario.objects[i].name.clone()), body.pose, body.motion)
+            } else {
+                let person = self.physics.character(self.characters[i - objects])?;
+                let pose = Pose { position: person.position, rotation: DQuat::IDENTITY };
+                let motion = Motion { linear: person.velocity, angular: DVec3::ZERO };
+                (Lost::Character(self.scenario.characters[i - objects].name.clone()), pose, motion)
+            };
+            self.frame.splashes.extend(meeting.step(&water, what, &pose, motion.linear));
+        }
+        for (id, flight) in self.flights.iter_mut().enumerate() {
+            let Some(body) = flight.body else { continue };
+            let body = self.physics.body(body)?;
+            let splash = flight.meeting.step(&water, Lost::Projectile(id as u64), &body.pose, body.motion.linear);
+            self.frame.splashes.extend(splash);
+        }
+        Ok(())
+    }
+
     /// Turns new contacts of projectiles into impacts. `before` is each flying ball's velocity before the step.
     fn find_impacts(&mut self, before: &[(BodyId, usize, DVec3)]) {
         self.frame.impacts.clear();
@@ -553,7 +602,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.update_frame()?;
         self.find_impacts(&balls);
-        Ok(())
+        self.find_splashes()
     }
 
     fn frame(&self) -> &Frame {

@@ -8,6 +8,7 @@ pub mod mirror;
 mod ripples;
 mod sea;
 mod shore;
+mod splash;
 mod spray;
 #[cfg(test)]
 mod tests;
@@ -46,6 +47,8 @@ use spray::{BURSTS, Bow, Burst, SprayMaterial};
 use std::collections::HashMap;
 use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
+
+pub use splash::NoSplashes;
 
 pub struct WaterPlugin;
 
@@ -225,8 +228,11 @@ struct SeaTerms {
     bunching: f32,
     /// Up to where the two tiles of chop have a shape, in metres. Further out it would be less than a pixel.
     chop_ends: Vec2,
+    mark_count: u32,
     /// Seconds since the last picture, for motion vectors.
     since: f32,
+    /// What fell into the sea lately. Has to start at a multiple of 16 bytes.
+    marks: [splash::Mark; splash::MARKS],
     /// The real waves' phases when the last picture was drawn, for motion vectors.
     phases_before: [Vec4; MAX_WAVES / 4],
 }
@@ -339,10 +345,10 @@ impl Plugin for WaterPlugin {
             .init_resource::<KeepEveryPixel>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
-            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, view_grid::ViewGridPlugin))
+            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, splash::SplashPlugin, view_grid::ViewGridPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
-            .add_systems(Update, update.after(film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+            .add_systems(Update, update.after(film::Soak).after(splash::Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
 }
 
@@ -504,7 +510,7 @@ fn update(
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
-    bursts: Res<film::Bursts>,
+    (bursts, marks): (Res<film::Bursts>, Res<splash::Marks>),
     mut last: Local<Option<f64>>,
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
@@ -532,6 +538,7 @@ fn update(
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
+    (terms.marks, terms.mark_count) = (marks.0, marks.1);
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
     }
@@ -675,6 +682,8 @@ fn sea_terms(
             let end = |i: usize| 4.5 * chop.tiles[i].variances()[0].sqrt() as f32 / (0.2 * view.pixel);
             Vec2::new(end(0), end(1))
         }),
+        marks: default(),
+        mark_count: 0,
         since: (t - before) as f32,
         phases_before: swell.real_phases(origin.0, before),
     }

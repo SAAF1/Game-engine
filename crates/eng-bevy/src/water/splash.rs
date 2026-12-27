@@ -1,0 +1,456 @@
+//! What throws water up: things that fall into the sea. The drops are cards, placed by `drops.wesl`, and the foam and
+//! the rings they leave on the water are drawn with it, by `splash.wesl`.
+//!
+//! As with [`super::spray`], nothing is remembered between pictures. The simulation says what hit the water where, when
+//! and how hard, and everything else follows from that and the time.
+
+use super::{Prepared, sea::Swell};
+use crate::{
+    look::{Look, Quality},
+    play::{Splashed, Trails},
+    scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render},
+};
+use bevy::{
+    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
+    image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    light::NotShadowCaster,
+    math::DVec2,
+    mesh::{Indices, MeshTag, MeshVertexBufferLayoutRef, PrimitiveTopology},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
+    prelude::*,
+    render::render_resource::{
+        AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension,
+        TextureFormat,
+    },
+    shader::ShaderRef,
+};
+use eng_core::*;
+
+/// How many can throw drops at the same time, and how many leave foam. The same numbers are in the shaders.
+const STRIKES: usize = 16;
+pub const MARKS: usize = 12;
+/// Clusters of drops in the largest splash.
+const CARDS: u32 = 1600;
+/// What is smaller is lost among the ripples, metres.
+const SMALLEST: f64 = 0.08;
+
+/// Leaves splashes out, to measure what they cost.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoSplashes(pub bool);
+
+/// Something that struck the water, for the drops.
+#[derive(ShaderType, Clone, Copy, Default, Debug, PartialEq)]
+struct Strike {
+    /// In Bevy's space, when it struck.
+    place: Vec3,
+    size: f32,
+    /// How the water there moves.
+    water: Vec3,
+    ago: f32,
+    /// How fast it throws the water ahead of it, as (x, z).
+    push: Vec2,
+    radius: f32,
+    seed: f32,
+    slender: f32,
+    height: f32,
+    /// How many of the cards it gets.
+    share: f32,
+    spare: f32,
+}
+
+/// What it leaves on the water. See `splash.wesl`.
+#[derive(ShaderType, Clone, Copy, Default, Debug, PartialEq)]
+pub struct Mark {
+    place: Vec2,
+    size: f32,
+    radius: f32,
+    ago: f32,
+    life: f32,
+    reach: f32,
+    seed: f32,
+}
+
+#[derive(ShaderType, Clone, Copy, Default, Debug)]
+struct Air {
+    strikes: [Strike; STRIKES],
+    wind: Vec2,
+    cards: f32,
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+struct DropsMaterial {
+    #[uniform(0)]
+    air: Air,
+    #[texture(1)]
+    #[sampler(2)]
+    clusters: Handle<Image>,
+}
+
+impl Material for DropsMaterial {
+    fn vertex_shader() -> ShaderRef {
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("drops.wesl")).with_source("embedded"))
+    }
+    fn fragment_shader() -> ShaderRef {
+        Self::vertex_shader()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Premultiplied
+    }
+    fn depth_bias(&self) -> f32 {
+        // After see-through water, like the spray.
+        1000.0
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+/// The drops of one [`Strike`].
+#[derive(Component)]
+struct Drops(usize);
+
+/// The marks in the water now, the plainest first.
+#[derive(Resource, Clone, Default)]
+pub struct Marks(pub [Mark; MARKS], pub u32);
+
+/// Keeps the file that `water.wesl` imports from alive.
+#[derive(Resource)]
+struct Shared(#[allow(dead_code)] Handle<Shader>);
+
+pub struct SplashPlugin;
+
+impl Plugin for SplashPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "splash.wesl");
+        embedded_asset!(app, "drops.wesl");
+        let shared = AssetPath::from_path_buf(embedded_path!("splash.wesl")).with_source("embedded");
+        let shared = app.world().resource::<AssetServer>().load(shared);
+        app.insert_resource(Shared(shared))
+            .add_plugins(MaterialPlugin::<DropsMaterial>::default())
+            .init_resource::<Marks>()
+            .init_resource::<NoSplashes>()
+            .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
+            .add_systems(Update, throw.in_set(Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
+    }
+}
+
+/// When [`Marks`] are ready.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Throw;
+
+fn spawn(
+    mut commands: Commands,
+    data: Res<SceneData>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<DropsMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let Some(sea) = &data.sea else { return };
+    let wind = sea.wind.as_ref().map_or(Vec2::ZERO, |wind| {
+        let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
+        (DVec2::new(sin, -cos) * wind.wind_speed_10m).as_vec2()
+    });
+    let air = Air { wind, cards: CARDS as f32, ..default() };
+    let material = materials.add(DropsMaterial { air, clusters: images.add(clusters()) });
+    let corners = (0..CARDS).flat_map(|card| {
+        [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
+    });
+    let indices = (0..CARDS).flat_map(|card| [0, 1, 2, 0, 2, 3].map(|i| card * 4 + i));
+    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.collect::<Vec<_>>())
+        .with_inserted_indices(Indices::U32(indices.collect()));
+    let mesh = meshes.add(mesh);
+    for slot in 0..STRIKES {
+        commands.spawn((
+            Drops(slot),
+            MeshTag::new(slot as u32),
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material.clone()),
+            // Costs nothing until something falls in.
+            Visibility::Hidden,
+            Aabb::default(),
+            NoAutoAabb,
+            NotShadowCaster,
+        ));
+    }
+}
+
+/// How large the splash of so much energy is, metres. Water lifted by its own size against its weight costs as much.
+fn size_of(energy: f64) -> f64 {
+    (energy / (WATER_DENSITY * GRAVITY)).max(0.0).powf(0.25)
+}
+
+/// Seconds for which it shows on the water.
+fn life_of(size: f64) -> f64 {
+    4.0 + 7.0 * size
+}
+
+/// Where the water at `place` lies when the sea is at rest, both seen from the origin.
+fn at_rest(swell: &Swell, origin: DVec3, time: f64, place: Vec2) -> Vec2 {
+    let waves = swell.terms(origin, time);
+    let mut rest = place;
+    for _ in 0..6 {
+        let moved: Vec2 = (waves[..swell.real].iter())
+            .map(|w| w.sideways * (w.k * w.direction.dot(rest) + w.phase).cos() * w.direction)
+            .sum();
+        rest = place - moved;
+    }
+    rest
+}
+
+/// Different for every splash, and the same whenever it is drawn.
+fn seed_of(at: &Splashed) -> f32 {
+    let DVec3 { x, z, .. } = at.splash.point;
+    let mixed = (at.time * 60.0).round() * 97.0 + (x * 100.0).round() * 31.0 + (z * 100.0).round() * 57.0;
+    mixed.rem_euclid(4093.0) as f32
+}
+
+fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strike> {
+    let splash = &at.splash;
+    let size = size_of(splash.energy);
+    let ago = now - at.time;
+    // What is fast and small digs a deep, narrow pit.
+    let slender = (((size / splash.radius.max(1e-3)) - 1.0) / 9.0).clamp(0.0, 1.0).sqrt();
+    let height = size * (2.1 + 1.5 * slender);
+    let fastest = (2.0 * GRAVITY * height).sqrt();
+    if size < SMALLEST || ago < 0.0 || ago > 4.0 * (size / GRAVITY).sqrt() + 1.7 * 2.0 * fastest / GRAVITY {
+        return None;
+    }
+    let along = DVec2::new(splash.velocity.x, splash.velocity.z);
+    Some(Strike {
+        place: to_render(splash.point, origin),
+        size: size as f32,
+        water,
+        ago: ago as f32,
+        push: (along * 0.25).clamp_length_max(0.3 * fastest).as_vec2(),
+        radius: splash.radius as f32,
+        seed: seed_of(at),
+        slender: slender as f32,
+        height: height as f32,
+        share: (0.25 + 0.45 * size).min(1.0) as f32,
+        spare: 0.0,
+    })
+}
+
+fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark> {
+    let size = size_of(at.splash.energy);
+    let (ago, life) = (now - at.time, life_of(size));
+    if size < SMALLEST || ago < 0.0 || ago > life {
+        return None;
+    }
+    let place = to_render(at.splash.point, origin);
+    Some(Mark {
+        place: at_rest(swell, origin.0, at.time, Vec2::new(place.x, place.z)),
+        size: size as f32,
+        radius: at.splash.radius as f32,
+        ago: ago as f32,
+        life: life as f32,
+        reach: (at.splash.radius + size * (4.0 + 2.0 * ago)).min(at.splash.radius + 22.0 * size) as f32,
+        seed: seed_of(at) % 251.0,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn throw(
+    prepared: Res<Prepared>,
+    (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
+    (look, off): (Option<Res<Look>>, Res<NoSplashes>),
+    camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
+    mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
+    mut materials: ResMut<Assets<DropsMaterial>>,
+    mut marks: ResMut<Marks>,
+) {
+    let Ok(eye) = camera.single() else { return };
+    let now = frame.0.time;
+    let recent = || trails.1.iter().filter(|at| !off.0 && at.time <= now);
+    let mut thrown: Vec<Strike> = recent()
+        .filter_map(|at| {
+            let water = prepared.ocean.sample(at.splash.point.x, at.splash.point.z, at.time).velocity;
+            strike(at, now, water.as_vec3(), &origin)
+        })
+        .collect();
+    let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
+    thrown.sort_by(|a, b| looks(b.size, b.place).total_cmp(&looks(a.size, a.place)));
+    thrown.truncate(STRIKES);
+    let low = look.is_some_and(|look| look.quality == Quality::Low);
+    if low {
+        thrown.iter_mut().for_each(|strike| strike.share *= 0.4);
+    }
+    for (slot, mut place, mut bounds, mut visibility) in &mut drops {
+        let strike = thrown.get(slot.0);
+        visibility.set_if_neq(if strike.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        if let Some(strike) = strike {
+            place.translation = strike.place;
+            let wide = strike.radius + 1.6 * strike.height + 4.0;
+            *bounds = Aabb::from_min_max(Vec3::new(-wide, -4.0, -wide), Vec3::new(wide, 1.3 * strike.height + 3.0, wide));
+        }
+    }
+    if !thrown.is_empty() {
+        for (_, material) in materials.iter_mut() {
+            material.air.strikes = std::array::from_fn(|i| thrown.get(i).copied().unwrap_or_default());
+        }
+    }
+    let mut left: Vec<Mark> = recent().filter_map(|at| mark(at, now, &prepared.swell, &origin)).collect();
+    let plain = |m: &Mark| {
+        let place = Vec3::new(m.place.x, to_render(DVec3::ZERO, &origin).y, m.place.y);
+        looks(m.size * (1.0 - m.ago / m.life), place)
+    };
+    left.sort_by(|a, b| plain(b).total_cmp(&plain(a)));
+    left.truncate(MARKS);
+    *marks = Marks(std::array::from_fn(|i| left.get(i).copied().unwrap_or_default()), left.len() as u32);
+}
+
+/// Points along a side of the picture of clusters, which has 4 by 4 of them.
+const PICTURE: usize = 1024;
+
+/// Clusters of drops and threads of water. Each point holds the slopes of the water's skin, how thick it is and that
+/// squared. The shader shows what is thicker than some limit. Six tiles are torn sheets and threads, the six after them
+/// the drops these break into, and the last row is mist.
+fn clusters() -> Image {
+    const TILE: usize = PICTURE / 4;
+    let mut thick = vec![0.0f32; PICTURE * PICTURE];
+    let mut state = 0x9E37_79B9u32;
+    let mut random = move || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        (state >> 8) as f32 / 16_777_216.0
+    };
+    for tile in 0..16 {
+        let corner = UVec2::new(tile % 4, tile / 4).as_vec2() * TILE as f32;
+        let (drops, mist) = ((6..12).contains(&tile), tile >= 12);
+        let count = if mist { 26 } else if drops { 120 } else { 46 };
+        // Threads run up the picture, a little askew.
+        let threads: Vec<Vec3> =
+            (0..5).map(|_| Vec3::new(random() * 1.3 - 0.65, random() * 0.7 - 0.35, random())).collect();
+        for n in 0..count {
+            let (at, long, wide, peak) = if mist {
+                let (turn, out) = (random() * std::f32::consts::TAU, random().sqrt() * 0.5);
+                (Vec2::from_angle(turn) * out, 0.42, 0.42, 0.11)
+            } else if !drops && n % 3 != 0 {
+                let thread = threads[n % threads.len()];
+                let up = random() * 1.5 - 0.75;
+                let at = Vec2::new(thread.x + thread.y * up + (random() - 0.5) * 0.08, up);
+                let wide = 0.03 + 0.075 * random().powi(2);
+                (at, wide * (1.4 + 2.6 * random()), wide, 0.35 + 0.75 * random())
+            } else {
+                // Many small ones and few large ones, more of them in the middle.
+                let (turn, out) = (random() * std::f32::consts::TAU, random().powf(0.7) * 0.9);
+                let wide = 0.014 + 0.045 * random().powi(5);
+                (Vec2::from_angle(turn) * out, wide * (1.0 + 0.5 * random()), wide, 0.9 + 1.3 * random())
+            };
+            let lean = if drops { 0.0 } else { threads[n % threads.len()].y };
+            // Fewer and thinner toward the edge, so that no card shows its outline.
+            let edge = 1.0 - (at.length() / 0.95).powi(4);
+            if edge <= 0.0 || at.abs().max_element() + long > 0.97 {
+                continue;
+            }
+            let middle = corner + (at * 0.5 + 0.5) * TILE as f32;
+            let reach = (long.max(wide) * TILE as f32 / 2.0).ceil() + 1.0;
+            for y in (middle.y - reach) as usize..=(middle.y + reach) as usize {
+                for x in (middle.x - reach) as usize..=(middle.x + reach) as usize {
+                    let off = (Vec2::new(x as f32, y as f32) + 0.5 - middle) * 2.0 / TILE as f32;
+                    let d = Vec2::new((off.x - lean * off.y) / wide, off.y / long).length_squared();
+                    if d < 1.0 && x < PICTURE && y < PICTURE {
+                        thick[y * PICTURE + x] += peak * edge * (1.0 - d) * (1.0 - d);
+                    }
+                }
+            }
+        }
+    }
+    thick.iter_mut().for_each(|h| *h = 1.0 - (-1.3 * *h).exp());
+    let at = |x: usize, y: usize| thick[y.min(PICTURE - 1) * PICTURE + x.min(PICTURE - 1)];
+    let mut level: Vec<Vec4> = (0..PICTURE * PICTURE)
+        .map(|i| {
+            let (x, y) = (i % PICTURE, i / PICTURE);
+            // Round drops: the skin is steepest at their edge.
+            let round = |h: f32| h.sqrt();
+            let slope = Vec2::new(
+                round(at(x.saturating_sub(1), y)) - round(at(x + 1, y)),
+                round(at(x, y.saturating_sub(1))) - round(at(x, y + 1)),
+            );
+            let slope = (slope * 3.0).clamp_length_max(1.0) * 0.5 + 0.5;
+            Vec4::new(slope.x, slope.y, at(x, y), at(x, y).powi(2))
+        })
+        .collect();
+    let mut data = Vec::new();
+    let mut side = PICTURE;
+    // Not so small that the clusters run into each other.
+    let levels = TILE.ilog2() - 1;
+    for _ in 0..levels {
+        data.extend(level.iter().flat_map(|p| p.to_array().map(|x| (x * 255.0).round() as u8)));
+        side /= 2;
+        level = (0..side * side)
+            .map(|i| {
+                let (x, y) = (i % side * 2, i / side * 2);
+                let row = side * 2;
+                (level[y * row + x] + level[y * row + x + 1] + level[(y + 1) * row + x] + level[(y + 1) * row + x + 1])
+                    / 4.0
+            })
+            .collect();
+    }
+    let size = Extent3d { width: PICTURE as u32, height: PICTURE as u32, depth_or_array_layers: 1 };
+    let mut image =
+        Image::new_uninit(size, TextureDimension::D2, TextureFormat::Rgba8Unorm, RenderAssetUsages::RENDER_WORLD);
+    image.texture_descriptor.mip_level_count = levels;
+    image.data = Some(data);
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    image
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eng_sim::{Lost, Splash};
+
+    fn hit(energy: f64, radius: f64) -> Splashed {
+        let splash =
+            Splash { what: Lost::Projectile(0), point: DVec3::X, velocity: DVec3::NEG_Y * 10.0, radius, energy };
+        Splashed { time: 5.0, splash }
+    }
+
+    #[test]
+    fn a_harder_blow_throws_more_water_higher() {
+        let origin = Origin::default();
+        let [crate_, ball] = [hit(6e3, 0.45), hit(4e5, 0.08)].map(|at| strike(&at, 5.5, Vec3::ZERO, &origin).unwrap());
+        assert!(ball.height > 3.0 * crate_.height && ball.share > crate_.share && ball.slender > crate_.slender);
+        assert!((5.0..15.0).contains(&ball.height), "{ball:?}");
+        assert!((0.6..3.0).contains(&crate_.height), "{crate_:?}");
+        assert!(strike(&hit(0.1, 0.02), 5.5, Vec3::ZERO, &origin).is_none(), "a pebble's splash is too small to see");
+        assert!(strike(&hit(4e5, 0.08), 30.0, Vec3::ZERO, &origin).is_none(), "all drops have fallen");
+    }
+
+    #[test]
+    fn the_picture_of_clusters_has_drops_and_empty_edges() {
+        let image = clusters();
+        let data = image.data.unwrap();
+        let thick = |x: usize, y: usize| data[(y * PICTURE + x) * 4 + 2];
+        let tile = PICTURE / 4;
+        for i in 0..PICTURE {
+            for line in (0..4).map(|n| n * tile) {
+                assert_eq!((thick(line, i), thick(i, line)), (0, 0), "clusters touch at {i}");
+            }
+        }
+        let full = (0..PICTURE * PICTURE * 3 / 4).filter(|i| thick(i % PICTURE, i / PICTURE) > 60).count();
+        let share = full as f32 / (PICTURE * PICTURE * 3 / 4) as f32;
+        assert!((0.08..0.5).contains(&share), "{share} of the picture is water");
+    }
+}

@@ -11,6 +11,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
 | `wake.rs` | Where each ship has been, for her bow wave, wake and foam |
 | `spray.rs` | Drops, and the sheet of foam at a moving bow. Drawn after everything see-through |
+| `splash.rs`, `drops.wesl`, `splash.wesl` | What falls into the sea: the drops it throws up, and the ring of foam and waves it leaves |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
 | `shore.rs` | How deep the water is near land and when waves arrive there |
@@ -39,6 +40,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Short waves have sharp crests,** because water bunches up there. The bunching is exact only for waves that all run one way.
 - **Foam** is decided in two steps: first how much of the water it covers here, then which spots. `lace.png` holds for each spot from how much foam on it is white, so the share stays right at any distance.
 - **The sheet at a bow is only foam.** It stands up to 1 m high at 4 m/s and 2.3 m at 8, but the water under it isn't raised, and nothing floats on it. Only things with an `interior_mask` have one.
+- **Splashes** come from the simulation (`Frame::splashes`): what met the water, where, how fast, how wide and with how much energy. The size of a splash is that at which lifting so much water costs that energy: 0.9 m for a crate dropped from 6 m, 2.7 m for a cannonball. Drops, foam and rings follow from that and the time since, with nothing kept between pictures. Only light and foam change, never the surface. At most 16 throw drops and 12 leave foam at once, those that look largest first. `Low` throws 40% of the drops, and `NoSplashes(true)` leaves everything out. While nothing has fallen in, nothing is drawn.
 - **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.

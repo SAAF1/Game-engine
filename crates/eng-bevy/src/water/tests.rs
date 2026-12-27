@@ -267,7 +267,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         pose: Pose { position: place(time), ..Pose::IDENTITY },
         sailed: 0.0,
     });
-    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect());
+    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect(), default());
     let mut frame = Frame { time: 34.5, ..default() };
     frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
     let lens = Projection::default();
@@ -984,7 +984,7 @@ fn a_bow_wave_stays_outside() {
         let start = TrailPoint { time: 0.0, pose: pose(0.0), sailed: 0.0 };
         let points =
             std::iter::successors(Some(start), |p| Some(p.then(p.time + TRAIL_STEP, pose(p.time + TRAIL_STEP))));
-        Trails([("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect())
+        Trails([("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect(), default())
     };
     let ship = Pose { position: DVec3::Y * 4.64, ..Pose::IDENTITY };
     let mut frame = sim.frame().clone();
@@ -1021,7 +1021,7 @@ fn a_bow_wave_stays_outside() {
     let inside = |p: &Option<DVec3>| {
         p.is_some_and(|p| {
             let deeper = p + (p - eye) * (1.5 / (eye.y - p.y));
-            [p, deeper].iter().all(|p| super::hulls::is_inside(&mask, ship.point_to_local(*p).as_vec3()))
+            [p, deeper].iter().all(|p| mask.contains(ship.point_to_local(*p).as_vec3()))
         })
     };
     let looked_at = water.iter().filter(|p| inside(p)).count();

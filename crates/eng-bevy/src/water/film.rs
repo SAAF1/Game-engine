@@ -5,7 +5,7 @@
 
 use super::{
     Prepared,
-    hulls::{self, MAX_HULLS},
+    hulls::MAX_HULLS,
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
@@ -138,7 +138,7 @@ fn near_water(
             // The mask lies a little inside the outer planks, so this looks a hand's breadth in front of the face.
             let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero() * 0.12;
             let middle = (at[0] + at[1] + at[2]) / 3.0 + front;
-            !mask.is_some_and(|mask| hulls::is_inside(mask, middle))
+            !mask.is_some_and(|mask| mask.contains(middle))
         })
         .flatten()
         .copied()

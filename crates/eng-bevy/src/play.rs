@@ -7,7 +7,7 @@ use crate::{
 use bevy::prelude::*;
 use eng_core::{DT, DVec3, Pose};
 use eng_physics::Stride;
-use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
+use eng_sim::{Frame, Named, Projectile, SimApi, SimError, Splash};
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
@@ -26,8 +26,20 @@ pub struct Player<S> {
 
 /// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
 /// steps, so it is the same however many pictures are drawn.
-#[derive(Resource, Clone, Default)]
-pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
+#[derive(Resource, Clone, Default, PartialEq)]
+pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>, pub VecDeque<Splashed>);
+
+/// What met the water, and when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Splashed {
+    pub time: f64,
+    pub splash: Splash,
+}
+
+/// Seconds after which a splash is forgotten. By then its foam is gone and what it wetted is dry.
+pub const SPLASH_MEMORY: f64 = 40.0;
+/// Splashes kept, however many there are.
+const SPLASHES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrailPoint {
@@ -56,6 +68,11 @@ pub const TRAIL_POINTS: usize = 72;
 impl Trails {
     /// Call this with every frame of the simulation.
     pub fn record(&mut self, frame: &Frame) {
+        let time = frame.time;
+        self.1.extend(frame.splashes.iter().map(|splash| Splashed { time, splash: splash.clone() }));
+        while self.1.len() > SPLASHES || self.1.front().is_some_and(|old| old.time < time - SPLASH_MEMORY) {
+            self.1.pop_front();
+        }
         // Counted in whole steps, because adding up `DT` isn't exact.
         let every = (TRAIL_STEP / DT).round() as u64;
         if !((frame.time / DT).round() as u64).is_multiple_of(every) {
@@ -183,8 +200,9 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         characters: poses(&a.characters, &b.characters),
         strides,
         projectiles,
-        // Events, not motion: `Hits` collects them once per step.
+        // Events, not motion: `Hits` and `Trails` collect them once per step.
         impacts: Vec::new(),
+        splashes: Vec::new(),
         lost: Vec::new(),
     }
 }
@@ -303,7 +321,7 @@ fn advance<S: SimApi + Send + 'static>(
         }
     }
     frame.0 = player.between(*waiting / DT);
-    if player.trails().0 != trails.0 {
+    if *player.trails() != *trails {
         *trails = player.trails().clone();
     }
 }
