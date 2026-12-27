@@ -1,0 +1,87 @@
+[2m2026-12-27T19:14:22.990659Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T19:14:22.990959Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T19:14:23.053878Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T19:14:23.112366Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T19:14:23.112426Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T19:14:23.147924Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle.scenario.ron (65v0)
+[2m2026-12-27T19:14:23.362202Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T19:14:23.863996Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T19:14:34.561456Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: 
+[2m2026-12-27T19:14:34.616143Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T19:14:36.044780Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-27T19:14:36.044986Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T19:14:38.829878Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26489v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T19:14:38.829940Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26489v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T19:14:38.961208Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26487v1 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T19:14:38.961261Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26487v1 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T19:14:41.616898Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26477v1 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T19:14:41.616975Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26477v1 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T19:14:41.641462Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 439v1 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T19:14:41.641528Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 439v1 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T19:14:42.167240Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26240v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T19:14:42.167284Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 26240v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T19:14:56.164196Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(854, 480), views: 1 }
+
+everything was drawn once before measuring: 31 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-27T19:14:56.287643Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  everything: frame 13.5 ms
+  without rain: 0.5 ms of the frame
+  without what wet things mirror: -0.3 ms of the frame
+
+In the middle of 1 rounds (lowest to highest):
+  everything: frame 13.47 ms (13.24 to 13.49)  NOT VALID, the card gave no times at least once
+  without rain: frame 0.50 ms (0.50 to 0.50)  NOT VALID, the card gave no times at least once
+  without what wet things mirror: frame -0.34 ms (-0.34 to -0.34)  NOT VALID, the card gave no times at least once
+  without haze: NOT MEASURED
+  without glow: NOT MEASURED
+  without tones: NOT MEASURED
+  without sharpness and grain: NOT MEASURED
+  without the empty pass: NOT MEASURED
+  joined pictures without what earlier ones hold: NOT MEASURED
+  small pictures stretched, not joined: NOT MEASURED
+  without any of these: NOT MEASURED
+  the same, and nothing built up to full size: NOT MEASURED
+
+Everything, first: 13.5 ms of the frame. Last: 13.2 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 13.47 | 7.63 | 12.15 | - | - | - | - | - | - | 2560 x 1440 | 97 men move
+  without rain: 12.98 | 7.49 | 11.93 | - | - | - | - | - | - | 2560 x 1440 | 34 men move
+  without what wet things mirror: 13.70 | 7.65 | 12.50 | - | - | - | - | - | - | 2560 x 1440 | 45 men move
+  without haze: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without glow: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without tones: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without sharpness and grain: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without the empty pass: - | - | - | - | - | - | - | - | - | - | 0 men move
+  joined pictures without what earlier ones hold: - | - | - | - | - | - | - | - | - | - | 0 men move
+  small pictures stretched, not joined: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without any of these: - | - | - | - | - | - | - | - | - | - | 0 men move
+  the same, and nothing built up to full size: - | - | - | - | - | - | - | - | - | - | 0 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: NOT VALID, the card gave no times. 0 pictures timed (1145 pictures asked for, marks missing 1145/1145/1145/1145/1145/1145, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 51%
+  without rain: NOT VALID, the card gave no times. 0 pictures timed (1185 pictures asked for, marks missing 1185/1185/1185/1185/1185/1185, impossible 0, not read back 0), card memory 1070 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 52%
+  everything: NOT VALID, the card gave no times. 0 pictures timed (1192 pictures asked for, marks missing 1192/1192/1192/1192/1192/1192, impossible 0, not read back 0), card memory 1071 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 53%
+  without what wet things mirror: NOT VALID, the card gave no times. 0 pictures timed (1172 pictures asked for, marks missing 1172/1172/1172/1172/1172/1172, impossible 0, not read back 0), card memory 1072 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 54%
+  everything: NOT VALID, the card gave no times. 0 pictures timed (1185 pictures asked for, marks missing 1185/1185/1185/1185/1185/1185, impossible 0, not read back 0), card memory 1072 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 55%
+
+saved in results/part-3.txt
+[2m2026-12-27T19:16:27.525479Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(534045427584)
