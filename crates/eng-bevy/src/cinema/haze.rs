@@ -54,6 +54,8 @@ pub struct Haze {
     pub tint: Vec3,
     /// Radians above the horizon up to which it covers the sky.
     pub band: f32,
+    /// Patches of it that drift over the land, from 0 to 1. 0 costs nothing.
+    pub mist: f32,
     /// From 0 to 1.
     pub drizzle: f32,
 }
@@ -90,6 +92,8 @@ pub struct HazeTerms {
     nits: f32,
     drizzle: f32,
     time: f32,
+    mist: f32,
+    drift: f32,
 }
 
 #[derive(Component)]
@@ -155,7 +159,10 @@ fn extract(
     cameras: Extract<Query<(RenderEntity, &Haze)>>,
     now: Extract<Option<Res<CurrentFrame>>>,
 ) {
-    let time = now.as_ref().map_or(0.0, |now| now.0.time.rem_euclid(600.0) as f32);
+    let now = now.as_ref().map_or(0.0, |now| now.0.time);
+    let time = now.rem_euclid(600.0) as f32;
+    // The mist repeats after 256 patches of 64 metres. It drifts at 3 m/s.
+    let drift = (now * 3.0 / 64.0).rem_euclid(256.0) as f32;
     for (entity, haze) in &cameras {
         let terms = HazeTerms {
             air: haze.into(),
@@ -163,6 +170,8 @@ fn extract(
             nits: haze.nits,
             drizzle: haze.drizzle,
             time,
+            mist: haze.mist,
+            drift,
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }

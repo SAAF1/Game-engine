@@ -46,6 +46,9 @@ pub struct SkyChoice {
     /// Degrees above the horizon up to which the haze covers the sky too. Land then sinks into air and not into a clean sky.
     #[serde(default = "thin_band")]
     pub haze_band: f32,
+    /// How much drifting mist hangs over the land from some metres up, from 0 to 1. The lowest quality leaves it out.
+    #[serde(default)]
+    pub mist: f32,
     /// How thick the drizzle falls, from 0 to 1.
     #[serde(default)]
     pub drizzle: f32,
@@ -227,6 +230,7 @@ impl LookFile {
                 within("haze_tint", part, 0.2, 2.0)?;
             }
             within("haze_band", choice.haze_band, 0.5, 30.0)?;
+            within("mist", choice.mist, 0.0, 1.0)?;
             within("drizzle", choice.drizzle, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;

@@ -176,9 +176,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let spots = rough_noise(at * 0.31 + 30.0, slant * 0.31);
         // Olive, green and straw in broad patches. Clumps of a metre or so fray their edges and stand out themselves.
         let clumps = (rough_noise(at * vec3(0.9, 1.6, 0.9) + 70.0, slant * 1.2) - 0.5) + 0.8 * (spots - 0.5);
-        var tint = mix(vec3(0.62, 0.64, 0.42), vec3(0.95, 1.0, 0.62), smoothstep(0.4, 0.56, field + 0.5 * clumps));
-        tint = mix(tint, vec3(1.7, 1.28, 0.78), smoothstep(0.5, 0.64, other + 0.6 * clumps));
-        color = mix(color, color * tint, saturate(terms.variation * 1.6));
+        var tint = mix(vec3(0.6, 0.5, 0.46), vec3(0.95, 0.8, 0.7), smoothstep(0.4, 0.56, field + 0.5 * clumps));
+        tint = mix(tint, vec3(1.55, 1.2, 0.98), smoothstep(0.5, 0.64, other + 0.6 * clumps));
+        // Scanned grass is as green as on a lawn. On open hills most of it has dried.
+        let dried = dot(color, vec3(0.3, 0.6, 0.1)) * vec3(1.08, 0.92, 0.78);
+        color = mix(color, mix(color, dried, 0.65) * tint, saturate(terms.variation * 1.6));
         color *= clamp(1.0 + 3.6 * terms.variation * clumps, 0.45, 1.7);
     }
 

@@ -1071,6 +1071,13 @@ struct Surface {
 /// How much darker it is between ripples: they hide the sky from each other.
 const HOLLOW: f32 = 1.6;
 
+/// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
+const FAR_LIGHT: f32 = 1.45;
+
+/// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
+/// sea, mostly in a breeze: a gale has plenty already.
+const CAPS: f32 = 0.8;
+
 /// Tint of murky northern water.
 const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
 
@@ -1136,6 +1143,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         var ripples = vec2(0.0);
         var bunched = 0.0;
         var short = 0.0;
+        var long = 0.0;
         for (var i = 0u; i < 4u; i++) {
             var ripple = tile(i, rest, dx, dy);
             // Measured spectra leave the shortest ripples too faint to be seen crisply on a screen.
@@ -1144,6 +1152,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
             }
             if i == 3u {
                 ripple *= vec4(1.5, 1.5, 2.25, 1.5);
+            }
+            if i == 0u {
+                long = gusts * ripple.w;
             }
             if i == 1u || i == 2u {
                 short += gusts * ripple.w;
@@ -1160,7 +1171,11 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
         // all run one way.
         out.slope += ripples / max(1.0 - bunched, 0.35);
-        out.open = clamp(0.9 + HOLLOW * short, 0.3, 1.1);
+        // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
+        // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
+        let coarse = smoothstep(0.05, 0.4, sqrt(length(dx) * length(dy)));
+        let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, 1e-6);
+        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.4, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -1717,8 +1732,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let mixed = 0.65 * 3.5 * water.crest + 0.6 * water.bunched + 0.466 * streak.x;
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
-        let soft = 1.0 + sqrt(lost);
-        breaking = smoothstep(-soft, soft, mixed - sea.whitecaps);
+        // A narrow edge and a full middle, or caps would be gray smears. Holes stay in all of it.
+        let soft = 0.6 + sqrt(lost);
+        breaking = min(1.35 * smoothstep(-soft, soft, mixed - CAPS * sea.whitecaps), 0.72);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.

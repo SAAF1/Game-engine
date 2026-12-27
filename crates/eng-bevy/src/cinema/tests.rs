@@ -293,6 +293,29 @@ fn haze_covers_the_low_sky_as_far_up_as_the_look_says() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn mist_hangs_in_patches_over_far_land_only() {
+    // A black wall in clear air, `ahead` metres away. How much light the rows from `first` to `last` send, dimmest and brightest.
+    let light = |quality: Quality, mist: f32, ahead: f32, first: u32, last: u32| {
+        let change = |choice: &mut SkyChoice| (choice.visibility_km, choice.mist) = (50.0, mist);
+        let (mut app, target) = under(Light::Noon, change, quality, |_| {});
+        card(&mut app, ahead, 4.0 * ahead, Color::BLACK, AlphaMode::Opaque);
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        let rows = &picture[(first * SIZE) as usize..(last * SIZE) as usize];
+        let light = rows.iter().map(|p| p[0] + p[1] + p[2]);
+        (light.clone().fold(f32::MAX, f32::min), light.fold(0.0, f32::max))
+    };
+    // The wall from the height of the eye down to 60 m below it.
+    let (least, most) = light(Quality::Medium, 1.0, 500.0, SIZE / 2, SIZE * 5 / 8);
+    assert!(most > 0.1 && least < 0.5 * most, "no patches: {least} to {most}");
+    let clear = |what: &str, (_, most): (f32, f32)| assert!(most < 0.01, "{what}: {most}");
+    clear("the look has none", light(Quality::Medium, 0.0, 500.0, 0, SIZE));
+    clear("the lowest quality has none", light(Quality::Low, 1.0, 500.0, 0, SIZE));
+    clear("nearby there is none", light(Quality::Medium, 1.0, 60.0, 0, SIZE));
+    clear("low over the sea there is none", light(Quality::Medium, 1.0, 500.0, SIZE - 8, SIZE));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn drizzle_stands_still_with_the_time() {
     // The share of pixels that change by a tenth of a drop between pictures of the same moment, and the greatest change.
     let changes = |ropes: usize| {

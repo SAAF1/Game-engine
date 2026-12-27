@@ -44,6 +44,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
   thick fog. `haze_glow` lets it take the sun's color, and `haze_tint` warms or cools it on its own. The lowest degrees of
   the sky blend into it, or a line would show where the sea ends. `haze_band` says how far up, in degrees.
+- **`mist`** hangs patches of haze over far land, from some metres up, so the sea below stays clear. They are four soft layers
+  around the eye that take their shape from places in the world, so they pass by as one sails, and drift with the time. It
+  doesn't know the land: hills far higher than 60 m stand out of it. 0 costs nothing, and the lowest quality leaves it out.
 - **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
   it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
