@@ -10,6 +10,7 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::breaker::{topple, Curl, LIP, NO_CURL};
+import super::swash::{between, climb_of, climbed, early, faces, noise_at, random, size_of, unpacked, Bed, ShoreTerm};
 @if(PREPASS_PIPELINE)
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
@@ -61,20 +62,6 @@ struct WakeTerm {
     half_length: f32,
     half_beam: f32,
     reach: f32,
-}
-
-struct ShoreTerm {
-    low: vec2<f32>,
-    nodes_per_metre: f32,
-    first: u32,
-    size: vec2<u32>,
-    travel: vec2<f32>,
-    rate: f32,
-    turns: f32,
-    height: f32,
-    run_up: f32,
-    parts: vec2<f32>,
-    curls: f32,
 }
 
 struct Bow {
@@ -1204,30 +1191,9 @@ fn left_of(turn: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
     return exp(-0.7 * dot(step, step));
 }
 
-/// Smooth noise from 0 to 1, `scale` cells per metre. The scale must be a power of two, so that the
-/// pattern fits exactly into the 1024 m after which the origin wraps around.
+/// See `noise_at`.
 fn noise(rest: vec2<f32>, scale: f32) -> f32 {
-    let at = (rest + sea.noise_origin) * scale;
-    let cell = floor(at);
-    let f = at - cell;
-    let s = f * f * (3.0 - 2.0 * f);
-    let n = i32(1024.0 * scale);
-    let c = vec2<i32>(cell);
-    return mix(
-        mix(random(c, n), random(c + vec2(1, 0), n), s.x),
-        mix(random(c + vec2(0, 1), n), random(c + vec2(1, 1), n), s.x),
-        s.y,
-    );
-}
-
-fn random(cell: vec2<i32>, period: i32) -> f32 {
-    // `period` is a power of two, so this also wraps negative cells.
-    let c = vec2<u32>(cell & vec2(period - 1));
-    var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u) ^ (u32(period) * 0xcb1ab31fu);
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12u)) * 0x297a2d39u;
-    h ^= h >> 15u;
-    return f32(h >> 8u) / 16777216.0;
+    return noise_at(rest + sea.noise_origin, scale);
 }
 
 /// How much a crest breaks here, from 0 to 1.
@@ -1307,44 +1273,32 @@ struct Floor {
     time: f32,
     /// Which way that is.
     way: vec2<f32>,
+    /// See `Bed`.
+    coast: vec2<f32>,
     /// 0 where the simulation's waves are drawn, 1 where only the shore's own are.
     share: f32,
 }
 
-fn floor_node(at: vec2<u32>) -> vec4<f32> {
-    return interiors[sea.shore.first + at.y * sea.shore.size.x + at.x];
+fn floor_node(at: vec2<u32>) -> Bed {
+    return unpacked(interiors[sea.shore.first + at.y * sea.shore.size.x + at.x]);
 }
 
 fn floor_at(place: vec2<f32>) -> Floor {
     let at = (place - sea.shore.low) * sea.shore.nodes_per_metre;
     if sea.shore.size.x == 0u || any(at < vec2(0.0)) || any(at >= vec2<f32>(sea.shore.size - 1u)) {
-        return Floor(-1000.0, 0.0, vec2(0.0), 0.0);
+        return Floor(-1000.0, 0.0, vec2(0.0), vec2(0.0), 0.0);
     }
     let node = vec2<u32>(at);
     let f = fract(at);
-    let mixed = mix(
-        mix(floor_node(node), floor_node(node + vec2(1u, 0u)), f.x),
-        mix(floor_node(node + vec2(0u, 1u)), floor_node(node + vec2(1u, 1u)), f.x),
+    let bed = between(
+        between(floor_node(node), floor_node(node + vec2(1u, 0u)), f.x),
+        between(floor_node(node + vec2(0u, 1u)), floor_node(node + vec2(1u, 1u)), f.x),
         f.y,
     );
     // Beside a floating hull the picture stays with the simulation.
     let clear = 1.0 - smoothstep(-8.0, 3.0, inside_patches(place));
-    let share = (1.0 - smoothstep(sea.shore.parts.y, sea.shore.parts.x, -mixed.x)) * clear;
-    return Floor(mixed.x + sea.level, mixed.y, mixed.zw, share);
-}
-
-/// The way ashore for a whole stretch of coast. `Floor::way` turns with each bay and rock, which would shear foam that
-/// slides some metres along it.
-fn coast(place: vec2<f32>) -> vec2<f32> {
-    let node = vec2<i32>((place - sea.shore.low) * sea.shore.nodes_per_metre);
-    let far = i32(15.0 * sea.shore.nodes_per_metre);
-    let x = time_ashore(node - vec2(far, 0)) - time_ashore(node + vec2(far, 0));
-    let y = time_ashore(node - vec2(0, far)) - time_ashore(node + vec2(0, far));
-    return vec2(x, y) / max(length(vec2(x, y)), 0.01);
-}
-
-fn time_ashore(node: vec2<i32>) -> f32 {
-    return min(floor_node(vec2<u32>(clamp(node, vec2(0), vec2<i32>(sea.shore.size) - 1))).y, 20.0);
+    let share = (1.0 - smoothstep(sea.shore.parts.y, sea.shore.parts.x, -bed.height)) * clear;
+    return Floor(bed.height + sea.level, bed.time, bed.way, bed.coast, share);
 }
 
 struct Swash {
@@ -1392,19 +1346,15 @@ fn standing(offshore: f32, depth: f32) -> Stand {
 fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     // Below zero on land.
     let depth = sea.level - ground.height;
-    // Crests are never quite straight, nor equally high all along.
-    let bend = noise(place, 1.0 / 64.0) * 0.6;
-    let uneven = bend + noise(place, 1.0 / 16.0) * 0.4 + noise(place, 1.0 / 4.0) * 0.07;
+    let ahead = early(place + sea.noise_origin);
     // 256 more, because a moment ago can lie before the count began again.
-    let turns = 256.0 + sea.shore.turns + sea.shore.rate * (ground.time - ago) + uneven;
+    let turns = 256.0 + sea.shore.turns + sea.shore.rate * (ground.time - ago) + ahead.y;
     let number = floor(turns);
     let part = turns - number;
-    let one = noise(place + 97.0 * (number % 8.0), 1.0 / 16.0);
-    let next = noise(place + 97.0 * ((number + 1.0) % 8.0), 1.0 / 16.0);
-    let size = 0.55 + 0.9 * mix(one, next, smoothstep(0.3, 0.7, part));
-    // A beach that faces away from the waves gets only what bends around.
-    let faces = 0.55 + 0.45 * saturate(0.3 + dot(ground.way, sea.shore.travel));
-    let offshore = sea.shore.height * size * faces;
+    let one = size_of(place + sea.noise_origin, number);
+    let next = size_of(place + sea.noise_origin, number + 1.0);
+    let size = mix(one, next, smoothstep(0.3, 0.7, part));
+    let offshore = sea.shore.height * size * faces(ground.way, sea.shore.travel);
     let stand = standing(offshore, depth);
     let broken = smoothstep(1.05, 1.5, stand.tall) * smoothstep(0.02, 0.1, sea.shore.height);
     let front = stand.front;
@@ -1412,10 +1362,10 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), mix(1.2, 2.2, broken));
     let wave = stand.high * (shape - 0.3);
 
-    // The beach throws the broken wave's water up as a thin tongue, which slows down like a stone thrown uphill, and
-    // runs back until the next one comes.
-    let up = max(sea.shore.run_up * (0.55 + 0.9 * one) * faces, 0.01);
-    let reach = up * (1.0 - pow(1.0 - part / 0.42, 2.0));
+    // The beach throws the broken wave's water up as a thin tongue.
+    let usual = sea.shore.run_up * faces(ground.coast, sea.shore.travel);
+    let up = max(usual * climb_of(place + sea.noise_origin, number), 0.01);
+    let reach = up * climbed(part);
     let left = min((reach + depth) / up, 1.5);
     // Blunt on its way up, and drawn out thin on its way back.
     let thick = select(left, 0.24 * pow(max(left, 0.0), mix(0.6, 1.7, smoothstep(0.1, 0.7, part))), left > 0.0);
@@ -1424,8 +1374,8 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let height = smooth_max(wave, tongue, round);
     // The whole tongue slides as one, by the time at the water's edge, and without the smaller bends of the crest: they
     // would tear its foam into streaks.
-    let edge = fract(256.0 + sea.shore.turns - sea.shore.rate * ago + bend + 0.23);
-    let slid = up * max(1.0 - pow(1.0 - edge / 0.42, 2.0), 0.0) * (1.0 - smoothstep(0.0, 7.0 * up, depth));
+    let edge = 256.0 + sea.shore.turns - sea.shore.rate * ago + ahead.x + 0.23;
+    let slid = usual * max(climbed(fract(edge)), 0.0) * (1.0 - smoothstep(0.0, 7.0 * max(usual, 0.01), depth));
     return Swash(height, part, broken, 7.0 * slid, number + step(0.45, part));
 }
 
@@ -1462,9 +1412,8 @@ fn front_at(place: vec2<f32>, ground: Floor, here: Swash) -> Front {
     let below = floor_at(crest);
     let depth = sea.level - below.height;
     let mean = 0.5 * (speed + sqrt(9.81 * max(depth, 0.15)));
-    let size = 0.55 + 0.9 * noise(crest + 97.0 * (here.number % 8.0), 1.0 / 16.0);
-    let faces = 0.55 + 0.45 * saturate(0.3 + dot(below.way, sea.shore.travel));
-    let stand = standing(sea.shore.height * size * faces, depth);
+    let size = size_of(crest + sea.noise_origin, here.number);
+    let stand = standing(sea.shore.height * size * faces(below.way, sea.shore.travel), depth);
     // Seconds since it stood too tall for the water, if the ground rises evenly.
     let ago = below.time * (sqrt(stand.tall) - 1.0);
     let stage = ago / sqrt(2.5 * stand.high / 9.81);
@@ -1839,7 +1788,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         }
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // The water carries its foam up the beach and back.
-        carried = -coast(in.rest) * ground.share * min(here.carried, 9.0);
+        carried = -ground.coast * ground.share * min(here.carried, 9.0);
         // Broken water is lumpy.
         let lump = max(pixel, 0.04);
         let rough = surf * 0.8;

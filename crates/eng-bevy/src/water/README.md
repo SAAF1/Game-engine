@@ -12,7 +12,9 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `wake.rs` | Where each ship has been, for her bow wave, wake and foam |
 | `spray.rs` | Drops, and the sheet of foam at a moving bow. Drawn after everything see-through |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
-| `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
+| `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
+| `wet.rs`, `wet.wesl` | Wet ground above the water, as far as each of the last waves came. At low quality it is evenly damp |
+| `swash.wesl` | How far a wave runs up a beach, for both the water and the wet ground |
 | `shore.rs` | How deep the water is near land and when waves arrive there |
 | `breaker.rs`, `breaker.wesl` | Waves that curl over at a beach near the camera |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |

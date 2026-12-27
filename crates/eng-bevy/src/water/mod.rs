@@ -14,6 +14,7 @@ mod spray;
 mod tests;
 mod view_grid;
 mod wake;
+mod wet;
 
 use crate::look::Look;
 use crate::play::Trails;
@@ -40,7 +41,7 @@ use bevy::{
 };
 use breaker::Square;
 use eng_assets::MaskMesh;
-use eng_core::DVec3;
+use eng_core::{DVec3, Pose};
 use eng_ocean::{FlatWater, GerstnerOcean, HullFloat, WaterSurface};
 use grid::{Rings, View};
 use hulls::{HullTerm, MAX_HULLS, Patch};
@@ -320,7 +321,7 @@ struct Prepared {
     /// The sea floor and where it starts in the buffer.
     floor: Option<(Floor, u32)>,
     /// Names of everything that makes up the ground, if there is a shore.
-    ground: Vec<String>,
+    ground: Vec<(String, Pose)>,
 }
 
 /// Corners of a hull known only by its float columns, which are upright boxes of unknown width.
@@ -338,6 +339,7 @@ fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
         bevy::shader::load_shader_library!(app, "breaker.wesl");
+        bevy::shader::load_shader_library!(app, "swash.wesl");
         embedded_asset!(app, "water.wesl");
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
             .init_resource::<film::Bursts>()
@@ -345,7 +347,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<KeepEveryPixel>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
-            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, view_grid::ViewGridPlugin))
+            .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, wet::WetPlugin, view_grid::ViewGridPlugin))
             .add_systems(Update, fit_mirror)
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(Update, update.after(film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
@@ -356,7 +358,7 @@ fn spawn(
     mut commands: Commands,
     data: Res<SceneData>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<WaterMaterial>>,
+    (mut materials, mut wets): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<wet::WetMaterial>>),
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
     mut sprays: ResMut<Assets<SprayMaterial>>,
@@ -398,7 +400,7 @@ fn spawn(
     }
     let floor = Floor::new(&data).map(|floor| {
         let first = interiors.len() as u32;
-        interiors.extend(&floor.nodes);
+        interiors.extend(floor.packed());
         (floor, first)
     });
     if interiors.is_empty() {
@@ -438,6 +440,9 @@ fn spawn(
     // The shore's waves are drawn on the mesh, which the grid doesn't know about.
     let view_grid = ViewGrid::new(prepared.swell.ripples.is_some() && prepared.floor.is_none(), &mut buffers);
     let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
+    if prepared.floor.is_some() {
+        commands.insert_resource(wet::Shore::new(&mut wets, interiors.clone()));
+    }
     let material = materials.add(WaterMaterial {
         grid: view_grid.place,
         points: view_grid.points.clone(),
