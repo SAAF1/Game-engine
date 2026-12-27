@@ -1,24 +1,13 @@
-"""Adds a last detail level to a man who is built already, for shadows and for a crowd further off:
-python -m man.add_far <in.glb> <out.glb> <in.model.ron> <out.model.ron>.
-
-About 2,800 triangles in 11 parts, instead of 9,900 in 17. What is smaller than a pixel there is left out."""
+"""What the steps share that add detail levels to a man who is built already: `add_small`, `add_speck`, `add_middle`."""
 import ctypes
 import io
 import json
 import re
 import struct
-import sys
 
 import numpy as np
 from PIL import Image
 
-LEVEL = "_LOD4"
-# Share of the picture's height below which it is drawn: about 180 pixels from head to foot in a picture of 1440 lines.
-FROM = 0.15
-# Of each part: the level it is made from, and its triangles.
-PARTS = dict(face=(2, 260), neck=(2, 40), eye_r=(3, 16), eye_l=(3, 16), body=(2, 330), kerchief=(2, 90), shirt=(3, 600), shirt_back=(2, 80), trousers=(1, 330))
-# Of the flat cards of hair: how many of the last level's are kept, and how much wider they get.
-CARDS = dict(hair=(0.24, 1.7), beard=(0.2, 2.1))
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDE = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
 
@@ -37,29 +26,6 @@ def simplify(tri, pos, normal, uv, count, keep_edges=False):
     p = lambda a, kind: a.ctypes.data_as(ptr(kind))
     n = fn(p(out, whole), p(index, whole), len(index), p(pos, real), len(pos), 12, p(att, real), 20, p(weight, real), 5, None, count * 3, 0.5, 8 + keep_edges, ctypes.byref(off))  # 8: drops loose bits
     return out[:n].reshape(-1, 3), off.value
-
-
-def thin_out(tri, pos, share, wider):
-    """Keeps some of the cards. Each is a strip of quads whose corners come in pairs across it."""
-    island = np.arange(len(pos))
-    while True:
-        low = island[tri].min(1)
-        new = island.copy()
-        for k in range(3):
-            np.minimum.at(new, tri[:, k], low)
-        if (new == island).all():
-            break
-        island = new
-    ids = np.unique(island[tri])
-    keep = np.random.default_rng(7).permutation(ids)[: int(len(ids) * share)]
-    pos = pos.copy()
-    for i in keep:
-        a = np.where(island == i)[0]
-        assert len(a) % 2 == 0 and (np.diff(a) == 1).all()
-        left, right = pos[a[::2]], pos[a[1::2]]
-        mid = (left + right) / 2
-        pos[a[::2]], pos[a[1::2]] = mid + (left - mid) * wider, mid + (right - mid) * wider
-    return tri[np.isin(island[tri[:, 0]], keep)], pos
 
 
 class Model:
@@ -117,35 +83,6 @@ def as_share(uv):
     return uv if uv.dtype == np.float32 else uv / np.iinfo(uv.dtype).max
 
 
-def add(data):
-    model = Model(data)
-    g = model.g
-    nodes = {node.get("name"): i for i, node in enumerate(g["nodes"])}
-    assert not any(name and name.endswith(LEVEL) for name in nodes), "he has this level already"
-    names, total = [], 0
-    for name in [*PARTS, *CARDS]:
-        source = nodes[f"{name}_LOD{PARTS[name][0] if name in PARTS else 3}"]
-        part = g["meshes"][g["nodes"][source]["mesh"]]["primitives"][0]
-        like = {k: g["accessors"][i] for k, i in part["attributes"].items()}
-        values = {k: model.read(i) for k, i in part["attributes"].items()}
-        tri = model.read(part["indices"]).reshape(-1, 3).astype(np.int64)
-        before = len(tri)
-        off = 0
-        if name in PARTS:
-            tri, off = simplify(tri, values["POSITION"], values["NORMAL"], as_share(values["TEXCOORD_0"]), PARTS[name][1])
-        else:
-            tri, values["POSITION"] = thin_out(tri, values["POSITION"], *CARDS[name])
-        use, inverse = np.unique(tri, return_inverse=True)
-        total += len(tri)
-        print(f"{name}: {before} -> {len(tri)} triangles, {len(use)} corners, off by {off:.4f}")
-        made = dict(attributes={k: model.store(v[use], like[k], 34962) for k, v in values.items()}, material=part["material"])
-        made["indices"] = model.store(inverse.reshape(-1, 1).astype(np.uint16), dict(componentType=5123, type="SCALAR"), 34963)
-        model.add_part(name + LEVEL, made, source)
-        names.append(name + LEVEL)
-    print(f"{total} triangles")
-    return model.bytes(), names
-
-
 def add_to_manifest(text, names, height):
     """Adds a level, and draws the one before it only from `height` up."""
     text, n = re.subn(r"min_screen_height: 0\.0\),\n", f"min_screen_height: {height}),\n        (nodes: {json.dumps(names)}, min_screen_height: 0.0),\n", text)
@@ -153,10 +90,12 @@ def add_to_manifest(text, names, height):
     return text
 
 
-if __name__ == "__main__":
-    source, target, manifest, new_manifest = sys.argv[1:]
+
+def write(add, levels, argv):
+    """Runs a step on two files: <in.glb> <out.glb> <in.model.ron> <out.model.ron>. `levels`: the changed manifest."""
+    source, target, manifest, new_manifest = argv
     data, names = add(open(source, "rb").read())
-    text = add_to_manifest(open(manifest).read(), names, FROM)
+    text = levels(open(manifest).read(), names)
     with open(target, "wb") as file:
         file.write(data)
     with open(new_manifest, "w") as file:

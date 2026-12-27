@@ -1,19 +1,19 @@
 """Adds the very last detail level to a man, for wide shadow maps and for men a few pixels tall:
-python -m man.add_speck <in.glb> <out.glb> <in.model.ron> <out.model.ron>, after `add_far`.
+python -m man.add_speck <in.glb> <out.glb> <in.model.ron> <out.model.ron>, after `add_small`.
 
-A few hundred triangles in one part instead of 2,800 in 11, so a map draws all men of a crowd at once. It has no pictures:
+A few hundred triangles in one part and no pictures:
 each part of him has the average colour that he shows there."""
 import sys
 
 import numpy as np
 
-from .add_far import Model, add_to_manifest, as_share, simplify
+from .levels import Model, add_to_manifest, as_share, simplify, write
 
-LEVEL = "_LOD5"
+LEVEL = "_LOD6"
 # Share of the picture's height below which it is drawn: about 14 pixels from head to foot in a picture of 1440 lines.
 FROM = 0.012
 # Of each part: the level it is made from, and its triangles. Hair and beard are left out.
-PARTS = dict(face=(2, 90), neck=(4, 16), body=(2, 110), kerchief=(4, 24), shirt=(3, 130), trousers=(1, 90))
+PARTS = dict(face=(2, 90), neck=(2, 16), body=(2, 110), kerchief=(2, 24), shirt=(3, 130), trousers=(1, 90))
 
 
 def add(data):
@@ -53,10 +53,4 @@ def add(data):
 
 
 if __name__ == "__main__":
-    source, target, manifest, new_manifest = sys.argv[1:]
-    data, names = add(open(source, "rb").read())
-    text = add_to_manifest(open(manifest).read(), names, FROM)
-    with open(target, "wb") as file:
-        file.write(data)
-    with open(new_manifest, "w") as file:
-        file.write(text)
+    write(add, lambda text, names: add_to_manifest(text, names, FROM), sys.argv[1:])

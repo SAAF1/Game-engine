@@ -266,6 +266,11 @@ pub fn tears(material: &mut StandardMaterial) {
     material.reflectance = 0.5;
 }
 
+/// A whole man who is small in the picture: most of him is cloth.
+pub fn small(material: &mut StandardMaterial) {
+    material.reflectance = 0.3;
+}
+
 /// A repeating picture of pores and the fine lines between them: slopes in red and green, depth in blue.
 /// Made here from numbers.
 pub fn pores() -> Image {

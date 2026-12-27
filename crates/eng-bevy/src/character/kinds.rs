@@ -29,6 +29,8 @@ pub enum Kind {
     },
     Tears,
     Mouth,
+    /// All of a man who is small in the picture. Bevy's own material does: nobody sees more there.
+    Small,
 }
 
 impl Kind {

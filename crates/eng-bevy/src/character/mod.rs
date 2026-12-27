@@ -172,6 +172,12 @@ fn dress(
                 }
                 continue;
             }
+            Kind::Small => {
+                if let Some(mut small) = standard.get_mut(id) {
+                    surface::small(&mut small);
+                }
+                continue;
+            }
             Kind::Mouth => continue,
         }
         on.remove::<MeshMaterial3d<StandardMaterial>>();
