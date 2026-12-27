@@ -1,9 +1,11 @@
-//! Spray at the bow and off breaking crests: soft cards, placed by the shader.
+//! Spray at the bow and off breaking crests: cards placed by the shader. Each shows a
+//! cluster of drops or mist from the picture that splashes use too.
 //!
 //! Nothing is remembered between pictures. Each card's path follows from a random number, the simulated time and the
 //! moment that threw it up, so any picture can be drawn on its own.
 
-use super::{SeaTerms, shader};
+use super::{SeaTerms, shader, splash::CLUSTERS};
+use crate::look::Quality;
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -21,7 +23,10 @@ use bevy::{
 /// The same numbers are in the shader.
 pub const BURSTS: usize = 16;
 const CARDS_PER_BURST: u32 = 220;
-const CREST_CARDS: u32 = 144 * 10;
+/// Cells along a side of each of the two grids that look for breaking crests, and cards for each cell.
+const CELLS: u32 = 12;
+const CARDS_PER_CELL: u32 = 18;
+const CREST_CARDS: u32 = 2 * CELLS * CELLS * CARDS_PER_CELL;
 /// Quads of the curl at each side of a bow, along the hull and across.
 const CURL: UVec2 = UVec2::new(120, 12);
 /// No card flies for longer than this, in seconds.
@@ -70,6 +75,11 @@ pub struct SprayMaterial {
     #[texture(17)]
     #[sampler(5)]
     pub lace: Handle<Image>,
+    #[texture(18)]
+    pub clusters: Handle<Image>,
+    /// How many of the cards for breaking crests are drawn, the near ones first.
+    #[uniform(19)]
+    pub crest_cards: u32,
 }
 
 impl Material for SprayMaterial {
@@ -105,6 +115,15 @@ impl Material for SprayMaterial {
             fragment.shader_defs.push("SPRAY".into());
         }
         Ok(())
+    }
+}
+
+/// At low quality only crests near the camera throw spray.
+pub fn crest_cards(quality: Quality, off: bool) -> u32 {
+    match quality {
+        _ if off => 0,
+        Quality::Low => CREST_CARDS / 2,
+        Quality::Medium => CREST_CARDS,
     }
 }
 
@@ -147,8 +166,33 @@ pub fn spray(
         .with_inserted_indices(Indices::U32(indices));
     (
         Mesh3d(mesh.add(cards)),
-        MeshMaterial3d(materials.add(SprayMaterial { sea, interiors, lace })),
+        MeshMaterial3d(materials.add(SprayMaterial {
+            sea,
+            interiors,
+            lace,
+            clusters: CLUSTERS,
+            crest_cards: CREST_CARDS,
+        })),
+        super::Overlay::Spray,
         NoFrustumCulling,
         NotShadowCaster,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shader_counts_the_same_cards() {
+        let shader = include_str!("water.wesl");
+        for line in [
+            format!("const CARDS_PER_BURST: u32 = {CARDS_PER_BURST}u;"),
+            format!("const BURST_CARDS: u32 = {BURSTS}u * CARDS_PER_BURST;"),
+            format!("const CARDS_PER_CELL: u32 = {CARDS_PER_CELL}u;"),
+            format!("const CELLS: u32 = {CELLS}u;"),
+        ] {
+            assert!(shader.contains(&line), "{line}");
+        }
+    }
 }

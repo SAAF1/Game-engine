@@ -1,6 +1,9 @@
-//! The four materials and their settings. Each extends Bevy's own, so every light in the scene works.
+//! The materials and their settings. Each extends Bevy's own, so every light in the scene works.
 
-use super::Extended;
+use super::{
+    Extended,
+    kinds::{AllDyes, Dyes},
+};
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_path},
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -77,11 +80,12 @@ macro_rules! shader {
 
 /// Keeps the files the others import from alive.
 #[derive(Resource)]
-pub struct Common(#[allow(dead_code)] [Handle<Shader>; 4]);
+pub struct Common(#[allow(dead_code)] [Handle<Shader>; 5]);
 
 pub fn load_common(mut commands: Commands, server: Res<AssetServer>) {
     let files = [
         embedded_path!("common.wesl"),
+        embedded_path!("dyes.wesl"),
         embedded_path!("strands.wesl"),
         embedded_path!("shine.wesl"),
         embedded_path!("ribbon.wesl"),
@@ -98,6 +102,11 @@ pub struct Skin {
     #[texture(101)]
     #[sampler(102)]
     pores: Handle<Image>,
+    #[uniform(103)]
+    pub dyes: Dyes,
+    /// Of the hair that is painted on his scalp.
+    #[uniform(104)]
+    pub painted: Dyes,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -112,6 +121,8 @@ pub struct Hair {
     /// x: 1 for the full version. y: white shine. z: coloured shine. w: light from behind.
     #[uniform(100)]
     settings: Vec4,
+    #[uniform(103)]
+    pub dyes: Dyes,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -119,6 +130,8 @@ pub struct Strand {
     /// As for [`Hair`].
     #[uniform(100)]
     settings: Vec4,
+    #[uniform(103)]
+    pub dyes: Dyes,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -126,6 +139,17 @@ pub struct Cloth {
     /// x: threads across the sheet. y: sheen. z: depth of the threads. w: how wet it is.
     #[uniform(100)]
     settings: Vec4,
+    #[uniform(103)]
+    pub dyes: Dyes,
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+pub struct Small {
+    /// x: sheen of cloth.
+    #[uniform(100)]
+    settings: Vec4,
+    #[uniform(103)]
+    pub dyes: AllDyes,
 }
 
 impl MaterialExtension for Skin {
@@ -188,6 +212,11 @@ impl MaterialExtension for Cloth {
         shader!("cloth.wesl")
     }
 }
+impl MaterialExtension for Small {
+    fn fragment_shader() -> ShaderRef {
+        shader!("small.wesl")
+    }
+}
 
 /// Millimetres one pore tile covers.
 const PORE_TILE_MM: f32 = 14.0;
@@ -196,6 +225,7 @@ pub fn skin(
     mut base: StandardMaterial,
     sheet_mm: f32,
     pores: Handle<Image>,
+    [dyes, painted]: [Dyes; 2],
     look: &CharacterLook,
     high: bool,
 ) -> Extended<Skin> {
@@ -210,7 +240,7 @@ pub fn skin(
         base.clearcoat_perceptual_roughness = 0.3;
     }
     let settings = Vec4::new(sheet_mm / PORE_TILE_MM, look.pores, f32::from(high), look.sink);
-    Extended { base, extension: Skin { settings, pores } }
+    Extended { base, extension: Skin { settings, pores, dyes, painted } }
 }
 
 pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &CharacterLook, high: bool) -> Extended<Eye> {
@@ -218,17 +248,17 @@ pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &Characte
     Extended { base, extension: Eye { iris: Vec4::new(u, v, radius, f32::from(high) * look.eye_depth) } }
 }
 
-pub fn hair(base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Hair> {
+pub fn hair(base: StandardMaterial, dyes: Dyes, look: &CharacterLook, high: bool) -> Extended<Hair> {
     let (base, settings) = any_hair(base, look, high);
-    Extended { base, extension: Hair { settings } }
+    Extended { base, extension: Hair { settings, dyes } }
 }
 
-pub fn strand(base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Strand> {
+pub fn strand(base: StandardMaterial, dyes: Dyes, look: &CharacterLook, high: bool) -> Extended<Strand> {
     let (mut base, settings) = any_hair(base, look, high);
     // Truly see-through, unlike cards: random dots would speckle. All hairs of a man look alike, so it hardly matters
     // which of them is drawn first.
     base.alpha_mode = AlphaMode::Blend;
-    Extended { base, extension: Strand { settings } }
+    Extended { base, extension: Strand { settings, dyes } }
 }
 
 fn any_hair(mut base: StandardMaterial, look: &CharacterLook, high: bool) -> (StandardMaterial, Vec4) {
@@ -252,6 +282,7 @@ pub fn cloth(
     sheen: f32,
     threads: f32,
     thin: f32,
+    dyes: Dyes,
     look: &CharacterLook,
     high: bool,
 ) -> Extended<Cloth> {
@@ -261,7 +292,7 @@ pub fn cloth(
         base.thickness = 0.002;
     }
     let settings = Vec4::new(threads, sheen * look.fuzz, f32::from(high) * look.threads, look.wet);
-    Extended { base, extension: Cloth { settings } }
+    Extended { base, extension: Cloth { settings, dyes } }
 }
 
 /// The wet line along the lids: nothing but shine.
@@ -270,6 +301,22 @@ pub fn tears(material: &mut StandardMaterial) {
     material.base_color = Color::linear_rgba(0.0, 0.0, 0.0, 0.0);
     material.perceptual_roughness = 0.08;
     material.reflectance = 0.5;
+}
+
+/// A whole man who is small in the picture. Without the light through his shirt he would turn grey when he walks away.
+pub fn small(
+    mut base: StandardMaterial,
+    sheen: f32,
+    thin: f32,
+    dyes: AllDyes,
+    look: &CharacterLook,
+    high: bool,
+) -> Extended<Small> {
+    if high {
+        base.diffuse_transmission = thin * look.thin;
+        base.thickness = 0.002;
+    }
+    Extended { base, extension: Small { settings: Vec4::new(sheen * look.fuzz, 0.0, 0.0, 0.0), dyes } }
 }
 
 /// A repeating picture of pores and the fine lines between them: slopes in red and green, depth in blue.

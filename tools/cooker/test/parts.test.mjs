@@ -69,10 +69,25 @@ test('detail levels: untagged parts are always drawn, short lists keep their las
   assert.throws(() => findLods(triangles(['a_LOD0', 'a_LOD1']), [0.5]), /has 1 numbers, but the model has 2/);
 });
 
+test('a letter puts a detail level between two others, wherever the file has it', () => {
+  const names = ['body_LOD0', 'body_LOD2', 'body_LOD3', 'shirt_LOD2', 'shirt_LOD3', 'body_LOD2B', 'sword'], heights = [0.8, 0.4, 0.2, 0];
+  const nodes = (...rest) => findLods(triangles(names), heights, ...rest).map((l) => l.nodes);
+  const [near, second, last] = [['body_LOD0', 'sword'], ['body_LOD2', 'shirt_LOD2', 'sword'], ['body_LOD3', 'shirt_LOD3', 'sword']];
+  // Nobody loses his shirt because only his body was made again, also when parts stop at their last level.
+  for (const ends of [[], ['*']]) assert.deepEqual(nodes(ends), [near, second, ['shirt_LOD2', 'body_LOD2B', 'sword'], last]);
+  assert.deepEqual(nodes(['*'], { '2B': ['shirt_LOD3'] }), [near, second, ['shirt_LOD3', 'body_LOD2B', 'sword'], last]);
+  assert.throws(() => nodes([], { '2C': [] }), /no level in between called "2C"/);
+  assert.throws(() => nodes([], { 3: [] }), /no level in between called "3"/);
+  assert.throws(() => nodes([], { '2B': ['hat_LOD3'] }), /no part with detail levels is called "hat_LOD3"/);
+});
+
 test('nodes with the same name are told apart', () => {
   const document = triangles(['a', 'a', '', 'b_LOD0', 'b_LOD0']);
   assert.equal(nameDrawnNodes(document).length, 3);
   assert.deepEqual(document.getRoot().listNodes().map((n) => n.getName()), ['a', 'a_2', 'mesh', 'b_LOD0', 'b_2_LOD0']);
+  const between = triangles(['b_LOD2B', 'b_LOD2B']);
+  nameDrawnNodes(between);
+  assert.deepEqual(between.getRoot().listNodes().map((n) => n.getName()), ['b_LOD2B', 'b_2_LOD2B']);
 });
 
 test('a moved vertex is noticed', () => {

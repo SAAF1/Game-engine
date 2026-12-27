@@ -1,5 +1,6 @@
-//! Gate 5 on a sea made by a wind, with the same limits as on the sea of three waves.
+//! Gate 5 on a sea made by a wind, with the limits of 2026-12-27 in SPEC-M1, see [`used_up`].
 
+use super::super::SeaWork;
 use super::*;
 use eng_ocean::SeaState;
 
@@ -10,7 +11,11 @@ pub fn wind_sea(seed: u64) -> SeaState {
 }
 
 fn studio(sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
-    let mut studio = Studio::new(sim, false, |data| {
+    sized_studio(UVec2::new(WIDTH, HEIGHT), sim, sea, with_ship)
+}
+
+fn sized_studio(size: UVec2, sim: &FakeSim, sea: &SeaState, with_ship: bool) -> Studio {
+    let mut studio = Studio::sized(size, sim, false, |data| {
         data.sea = Some(sea.clone());
         without_ground(data);
         if !with_ship {
@@ -57,20 +62,19 @@ fn drawn_height_matches_the_simulated_height_in_a_wind() {
             let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
             let e = errors(&water, &ocean, time, eye, fov, |p| p.distance(eye) < 150.0);
             println!(
-                "seed {seed}, eye {eye}, {time} s: {} pixels, worst {:.1} mm, {:.2} pixels",
+                "seed {seed}, eye {eye}, {time} s: {} pixels, worst {:.1} mm, {:.0}% of the limit",
                 e.count,
                 e.metres * 1000.0,
-                e.pixels
+                e.used_up * 100.0
             );
             assert!(e.count > 30_000, "only {} pixels show nearby water", e.count);
-            worst_of_all = worst_of_all.max(e.metres);
+            worst_of_all = worst_of_all.max(e.used_up);
         }
     }
-    assert!(worst_of_all <= 0.05, "{worst_of_all} m");
+    assert!(worst_of_all <= 1.0, "{worst_of_all} of the limit");
 }
 
-/// Through a spyglass this sea is coarser than the one of three waves, which stays within 3 pixels: its waves
-/// are shorter, and it has the same number of triangles.
+/// Far away, and right beside a ship 1 km away: through a spyglass, and as a mesh through a normal lens.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn far_water_and_waterlines_are_right_in_a_wind() {
@@ -87,16 +91,23 @@ fn far_water_and_waterlines_are_right_in_a_wind() {
         for (near, far) in [(0.0, 150.0), (150.0, 500.0), (500.0, 1000.0), (1000.0, 3000.0)] {
             let e = errors(&water, &ocean, 47.0, eye, fov, |p| (near..far).contains(&p.distance(eye)));
             println!(
-                "lens {fov_deg}, {near} to {far} m: {} pixels, worst {:.3} m, 99% within {:.2} pixels, 99.9% within {:.2}",
-                e.count, e.metres, e.most_pixels, e.nearly_all_pixels
+                "lens {fov_deg}, {near} to {far} m: {} pixels, worst {:.3} m, 99% within {:.2} pixels, 99.9% within {:.2}, {:.0}% of the limit",
+                e.count,
+                e.metres,
+                e.most_pixels,
+                e.nearly_all_pixels,
+                e.used_up * 100.0
             );
-            let (most, nearly_all) = if fov_deg == 5.0 { (4.5, 5.5) } else { (0.4, 0.5) };
-            assert!(e.most_pixels <= most && e.nearly_all_pixels <= nearly_all, "too far off");
+            assert!(e.used_up <= 1.0, "too far off");
         }
     }
-    let mut beside = studio(&sim, &sea, true);
-    let fov = 5f64.to_radians();
-    for (time, yaw) in [(2.0, 0.4), (47.0, 1.7), (90.0, 3.0)] {
+    // Without a spyglass the ship is small, so that needs a large picture.
+    let mut small = studio(&sim, &sea, true);
+    let mut large = sized_studio(UVec2::new(WIDTH, HEIGHT) * 4, &sim, &sea, true);
+    for (time, yaw, fov) in [(2.0, 0.4, 5f64), (47.0, 1.7, 5.0), (90.0, 3.0, 5.0), (2.0, 0.4, 22.0), (47.0, 1.7, 22.0)]
+    {
+        let beside = if fov > 20.0 { &mut large } else { &mut small };
+        let fov = fov.to_radians();
         let ship = Pose { position: DVec3::new(300.0, 4.64, -950.0), rotation: DQuat::from_rotation_y(yaw) };
         beside.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
         beside.aim(DVec3::ZERO, eye, (ship.position - eye).as_vec3(), fov, time);
@@ -105,7 +116,12 @@ fn far_water_and_waterlines_are_right_in_a_wind() {
             let local = ship.point_to_local(p);
             local.x.abs() < 9.0 && local.z.abs() < 30.0
         });
-        println!("waterline at 1 km, {time} s: {} pixels, worst {:.4} m", e.count, e.metres);
+        println!(
+            "waterline at 1 km, {time} s, lens {:.0}: {} pixels, worst {:.4} m",
+            fov.to_degrees(),
+            e.count,
+            e.metres
+        );
         assert!(e.count > 50 && e.metres <= 0.05, "{} m", e.metres);
     }
 }
@@ -145,12 +161,43 @@ fn a_light_wind_ruffles_the_water() {
     assert!(light > 0.2 * strong, "{light} and {strong}");
 }
 
+/// The mesh has to know which side of the water the eye is on, as a ray for each pixel does. From below, the light of
+/// the wrong side would give another picture.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_sea_seen_from_below_is_the_same_on_the_mesh() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = studio(&sim, &wind_sea(1), false);
+    studio.app.world_mut().spawn((
+        DirectionalLight { illuminance: 1e5, ..default() },
+        Transform::from_xyz(1.0, 1.0, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    studio.aim(DVec3::ZERO, DVec3::Y * -6.0, Vec3::new(0.3, 0.6, -1.0), 50f64.to_radians(), 12.0);
+    let [mesh, rays] = [false, true].map(|rays| {
+        studio.app.insert_resource(SeaWork { rays, ..default() });
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        assert!(water.iter().flatten().count() > 100_000, "the water fills the picture");
+        studio.app.insert_resource(WaterChecks::default());
+        studio.settle();
+        studio.photograph()
+    });
+    let (mut change, mut whole) = (0.0, 0.0);
+    for (here, there) in mesh.iter().zip(&rays) {
+        let [here, there] = [here, there].map(|(.., pixel)| f64::from(pixel[1]));
+        change += (here - there).abs();
+        whole += there;
+    }
+    println!("the mesh differs from the rays by {:.4} of the light", change / whole);
+    assert!(whole > 0.0 && change < 0.05 * whole, "{change} of {whole}");
+}
+
 /// Gate 5's own measurement, at 1080 lines. Run it with `-- --nocapture` for the table.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
-fn open_water_in_a_wind_is_right_to_a_pixel_through_every_lens() {
-    let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 50.0], DVec3::ZERO);
-    let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
+fn open_water_in_a_wind_is_right_through_every_lens() {
+    let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 20.0, 35.0, 50.0], DVec3::ZERO);
+    let wrong = rows.iter().filter(|row| row.used_up > 1.0).count();
     assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
 }
 
@@ -175,12 +222,16 @@ fn drawn_height_matches_in_other_winds() {
             studio.aim(DVec3::ZERO, eye, look, fov, 40.0);
             let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
             let e = errors(&water, &ocean, 40.0, eye, fov, |p| p.distance(eye) < 150.0);
-            println!("{speed} m/s over {fetch} m, from {height} m up: worst {:.1} mm", e.metres * 1000.0);
+            println!(
+                "{speed} m/s over {fetch} m, from {height} m up: worst {:.1} mm, {:.0}% of the limit",
+                e.metres * 1000.0,
+                e.used_up * 100.0
+            );
             assert!(e.count > 30_000);
-            worst = worst.max(e.metres);
+            worst = worst.max(e.used_up);
         }
     }
-    assert!(worst <= 0.05, "{worst} m");
+    assert!(worst <= 1.0, "{worst} of the limit");
 }
 
 #[test]
@@ -208,7 +259,7 @@ fn water_beside_a_hull_is_exact_in_a_wind() {
 #[ignore = "5 minutes, for REQ-gate-5-water.md"]
 fn open_water_in_a_wind_is_right_100_km_out() {
     let rows = measure_open_water(&[("wind", wind_sea(1))], &[2.5, 5.0, 50.0], FAR_AWAY);
-    assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
+    assert!(rows.iter().all(|row| row.used_up <= 1.0));
 }
 
 #[test]
@@ -227,7 +278,7 @@ fn open_water_in_other_winds() {
         (name, sea)
     });
     let rows = measure_open_water(&seas, &[2.5, 5.0, 50.0], DVec3::ZERO);
-    let wrong = rows.iter().filter(|row| row.near > 0.05 || row.far > 1.0).count();
+    let wrong = rows.iter().filter(|row| row.used_up > 1.0).count();
     assert!(wrong == 0, "{wrong} of {} views fail", rows.len());
 }
 
@@ -237,7 +288,7 @@ fn open_water_in_other_winds() {
 fn open_water_in_the_rough_test_sea() {
     let sea = include_str!("../../../../../sandboxes/naval/scenarios/m1_rough.sea.ron");
     let rows = measure_open_water(&[("rough", SeaState::from_ron(sea).unwrap())], &[2.5, 5.0, 50.0], DVec3::ZERO);
-    assert!(rows.iter().all(|row| row.near <= 0.05 && row.far <= 1.0));
+    assert!(rows.iter().all(|row| row.used_up <= 1.0));
 }
 
 /// Straight down lies just below the picture's lower edge, between its middle and a corner. The rings that are missing
@@ -264,6 +315,14 @@ fn a_rolled_camera_that_looks_steeply_down_sees_true_water() {
         let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
         let e = errors(&water, &ocean, 9.0, eye, fov, |p| p.distance(eye) < 150.0);
         println!("rolled, {height} m up: {} pixels, worst {:.1} mm", e.count, e.metres * 1000.0);
-        assert!(e.count > 100_000 && e.metres <= 0.05, "{} m off", e.metres);
+        assert!(e.count > 100_000 && e.used_up <= 1.0, "{} of the limit", e.used_up);
     }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn open_water_in_a_storm_is_right() {
+    let storm = SeaState::from_ron(include_str!("../../../../../scenarios/storm.sea.ron")).unwrap();
+    let rows = measure_open_water(&[("storm", storm)], &[2.5, 5.0, 20.0, 35.0], DVec3::ZERO);
+    assert!(rows.iter().all(|row| row.used_up <= 1.0));
 }

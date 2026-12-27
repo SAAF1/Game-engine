@@ -392,7 +392,7 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **From a deck the sea is no longer what costs most.** Calm, breeze and battle spend about 20 ms on the rest.
 - **It drizzles in every `Overcast` scene** (`drizzle: 0.35` in the look), also in the calm one. The fine rain costs 3.7 ms in the battle, and the end of the picture is as dear in the calm (7.5 ms against 3.6 at sunset). So a dry grey day is that much faster already, and the cheaper rain helps all of these scenes.
 - **The light of the sky, 3 ms:** two ships, clean pair in job 11: 27.4 ms with many skies, 24.4 with one (`--one-sky`). It becomes the default.
-- **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
+- **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7, calm sea 17.6** (21.9 before; **15.5** since, job 15, 8c697dc5)**.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
 - **What is left without rain and with one sky,** by earlier tests: building up to full size 3.5, shadows 2 to 3.5, surface noise 2.4, the depth pass 1. The rest, 5 to 6 ms, hasn't been taken apart yet: job 13.
 
 ## Not a lighter version: not at all
@@ -411,6 +411,16 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 **Rules that keep it honest:** depth follows the distance to any player and what can touch what, **never where a camera looks**: turning round mustn't change a battle, and saves, replays and two players depend on it ([ADR-010](decisions/ADR-010-keep-multiplayer-possible.md)). Numbers carry over in both directions: three men lost far away are missing when one comes near. A ship close enough to be boarded or watched through a spyglass has her men back before one can see it.
 
+**What does follow the look** (`@saaf1`, the same day): everything that exists only for the picture. Look away and a man, a ship or a wave keeps only its place and what it is doing. Look back and it is there in the same picture, because a pose is a function of the clock: nothing has to catch up. This holds for every lens, so a spyglass drops all that lies outside it. Checked in the code of `night/speed` (3def1d62):
+
+| | Outside the view |
+|---|---|
+| Meshes, and the points of the sea | Not drawn. The sea's points cover only the view |
+| A man's bones | Rest, unless his shadow can fall into the view (`place_things` in `scene.rs`) |
+| **The same, with a lamp in the scene** | **All men are kept moving:** one lamp anywhere turns the rule off. To do before cannons flash |
+| Shadows into the view | Drawn, as they must be |
+| The mirror on the water | Has its own view. Whether a resting man is missing from it isn't checked |
+
 **What it gives:** drawing, at most what men cost now, 2 to 7 ms a picture, and more once smoke hides whole ships. Simulating runs beside the picture, so there it buys larger battles rather than a faster picture. Crew logic belongs to the game, the switch between depths to the engine. The hidden things come first, the crew's depths with the fighting.
 
 ## Thirteenth round: Gemini on what never goes away
@@ -427,6 +437,10 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 ## Four ships and 400 men, on the Mac
 **Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
+
+**With one sky and the cheaper rain** ([job 13, part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky/part-4.txt)): **30.8 ms** instead of 37.1. The sea takes 6 to 8 of them, with two ships about 3. Shading, holes for hulls and standing waves are not the reason: each saves 1 ms or nothing.
+
+**Was thought to be the number of corners:** `CornerTerms::new` in `water/corners.rs` packs whole rings and whole spokes closer together for each ship. They cross all over the sea, not only at the ships, with room for up to 1.8 million corners. Wanted: fine water only on each ship's own patch. Counted since: 330,000 here, 187,000 without ships, so the count alone is not it. See the [fourteenth round](#fourteenth-round-and-every-idea-read-again).
 
 **Measured again without the rock** ([job 11, part 1](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/11-four-ships-fast-sea/part-1.txt), wet decks, old rain): **37.1 ms, no better than the old sea.** Left out one at a time: men 7.3, the sea 6.9, shadows 5.8, rain 5.3, haze 1.6, surface noise 1.3. The sea costs 5.1 ms of the first pass here, against about 1.5 with two ships, so something in it grows with the ships. First suspect: cutting the sea out of every hull, for each pixel. The lines below are from the old sea.
 
@@ -471,6 +485,84 @@ No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 p
 - **After that, wakes (about 2.5 ms) and foam (about 2) are the dearest pieces of breezy water,** then small waves (1.6).
 - **The fine rain falls in every overcast picture**, also in this breeze: the end of the picture takes 7.5 ms there and 3.6 at sunset, where none falls. The new rain doesn't draw when it is dry.
 - **Shadows in the storm battle: 4 ms, and no single part of them** (map, size, men, ships) saves anything sure. Only two rounds, and they differ a lot.
+
+## Fourteenth round, and every idea read again
+`@saaf1`, 2026-12-27: go through all of Gemini's ideas again with what we know now. Its [fourteenth round](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND14.md) and the sixteen files before it were read in full by three readers, each with the Mac's numbers beside them. Claims about our code were checked in `night/speed` (3def1d62).
+
+**First, what the newest numbers say** (Mac job 14, `battle_four_ships`, wet, 30.9 ms for the picture, 28.8 for the card):
+
+| | Card | Picture |
+|---|---|---|
+| A quarter of the pixels (1280×720) | 6.5 less | 7.9 less |
+| 1 man, not 400 | 3.9 less | 4.6 less |
+| No shadows at all | 2.0 less | 4.3 less |
+| 1 ship drawn, not 4 | 1.4 less | 0.9 less |
+
+So with four ships **about 20 of the card's 29 ms have nothing to do with pixels** (6.5 is three quarters of what pixels cost, so all pixels cost about 9). They go to points and triangles, or to work done for each of them: the sea's and the men's. Ideas that make a pixel cheaper can't win more than that 9. Leaving out three ships saves next to nothing, because that line only hides them: the sea stays fine around all four.
+
+**Counted since:** this scene's sea has 330,000 corners, 187,000 without ships. So the limit of 1.83 million isn't reached, and the number of corners alone doesn't explain what ships add. Each corner near a far ship added up all waves six times; since 8c697dc5 once. **On the Mac (job 15): 30.8 → 26.4 ms for the picture, 29.1 → 24.6 for the card;** the depth pass, where the sea is, 8.1 → 5.3. So most of what ships added was that. The sea still costs 4.3 here against about 2 with two ships, so finer patches for each ship may still pay. The cheaper joining of pictures changed nothing: 5.2 ms before and after.
+
+**What deserves more than we gave it, best first.** "At most" is what we measured for that part; all of it is never won.
+
+| Idea | From | What it hits | At most | First test |
+|---|---|---|---|---|
+| **Overcast shade from the map of roofs.** Under clouds the only light that casts shadows is one we made up, straight overhead. It asks "is there a deck above me?", and `cinema/roofs.rs` has stored that for the rain already | 2, 4, 5, 10, 14. All three readers put it first | Shadows in every storm and battle | 2 ms of the card, 4.3 of the picture | Light times the roof map, no shadow maps; look at the open deck, below deck and a man's feet |
+| **Men played from a stored table of poses,** each with his own height, coat and hat | 4, 6, 12, 14 | Men, 4 to 5 ms with 400; main thread, 3 ms; and all men looking alike | 4.6 ms | 400 men without bones: what is left is the ceiling |
+| **A list of flat sails for wet decks to mirror** | 1, and our readers | The mirror on wet wood finds only what is on the screen and fades out from 8 to 20 m (`gleam.wesl`), so it can **never** show a sail | Looks. Perhaps part of 1.3 to 2.1 ms | One ship, ten rectangles |
+| **Moving water kept fresher** when pictures are joined | 13 | Smeared water. Near a shore the sea isn't marked as restless at all | Looks | Mark it there too, `MOST_ON_WATER` 1.5 → 0.5, a clip |
+| **Fine ripples and single glints added after joining,** at full size | 1, 11, 13, SWINGS 5 | Smeared water; glitter as a white sheet | Looks; costs a little | A clip with and without |
+| **Wood's color at its sources** | 14 | Too orange and clean. "Silver" wood is peach, wet wood is raised to a power, spars are tinted twice | Looks, free | Change the values; four skies, dry and wet |
+| **Crests that break in open water,** with the shore's curl on the steepest ones | 6, 7, 12 | The storm never breaks | Looks; costs a little | One curl on one crest |
+
+**Simpler men far away: four ships 26.8 → 24.1 ms** ([job 16](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/16-simpler-far-men), c4ebf283, same run, 400 men; the card 25.4 → 24.1, the main thread 13.2 → 11.3). All 400 men together now cost 1.3 of the picture and 1.9 of the card. **So men from stored poses are worth 1.3 ms at most for now, not 4.6: not next.** They come back when the card gets below the main thread's 11 ms, or with thousands of men. What is left with four ships: main pass 9.7, end 5.2, choosing and shadows 4.8, depth 4.0. Two ships, 100 men: 22.1.
+
+**The end of the picture is now the largest single part: 5 ms in every scene** ([job 15](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/15-cheaper-noise-joining-far-water), 8c697dc5). Calm sea, one ship: 15.5 in all, and even with everything before the end drawn as a tiny picture still 9.2, of which 5.2 are the end, 2.1 shadows and choosing, 1.2 the main pass. So the end depends only on the size of the screen. Taken away one at a time, rain is worth 1.2 to 1.9, glow under 1, the empty pass nothing to speak of. Rain, wet mirror, haze, glow, tones, sharpness and the empty pass **all together: 4.2 ms with two ships, 5.9 in the breeze** (job 13). A chain of full-size steps, each cheap, each reading and writing the whole picture. So: **one shader that joins, adds haze and rain, sets tones and sharpens, and writes the screen once.** At most 4 to 6 ms, in every scene.
+
+**The end of the picture taken apart in the breeze** (job 16 part 5, c4ebf283, one round, so about ±0.5): everything 17.5 ms. Saved from the picture without: joining small pictures 2.3, rain 2.0, the wet mirror 1.8, glow 0.8, tones 0.7, the empty pass 0.4, haze 0.3; all of them 6.5; and nothing built up to full size 8.4. Joining first, then rain: they go into one pass.
+
+**The card gives no times** in the battle with this same test (job 15 part 3, job 16 part 4), from the first line on. Found by the AI on the Mac ([its notes](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/notes.txt)): the graphics card hangs twice within half a second, about a second after the first pictures, and then macOS ignores all further work. At least eight good runs had one such hang, so it is probably older than this branch and can freeze the viewer too. Job 18 part 3 (four ships) froze too. **Main suspect:** the first ten pictures draw the whole sea with the spyglass's slow shader, so that it is ready before anyone zooms in (`SPYGLASS_FIRST` in `water/mod.rs`). Four hangs with an exact time (job 15 and 16) lie within those ten pictures, two more (job 17) are in the same second, and only rough seas hang, where that shader takes most steps. **Not proven:** [job 19](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/19-does-the-card-still-hang) (537a352b) started two ships and the storm nine times the old way and nine times the new way, and nothing hung either way. What it does show: the old way's first picture takes the card 330 to 422 ms every time, the new way never has one. Perhaps the hang needs shaders that macOS hasn't prepared yet; to test that, each start must get new ones. Nothing from `night/speed` is merged before this is settled.
+
+**What hangs the card: rays over the whole picture** ([jobs 19 to 23](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour), macOS's own log). The first ten pictures traced the whole sea, to have the spyglass's shader ready. That old way hung in 4 of 33 starts, and once for good. Since 537a352b nothing of it is on the screen: no hang in 33 starts and 6 longer runs, also when it goes first (job 23). By chance alone that would come out about 1 time in 20. Job 22 fits: a storm **through the spyglass**, which still uses rays, takes 304 ms a picture (card 269: depth and normals 153, main pass 100) and hung once while measuring. Zooming in with the viewer gets there too. So the lens needs the mesh before anyone gets a new version.
+
+**Job 18** (0d4929f7, frame / card, 2560 × 1440): sunset 18.4 / 17.0 ms (20.2 in job 13), storm with one ship 19.2 / 18.0 ms (24.8 in job 13). Each last step by itself is quicker than one step here too, by 1.4 and 0.7 ms.
+
+**Overcast without shadow maps: four ships 24.1 → 21.2 ms, two ships 22.1 → 19.5, breeze 17.5 → 16.4, calm 15.5 → 14.4** ([job 17](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/17-one-last-step), 0d4929f7, 2560×1440 at `Medium`, all six parts valid). Taking the savings back one at a time in the same run, in ms of the frame, the middle of three rounds:
+| | Four ships | Two ships | Breeze | Calm |
+|---|---|---|---|---|
+| Shadow maps for the light from above | **+5.0** | **+2.6** | **+1.7** | **+1.6** |
+| Glow, tones and sharpness each in a step of its own, as before | -0.8 | -1.2 | -0.5 | -0.5 |
+| No light from above at all | -1.0 | -0.9 | -0.6 | -0.2 |
+
+So the shadow maps were the saving. One last step instead of several moves about a quarter of the bytes and the card works 0.4 to 1.2 ms less, but pictures come *later* in all four scenes. **Bytes are not what limits the end of the picture.** The several steps came back in c11d93f5; there the difference is 0.1 to 0.4 ms, which is noise (job 22). Dropped. Still to do for the light without shadows: closed rooms below deck.
+
+**Everything joined in one version** ([job 24](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/24-everything-joined), e58d8c4e, 2560 x 1440, medium, one round each): four ships with a wet deck 21.8 ms, two ships 18.8, flat calm 14.9, sunset by the shore 18.1, storm 19.6. Joining cost nothing that can be measured. **A storm by the shore takes 31.1 ms**, measured for the first time, about 10 of them the sea: where something fixed stands in the water the sea is still the old coarse mesh with every hidden pixel colored too. The sunset pays 6 ms for that, open water 1 to 3. So the new mesh over ground comes next, right after the spyglass. The breeze ended early: Bevy set up the window again while pictures were still being sent to the card, and quit. Uploads go first now.
+
+**The breeze again, with crews that differ** ([job 25](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/25-new-crew-and-breeze-again), same settings): breeze 16.9 ms, breeze from above 20.8 (27 to 31 before), four ships 22.3 (21.8 in job 24, about the usual difference between runs). None of three starts of the breeze quit. **The storm by the shore starts at 24 ms and is at 32 to 34 after half a minute, for good.** Other scenes right after it were as quick as ever, so it's the scene and not heat. **Without rain the end of the picture takes 3.5 ms instead of 5.0,** in open water only: most likely the mirror on wet decks.
+
+**Round 16 of Gemini** ([texts](https://github.com/SAAF1/Game-engine/tree/gemini/round-16/docs/research/round16)):
+- **Smoke of a battle,** the design to start from when the ocean is done: up to 512 soft pictures of smoke, lit from six sides, for the first 4 seconds; then a map of 256 x 256 of drifting haze with two heights, moved by the wind; and a small box of haze round the eye for when he stands in it. Drawn at half size, with a limit for each part of the picture. It takes plain inputs: where, how much, how fast, how hot, what color, how long. **One change:** it drops the soft pictures beyond 350 m, and ships fight at that distance. A simpler puff must stay there. Its 2 ms is a guess.
+- **Spyglass:** 300,000 to 550,000 points should do, if rings are laid only where the picture is. Also a list of what stops too near for a lens: the mirror at 3 km, water on hulls at 300 m, roofs at 70 m. With the speed thread.
+- **Mistakes in the code:** nine, sent to the threads to be checked.
+
+**Round 15 of Gemini** ([texts](https://github.com/SAAF1/Game-engine/tree/gemini/round-15/docs/research/round15), [parts](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures/f)), checked against the code:
+- **Bugs in the night branches:** of nine, one is wrong (the "certain" crash of an empty table: `encase` always writes one element) and one was fixed already. Real, and sent to the threads: looking up from under water uses the wrong side of the surface, a loop in `corners.rs` without an end for very odd windows, roughness counted twice where kept waves are missing, and at the shore a `smoothstep` of no width and light below zero.
+- **The end of the picture:** a careful count of bytes, promising 519 → 110 MB for each picture. Job 17 says bytes aren't the limit there, so not next.
+- **Four hundred men:** stored poses again, worth 1.3 ms at most (job 16), so not now. Its order of what tells men apart at 30 m is used: light and dark clothes first, then hats and height, then not moving in step.
+- **What was forgotten:** in [the outline of Milestones 4 to 6](specs/OUTLINE-M4-M6.md#holes-found).
+- **Parts:** smoke in 64 steps lit from six sides, gunfire in 16, foam in four ages that wear into each other, oak dry and wet. Smoke and gunfire are good enough to start the fighting with. All made by its own code, so free of rights.
+
+**Overcast, tried in pictures:** [with the overhead light above, without it below](pictures/2026-12-27-night/lead/overcast-overhead-light-above-without-below.jpg) (`m2_overcast`, `overhead_lux` 3500 and 0). On deck and from outside the two are nearly the same: without it the deck is a little darker and the soft shade under the shrouds and the man is gone. A closed deck below wasn't looked at. So the shadow maps can go in overcast, and little has to be put back.
+
+**To build in from the start of the fighting:**
+- Everything that flies (spray, splinters, sparks) is one kind of thing: when, where, how fast, how large, what. The card works out its flight.
+- Smoke, fire and mist go into one small picture like the rain's. Each puff is stored lit from several sides, so a flash costs next to nothing.
+- Flashes are a short list of our own numbers, not Bevy's lamps: one lamp today makes every unseen man move again (`place_things` in `scene.rs`).
+- A shot-away plank is one bit. The points of that plank fold away before drawing, so no pixel has to be thrown out, and the roof map gets a hole there too: light, rain and water then follow by themselves.
+- That map is worth widening: wet, burnt, holed and shaded, one picture for each ship.
+
+**Wrong or dead in round 14:** the mist is not drawn at full size; the noise is no longer worked out 192 times a pixel; there are three shadow maps and a fourth only near a man; throwing sea pixels out (`discard`) costs 0.2 to 1 ms and isn't the culprit. From before: the far world as a picture, waves worked out less often, shadow maps drawn in turns, fewer shadow samples, all timed and next to nothing; rate maps and tile memory can't be reached from here.
+
+**The pictures** ([78 of them](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures), all invented) give targets: the same grey sea in five weathers, our own pictures improved one step at a time, and usable patterns for foam in four ages, smoke, spray and wood. What they show and ours lacks: water is dark, foam is mostly grey and full of holes, every slope has ripples of a few centimetres, wet wood is dark and mirrors the sails, and smoke glows orange from inside.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.

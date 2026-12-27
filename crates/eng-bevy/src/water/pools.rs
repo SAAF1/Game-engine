@@ -12,8 +12,13 @@ use super::{
     blows::FLIGHT,
 };
 use crate::play::{TRAIL_STEP, TrailPoint};
-use bevy::math::{DVec2, DVec3, Vec2};
+use bevy::{
+    math::{DVec2, DVec3, Vec2},
+    platform::collections::HashMap,
+    prelude::Resource,
+};
 use eng_core::GRAVITY;
+use std::cmp::Ordering;
 
 /// Seconds of one step.
 const STEP: f64 = 1.0 / 15.0;
@@ -63,17 +68,38 @@ pub struct Basin {
     scuppers: Vec<bool>,
 }
 
-/// Water that comes aboard, in the ship's own space, seen from above.
+/// Water that comes aboard, in the ship's own space, seen from above as (x, z).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pour {
-    /// When the first of it lands.
+    /// When the first of it lands, in seconds of the simulation.
     pub time: f64,
     pub middle: DVec2,
+    /// Half its size, metres.
     pub half: DVec2,
     /// How deep it would stand in the middle if none ran off, metres.
     pub deep: f64,
+    /// How fast it goes on over the deck, m/s.
     pub speed: DVec2,
+    /// Makes its water uneven in its own way.
     pub seed: f64,
+}
+
+/// Where any source puts water on ships, whatever it is: by the name of the source, all of its water with the name of the
+/// ship it lands on. A source replaces its own list. For the same moment to look the same however one got there, the
+/// list has to hold everything that landed in the last [`Poured::LASTS`] seconds, also after a jump. What lies in the
+/// future waits. Only what runs on deck comes from this, not the water on its way through the air.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Poured(pub HashMap<String, Vec<(String, Pour)>>);
+
+impl Poured {
+    /// Seconds for which water that came down still matters.
+    pub const LASTS: f64 = DRY;
+
+    /// What lands on this ship, and still matters at `now`.
+    pub fn on(&self, ship: &str, now: f64) -> impl Iterator<Item = Pour> {
+        let all = self.0.values().flatten().filter(move |(name, _)| name == ship).map(|(_, pour)| *pour);
+        all.filter(move |pour| pour.time <= now && now < pour.time + Self::LASTS)
+    }
 }
 
 /// The water on one ship's deck at one moment.
@@ -121,7 +147,9 @@ fn up(trail: &[TrailPoint], time: f64) -> DVec3 {
         None => trail.first().map_or(DVec3::Y, up),
         Some(0) => up(&trail[0]),
         Some(i) => {
-            up(&trail[i - 1]).lerp(up(&trail[i]), ((time - trail[i].time) / TRAIL_STEP).clamp(0.0, 1.0)).normalize()
+            let part = ((time - trail[i].time) / TRAIL_STEP).clamp(0.0, 1.0);
+            // Nothing is left halfway if she was turned right over in between.
+            up(&trail[i - 1]).lerp(up(&trail[i]), part).normalize_or(DVec3::Y)
         }
     }
 }
@@ -404,7 +432,10 @@ impl Runs {
         now: f64,
         mut most: usize,
     ) -> Option<Pools> {
-        pours.sort_by(|a, b| a.time.total_cmp(&b.time).then(a.middle.y.total_cmp(&b.middle.y)));
+        // The same order, whatever order they came in.
+        let key = |pour: &Pour| [pour.time, pour.middle.y, pour.middle.x, pour.seed, pour.deep];
+        let differ = |a: &Pour, b: &Pour| key(a).iter().zip(key(b)).map(|(a, b)| a.total_cmp(&b)).find(|o| o.is_ne());
+        pours.sort_by(|a, b| differ(a, b).unwrap_or(Ordering::Equal));
         let newest = ((now - HIDDEN) / EVERY).floor() as i64;
         let fades = 1.0 - ((now - HIDDEN - newest as f64 * EVERY) / FADES) as f32;
         let last = (now / EVERY).floor() as i64;
@@ -522,6 +553,15 @@ mod tests {
 
     fn sum(pools: &Pools, wanted: impl Fn(usize, usize) -> bool) -> f32 {
         (0..SQUARES).filter(|i| wanted(i % ACROSS, i / ACROSS)).map(|i| pools.depth[i]).sum()
+    }
+
+    #[test]
+    fn up_is_known_even_while_she_is_put_back_on_her_keel() {
+        let trail = trail(|time| if time < 5.0 { std::f64::consts::PI } else { 0.0 });
+        for i in 0..100 {
+            let up = up(&trail, 4.5 + f64::from(i) * 0.0125);
+            assert!((up.length() - 1.0).abs() < 1e-9, "{up}");
+        }
     }
 
     #[test]

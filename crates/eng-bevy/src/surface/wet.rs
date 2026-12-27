@@ -2,8 +2,8 @@
 
 use super::{Wetness, how_wet};
 use crate::{
-    cinema::{Rain, Rainy, rings},
-    scene::CurrentFrame,
+    cinema::{LitFromAbove, MOST_NEAR, Rain, Rainy, Roofs, rings},
+    scene::{CurrentFrame, Eye, Origin, to_render},
 };
 use bevy::{asset::RenderAssetUsages, math::Affine3A, prelude::*, render::storage::ShaderBuffer};
 
@@ -124,10 +124,13 @@ pub(crate) struct WetPlaces {
 }
 
 /// What every surface reads: how hard it rains, the time, how many places there are and how wet it is everywhere. Then how
-/// far down sails are wet and dry again. Then two for each place: where it is with its radius, and how wet.
-type Sent = [Vec4; FIRST + 2 * MOST];
+/// far down sails are wet and dry again, and how many roofs keep light from above off. Then two for each place: where it is
+/// with its radius, and how wet. Last the four columns of [`Roofs::boxes`] for each roof.
+type Sent = [Vec4; ROOFS + 4 * MOST_NEAR];
 /// Before the places.
 const FIRST: usize = 2;
+/// Before the roofs. The same as in `surface.wesl`.
+const ROOFS: usize = FIRST + 2 * MOST;
 
 fn buffer(sent: Sent) -> ShaderBuffer {
     ShaderBuffer::new(sent.to_vec(), RenderAssetUsages::RENDER_WORLD)
@@ -135,7 +138,7 @@ fn buffer(sent: Sent) -> ShaderBuffer {
 
 impl FromWorld for WetPlaces {
     fn from_world(world: &mut World) -> Self {
-        let first = buffer([Vec4::ZERO; FIRST + 2 * MOST]);
+        let first = buffer([Vec4::ZERO; ROOFS + 4 * MOST_NEAR]);
         let buffer = world.get_resource_mut::<Assets<ShaderBuffer>>().map(|mut all| all.add(first));
         Self { all: Vec::new(), buffer: buffer.unwrap_or_default(), time: None, sent: None }
     }
@@ -178,12 +181,16 @@ impl WetPlaces {
     }
 }
 
+type Overhead<'w> =
+    (Option<Res<'w, LitFromAbove>>, Option<Res<'w, Roofs>>, Option<Res<'w, Eye>>, Option<Res<'w, Origin>>);
+
 pub(super) fn remember(
     mut news: MessageReader<MakeWet>,
     things: Query<&GlobalTransform>,
     mut places: ResMut<WetPlaces>,
     frame: Option<Res<CurrentFrame>>,
     (rain, rainy, everywhere): (Option<Res<Rain>>, Query<&Rainy>, Res<HowWet>),
+    (above, roofs, eye, origin): Overhead,
     mut buffers: Option<ResMut<Assets<ShaderBuffer>>>,
 ) {
     let time = frame.map_or(0.0, |frame| frame.0.time);
@@ -200,16 +207,25 @@ pub(super) fn remember(
     let rain = rings(rain.as_deref(), &rainy);
     // Only drops need the time. Without them nothing has to be sent.
     let since = if rain > 0.0 { (time % 3600.0) as f32 } else { 0.0 };
-    let mut now = [Vec4::ZERO; FIRST + 2 * MOST];
+    let mut now = [Vec4::ZERO; ROOFS + 4 * MOST_NEAR];
     now[0] = Vec4::new(rain, since, places.all.len() as f32, everywhere.now);
     let sails = everywhere.sails;
     // The scene's own wetness is no weather: it was always there.
     let set = if sails.wet == 0.0 { everywhere.now } else { sails.wet };
     now[1] = Vec4::new(set, sails.dry, 0.0, 0.0);
-    for (slots, place) in now[FIRST..].chunks_exact_mut(2).zip(&places.all) {
+    for (slots, place) in now[FIRST..ROOFS].chunks_exact_mut(2).zip(&places.all) {
         let Ok(on) = things.get(place.on) else { continue };
         slots[0] = unscaled(on).transform_point3(place.at).extend(place.radius);
         slots[1].x = place.amount;
+    }
+    if let (true, Some(roofs), Some(eye), Some(origin)) =
+        (above.is_some_and(|above| above.by_roofs()), roofs, eye, origin)
+    {
+        let boxes = roofs.boxes(to_render(eye.position, &origin));
+        now[1].z = boxes.iter().filter(|into| into.w_axis.w > 0.0).count() as f32;
+        for (columns, into) in now[ROOFS..].chunks_exact_mut(4).zip(boxes) {
+            columns.copy_from_slice(&[into.x_axis, into.y_axis, into.z_axis, into.w_axis]);
+        }
     }
     if places.sent != Some(now) {
         if let Some(mut old) = buffers.as_mut().and_then(|all| all.get_mut(&places.buffer)) {

@@ -2,21 +2,23 @@
 //! changed, see [`extra`]. Ends with a text report to paste in chat.
 
 mod extra;
+mod memory;
 
 use crate::{
-    gputime::{GpuTimePlugin, GpuTimes, PARTS, Times},
+    gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
     look::{Look, Quality},
     models::SceneStatus,
     scene::{ActiveCamera, SceneData, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
     surface::Made,
+    water::SeaDrawn,
 };
 use bevy::{
     camera::visibility::{NoFrustumCulling, RenderLayers},
     diagnostic::{DiagnosticsStore, SystemInfo},
     image::{CompressedImageFormatSupport, CompressedImageFormats},
-    light::NotShadowCaster,
+    light::{DirectionalLightShadowMap, NotShadowCaster},
     platform::time::Instant,
     prelude::*,
     render::{
@@ -80,11 +82,92 @@ pub enum Upscaler {
     Metalfx,
 }
 
+/// Instead of every camera: one of them with everything on, and then without one thing at a time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Costs {
+    pub size: (u32, u32),
+    /// Rounds go on until this time is over. There is always one.
+    pub minutes: f32,
+    /// Words with commas between them: only the lines that hold one of them. Empty for all.
+    pub only: &'static str,
+    /// Instead of those lines, one part of the test for a real graphics card.
+    pub part: Option<Part>,
+}
+
+/// The test for a real graphics card, so that each part can be stopped without losing the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Part {
+    /// What each of the newest savings brings.
+    A,
+    /// Where the time goes.
+    B,
+    /// Shadows, split up.
+    C,
+    /// How much fits into the picture.
+    D,
+    /// Cheaper shadows that could become the normal way.
+    E,
+    /// Cheaper work for each pixel that could become the normal way.
+    F,
+    /// What keeps the processor busy.
+    H,
+    /// What following a ray to the sea for each pixel costs.
+    J,
+    /// The same, only the most important lines.
+    K,
+    /// The sea as a mesh, without one piece of its light at a time.
+    L,
+    /// The sea as a mesh, taking away one piece after another until nothing is left.
+    M,
+    /// What is done to the finished picture, one thing left out at a time.
+    N,
+    /// The rest of [`Part::N`]: other ways to join the pictures, and all of it left out.
+    S,
+    /// The points and triangles of the sea's mesh.
+    O,
+    /// One ship drawn so small that pixels cost next to nothing. What is left is triangles, draws and passes.
+    P,
+    /// One ship's picture without some of what its pixels cost.
+    Q,
+    /// The newest savings, taken back one at a time.
+    R,
+    /// Building the finished picture: what the rain and the joining cost.
+    T,
+    /// Draws what [`Part::N`] does once and measures nothing. For many starts in a row, to see whether the card hangs.
+    W,
+    /// The same with shadow maps for the light from above and each last step by itself.
+    V,
+}
+
+/// Rounds of a [`Part`].
+const ROUNDS: usize = 3;
+
+impl Costs {
+    /// How many lines there are, without the first.
+    pub fn count(self) -> usize {
+        extra::cost_count(self)
+    }
+
+    /// `rounds` are the changes measured so far, 0 for none.
+    fn done<T>(&self, rounds: &[(usize, T)], running: f32) -> bool {
+        let most = self.count();
+        let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
+        let whole = changes >= most && rounds.last().is_some_and(|(change, _)| *change == 0);
+        let over = running >= self.minutes * 60.0;
+        match self.part {
+            // Also in the middle of a round: what is missing says so.
+            Some(_) => rounds.last().is_some_and(|(change, _)| *change == 0) && (over || changes >= most * ROUNDS),
+            None => whole && over,
+        }
+    }
+}
+
 pub struct Benchmark {
     pub report: PathBuf,
     /// How long whole frames are timed, per camera.
     pub seconds: f32,
     pub upscaler: Upscaler,
+    pub costs: Option<Costs>,
     /// What is played, for the report.
     pub scene: String,
 }
@@ -112,7 +195,7 @@ struct Measured {
     frames: Vec<f32>,
     parts: Times,
     without_sea: Times,
-    unusable: usize,
+    faults: Faults,
     /// Whether the card says it has a timer.
     timer: bool,
     /// Seconds in which this window wasn't the active one.
@@ -130,6 +213,7 @@ struct Bench {
     report: PathBuf,
     seconds: f32,
     upscaler: Upscaler,
+    costs: Option<Costs>,
     camera: usize,
     stage: Stage,
     started: bool,
@@ -289,6 +373,7 @@ impl Plugin for Benchmark {
             report: self.report.clone(),
             seconds: self.seconds,
             upscaler: self.upscaler,
+            costs: self.costs,
             camera: 0,
             stage: Stage::Frames,
             started: false,
@@ -334,7 +419,7 @@ fn measure(
     diagnostics: Res<DiagnosticsStore>,
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
-    textures: Option<Res<CompressedImageFormatSupport>>,
+    (textures, drawn_sea): (Option<Res<CompressedImageFormatSupport>>, Option<Res<SeaDrawn>>),
     window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
     (sea, surfaces, shaders): (Query<Entity, Sea>, Res<Made>, Res<ShaderProblems>),
@@ -366,7 +451,10 @@ fn measure(
             false => extra::Kind::Plain,
         };
         let cameras: Vec<_> = data.scenario.cameras.iter().map(|camera| camera.name.as_str()).collect();
-        commands.insert_resource(extra::Extra::new(&cameras, kind));
+        commands.insert_resource(match bench.costs {
+            Some(costs) => extra::Extra::costs(&cameras, costs),
+            None => extra::Extra::new(&cameras, kind),
+        });
         return;
     };
     if !bench.started {
@@ -419,6 +507,7 @@ fn measure(
         if let Some(textures) = textures {
             text += &format!("small textures: {}\n", texture_formats(textures.0));
         }
+        text += &format!("sea: {}\n", drawn_sea.map_or("none", |sea| sea.0));
         if bench.rate.is_none() {
             text += "The screen's rate is unknown, so nobody can tell whether it holds the machine back.\n";
         }
@@ -426,6 +515,10 @@ fn measure(
             text += "graphics card time: this card or driver has no timer\n";
         }
         bench.add(&text);
+        if bench.costs.is_some() {
+            bench.camera = data.scenario.cameras.len();
+            return;
+        }
     }
     let size = (window.physical_width(), window.physical_height());
     let resized = bench.size.replace(size).is_some_and(|before| before != size);
@@ -499,7 +592,7 @@ fn measure(
             if gpu.supported() { Stage::Parts } else { Stage::Frames }
         }
         Stage::Parts => {
-            (result.parts, result.unusable) = gpu.take();
+            (result.parts, result.faults) = gpu.take();
             Stage::WithoutSea
         }
         Stage::WithoutSea => {
@@ -675,8 +768,8 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
     if result.unfocused > 0.0 {
         writeln!(text, "  note: this window wasn't the active one for {:.0} s", result.unfocused.ceil()).unwrap();
     }
-    if result.unusable > 0 {
-        writeln!(text, "  {} pictures had impossible times and weren't counted", result.unusable).unwrap();
+    if result.faults.pictures() > 0 {
+        writeln!(text, "  not every picture could be timed: {}", result.faults).unwrap();
     }
     let Stats { view, shadows, texture_bytes } = &result.stats;
     let megabytes = *texture_bytes as f64 / (1 << 20) as f64;

@@ -5,7 +5,11 @@
 //! No drop is stored. Each has a fixed place in one of three boxes that repeat through the whole world, so its place
 //! follows from the time alone: the camera moves through the rain and never takes it along.
 
-use super::roofs::{self, MOST_NEAR, Roofs};
+use super::{
+    LitFromAbove,
+    join::{HDR, Joined, NEAREST, Shifting},
+    roofs::{self, MOST_NEAR, Roofs},
+};
 use crate::{
     models::CameraCut,
     scene::{CurrentFrame, Eye, Origin, SceneData, SceneSet, to_render},
@@ -14,11 +18,13 @@ use crate::{
 };
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
-    asset::{embedded_asset, load_embedded_asset},
+    asset::load_embedded_asset,
+    camera::CameraUpdateSystems,
     core_pipeline::{
         FullscreenShader,
         schedule::{Core3d, Core3dSystems},
     },
+    ecs::{query::QueryData, system::SystemParam},
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
@@ -38,6 +44,7 @@ use bevy::{
         texture::{CachedTexture, GpuImage, TextureCache},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
+    shader::load_shader_library,
 };
 use eng_core::DVec3;
 use eng_ocean::SeaState;
@@ -115,12 +122,16 @@ pub struct Rainy {
     pub sunlight: Vec3,
     pub sun: Vec3,
     pub detail: RainDetail,
+    /// What of it is drawn, to measure each by itself.
+    pub veil: bool,
+    pub drops: bool,
+    pub rings: bool,
 }
 
 /// How hard it rains for the rings on water and on wet things. They cost something in every pixel nearby, so only the full
 /// rain has them.
 pub(crate) fn rings(rain: Option<&Rain>, cameras: &Query<&Rainy>) -> f32 {
-    let shown = cameras.iter().any(|rainy| rainy.detail == RainDetail::Full);
+    let shown = cameras.iter().any(|rainy| rainy.rings && rainy.detail == RainDetail::Full);
     rain.filter(|_| shown).map_or(0.0, |rain| rain.share())
 }
 
@@ -193,6 +204,8 @@ pub struct RainTerms {
     dripping: Vec4,
     /// How the eye moves past each roof, in metres per second.
     passing: [Vec4; MOST_NEAR],
+    /// How many pixels of the finished picture lie beside each other in one that the camera drew.
+    finer: Vec2,
     time: f32,
 }
 
@@ -205,6 +218,7 @@ pub struct RainPictures {
     roofs: AssetId<Image>,
     drips: AssetId<ShaderBuffer>,
     dripping: Vec<Range<u32>>,
+    veil: bool,
 }
 
 /// What the camera has on it for the moment being drawn.
@@ -219,18 +233,21 @@ pub struct RainPlugin;
 
 impl Plugin for RainPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "rain.wesl");
+        // `join.wesl` needs it too.
+        load_shader_library!(app, "rain.wesl");
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
+            .init_resource::<LitFromAbove>()
             .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
             .init_resource::<EyeInWater>()
             .init_resource::<Jumped>()
             .add_systems(Update, remember_jumps.in_set(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
-                ((roofs::measure, roofs::follow).chain().run_if(it_rains), let_it_fall)
+                ((roofs::measure, roofs::follow).chain().run_if(roofs_matter), let_it_fall)
                     .chain()
                     .after(TransformSystems::Propagate)
+                    .after(CameraUpdateSystems)
                     .run_if(any_with_component::<Rainy>),
             );
         // There is none without graphics, as in tests.
@@ -243,8 +260,8 @@ impl Plugin for RainPlugin {
 }
 
 /// Or everything still drips from it.
-fn it_rains(rain: Res<Rain>, wet: Option<Res<HowWet>>) -> bool {
-    rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
+fn roofs_matter(rain: Res<Rain>, wet: Option<Res<HowWet>>, above: Res<LitFromAbove>) -> bool {
+    above.roofed || rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
 }
 
 /// Whether the camera jumped since rain was last drawn. [`CameraCut`] is over by then.
@@ -342,7 +359,8 @@ fn let_it_fall(
     mut jumped: ResMut<Jumped>,
     data: Option<Res<SceneData>>,
     (mut roofs, wet): (ResMut<Roofs>, Option<Res<HowWet>>),
-    cameras: Query<(Entity, &Rainy, Has<Falling>)>,
+    cameras: Query<(Entity, &Rainy, &Camera, Has<Falling>)>,
+    finished: Query<(&Joined, &Camera)>,
     mut before: Local<Option<Before>>,
     mut fallen: Local<Option<Fallen>>,
 ) {
@@ -360,7 +378,7 @@ fn let_it_fall(
         fallen.go_on(time, *rain, wind);
         *fallen
     };
-    for (camera, rainy, falling) in &cameras {
+    for (camera, rainy, drawn, falling) in &cameras {
         if dry || in_water.0 || rainy.detail == RainDetail::Off {
             if falling {
                 commands.entity(camera).remove::<Falling>();
@@ -369,6 +387,11 @@ fn let_it_fall(
         }
         let mut terms = terms(*rain, wind, &eye, &fallen, rainy);
         terms.eye_speed = speed;
+        let finished = finished.iter().find(|(joined, _)| joined.scene == camera);
+        let full = finished.and_then(|(_, camera)| camera.physical_viewport_size());
+        if let Some((full, small)) = full.zip(drawn.physical_viewport_size()) {
+            terms.finer = full.as_vec2() / small.as_vec2();
+        }
         terms.sea = -origin.0.y as f32;
         // Sails and hulls keep half of the wind off.
         terms.dripping = (0.5 * wind).as_vec3().extend(dripping);
@@ -437,14 +460,15 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         shutter: SHUTTER,
         eye_speed: Vec3::ZERO,
         folded: u32::from(rainy.detail == RainDetail::Full),
-        drops: (rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
+        drops: (f32::from(rainy.drops) * rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
         gloom: 0.4 * rain.share(),
-        splashes: (rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
+        splashes: (f32::from(rainy.drops) * rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
         splash: (fallen.time / SPLASH).rem_euclid(65_536.0) as u32,
         splashed: (fallen.time / SPLASH).rem_euclid(1.0) as f32,
         sea: 0.0,
         dripping: Vec4::ZERO,
         passing: [Vec4::ZERO; MOST_NEAR],
+        finer: Vec2::ONE,
         time: 0.0,
     }
 }
@@ -455,7 +479,8 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy,
         match falling {
             Some(Falling(terms, roofs, drips, dripping)) => {
                 let (sky, roofs, drips) = (rainy.sky.id(), roofs.id(), drips.id());
-                entity.insert((*terms, RainPictures { sky, roofs, drips, dripping: dripping.clone() }));
+                entity
+                    .insert((*terms, RainPictures { sky, roofs, drips, dripping: dripping.clone(), veil: rainy.veil }));
             }
             None => {
                 entity.remove::<(RainTerms, RainPictures)>();
@@ -472,6 +497,8 @@ pub struct RainPipeline {
     splashes: CachedRenderPipelineId,
     drips: CachedRenderPipelineId,
     format: TextureFormat,
+    /// Whether it is drawn while the picture is joined, together with what is kept for the next one.
+    joining: bool,
     layout: BindGroupLayoutDescriptor,
     folds_layout: BindGroupLayoutDescriptor,
 }
@@ -504,35 +531,22 @@ fn prepare_folds(
     }
 }
 
+type PipelineView = (Entity, &'static ExtractedView, Option<&'static RainPipeline>, Has<Shifting>);
+
 /// The shader is only loaded once it rains.
 fn prepare(
     mut commands: Commands,
     pipelines: Res<PipelineCache>,
     whole_picture: Res<FullscreenShader>,
     assets: Res<AssetServer>,
-    cameras: Query<(Entity, &ExtractedView, Option<&RainPipeline>), With<RainTerms>>,
+    cameras: Query<PipelineView, With<RainTerms>>,
 ) {
-    for (camera, view, old) in &cameras {
+    for (camera, view, old, joining) in &cameras {
         let format = view.target_format;
-        if old.is_some_and(|old| old.format == format) {
+        if old.is_some_and(|old| (old.format, old.joining) == (format, joining)) {
             continue;
         }
-        let layout = BindGroupLayoutDescriptor::new(
-            "rain",
-            &BindGroupLayoutEntries::sequential(
-                ShaderStages::VERTEX_FRAGMENT,
-                (
-                    uniform_buffer::<ViewUniform>(true),
-                    uniform_buffer::<RainTerms>(true),
-                    texture_depth_2d(),
-                    texture_cube(TextureSampleType::Float { filterable: true }),
-                    sampler(SamplerBindingType::Filtering),
-                    texture_2d_array(TextureSampleType::Float { filterable: false }),
-                    storage_buffer_read_only_sized(false, None),
-                    texture_2d(TextureSampleType::Float { filterable: true }),
-                ),
-            ),
-        );
+        let layout = layout();
         let folds_layout = BindGroupLayoutDescriptor::new(
             "rain_folds",
             &BindGroupLayoutEntries::sequential(
@@ -541,6 +555,15 @@ fn prepare(
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "rain.wesl");
+        let mut targets = vec![Some(ColorTargetState {
+            format,
+            blend: Some(BlendState::ALPHA_BLENDING),
+            write_mask: ColorWrites::COLOR,
+        })];
+        if joining {
+            let left_alone = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::empty() });
+            targets.extend([left_alone(HDR), left_alone(NEAREST)]);
+        }
         let pipeline = |name: &'static str, vertex: VertexState| RenderPipelineDescriptor {
             label: Some(name.into()),
             layout: vec![layout.clone()],
@@ -548,11 +571,7 @@ fn prepare(
             fragment: Some(FragmentState {
                 shader: shader.clone(),
                 entry_point: Some(name.into()),
-                targets: vec![Some(ColorTargetState {
-                    format,
-                    blend: Some(BlendState::ALPHA_BLENDING),
-                    write_mask: ColorWrites::COLOR,
-                })],
+                targets: targets.clone(),
                 ..default()
             }),
             ..default()
@@ -579,6 +598,7 @@ fn prepare(
             splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
             drips: pipelines.queue_render_pipeline(pipeline("rain_drops", drip)),
             format,
+            joining,
             layout,
             folds_layout,
         });
@@ -596,15 +616,54 @@ type RainView = (
     &'static RainTerms,
 );
 
-fn draw(
-    view: ViewQuery<RainView>,
-    pipelines: Res<PipelineCache>,
-    views: Res<ViewUniforms>,
-    uniforms: Res<ComponentUniforms<RainTerms>>,
-    (images, buffers): (Res<RenderAssets<GpuImage>>, Res<RenderAssets<GpuShaderBuffer>>),
-    mut ctx: RenderContext,
-) {
-    let (target, depth, rain, pictures, folded, view, index, terms) = view.into_inner();
+type Shared<'w> = (
+    Res<'w, PipelineCache>,
+    Res<'w, ViewUniforms>,
+    Res<'w, ComponentUniforms<RainTerms>>,
+    Res<'w, RenderAssets<GpuImage>>,
+    Res<'w, RenderAssets<GpuShaderBuffer>>,
+);
+
+/// What [`join`] needs to let the rain fall in the picture before that is stored.
+#[derive(SystemParam)]
+pub(super) struct RainInJoin<'w, 's> {
+    scenes: Query<'w, 's, RainView>,
+    shared: Shared<'w>,
+}
+
+impl RainInJoin<'_, '_> {
+    pub(super) fn ready(&self, scene: Entity, ctx: &mut RenderContext) -> Option<RainReady<'_>> {
+        ready(self.scenes.get(scene).ok().filter(|view| view.2.joining)?, &self.shared, ctx)
+    }
+}
+
+pub(super) struct RainReady<'a> {
+    /// The veil, drops, splashes and drips.
+    pipelines: [&'a RenderPipeline; 4],
+    bindings: BindGroup,
+    offsets: [u32; 2],
+    terms: &'a RainTerms,
+    pictures: &'a RainPictures,
+}
+
+fn draw(view: ViewQuery<RainView, Without<Shifting>>, shared: Shared, mut ctx: RenderContext) {
+    let view = view.into_inner();
+    let target = view.0;
+    let Some(rain) = ready(view, &shared, &mut ctx) else { return };
+    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+        label: Some("rain"),
+        color_attachments: &[Some(target.get_unsampled_color_attachment())],
+        ..default()
+    });
+    draw_rain(&rain, true, &mut pass);
+}
+
+/// Draws the folds of the veils, which the rest reads.
+fn ready<'a>(
+    (_, depth, rain, pictures, folded, view, index, terms): <RainView as QueryData>::Item<'a, '_>,
+    (pipelines, views, uniforms, images, buffers): &'a Shared,
+    ctx: &mut RenderContext,
+) -> Option<RainReady<'a>> {
     let (Some(folds), Some(veil), Some(drops), Some(splashes), Some(drips)) = (
         pipelines.get_render_pipeline(rain.folds),
         pipelines.get_render_pipeline(rain.veil),
@@ -612,7 +671,7 @@ fn draw(
         pipelines.get_render_pipeline(rain.splashes),
         pipelines.get_render_pipeline(rain.drips),
     ) else {
-        return;
+        return None;
     };
     let (Some(views), Some(uniforms), Some(sky), Some(roofs), Some(places)) = (
         views.uniforms.binding(),
@@ -621,10 +680,10 @@ fn draw(
         images.get(pictures.roofs),
         buffers.get(pictures.drips),
     ) else {
-        return;
+        return None;
     };
     let offsets = [view.offset, index.index()];
-    if terms.density > 0.0 && terms.folded != 0 {
+    if terms.density > 0.0 && terms.folded != 0 && pictures.veil {
         let bindings = ctx.render_device().create_bind_group(
             "rain_folds",
             &pipelines.get_bind_group_layout(&rain.folds_layout),
@@ -658,15 +717,50 @@ fn draw(
             &folded.0.default_view,
         )),
     );
-    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-        label: Some("rain"),
-        color_attachments: &[Some(target.get_unsampled_color_attachment())],
-        ..default()
-    });
-    pass.set_bind_group(0, &bindings, &offsets);
+    Some(RainReady { pipelines: [veil, drops, splashes, drips], bindings, offsets, terms, pictures })
+}
+
+/// Of what every step of the rain reads.
+pub(super) fn layout() -> BindGroupLayoutDescriptor {
+    BindGroupLayoutDescriptor::new(
+        "rain",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::VERTEX_FRAGMENT,
+            (
+                uniform_buffer::<ViewUniform>(true),
+                uniform_buffer::<RainTerms>(true),
+                texture_depth_2d(),
+                texture_cube(TextureSampleType::Float { filterable: true }),
+                sampler(SamplerBindingType::Filtering),
+                texture_2d_array(TextureSampleType::Float { filterable: false }),
+                storage_buffer_read_only_sized(false, None),
+                texture_2d(TextureSampleType::Float { filterable: true }),
+            ),
+        ),
+    )
+}
+
+impl RainReady<'_> {
+    /// Whether there are drops too far away to see one by one.
+    pub(super) fn veils(&self) -> bool {
+        self.terms.density > 0.0 && self.pictures.veil
+    }
+
+    pub(super) fn bind(&self, pass: &mut wgpu::RenderPass) {
+        pass.set_bind_group(0, &self.bindings, &self.offsets);
+    }
+}
+
+/// `veil` is false if that was drawn already.
+pub(super) fn draw_rain(rain: &RainReady, veil: bool, pass: &mut wgpu::RenderPass) {
+    rain.bind(pass);
+    let with_veil = veil && rain.veils();
+    let RainReady { pipelines: [veil, drops, splashes, drips], terms, pictures, .. } = rain;
     if terms.density > 0.0 {
-        pass.set_pipeline(veil);
-        pass.draw(0..3, 0..1);
+        if with_veil {
+            pass.set_pipeline(veil);
+            pass.draw(0..3, 0..1);
+        }
         pass.set_pipeline(drops);
         pass.draw(0..6, 0..terms.drops);
         pass.set_pipeline(splashes);
@@ -690,6 +784,9 @@ mod tests {
             sunlight: Vec3::ZERO,
             sun: Vec3::ZERO,
             detail: RainDetail::Full,
+            veil: true,
+            drops: true,
+            rings: true,
         }
     }
 

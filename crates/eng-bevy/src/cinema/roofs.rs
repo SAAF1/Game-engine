@@ -1,5 +1,5 @@
-//! What keeps rain off: the highest solid surface over each spot of an object, looked up once, when its model is there and it
-//! first rains. Costs a small picture for each object, and nothing in a scene without rain.
+//! What keeps rain off, and light from straight above: the highest solid surface over each spot of an object, looked up once,
+//! when its model is there and it is first needed. Costs a small picture for each object, and nothing under a clear sky.
 
 use super::drips;
 use crate::{models::Model, scene::Thing, surface::SurfaceMaterial};
@@ -80,16 +80,36 @@ impl Roofs {
         self.drips.clone()
     }
 
+    /// [`Near::into`] of the nearest ones, and zeros for those that are missing.
+    pub(crate) fn boxes(&self, eye: Vec3) -> [Mat4; MOST_NEAR] {
+        let mut boxes = [Mat4::ZERO; MOST_NEAR];
+        for (into, i) in boxes.iter_mut().zip(self.nearest(eye)) {
+            *into = self.all[i].box_from_render(i);
+        }
+        boxes
+    }
+
+    /// Metres from there up to the top of the highest of them, or a large negative number without any.
+    pub(super) fn over(&self, eye: Vec3) -> f32 {
+        let over = |i: usize| {
+            let at = self.all[i].from_render.transform_point3(eye);
+            let spot = |along: f32| (0.0..1.0).contains(&along).then_some((along * SPOTS as f32) as usize);
+            let height = self.all[i].heights[spot(at.z)? * SPOTS + spot(at.x)?];
+            Some(height - at.y)
+        };
+        self.nearest(eye).into_iter().filter_map(over).fold(NOTHING, f32::max)
+    }
+
+    fn nearest(&self, eye: Vec3) -> Vec<usize> {
+        let away = |roof: &Roof| roof.middle.distance(eye) - 0.5 * roof.size.length();
+        let mut near: Vec<_> = self.all.iter().map(away).enumerate().filter(|(_, away)| *away < 70.0).collect();
+        near.sort_by(|a, b| a.1.total_cmp(&b.1));
+        near.into_iter().take(MOST_NEAR).map(|(i, _)| i).collect()
+    }
+
     /// The nearest ones.
     pub fn near(&mut self, eye: Vec3, time: f64) -> Vec<Near> {
-        let mut near: Vec<_> = self
-            .all
-            .iter()
-            .enumerate()
-            .map(|(i, roof)| (roof.middle.distance(eye) - 0.5 * roof.size.length(), i))
-            .filter(|(away, _)| *away < 70.0)
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let near = self.nearest(eye);
         let mut firsts = Vec::with_capacity(self.all.len());
         let mut count = 0;
         for roof in &self.all {
@@ -97,11 +117,9 @@ impl Roofs {
             count += roof.drips.len() as u32;
         }
         near.into_iter()
-            .take(MOST_NEAR)
-            .map(|(_, i)| {
+            .map(|i| {
                 let roof = &mut self.all[i];
-                let mut into = roof.from_render;
-                into.w_axis.w = i as f32 + 1.0;
+                let into = roof.box_from_render(i);
                 let eye_speed = roof.passing(eye, time);
                 Near { into, eye_speed, drips: firsts[i]..firsts[i] + roof.drips.len() as u32 }
             })
@@ -110,6 +128,13 @@ impl Roofs {
 }
 
 impl Roof {
+    /// See [`Near::into`].
+    fn box_from_render(&self, i: usize) -> Mat4 {
+        let mut into = self.from_render;
+        into.w_axis.w = i as f32 + 1.0;
+        into
+    }
+
     fn passing(&mut self, eye: Vec3, time: f64) -> Vec3 {
         let at = self.from_render.transform_point3(eye) * Vec3::new(self.size.x, 1.0, self.size.z);
         let Some((old, before)) = self.eye.replace((at, time)) else { return Vec3::ZERO };
@@ -185,7 +210,7 @@ pub(super) fn measure(
 }
 
 /// Objects move, and their roofs with them.
-pub(super) fn follow(mut roofs: ResMut<Roofs>, things: Query<&GlobalTransform>) {
+pub(crate) fn follow(mut roofs: ResMut<Roofs>, things: Query<&GlobalTransform>) {
     for roof in &mut roofs.all {
         let Ok(at) = things.get(roof.of) else { continue };
         let box_from_own = Mat4::from_scale(Vec3::new(1.0 / roof.size.x, 1.0, 1.0 / roof.size.z))

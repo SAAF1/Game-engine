@@ -51,6 +51,23 @@ pub fn cargo(args: &[&str]) -> Command {
     command
 }
 
+/// Mesa keeps the shaders that it compiled for this processor. A cloud machine can wake up on a host with another one,
+/// where they crash with an illegal instruction. So each kind of processor gets its own folder.
+fn driver_cache() -> Option<(&'static str, std::path::PathBuf)> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    const NAME: &str = "MESA_SHADER_CACHE_DIR";
+    if std::env::var_os(NAME).is_some() {
+        return None;
+    }
+    let about = std::fs::read_to_string("/proc/cpuinfo").ok()?;
+    let mut hasher = DefaultHasher::new();
+    for part in ["model name", "flags"] {
+        about.lines().find(|line| line.starts_with(part)).hash(&mut hasher);
+    }
+    let home = std::env::var_os("HOME")?;
+    Some((NAME, std::path::Path::new(&home).join(format!(".cache/mesa-by-processor/{:016x}", hasher.finish()))))
+}
+
 /// Runs a command and shows its output. On failure, says how to run it again.
 pub fn run(command: &mut Command) -> Outcome {
     let line = std::iter::once(command.get_program())
@@ -58,6 +75,9 @@ pub fn run(command: &mut Command) -> Outcome {
         .map(|part| part.to_string_lossy())
         .collect::<Vec<_>>()
         .join(" ");
+    if let Some((name, folder)) = driver_cache() {
+        command.env(name, folder);
+    }
     match command.status() {
         Ok(status) if status.success() => Ok(()),
         Ok(status) => Err(format!("{status}\n  run it again with: {line}")),

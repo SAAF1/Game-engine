@@ -1,0 +1,93 @@
+# Lists what each part of the picture costs on a Mac. GitHub's have only a virtual graphics card, so the numbers say which
+# parts are dear, not how fast a real Mac is. The result is only an artifact of the run, never a release.
+name: Speed on a Mac
+on:
+  push:
+    branches: [night/speed]
+    paths: [".github/speed.txt"]
+permissions:
+  contents: read
+concurrency:
+  group: speed
+  cancel-in-progress: true
+
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Ship and shore
+        run: |
+          # The newest Node that GitHub's machine brings along.
+          export PATH="$(ls -d "$RUNNER_TOOL_CACHE"/node/*/x64/bin | sort -V | tail -1):$PATH"
+          npm ci --prefix tools/cooker
+          npm run detailed-ship --prefix tools/cooker
+          npm run shore --prefix tools/cooker
+      - name: The sailor, with his hand on the rail
+        working-directory: tools/characters
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install numpy scipy numba opencv-python-headless pillow
+          mkdir -p ../../out/man
+          "$RUNNER_TEMP/venv/bin/python" -m man.add_clip ../../assets/cooked/public_man/public_man.glb ../../out/man/public_man.glb beside_rail
+          cp ../../assets/cooked/public_man/public_man.model.ron ../../out/man/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: live-models
+          path: |
+            out/*/*.glb
+            out/*/*.model.ron
+            out/*/*.ground.png
+            out/surfaces/*.bc7.ktx2
+            !out/made/**
+            !out/**/*.astc.*
+          if-no-files-found: error
+          retention-days: 7
+
+  mac:
+    runs-on: macos-15
+    needs: models
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: live-models
+          path: out
+      - run: cargo build --release -p eng-bevy --bin eng-view
+        env:
+          CARGO_INCREMENTAL: 0
+      - name: Measure
+        shell: bash
+        run: |
+          mkdir report
+          system_profiler SPDisplaysDataType | tee report/mac.txt
+          sed 1d .github/speed.txt | while read -r -a options; do
+            name=$((++count))-$(basename "${options[0]}" .scenario.ron)
+            target/release/eng-view "${options[@]}" --benchmark "report/$name.txt" < /dev/null 2>&1 | tee "report/$name.log" &
+            sleep 100; screencapture -x "report/$name.png" || true
+            wait $! || true
+            if ! grep -q "In the middle of" "report/$name.txt"; then
+              echo "::error title=$name stopped early::$(tail -n 25 "report/$name.log" | cut -c1-600 | perl -0pe 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')"
+              touch report/failed
+            fi
+          done
+          ! test -e report/failed
+      - name: Show the table on the run's page
+        if: always()
+        shell: bash
+        run: |
+          for table in report/*.txt; do split -l 25 "$table" "$(basename "$table" .txt)-"; done
+          for part in *-a?; do
+            echo "::notice title=$part::$(perl -0pe 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g' "$part")"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: speed-report
+          path: report

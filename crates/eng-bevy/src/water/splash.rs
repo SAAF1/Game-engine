@@ -18,13 +18,14 @@ use crate::{
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render},
 };
 use bevy::{
-    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path, uuid_handle},
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     math::DVec2,
     mesh::{Indices, MeshTag, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{
         AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension,
@@ -51,6 +52,38 @@ const SMALLEST: f64 = 0.08;
 /// Leaves splashes out, to measure what they cost.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NoSplashes(pub bool);
+
+/// Water that something throws up along a line: where a wave comes down on a beach or a rock, or a paddle beats.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Toss {
+    /// When the first of it leaves the water, in seconds of the simulation.
+    pub time: f64,
+    /// The middle of the line, at the water.
+    pub place: DVec3,
+    /// Half the line's length, metres.
+    pub half: f64,
+    /// Which way it is thrown, level, as (x, z). The line lies across it.
+    pub outward: DVec2,
+    /// How fast the fastest of it goes up, m/s.
+    pub fast: f64,
+    /// How the water it comes from moves, m/s.
+    pub velocity: DVec3,
+    /// How much there is, from 0 to 1.
+    pub much: f64,
+    /// Makes it uneven in its own way.
+    pub seed: f64,
+}
+
+/// Where any source throws water into the air: by the name of the source, all it threw. A source replaces its own list.
+/// For the same moment to look the same however one got there, the list has to hold everything of the last
+/// [`Tossed::LASTS`] seconds, also after a jump. The wind is the scene's.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Tossed(pub HashMap<String, Vec<Toss>>);
+
+impl Tossed {
+    /// Seconds after which nothing thrown up is still in the air.
+    pub const LASTS: f64 = blows::FLIGHT;
+}
 
 /// Something that struck the water, for the drops.
 #[derive(ShaderType, Clone, Copy, Default, Debug, PartialEq)]
@@ -174,6 +207,7 @@ impl Plugin for SplashPlugin {
             .add_plugins(MaterialPlugin::<DropsMaterial>::default())
             .init_resource::<Marks>()
             .init_resource::<NoSplashes>()
+            .init_resource::<Tossed>()
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
@@ -204,7 +238,8 @@ fn spawn(
         return;
     }
     let thrown = Thrown { wind: wind_over(&data), cards: CARDS as f32, ..default() };
-    let material = materials.add(DropsMaterial { thrown, clusters: images.add(clusters()) });
+    images.insert(&CLUSTERS, clusters()).expect("no other picture has this number");
+    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
@@ -355,6 +390,31 @@ fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
     })
 }
 
+fn toss(toss: &Toss, now: f64, origin: &Origin) -> Option<Strike> {
+    let ago = now - toss.time;
+    let height = toss.fast.powi(2) / (2.0 * GRAVITY);
+    let size = 0.35 + 0.22 * height;
+    let lasts = (SLAP + 1.7 * 2.0 * toss.fast / GRAVITY).min(Tossed::LASTS);
+    if toss.much <= 0.0 || height < SMALLEST || !(0.0..=lasts).contains(&ago) {
+        return None;
+    }
+    Some(Strike {
+        place: to_render(toss.place, origin),
+        size: size as f32,
+        water: toss.velocity.with_y(0.0).as_vec3(),
+        ago: ago as f32,
+        seed: toss.seed.rem_euclid(4093.0) as f32,
+        height: height as f32,
+        share: (toss.much * (0.1 + 0.15 * height * toss.half)).min(1.0) as f32,
+        slender: 1.0,
+        half: toss.half.max(0.05) as f32,
+        outward: toss.outward.normalize_or(DVec2::X).as_vec2(),
+        much: 1.0,
+        grows: 1.0,
+        ..default()
+    })
+}
+
 /// The top of a wave falls over the rail.
 fn pour(blow: &Blow, ago: f64, origin: &Origin) -> Option<Strike> {
     let pours = blow.over + BULWARK;
@@ -452,7 +512,7 @@ fn throw(
     prepared: Res<Prepared>,
     (data, frame, origin, trails): (Res<SceneData>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     (look, haze): (Option<Res<Look>>, Res<Air>),
-    (off, blows, spouts): (Res<NoSplashes>, Res<Blows>, Res<Spouts>),
+    (off, blows, spouts, tossed): (Res<NoSplashes>, Res<Blows>, Res<Spouts>, Res<Tossed>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
     mut materials: ResMut<Assets<DropsMaterial>>,
@@ -466,6 +526,7 @@ fn throw(
         .chain(
             blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)),
         )
+        .chain(tossed.0.values().flatten().filter(|_| !off.0).filter_map(|at| toss(at, now, &origin)))
         .chain(spouts.0.iter().filter(|_| !off.0).map(|spout| drain(spout, now, &origin)))
         .collect();
     let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
@@ -527,12 +588,15 @@ fn throw(
         Marks(std::array::from_fn(|i| left.get(i).map_or_else(Mark::default, |(mark, _)| *mark)), left.len() as u32);
 }
 
+/// The picture of clusters, also for the spray in `spray.rs`.
+pub const CLUSTERS: Handle<Image> = uuid_handle!("5b0b6f0e-3d1c-4a57-9c39-0a7f4d1be2c6");
 /// Points along a side of the picture of clusters, which has 4 by 4 of them.
 const PICTURE: usize = 1024;
 
 /// Clusters of drops and threads of water. Each point holds the slopes of the water's skin, how thick it is and that
-/// squared. The shader shows what is thicker than some limit. Six tiles are torn sheets and threads, the six after them
-/// the drops these break into, and the last row is mist.
+/// squared. The shader shows what is thicker than some limit. Six tiles are torn sheets and threads. The six after them
+/// are the drops these break into: two as they hang in the air, and four, side by side, as fast ones look in a picture,
+/// which is long. The last row is mist.
 fn clusters() -> Image {
     const TILE: usize = PICTURE / 4;
     let mut thick = vec![0.0f32; PICTURE * PICTURE];
@@ -545,7 +609,7 @@ fn clusters() -> Image {
     };
     for tile in 0..16 {
         let corner = UVec2::new(tile % 4, tile / 4).as_vec2() * TILE as f32;
-        let (drops, mist) = ((6..12).contains(&tile), tile >= 12);
+        let (drops, fast, mist) = ((6..12).contains(&tile), matches!(tile, 6 | 7 | 10 | 11), tile >= 12);
         let count = if mist {
             26
         } else if drops {
@@ -577,7 +641,19 @@ fn clusters() -> Image {
                 let at = if n % 5 == 0 { Vec2::ZERO } else { clump.truncate() };
                 let far = if n % 5 == 0 { 0.9 } else { 0.15 + 0.35 * clump.z };
                 let wide = 0.011 + 0.034 * random().powi(7);
-                (at + Vec2::from_angle(turn) * out * far, wide * (1.0 + 0.5 * random()), wide, 0.9 + 1.3 * random())
+                let (long, peak) = (1.0 + 0.5 * random(), 0.9 + 1.3 * random());
+                // The small ones slow down sooner, but are also drawn out more for their size.
+                let (long, wide) =
+                    if fast { (long * (1.3 + 3.5 * random().powi(2)), 0.65 * wide) } else { (long, wide) };
+                // What tore off one thread falls as a string of drops.
+                let at = if fast && n % 2 == 0 {
+                    let thread = threads[n / 2 % threads.len()];
+                    let up = random() * 1.6 - 0.8;
+                    Vec2::new(1.2 * thread.x + thread.y * up + (random() - 0.5) * 0.14, up)
+                } else {
+                    at + Vec2::from_angle(turn) * out * far
+                };
+                (at, wide * long, wide, peak)
             };
             let lean = if drops { 0.0 } else { threads[n % threads.len()].y };
             // Fewer and thinner toward the edge, so that no card shows its outline.
@@ -690,6 +766,28 @@ mod tests {
         assert!(much.pours > little.pours && much.size > little.size && much.share > little.share);
         assert_eq!(much.water, Vec3::new(0.0, 0.0, 4.0), "she carries it along");
         assert_eq!((pours(0.8, 9.9), pours(0.8, 13.0)), (None, None));
+    }
+
+    #[test]
+    fn any_source_can_throw_water_up() {
+        let much = |fast: f64, much: f64| Toss {
+            time: 10.0,
+            place: DVec3::new(3.0, 0.2, -4.0),
+            half: 2.0,
+            outward: DVec2::new(0.0, 3.0),
+            fast,
+            velocity: DVec3::new(0.0, 1.0, 4.0),
+            much,
+            seed: 5000.0,
+        };
+        let origin = Origin(DVec3::X);
+        let at = |t: Toss, now: f64| toss(&t, now, &origin);
+        let (weak, hard) = (at(much(3.0, 1.0), 10.2).unwrap(), at(much(7.0, 1.0), 10.2).unwrap());
+        assert!(hard.height > 4.0 * weak.height && hard.share > weak.share, "{weak:?} {hard:?}");
+        assert!(at(much(7.0, 0.3), 10.2).unwrap().share < hard.share);
+        assert_eq!((hard.place, hard.outward), (Vec3::new(2.0, 0.2, -4.0), Vec2::Y));
+        assert_eq!((at(much(7.0, 1.0), 9.9), at(much(7.0, 0.0), 10.2)), (None, None));
+        assert_eq!(at(much(30.0, 1.0), 10.1 + Tossed::LASTS), None);
     }
 
     #[test]

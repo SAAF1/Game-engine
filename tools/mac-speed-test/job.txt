@@ -1,8 +1,6 @@
-job 13-cheaper-rain-one-sky
-commit 3def1d62d26c68a83c5e799b6b618ecbf7c3585f
-scenarios/battle.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 3
-scenarios/breeze.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 2
-scenarios/flat_calm.scenario.ron --quality medium --mirror --one-sky --mac-test q --size 2560x1440 --minutes 3
-scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test o --size 2560x1440 --minutes 3
-scenarios/battle.scenario.ron --quality medium --mirror --one-sky --no-card-clusters --mac-test k --size 2560x1440 --minutes 2
-scenarios/live_sunset.scenario.ron --quality medium --mirror --one-sky --mac-test k --size 2560x1440 --minutes 2
+job 27-spyglass-on-the-mesh
+commit 52ec8231a726faec74e5ab82922624f86e02240b
+note The spyglass took 304 ms a picture in job 22 and hung the card once. It draws a mesh now, like the normal view. Parts 1 and 2 look through a lens of 5 degrees, part 3 through one of 15. Please say if any part hangs or shows missing water, squares or flicker far away. If part 1 is slower than 60 ms, that matters more than anything else here.
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test t
+scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b

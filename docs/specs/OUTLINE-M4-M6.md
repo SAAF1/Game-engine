@@ -17,6 +17,7 @@
 *Systems track. 35 to 50 jobs. After Milestone 3.*
 
 - **Delivers:** wood, stone and masts that break where they are hit, splinters, smoke and fire. Gun flashes that light ship, sea and smoke, and smoke that is lit from inside. Ragdolls. People who find their way over decks, ladders and streets, and dozens of them at once.
+- **Smoke starts from** [this design](../SPEED-IDEAS.md), "Round 16 of Gemini", with its one change.
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
@@ -28,3 +29,20 @@
 - **Delivers:** islands and land from height maps, plants, roads and buildings, loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
+
+## Wishes that must stay possible
+Sailors who decide for themselves, people mixed from a library of parts, and bodies that are really hurt: [LATER.md](../LATER.md). **Read it before writing the full spec of any of these milestones,** and say there how the spec keeps to it.
+
+## Holes found
+From [Gemini's round 15](https://github.com/SAAF1/Game-engine/blob/gemini/round-15/docs/research/round15/1-forgot.md), 2026-12-27, the ones confirmed in the code or in no plan. None is work for now: each has to be settled when its milestone starts, because it gets dearer the later it comes.
+
+| Hole | Settle before |
+|---|---|
+| Ships, boats and people are fixed when a scene loads. Only balls appear and vanish while it runs. | Milestone 5: wrecks, launched boats, dead men |
+| A man in the water sinks. Nobody swims or floats, and no plan says so. | Milestone 5 |
+| People walk through each other, and balls pass through them. | Milestone 5: fights |
+| A hull stays dry inside for ever, in the picture and in the physics. | Milestone 5: a ship that floods |
+| No ropes or joints in `eng-physics`: nothing moors, lashes, tows or grapples. | Milestone 4: sails and rigging |
+| The game's speakers, controls and wind exist as crates, but `eng-bevy` uses none of them yet, and a sound can't move with a ship. | The first playable build |
+| Under water there is no fog, muffled sound or waterline across the lens. | With the ocean, or when someone can fall in |
+| Saving works for the physics only, not for the whole scene with its scars and wet decks. | Milestone 6 |

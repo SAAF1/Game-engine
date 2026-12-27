@@ -1,8 +1,15 @@
 //! Eyes that look at something, and lids that follow them and blink. All from the simulation's clock, so the
 //! same moment gives the same picture.
 
+use super::moves::OutOfView;
 use crate::scene::CurrentFrame;
-use bevy::{mesh::morph::MorphWeights, prelude::*, transform::TransformSystems};
+use bevy::{
+    ecs::{entity_disabling::Disabled, query::Allow},
+    mesh::morph::MorphWeights,
+    platform::collections::HashMap,
+    prelude::*,
+    transform::TransformSystems,
+};
 
 /// Put it beside a man's [`Model`](crate::models::Model). His joints are called `eye_l` and `eye_r`, and his face
 /// has the shapes `blink_l` and `blink_r`.
@@ -20,54 +27,90 @@ const FARTHEST: Vec2 = Vec2::new(28.0, 18.0);
 const JUMP: f64 = 0.05;
 const BLINK: f64 = 0.22;
 
+/// A joint of a man with a [`Gaze`].
+#[derive(Component)]
+struct EyeOf(Entity);
+
+/// An eyeball of a man with a [`Gaze`]. Only his finer detail levels have them.
+#[derive(Component)]
+struct BallOf(Entity);
+
+/// A face of a man with a [`Gaze`], and which of its shapes shut the lids.
+#[derive(Component)]
+struct LidsOf(Entity, Vec<usize>);
+
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(PostUpdate, look.before(TransformSystems::Propagate));
+    app.add_systems(PostUpdate, (find, look).chain().before(TransformSystems::Propagate));
 }
 
-fn look(
-    frame: Option<Res<CurrentFrame>>,
-    men: Query<(Entity, &Gaze)>,
-    children: Query<&Children>,
-    mut eyes: Query<(&Name, &mut Transform)>,
-    mut faces: Query<&mut MorphWeights>,
+/// Looks through a man's many parts once, not for every picture.
+#[allow(clippy::type_complexity)]
+fn find(
+    mut commands: Commands,
+    men: Query<(), With<Gaze>>,
+    new: Query<Entity, Added<Gaze>>,
+    new_parts: Query<Entity, (Or<(Added<Name>, Added<MorphWeights>)>, Allow<Disabled>)>,
+    parts: Query<(Option<&Name>, Option<&MorphWeights>, Has<Mesh3d>), Allow<Disabled>>,
+    (above, below): (Query<&ChildOf, Allow<Disabled>>, Query<&Children>),
     meshes: Res<Assets<Mesh>>,
 ) {
-    let time = frame.map_or(0.0, |frame| frame.0.time);
-    for (man, gaze) in &men {
-        let (way, shut) = match *gaze {
-            Gaze::Idle(seed) => (glance(seed, time), blink(seed, time)),
-            Gaze::Fixed { left, up } => (Vec2::new(left, up), 0.0),
-        };
-        let way = way.clamp(-FARTHEST, FARTHEST);
-        // The upper lid rests on the ball and goes down with it.
-        let lid = (-way.y / 60.0).clamp(-0.12, 0.35);
-        let lid = lid + (1.0 - lid) * shut;
-        for part in children.iter_descendants(man) {
-            if let Ok((name, mut eye)) = eyes.get_mut(part)
-                && matches!(name.as_str(), "eye_l" | "eye_r")
-            {
-                // His joints are built facing +X.
-                eye.rotation = Quat::from_rotation_y(way.x.to_radians()) * Quat::from_rotation_z(way.y.to_radians());
-            }
-            let Ok(mut weights) = faces.get_mut(part) else { continue };
-            let names =
-                weights.first_mesh().and_then(|mesh| meshes.get(mesh)).and_then(|mesh| mesh.morph_target_names());
-            let lids: Vec<usize> = names
-                .into_iter()
-                .flatten()
-                .enumerate()
-                .filter(|(_, n)| n.starts_with("blink_"))
-                .map(|(i, _)| i)
-                .collect();
-            for i in lids {
-                weights.weights_mut()[i] = lid;
-            }
+    let of_new_men = new.iter().flat_map(|man| below.iter_descendants(man).map(move |part| (part, man)));
+    let of_others =
+        new_parts.iter().filter_map(|part| Some((part, above.iter_ancestors(part).find(|a| men.contains(*a))?)));
+    for (part, man) in of_new_men.chain(of_others) {
+        let Ok((name, face, has_mesh)) = parts.get(part) else { continue };
+        let name = name.map_or("", |name| name.as_str());
+        if has_mesh && name.starts_with("eye_") {
+            commands.entity(part).insert(BallOf(man));
+        } else if matches!(name, "eye_l" | "eye_r") {
+            commands.entity(part).insert(EyeOf(man));
+        }
+        let shapes = face.and_then(|face| meshes.get(face.first_mesh()?)?.morph_target_names());
+        if let Some(shapes) = shapes {
+            let lids = shapes.iter().enumerate().filter(|(_, name)| name.starts_with("blink_"));
+            commands.entity(part).insert(LidsOf(man, lids.map(|(i, _)| i).collect()));
         }
     }
 }
 
+fn look(
+    frame: Option<Res<CurrentFrame>>,
+    men: Query<&Gaze>,
+    out_of_view: OutOfView,
+    balls: Query<(&BallOf, &Visibility, Has<Disabled>), Allow<Disabled>>,
+    mut eyes: Query<(&EyeOf, &mut Transform)>,
+    mut faces: Query<(&LidsOf, &mut MorphWeights)>,
+) {
+    let time = frame.map_or(0.0, |frame| frame.0.time);
+    // Whether one of his balls is drawn. Those of other detail levels are hidden or put aside. See `models`.
+    let mut sees = HashMap::<Entity, bool>::default();
+    for (BallOf(man), shown, aside) in &balls {
+        *sees.entry(*man).or_default() |= !aside && *shown != Visibility::Hidden;
+    }
+    let now = |man: Entity| {
+        let gaze = men.get(man).ok().filter(|_| sees.get(&man) != Some(&false) && !out_of_view.has(man))?;
+        let (way, shut) = match *gaze {
+            Gaze::Idle(seed) => (glance(seed, time), blink(seed, time)),
+            Gaze::Fixed { left, up } => (Vec2::new(left, up), 0.0),
+        };
+        Some((way.clamp(-FARTHEST, FARTHEST), shut))
+    };
+    for (EyeOf(man), mut eye) in &mut eyes {
+        let Some((way, _)) = now(*man) else { continue };
+        // His joints are built facing +X.
+        eye.rotation = Quat::from_rotation_y(way.x.to_radians()) * Quat::from_rotation_z(way.y.to_radians());
+    }
+    for (LidsOf(man, lids), mut face) in &mut faces {
+        let Some((way, shut)) = now(*man) else { continue };
+        // The upper lid rests on the ball and goes down with it.
+        let lid = (-way.y / 60.0).clamp(-0.12, 0.35);
+        let lid = lid + (1.0 - lid) * shut;
+        lids.iter().for_each(|&i| face.weights_mut()[i] = lid);
+    }
+}
+
 /// 0 to 1, always the same for the same numbers.
-fn chance(seed: u32, step: i64, salt: u32) -> f32 {
+pub(super) fn chance(seed: u32, step: i64, salt: u32) -> f32 {
     let mut n =
         seed.wrapping_mul(0x9E37_79B9) ^ (step as u32).wrapping_mul(0x85EB_CA6B) ^ salt.wrapping_mul(0xC2B2_AE35);
     n = (n ^ (n >> 15)).wrapping_mul(0x2C1B_3C6D);
@@ -121,5 +164,30 @@ mod tests {
         assert!((0..steps).all(|i| glance(7, at(i)).abs().cmple(FARTHEST).all()));
         assert_ne!(glance(7, 10.0), glance(8, 10.0));
         assert_eq!(glance(7, 10.0), glance(7, 10.0));
+    }
+
+    #[test]
+    fn only_eyes_that_are_drawn_move() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>();
+        plugin(&mut app);
+        // His joint, after a picture in which his eyeballs, if he has any, are as `balls` says.
+        let mut turned = |balls: &[(Visibility, bool)]| {
+            let man = app.world_mut().spawn((Gaze::Fixed { left: 20.0, up: 0.0 }, Transform::default())).id();
+            let joint = app.world_mut().spawn((Name::new("eye_l"), Transform::default(), ChildOf(man))).id();
+            for &(shown, aside) in balls {
+                let ball = (Name::new("eye_l"), Mesh3d::default(), Transform::default(), shown, ChildOf(man));
+                let ball = app.world_mut().spawn(ball).id();
+                if aside {
+                    app.world_mut().entity_mut(ball).insert(Disabled);
+                }
+            }
+            app.update();
+            app.world().get::<Transform>(joint).unwrap().rotation != Quat::IDENTITY
+        };
+        assert!(turned(&[(Visibility::Inherited, false), (Visibility::Hidden, false)]));
+        assert!(!turned(&[(Visibility::Hidden, false), (Visibility::Inherited, true)]));
+        // Another workshop may call them something else.
+        assert!(turned(&[]));
     }
 }

@@ -82,6 +82,78 @@ An optimization counts only with a time before and after from the same machine a
 ## Notes per job
 Each job adds its own part here when it ends a step: done, left, tried without success.
 
+### Speed
+**Times are from the owner's M1 Pro** (`docs/mac-speed-hour/` on `mac/speed-results`), at 2560×1440 and `Max`, unless a row says that something was only counted. `eng-view <scenario> --mac-test <letter>` measures one group of parts, `--benchmark file --costs` one line per part.
+
+| Idea | Could save (guess, of ~51 ms at 1440p) | Did save | Costs in looks | State |
+|---|---|---|---|---|
+| One line per part: `eng-view <scenario> --benchmark file --costs`, some lines only with `--only word,word` | nothing itself | – | none | kept |
+| Follow each ray to the sea once, starting where the depth pass ended | – | the second of two searches along each ray on open sea | none | kept |
+| Store the added-up waves, on the open sea and near a shore | 3–5 ms on deck, >10 where the sea fills the view | 25–29× fewer wave sums in the storm. **One stray reading on a virtual Mac had it slower: open** | at most 0.82 pixels and 1 cm beside a hull | kept, to be measured |
+| – the same with the first, coarser settings | a little more | – | up to 1.64 pixels through a narrow lens and 11 cm beside a distant hull; three tests failed | dropped |
+| Lightest men (2,800 triangles, not 9,900) for crowds and shadows | 5–8 ms with idea 7 | crowd: 2.59 → 1.11 million triangles | none seen | kept |
+| Far men (458 triangles in one part, no pictures) for the two widest shadow maps and for men under 14 pixels | shadows' share of the ~20 ms that don't depend on pixels | crowd in the widest map: 2,755 → 458 triangles and 11 → 1 draws a man | 0.08 of 255 on average seen from above the deck, 0.004 from 250 m; nothing seen | kept |
+| Small men in one part with one material: 2,409 triangles below 0.2 of the picture's height, 782 below 0.08 | – | `battle` from outside the ship (`ship`): view 1,418,480 → 1,221,180 triangles, 135 → 125 draws; shadows the same, 428,646 in 138. From the deck: view 1,367,777 → 1,352,887, 175 → 176 draws; shadows 1,196,865 → 1,112,026, 257 → 247. Beside a man: view the same, shadows 962,773 → 929,424, 153 → 143 | hair a bit smoother; no pop seen in a moving film ([pictures](../../docs/pictures/2026-12-27-night/men/)) | kept, to be measured |
+| – what is left from the deck | – | – | all men together: 446,000 triangles in view and 707,000 in the shadow maps. Probably mostly those within a few metres (10,000 to 58,000 each), not counted one by one. `LessInShadows` is ready for the shadows, off | open |
+| Men who share a model look different (`character/looks.rs`), by numbers for each man and not by more models | – | `battle` from the deck: 221 draws before and after, 1,586,295 → 1,594,084 triangles | skin, hair, clothes, height, build and bearing differ; one face, hair cut and cut of clothes for all | kept, not timed on a real graphics card |
+| – draw the widest shadow maps in turn | – | – | shadows on a moving ship would jump by about 2 pixels, and with far men little is left in those maps | dropped |
+| – leave ships outside the picture out of the mirror | 72,604 triangles in 40 draws | – | – | dropped, too small |
+| – ropes that keep more or less of their width | – | – | ropes kept 63% (slow turn) to 68% (slow pan), against 68% now; more or less error by view | dropped |
+| Joined picture: distance in 8 bytes a pixel, not 16 | 59 MB of memory traffic a picture at 1440p | counted, not timed | none: 45 of 45 pictures the same | kept |
+| – sharpening, tones and the last copy in one pass | ~0.2 ms | – | – | later |
+| – sketchier man from the third level, earlier | – | – | gaps in his shirt and spiky hair at 420 pixels | dropped, a level in between instead |
+| – sew the edges of the lightest shirt together | – | – | changed nothing | dropped |
+| Wear and dirt from a small stored block | 5–8 ms | this noise is read, no longer worked out per pixel. **One stray reading had it slower: open** | marks sit elsewhere, same kind | kept, to be measured |
+| `Max` draws 44% of the pixels, built up over time and sharpened | 12–21 ms | 56% of the pixels | small ties and finest foam a bit softer at 2×; 68% of ropes kept against 75% (slow pan); no trails seen | kept, off with "every pixel" |
+| – 59% of the pixels (0.77 of each side) | 8–14 ms | 41% of the pixels | error 3.89 against 4.27 at 44% and 3.11 at all pixels | dropped, too little for its price |
+| – a quarter of the pixels (half of each side) | 18–28 ms | 75% of the pixels | 36% of the thin rope pixels break up, against 23% at 44% of the pixels and 14% at all of them | dropped until the rigging is widened to a drawn pixel |
+| **The open sea is a mesh, not a ray followed for each pixel** | – | the reason why the four-ship storm draws in 34 ms at all; the sea is now 5.7 of 33 ms on the card | none found: within gate 5's limits, which @saaf1 loosened for far water | kept, default. `--sea-rays` brings rays back |
+| – also through a spyglass, with up to 3.6 million corners | rays took **250 ms of 304** in a storm at 5°, and the card hung once (job 22) | not timed yet | none seen: gate 5 passes at 2.5° and 5°, in the storm too | kept, `--sea-rays` brings rays back |
+| – each pixel of the water gets its color once (`water/once.rs`) | part of 18 ms in the breeze seen from above | **4.4 ms of 29.3** (24.7–25.8 left) | same contrast as with rays (16.50 against 16.49 of 255) | kept, `color_on_mesh` brings the old way back |
+| – pixels look only at the pieces of a wake that matter there | – | to be timed | none | kept, `whole_wakes` |
+| – mesh left out of the depth pass, nothing past 1.5 km, no holes, one shadow sample | 1–2 ms | nothing certain | – | dropped |
+| No sorting of lamps on the card (`--no-card-clusters`) | its passes run in every picture, also without a lamp | to be timed | none expected; scenes with lanterns need it | a switch until timed |
+| One sky instead of a searched array of them | 3 ms: sky light costs 3.2–3.8 ms | **2.8 ms** in the battle: 27.4 → 24.5, in parts measured one after the other | none | kept, `--many-skies` brings the array back |
+| Simulation beside the picture, hulls side by side | – | the frame no longer waits for it; ~10 ms remain on the main thread | input is felt up to 6 steps later in a view that plays by itself | kept, `--in-line` |
+| Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
+| – 4 samples (`Low`) | 3–5 ms | – | lighter by 0.9 of 255 and coarser | dropped |
+| Marks on planks from one stored picture, read once, not once for each size | – | sea-less parts of the picture: main pass of the battle 1.4 ms shorter; whole surface noise 2.8 → 0.8 ms in the calm | marks sit elsewhere, same kind | kept, `SurfaceNoise` brings the old ways back |
+| Exact water beside hulls: one round of corrections, not three | – | **4.4 ms** with four ships (depth pass 8.2 → 5.3) | none, gate 5's tests pass | kept |
+| Under a grey sky, roofs keep the light from above off, not shadow maps | – | **3.9 ms** of the frame with four ships, 1.5 in the battle (job 22, roofs included) | deck 2.4 of 255 brighter; below deck the same, because the maps come on while the eye is there | kept, `--overhead shadowed` brings the maps back. Men seen under a roof from outside still get the light |
+| Rain falls while the picture is joined, not in a step of its own | – | battle: 1.69 ms on the card left, 2.01 of the frame. 2.5 before | none | kept |
+| – glow, tones and sharpness in one step too | 1–2 ms | at first the **frame was 0.5–1.4 ms longer** in all six scenes. Timed again with the rest cheaper (job 22): 0.1–0.4 ms shorter, which is noise | none | off, `--one-last-step`. It makes no difference |
+| – a cheaper join | 1 ms | nothing | – | dropped |
+| The spyglass's shader is made ready on a triangle outside the picture | – | one picture of 330–422 ms at the start | none | kept. The old way hung the card in 4 of 27 starts of rough scenes, the new way in 0 of 33 (jobs 19 to 23): likely the cause, not proven (chance 1 in 20). A wind's sea no longer needs that shader at all |
+
+**Measured frames** (2560×1440, `Max`, wet, ms):
+
+| Scene | Frame | When |
+|---|---|---|
+| Battle, two ships, 100 men | 19.1 (18.6–19.9) | c11d93f5 |
+| Four ships, 400 men | 21.2 (20.5–22.3) | c11d93f5 |
+| Storm, one ship | 19.2 (24.8 before tonight's last steps) | 0d4929f7 |
+| Sunset at a shore | 18.4 (20.2 in the morning) | 0d4929f7 |
+| Breeze | 16.4 | 537a352b |
+| Calm | 14.4 | 0d4929f7 |
+
+The others with one last step, which is off since. So 60 pictures a second (16.7 ms) hold in the calm and the breeze, not yet in a battle.
+
+**A budget for the full battle:** 14 ms on the card at 2560×1440, `Max`. A plan, not a measurement; the last column says what makes the part fit.
+
+| Part | ms | What makes it fit |
+|---|---|---|
+| Depth and shadows | 2.0 | light men and ships, far men in the wide maps |
+| Ships and people | 3.0 | 44% of the pixels, stored noise |
+| Sea with mirror | 2.5 | stored waves, foam read and not worked out |
+| Water on deck, waves crashing over it | 1.0 | thin layers, nothing where it is dry |
+| Smoke, spray and rain | 2.5 | all in **one** picture at half size or less |
+| Corner shading, haze, glow | 1.5 | half size, built up over time |
+| Building up, sharpening, tones | 1.0 | one pass where possible |
+| Left over | 0.5 | |
+
+**In files of others:** `water.wesl` (following the ray, start of `fragment`), the drizzle hook, `noise()` in `surface.wesl` with bindings 101 and 102, one word (`occlusion: OverFrames`) in `golden.look.ron`, `cinema/` (join, sharpness, corner shading), the levels in `show.rs`.
+
+**Left:** Mac times; men in the middle distance (about half of all triangles on deck are their single hairs); fewer tile stores; drawing size that follows the time; MetalFX.
 ### Splash
 **Step 1, done: things that fall into the sea splash.** Pictures: [`splash/`](../../docs/pictures/2026-12-27-night/splash/), from `scenarios/splash.scenario.ron`.
 - The simulation reports what meets the water (`Frame::splashes`: where, how fast, how wide, how much energy the water took), and a test holds that it does so the same every time. `Trails` keeps the last 40 s, and everything drawn follows from that and the time.
@@ -147,6 +219,21 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Hooks in files of others:** none. **Off switch:** `NoSplashes`; `Low` draws no water on deck. **Cost:** four ships that are all hit every two seconds take 0.37 ms of processor time a picture together, 99% of the pictures stay under 0.62 ms and the worst took 0.96 ms, in a release build on the shared cloud machine (`four_wet_ships_cost_little` prints it). Not measured on a Mac. The film reads the foam pattern six times instead of four. Not measured on a graphics card.
 - **After the review:** a hit is remembered for as long as its water shows, the picture no longer mixes with a dry deck while water is still being worked out, runs that aren't shown wait their turn, and small boats hold less water so it stays calm. The divisions in `drops.wesl` can't be by zero any more.
 - **Left:** drops within a few metres of the camera still look like small balls, and a few flakes stay at the rail. The water doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands.
+
+**Step 8, done: drops look like drops, and any source can pour water on a ship.** Pictures: `splash/10-deck-before.jpg` and `10-deck-after.jpg`, `10-cannonball-before.jpg` and `10-cannonball-after.jpg`, the same moments.
+- Fast drops are drawn out along their way and fall in strings, so spray near the camera no longer looks like sand. Drops that hang in the air stay round.
+- What strikes fast and narrow, such as a cannonball, throws a white core with torn mist and single drops around it. A crate still lifts a clear, glassy crown.
+- `eng_bevy::water::Poured`: any source lists `Pour`s under its own name, with the ship, place, size, depth, speed and time. That water runs, foams and drains like a wave's. It is only the water on deck, not its way through the air.
+- **Hooks in files of others:** one line in `water/mod.rs` (`pub use`). **Off switch:** `NoSplashes`; `Low` as before. **Cost:** as many cards and texture reads as before, but up to three in sixteen of a cannonball's cards are now mist, which is larger, so near splashes fill more pixels. Not measured on a graphics card. `Poured` costs nothing while it is empty.
+- **Left:** a few flakes stay at the rail. The water on deck doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands. The hull outside dries in 35 s, the deck in four minutes.
+
+**Step 9, done: wind takes the tops off breaking waves, and anything can throw water up.** Pictures: `splash/11-crest-before.jpg` and `11-crest-after.jpg`, `11-bow-before.jpg` and `11-bow-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- The before picture is from before Look's new sea, so foam and distance differ for that reason too.
+- Torn wisps of mist and drops lie along the wind on the crests that break, out to about 150 m. They were a few round flakes within 50 m. The bow's bursts use the same picture of drops as the splashes.
+- **For Shore:** `eng_bevy::water::Tossed` takes a list of `Toss`es under a name of your own: time, place, half the length of the line, which way, how fast up, how the water moves, how much (0 to 1), seed. Put one for each stretch where a curl lands, about 4 to 7 m/s, for as long as `Tossed::LASTS` seconds after it. The wind is the scene's. Tried on open water only, not yet at a beach. It throws drops with little mist, and shares the room for 32 splashes with hulls and cannonballs.
+- The crash in `aboard_film.wesl` was a fault in Mesa's software driver: with several samples per pixel it runs a loop for hidden pixels without ever storing which table the camera is in. The shader now looks at the camera before the loop. Test: `a_wet_deck_behind_something_can_be_drawn`. A Mac doesn't use that driver.
+- **Hooks in files of others:** `water.wesl` (spray part only), three lines in `water/mod.rs`. **Cost:** 5184 cards for crests, those behind the camera left out at once, one more texture read for each spray pixel. Not measured on a graphics card. **Off switch:** `NoSplashes`; `Low` draws only the crests within 50 m. `Tossed` costs nothing while it is empty.
+- **Left:** mist close to the camera is still a little patchy. The wisps are thin, so in a flat light they hardly show.
 
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
@@ -333,4 +420,46 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **When merging with the look branch:** its haze on `wet_ground` in `film.wesl` must move to the last line of `wet.wesl`, or wet stones far away stay clear in fog.
 - **Tried without success:** smoothing the way up the beach over ground that nobody measured. The missing ground counted as open sea and turned the waves along the land's edge. Now only known ground counts. Thick last foam painted whole stones white, now it is thin threads.
 - **Pictures:** `3-running-up.jpg` and `3-running-back.jpg` (`--camera shore`), `3-lace.jpg` (view as in step 2), at 20 m/s without smoothing over time. Above before, below after.
-- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares. Spray still looks like flat pale blobs (Splash's). Only looked at in detail at 20 m/s.
+- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares (step 4). Spray still looks like flat pale blobs (Splash's).
+
+**Step 4, a soft water's edge: done.**
+- **Causes:** the water covers the film that makes the ground wet, so stones under thin water looked dry beside wet ones. The water's coarse mesh cut its edge out of the ground. Foam at the edge was pure white up to the last pixel.
+- **Fix** (`water.wesl` only): ground under shore water is as dark as `wet.wesl` makes it. The mesh lies up to 5 cm higher where the water is thin, and each pixel finds the edge from the wave's own formula. Thin water follows the pebbles like the wet film, and foam fades out in the last 3 cm of depth.
+- **Tests:** `no_line_is_drawn_along_the_waters_edge` (brightness jumped by 0.5 across the edge, now 0.06). Pictures of depth leave out what lies past the edge.
+- **Cost:** two more noise reads for each pixel of water under 10 cm deep, and a strip of discarded pixels past the edge. Not measured on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- **Pictures:** `4-running-up.jpg`, `4-running-back.jpg` (`--camera shore`, 20 m/s). Above step 3, below step 4. Also looked at 5 and 10 m/s.
+- **Tried without success:** fading the whole film of water out towards its edge. Its reflection went too, and a dull brown band ran along the edge.
+- **Left:** the lip of a curl ends in a thin needle for a moment, clearest at 5 and 10 m/s.
+
+**Step 5, a green crest, and no seam between two waves: done.**
+- **Causes:** the water's own colour was lit like a dull solid. A front turned away from the low sun got no light at all, and the ends of a curl, turned towards it, shone as yellow slivers. The seam: where a new wave takes over, the run-up of the last one stopped at once, so the height and the foam jumped.
+- **Fix** (`water.wesl` only): `spread_in` makes the light from within shore water depend mostly on how high the sun stands, and hardly on where the face is turned. Near the top of a steep wave the water turns lighter and green. The tilt along the crest at the ends of a curl is mostly left out of the light. `tongue_at` lets the last run-up and the next one overlap.
+- **Tests:** `a_rising_wave_is_light_and_green_at_its_top` (the top is 2.3 times as light as the foot and 5% greener. It was 1.6 times, and less green than the foot).
+- **Cost:** one more look into the shadow map for each pixel at the shore, and three more noise reads each time a height is worked out near where two waves meet. Not measured on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- **Pictures:** `5-green-crest.jpg` (20 m/s, 38.8 s) and `5-no-seam.jpg` (37.6 s, a part enlarged twice. Both halves have the new green). Also looked at 10 m/s.
+- **Tried without success:** a test for the seam that looks for steps in the depth picture. The mesh rounds the step off, so it passed with the seam too, and it is gone again. The seam was only checked by eye.
+- **Left:** the needle at the end of the lip, and a faint glint where a curl begins.
+- **After merging Rain:** its rock in `scenarios/fake.scenario.ron` made three tests in `water/tests.rs` fail, because they hold the open sea against the simulation and don't draw ground. They take the rock out of their own scene now. No limit changed.
+
+**Step 6, a curl lands cleanly: done.**
+- **Causes:** the edge of the falling sheet rose again as soon as it had landed, while the sheet beside it was still falling, so the landing place stuck out as a needle. And a corner of the mesh just over half a cell from the edge stayed where it was, which left a tooth in the edge.
+- **Fix:** in `breaker.wesl` the hollow closes first, and its water comes out from under the edge as a low toe of foam. Only then does the heap swell. In `water.wesl`, `onto_lip` moves corners from a little further away, and corrects their place once more.
+- **Tests:** none of its own, the needle and the tooth were judged by eye. `waves_curl_over_near_the_camera_without_holes` covers the new shape.
+- **Cost:** one more height worked out for each corner that moves onto the edge, only on the squares near the camera. Not measured on a real GPU. **Off:** as for all curls, at `Quality::Low`.
+- **Pictures:** `6-clean-lip.jpg` (20 m/s, 39.2 s) and `6-landing.jpg` (10 m/s, 34.2 s, through a long lens). Also looked at 5 m/s.
+- **Left:** through a long lens the end of the edge still looks cut and not torn, and a faint glint where a curl begins.
+
+**Step 7, a torn lip: done.** Pictures, both the same moment and camera before and after: [`7-torn-lip.jpg`](../../docs/pictures/2026-12-27-night/shore/7-torn-lip.jpg), [`7-torn-lip-near.jpg`](../../docs/pictures/2026-12-27-night/shore/7-torn-lip-near.jpg).
+- The falling edge ends in fingers of foam instead of a straight hem, and its inside is dark up to the edge. The fingers close as it comes down.
+- No more pale wedge where a curl begins: the wall's end mirrored the bright horizon.
+- Cost: three noise lookups for pixels on a curl, none elsewhere. Not timed on a real GPU.
+- Left: the edge is torn only in the picture, not in its shape. Nothing splashes up where it lands. Yellow glints at the fold where a curl begins.
+- Tried without success: real gaps between the fingers. Their outline is the best of all, but from the beach one looks up through them into the empty inside of the wave and sees sky. Gaps that stay open until the edge lands: a black band on the bright beach.
+
+**Step 8, white water where a curl lands: done.** Pictures, the same moment and camera before and after: [`8-boil.jpg`](../../docs/pictures/2026-12-27-night/shore/8-boil.jpg), [`8-boil-near.jpg`](../../docs/pictures/2026-12-27-night/shore/8-boil-near.jpg).
+- Where the falling edge strikes, the water now bursts up again in lumps (`boil` in `breaker.wesl`), not everywhere at once and not equally high, and rolls on as white foam. Before it lay down as a smooth ramp. The foam's pattern is laid by where the lumps are and runs on down their sides, so it is hardly drawn out into threads.
+- Hooks outside my files: none. Look's `foam` is called a second time, unchanged.
+- Cost: only on the squares near the camera, and only for the part of a wave that is falling: four noise lookups for each corner of the mesh, and a second look at the foam's pattern for each pixel. Not timed on a real GPU. **Off:** as for all curls, at `Quality::Low`.
+- Also looked at 5 and 10 m/s.
+- Left: no mist or drops above it. Seen close, a few steep spots still show short threads.
+- Tried without success: 900 spray cards that burst up along the landing line (flat beige patches, some floating in the air). A second thin sheet standing up there (a picket fence). The same with real holes (one sees brown beach through the wave).

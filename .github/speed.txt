@@ -1,0 +1,5 @@
+A change to this file starts `speed.yml`. Each line after this one goes to `eng-view`.
+scenarios/crowd.scenario.ron --quality medium --wet 1 --mirror --costs --only keeping,following,coarsest,thirds,working,direction --size 1280x720 --minutes 9
+scenarios/live_sunset.scenario.ron --quality medium --mirror --costs --only thirds,working,shadows,corner --size 1280x720 --minutes 7
+scenarios/crowd.scenario.ron --quality medium --wet 1 --mirror --costs --only smoothing,glow --size 1280x720 --minutes 2
+scenarios/crowd.scenario.ron --quality medium --wet 1 --mirror --costs --size 1280x720 --minutes 9
