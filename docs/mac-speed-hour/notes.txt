@@ -261,3 +261,17 @@ MAC-LOOP, JOB 23-new-way-first (c11d93f5)
   once, part 2 24 s; in job 21 a first start took 38 s. The better evidence for a first start is job 22 itself: its part 1 and 3 were the
   first ones after the shaders changed, the new way, and had no hang.
 - Slowest first picture of the old way: 202 (breeze) to 358 ms, none listed for live_sunset. The new way: none listed.
+
+MAC-LOOP, JOB 24-everything-joined (e58d8c4e)
+- HANGS IN macOS's LOG, PER PART: none in any of the 7 parts.
+- PART 2 (breeze) CRASHED, exit code 1, after the warm-up, before a line was measured: "Caught rendering error: Validation Error. In
+  Surface::configure. Failed to wait for GPU to come idle before reconfiguring the Surface", then "Quitting the application due to Validation
+  RenderError". It is not a hang, macOS's log has none for it. No speed and no picture of breeze in this job, it needs another run.
+- PICTURES: looked at one each of part 1, 4, 5, 6 and 7 and three of part 3: no black, white or missing water. Three different pictures each.
+- "everything", test b, one round, with the last numbers of the same scene in other tests: four ships 21.75 ms (job 22: 21.23), battle_new_men 18.76
+  (job 17: 19.47), flat calm 14.91 (job 17: 14.37), live_sunset 18.12 and storm 19.58 (job 18: 18.36 and 19.20). So joining it all cost at most
+  about 0.5 ms in these.
+- PART 3 (target_storm, the shore) IS THE SLOWEST AND GETS SLOWER: 24.3 ms at first, 31.1 ms at last, 24.08 to 34.32 ms. The step with the sea is 20.16 ms in
+  the line in the middle. Whether the scene changes (waves that break) or the Mac got warm is not known; the parts after it were not slow. Its
+  lines below "everything" were each measured once while that changed, so don't trust them, apart from the sea's 10.59 ms perhaps.
+- Four or more lines are NOT MEASURED in every finished part: 2 minutes are too short for test b.
