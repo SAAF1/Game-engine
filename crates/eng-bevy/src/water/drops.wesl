@@ -277,7 +277,8 @@ fn vertex(in: Vertex) -> Drop {
         }
         if kind >= 13u {
             mist = 1.0;
-            slows = 0.32;
+            // A bow's burst takes its mist up with it, along a wave's it soon stops in the air.
+            slows = mix(0.32, 0.9, s.slender * two);
             size = s.size * mix(0.2, 0.6, three);
         }
     } else if kind < 12u {
@@ -381,7 +382,11 @@ fn vertex(in: Vertex) -> Drop {
     out.position = position_world_to_clip(out.world);
     let pick = chance(card, seed, 9u);
     let tile = select(u32(pick * 5.99), 12u + u32(pick * 3.99), mist > 0.5);
-    out.uv = vec4(in_tile(tile, in.position.xy), in_tile(select(6u + u32(pick * 5.99), tile, mist > 0.5), in.position.xy));
+    out.uv = vec4(in_tile(tile, in.position.xy), in_tile(6u + u32(pick * 5.99), in.position.xy));
+    if mist > 0.5 {
+        // Its drops are finer: four pictures of them side by side, those around the corner of 6, 7, 10 and 11.
+        out.uv = vec4(out.uv.xy, (vec2(3.0, 2.0) + in.position.xy * 0.98) / 4.0);
+    }
     out.state = vec3(part, covers, mist);
     // Water in front of the sun keeps light from what is behind it, most of all low down where it is dense.
     let middle = s.place + s.water * s.ago;
@@ -395,7 +400,9 @@ fn vertex(in: Vertex) -> Drop {
         outward = 0.6 * away_from_hull + 1.5 * lump;
         dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
-    out.out_of = vec4(outward, select(dense, MIST, mist > 0.5));
+    // A burst is one white mass at first.
+    let burst = MIST * (1.0 + 2.5 * select(0.0, s.slender, wall && !pours) * (1.0 - smoothstep(0.0, 0.3, part)));
+    out.out_of = vec4(outward, select(dense, burst, mist > 0.5));
     out.right = side;
     out.up = along;
     return out;
@@ -429,7 +436,9 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let ends = in.right.y * smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
     let thins = smoothstep(0.03, mix(0.55, 0.5, in.right.y), in.state.x);
     let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, 0.4, in.uv.w)) + 0.3 * ends;
-    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y;
+    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y
+        // Then drops carry on. What is left of a sheet for longer looks like flakes.
+        * (1.0 - smoothstep(mix(0.35, 0.12, in.right.y), mix(0.6, 0.35, in.right.y), in.state.x));
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
     let white = max(0.85 * rim, beaten);
@@ -471,10 +480,13 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     var alpha = smoothstep(least - soft, least + soft, water.b) * smoothstep(0.0, 0.06, water.b);
     let mist = in.state.z > 0.5;
     if mist {
-        alpha = in.out_of.w * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
+        // It is full of drops too small to fly far. They make it more than a fog.
+        let blurs = 0.08 + 1.2 * sqrt(max(drops.a - drops.b * drops.b, 0.0));
+        let fine = smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
+        alpha = min(in.out_of.w * (0.45 + 3.0 * fine), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
     }
     alpha *= in.state.y;
-    let bump = (water.rg * 2.0 - 1.0) * 1.3;
+    let bump = (select(water.rg, 0.5 * (water.rg + drops.rg), mist) * 2.0 - 1.0) * 1.3;
     let skin = normalize(in.right * bump.x + in.up * bump.y + to_eye);
     let thick = smoothstep(least, least + 0.5, water.b);
     var through = 1.0;
@@ -491,7 +503,8 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>) -> S
     out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
     let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), max(thick, in.state.z));
-    out.color = white * mix(0.75, 1.0, through);
+    // Between the drops of mist it is a little darker, as if they were in each other's shadow.
+    out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.72, 1.0, saturate(2.0 * drops.b)), mist);
     out.rough = mix(0.3, 1.0, in.state.z);
     // Only what is thick or full of air hides what is behind it.
     out.hides = alpha * select(mix(0.35, 1.0, thick) * mix(1.0, 0.6, broken), 1.0, mist);
