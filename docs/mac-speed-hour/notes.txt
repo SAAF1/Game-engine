@@ -351,3 +351,18 @@ MAC-LOOP, JOB 29-twenty-four-starts (90353212), RESULT
 - 0 OF THE 24 PARTS ENDED WITH ANOTHER EXIT CODE THAN 0. No "Failed to wait for GPU" in any log. Hangs in macOS's log: 0 in all 24.
 - It does not clear the crash, see above: these parts set the window's size only once, at the start. It does speak well for the new way of making the
   spyglass's shader ready: with jobs 19 to 28, no hang at any start the new way.
+
+MAC-LOOP, JOB 30-the-crew-in-hats (7ed133fb)
+- Both parts exit code 0. Hangs in macOS's log: part 1: 0, part 2: 0. Both went through test b's change of the window's size, no crash.
+- WHAT THE HATS COST, four ships: "everything" 22.87 ms (21.54 to 23.44), job 26 part 2 (not part 1) 22.42 ms (21.50 to 23.06). So about 0.4 ms, within the
+  spread. Job 26 had --wet 1, this one not, so it is not quite the same test. "Without people" saved 1.39 ms of the frame there, -0.05 here,
+  each measured once, which is too little to say what the men cost.
+- battle_new_men: 20.25 ms (19.21 to 23.47), job 24 part 4 18.76 ms (18.16 to 19.05, --wet 1, 2 minutes).
+- PART 2 GOT SLOWER LATE. Pictures drawn in each "everything" line, in order:
+    70 73 72 68 73 70 65 73 74 71 73 74 73 71 | 66 67 67 65 59 63 63 46 64 64
+  Job 24's run of this scene ended before that point. Whether it is the scene or something else on the Mac is not known: I didn't log heat or other
+  programs. The lines after the bar are not to be trusted. A second run of 4 minutes would show if it falls at the same place.
+- FLECKS ON THE SEA, now in three runs (job 26 part 2, both parts here): the near, dark sides of waves are covered with hard-edged grey and dark flecks,
+  like camouflage. See job30-flecks-close-up.png, twice enlarged: all over the lower right of the first, lower right corner of the second. Those
+  pictures were taken while "without shadows" was measured or just after, so I can't say if a player would see it with everything on.
+- The hats, clothes and faces look good. No hat floats or cuts through a head in the pictures I looked at (two of each part).
