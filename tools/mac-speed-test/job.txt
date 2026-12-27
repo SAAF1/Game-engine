@@ -1,4 +1,6 @@
-job 5-only-sea
-commit 33ab5fab8b95352e5d221bc3a2d45660eed155d5
-scenarios/../out/../scenarios/raft.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
-scenarios/../out/../scenarios/raft.scenario.ron --quality medium --mirror --mac-test b --size 2560x1440 --minutes 3
+job 6-sea-piece-by-piece
+commit 07055ad815d0f062a6bd77eafc177d4b8f69cdff
+scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
+scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test m --size 2560x1440 --minutes 5
+scenarios/storm.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
+scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
