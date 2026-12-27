@@ -323,6 +323,7 @@ pub(super) struct Pipeline {
     id: CachedRenderPipelineId,
     layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
+    depth_sampler: Sampler,
     /// Imported by the shader, and only loaded with it.
     _rain: Handle<Shader>,
 }
@@ -353,6 +354,7 @@ fn prepare(
                     picture(true),
                     picture(false),
                     sampler(SamplerBindingType::Filtering),
+                    sampler(SamplerBindingType::NonFiltering),
                 ),
             ),
         );
@@ -379,8 +381,9 @@ fn prepare(
             min_filter: FilterMode::Linear,
             ..default()
         });
+        let depth_sampler = device.create_sampler(&SamplerDescriptor::default());
         let _rain = load_embedded_asset!(assets.as_ref(), "rain.wesl");
-        commands.insert_resource(Pipeline { id, with_rain, layout, sampler, _rain });
+        commands.insert_resource(Pipeline { id, with_rain, layout, sampler, depth_sampler, _rain });
     }
     for (camera, target, old) in &mut cameras {
         let size = target.main_texture().size();
@@ -464,6 +467,7 @@ pub(super) fn join(
             &histories.pictures[read].default_view,
             &histories.nearest[read].default_view,
             &pipeline.sampler,
+            &pipeline.depth_sampler,
         )),
     );
     let attach = |view| {
