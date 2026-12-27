@@ -256,7 +256,8 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         let uneven = 1.1 * (lines - 0.5) + 0.8 * (broad - 0.5) + 0.25 * (patches - 0.5) - down;
         let reached = smoothstep(-0.03, 0.07, 1.25 * places[1].x - 0.12 + uneven);
         let dry = smoothstep(-0.1, 0.1, 1.5 * places[1].y - 0.25 + uneven) * smoothstep(0.0, 0.1, places[1].y);
-        soaked = reached * (1.0 - dry);
+        // Where water has just run down it is darkest.
+        soaked = reached * (1.0 - dry) * saturate(0.8 + 1.0 * (lines - 0.5) + 0.6 * (broad - 0.5));
     }
 
     // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.

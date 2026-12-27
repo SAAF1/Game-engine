@@ -233,13 +233,14 @@ fn drip(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32
     let end = away - (speed - rain.passing[i].xyz) * rain.shutter;
     let ahead = -vec3(view.world_from_view[2].xyz);
     let near = min(dot(away, ahead), dot(end, ahead));
-    let shown = smoothstep(0.4, 1.5, distance) * (1.0 - smoothstep(25.0, 45.0, distance));
+    // One that passes before the lens would be a white bar.
+    let shown = smoothstep(1.0, 5.0, distance) * (1.0 - smoothstep(25.0, 45.0, distance));
     if near < 0.25 || shown <= 0.0 || sheltered(here) {
         return out;
     }
     // It grows until it is too heavy.
     let size = 0.0042 * (0.75 + 0.5 * kind.y) * sqrt(saturate(1.0 + age / hangs));
-    return drawn(corner, away, end, near, size, 0.9 * shown);
+    return drawn(corner, away, end, near, size, mix(0.3, 0.7, kind.x * kind.z) * shown);
 }
 
 /// How much of the picture's depth at this place of a steady camera is behind `code`.
