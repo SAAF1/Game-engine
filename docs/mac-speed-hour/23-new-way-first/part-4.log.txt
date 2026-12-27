@@ -1,0 +1,47 @@
+[2m2026-12-27T20:54:07.052359Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T20:54:07.053011Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T20:54:07.120667Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T20:54:07.187805Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T20:54:07.187872Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T20:54:07.219442Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle_new_men.scenario.ron (65v0)
+[2m2026-12-27T20:54:07.436473Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T20:54:07.950532Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T20:54:17.541357Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle_new_men.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: 
+[2m2026-12-27T20:54:17.592522Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+drawn once: everything
+[2m2026-12-27T20:54:19.157816Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-27T20:54:19.159330Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  everything: its slowest picture took the card 340 ms (choosing what to draw, shadows 14, depth and normals 186, sky light, reflections, corner shading 0, ships, things, sea and sky 138, glow, tones, smooth edges 3)
+drawn once: without rain
+drawn once: without what wet things mirror
+drawn once: without haze
+drawn once: without glow
+drawn once: without tones
+[2m2026-12-27T20:54:22.287939Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 24604v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:54:22.287987Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 24604v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T20:54:22.319983Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 24607v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T20:54:22.320062Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 24607v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+drawn once: without sharpness and grain
+
+everything was drawn once before measuring: 15 s
+
+Nothing else was to be done. Any picture the card lost is named above.
+
+saved in results/part-4.txt
+[2m2026-12-27T20:54:23.490978Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(529893312384)
