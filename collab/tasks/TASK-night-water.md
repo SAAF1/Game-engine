@@ -44,6 +44,12 @@ The goal is 33 ms or less in the storm at 2560×1440, `Max`, on that Mac, and le
 
 **The scene to win: the full battle.** `@saaf1` wants all of it at once at `Max` on that Mac: two ships firing, smoke, a hundred people, everything moving, a storm, rain, and waves that crash over the ship and leave water behind. Smoke and the new water don't exist yet or are being made tonight, so measure "Everything" from the Mac's note until they do, and leave room: a budget in milliseconds for each part, with smoke, spray and rain in it from the start.
 
+**How far to aim.** `@saaf1` finds 10x too small and wants to aim for 100x. The Mac's screen shows at most 120 pictures a second, which is 8.3 ms each, so for a whole picture the steps are 33 ms, then 16.7, then 8.3 in the full battle. Past that, 100x means two things, and both count:
+- **Each part by itself.** Ask of every pass and every effect: how would this be done in a hundredth of the time? Work that is stored, shared or skipped can get there, and polishing the same code can't. Ask it before tuning anything.
+- **A hundred times more for the same time:** more drops, foam, people, ships and rigging.
+
+Write down what was measured, never the aim. The owner's Mac is asleep tonight, so times come from GitHub's Macs until the morning.
+
 **Many tricks, not one.** Savings multiply: three that each halve the time make eight. Keep a table in your notes: idea, what it could save, what it did save, what it costs in looks, kept or dropped and why. Dropped ideas stay in it. The lead has ideas collected from other games and engines in [`docs/SPEED-IDEAS.md`](../../docs/SPEED-IDEAS.md) (coming during the night).
 
 **The bigger goal: spend nothing on what a player can't see.** `@saaf1` wants ten times, and says anything a human playing can't tell is fair game. Take 10x as the number to chase, not to promise. Go through all of these, write down for each what it could save here, then build the best first:
