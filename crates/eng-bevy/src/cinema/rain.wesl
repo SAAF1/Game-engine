@@ -32,6 +32,9 @@ struct Rain {
     splash: u32,
     splashed: f32,
     sea: f32,
+    dripping: vec4<f32>,
+    passing: array<vec4<f32>, 4>,
+    time: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -40,6 +43,8 @@ struct Rain {
 @group(0) @binding(3) var sky: texture_cube<f32>;
 @group(0) @binding(4) var sky_sampler: sampler;
 @group(0) @binding(5) var roofs: texture_2d_array<f32>;
+/// Where water drips from in the box of a roof, and which roof.
+@group(0) @binding(6) var<storage, read> drips: array<vec4<f32>>;
 
 /// Three random numbers for three whole ones.
 fn random(seed: vec3<u32>) -> vec3<f32> {
@@ -154,22 +159,29 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     if shown <= 0.0 || sheltered(view.world_position + away) {
         return out;
     }
+    let size = rain.drop_size * fall.w * (0.45 + 0.5 * kind.x * kind.x * kind.x);
+    // Few of them catch the light well: most are hardly there, and those few give the rain its depth.
+    return drawn(corner, away, end, near, size, shown * mix(0.25, 0.8, kind.z * kind.z));
+}
+
+/// A drop that came from `end` to `away` while the shutter was open, both as seen from the eye and at least `near` metres ahead.
+fn drawn(corner: u32, away: vec3<f32>, end: vec3<f32>, near: f32, size: f32, shown: f32) -> Streak {
+    var out: Streak;
     let from_clip = view.unjittered_clip_from_world * vec4(view.world_position + end, 1.0);
     let to_clip = view.unjittered_clip_from_world * vec4(view.world_position + away, 1.0);
     let half_picture = 0.5 * view.viewport.zw;
     let from_spot = from_clip.xy / from_clip.w * half_picture;
     let to_spot = to_clip.xy / to_clip.w * half_picture;
     let path = to_spot - from_spot;
-    let along = path / max(length(path), 1e-3);
+    // One that hangs is round.
+    let along = select(vec2(0.0, 1.0), path / max(length(path), 1e-6), length(path) > 1e-3);
     // Pixels in a metre at that distance.
     let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / near;
-    let size = rain.drop_size * fall.w * (0.45 + 0.5 * kind.x * kind.x * kind.x);
     // The camera is focused far away, so close to the lens a drop is a wide, faint streak.
     let blurred = size + 0.002 * (1.0 - smoothstep(0.5, 4.0, near));
     let wide = max(blurred * metre, 0.7);
     // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
-    // Few of them catch the light well: most are hardly there, and those few give the rain its depth.
-    let hidden = size * metre / wide * mix(0.25, 0.8, kind.z * kind.z);
+    let hidden = shown * size * metre / wide;
     let side = f32((corner & 1u) * 2u) - 1.0;
     let front = select(-1.0, 1.0, corner == 2u || corner == 3u || corner == 4u);
     let spot = select(from_spot, to_spot, front > 0.0) + along * front * wide
@@ -179,8 +191,55 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     out.at = vec2(side, front);
     // Mostly the sky above and behind the drop.
     let ray = normalize(away);
-    out.color = vec4(light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0), 2.0 * shown * hidden) * 0.5;
+    out.color = vec4(light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0), 2.0 * hidden) * 0.5;
     return out;
+}
+
+/// Metres per second that a drop of a few millimetres falls at most, and the seconds it needs to go with the wind.
+const FASTEST = 8.5;
+const YIELDS = 0.87;
+
+/// Drops that gather below a yard, a rope or the foot of a sail, hang for a moment and fall.
+@vertex
+fn drip(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32) -> Streak {
+    var out: Streak;
+    out.position = vec4(0.0, 0.0, -1.0, 1.0);
+    let place = drips[number];
+    var i = 0;
+    while i < NEAR_ROOFS && rain.roofs[i][3][3] != place.w {
+        i++;
+    }
+    let kind = random(vec3(number, 71u, 13u));
+    if i == NEAR_ROOFS || place.w == 0.0 || kind.x > rain.dripping.w {
+        return out;
+    }
+    // Each has its own beat. The less water there is, the longer it gathers.
+    let beats = floor(3600.0 / (mix(9.0, 2.6, rain.dripping.w) * (0.7 + 0.8 * kind.y)));
+    let turn = 3600.0 / beats;
+    let hangs = 0.35;
+    let age = fract(rain.time / turn + kind.z) * turn - hangs;
+    let fallen = max(age, 0.0);
+    let start = (rain.on_roofs[i] * vec4(place.xyz, 1.0)).xyz;
+    let wind = rain.dripping.xyz;
+    let held = exp(-fallen / YIELDS);
+    // The logarithm of the hyperbolic cosine, for large numbers too.
+    let steep = 9.81 * fallen / FASTEST;
+    let down = FASTEST * FASTEST / 9.81 * (steep + log(1.0 + exp(-2.0 * steep)) - 0.6931472);
+    // From here it no longer goes along with the ship, but not much faster either.
+    let here = start + wind * (fallen - YIELDS * (1.0 - held)) - vec3(0.0, down, 0.0);
+    let speed = wind * (1.0 - held) - vec3(0.0, FASTEST * tanh(min(steep, 20.0)), 0.0);
+    let away = here - view.world_position;
+    let distance = length(away);
+    let end = away - (speed - rain.passing[i].xyz) * rain.shutter;
+    let ahead = -vec3(view.world_from_view[2].xyz);
+    let near = min(dot(away, ahead), dot(end, ahead));
+    let shown = smoothstep(0.4, 1.5, distance) * (1.0 - smoothstep(25.0, 45.0, distance));
+    if near < 0.25 || shown <= 0.0 || sheltered(here) {
+        return out;
+    }
+    // It grows until it is too heavy.
+    let size = 0.0042 * (0.75 + 0.5 * kind.y) * sqrt(saturate(1.0 + age / hangs));
+    return drawn(corner, away, end, near, size, 0.9 * shown);
 }
 
 /// How much of the picture's depth at this place of a steady camera is behind `code`.

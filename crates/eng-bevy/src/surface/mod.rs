@@ -3,6 +3,7 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
+mod sails;
 mod wet;
 
 pub use wet::MakeWet;
@@ -181,18 +182,19 @@ impl Made {
     }
 }
 
-type NewPart = (Entity, &'static MeshMaterial3d<StandardMaterial>, &'static GltfMaterialExtras);
+type NewPart =
+    (Entity, &'static MeshMaterial3d<StandardMaterial>, &'static GltfMaterialExtras, Option<&'static Mesh3d>);
 
 fn dress(
     parts: Query<NewPart, Added<GltfMaterialExtras>>,
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     mut made: ResMut<Made>,
-    places: Res<WetPlaces>,
+    (places, mut meshes): (Res<WetPlaces>, ResMut<Assets<Mesh>>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
-    for (entity, material, extras) in &parts {
+    for (entity, material, extras, mesh) in &parts {
         let look = match read(&extras.value) {
             Ok(Some(look)) => look,
             Ok(None) => continue,
@@ -223,6 +225,11 @@ fn dress(
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
             commands.entity(entity).insert(TransmittedShadowReceiver);
+            if let Some(mut mesh) = mesh.and_then(|mesh| meshes.get_mut(&mesh.0))
+                && !mesh.contains_attribute(Mesh::ATTRIBUTE_COLOR)
+            {
+                sails::mark(&mut mesh);
+            }
         }
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }

@@ -9,6 +9,7 @@ use super::roofs::{self, MOST_NEAR, Roofs};
 use crate::{
     models::CameraCut,
     scene::{CurrentFrame, Eye, Origin, SceneData, SceneSet, to_render},
+    surface::HowWet,
     water::EyeInWater,
 };
 use bevy::{
@@ -24,10 +25,14 @@ use bevy::{
         extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
         render_asset::RenderAssets,
         render_resource::{
-            binding_types::{sampler, texture_2d_array, texture_cube, texture_depth_2d, uniform_buffer},
+            binding_types::{
+                sampler, storage_buffer_read_only_sized, texture_2d_array, texture_cube, texture_depth_2d,
+                uniform_buffer,
+            },
             *,
         },
         renderer::{RenderContext, ViewQuery},
+        storage::{GpuShaderBuffer, ShaderBuffer},
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
         texture::GpuImage,
@@ -37,6 +42,7 @@ use bevy::{
 use eng_core::DVec3;
 use eng_ocean::SeaState;
 use serde::Deserialize;
+use std::ops::Range;
 
 /// How hard it rains: 0 is dry, 0.2 a light drizzle, 0.5 a steady rain, 1 a heavy storm. A look sets at least its own.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -85,6 +91,15 @@ impl RainDetail {
     /// Splashes at a time in the hardest rain.
     fn splashes(self) -> u32 {
         self.drops() / 20
+    }
+
+    /// How much of what can drip does.
+    fn drips(self) -> f32 {
+        match self {
+            Self::Off => 0.0,
+            Self::Few => 0.3,
+            Self::Full => 1.0,
+        }
     }
 }
 
@@ -168,17 +183,27 @@ pub struct RainTerms {
     splashed: f32,
     /// How high the calm sea lies, as Bevy has it.
     sea: f32,
+    /// The way the wind blows, in metres per second, and how much of what can drip does.
+    dripping: Vec4,
+    /// How the eye moves past each roof, in metres per second.
+    passing: [Vec4; MOST_NEAR],
+    time: f32,
 }
+
+/// An hour. Whatever repeats in the shader does so a whole number of times in it.
+const HOUR: f64 = 3600.0;
 
 #[derive(Component)]
 pub struct RainPictures {
     sky: AssetId<Image>,
     roofs: AssetId<Image>,
+    drips: AssetId<ShaderBuffer>,
+    dripping: Vec<Range<u32>>,
 }
 
 /// What the camera has on it for the moment being drawn.
 #[derive(Component)]
-struct Falling(RainTerms, Handle<Image>);
+struct Falling(RainTerms, Handle<Image>, Handle<ShaderBuffer>, Vec<Range<u32>>);
 
 impl SyncComponent<RenderApp> for Rainy {
     type Target = (RainTerms, RainPictures, RainPipeline);
@@ -211,8 +236,9 @@ impl Plugin for RainPlugin {
     }
 }
 
-fn it_rains(rain: Res<Rain>) -> bool {
-    rain.share() > 0.0
+/// Or everything still drips from it.
+fn it_rains(rain: Res<Rain>, wet: Option<Res<HowWet>>) -> bool {
+    rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
 }
 
 /// Whether the camera jumped since rain was last drawn. [`CameraCut`] is over by then.
@@ -309,7 +335,7 @@ fn let_it_fall(
     (eye, origin, frame, in_water): (Res<Eye>, Res<Origin>, Res<CurrentFrame>, Res<EyeInWater>),
     mut jumped: ResMut<Jumped>,
     data: Option<Res<SceneData>>,
-    roofs: Res<Roofs>,
+    (mut roofs, wet): (ResMut<Roofs>, Option<Res<HowWet>>),
     cameras: Query<(Entity, &Rainy, Has<Falling>)>,
     mut before: Local<Option<Before>>,
     mut fallen: Local<Option<Fallen>>,
@@ -317,7 +343,8 @@ fn let_it_fall(
     let time = frame.0.time;
     let speed = eye_speed(&mut before, eye.position, time, std::mem::take(&mut jumped.0));
     let wind = wind(data.as_ref().and_then(|data| data.sea.as_ref()));
-    let dry = rain.share() == 0.0 || cameras.is_empty();
+    let dripping = wet.map_or(0.0, |wet| wet.dripping()).max(rain.share());
+    let dry = dripping == 0.0 || cameras.is_empty();
     // Rain that begins, or that nothing drew for a while, has no places to keep.
     let fallen = if dry {
         *fallen = None;
@@ -337,13 +364,21 @@ fn let_it_fall(
         let mut terms = terms(*rain, wind, &eye, &fallen, rainy);
         terms.eye_speed = speed;
         terms.sea = -origin.0.y as f32;
-        for (i, roof) in roofs.near(to_render(eye.position, &origin)).enumerate() {
+        // Sails and hulls keep half of the wind off.
+        terms.dripping = (0.5 * wind).as_vec3().extend(dripping);
+        terms.time = time.rem_euclid(HOUR) as f32;
+        let mut drips = Vec::new();
+        for (i, near) in roofs.near(to_render(eye.position, &origin), time).into_iter().enumerate() {
+            let roof = near.into;
             terms.roofs[i] = roof;
+            terms.passing[i] = near.eye_speed.extend(0.0);
+            let count = (near.drips.len() as f32 * rainy.detail.drips()) as u32;
+            drips.push(near.drips.start..near.drips.start + count);
             // The last number isn't part of the way there.
             terms.on_roofs[i] =
                 Mat4::from_cols(roof.x_axis, roof.y_axis, roof.z_axis, roof.w_axis.with_w(1.0)).inverse();
         }
-        commands.entity(camera).insert(Falling(terms, roofs.picture()));
+        commands.entity(camera).insert(Falling(terms, roofs.picture(), roofs.drips(), drips));
     }
 }
 
@@ -396,6 +431,9 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         splash: (fallen.time / SPLASH).rem_euclid(65_536.0) as u32,
         splashed: (fallen.time / SPLASH).rem_euclid(1.0) as f32,
         sea: 0.0,
+        dripping: Vec4::ZERO,
+        passing: [Vec4::ZERO; MOST_NEAR],
+        time: 0.0,
     }
 }
 
@@ -403,8 +441,9 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy,
     for (entity, rainy, falling) in &cameras {
         let mut entity = commands.entity(entity);
         match falling {
-            Some(Falling(terms, roofs)) => {
-                entity.insert((*terms, RainPictures { sky: rainy.sky.id(), roofs: roofs.id() }));
+            Some(Falling(terms, roofs, drips, dripping)) => {
+                let (sky, roofs, drips) = (rainy.sky.id(), roofs.id(), drips.id());
+                entity.insert((*terms, RainPictures { sky, roofs, drips, dripping: dripping.clone() }));
             }
             None => {
                 entity.remove::<(RainTerms, RainPictures)>();
@@ -418,6 +457,7 @@ pub struct RainPipeline {
     veil: CachedRenderPipelineId,
     drops: CachedRenderPipelineId,
     splashes: CachedRenderPipelineId,
+    drips: CachedRenderPipelineId,
     format: TextureFormat,
     layout: BindGroupLayoutDescriptor,
 }
@@ -446,6 +486,7 @@ fn prepare(
                     texture_cube(TextureSampleType::Float { filterable: true }),
                     sampler(SamplerBindingType::Filtering),
                     texture_2d_array(TextureSampleType::Float { filterable: false }),
+                    storage_buffer_read_only_sized(false, None),
                 ),
             ),
         );
@@ -467,11 +508,13 @@ fn prepare(
             ..default()
         };
         let streak = VertexState { shader: shader.clone(), entry_point: Some("streak".into()), ..default() };
+        let drip = VertexState { shader: shader.clone(), entry_point: Some("drip".into()), ..default() };
         let splash = VertexState { shader: shader.clone(), entry_point: Some("splash".into()), ..default() };
         commands.entity(camera).insert(RainPipeline {
             veil: pipelines.queue_render_pipeline(pipeline("rain_veil", whole_picture.to_vertex_state())),
             drops: pipelines.queue_render_pipeline(pipeline("rain_drops", streak)),
             splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
+            drips: pipelines.queue_render_pipeline(pipeline("rain_drops", drip)),
             format,
             layout,
         });
@@ -493,18 +536,24 @@ fn draw(
     pipelines: Res<PipelineCache>,
     views: Res<ViewUniforms>,
     uniforms: Res<ComponentUniforms<RainTerms>>,
-    images: Res<RenderAssets<GpuImage>>,
+    (images, buffers): (Res<RenderAssets<GpuImage>>, Res<RenderAssets<GpuShaderBuffer>>),
     mut ctx: RenderContext,
 ) {
     let (target, depth, rain, pictures, view, index, terms) = view.into_inner();
-    let (Some(veil), Some(drops), Some(splashes), Some(views), Some(uniforms), Some(sky), Some(roofs)) = (
+    let (Some(veil), Some(drops), Some(splashes), Some(drips)) = (
         pipelines.get_render_pipeline(rain.veil),
         pipelines.get_render_pipeline(rain.drops),
         pipelines.get_render_pipeline(rain.splashes),
+        pipelines.get_render_pipeline(rain.drips),
+    ) else {
+        return;
+    };
+    let (Some(views), Some(uniforms), Some(sky), Some(roofs), Some(places)) = (
         views.uniforms.binding(),
         uniforms.binding(),
         images.get(pictures.sky),
         images.get(pictures.roofs),
+        buffers.get(pictures.drips),
     ) else {
         return;
     };
@@ -518,6 +567,7 @@ fn draw(
             &sky.texture_view,
             &sky.sampler,
             &roofs.texture_view,
+            places.buffer.as_entire_binding(),
         )),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
@@ -526,12 +576,18 @@ fn draw(
         ..default()
     });
     pass.set_bind_group(0, &bindings, &[view.offset, index.index()]);
-    pass.set_pipeline(veil);
-    pass.draw(0..3, 0..1);
-    pass.set_pipeline(drops);
-    pass.draw(0..6, 0..terms.drops);
-    pass.set_pipeline(splashes);
-    pass.draw(0..6, 0..terms.splashes);
+    if terms.density > 0.0 {
+        pass.set_pipeline(veil);
+        pass.draw(0..3, 0..1);
+        pass.set_pipeline(drops);
+        pass.draw(0..6, 0..terms.drops);
+        pass.set_pipeline(splashes);
+        pass.draw(0..6, 0..terms.splashes);
+    }
+    pass.set_pipeline(drips);
+    for places in &pictures.dripping {
+        pass.draw(0..6, places.clone());
+    }
 }
 
 #[cfg(test)]

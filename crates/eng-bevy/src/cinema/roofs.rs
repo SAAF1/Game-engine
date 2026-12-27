@@ -1,6 +1,7 @@
 //! What keeps rain off: the highest solid surface over each spot of an object, looked up once, when its model is there and it
 //! first rains. Costs a small picture for each object, and nothing in a scene without rain.
 
+use super::drips;
 use crate::{models::Model, scene::Thing, surface::SurfaceMaterial};
 use bevy::{
     asset::RenderAssetUsages,
@@ -9,7 +10,9 @@ use bevy::{
     render::render_resource::{
         Extent3d, TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor, TextureViewDimension,
     },
+    render::storage::ShaderBuffer,
 };
+use std::ops::Range;
 
 /// How many objects can keep rain off at a time. The same as in `rain.wesl`.
 pub const MOST_NEAR: usize = 4;
@@ -27,6 +30,18 @@ const MOST: usize = 64;
 pub struct Roofs {
     all: Vec<Roof>,
     picture: Handle<Image>,
+    drips: Handle<ShaderBuffer>,
+}
+
+/// A roof near the eye.
+pub struct Near {
+    /// From the world as Bevy has it into its box, where x and z go from 0 to 1. The last number is the place of its
+    /// heights in the picture, counted from 1.
+    pub into: Mat4,
+    /// How the eye moves past it, in metres per second.
+    pub eye_speed: Vec3,
+    /// Its part of the buffer of places that drip.
+    pub drips: Range<u32>,
 }
 
 struct Roof {
@@ -36,7 +51,12 @@ struct Roof {
     /// Metres above the object's own zero, row by row along z.
     heights: Vec<f32>,
     from_render: Mat4,
+    turned: Quat,
     middle: Vec3,
+    /// Where the object is dripping from, in its own metres.
+    drips: Vec<Vec3>,
+    /// Where the eye was, seen from the object, and when.
+    eye: Option<(Vec3, f64)>,
 }
 
 /// On objects that were looked at already.
@@ -46,7 +66,8 @@ pub(super) struct Measured;
 impl FromWorld for Roofs {
     fn from_world(world: &mut World) -> Self {
         let picture = world.get_resource_mut::<Assets<Image>>().map(|mut images| images.add(picture(&[])));
-        Self { all: Vec::new(), picture: picture.unwrap_or_default() }
+        let drips = world.get_resource_mut::<Assets<ShaderBuffer>>().map(|mut buffers| buffers.add(buffer(&[])));
+        Self { all: Vec::new(), picture: picture.unwrap_or_default(), drips: drips.unwrap_or_default() }
     }
 }
 
@@ -55,9 +76,12 @@ impl Roofs {
         self.picture.clone()
     }
 
-    /// From the world as Bevy has it into the boxes of the nearest roofs, where x and z go from 0 to 1. The last number
-    /// is the place of its heights in the picture, counted from 1.
-    pub fn near(&self, eye: Vec3) -> impl Iterator<Item = Mat4> {
+    pub fn drips(&self) -> Handle<ShaderBuffer> {
+        self.drips.clone()
+    }
+
+    /// The nearest ones.
+    pub fn near(&mut self, eye: Vec3, time: f64) -> Vec<Near> {
         let mut near: Vec<_> = self
             .all
             .iter()
@@ -66,11 +90,33 @@ impl Roofs {
             .filter(|(away, _)| *away < 70.0)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.into_iter().take(MOST_NEAR).map(|(_, i)| {
-            let mut matrix = self.all[i].from_render;
-            matrix.w_axis.w = i as f32 + 1.0;
-            matrix
-        })
+        let mut firsts = Vec::with_capacity(self.all.len());
+        let mut count = 0;
+        for roof in &self.all {
+            firsts.push(count);
+            count += roof.drips.len() as u32;
+        }
+        near.into_iter()
+            .take(MOST_NEAR)
+            .map(|(_, i)| {
+                let roof = &mut self.all[i];
+                let mut into = roof.from_render;
+                into.w_axis.w = i as f32 + 1.0;
+                let eye_speed = roof.passing(eye, time);
+                Near { into, eye_speed, drips: firsts[i]..firsts[i] + roof.drips.len() as u32 }
+            })
+            .collect()
+    }
+}
+
+impl Roof {
+    fn passing(&mut self, eye: Vec3, time: f64) -> Vec3 {
+        let at = self.from_render.transform_point3(eye) * Vec3::new(self.size.x, 1.0, self.size.z);
+        let Some((old, before)) = self.eye.replace((at, time)) else { return Vec3::ZERO };
+        let speed = (at - old) / (time - before) as f32;
+        // Otherwise it was a jump.
+        let real = (1e-3..=0.2).contains(&(time - before)) && speed.length() < 40.0;
+        if real { self.turned * speed } else { Vec3::ZERO }
     }
 }
 
@@ -92,7 +138,7 @@ pub(super) fn measure(
     meshes: Res<Assets<Mesh>>,
     plain: Res<Assets<StandardMaterial>>,
     surfaces: Option<Res<Assets<SurfaceMaterial>>>,
-    mut images: ResMut<Assets<Image>>,
+    (mut images, mut buffers): (ResMut<Assets<Image>>, ResMut<Assets<ShaderBuffer>>),
     mut roofs: ResMut<Roofs>,
 ) {
     let old = roofs.all.len();
@@ -102,7 +148,7 @@ pub(super) fn measure(
         let Ok((thing, Thing::Object(_), at)) = things.get(above.parent()) else { continue };
         let Some(finest) = model.finest() else { continue };
         let into = at.affine().inverse();
-        let mut triangles = Vec::new();
+        let (mut triangles, mut edges) = (Vec::new(), Vec::new());
         for (mesh, at, material, surface) in finest.filter_map(|part| parts.get(part).ok()) {
             let material = match (material, surface, &surfaces) {
                 (Some(material), ..) => plain.get(&material.0),
@@ -111,20 +157,28 @@ pub(super) fn measure(
             };
             // Sails swing and glass is small. Neither is a roof.
             let solid = material.is_none_or(|m| m.alpha_mode == AlphaMode::Opaque && m.diffuse_transmission == 0.0);
-            if let Some(mesh) = meshes.get(&mesh.0).filter(|_| solid) {
-                add_triangles(mesh, into * at.affine(), &mut triangles);
+            let cloth = material.is_some_and(|m| m.diffuse_transmission > 0.0);
+            let Some(mesh) = meshes.get(&mesh.0).filter(|_| solid || cloth) else { continue };
+            let all = all_triangles(mesh, into * at.affine());
+            if cloth {
+                drips::feet(&all, &mut edges);
+            } else {
+                drips::undersides(&all, &mut edges);
+                triangles.extend(all.into_iter().filter(level));
             }
         }
         commands.entity(thing).insert(Measured);
         if roofs.all.len() == MOST {
             warn_once!("more than {MOST} things could keep rain off, so it falls through the others");
-        } else if let Some(roof) = roof(thing, &triangles) {
+        } else if let Some(mut roof) = roof(thing, &triangles) {
+            roof.drips = drips::places(&edges, |at| roof.lets_drip(at));
             roofs.all.push(roof);
             changed = true;
         }
     }
     if changed {
         roofs.picture = images.add(picture(&roofs.all));
+        roofs.drips = buffers.add(buffer(&roofs.all));
     }
 }
 
@@ -135,29 +189,42 @@ pub(super) fn follow(mut roofs: ResMut<Roofs>, things: Query<&GlobalTransform>) 
         let box_from_own = Mat4::from_scale(Vec3::new(1.0 / roof.size.x, 1.0, 1.0 / roof.size.z))
             * Mat4::from_translation(-Vec3::new(roof.corner.x, 0.0, roof.corner.z));
         roof.from_render = box_from_own * Mat4::from(at.affine().inverse());
+        roof.turned = at.rotation();
         roof.middle = at.transform_point(roof.corner + 0.5 * roof.size);
     }
 }
 
-/// Those that lie flat enough to hold rain off.
-fn add_triangles(mesh: &Mesh, at: bevy::math::Affine3A, into: &mut Vec<[Vec3; 3]>) {
-    let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { return };
+/// Whether it lies flat enough to hold rain off.
+fn level([a, b, c]: &[Vec3; 3]) -> bool {
+    (b - a).cross(c - a).normalize_or_zero().y.abs() > 0.5
+}
+
+fn all_triangles(mesh: &Mesh, at: bevy::math::Affine3A) -> Vec<[Vec3; 3]> {
+    let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+        return Vec::new();
+    };
     let points: Vec<Vec3> = points.iter().map(|p| at.transform_point3((*p).into())).collect();
-    let mut add = |corners: [usize; 3]| {
-        let Some(corners) = corners.map(|i| points.get(i).copied()).into_iter().collect::<Option<Vec<_>>>() else {
-            return;
-        };
-        let (a, b, c) = (corners[0], corners[1], corners[2]);
-        if (b - a).cross(c - a).normalize_or_zero().y.abs() > 0.5 {
-            into.push([a, b, c]);
-        }
+    let triangle = |corners: [usize; 3]| {
+        let [a, b, c] = corners.map(|i| points.get(i).copied());
+        Some([a?, b?, c?])
     };
     match mesh.indices() {
         Some(indices) => {
             let list: Vec<usize> = indices.iter().collect();
-            list.chunks_exact(3).for_each(|t| add([t[0], t[1], t[2]]));
+            list.chunks_exact(3).filter_map(|t| triangle([t[0], t[1], t[2]])).collect()
         }
-        None => (0..points.len() / 3).for_each(|i| add([3 * i, 3 * i + 1, 3 * i + 2])),
+        None => (0..points.len() / 3).filter_map(|i| triangle([3 * i, 3 * i + 1, 3 * i + 2])).collect(),
+    }
+}
+
+impl Roof {
+    /// Rain gets nowhere below a deck. Where hardly anything can fall, few drops do.
+    fn lets_drip(&self, at: Vec3) -> f32 {
+        let spot = (at - self.corner) / self.size * SPOTS as f32;
+        if spot.x < 0.0 || spot.z < 0.0 || spot.x >= SPOTS as f32 || spot.z >= SPOTS as f32 {
+            return 1.0;
+        }
+        (at.y - self.heights[spot.z as usize * SPOTS + spot.x as usize] - 0.1).clamp(0.0, 1.0)
     }
 }
 
@@ -173,8 +240,8 @@ fn roof(of: Entity, triangles: &[[Vec3; 3]]) -> Option<Roof> {
     let border = size * 2.0 / SPOTS as f32;
     let (corner, size) = (low - border, size + 2.0 * border);
     let heights = heights(triangles, corner, size);
-    let (from_render, middle) = (Mat4::ZERO, Vec3::ZERO);
-    Some(Roof { of, corner, size, heights, from_render, middle })
+    let (from_render, turned, middle) = (Mat4::ZERO, Quat::IDENTITY, Vec3::ZERO);
+    Some(Roof { of, corner, size, heights, from_render, turned, middle, drips: Vec::new(), eye: None })
 }
 
 fn heights(triangles: &[[Vec3; 3]], corner: Vec3, size: Vec3) -> Vec<f32> {
@@ -247,6 +314,21 @@ fn spread_line(line: &[f32], reach: usize, pick: fn(f32, f32) -> f32) -> Vec<f32
     (0..line.len()).map(|i| pick(end[i], beginning[i + 2 * reach])).collect()
 }
 
+/// Where everything drips from, in the boxes of [`Near::into`], and whose box it is.
+fn buffer(roofs: &[Roof]) -> ShaderBuffer {
+    let mut all: Vec<Vec4> = (roofs.iter().enumerate())
+        .flat_map(|(i, roof)| {
+            let scale = Vec3::new(1.0 / roof.size.x, 1.0, 1.0 / roof.size.z);
+            let zero = Vec3::new(roof.corner.x, 0.0, roof.corner.z);
+            roof.drips.iter().map(move |at| ((at - zero) * scale).extend(i as f32 + 1.0))
+        })
+        .collect();
+    if all.is_empty() {
+        all.push(Vec4::ZERO);
+    }
+    ShaderBuffer::new(all, RenderAssetUsages::RENDER_WORLD)
+}
+
 /// All heights above each other. One empty spot if there are none.
 fn picture(roofs: &[Roof]) -> Image {
     let side = if roofs.is_empty() { 1 } else { SPOTS as u32 };
@@ -271,7 +353,8 @@ pub(super) fn put_up(world: &mut World, y: f32, half: f32) {
     let roof = roof(of, &[[a, b, c], [a, c, d]]).unwrap();
     let picture = picture(std::slice::from_ref(&roof));
     let picture = world.resource_mut::<Assets<Image>>().add(picture);
-    *world.resource_mut::<Roofs>() = Roofs { all: vec![roof], picture };
+    let mut roofs = world.resource_mut::<Roofs>();
+    (roofs.all, roofs.picture) = (vec![roof], picture);
 }
 
 #[cfg(test)]

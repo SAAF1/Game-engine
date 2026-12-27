@@ -1,6 +1,7 @@
 //! The new look: a scanned sky that lights the scene and is mirrored in the sea, smoothing over several frames,
 //! and a camera with film in it. All of it comes from a text file and does nothing until [`Cinema`] is inserted.
 
+mod drips;
 mod file;
 mod finish;
 mod gleam;

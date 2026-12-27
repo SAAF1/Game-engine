@@ -23,17 +23,18 @@ struct SurfaceTerms {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
-/// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then each place with its radius, and how wet it is.
+/// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then how far down
+/// sails are wet, and dry again. Then each place with its radius, and how wet it is.
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var<storage, read> places: array<vec4<f32>>;
 
 /// How wet what happened here has left this place. `ragged` is 0 on average.
 fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
     var dry = 1.0;
     for (var i = 0; i < i32(places[0].z); i++) {
-        let place = places[1 + 2 * i];
+        let place = places[2 + 2 * i];
         let off = distance(here, place.xyz) / place.w + ragged;
         if off < 1.0 {
-            dry *= 1.0 - places[2 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
+            dry *= 1.0 - places[3 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
         }
     }
     return 1.0 - dry;
@@ -95,7 +96,14 @@ fn folds(p: vec3<f32>, pixel: f32) -> f32 {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var in = given;
+    // How far down its sail this is, see `sails.rs`. Below 0 on everything else.
+    var down = -1.0;
+@if(VERTEX_COLORS) {
+    down = in.color.r;
+    in.color = vec4(1.0);
+}
     // Where this is on the model, in metres, so that the marks move with it.
     let place = get_world_from_local(in.instance_index);
     let offset = in.world_position.xyz - place[3].xyz;
@@ -241,15 +249,26 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.material.metallic *= 1.0 - patina;
     }
 
+    var soaked = 0.0;
+    // Rain gets into a sail at its head and runs down it, in some lines faster than in others.
+    if down >= 0.0 && places[1].x > 0.0 {
+        let lines = rough_noise(at * vec3(3.1, 0.3, 3.1) + 20.0, pixel * 3.1);
+        let uneven = 1.1 * (lines - 0.5) + 0.8 * (broad - 0.5) + 0.25 * (patches - 0.5) - down;
+        let reached = smoothstep(-0.03, 0.07, 1.25 * places[1].x - 0.12 + uneven);
+        let dry = smoothstep(-0.1, 0.1, 1.5 * places[1].y - 0.25 + uneven) * smoothstep(0.0, 0.1, places[1].y);
+        soaked = reached * (1.0 - dry);
+    }
+
     // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.
-    var wet = places[0].w;
+    var wet = select(places[0].w, 0.0, down >= 0.0);
     if places[0].z > 0.0 {
         wet = max(wet, splashed(in.world_position.xyz, 0.9 * (broad - 0.5) + 0.35 * (patches - 0.5)));
     }
     wet *= outside;
     var mirror = 0.0;
-    if wet > 0.0 {
-        let film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
+    if max(wet, soaked) > 0.0 {
+        var film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
+        film = max(film, soaked);
         // Wet wood keeps nearly half its light and more of its color. Any darker, and all one sees of it is gray sky.
         color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * 0.5, film * terms.soak);
         // Fibres hold no smooth film: wet cloth, rope and grass only gleam.

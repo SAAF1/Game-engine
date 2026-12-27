@@ -25,6 +25,9 @@ const MOST: usize = 32;
 /// Seconds until the wettest place is dry.
 const DRIES_IN: f64 = 240.0;
 
+/// Seconds in which hard rain wets a dry deck.
+const SOAKS_IN: f64 = 15.0;
+
 /// How wet everything is now, from the scene's own wetness and from rain. What rain leaves dries slowly.
 #[derive(Resource, Default)]
 pub(crate) struct HowWet {
@@ -33,6 +36,35 @@ pub(crate) struct HowWet {
     rained: f32,
     target: f32,
     time: f64,
+    sails: Sails,
+}
+
+/// Rain darkens a sail from its head down, and it dries in the same order. Both are 0 at the head and 1 when the last patch
+/// at the foot has followed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Sails {
+    wet: f32,
+    dry: f32,
+}
+
+/// Seconds in which steady rain soaks a sail, and in which it dries.
+const SAILS_SOAK_IN: f64 = 90.0;
+
+impl Sails {
+    /// Where they are after such weather has lasted. A drizzle never gets through to the foot.
+    fn lasting(wet: f32) -> Self {
+        Self { wet, dry: 0.0 }
+    }
+
+    fn moved(self, target: f32, passed: f64) -> Self {
+        let [soaks, dries] = [SAILS_SOAK_IN, DRIES_IN].map(|time| (passed / time) as f32);
+        if target > 0.0 {
+            // Rain that is only easing off leaves them as wet as they are.
+            return Self { wet: self.wet.max(target.min(self.wet + soaks)), dry: (self.dry - 4.0 * soaks).max(0.0) };
+        }
+        let dry = self.dry + dries;
+        if dry < 1.0 { Self { wet: self.wet, dry } } else { Self::default() }
+    }
 }
 
 /// After a longer jump in time, nobody knows when the rain stopped.
@@ -43,16 +75,24 @@ impl HowWet {
         self.now
     }
 
+    /// What rain has left on everything that it can drip from. Goes on when the rain is over.
+    pub(crate) fn dripping(&self) -> f32 {
+        self.rained
+    }
+
     fn follow(&mut self, wetness: Wetness, rain: Option<Rain>, time: f64) {
         let target = how_wet(Wetness(0.0), rain);
         let passed = time - self.time;
         // While time stands still, only someone who tries things out changes the rain.
         let other = passed == 0.0 && target != self.target;
-        self.rained = if other || !(0.0..JUMP).contains(&passed) {
-            target
+        if other || !(0.0..JUMP).contains(&passed) {
+            self.rained = target;
+            self.sails = Sails::lasting(target);
         } else {
-            target.max(self.rained - (passed / DRIES_IN) as f32)
-        };
+            let [soaks, dries] = [SOAKS_IN, DRIES_IN].map(|time| (passed / time) as f32);
+            self.rained = target.clamp(self.rained - dries, self.rained + soaks);
+            self.sails = self.sails.moved(target, passed);
+        }
         (self.target, self.time) = (target, time);
         self.now = self.rained.max(how_wet(wetness, None));
     }
@@ -83,9 +123,11 @@ pub(crate) struct WetPlaces {
     sent: Option<Sent>,
 }
 
-/// What every surface reads: how hard it rains, the time, how many places there are and how wet it is everywhere. Then two for each place: where it is
-/// with its radius, and how wet.
-type Sent = [Vec4; 1 + 2 * MOST];
+/// What every surface reads: how hard it rains, the time, how many places there are and how wet it is everywhere. Then how
+/// far down sails are wet and dry again. Then two for each place: where it is with its radius, and how wet.
+type Sent = [Vec4; FIRST + 2 * MOST];
+/// Before the places.
+const FIRST: usize = 2;
 
 fn buffer(sent: Sent) -> ShaderBuffer {
     ShaderBuffer::new(sent.to_vec(), RenderAssetUsages::RENDER_WORLD)
@@ -93,7 +135,7 @@ fn buffer(sent: Sent) -> ShaderBuffer {
 
 impl FromWorld for WetPlaces {
     fn from_world(world: &mut World) -> Self {
-        let first = buffer([Vec4::ZERO; 1 + 2 * MOST]);
+        let first = buffer([Vec4::ZERO; FIRST + 2 * MOST]);
         let buffer = world.get_resource_mut::<Assets<ShaderBuffer>>().map(|mut all| all.add(first));
         Self { all: Vec::new(), buffer: buffer.unwrap_or_default(), time: None, sent: None }
     }
@@ -158,9 +200,13 @@ pub(super) fn remember(
     let rain = rings(rain.as_deref(), &rainy);
     // Only drops need the time. Without them nothing has to be sent.
     let since = if rain > 0.0 { (time % 3600.0) as f32 } else { 0.0 };
-    let mut now = [Vec4::ZERO; 1 + 2 * MOST];
+    let mut now = [Vec4::ZERO; FIRST + 2 * MOST];
     now[0] = Vec4::new(rain, since, places.all.len() as f32, everywhere.now);
-    for (slots, place) in now[1..].chunks_exact_mut(2).zip(&places.all) {
+    let sails = everywhere.sails;
+    // The scene's own wetness is no weather: it was always there.
+    let set = if sails.wet == 0.0 { everywhere.now } else { sails.wet };
+    now[1] = Vec4::new(set, sails.dry, 0.0, 0.0);
+    for (slots, place) in now[FIRST..].chunks_exact_mut(2).zip(&places.all) {
         let Ok(on) = things.get(place.on) else { continue };
         slots[0] = unscaled(on).transform_point3(place.at).extend(place.radius);
         slots[1].x = place.amount;
@@ -203,13 +249,16 @@ mod tests {
     fn a_wet_place_moves_with_its_ship_and_dries() {
         let (mut app, ship) = world();
         app.world_mut().write_message(wet(ship, 6.0));
-        assert_eq!(sent(&mut app, 10.0)[..2], [Vec4::new(0.0, 0.0, 1.0, 0.0), Vec4::new(6.0, 1.0, 0.0, 2.0)]);
+        assert_eq!(
+            sent(&mut app, 10.0)[..3],
+            [Vec4::new(0.0, 0.0, 1.0, 0.0), Vec4::ZERO, Vec4::new(6.0, 1.0, 0.0, 2.0)]
+        );
         // She turns to the left and moves on.
         let turned = Transform::from_xyz(50.0, 0.0, 0.0).with_rotation(Quat::from_rotation_y(90f32.to_radians()));
         app.world_mut().entity_mut(ship).insert(GlobalTransform::from(turned));
         let later = sent(&mut app, 34.0);
-        assert!(later[1].distance(Vec4::new(50.0, 1.0, -1.0, 2.0)) < 1e-4, "{}", later[1]);
-        assert!((later[2].x - 0.4).abs() < 1e-4, "{}", later[2]);
+        assert!(later[2].distance(Vec4::new(50.0, 1.0, -1.0, 2.0)) < 1e-4, "{}", later[2]);
+        assert!((later[3].x - 0.4).abs() < 1e-4, "{}", later[3]);
         assert_eq!(sent(&mut app, 400.0)[0].z, 0.0);
     }
 
@@ -220,12 +269,12 @@ mod tests {
             app.world_mut().write_message(wet(ship, 0.01 * i as f32));
         }
         let one = sent(&mut app, 0.0);
-        assert!(one[0].z == 1.0 && one[2].x > 0.99, "{} {}", one[0], one[2]);
+        assert!(one[0].z == 1.0 && one[3].x > 0.99, "{} {}", one[0], one[3]);
         for i in 1..100 {
             app.world_mut().write_message(wet(ship, 10.0 * i as f32));
         }
         let many = sent(&mut app, 0.0);
-        assert!(many[0].z == MOST as f32 && many[2..].iter().step_by(2).any(|wet| wet.x > 0.99));
+        assert!(many[0].z == MOST as f32 && many[3..].iter().step_by(2).any(|wet| wet.x > 0.99));
         // Whoever goes back in time finds a dry deck, and a lost ship takes her places along.
         assert_eq!(sent(&mut app, -1.0)[0].z, 0.0);
         app.world_mut().write_message(wet(ship, 0.0));
@@ -240,7 +289,7 @@ mod tests {
         app.world_mut().write_message(MakeWet { radius: 5.0, amount: 0.3, ..wet(ship, 0.0) });
         app.world_mut().write_message(MakeWet { radius: 0.2, amount: 1.0, ..wet(ship, 2.0) });
         let both = sent(&mut app, 0.0);
-        assert!(both[0].z == 1.0 && both[1].x < 0.02 && both[2].x < 0.31, "{} {}", both[1], both[2]);
+        assert!(both[0].z == 1.0 && both[2].x < 0.02 && both[3].x < 0.31, "{} {}", both[2], both[3]);
     }
 
     #[test]
@@ -257,6 +306,22 @@ mod tests {
         assert!((after(0.0, 0.0, 104.8) - 0.98).abs() < 1e-4);
         assert_eq!(after(0.4, 0.0, 50.0), 0.4, "someone went to an earlier moment");
         assert_eq!([after(0.0, 1.0, 50.0), after(0.0, 0.0, 50.0)], [1.0, 0.0], "someone tries out the rain");
+    }
+
+    #[test]
+    fn sails_get_wet_and_dry_from_the_head_down() {
+        let mut wet = HowWet::default();
+        let mut after = |rain: f32, time: f64| {
+            wet.follow(Wetness(0.0), Some(Rain(rain)), time);
+            wet.sails
+        };
+        assert_eq!(after(0.0, 100.0), Sails::default());
+        let soon = after(1.0, 104.5);
+        assert!((soon.wet - 0.05).abs() < 1e-4 && soon.dry == 0.0, "{soon:?}");
+        assert_eq!(after(1.0, 500.0), Sails { wet: 1.0, dry: 0.0 }, "it had been raining at a later moment");
+        let later = after(0.0, 502.4);
+        assert!(later.wet == 1.0 && (later.dry - 0.01).abs() < 1e-4, "{later:?}");
+        assert_eq!(after(0.3, 504.8), Sails { wet: 1.0, dry: 0.0 }, "a new shower");
     }
 
     #[test]
