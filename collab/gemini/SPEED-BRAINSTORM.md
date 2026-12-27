@@ -6,16 +6,19 @@ We have a long list of sensible ideas. Together they might take us from 20 pictu
 
 **Nine of your ten ideas may fail. We need two or three that are huge.** A strange idea that could give 30x beats a safe one that gives 1.3x. We check, measure and build whatever survives, so being wrong costs us little. Being timid costs us the big win.
 
-## Newest questions, 2026-12-27, 15:30 UTC
-**These numbers replace the older ones below.** Measured on the real Mac with 4 ships and 400 men in a storm: 225 ms a picture became 34 ms. 60 pictures a second need 16.7. The sea was the giant. It is drawn as a mesh now, and nothing left is a giant. Leaving one thing out saves: building up to full size 5.7 ms, sea 5.1, shadows 5.0, men 4.7, haze 2.6. Details: "Where the time goes" and "Even fewer pixels" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md).
+## Newest questions, 2026-12-27, 17:00 UTC (round 11)
+ROUND10 was useful: its points on empty shadow maps, drizzle and joined passes are with the speed job. The PHOTO-GAPS top ten are with the sea jobs.
 
-Please answer these four, the biggest possible win first:
-1. **Fewer pixels hardly help any more.** A quarter of the pixels still takes 25 of 32 ms on the graphics chip. What on an M1 costs the same however few pixels are drawn, and how do others get rid of it? Suspects: triangles, number of draws, starting and ending passes, waiting between them.
-2. **Shadows cost 5 ms, but empty shadow maps cost the same.** Neither fewer casters, smaller maps nor fewer samples help. What is it then? Which small test would prove it? Can ships, whose shape never changes, do without maps?
-3. **The end of the picture** (building up from 44% of the pixels, haze, glow, tones, smooth edges) costs 7 ms whatever is on screen. Which of these passes can become one on Apple's chip?
-4. **One idea that joins 1, 2 and 3,** instead of three repairs.
+**New numbers replace the older ones below.** We timed the sea piece by piece on the real Mac: "What each piece of the sea costs" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md). One ship, best quality: 19 ms at sunset, 24 in a storm, 27 in a breeze from above. We need 16.7, with a whole battle in it.
 
-Hand in `ROUND10.md`, at most two pages. For each answer: what must be true, and a test that kills it in an hour. No invented times.
+Use one thread per question. The biggest possible win first:
+1. **Ship trails, 3 ms.** Every water pixel walks along the ship's last 36 seconds (`wakes`, `wake` in `crates/eng-bevy/src/water/water.wesl`). The speed job plans to draw each trail into a small picture. What beats that, for ten ships that turn and cross each other's trails, close up and from a mast?
+2. **The picture's end, 7 ms with rain and 3.6 without.** How can drizzle, haze, glow, sharpness and the step up to full size be nearly free on Apple's chip? What would thin rain look like if it weren't a full-screen effect at all?
+3. **One ship, no sea at all: still 14 to 20 ms.** Where can that go, and what makes ten ships cost what one does?
+4. **Moving the waves, 1 to 3.5 ms in every picture.** Which waves change too slowly to be worked out 60 times a second? How do we skip them without a visible jump, a repeat or ships floating on other water than is shown?
+5. **Better looking and cheaper at once.** `@saaf1`'s main complaint is that the water looks smeared and without texture. How do small, sharp ripples that hold up in motion cost less than our soft ones? Prefer answers that also make 1 to 4 cheaper.
+
+Hand in `docs/research/speed-brainstorm/ROUND11.md`, at most three pages, the best three ideas on top. For each: what must be true, what a player might notice, and a test that kills it in an hour. Mark claims as [read], [remembered] or [guess]. No invented times.
 
 ## The goal
 A huge storm battle at the best quality, 60 pictures a second, 2560×1440, on an M1 Pro (16 GB memory shared by 10 processor cores and the graphics chip). Several ships firing, hundreds of men, smoke, rain, waves crashing over decks and leaving water behind.

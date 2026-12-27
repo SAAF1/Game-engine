@@ -280,10 +280,39 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 - Rays make *any* wind's sea without land slow, not only a storm. The mesh ends that: a whole storm costs 3 ms.
 - Near land the sea costs twice that. It draws an older, coarser mesh with the ground below, worth moving to the new one.
 - The old test sea without wind costs 15 ms, all of it in shading. Games won't use it, but gates and benchmarks do.
-- **Water that fills the view is dear, mesh or not** ([job 5](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/5-only-sea), a bare raft, without the new look, so at full size): 40 ms, and 10.6 without the sea. With 44% of the pixels still 22. Nothing else we can leave out matters there. So the color of each water pixel is what costs, not its shape. From a deck little water is in view. Looking down from the rail or a mast it all is.
+- **Water that fills the view is dear, mesh or not** ([job 5](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/5-only-sea), a bare raft, without the new look, so at full size): 40 ms, and 10.6 without the sea. With 44% of the pixels still 22. Nothing else we can leave out matters there. So the color of each water pixel seemed to be what costs, not its shape. **The table below takes that apart:** no single effect is it, ship trails come first. From a deck little water is in view. Looking down from the rail or a mast it all is.
 - Without any sea, one ship still takes 12 to 20 ms. So the fixed part is the next target in every weather.
 
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
+
+### What each piece of the sea costs
+Measured on the M1 Pro on 2026-12-27 ([job 6](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/6-sea-piece-by-piece)): one ship, 2560×1440 with 44% of the pixels, **the sea still drawn with rays**. Graphics card, ms.
+
+Breeze seen from above, water in most of the picture. Pieces taken away one after the other, 3 rounds:
+
+| Piece | ms |
+|---|---|
+| Ship trails (each pixel goes along the ship's last 36 seconds) | **3.0** |
+| Finding the water's shape | 2.3 |
+| Small waves | 1.5 |
+| Foam | 1.0 |
+| Shore and shine through crests, though there is no shore | 0.9 |
+| Mirrored ships | 0.9 |
+| Leaving the water out inside ships | 0.8 |
+| Shadows on the water | 0.6 |
+| Light and air | 0.6 |
+| The rest of the color | 0.6 |
+| Mirrored sky | 0.4 |
+| Gusts | about 0 |
+| **The whole sea** | **12.5 of 27.2** |
+
+| Scene, 2 rounds | Whole picture | Whole sea | Waves standing still saves | Full-screen end | Picture without a sea |
+|---|---|---|---|---|---|
+| Breeze from above | 27.2 | 12.4 | 1.6 | 7.4 | 14.8 |
+| Storm from the deck | 23.7 | 4.9 | 1.5 (3.6 of the frame) | 7.2 | 19.8 |
+| Sunset | 19.2 | 5.5 | 0.9 | 3.6 | 14.5 |
+
+In the storm and at sunset single pieces are smaller than the noise. The full-screen end is half as long without rain, so drizzle may be the other half: job 7 times it alone.
 
 ## Eighth round: Gemini looks for what our sea lacks
 Judged from [ROUND8-SEA-STATES-AND-PHENOMENA.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND8-SEA-STATES-AND-PHENOMENA.md). This one is about looks, and it is good. It compares our shader with pictures of eight kinds of sea. All its times (0.45 ms together) are guesses.
