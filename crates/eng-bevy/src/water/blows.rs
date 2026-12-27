@@ -188,7 +188,7 @@ impl Course {
             let arm = rotation * piece.middle;
             let place = position + arm;
             let velocity = moves + turns.cross(arm);
-            let outward = (rotation * piece.outward).with_y(0.0).normalize_or_zero();
+            let outward = outward(rotation, piece);
             let sea = ocean.sample(place.x, place.z, time);
             let meets = (velocity - sails - sea.velocity).dot(outward);
             let rises = (sea.velocity.y - velocity.y).max(0.0);
@@ -218,6 +218,14 @@ impl Course {
         };
         pieces.iter().enumerate().map(look).collect()
     }
+}
+
+/// Which way a piece throws water, level.
+fn outward(rotation: DQuat, piece: &Piece) -> DVec3 {
+    let level = |way: DVec3| (rotation * way).with_y(0.0).try_normalize();
+    // On a ship that lies flat on the water, one side looks straight down and the other up. Water goes out from under
+    // her on the side that her masts are on.
+    level(piece.outward).or_else(|| level(DVec3::Y)).unwrap_or(DVec3::X)
 }
 
 /// What is known of the time between a trail point and the next one.
@@ -399,6 +407,20 @@ mod tests {
         // Water rises along the side that goes down.
         let found = all(&FlatWater::default(), &hull(), [tilted(0.0, 0.0), tilted(0.5, -0.5)]);
         assert!(found.iter().all(|blow| blow.outward.x > 0.5), "{found:?}");
+    }
+
+    /// Drops without a way to go would have no place in the picture either.
+    #[test]
+    fn a_ship_on_her_side_still_throws_water_somewhere() {
+        use std::f64::consts::FRAC_PI_2;
+        for piece in hull() {
+            for angle in [-FRAC_PI_2, FRAC_PI_2] {
+                for turned in [DQuat::from_rotation_z(angle), DQuat::from_rotation_x(angle)] {
+                    let way = outward(turned, &piece);
+                    assert!((way.length() - 1.0).abs() < 1e-9 && way.y == 0.0, "{way} for {piece:?} at {turned}");
+                }
+            }
+        }
     }
 
     #[test]
