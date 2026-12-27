@@ -271,7 +271,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         var film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
         film = max(film, soaked);
         // Wet wood keeps nearly half its light and more of its color. Any darker, and all one sees of it is gray sky.
-        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * 0.5, film * terms.soak);
+        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * 0.5, film * select(terms.soak, 0.95, down >= 0.0));
         // Fibres hold no smooth film: wet cloth, rope and grass only gleam.
         let fibres = max(rope, max(ground * terms.soak, f32(pbr.material.diffuse_transmission > 0.0)));
         let gloss = mix(mix(0.12, 0.26, terms.soak), 0.5, fibres);
