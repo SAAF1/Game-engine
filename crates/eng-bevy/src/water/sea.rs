@@ -57,6 +57,8 @@ pub struct Swell {
     /// For a wind's sea: how steep the waves together are at a sharp crest. 0 for a sea written by hand,
     /// where the shader works out what all crests together would be.
     pub steepest: f32,
+    /// The wind that raises the ripples, metres per second.
+    pub wind: f32,
     /// Only for a wind's sea. Other seas have ripples among their waves.
     pub ripples: Option<Arc<Ripples>>,
     /// The wind's waves between the real ones and the ripples. Theirs is a real shape too.
@@ -115,6 +117,7 @@ impl Swell {
             main,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
             steepest: 0.0,
+            wind: wind as f32,
             ripples: None,
             chop: None,
         }
@@ -131,6 +134,9 @@ impl Swell {
         let height = 3.5 * deviation(|w| w.amplitude);
         let steep = deviation(|w| w.amplitude * w.wavenumber());
 
+        // None were seen at sea below about 3.5 m/s, but the formula never ends. An old swell under a calm has no
+        // reason to break, however high its crests are for it.
+        let unbroken = 1.2 * (3.5 - wind.wind_speed_10m).max(0.0);
         let chop = Chop::new(wind);
         let ripples = Ripples::new(wind, steep * steep + chop.variances()[1]);
         Self {
@@ -144,8 +150,9 @@ impl Swell {
             // Too many waves to follow each ray through all of them.
             traceable: false,
             roughness: ripples.roughness,
-            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
+            whitecaps: (exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) + unbroken) as f32,
             steepest: (3.5 * steep) as f32,
+            wind: wind.wind_speed_10m as f32,
             ripples: Some(Arc::new(ripples)),
             chop: Some(Arc::new(chop)),
         }

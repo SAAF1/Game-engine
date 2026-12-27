@@ -384,6 +384,17 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
+### Swell
+**A, the calm: done.** Picture: [`calm.jpg`](../../docs/pictures/2026-12-27-night/swell/calm.jpg) (before and after, 960x540, 30 s, `golden-left` without its drizzle, `--wet 0.2`).
+- **Cause of the bars:** not the mesh. With `--sea-rays` they were the same. Far away, `surface` in `water.wesl` darkens troughs and lights crests, and it measured crests against the sea's own steepness. So the calm's swell, which tilts by one degree, was shaded like a storm's waves, from 0.4 to 2.8 times the sky. Below a steepness of 0.25 (`HIDES`) the effect now shrinks with the waves. A breeze has 0.27. The extra light of far water (`FAR_LIGHT`) shrinks in the same way.
+- **Glassy patches:** ripples shorter than 2.2 m, and the roughness nobody sees, only rise where the gust is above 1.4 m/s, and fully from 2.6 (`LULL`). From about 7 m/s up no place is below that. In the calm they make up 84% of the measured slope variance, so its mean is now below Cox and Munk's. The tiles themselves are unchanged, and so are their tests.
+- **No whitecaps below 3.5 m/s.** The calm had some, from its swell.
+- `seas_calm.sea.ron` has a second swell, 0.45 m at 4 s from another side: at 2 m/s the wind itself raises nothing longer than a few metres.
+- **Cost:** no texture reads, no loops. Per pixel two `smoothstep` or `mix` and a few multiplications. Not timed on a real card.
+- **Other seas:** breeze and strong wind differ by at most 2 of 255 in any pixel, 0.004 on average.
+- **Checked:** 11 tests of `water::ripples`, `water::sea`, the light wind and the foam streaks pass, clippy is clean. The slow water tests have **not** been run.
+- **Left:** under the overcast sky the calm has little contrast, and its ruffled patches are soft smudges (the ripples' sharpness belongs to night/look). Gemini's calm has clearer lumps of 5 to 10 m.
+
 ### Shore
 **Step 1, no wall of water: done.**
 - **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.
