@@ -1,4 +1,5 @@
 mod men;
+mod parts;
 mod vendored;
 mod words;
 
@@ -12,28 +13,45 @@ pub struct Args {
     /// Also check the crates that use Bevy. The first build takes about 12 minutes.
     #[arg(long)]
     all: bool,
+    /// One part of the work, such as 2/3, to share it between machines. Only the first part does more than tests.
+    #[arg(long)]
+    part: Option<parts::Part>,
+    /// Only check that the parts, which report in this folder, ran every test once.
+    #[arg(long, conflicts_with_all = ["all", "part"])]
+    joined: Option<std::path::PathBuf>,
 }
 
 /// Crates that may use Bevy. Everything else in the workspace may not, directly or indirectly.
 const MAY_USE_BEVY: [&str; 3] = ["eng-bevy", "portrait", "cooker-load-check"];
 
 pub fn run(args: Args) -> Outcome {
-    step("format", || start(&mut cargo(&["fmt", "--all", "--check"])))?;
-    step("no Bevy in simulation crates", no_bevy)?;
-    step("no private men", men::check)?;
-    step("no game words in the engine", words::check)?;
-    step("vendored code", vendored::check)?;
-
+    if let Some(folder) = args.joined {
+        return step("every test ran once", || parts::joined(&folder));
+    }
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
-    let mut test = vec!["test", "--locked", "--quiet"];
+    let mut test = vec!["test", "--locked"];
     if args.all {
         for command in [&mut clippy, &mut test] {
             command.extend(["--workspace", "--features", "eng-bevy/dev,eng-audio/speakers"]);
         }
     }
     clippy.extend(["--", "-D", "warnings"]);
-    step("lint", || start(&mut cargo(&clippy)))?;
-    step("tests", || start(&mut cargo(&test)))?;
+
+    if args.part.is_none_or(parts::Part::is_first) {
+        step("format", || start(&mut cargo(&["fmt", "--all", "--check"])))?;
+        step("no Bevy in simulation crates", no_bevy)?;
+        step("no private men", men::check)?;
+        step("no game words in the engine", words::check)?;
+        step("vendored code", vendored::check)?;
+        step("lint", || start(&mut cargo(&clippy)))?;
+    }
+    match args.part {
+        Some(part) => step("tests of this part", || parts::run(&test, part))?,
+        None => {
+            test.push("--quiet");
+            step("tests", || start(&mut cargo(&test)))?;
+        }
+    }
     println!("all checks passed");
     Ok(())
 }
