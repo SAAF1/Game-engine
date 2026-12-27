@@ -93,3 +93,7 @@ MAC-LOOP, JOB 6-sea-piece-by-piece
 MAC-LOOP, JOB 7-fast-sea (loop started again at 12:19 with the newer loop.sh)
 - Part 1 to 6: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
   All have graphics card times. I did not look at these pictures for black squares.
+
+MAC-LOOP, JOB 8-rest-of-fast-sea
+- The same version (01a870a4) and the same five tests as part 2 to 6 of job 7, which had all finished at 12:35. So it is a second
+  measurement of those: job 8 part 1 to 5 can be compared with job 7 part 2 to 6.
