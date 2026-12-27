@@ -266,6 +266,8 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 
 **Four ships and 400 men taken apart** ([part b](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-2.txt), 33.9 ms a picture). Leaving one thing out saves, in ms of the whole picture: building up to full size 5.7, sea 5.1, shadows 5.0, men 4.7, haze and drizzle 2.6 (half of the full-screen end), surface noise 1.2, glow 1.0. Mirror, corner shading, ropes: nothing sure. No single part is the culprit any more: 17 ms have to come from five of them.
 
+**More ships and men hardly cost more** ([part d](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-3.txt), seen from the deck). In ms a picture: 4 ships and 400 men 33.7, 200 men 33.3, 100 men 32.6, 1 man 29.5; one ship instead of four, no difference. So the first ship with its sea, shadows and full-screen end is nearly the whole cost, and the crowd rides along. **The target is this fixed part.** Counts limit us again only once it is gone.
+
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
 
 ## Eighth round: Gemini looks for what our sea lacks
