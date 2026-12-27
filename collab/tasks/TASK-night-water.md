@@ -329,4 +329,46 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **When merging with the look branch:** its haze on `wet_ground` in `film.wesl` must move to the last line of `wet.wesl`, or wet stones far away stay clear in fog.
 - **Tried without success:** smoothing the way up the beach over ground that nobody measured. The missing ground counted as open sea and turned the waves along the land's edge. Now only known ground counts. Thick last foam painted whole stones white, now it is thin threads.
 - **Pictures:** `3-running-up.jpg` and `3-running-back.jpg` (`--camera shore`), `3-lace.jpg` (view as in step 2), at 20 m/s without smoothing over time. Above before, below after.
-- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares. Spray still looks like flat pale blobs (Splash's). Only looked at in detail at 20 m/s.
+- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares (step 4). Spray still looks like flat pale blobs (Splash's).
+
+**Step 4, a soft water's edge: done.**
+- **Causes:** the water covers the film that makes the ground wet, so stones under thin water looked dry beside wet ones. The water's coarse mesh cut its edge out of the ground. Foam at the edge was pure white up to the last pixel.
+- **Fix** (`water.wesl` only): ground under shore water is as dark as `wet.wesl` makes it. The mesh lies up to 5 cm higher where the water is thin, and each pixel finds the edge from the wave's own formula. Thin water follows the pebbles like the wet film, and foam fades out in the last 3 cm of depth.
+- **Tests:** `no_line_is_drawn_along_the_waters_edge` (brightness jumped by 0.5 across the edge, now 0.06). Pictures of depth leave out what lies past the edge.
+- **Cost:** two more noise reads for each pixel of water under 10 cm deep, and a strip of discarded pixels past the edge. Not measured on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- **Pictures:** `4-running-up.jpg`, `4-running-back.jpg` (`--camera shore`, 20 m/s). Above step 3, below step 4. Also looked at 5 and 10 m/s.
+- **Tried without success:** fading the whole film of water out towards its edge. Its reflection went too, and a dull brown band ran along the edge.
+- **Left:** the lip of a curl ends in a thin needle for a moment, clearest at 5 and 10 m/s.
+
+**Step 5, a green crest, and no seam between two waves: done.**
+- **Causes:** the water's own colour was lit like a dull solid. A front turned away from the low sun got no light at all, and the ends of a curl, turned towards it, shone as yellow slivers. The seam: where a new wave takes over, the run-up of the last one stopped at once, so the height and the foam jumped.
+- **Fix** (`water.wesl` only): `spread_in` makes the light from within shore water depend mostly on how high the sun stands, and hardly on where the face is turned. Near the top of a steep wave the water turns lighter and green. The tilt along the crest at the ends of a curl is mostly left out of the light. `tongue_at` lets the last run-up and the next one overlap.
+- **Tests:** `a_rising_wave_is_light_and_green_at_its_top` (the top is 2.3 times as light as the foot and 5% greener. It was 1.6 times, and less green than the foot).
+- **Cost:** one more look into the shadow map for each pixel at the shore, and three more noise reads each time a height is worked out near where two waves meet. Not measured on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- **Pictures:** `5-green-crest.jpg` (20 m/s, 38.8 s) and `5-no-seam.jpg` (37.6 s, a part enlarged twice. Both halves have the new green). Also looked at 10 m/s.
+- **Tried without success:** a test for the seam that looks for steps in the depth picture. The mesh rounds the step off, so it passed with the seam too, and it is gone again. The seam was only checked by eye.
+- **Left:** the needle at the end of the lip, and a faint glint where a curl begins.
+- **After merging Rain:** its rock in `scenarios/fake.scenario.ron` made three tests in `water/tests.rs` fail, because they hold the open sea against the simulation and don't draw ground. They take the rock out of their own scene now. No limit changed.
+
+**Step 6, a curl lands cleanly: done.**
+- **Causes:** the edge of the falling sheet rose again as soon as it had landed, while the sheet beside it was still falling, so the landing place stuck out as a needle. And a corner of the mesh just over half a cell from the edge stayed where it was, which left a tooth in the edge.
+- **Fix:** in `breaker.wesl` the hollow closes first, and its water comes out from under the edge as a low toe of foam. Only then does the heap swell. In `water.wesl`, `onto_lip` moves corners from a little further away, and corrects their place once more.
+- **Tests:** none of its own, the needle and the tooth were judged by eye. `waves_curl_over_near_the_camera_without_holes` covers the new shape.
+- **Cost:** one more height worked out for each corner that moves onto the edge, only on the squares near the camera. Not measured on a real GPU. **Off:** as for all curls, at `Quality::Low`.
+- **Pictures:** `6-clean-lip.jpg` (20 m/s, 39.2 s) and `6-landing.jpg` (10 m/s, 34.2 s, through a long lens). Also looked at 5 m/s.
+- **Left:** through a long lens the end of the edge still looks cut and not torn, and a faint glint where a curl begins.
+
+**Step 7, a torn lip: done.** Pictures, both the same moment and camera before and after: [`7-torn-lip.jpg`](../../docs/pictures/2026-12-27-night/shore/7-torn-lip.jpg), [`7-torn-lip-near.jpg`](../../docs/pictures/2026-12-27-night/shore/7-torn-lip-near.jpg).
+- The falling edge ends in fingers of foam instead of a straight hem, and its inside is dark up to the edge. The fingers close as it comes down.
+- No more pale wedge where a curl begins: the wall's end mirrored the bright horizon.
+- Cost: three noise lookups for pixels on a curl, none elsewhere. Not timed on a real GPU.
+- Left: the edge is torn only in the picture, not in its shape. Nothing splashes up where it lands. Yellow glints at the fold where a curl begins.
+- Tried without success: real gaps between the fingers. Their outline is the best of all, but from the beach one looks up through them into the empty inside of the wave and sees sky. Gaps that stay open until the edge lands: a black band on the bright beach.
+
+**Step 8, white water where a curl lands: done.** Pictures, the same moment and camera before and after: [`8-boil.jpg`](../../docs/pictures/2026-12-27-night/shore/8-boil.jpg), [`8-boil-near.jpg`](../../docs/pictures/2026-12-27-night/shore/8-boil-near.jpg).
+- Where the falling edge strikes, the water now bursts up again in lumps (`boil` in `breaker.wesl`), not everywhere at once and not equally high, and rolls on as white foam. Before it lay down as a smooth ramp. The foam's pattern is laid by where the lumps are and runs on down their sides, so it is hardly drawn out into threads.
+- Hooks outside my files: none. Look's `foam` is called a second time, unchanged.
+- Cost: only on the squares near the camera, and only for the part of a wave that is falling: four noise lookups for each corner of the mesh, and a second look at the foam's pattern for each pixel. Not timed on a real GPU. **Off:** as for all curls, at `Quality::Low`.
+- Also looked at 5 and 10 m/s.
+- Left: no mist or drops above it. Seen close, a few steep spots still show short threads.
+- Tried without success: 900 spray cards that burst up along the landing line (flat beige patches, some floating in the air). A second thin sheet standing up there (a picket fence). The same with real holes (one sees brown beach through the wave).
