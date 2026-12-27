@@ -9,8 +9,8 @@ mod haze;
 mod join;
 mod last;
 mod rain;
+pub(crate) mod replaced;
 mod roofs;
-pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
 
@@ -129,7 +129,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        smooth::replace(app);
+        replaced::replace(app);
         app.add_plugins((
             finish::FinishPlugin,
             haze::HazePlugin,
