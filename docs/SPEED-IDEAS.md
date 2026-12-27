@@ -362,8 +362,86 @@ Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-
 - **Wrong or already measured:** holes in the sea cost nothing we can measure (0.2 ms, part 5 of `7-fast-sea`). `gaze.rs` doesn't search through every man for each picture, it finds the eyes once. Loading ASTC instead of BC7 alone saves no memory, as both take one byte per pixel here. Only bigger ASTC blocks would.
 - **Leave:** shaders bred by a program over night, and work for the chip's neural part. Both are big projects, and nothing we measured points at them.
 
+## Each pixel of the sea colored once
+On the Mac at 2560×1440, best quality ([part 1 of `10-one-color-a-pixel`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/10-one-color-a-pixel/part-1.txt), version `2d36f6f3`), the breeze seen from above, middle of three rounds:
+
+| | Whole picture |
+|---|---|
+| Before (job 9) | 30.2 ms |
+| Now | **25.3 ms** |
+| Now, with the old way switched on | 29.3 ms |
+| Now, without the sea | 16.6 ms |
+
+- The sea takes 9.1 ms here instead of 15.4. Water of one color takes 6 of them away, so its color is still the largest part. Waves standing still save 2.8.
+- The sea's own first pass for depth is worth keeping: without it the picture takes 4 ms longer.
+- The end of the picture still takes 7.5 ms, with the old rain in it. The cheaper rain isn't in this version yet.
+
+## Where a quiet picture's time goes
+
+Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/10-one-color-a-pixel)), one version (2d36f6f3) on the Mac, 2560×1440, best quality, middle of the rounds:
+
+| Scene | Whole picture | Without the sea |
+|---|---|---|
+| Sunset near land | 20.5 ms | 15.3 |
+| Calm, one ship | 21.9 ms | 20.6 |
+| Breeze, one ship | 23.0 ms | 21.0 |
+| Breeze from above | 24.7 ms | 15.9 |
+| Two ships, 100 men | 27.4 ms | |
+| The same with `--one-sky` | 24.5 ms | 22.5 |
+
+- **From a deck the sea is no longer what costs most.** Calm, breeze and battle spend about 20 ms on the rest.
+- **It drizzles in every `Overcast` scene** (`drizzle: 0.35` in the look), also in the calm one. The fine rain costs 3.7 ms in the battle, and the end of the picture is as dear in the calm (7.5 ms against 3.6 at sunset). So a dry grey day is that much faster already, and the cheaper rain helps all of these scenes.
+- **The light of the sky, 3 ms:** two ships, clean pair in job 11: 27.4 ms with many skies, 24.4 with one (`--one-sky`). It becomes the default.
+- **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7, calm sea 17.6** (21.9 before)**.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
+- **What is left without rain and with one sky,** by earlier tests: building up to full size 3.5, shadows 2 to 3.5, surface noise 2.4, the depth pass 1. The rest, 5 to 6 ms, hasn't been taken apart yet: job 13.
+
+## Not a lighter version: not at all
+
+`@saaf1`, 2026-12-27: what nobody can see shouldn't be worked out, as long as the battle and its effects go on. "Gun X fired" can be enough, without the men who fire it. Where we stand:
+
+| | Today | Wanted |
+|---|---|---|
+| Drawing what is beside or behind the camera | Skipped, but it may still cast shadows into the picture | The same |
+| Drawing what is hidden behind a hull, a deck or thick smoke | **Prepared all the same,** though its hidden pixels are mostly not colored | Skipped: try Bevy's `OcclusionCulling`, check it on Metal |
+| Far men | Lighter ones, soon a single mesh | None at all once smaller than a pixel or two, or below deck |
+| Simulating men | **All in full, every step, seen or not** | Three depths, see below |
+| A ship far off | Full forces of the sea on her hull | Fewer points on her hull, later her course alone |
+
+**Three depths for crew:** near a player, a full body that collides and can be pushed. Farther, a stored movement that follows the deck. Out of reach, no man at all: one gun crew is a timer and a few numbers (men left, loaded, aimed at what), and it sends the same "gun fired" as the full one. So ball, flash, smoke, sound and damage don't know the difference.
+
+**Rules that keep it honest:** depth follows the distance to any player and what can touch what, **never where a camera looks**: turning round mustn't change a battle, and saves, replays and two players depend on it ([ADR-010](decisions/ADR-010-keep-multiplayer-possible.md)). Numbers carry over in both directions: three men lost far away are missing when one comes near. A ship close enough to be boarded or watched through a spyglass has her men back before one can see it.
+
+**What does follow the look** (`@saaf1`, the same day): everything that exists only for the picture. Look away and a man, a ship or a wave keeps only its place and what it is doing. Look back and it is there in the same picture, because a pose is a function of the clock: nothing has to catch up. This holds for every lens, so a spyglass drops all that lies outside it. Checked in the code of `night/men` (af46c9a9):
+
+| | Outside the view |
+|---|---|
+| Meshes, and the points of the sea | Not drawn. The sea's points cover only the view |
+| **A man's bones** | **Still moved in every picture:** `keep_time` in `character/moves.rs` rests only men whom the game itself has hidden. To do |
+| Shadows into the view | Drawn, as they must be. Leaving out the ones that can't reach it exists, but saved nothing on the Mac |
+| The mirror on the water | Has its own view. A man out of sight can still be mirrored |
+
+So a man may rest only if the camera, the mirror and his shadow all do without him, with a margin for a fast turn. It saves the processor's time, not the graphics card's.
+
+**What it gives:** drawing, at most what men cost now, 2 to 7 ms a picture, and more once smoke hides whole ships. Simulating runs beside the picture, so there it buys larger battles rather than a faster picture. Crew logic belongs to the game, the switch between depths to the engine. The hidden things come first, the crew's depths with the fighting.
+
+## Thirteenth round: Gemini on what never goes away
+[ROUND13](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND13.md), checked against our code, Bevy's source and the Mac's numbers on 2026-12-27. Its papers weren't checked. It names no single change that makes all five parts cheaper, and neither do we know one.
+
+- **Try now: no lamp sorting without lamps.** True: the graphics card runs several extra passes for each picture to sort lamps into places, though most of our scenes have none. Nobody has measured what they cost. It is one switch.
+- **Try now, for the look:** each new picture is only 35% of what is seen of moving water, the rest is older pictures (`smooth.wesl`). That may be a good part of why the water looks smeared in motion. It costs nothing to change, but too much of it flickers.
+- **Done before it arrived:** a water shader that knows no shore (1.8 ms in the breeze), no ragged foam worked out far from hulls, each pixel of the sea colored once.
+- **Take next:** water that doesn't look up its older pictures while being built up to full size, the three pictures of small waves in one smaller one.
+- **Big, test before building:** depth only in the first pass, with everything else written by the main pass. The first pass takes about 6 ms with four ships, so there is something to win. And one shader for building up, tones and sharpness instead of a chain of passes.
+- **Smoke, the best part of the round:** two flat maps of smoke that drift with the wind, one on the water up to about 18 m and a thinner one above it, instead of a full volume. The topmasts stand clear above it. Smoke right at the gun is a separate short effect that ends up in these maps. Thick smoke also hides ships and sea, which then needn't be drawn. Its "3 ms" is a goal, not a measurement.
+- **Leave for now:** neighboring pixels sharing their work through special chip commands, and half-precision numbers. Both depend on tools we haven't tested, and the easier gains come first.
+- **Pictures:** all six are in [`round13/`](https://github.com/SAAF1/Game-engine/tree/gemini/speed-brainstorm/docs/research/speed-brainstorm/round13): good targets for the light and the layers. Three things in them not to copy: jets of fire that run along the hull instead of straight out of the gun, most splinters flying out of the ship (a ball that comes in throws most of them inward), and turquoise smoke. The ball in the water shows what our spray lacks today: a thick white core, soft mist above it and sharp single drops, all at once.
+
 ## Four ships and 400 men, on the Mac
-The first test of a large battle with the sea as a mesh: a storm, seen from a deck at 2560×1440, best quality. On battery; the second run below had the charger and was as fast. Middle of three rounds:
+**Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
+
+**Measured again without the rock** ([job 11, part 1](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/11-four-ships-fast-sea/part-1.txt), wet decks, old rain): **37.1 ms, no better than the old sea.** Left out one at a time: men 7.3, the sea 6.9, shadows 5.8, rain 5.3, haze 1.6, surface noise 1.3. The sea costs 5.1 ms of the first pass here, against about 1.5 with two ships, so something in it grows with the ships. First suspect: cutting the sea out of every hull, for each pixel. The lines below are from the old sea.
+
+A large battle in a storm, seen from a deck at 2560×1440, best quality. On battery; the second run below had the charger and was as fast. Middle of three rounds:
 
 | | Whole picture | Graphics chip |
 |---|---|---|
@@ -391,6 +469,19 @@ The first test of a large battle with the sea as a mesh: a storm, seen from a de
 | Mirror, ropes | nothing | nothing sure |
 
 No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 pictures a second needs about 17 ms gone in all.
+
+**Three more scenes, same evening, on the charger** ([parts 3 to 5 of `9-many-ships`](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/9-many-ships), commit 01a870a4, 2560×1440, best quality):
+
+| Scene | Whole picture | A second |
+|---|---|---|
+| `live_sunset`, one ship, shore near | **19.6 ms** | 51 |
+| `battle`, two ships, 100 men, storm | 27.0 ms | 37 |
+| `breeze_from_above`, one ship, mostly water | 30.2 ms | 33 |
+
+- **Why the breeze got slower than in job 6.** Taking the water's light apart one piece after the other, 07055ad8 against 01a870a4: everything 27.0 / 30.2, without foam 26.7 / 27.7, and wakes 23.0 / 25.3, and gusts 22.8 / 24.7, and small waves 21.6 / 23.0, **and without leaving water out inside ships 20.8 / 20.8**. From there on both are the same. So the 3 ms hang on that one step, which throws pixels away in the shader. A chip of this kind then can't know in advance which wave is in front, and probably colors water that another wave hides. *Not tested yet:* throw them away only in the depth pass, and color only what passed it.
+- **After that, wakes (about 2.5 ms) and foam (about 2) are the dearest pieces of breezy water,** then small waves (1.6).
+- **The fine rain falls in every overcast picture**, also in this breeze: the end of the picture takes 7.5 ms there and 3.6 at sunset, where none falls. The new rain doesn't draw when it is dry.
+- **Shadows in the storm battle: 4 ms, and no single part of them** (map, size, men, ships) saves anything sure. Only two rounds, and they differ a lot.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.

@@ -6,27 +6,27 @@ We have a long list of sensible ideas. Together they might take us from 20 pictu
 
 **Nine of your ten ideas may fail. We need two or three that are huge.** A strange idea that could give 30x beats a safe one that gives 1.3x. We check, measure and build whatever survives, so being wrong costs us little. Being timid costs us the big win.
 
-## Newest questions, 2026-12-27, 18:00 UTC (round 13)
-ROUND12 was useful. Its far sailors are being built now, and the shared weather map is next in line. What we took, what we left and why is under "Twelfth round" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md). Don't send those again.
+## Newest questions, 2026-12-27, 18:40 UTC (round 14)
+Round 13 was useful. What we took and left is under "Thirteenth round" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md). Your smoke in two drifting layers was the best of it. Don't send those again.
 
-**The open sea is now a mesh instead of a ray for every pixel.** That took a storm battle from 150 ms to 27. These numbers are from the real Mac at 2560×1440, best quality, and replace all older ones below. We need 16.7.
+**The problem has moved: it is no longer the sea.** Real Mac, 2560×1440, best quality, seen from a deck. We need 16.7 ms.
 
-| Scene | Whole picture | Of it |
+| Scene | Whole picture | Without the sea |
 |---|---|---|
-| Storm battle, 2 ships, 100 men | 27 ms | the sea 4, men 4 |
-| **Storm battle, 4 ships, 400 men** | **34 ms** | see below |
-| Breeze, sea seen from above | 31 ms | **the sea 15, nearly all of it working out the water's color** |
+| Calm, one ship | 21.9 ms | **20.6** |
+| Breeze, one ship | 23.0 | 21.0 |
+| Two ships, 100 men | 27.4 | |
 
-**The four-ship battle, and the surprise in it:** three ships fewer save 2 ms at most. 399 men fewer save 5. A quarter of the pixels saves 9. So **about 20 ms stay however few ships and men there are.** Leaving out one thing at a time saves: building the picture up from 44% of its pixels 6.0, the sea 5.4, shadows 5.2, all men 4.9, haze and drizzle 3.3, surface noise 1.5, glow 1.1, mirror and ropes nothing. On the graphics chip: choosing what to draw and shadows 4, first pass for depth 6, main pass 16, the picture's end 7. The processor's main thread takes 10, beside that.
+Where a quiet picture's 20 ms go, from several tests, so roughly: rain 3.7 (cheaper version written), light of the sky 3 (a switch is being tested), **shadows 2 to 3.5, building up from 44% of the pixels 3.5, fine surface noise such as wood grain 2.4**, the depth pass 1, the rest 5 to 6 (being taken apart now). Think about the bold ones, the others are in hand.
 
-Use one thread per question, all at once. The biggest possible win first:
-1. **The 20 ms that never go away.** Five parts of 3 to 6 ms each, so no single fix is enough. What one change makes several of them cheaper at once? How do the leanest renderers for Apple's chips avoid it? Read our order of passes in `crates/eng-bevy/src/` and look for whole passes that could be merged, skipped, run every other picture, or never exist.
-2. **The breeze, 15 ms of water color.** `crates/eng-bevy/src/water/water.wesl` works out ripples, foam, sky, mirror and light for every pixel. What would make one pixel of water cost a fifth, and look sharper and more textured, not softer? `@saaf1`'s main complaint is still that the water looks smeared.
-3. **The picture's end, 7 ms.** Rain takes about 3, the step from 44% of the pixels to all of them about 3.5. What is the cheapest good way to do that step on this chip without paid or closed parts?
-4. **Smoke for a whole battle, before we build any.** Four ships fire 40 guns within seconds. Smoke fills the view, drifts, hides ships, catches the low sun and flashes from inside. It has to fit into 3 ms with the camera in the middle of it. What is the boldest way, and what do you see in real footage of gun salutes that games get wrong?
-5. **Pictures first, then what they teach.** Make up to 6 invented pictures that look like photographs: a broadside at sunset, the camera inside the smoke, smoke over the sea a minute later, a ball hitting oak, a ball hitting water, a burning ship at night. No real people and no real ship. For each, list what makes it look real, most important first, and the cheapest way to fake that.
+Use one thread per question, all at once:
+1. **Shadows.** Everything is lit by one sun that hardly moves, and a ship's own shape never changes, but the ship rolls and the sails and men move. Leaving out men, small things and hidden things from the shadow maps saved **nothing**, so the count of things isn't the cost. Read `crates/eng-bevy/src/cinema/mod.rs` and `look.rs`: which part is? What if a ship's shadow on itself were stored for many sun directions and only looked up, or shadows were renewed every few pictures? How do we hide the moment they change?
+2. **Building up to full size.** `crates/eng-bevy/src/cinema/smooth.wesl` and `join.wesl` do it at every full-size pixel. Where is that wasted: haze, sky, blur, dark? What is the least work a pixel needs if its small neighbors all agree? It must stay as sharp on ropes and faces.
+3. **Wood, cloth and rope up close.** The noise is worked out in every pixel in every picture, though planks never change. Store it, but how, on a ship of 40 m seen from 1 m, in about 100 MB? And make it look better at the same time: our wood is too clean and too orange.
+4. **A battle on top of it.** Say all parts above are solved. Four ships fire 40 guns, smoke, fire, splinters, 400 men, a storm. What breaks our 16.7 ms first, second and third, and what should we decide **now** so that it never does? What can thick smoke hide, so that a fuller picture becomes cheaper?
+5. **What nobody notices.** Take our 12 pictures in `docs/pictures/2026-12-27-photo-gaps/`. Mark for each where a player looks first, and what could be drawn at a quarter of the care without anyone seeing it, in motion too. Then name one simple rule a program could follow to find those places by itself.
 
-Hand in on `gemini/speed-brainstorm`: `docs/research/speed-brainstorm/ROUND13.md`, at most four pages, the best three ideas on top, and the pictures in `docs/research/speed-brainstorm/round13/`. This once, pictures are welcome there. For each idea: what must be true, what a player might notice, and a test that kills it in an hour. Mark claims as [read], [remembered] or [guess]. No invented times.
+Hand in on `gemini/speed-brainstorm`: `docs/research/speed-brainstorm/ROUND14.md`, at most four pages, the best three ideas on top. For each idea: what must be true in our code (name file and line), what a player might notice, and a test that kills it in an hour. Mark claims as [read], [remembered] or [guess]. No invented times, no pictures: those belong to [PICTURES.md](./PICTURES.md).
 
 ## The goal
 A huge storm battle at the best quality, 60 pictures a second, 2560×1440, on an M1 Pro (16 GB memory shared by 10 processor cores and the graphics chip). Several ships firing, hundreds of men, smoke, rain, waves crashing over decks and leaving water behind.
