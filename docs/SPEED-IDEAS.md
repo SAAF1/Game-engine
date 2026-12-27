@@ -362,6 +362,20 @@ Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-
 - **Wrong or already measured:** holes in the sea cost nothing we can measure (0.2 ms, part 5 of `7-fast-sea`). `gaze.rs` doesn't search through every man for each picture, it finds the eyes once. Loading ASTC instead of BC7 alone saves no memory, as both take one byte per pixel here. Only bigger ASTC blocks would.
 - **Leave:** shaders bred by a program over night, and work for the chip's neural part. Both are big projects, and nothing we measured points at them.
 
+## Each pixel of the sea colored once
+On the Mac at 2560×1440, best quality ([part 1 of `10-one-color-a-pixel`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/10-one-color-a-pixel/part-1.txt), version `2d36f6f3`), the breeze seen from above, middle of three rounds:
+
+| | Whole picture |
+|---|---|
+| Before (job 9) | 30.2 ms |
+| Now | **25.3 ms** |
+| Now, with the old way switched on | 29.3 ms |
+| Now, without the sea | 16.6 ms |
+
+- The sea takes 9.1 ms here instead of 15.4. Water of one color takes 6 of them away, so its color is still the largest part. Waves standing still save 2.8.
+- The sea's own first pass for depth is worth keeping: without it the picture takes 4 ms longer.
+- The end of the picture still takes 7.5 ms, with the old rain in it. The cheaper rain isn't in this version yet.
+
 ## Thirteenth round: Gemini on what never goes away
 [ROUND13](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND13.md), checked against our code, Bevy's source and the Mac's numbers on 2026-12-27. Its papers weren't checked. It names no single change that makes all five parts cheaper, and neither do we know one.
 
