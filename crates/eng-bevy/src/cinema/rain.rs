@@ -18,7 +18,7 @@ use crate::{
 };
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
-    asset::load_embedded_asset,
+    asset::{embedded_asset, load_embedded_asset},
     camera::CameraUpdateSystems,
     core_pipeline::{
         FullscreenShader,
@@ -44,7 +44,6 @@ use bevy::{
         texture::{CachedTexture, GpuImage, TextureCache},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
-    shader::load_shader_library,
 };
 use eng_core::DVec3;
 use eng_ocean::SeaState;
@@ -225,8 +224,7 @@ pub struct RainPlugin;
 
 impl Plugin for RainPlugin {
     fn build(&self, app: &mut App) {
-        // `join.wesl` needs it too.
-        load_shader_library!(app, "rain.wesl");
+        embedded_asset!(app, "rain.wesl");
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
             .init_resource::<LitFromAbove>()

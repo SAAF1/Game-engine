@@ -318,6 +318,8 @@ pub struct Histories {
 pub(super) struct Pipeline {
     /// The same, with the veils of the rain before it.
     with_rain: CachedRenderPipelineId,
+    /// What `join.wesl` imports for it. It has to stay loaded.
+    _rain: Handle<Shader>,
     id: CachedRenderPipelineId,
     layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
@@ -370,12 +372,13 @@ fn prepare(
         };
         let id = queue(None);
         let with_rain = queue(Some(super::rain::layout()));
+        let _rain = load_embedded_asset!(assets.as_ref(), "rain.wesl");
         let sampler = device.create_sampler(&SamplerDescriptor {
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             ..default()
         });
-        commands.insert_resource(Pipeline { id, with_rain, layout, sampler });
+        commands.insert_resource(Pipeline { id, with_rain, _rain, layout, sampler });
     }
     let written = pipeline.is_some_and(|pipeline| pipelines.get_render_pipeline(pipeline.id).is_some());
     for (camera, target, old) in &mut cameras {
