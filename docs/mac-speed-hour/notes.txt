@@ -366,3 +366,20 @@ MAC-LOOP, JOB 30-the-crew-in-hats (7ed133fb)
   like camouflage. See job30-flecks-close-up.png, twice enlarged: all over the lower right of the first, lower right corner of the second. Those
   pictures were taken while "without shadows" was measured or just after, so I can't say if a player would see it with everything on.
 - The hats, clothes and faces look good. No hat floats or cuts through a head in the pictures I looked at (two of each part).
+
+MAC-LOOP, JOB 31-calmer-calm (462a7a9f)
+- Both parts exit code 0, no crash. Hangs in macOS's log: part 1: 0, part 2: 0.
+- WHAT THE NEW CALM COSTS: flat_calm 15.12 ms (14.98 to 15.27), job 24 14.91 (14.86 to 14.97). So 0.2 ms more, small but outside both spreads.
+- breeze 18.15 ms (16.52 to 23.10) IS NOT A FAIR NUMBER, it got slower late, see below. Its first line was 16.8 ms, as before (16.8 to 17.2).
+- THE MAC ITSELF GETS SLOWER AFTER SOME MINUTES OF WORK. Pictures drawn in each "everything" line, in order:
+    31 part 2, breeze:         85 85 82 81 82 82 82 84 84 82 84 80 78 77 77 75 67 67 63 68 68 69 66 66
+    30 part 2, battle_new_men: 70 73 72 68 73 70 65 73 74 71 73 74 73 71 66 67 67 65 59 63 63 46 64 64
+    14 part 3, live_sunset:    75 75 78 67 72 74 71 73 77 74 79 72 70 71 69 67 66 58 53
+  Three scenes, always in the last part of a job, about 7 to 9 minutes after it began. breeze never did this in its 2 minute runs. So I think it is
+  the Mac (heat or power), not the scenes; not proven. macOS's own heat level stayed 0 (normal) all through job 31, so that reading does not
+  show it. I take back nothing about target_storm: it falls within a minute, the same way each time.
+- So please put the part that matters first, keep a part to 2 or 3 minutes, and don't trust the late lines of a long job. To test it: the same scene
+  twice for 4 minutes, once first and once last.
+- HOW THE CALM LOOKS, from the deck: a smooth even sea, no whitecaps, no bars at the horizon, no bad pixels in the three pictures I cut out.
+  The glassy patches I could not make out from the deck, in rain and under grey sky.
+- The loop was started again at 18:08, between jobs. It goes on until 22:00.
