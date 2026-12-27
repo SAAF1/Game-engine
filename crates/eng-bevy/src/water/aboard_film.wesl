@@ -66,7 +66,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
             let takes = 0.65 * large.x + 0.35 * small.x;
             let much = mix(0.16, 0.6, body * (1.0 - smoothstep(0.03, 0.22, edge)));
             white += (1.0 - runs[i].z) * body * smoothstep(takes - 0.07, takes + 0.07, much);
-            waves += (1.0 - runs[i].z) * body * (large.zw + small.zw);
+            waves += (1.0 - runs[i].z) * body * (large.zw + 0.4 * small.zw);
         }
     }
     var pbr = pbr_input_new();
@@ -84,5 +84,5 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     var light = apply_pbr_lighting(pbr).rgb * max(max(0.18 * damp, film), white);
     // The picture can't hold more than 65504, and the sun in still water comes near.
     light = min(light, vec3(200.0));
-    return main_pass_post_lighting_processing(pbr, vec4(light, mix(mix(0.42 * damp, 0.55, stands), 0.92, white)));
+    return main_pass_post_lighting_processing(pbr, vec4(light, mix(mix(0.42 * damp, 0.74, stands), 0.92, white)));
 }

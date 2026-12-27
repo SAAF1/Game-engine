@@ -77,6 +77,10 @@ struct Strike {
     /// Above 0 if the sea came over that rail: how deep it then falls, to where people stand. Below 0 if water runs out
     /// of a hole in the side instead: how deep it falls into the sea, times -1.
     pours: f32,
+    /// From 0 to 1. Those there is hardly room for are faint, so that none vanishes when a stronger one comes.
+    much: f32,
+    /// Far away there are fewer cards, larger by this.
+    grows: f32,
 }
 
 /// What it leaves on the water. See `splash.wesl`.
@@ -180,6 +184,13 @@ impl Plugin for SplashPlugin {
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Throw;
 
+fn wind_over(data: &SceneData) -> Vec2 {
+    data.sea.as_ref().and_then(|sea| sea.wind.as_ref()).map_or(Vec2::ZERO, |wind| {
+        let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
+        (DVec2::new(sin, -cos) * wind.wind_speed_10m).as_vec2()
+    })
+}
+
 fn spawn(
     mut commands: Commands,
     data: Res<SceneData>,
@@ -187,12 +198,10 @@ fn spawn(
     mut materials: ResMut<Assets<DropsMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let Some(sea) = &data.sea else { return };
-    let wind = sea.wind.as_ref().map_or(Vec2::ZERO, |wind| {
-        let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
-        (DVec2::new(sin, -cos) * wind.wind_speed_10m).as_vec2()
-    });
-    let air = Air { wind, cards: CARDS as f32, ..default() };
+    if data.sea.is_none() {
+        return;
+    }
+    let air = Air { wind: wind_over(&data), cards: CARDS as f32, ..default() };
     let material = materials.add(DropsMaterial { air, clusters: images.add(clusters()) });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
@@ -266,6 +275,27 @@ pub fn thrown_height(splash: &eng_sim::Splash) -> f64 {
     size_of(splash.energy) * (2.1 + 1.5 * slenderness(splash))
 }
 
+/// How strongly to draw each of `sizes`, largest first, when there is room for `room`. The nearer one is to being left
+/// out, the fainter it is.
+fn room_for(sizes: &[f32], room: usize) -> Vec<f32> {
+    let left_out = sizes.get(room).copied().unwrap_or(0.0);
+    (sizes.iter().take(room))
+        .map(|size| if left_out > 0.0 { ((size / left_out - 1.0) / 0.4).clamp(0.0, 1.0) } else { 1.0 })
+        .collect()
+}
+
+/// What just hit doesn't push others out at once.
+fn arrives(ago: f32) -> f32 {
+    (ago / 0.15).clamp(0.0, 1.0)
+}
+
+/// How far drops can be from where they were thrown up: to the sides, and above.
+fn reach(strike: &Strike, wind: Vec2) -> (f32, f32) {
+    let carried = 0.6 * wind.length() + strike.push.length() + Vec2::new(strike.water.x, strike.water.z).length();
+    let wide = strike.radius + 1.4 * strike.half + 1.6 * strike.height + 3.0 * strike.size;
+    (wide + carried * strike.ago.min(4.0) + 0.5, 1.4 * strike.height + strike.water.y.max(0.0) * strike.ago + 2.0)
+}
+
 fn strike(at: &Splashed, now: f64, origin: &Origin) -> Option<Strike> {
     let splash = &at.splash;
     let size = size_of(splash.energy);
@@ -288,6 +318,8 @@ fn strike(at: &Splashed, now: f64, origin: &Origin) -> Option<Strike> {
         slender: slender as f32,
         height: height as f32,
         share: (0.25 + 0.45 * size).min(1.0) as f32,
+        much: 1.0,
+        grows: 1.0,
         ..default()
     })
 }
@@ -315,6 +347,8 @@ fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
         half: (blow.half * (1.0 + 0.6 * blow.slams)) as f32,
         outward: blow.outward.as_vec2(),
         rail: blow.rail as f32,
+        much: 1.0,
+        grows: 1.0,
         ..default()
     })
 }
@@ -338,6 +372,8 @@ fn pour(blow: &Blow, ago: f64, origin: &Origin) -> Option<Strike> {
         half: blow.half as f32,
         outward: blow.outward.as_vec2(),
         pours: pours as f32,
+        much: 1.0,
+        grows: 1.0,
         ..default()
     })
 }
@@ -357,6 +393,8 @@ fn drain(spout: &Spout, now: f64, origin: &Origin) -> Strike {
         half: 0.15,
         outward: spout.outward.as_vec2(),
         pours: -spout.falls as f32,
+        much: 1.0,
+        grows: 1.0,
         ..default()
     }
 }
@@ -409,7 +447,7 @@ fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Ma
 #[allow(clippy::too_many_arguments)]
 fn throw(
     prepared: Res<Prepared>,
-    (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
+    (data, frame, origin, trails): (Res<SceneData>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     (look, off, blows, spouts): (Option<Res<Look>>, Res<NoSplashes>, Res<Blows>, Res<Spouts>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
@@ -417,7 +455,7 @@ fn throw(
     mut marks: ResMut<Marks>,
 ) {
     let Ok(eye) = camera.single() else { return };
-    let now = frame.0.time;
+    let (now, wind) = (frame.0.time, wind_over(&data));
     let recent = || trails.1.iter().filter(|at| !off.0 && at.time <= now);
     let mut thrown: Vec<Strike> = recent()
         .filter_map(|at| strike(at, now, &origin))
@@ -427,8 +465,20 @@ fn throw(
         .chain(spouts.0.iter().filter(|_| !off.0).map(|spout| drain(spout, now, &origin)))
         .collect();
     let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
-    thrown.sort_by(|a, b| looks(b.size, b.place).total_cmp(&looks(a.size, a.place)));
+    // A stream from a hole has no beginning.
+    let shows = |s: &Strike| looks(s.size, s.place) * if s.pours < 0.0 { 1.0 } else { arrives(s.ago) };
+    thrown.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
+    let room = room_for(&thrown.iter().map(shows).collect::<Vec<_>>(), STRIKES);
     thrown.truncate(STRIKES);
+    for (strike, much) in thrown.iter_mut().zip(room) {
+        strike.much = much;
+        // A splash that fills a small part of the picture needs few cards.
+        let fills = 5.0 * looks(strike.height + strike.half + strike.size, strike.place);
+        // A stream has few already.
+        let fewer = if strike.pours < 0.0 { 1.0 } else { fills.clamp(0.12, 1.0) };
+        strike.share *= fewer;
+        strike.grows = fewer.sqrt().recip();
+    }
     let low = look.is_some_and(|look| look.quality == Quality::Low);
     if low {
         thrown.iter_mut().for_each(|strike| strike.share *= 0.4);
@@ -438,10 +488,10 @@ fn throw(
         visibility.set_if_neq(if strike.is_some() { Visibility::Inherited } else { Visibility::Hidden });
         if let Some(strike) = strike {
             place.translation = strike.place;
-            let wide = strike.radius + strike.half + 1.6 * strike.height + 4.0;
+            let (wide, high) = reach(strike, wind);
             *bounds = Aabb::from_min_max(
                 Vec3::new(-wide, (strike.pours - 1.0).min(-4.0), -wide),
-                Vec3::new(wide, 1.3 * strike.height + 3.0, wide),
+                Vec3::new(wide, high, wide),
             );
         }
     }
@@ -457,10 +507,12 @@ fn throw(
         .collect();
     let plain = |m: &Mark| {
         let place = Vec3::new(m.place.x, to_render(DVec3::ZERO, &origin).y, m.place.y);
-        looks(m.size * m.much * (1.0 - m.ago / m.life), place)
+        looks(m.size * m.much * (1.0 - m.ago / m.life), place) * arrives(m.ago)
     };
     left.sort_by(|a, b| plain(b).total_cmp(&plain(a)));
+    let room = room_for(&left.iter().map(plain).collect::<Vec<_>>(), MARKS);
     left.truncate(MARKS);
+    left.iter_mut().zip(room).for_each(|(mark, much)| mark.much *= much);
     *marks = Marks(std::array::from_fn(|i| left.get(i).copied().unwrap_or_default()), left.len() as u32);
 }
 
@@ -633,6 +685,7 @@ mod tests {
                 outward: DVec2::X,
                 half: 1.0,
                 force,
+                slams: 0.0,
                 velocity: DVec3::ZERO,
                 rail: 1.5,
                 seed: 0.0,
@@ -649,6 +702,37 @@ mod tests {
         assert!(hard.much > weak.much && hard.size > weak.size && hard.life > weak.life, "{weak:?} {hard:?}");
         assert_eq!(hard.place, Vec2::new(3.0, -4.0));
         assert_eq!((left(2.0, 9.9), left(2.0, 40.0)), (None, None));
+    }
+
+    #[test]
+    fn what_there_is_no_room_for_has_faded_before() {
+        assert_eq!(room_for(&[3.0, 1.0, 0.1], 3), [1.0; 3]);
+        assert_eq!(room_for(&[], 3), [0.0; 0]);
+        let faint = room_for(&[3.0, 1.2, 1.0, 1.0], 3);
+        assert_eq!((faint[0], faint[2]), (1.0, 0.0));
+        assert!((0.4..0.6).contains(&faint[1]), "{faint:?}");
+    }
+
+    #[test]
+    fn drops_stay_within_their_bounds() {
+        let wind = Vec2::new(15.0, 0.0);
+        for (energy, radius) in [(6e3, 0.45), (4e5, 0.08), (2e6, 1.0)] {
+            for ago in [0.3, 1.0, 2.0] {
+                let Some(s) = strike(&hit(energy, radius), 5.0 + ago, &Origin::default()) else { continue };
+                let (wide, high) = reach(&s, wind);
+                // As in `drops.wesl`: the fastest of the mist, which leaves at once, straight up and then slanted most.
+                let fastest = 1.15 * (2.0 * 9.81 * s.height).sqrt();
+                let (age, slows) = (ago as f32, 0.32f32);
+                for tilt in [0.0f32, 0.7] {
+                    let come = slows * (1.0 - (-age / slows).exp());
+                    let out = s.radius + 0.2 * s.size + s.push.length() * age + 0.6 * wind.x * (age - come);
+                    let out = out + fastest * tilt.sin() * come;
+                    assert!(out < wide, "{out} m of {wide} at {ago} s, {s:?}");
+                    assert!(fastest * tilt.cos() * come < high);
+                }
+                assert!(s.height * 1.33 < high);
+            }
+        }
     }
 
     #[test]

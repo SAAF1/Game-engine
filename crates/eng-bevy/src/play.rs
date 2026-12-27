@@ -70,8 +70,12 @@ impl Trails {
     pub fn record(&mut self, frame: &Frame) {
         let time = frame.time;
         self.1.extend(frame.splashes.iter().map(|splash| Splashed { time, splash: splash.clone() }));
-        while self.1.len() > SPLASHES || self.1.front().is_some_and(|old| old.time < time - SPLASH_MEMORY) {
-            self.1.pop_front();
+        self.1.retain(|old| old.time >= time - SPLASH_MEMORY);
+        while self.1.len() > SPLASHES {
+            // The faintest goes, not the oldest: in a battle many small ones follow a large one.
+            let shows = |s: &Splashed| s.splash.energy * (1.0 - (time - s.time) / SPLASH_MEMORY).powi(4);
+            let faintest = (0..self.1.len()).min_by(|a, b| shows(&self.1[*a]).total_cmp(&shows(&self.1[*b])));
+            faintest.and_then(|i| self.1.remove(i));
         }
         // Counted in whole steps, because adding up `DT` isn't exact.
         let every = (TRAIL_STEP / DT).round() as u64;
@@ -361,6 +365,29 @@ mod tests {
             let again = load().play_to(now.time, &mut Hits::default()).unwrap();
             assert!(now.objects[0].value.position.distance(again.objects[0].value.position) < 1e-9);
         }
+    }
+
+    #[test]
+    fn many_small_splashes_dont_push_out_a_large_one() {
+        let mut trails = Trails::default();
+        let hit = |energy: f64| Splash {
+            what: eng_sim::Lost::Projectile(0),
+            point: DVec3::ZERO,
+            velocity: DVec3::NEG_Y,
+            water: DVec3::ZERO,
+            radius: 0.1,
+            energy,
+        };
+        let energies = |trails: &Trails| trails.1.iter().map(|s| s.splash.energy).collect::<Vec<_>>();
+        for step in 0..200 {
+            let mut now = frame(step as f64 * 0.05, 0.0, 0.0, &[]);
+            now.splashes.push(hit(if step == 3 { 4e5 } else { 100.0 }));
+            trails.record(&now);
+        }
+        assert_eq!((trails.1.len(), energies(&trails)[0]), (SPLASHES, 4e5));
+        assert!(trails.1.iter().is_sorted_by(|a, b| a.time <= b.time));
+        trails.record(&frame(SPLASH_MEMORY + 1.0, 0.0, 0.0, &[]));
+        assert!(!energies(&trails).contains(&4e5), "it is long gone");
     }
 
     #[test]

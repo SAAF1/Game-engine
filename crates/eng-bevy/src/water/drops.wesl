@@ -30,6 +30,10 @@ struct Strike {
     /// Above 0 if the sea came over that rail: how deep it then falls. Below 0 if water runs out of a hole in the side:
     /// how deep it falls, times -1. Then `slender` is how much, and `radius` how far the hull bulges out below the hole.
     pours: f32,
+    /// How strongly it is drawn, from 0 to 1.
+    much: f32,
+    /// How much larger its cards are, because there are fewer.
+    grows: f32,
 }
 
 struct Air {
@@ -100,7 +104,7 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     let pours = s.pours > 0.0;
     let lasts = select(1.2 * beat, SLAP, wall);
     let flight = select(2.0 * fastest / G, fastest / G + sqrt(2.0 * (s.height + max(s.pours, 0.0)) / G), pours);
-    if s.pours < 0.0 || s.ago > lasts + flight {
+    if s.pours < 0.0 || s.much <= 0.0 || s.ago > lasts + flight {
         return out;
     }
     // What hasn't left yet waits at the water.
@@ -151,7 +155,7 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     out.position = position_world_to_clip(place);
     out.uv = vec4(metres, at.y * lasts * fastest, at.x, at.y);
     let old = age / flight;
-    out.state = vec3(old, 1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / flight), 2.0);
+    out.state = vec3(old, s.much * (1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / flight)), 2.0);
     // Where it stands on the water keeps light from the rest.
     out.out_of = vec4(select(radial, away, wall), 0.6 * at.y);
     // Water between hull and wave is beaten white. A stone or a crate lifts it whole.
@@ -172,7 +176,7 @@ fn vertex(in: Vertex) -> Drop {
         return out;
     }
     var card = u32(in.position.z);
-    if s.size <= 0.0 || in.position.z >= s.share * air.cards {
+    if s.size <= 0.0 || s.much <= 0.0 || in.position.z >= s.share * air.cards {
         return out;
     }
     let seed = s.seed;
@@ -186,7 +190,8 @@ fn vertex(in: Vertex) -> Drop {
         // Each card leaves again and again, looks different each time, and rests while little runs.
         let turns = s.ago / AGAIN + chance(card, seed, 14u);
         since = fract(turns) * AGAIN;
-        let needs = 0.5 * chance(card, seed, 15u);
+        // Little water is a thin stream, not a gap between drops.
+        let needs = 0.12 * chance(card, seed, 15u);
         thins = smoothstep(needs, needs + 0.2, s.slender);
         card += 1600u * (u32(turns) % 1000u);
         if thins == 0.0 || since > select(drop, 0.45, foot) {
@@ -222,7 +227,7 @@ fn vertex(in: Vertex) -> Drop {
     if drains {
         born = s.ago - since;
         slows = 1.0;
-        size = mix(0.07, 0.15, chance(card, seed, 5u)) * mix(0.7, 1.3, s.slender);
+        size = mix(0.07, 0.15, chance(card, seed, 5u)) * mix(0.4, 1.3, sqrt(s.slender));
     } else if pours {
         // The top of the wave tips over the rail, whole at first, and tears as it falls on board.
         let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
@@ -336,13 +341,13 @@ fn vertex(in: Vertex) -> Drop {
     let part = saturate(age / flight);
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
-    size *= mix(1.0 + 1.9 * part, 1.0 + 4.0 * part, mist);
+    size *= s.grows * mix(1.0 + 1.9 * part, 1.0 + 4.0 * part, mist);
 
     // Never less than about a pixel, but then see-through.
     let away = (view.clip_from_world * vec4(place, 1.0)).w;
     let pixel = 2.0 * max(away, 0.01) / (view.clip_from_view[1][1] * view.viewport.w);
     let drawn = max(size, 1.3 * pixel);
-    let covers = thins * fades * (size / drawn) * (size / drawn);
+    let covers = s.much * thins * fades * (size / drawn) * (size / drawn);
 
     // A picture shows drops as streaks along their way.
     let to_eye = normalize(view.world_position - place);
@@ -398,18 +403,18 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     // It is pulled out along its way, so what it is made of is long and narrow.
     let p = vec3(in.uv.x, in.uv.y * 0.4, in.right.z * 1.7);
     let ripple = mix(noise(p * vec3(6.3, 5.0, 1.0) + 3.0), 0.5, smoothstep(0.08, 0.3, pixel));
-    let fine = mix(noise(p * vec3(19.0, 13.0, 1.0) + 9.0), 0.5, smoothstep(0.025, 0.1, pixel));
-    let grain = mix(noise(p * vec3(47.0, 29.0, 1.0) + 17.0), 0.5, smoothstep(0.01, 0.04, pixel));
+    let fine = mix(noise(p * vec3(19.0, 27.0, 1.0) + 9.0), 0.5, smoothstep(0.035, 0.12, pixel));
+    let grain = mix(noise(p * vec3(47.0, 61.0, 1.0) + 17.0), 0.5, smoothstep(0.015, 0.05, pixel));
     let large = noise(p * 1.9);
     // Beaten water is all lumps and crumbs, whole water is smooth.
     let calm = 0.45 * large + 0.35 * ripple + 0.2 * fine;
-    let rough = 0.15 * large + 0.2 * ripple + 0.35 * fine + 0.3 * grain;
-    let water = saturate(0.5 + 1.5 * (mix(calm, rough, in.right.y) - 0.5));
+    let rough = 0.15 * large + 0.15 * ripple + 0.4 * fine + 0.3 * grain;
+    let water = saturate(0.5 + mix(1.5, 2.1, in.right.y) * (mix(calm, rough, in.right.y) - 0.5));
     // Holes open first at the rim, and everywhere as it gets thin.
     let ends = in.right.y * smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
     let thins = smoothstep(0.03, mix(0.75, 0.5, in.right.y), in.state.x);
-    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + 0.3 * (1.0 - smoothstep(0.0, 0.3, in.uv.w)) + 0.3 * ends;
-    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.35, in.right.y), water) * in.state.y;
+    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + 0.3 * (1.0 - smoothstep(0.0, mix(0.3, 0.7, in.right.y), in.uv.w)) + 0.3 * ends;
+    let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y;
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
     let white = max(0.85 * rim, beaten);
