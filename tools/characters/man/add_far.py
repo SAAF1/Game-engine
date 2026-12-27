@@ -23,7 +23,7 @@ TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDE = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
 
 
-def simplify(tri, pos, normal, uv, count):
+def simplify(tri, pos, normal, uv, count, keep_edges=False):
     from meshoptimizer._loader import lib
     size, ptr, real, whole = ctypes.c_size_t, ctypes.POINTER, ctypes.c_float, ctypes.c_uint
     fn = lib.meshopt_simplifyWithAttributes  # the package leaves these undeclared, which breaks 64-bit sizes
@@ -35,7 +35,7 @@ def simplify(tri, pos, normal, uv, count):
     weight = np.float32([0.1, 0.1, 0.1, 0.2, 0.2])
     out, off = np.zeros(len(index), np.uint32), real()
     p = lambda a, kind: a.ctypes.data_as(ptr(kind))
-    n = fn(p(out, whole), p(index, whole), len(index), p(pos, real), len(pos), 12, p(att, real), 20, p(weight, real), 5, None, count * 3, 0.5, 8, ctypes.byref(off))  # 8: drops loose bits
+    n = fn(p(out, whole), p(index, whole), len(index), p(pos, real), len(pos), 12, p(att, real), 20, p(weight, real), 5, None, count * 3, 0.5, 8 + keep_edges, ctypes.byref(off))  # 8: drops loose bits
     return out[:n].reshape(-1, 3), off.value
 
 
