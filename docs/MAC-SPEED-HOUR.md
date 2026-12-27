@@ -44,6 +44,8 @@ git add docs/mac-speed-hour && git commit -m "Speed results from a real M1 Pro" 
 ```
 Otherwise show the owner the text of the files to paste into the other chat.
 
+**Black squares in the picture:** if you see any, note the part, the seconds since its start and the line it was measuring. If you can, also save a picture of the ship window alone, never of the rest of the screen, as `docs/mac-speed-hour/squares-N.png`.
+
 ## 5. Look for a second package
 After the last part, `git fetch origin claude/relaxed-mccarthy-flg182` and read "Which package" there again. If it names a newer run and the owner still has time, do steps 2 to 4 with it in a new folder. Otherwise tell the owner that the Mac is free again, and give the three most important numbers in plain words.
 
