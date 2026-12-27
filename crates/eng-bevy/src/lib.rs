@@ -46,11 +46,8 @@ use bevy::{
     ecs::{schedule::IntoScheduleConfigs, system::ResMut},
     light::cluster::GlobalClusterSettings,
     render::{
-        Render, RenderApp, RenderPlugin,
-        render_asset::prepare_assets,
+        Render, RenderApp, RenderPlugin, RenderSystems,
         settings::{WgpuFeatures, WgpuSettings},
-        storage::GpuShaderBuffer,
-        texture::GpuImage,
         view::create_surfaces,
     },
 };
@@ -107,7 +104,7 @@ impl PluginGroup for EnginePlugins {
     }
 }
 
-/// Has pictures and buffers sent to the graphics card before Bevy sets up a window again, for a new size for example.
+/// Has pictures, buffers and meshes sent to the graphics card before Bevy sets up a window again, for a new size for example.
 /// Bevy lets both happen at once. The window then finds the card busy just after having waited for it, and Bevy quits
 /// with "Failed to wait for GPU to come idle before reconfiguring the Surface".
 struct UploadsFirst;
@@ -116,13 +113,7 @@ impl Plugin for UploadsFirst {
     fn build(&self, app: &mut App) {
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             // Bevy doesn't let its own systems be ordered from outside, so one that does nothing stands between them.
-            render.add_systems(
-                Render,
-                (|| ())
-                    .after(prepare_assets::<GpuImage>)
-                    .after(prepare_assets::<GpuShaderBuffer>)
-                    .before(create_surfaces),
-            );
+            render.add_systems(Render, (|| ()).after(RenderSystems::PrepareAssets).before(create_surfaces));
         }
     }
 }
