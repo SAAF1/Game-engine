@@ -89,3 +89,7 @@ MAC-LOOP, JOB 6-sea-piece-by-piece
   with the same test.sh, and finished. Those are the numbers in part-4.txt.
 - The owner started the loop again for 2 more hours, with the newer loop.sh.
 - The Mac was asleep with its lid closed from about 11:11 to 11:28, while no job was running.
+
+MAC-LOOP, JOB 7-fast-sea (loop started again at 12:19 with the newer loop.sh)
+- Part 1 to 6: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times. I did not look at these pictures for black squares.
