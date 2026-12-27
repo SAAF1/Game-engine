@@ -522,14 +522,14 @@ So with four ships **about 20 of the card's 29 ms have nothing to do with pixels
 
 **The card gives no times** in the battle with this same test (job 15 part 3, job 16 part 4), from the first line on. Found by the AI on the Mac ([its notes](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/notes.txt)): the graphics card hangs twice within half a second, about a second after the first pictures, and then macOS ignores all further work. At least eight good runs had one such hang, so it is probably older than this branch and can freeze the viewer too. The cause is open, and nothing from `night/speed` is merged before it is found.
 
-**Overcast without shadow maps: four ships 24.1 → 21.2 ms, breeze 17.5 → 16.4** ([job 17](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/17-one-last-step), 0d4929f7, 2560×1440 at `Medium`, three rounds). Taking the savings back one at a time in the same run:
-| | Four ships, card / frame | Breeze, card / frame |
-|---|---|---|
-| Shadow maps for the light from above | +4.4 / **+5.0 ms** | +0.9 / **+1.7 ms** |
-| Glow, tones and sharpness each in a step of its own, as before | +0.4 / **-0.8** | +1.2 / **-0.5** |
-| No light from above at all | -0.6 / -1.0 | -0.5 / -0.6 |
+**Overcast without shadow maps: four ships 24.1 → 21.2 ms, two ships 22.1 → 19.5, breeze 17.5 → 16.4, calm 15.5 → 14.4** ([job 17](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/17-one-last-step), 0d4929f7, 2560×1440 at `Medium`, all six parts valid). Taking the savings back one at a time in the same run, in ms of the frame, the middle of three rounds:
+| | Four ships | Two ships | Breeze | Calm |
+|---|---|---|---|---|
+| Shadow maps for the light from above | **+5.0** | **+2.6** | **+1.7** | **+1.6** |
+| Glow, tones and sharpness each in a step of its own, as before | -0.8 | -1.2 | -0.5 | -0.5 |
+| No light from above at all | -1.0 | -0.9 | -0.6 | -0.2 |
 
-So the shadow maps were the saving. One last step instead of several moves about a quarter of the bytes and the card does a little less, but pictures don't come sooner: **bytes are not what limits the end of the picture**. Before it stays, it has to be clear why. Still to do for the light without shadows: closed rooms below deck.
+So the shadow maps were the saving. One last step instead of several moves about a quarter of the bytes and the card works 0.4 to 1.2 ms less, but pictures come *later* in all four scenes. **Bytes are not what limits the end of the picture.** Unless the reason is found and cured, the several steps come back. Still to do for the light without shadows: closed rooms below deck.
 
 **Round 15 of Gemini** ([texts](https://github.com/SAAF1/Game-engine/tree/gemini/round-15/docs/research/round15), [parts](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures/f)), checked against the code:
 - **Bugs in the night branches:** of nine, one is wrong (the "certain" crash of an empty table: `encase` always writes one element) and one was fixed already. Real, and sent to the threads: looking up from under water uses the wrong side of the surface, a loop in `corners.rs` without an end for very odd windows, roughness counted twice where kept waves are missing, and at the shore a `smoothstep` of no width and light below zero.

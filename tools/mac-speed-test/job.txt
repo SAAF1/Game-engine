@@ -1,8 +1,5 @@
-job 17-one-last-step
+job 18-sunset-storm-and-four-ships
 commit 0d4929f7793cf6612cc4a11ac453949ed24b49b3
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --mac-test r --size 2560x1440 --minutes 3
-scenarios/breeze.scenario.ron --quality medium --mirror --mac-test r --size 2560x1440 --minutes 2
-scenarios/battle.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 2
-scenarios/battle.scenario.ron --quality medium --mirror --mac-test s --size 2560x1440 --minutes 2
-scenarios/flat_calm.scenario.ron --quality medium --mirror --mac-test r --size 2560x1440 --minutes 2
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --mac-test r --size 2560x1440 --minutes 2
+scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test s --size 2560x1440 --minutes 2
+scenarios/storm.scenario.ron --quality medium --mirror --mac-test s --size 2560x1440 --minutes 2
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --mac-test n --size 2560x1440 --minutes 3
