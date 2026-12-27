@@ -1,7 +1,7 @@
 Notes from the AI that ran the test on the Mac (2026-12-27)
 
 ORDER AND CONDITIONS
-- Part 2 to 6 first, then part 1 again. The first try of part 1 was spoiled: its window was on another
+- Part 2 to 6 first, then part 7, then part 1 again, then part 2 again. The first try of part 1 was spoiled: its window was on another
   desktop, so nearly every line was "SKIPPED, because the window stayed hidden". It had measured "everything"
   at 16.2 ms before that. Its log is here as part-1-first-try.log.txt.
 - Other load: macOS's file sync service (fileproviderd) was seen using about 1 to 1.5 processor cores during that first
@@ -13,8 +13,9 @@ ORDER AND CONDITIONS
 - During part 3 (09:12 to 09:15) and part 4: graphics chip 99% busy, processor about 90% idle, no heat warning.
 
 SECTION 5, READINGS
-- refused.txt is empty: none of those words are in the logs of part 2 to 6 (part 6 still running) or the first try of part 1.
-- Copies of eng-view running: 1, read at 09:29 while part 6 ran. Not read between parts.
+- refused.txt is empty: none of those words are in the logs of part 2 to 7 or the first try of part 1.
+- Copies of eng-view running: 1, read at 09:29 while part 6 ran. Read at 09:31:22, between part 6 and 7: 0.
+  At that moment: memory free percentage 57%, swap used = 3791.38M.
 - memory_pressure, same moment: System-wide memory free percentage: 40%
 - vm.swapusage, same moment: total = 5120.00M  used = 3791.38M  free = 1328.62M  (encrypted)
   At 09:12 (part 3) it was: used = 3799.38M. So swap was already in use and did not grow.
@@ -25,3 +26,9 @@ BLACK SQUARES
 - squares-1.png, the ship window alone: first try of part 1, 50 s after its start, in the first "everything" line,
   camera on deck. Three solid black squares: over the sea, a man's back and the stairs. One picture only, so I can't say
   whether they flicker. In one picture of part 3 (about a minute after its start) there were none.
+
+PART 7, LOOKED AT ON THE SCREEN (six pictures of the ship window alone, 09:31:54 to 09:32:12, I looked at four)
+- The sea is there, with waves and foam. It is flat grey only in the line "without the sea", as it should be.
+- No black squares in those four pictures.
+- The picture moves: ship, sea and men change from picture to picture. Single pictures can't show whether it is smooth.
+- Taking the pictures may have disturbed the first lines (everything, without shadows, without the sea, without people) a little.
