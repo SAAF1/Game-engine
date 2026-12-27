@@ -112,3 +112,8 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - The harder the hit, the wider the band of foam along the planks. It drifts outward and fades like the ring of a splash. Under sail it adds little, because the wake is already there.
 - In `water.wesl` the cards of the old crest spray have softer edges when they are small and far away. In the one pair I compared, I couldn't see a difference.
 - **Hooks in files of others:** the length of `marks` in `struct Sea` of `water.wesl`, 24 instead of 12. **Off switch:** `NoSplashes`. **Cost:** the loop over the foam marks can be twice as long for each water pixel, but it skips marks that are out of reach. Not measured on a graphics card.
+
+**Step 5, done: seas come over the rail.** Pictures: `splash/6-over-before.jpg` and `6-over-after.jpg`, looking to the bow in 14 m/s of wind as it goes under.
+- Where the sea stands above the rail, the top of the wave tips over it, tears, and falls as far as the planks inside. The deeper the sea stood there, the more water. Step 3 already made those planks wet.
+- **Hooks in files of others:** none. **Off switch:** `NoSplashes`. **Cost:** the same cards as before, at a place that drew none until now, so nothing new to measure in principle. Close to the camera they cover more of the picture than spray outside.
+- **Left:** once down, the water is gone in a moment and only the wet planks stay. It should run across the deck. The water is taken to fall 1.1 m from the rail to the planks on every ship.
