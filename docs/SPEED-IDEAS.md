@@ -264,6 +264,8 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 
 **Leaving things out of the shadow maps saves nothing** ([part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-4.txt), two ships): not what can't be seen casting, not lighter men, not small things, not all three. Without any shadows a picture is 3.5 ms faster. So the cost must sit in the maps themselves or in reading them, which part c takes apart. **Part c** ([two ships, only two rounds, so rough](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-1.txt)): without shadows a picture is 5.0 ms faster, but with all maps empty and still read only 0.1. Smaller maps save 0.8, one sample instead of eight 0.7. So what is drawn into the maps isn't the cost. Having them is: three passes that start and end, and the reading.
 
+**Four ships and 400 men taken apart** ([part b](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-2.txt), 33.9 ms a picture). Leaving one thing out saves, in ms of the whole picture: building up to full size 5.7, sea 5.1, shadows 5.0, men 4.7, haze and drizzle 2.6 (half of the full-screen end), surface noise 1.2, glow 1.0. Mirror, corner shading, ropes: nothing sure. No single part is the culprit any more: 17 ms have to come from five of them.
+
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
 
 ## Eighth round: Gemini looks for what our sea lacks
