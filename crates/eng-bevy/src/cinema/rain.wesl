@@ -169,7 +169,7 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     let wide = max(blurred * metre, 0.7);
     // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
     // Few of them catch the light well: most are hardly there, and those few give the rain its depth.
-    let hidden = size * metre / wide * mix(0.2, 0.7, kind.z * kind.z);
+    let hidden = size * metre / wide * mix(0.25, 0.8, kind.z * kind.z);
     let side = f32((corner & 1u) * 2u) - 1.0;
     let front = select(-1.0, 1.0, corner == 2u || corner == 3u || corner == 4u);
     let spot = select(from_spot, to_spot, front > 0.0) + along * front * wide
@@ -277,10 +277,10 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     out.position = view.unjittered_clip_from_world * vec4(near + view.world_from_view[0].xyz * side * tall + vec3(0.0, top * tall, 0.0), 1.0);
     out.at = vec2(side, top);
     let ray = normalize(place - view.world_position);
-    // Half of what a droplet shows is the dark floor below it.
-    out.color = vec4(0.5 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), shown * mix(0.12, 0.55, kind.y * kind.y));
+    // Part of what a droplet shows is the dark floor below it.
+    out.color = vec4(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), shown * mix(0.2, 0.75, kind.y * kind.y));
     // Few throw droplets that can be seen.
-    out.state = vec4(age, own.z, 1.0 / (tall * metre), smoothstep(0.55, 1.0, kind.z));
+    out.state = vec4(age, own.z, 1.0 / (tall * metre), smoothstep(0.35, 1.0, kind.z));
     return out;
 }
 

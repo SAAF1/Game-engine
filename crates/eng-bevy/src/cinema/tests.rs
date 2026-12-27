@@ -398,6 +398,69 @@ fn a_wet_floor_mirrors_what_stands_on_it() {
     assert!(wet > 0.02, "the floor doesn't mirror the wall: {wet}");
 }
 
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn reflections_in_a_film_end_softly() {
+    let (mut app, target) = under(
+        Light::Overcast,
+        |choice| (choice.wetness, choice.rain) = (0.6, 0.0),
+        Quality::Medium,
+        |app| {
+            app.add_plugins(SurfacePlugin);
+        },
+    );
+    floor(&mut app, 0.05);
+    // A red wall one metre high. The film shows its top 23° below the middle of the picture, its foot at 14°.
+    let world = app.world_mut();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(12.0, 1.0));
+    let look = StandardMaterial { base_color: Color::linear_rgb(1.0, 0.0, 0.0), unlit: true, ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_xyz(0.0, 49.0, -6.0)));
+    let picture = view(&mut app, &target, Vec3::NEG_Z);
+    let red = |y: u32| {
+        let row = &picture[(y * SIZE) as usize..][..SIZE as usize];
+        row.iter().map(|pixel| pixel[0] - pixel[2]).sum::<f32>() / SIZE as f32
+    };
+    let rows: Vec<_> = (SIZE * 3 / 4..SIZE).map(red).collect();
+    let most = rows.iter().copied().fold(0.0, f32::max);
+    let step = rows.windows(2).map(|two| (two[0] - two[1]).abs()).fold(0.0, f32::max) / most;
+    assert!(most > 0.02 && step < 0.2, "{step:.2} of the reflection ends from one row to the next, at most {most}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn drops_ring_and_burst_on_a_wet_floor() {
+    let floor_in = |rain: f32, quality: Quality, roof: f32| {
+        let (mut app, target) = under(
+            Light::Overcast,
+            |choice| (choice.wetness, choice.rain) = (1.0, rain),
+            quality,
+            |app| {
+                app.add_plugins(SurfacePlugin);
+            },
+        );
+        floor(&mut app, 0.05);
+        roofs::put_up(app.world_mut(), roof, 20.0);
+        view(&mut app, &target, Vec3::new(0.0, -1.0, -1.0)).iter().map(|pixel| pixel[1]).collect::<Vec<_>>()
+    };
+    // How much neighboring pixels differ. Under a roof high above there are neither streaks nor splashes, but rings don't know
+    // of it.
+    let restless = |quality: Quality| {
+        let picture = floor_in(0.7, quality, 60.0);
+        picture.windows(2).map(|two| (two[0] - two[1]).abs()).sum::<f32>() / picture.iter().sum::<f32>()
+    };
+    let (rings, none) = (restless(Quality::Medium), restless(Quality::Low));
+    assert!(rings > 1.1 * none, "no rings to be seen: {rings}, and {none} without them");
+    // The same streaks fall at the same moment, whether what they land on is known or lies far below the floor.
+    let splashes = |rain: f32| {
+        let (with, without) = (floor_in(rain, Quality::Medium, 48.5), floor_in(rain, Quality::Medium, 20.0));
+        let light = without.iter().sum::<f32>() / without.len() as f32;
+        with.iter().zip(&without).filter(|(a, b)| **a > **b + 0.05 * light).count()
+    };
+    let (some, none) = (splashes(0.7), splashes(0.0));
+    assert!(some > 50 && 3 * none < some, "{some} pixels show splashes, and {none} without rain");
+}
+
 /// See `flicker.wesl`.
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 struct Flicker {}
