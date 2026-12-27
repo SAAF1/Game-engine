@@ -1105,6 +1105,10 @@ const FAR_LIGHT: f32 = 1.45;
 /// sea, mostly in a breeze: a gale has plenty already.
 const CAPS: f32 = 0.93;
 
+/// The lowest threshold far away, in standard deviations. A gale's own is lower, and there the thin foam between caps
+/// joined them into flat bands.
+const FAR_CAPS: f32 = 1.6;
+
 /// Tint of murky northern water.
 const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
 
@@ -1284,7 +1288,7 @@ fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     let soft = 0.15 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
     let over = near.x - (1.0 - local);
     // Fine bubbles drift off the strands, a thin veil that water shows through.
-    let veil = 0.35 * smoothstep(-0.55, 0.1, over);
+    let veil = 0.2 * smoothstep(-0.55, 0.1, over);
     let cover = max(smoothstep(-soft, soft, over), veil) * smoothstep(0.0, 0.05, local);
     return Foam(cover, saturate(0.1 + over / 0.7) * (0.6 + 0.4 * wide.x), 2.0 * near.zw * cover);
 }
@@ -1305,6 +1309,19 @@ fn unseen_tilt(variance: f32, to_eye: vec3<f32>) -> vec2<f32> {
 fn water_mirrors(cosine: f32, variance: f32) -> f32 {
     let deviation = sqrt(variance);
     return 0.02 + 0.98 * pow(1.0 - saturate(cosine), 5.0 * exp(-2.69 * deviation)) / (1.0 + 22.7 * pow(deviation, 1.5));
+}
+
+/// How much more of the sun ripples mirror here than Bevy's curve says. Real slopes follow a bell curve. Bevy's has long
+/// tails, in which a low sun paints water brown that is nowhere near its glitter.
+fn glint_shape(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
+    if lights.n_directional_lights == 0u {
+        return 1.0;
+    }
+    let half_way = saturate(dot(normal, normalize(to_eye + lights.directional_lights[0].direction_to_light)));
+    let up = max(half_way * half_way, 0.001);
+    // The slope that would mirror it, squared, in parts of the usual one.
+    let steep = (1.0 - up) / (up * max(pow(roughness, 4.0), 1e-6));
+    return max(exp(-steep) * (1.0 + steep) * (1.0 + steep), 0.02);
 }
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
@@ -1875,8 +1892,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
         // A narrow edge and a full middle, or caps would be gray smears. Holes stay in all of it.
-        let soft = 1.2 + sqrt(lost);
-        breaking = min(1.35 * smoothstep(-soft, soft, mixed - CAPS * sea.whitecaps), 0.72);
+        // Far away no lace fills a wide edge, so it would be a flat smear.
+        let blurred = smoothstep(0.02, 0.12, pixel);
+        let soft = mix(1.2, 0.45, blurred) + sqrt(lost);
+        breaking = min(1.35 * smoothstep(-soft, soft, mixed - max(CAPS * sea.whitecaps, FAR_CAPS * blurred)), 0.72);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
@@ -1927,7 +1946,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
-    pbr.material.reflectance = vec3(0.354);
+    let bell = select(1.0, mix(glint_shape(pbr.N, to_eye, mirror), 1.0, bubbles), windy);
+    pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
@@ -1938,7 +1958,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // the waves would look alike. This puts that of water in its place, for the sky here and for the ship below.
     let usual_share = F_AB(pbr.material.perceptual_roughness, square);
     let share = water_mirrors(square, 0.5 * (sea.roughness + water.hidden));
-    let corrected = mix(share / (0.02 * usual_share.x + usual_share.y), 1.0, bubbles);
+    // Bevy also dims the sky in what mirrors less than 2%. `bell` is about the sun alone.
+    let dimmed = min(0.99 * bell, 1.0) / 0.99;
+    let corrected = mix(share / (0.02 * bell * usual_share.x + usual_share.y), 1.0, bubbles) / dimmed;
     // The ship hides the sky behind it.
     pbr.specular_occlusion = corrected * mix(water.open, 1.0, bubbles) * (1.0 - ship.a);
     var light = apply_pbr_lighting(pbr);
