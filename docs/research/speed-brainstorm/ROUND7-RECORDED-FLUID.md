@@ -135,3 +135,22 @@ Budgeting **`24` simultaneous recorded fluid events** (`12` storm breakers + `4`
 2. **Kill Test 2 — The Repeat-Blindness Test (`< 2` hours once Test 1 runs):**
    - Spawn **12 simultaneous copies** of that **SINGLE** clip across the storm field using Domain Warping + Froude Scaling + Mirroring + Live Wind + Stochastic Droplet Thinning (`§3` tricks 1–5), render a 10-second battle video from the masthead camera, and ask a human reviewer to spot which splashes came from the same recording.
    - **Killed if:** two splashes are easily spotted as clones from the masthead view (meaning we need more than `4` clips per category or stronger low-frequency warp).
+
+---
+
+## 8. Live vs. Recorded Boundaries (Different Sea States, Ship Sizes, Low/Sinking Ships & Shores)
+
+Recorded 3D fluid playback is **NOT** all-or-nothing. Drawing a strict line between what stays **100% live** and what uses **1–2 s warped clips** prevents the "canned video" failure mode:
+
+| Always 100% LIVE & Interactive | Recorded Offline (`1–2 s` Clips, Warped Live) |
+| :--- | :--- |
+| **The entire ocean surface** (Sea State 0 glass → Sea State 9 hurricane + shallow-water refraction). | **Overhanging curling wave lips** (the brief 1–2 s fold past 90° that heightfields cannot form). |
+| **Gunwale overtopping tests** (`wave_y > gunwale_y` checked live around every ship's actual rail height — low rowboats and sinking ships naturally take on water constantly!). | **Initial 1 s lacy bow-slam / gunwale burst fan** (warped to the ship's rail spline and handing volume into the live deck water). |
+| **Standing / sloshing / flooding deck water** (live `64×32` ship-local shallow-water sheet or `512`-blob deck fluid reacting to roll, cannons, masts, and sinking). | **Cannonball / debris impact crowns** (1.5 s vertical plumes scaled by impact momentum). |
+| **All airborne droplet flight & collisions (`Track B`)** — live gravity, live gusting wind, live ship velocity, and live deck/hull bounces. | **Submerged bubble plume density shapes (`Track C`)** — stamped underneath and lit live. |
+
+### Honest Verdict Across Edge Cases
+- **Sea States 1 → 9:** Works cleanly. The live sea controls *when*, *how big*, and *how often* clips fire (`0` clips in SS 1; small snappy Froude-scaled clips in SS 4–5; massive slow barrels in SS 7–9).
+- **Tiny Rowboat vs. 100-Gun Ship:** Works cleanly by recording **3 generic hull-edge profiles** (sharp bow stem, curved flared cheek, flat rail/transom) rather than per-ship clips, warped to each ship's spline and Froude-scaled by `(immersion, speed)`.
+- **Low-Sitting / Sinking Ship:** **MUST NOT rely on recorded clips alone.** Live rail-overtopping feeds live deck fluid continuously; recorded clips only handle the dramatic 1-second spray burst at the rail lip.
+- **Smooth Beaches vs. Jagged Rocks / Piers:** Smooth beaches work well with warped plunging shore-breakers; **irregular rocky sea-stacks, caves, and pilings break pre-recorded clips** (water clips through rock). Use live ballistic droplets against the rock SDF on M1/M1 Pro, and optionally swap the hero ship's bow/deck box to **live narrow-band 3D GPU fluid (`256K–500K` particles)** on RTX 4070/4080 (`Ultra` tier).
