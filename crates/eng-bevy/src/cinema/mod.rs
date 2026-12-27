@@ -4,6 +4,8 @@
 mod file;
 mod finish;
 mod haze;
+mod rain;
+mod roofs;
 pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
@@ -11,6 +13,7 @@ mod tests;
 pub use file::*;
 pub use finish::Finish;
 pub use haze::Haze;
+pub use rain::{Rain, RainDetail, Rainy};
 
 use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
@@ -93,7 +96,7 @@ impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
         smooth::replace(app);
-        app.add_plugins((finish::FinishPlugin, haze::HazePlugin))
+        app.add_plugins((finish::FinishPlugin, haze::HazePlugin, rain::RainPlugin))
             .init_resource::<Without>()
             .init_resource::<Wetness>()
             // Before anything asks for a model.
@@ -102,7 +105,8 @@ impl Plugin for CinemaPlugin {
                 PreUpdate,
                 (
                     // The sky and the sun must always be those of the same light.
-                    (change_light, (load_sky, make_wet).run_if(resource_exists_and_changed::<Cinema>)).chain(),
+                    (change_light, (load_sky, make_wet, make_rain).run_if(resource_exists_and_changed::<Cinema>))
+                        .chain(),
                     light_the_world,
                     dress_cameras,
                     wait_for_sky.after(check_status),
@@ -128,6 +132,12 @@ fn change_light(mut cinema: ResMut<Cinema>, look: Res<Look>, mut status: ResMut<
 fn make_wet(cinema: Res<Cinema>, mut wetness: ResMut<Wetness>, mut asked: Local<Option<f32>>) {
     let asked = *asked.get_or_insert(wetness.0);
     wetness.0 = asked.max(cinema.choice.wetness);
+}
+
+/// As with [`make_wet`]. A game may set another number at any time: it holds until the light changes.
+fn make_rain(cinema: Res<Cinema>, mut rain: ResMut<Rain>, mut asked: Local<Option<f32>>) {
+    let asked = *asked.get_or_insert(rain.0);
+    rain.0 = asked.max(cinema.choice.rain);
 }
 
 /// The light this look shines with.
@@ -354,8 +364,15 @@ fn dress_cameras(
                 nits: scan.nits,
                 visibility: choice.visibility_km * 1000.0,
                 clear: choice.clear_m,
-                drizzle: choice.drizzle,
             });
+        }
+        if step.rain(look.quality) != RainDetail::Off {
+            let (sunlight, sun) = match scan.sun {
+                Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
+                None => (Vec3::NEG_Y, Vec3::ZERO),
+            };
+            let (sky, nits) = (sky.reflections.clone(), scan.nits);
+            camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail: step.rain(look.quality) });
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.

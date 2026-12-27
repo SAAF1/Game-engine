@@ -5,9 +5,7 @@
 //! pass can't know how far they are. They have none themselves: our spray and wet film are only drawn within 300 m, where it
 //! would be a tenth at most.
 
-use crate::scene::CurrentFrame;
 use bevy::{
-    anti_alias::taa::temporal_anti_alias,
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
         FullscreenShader,
@@ -15,7 +13,6 @@ use bevy::{
         prepass::{DepthPrepass, ViewPrepassTextures},
         schedule::{Core3d, Core3dSystems},
     },
-    ecs::query::QueryData,
     pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
@@ -47,8 +44,6 @@ pub struct Haze {
     pub visibility: f32,
     /// Metres that stay free of it.
     pub clear: f32,
-    /// From 0 to 1.
-    pub drizzle: f32,
 }
 
 #[derive(Component, ShaderType, Clone, Copy)]
@@ -57,8 +52,6 @@ pub struct HazeTerms {
     nits: f32,
     density: f32,
     clear: f32,
-    drizzle: f32,
-    time: f32,
 }
 
 #[derive(Component)]
@@ -86,26 +79,17 @@ impl Plugin for HazePlugin {
                     .before(main_transmissive_pass_3d)
                     .before(main_transparent_pass_3d)
                     .in_set(Core3dSystems::MainPass),
-            )
-            // Smoothing would rub out the drizzle, which falls too far between two pictures.
-            .add_systems(Core3d, draw_drizzle.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+            );
     }
 }
 
-fn extract(
-    mut commands: Commands,
-    cameras: Extract<Query<(RenderEntity, &Haze)>>,
-    now: Extract<Option<Res<CurrentFrame>>>,
-) {
-    let time = now.as_ref().map_or(0.0, |now| now.0.time.rem_euclid(600.0) as f32);
+fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Haze)>>) {
     for (entity, haze) in &cameras {
         let terms = HazeTerms {
             rotation: haze.rotation.inverse().into(),
             nits: haze.nits,
             density: -0.05f32.ln() / haze.visibility,
             clear: haze.clear,
-            drizzle: haze.drizzle,
-            time,
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }
@@ -114,7 +98,6 @@ fn extract(
 #[derive(Component)]
 pub struct HazePipeline {
     haze: CachedRenderPipelineId,
-    drizzle: CachedRenderPipelineId,
     format: TextureFormat,
     layout: BindGroupLayoutDescriptor,
 }
@@ -145,13 +128,13 @@ fn prepare(
                 ),
             ),
         );
-        let pipeline = |name: &'static str| RenderPipelineDescriptor {
-            label: Some(name.into()),
+        let pipeline = RenderPipelineDescriptor {
+            label: Some("haze".into()),
             layout: vec![layout.clone()],
             vertex: whole_picture.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: load_embedded_asset!(assets.as_ref(), "haze.wesl"),
-                entry_point: Some(name.into()),
+                entry_point: Some("haze".into()),
                 targets: vec![Some(ColorTargetState {
                     format,
                     blend: Some(BlendState::ALPHA_BLENDING),
@@ -161,8 +144,8 @@ fn prepare(
             }),
             ..default()
         };
-        let [haze, drizzle] = ["haze", "drizzle"].map(|name| pipelines.queue_render_pipeline(pipeline(name)));
-        commands.entity(camera).insert(HazePipeline { haze, drizzle, format, layout });
+        let haze = pipelines.queue_render_pipeline(pipeline);
+        commands.entity(camera).insert(HazePipeline { haze, format, layout });
     }
 }
 
@@ -173,37 +156,19 @@ type HazeView = (
     &'static HazeSky,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<HazeTerms>,
-    &'static HazeTerms,
 );
 
-type Shared<'w> = (
-    Res<'w, PipelineCache>,
-    Res<'w, ViewUniforms>,
-    Res<'w, ComponentUniforms<HazeTerms>>,
-    Res<'w, RenderAssets<GpuImage>>,
-);
-
-fn draw(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
-    let view = view.into_inner();
-    draw_with(view.2.haze, "haze", view, shared, ctx);
-}
-
-fn draw_drizzle(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
-    let view = view.into_inner();
-    if view.6.drizzle > 0.0 {
-        draw_with(view.2.drizzle, "drizzle", view, shared, ctx);
-    }
-}
-
-fn draw_with(
-    pipeline: CachedRenderPipelineId,
-    name: &'static str,
-    (target, prepass, haze, sky, view, index, _): <HazeView as QueryData>::Item<'_, '_>,
-    (pipelines, views, terms, images): Shared,
+fn draw(
+    view: ViewQuery<HazeView>,
+    pipelines: Res<PipelineCache>,
+    views: Res<ViewUniforms>,
+    terms: Res<ComponentUniforms<HazeTerms>>,
+    images: Res<RenderAssets<GpuImage>>,
     mut ctx: RenderContext,
 ) {
+    let (target, prepass, haze, sky, view, index) = view.into_inner();
     let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky)) = (
-        pipelines.get_render_pipeline(pipeline),
+        pipelines.get_render_pipeline(haze.haze),
         views.uniforms.binding(),
         terms.binding(),
         &prepass.depth,
@@ -212,12 +177,12 @@ fn draw_with(
         return;
     };
     let bindings = ctx.render_device().create_bind_group(
-        name,
+        "haze",
         &pipelines.get_bind_group_layout(&haze.layout),
         &BindGroupEntries::sequential((views, terms, &depth.texture.default_view, &sky.texture_view, &sky.sampler)),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-        label: Some(name),
+        label: Some("haze"),
         color_attachments: &[Some(target.get_unsampled_color_attachment())],
         ..default()
     });

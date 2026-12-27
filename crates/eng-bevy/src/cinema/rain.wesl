@@ -1,0 +1,234 @@
+// See rain.rs. Drawn after smoothing over frames, with the steady camera. The depth is still that of the shaken one.
+import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
+import bevy_render::{maths::quat_rotate, view::View};
+
+const FLOCKS = 8u;
+const NEAR_ROOFS = 4;
+/// Noise repeats after this many steps.
+const REPEAT = 255u;
+const WISP = 30.0;
+
+struct Rain {
+    flocks: array<vec4<f32>, 24>,
+    falls: array<vec4<f32>, 8>,
+    boxes: array<vec4<f32>, 3>,
+    folds: array<vec4<f32>, 3>,
+    shells: array<vec4<f32>, 3>,
+    roofs: array<mat4x4<f32>, 4>,
+    rotation: vec4<f32>,
+    lean: vec2<f32>,
+    nits: f32,
+    density: f32,
+    to_sun: vec3<f32>,
+    drop_size: f32,
+    sun: vec3<f32>,
+    shutter: f32,
+    eye_speed: vec3<f32>,
+    folded: u32,
+    drops: u32,
+    gloom: f32,
+}
+
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(1) var<uniform> rain: Rain;
+@group(0) @binding(2) var depth: texture_depth_2d;
+@group(0) @binding(3) var sky: texture_cube<f32>;
+@group(0) @binding(4) var sky_sampler: sampler;
+@group(0) @binding(5) var roofs: texture_2d_array<f32>;
+
+/// Three random numbers for three whole ones.
+fn random(seed: vec3<u32>) -> vec3<f32> {
+    var v = seed * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> vec3(16u);
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return vec3<f32>(v >> vec3(8u)) / 16777216.0;
+}
+
+/// Light that rain sends to the eye from the direction `ray`. A drop shows nearly the whole sky around it, and what the sun
+/// sends through it goes on almost the same way: against a low sun, rain glows.
+fn light(ray: vec3<f32>, blur: f32) -> vec3<f32> {
+    let up = quat_rotate(rain.rotation, normalize(vec3(ray.x, max(ray.y, 0.035), ray.z) + vec3(1e-4, 0.0, 0.0)));
+    // Cubemaps are left-handed.
+    let around = textureSampleLevel(sky, sky_sampler, up * vec3(1.0, 1.0, -1.0), blur).rgb * rain.nits;
+    let ahead = dot(ray, rain.to_sun);
+    let scattered = 0.0796 * 0.51 / pow(1.49 - 1.4 * ahead, 1.5);
+    return (around + rain.sun * scattered) * view.exposure;
+}
+
+/// Where the picture of the shaken camera shows what a steady one sees at `spot`. See haze.wesl.
+fn steady(spot: vec2<f32>) -> vec2<f32> {
+    let there = view.unjittered_clip_from_world * (view.world_from_clip * vec4(spot, 0.001, 1.0));
+    return 2.0 * spot - there.xy / there.w;
+}
+
+fn on_picture(place: vec2<f32>) -> vec2<f32> {
+    return (place / view.viewport.zw) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+}
+
+struct Streak {
+    @builtin(position) position: vec4<f32>,
+    /// From -1 to 1 across, and the same along.
+    @location(0) at: vec2<f32>,
+    @location(1) @interpolate(flat) color: vec4<f32>,
+}
+
+/// Whether something straight above keeps this place dry. Rain really comes in slanting, but nothing here knows of walls,
+/// and drops inside a house are worse than a dry step in front of its door.
+fn sheltered(place: vec3<f32>) -> bool {
+    for (var i = 0; i < NEAR_ROOFS; i++) {
+        let roof = rain.roofs[i];
+        if roof[3][3] == 0.0 {
+            break;
+        }
+        if roof_over(roof, i, place) > 0.05 {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Metres that the top of the thing `i` is above `place`.
+fn roof_over(roof: mat4x4<f32>, i: i32, place: vec3<f32>) -> f32 {
+    let at = roof * vec4(place, 1.0);
+    if any(at.xz <= vec2(0.0)) || any(at.xz >= vec2(1.0)) {
+        return -1000.0;
+    }
+    let size = vec2<f32>(textureDimensions(roofs));
+    // The fourth number of the third row says which picture is its own.
+    return textureLoad(roofs, vec2<i32>(at.xz * size), i32(round(at.w)) - 1, 0).r - at.y;
+}
+
+@vertex
+fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32) -> Streak {
+    var out: Streak;
+    out.position = vec4(0.0, 0.0, -1.0, 1.0);
+    // Larger boxes get more: one part of six, then two, then three.
+    let which = array(0u, 1u, 1u, 2u, 2u, 2u)[drop % 6u];
+    let flock = (drop / 6u) % FLOCKS;
+    let own = random(vec3(drop, 17u, 91u));
+    let room = rain.boxes[which];
+    let fall = rain.falls[flock];
+    let inside = fract(own + rain.flocks[which * FLOCKS + flock].xyz);
+    let away = room.xyz + (inside - 0.5) * room.w;
+    let end = away - (fall.xyz - rain.eye_speed) * rain.shutter;
+    let ahead = -vec3(view.world_from_view[2].xyz);
+    let near = min(dot(away, ahead), dot(end, ahead));
+    if near < 0.25 {
+        return out;
+    }
+    // Boxes begin and end softly.
+    let edge = min(inside, 1.0 - inside);
+    let distance = length(away);
+    var shown = smoothstep(0.0, 0.12, min(edge.x, min(edge.y, edge.z))) * smoothstep(0.3, 1.3, distance);
+    if shown <= 0.0 || sheltered(view.world_position + away) {
+        return out;
+    }
+    let from_clip = view.unjittered_clip_from_world * vec4(view.world_position + end, 1.0);
+    let to_clip = view.unjittered_clip_from_world * vec4(view.world_position + away, 1.0);
+    let half_picture = 0.5 * view.viewport.zw;
+    let from_spot = from_clip.xy / from_clip.w * half_picture;
+    let to_spot = to_clip.xy / to_clip.w * half_picture;
+    let path = to_spot - from_spot;
+    let along = path / max(length(path), 1e-3);
+    // Pixels in a metre at that distance.
+    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / near;
+    let size = rain.drop_size * fall.w * (0.7 + 0.6 * own.x);
+    // The camera is focused far away, so close to the lens a drop is a wide, faint streak.
+    let blurred = size + 0.004 * smoothstep(4.0, 0.5, near);
+    let wide = max(blurred * metre, 1.1);
+    // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
+    let hidden = 0.6 * size * metre / wide;
+    let side = f32((corner & 1u) * 2u) - 1.0;
+    let front = select(-1.0, 1.0, corner == 2u || corner == 3u || corner == 4u);
+    let spot = select(from_spot, to_spot, front > 0.0) + along * front * wide
+        + vec2(-along.y, along.x) * side * wide;
+    let clip = select(from_clip, to_clip, front > 0.0);
+    out.position = vec4(spot / half_picture * clip.w, clip.zw);
+    out.at = vec2(side, front);
+    // Mostly the sky above and behind the drop.
+    let ray = normalize(away);
+    out.color = vec4(light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0), 2.0 * shown * hidden) * 0.5;
+    return out;
+}
+
+@fragment
+fn rain_drops(in: Streak) -> @location(0) vec4<f32> {
+    // One pixel of the depth alone would make drops flicker at the edges of near things.
+    let still = steady(on_picture(in.position.xy));
+    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
+    let middle = vec2<i32>(floor(place));
+    var free = 0.0;
+    for (var i = 0; i < 9; i++) {
+        let at = middle + vec2(i % 3 - 1, i / 3 - 1);
+        let weight = saturate(1.5 - abs(vec2<f32>(at) + 0.5 - place)) * 0.5;
+        free += select(0.0, weight.x * weight.y, in.position.z > textureLoad(depth, at, 0));
+    }
+    let across = 1.0 - smoothstep(0.1, 1.0, abs(in.at.x));
+    let along = 1.0 - smoothstep(0.55, 1.0, abs(in.at.y));
+    return vec4(in.color.rgb, in.color.a * across * along * free);
+}
+
+fn smooth_noise(at: vec2<f32>, seed: u32) -> f32 {
+    let cell = floor(at);
+    let part = smoothstep(vec2(0.0), vec2(1.0), at - cell);
+    let a = vec2<u32>(vec2<i32>(cell)) & vec2(REPEAT);
+    let b = (a + 1u) & vec2(REPEAT);
+    let low = mix(random(vec3(a, seed)).x, random(vec3(b.x, a.y, seed)).x, part.x);
+    let high = mix(random(vec3(a.x, b.y, seed)).x, random(vec3(b, seed)).x, part.x);
+    return mix(low, high, part.y);
+}
+
+/// How thick the rain is in one shell, 1 on average.
+fn thickness(shell: i32, ray: vec3<f32>) -> f32 {
+    let start = rain.folds[shell];
+    let size = rain.shells[shell];
+    let there = ray * size.y;
+    // Along the way it falls, rain stays equally thick.
+    let foot = there.xz + rain.lean * there.y;
+    let fold = smooth_noise(start.xy + foot / size.z, 3u) + 0.5 * smooth_noise(start.xy + foot / size.z * 2.0, 5u);
+    let layer = size.x + there.y / (size.w * WISP);
+    let wisps = start.zw + foot / size.w;
+    let lower = floor(layer);
+    let one = smooth_noise(wisps, 11u + (u32(i32(lower)) & REPEAT) * 7u);
+    let two = smooth_noise(wisps, 11u + (u32(i32(lower) + 1) & REPEAT) * 7u);
+    let wisp = mix(one, two, smoothstep(0.0, 1.0, layer - lower));
+    // Mostly thin, with heavier showers in between.
+    let shower = 0.25 + 2.2 * smoothstep(0.45, 1.15, fold);
+    return shower * (0.6 + 0.8 * wisp);
+}
+
+/// Blended over the picture: all drops too far away to see one by one.
+@fragment
+fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let still = steady(on_picture(in.position.xy));
+    let far = view.world_from_clip * vec4(still, 0.001, 1.0);
+    let away = far.xyz / far.w - view.world_position;
+    let ray = normalize(away);
+    var thick = vec3(1.0);
+    if rain.folded != 0u {
+        thick = vec3(thickness(0, ray), thickness(1, ray), thickness(2, ray));
+    }
+    // Clouds hang at 900 m.
+    let most = min(900.0 / max(ray.y, 0.01), 20000.0);
+    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw - 0.5;
+    let first = vec2<i32>(floor(place));
+    let part = place - floor(place);
+    var amount = 0.0;
+    for (var i = 0; i < 4; i++) {
+        let beside = vec2(i & 1, i >> 1u);
+        let weight = select(1.0 - part, part, beside == vec2(1));
+        let code = textureLoad(depth, first + beside, 0);
+        let seen = min(length(away) * 0.001 / max(code, 1e-9), most);
+        // Metres of it in each shell. The first begins where drops are streaks.
+        let reach = clamp(vec3(seen) - vec3(12.0, 50.0, 180.0), vec3(0.0), vec3(38.0, 130.0, 20000.0));
+        amount += weight.x * weight.y * (1.0 - exp(-rain.density * dot(reach, thick)));
+    }
+    // The thicker it falls ahead, the less light comes through to the eye.
+    let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)));
+    return vec4(light(ray, 2.5) * shade, amount);
+}

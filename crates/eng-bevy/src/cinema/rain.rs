@@ -1,0 +1,520 @@
+//! Rain that falls in the world. Near drops are streaks as long as they fall while the shutter is open. Farther ones
+//! run together into veils that hang and lean with the wind. Drawn after smoothing over frames, which would erase it.
+//!
+//! No drop is stored. Each has a fixed place in one of three boxes that repeat through the whole world, so its place
+//! follows from the time alone: the camera moves through the rain and never takes it along.
+
+use super::roofs::{self, MOST_NEAR, Roofs};
+use crate::{
+    models::CameraCut,
+    scene::{CurrentFrame, Eye, Origin, SceneData, to_render},
+};
+use bevy::{
+    anti_alias::taa::temporal_anti_alias,
+    asset::{embedded_asset, load_embedded_asset},
+    core_pipeline::{
+        FullscreenShader,
+        prepass::{DepthPrepass, ViewPrepassTextures},
+        schedule::{Core3d, Core3dSystems},
+    },
+    prelude::*,
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
+        extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
+        render_asset::RenderAssets,
+        render_resource::{
+            binding_types::{sampler, texture_2d_array, texture_cube, texture_depth_2d, uniform_buffer},
+            *,
+        },
+        renderer::{RenderContext, ViewQuery},
+        sync_component::{SyncComponent, SyncComponentPlugin},
+        sync_world::RenderEntity,
+        texture::GpuImage,
+        view::{ExtractedView, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
+    },
+};
+use eng_core::DVec3;
+use eng_ocean::{GerstnerOcean, SeaState, WaterSurface};
+use serde::Deserialize;
+
+/// How hard it rains: 0 is dry, 0.2 a light drizzle, 0.5 a steady rain, 1 a heavy storm. A look sets at least its own.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rain(pub f32);
+
+impl Rain {
+    pub(crate) fn share(self) -> f32 {
+        if self.0.is_finite() { self.0.clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    /// Millimetres of water in an hour.
+    fn millimetres(self) -> f32 {
+        100.0 * self.share().powi(3)
+    }
+
+    /// How much of the light one metre of it takes away. Measured rain does about this.
+    fn density(self) -> f32 {
+        0.25e-3 * self.millimetres().powf(0.63)
+    }
+
+    /// Metres that an ordinary drop is wide. Harder rain has larger ones.
+    fn drop_size(self) -> f32 {
+        0.9e-3 * self.millimetres().max(0.05).powf(0.21)
+    }
+}
+
+/// What a quality step pays for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum RainDetail {
+    Off,
+    /// A third of the drops. Veils are plain, without the pass's costly noise.
+    Few,
+    Full,
+}
+
+impl RainDetail {
+    /// Drops in the hardest rain.
+    fn drops(self) -> u32 {
+        match self {
+            Self::Off => 0,
+            Self::Few => 12_000,
+            Self::Full => 36_000,
+        }
+    }
+}
+
+/// On an HDR camera without multisampling. Draws nothing while [`Rain`] is 0.
+#[derive(Component, Clone, Debug)]
+#[require(DepthPrepass)]
+pub struct Rainy {
+    /// A cubemap whose higher levels are ever more blurred.
+    pub sky: Handle<Image>,
+    pub rotation: Quat,
+    /// cd/m² for a 1 in the sky.
+    pub nits: f32,
+    /// The way sunlight goes, and its lux. Zero without a sun.
+    pub sunlight: Vec3,
+    pub sun: Vec3,
+    pub detail: RainDetail,
+}
+
+/// Metres along the sides of the boxes of drops.
+const BOXES: [f64; 3] = [7.0, 22.0, 70.0];
+/// Drops of the same speed. Each falls a little differently.
+const FLOCKS: usize = 8;
+/// How far ahead of the eye the middle of a box is, as a share of its side. What is behind isn't seen.
+const AHEAD: f64 = 0.42;
+/// Seconds that the shutter is open.
+const SHUTTER: f32 = 1.0 / 50.0;
+/// Metres to the three shells in which the veils show their folds, and the size of a fold and of a wisp in each.
+const SHELLS: [[f64; 3]; 3] = [[28.0, 11.0, 0.45], [95.0, 36.0, 1.5], [340.0, 130.0, 5.0]];
+/// Noise repeats after this many folds. The same as in the shader.
+const REPEAT: f64 = 256.0;
+/// A wisp is this many times longer than wide.
+const WISP: f64 = 30.0;
+
+#[derive(Component, ShaderType, Clone, Copy, Debug)]
+pub struct RainTerms {
+    /// Where each flock stands in each box, as a share of it.
+    flocks: [Vec4; BOXES.len() * FLOCKS],
+    /// Metres per second, and how large the drops are compared with ordinary ones.
+    falls: [Vec4; FLOCKS],
+    /// From the eye to the middle of each box, and its side.
+    boxes: [Vec4; 3],
+    /// Where the eye is in the noise of each shell: folds across, then wisps across.
+    folds: [Vec4; 3],
+    /// How far the wisps have fallen, the metres to the shell, and the sizes of a fold and a wisp.
+    shells: [Vec4; 3],
+    /// From the world to a roof's own box, where x and z go from 0 to 1.
+    roofs: [Mat4; MOST_NEAR],
+    /// Turns a direction in the world into one in the sky.
+    rotation: Vec4,
+    /// How far the rain is carried sideways for each metre it falls.
+    lean: Vec2,
+    nits: f32,
+    density: f32,
+    /// Towards the sun.
+    to_sun: Vec3,
+    /// Metres.
+    drop_size: f32,
+    /// Lux, after what the rain above takes away.
+    sun: Vec3,
+    shutter: f32,
+    /// How the camera moves, in metres per second.
+    eye_speed: Vec3,
+    /// Whether the veils have folds.
+    folded: u32,
+    drops: u32,
+    /// How much darker the veils are than the sky. Thick clouds come with hard rain.
+    gloom: f32,
+}
+
+#[derive(Component)]
+pub struct RainPictures {
+    sky: AssetId<Image>,
+    roofs: AssetId<Image>,
+}
+
+/// What the camera has on it for the moment being drawn.
+#[derive(Component)]
+struct Falling(RainTerms, Handle<Image>);
+
+impl SyncComponent<RenderApp> for Rainy {
+    type Target = (RainTerms, RainPictures, RainPipeline);
+}
+
+pub struct RainPlugin;
+
+impl Plugin for RainPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "rain.wesl");
+        app.init_resource::<Rain>()
+            .init_resource::<Roofs>()
+            .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
+            .add_systems(
+                PostUpdate,
+                (roofs::measure, roofs::follow, let_it_fall)
+                    .chain()
+                    .after(TransformSystems::Propagate)
+                    .run_if(any_with_component::<Rainy>),
+            );
+        // There is none without graphics, as in tests.
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render
+            .add_systems(ExtractSchedule, extract)
+            .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
+            .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+    }
+}
+
+/// The wind that rain falls through, in metres per second. Hand-written seas say nothing about it.
+fn wind(sea: Option<&SeaState>) -> DVec3 {
+    match sea.and_then(|sea| sea.wind.as_ref()) {
+        Some(wind) => {
+            let heading = wind.heading_deg.to_radians();
+            DVec3::new(heading.sin(), 0.0, -heading.cos()) * wind.wind_speed_10m * 0.8
+        }
+        None => DVec3::new(1.5, 0.0, 1.0),
+    }
+}
+
+/// How each flock falls, and how large its drops are. Large drops fall faster and lean less.
+fn falls(rain: Rain, wind: DVec3) -> [(DVec3, f32); FLOCKS] {
+    let ordinary = 3.0 + 3.8 * f64::from(rain.share()).sqrt();
+    std::array::from_fn(|i| {
+        let share = i as f64 / (FLOCKS - 1) as f64;
+        // Gusts carry some farther and some aside.
+        let turn = [0.03, -0.12, 0.09, -0.04, 0.14, -0.08, 0.05, -0.01][i];
+        let carried = eng_core::DQuat::from_rotation_y(turn) * wind * (1.08 - 0.2 * share);
+        (carried - DVec3::Y * ordinary * (0.72 + 0.56 * share), (0.6 + 0.9 * share) as f32)
+    })
+}
+
+/// What only a moving camera changes: its place, and how fast it goes.
+#[derive(Default)]
+struct Before {
+    at: DVec3,
+    time: f64,
+}
+
+fn eye_speed(before: &mut Option<Before>, eye: DVec3, time: f64, cut: bool) -> Vec3 {
+    let now = Before { at: eye, time };
+    let Some(before) = before.replace(now) else { return Vec3::ZERO };
+    let passed = time - before.time;
+    if cut || !(1e-3..=0.2).contains(&passed) {
+        return Vec3::ZERO;
+    }
+    let speed = ((eye - before.at) / passed).as_vec3();
+    // Faster than this it was a jump that nobody announced.
+    if speed.length() < 40.0 { speed } else { Vec3::ZERO }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn let_it_fall(
+    mut commands: Commands,
+    rain: Res<Rain>,
+    (eye, origin, frame, cut): (Res<Eye>, Res<Origin>, Res<CurrentFrame>, Option<Res<CameraCut>>),
+    data: Option<Res<SceneData>>,
+    roofs: Res<Roofs>,
+    cameras: Query<(Entity, &Rainy, Has<Falling>)>,
+    mut before: Local<Option<Before>>,
+    mut sea: Local<Option<GerstnerOcean>>,
+) {
+    let time = frame.0.time;
+    let speed = eye_speed(&mut before, eye.position, time, cut.is_some_and(|cut| cut.0));
+    let state = data.as_ref().and_then(|data| data.sea.as_ref());
+    if data.as_ref().is_some_and(|data| data.is_changed()) {
+        *sea = state.and_then(|sea| GerstnerOcean::new(sea.clone()).ok());
+    }
+    let (x, height, z) = eye.position.into();
+    let under_water = || sea.as_ref().is_some_and(|sea| height < 20.0 && height < sea.sample(x, z, time).height);
+    let dry = rain.share() == 0.0 || cameras.is_empty() || under_water();
+    for (camera, rainy, falling) in &cameras {
+        if dry || rainy.detail == RainDetail::Off {
+            if falling {
+                commands.entity(camera).remove::<Falling>();
+            }
+            continue;
+        }
+        let mut terms = terms(*rain, wind(state), &eye, time, rainy);
+        terms.eye_speed = speed;
+        for (slot, roof) in terms.roofs.iter_mut().zip(roofs.near(to_render(eye.position, &origin))) {
+            *slot = roof;
+        }
+        commands.entity(camera).insert(Falling(terms, roofs.picture()));
+    }
+}
+
+fn terms(rain: Rain, wind: DVec3, eye: &Eye, time: f64, rainy: &Rainy) -> RainTerms {
+    let ahead = eye.rotation * DVec3::NEG_Z;
+    let falls = falls(rain, wind);
+    let middle = falls[FLOCKS / 2].0;
+    let mut flocks = [Vec4::ZERO; BOXES.len() * FLOCKS];
+    for (b, side) in BOXES.into_iter().enumerate() {
+        let corner = eye.position + (ahead * AHEAD - 0.5) * side;
+        for (k, (fall, _)) in falls.iter().enumerate() {
+            let shift = (*fall * time - corner) / side;
+            flocks[b * FLOCKS + k] = shift.map(|part| part.rem_euclid(1.0)).as_vec3().extend(0.0);
+        }
+    }
+    // Veils stand along the way the rain falls, so what counts is where that line meets the height 0.
+    let lean = DVec3::new(middle.x, 0.0, middle.z) / -middle.y;
+    let foot = eye.position + lean * eye.position.y;
+    // Showers drift with the wind. Their folds change slowly against it.
+    let drifted = foot - wind * time * 0.9;
+    let noise = |at: f64, size: f64| (at / size).rem_euclid(REPEAT) as f32;
+    let density = rain.density();
+    RainTerms {
+        flocks,
+        falls: falls.map(|(fall, size)| fall.as_vec3().extend(size)),
+        boxes: BOXES.map(|side| (ahead * AHEAD * side).as_vec3().extend(side as f32)),
+        folds: SHELLS.map(|[_, fold, wisp]| {
+            let [a, b] = [drifted.x, drifted.z].map(|at| noise(at, fold));
+            let [c, d] = [drifted.x, drifted.z].map(|at| noise(at, wisp));
+            Vec4::new(a, b, c, d)
+        }),
+        shells: SHELLS.map(|[away, fold, wisp]| {
+            let fallen = noise(eye.position.y - middle.y * time, wisp * WISP);
+            Vec4::new(fallen, away as f32, fold as f32, wisp as f32)
+        }),
+        roofs: [Mat4::ZERO; MOST_NEAR],
+        rotation: rainy.rotation.inverse().into(),
+        lean: Vec2::new(lean.x as f32, lean.z as f32),
+        nits: rainy.nits,
+        density,
+        to_sun: -rainy.sunlight.normalize_or(Vec3::NEG_Y),
+        drop_size: rain.drop_size(),
+        sun: rainy.sun * (-density * 600.0).exp(),
+        shutter: SHUTTER,
+        eye_speed: Vec3::ZERO,
+        folded: u32::from(rainy.detail == RainDetail::Full),
+        drops: (rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
+        gloom: 0.4 * rain.share(),
+    }
+}
+
+fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy, Option<&Falling>)>>) {
+    for (entity, rainy, falling) in &cameras {
+        let mut entity = commands.entity(entity);
+        match falling {
+            Some(Falling(terms, roofs)) => {
+                entity.insert((*terms, RainPictures { sky: rainy.sky.id(), roofs: roofs.id() }));
+            }
+            None => {
+                entity.remove::<(RainTerms, RainPictures)>();
+            }
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct RainPipeline {
+    veil: CachedRenderPipelineId,
+    drops: CachedRenderPipelineId,
+    format: TextureFormat,
+    layout: BindGroupLayoutDescriptor,
+}
+
+/// The shader is only loaded once it rains.
+fn prepare(
+    mut commands: Commands,
+    pipelines: Res<PipelineCache>,
+    whole_picture: Res<FullscreenShader>,
+    assets: Res<AssetServer>,
+    cameras: Query<(Entity, &ExtractedView, Option<&RainPipeline>), With<RainTerms>>,
+) {
+    for (camera, view, old) in &cameras {
+        let format = view.target_format;
+        if old.is_some_and(|old| old.format == format) {
+            continue;
+        }
+        let layout = BindGroupLayoutDescriptor::new(
+            "rain",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::VERTEX_FRAGMENT,
+                (
+                    uniform_buffer::<ViewUniform>(true),
+                    uniform_buffer::<RainTerms>(true),
+                    texture_depth_2d(),
+                    texture_cube(TextureSampleType::Float { filterable: true }),
+                    sampler(SamplerBindingType::Filtering),
+                    texture_2d_array(TextureSampleType::Float { filterable: false }),
+                ),
+            ),
+        );
+        let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "rain.wesl");
+        let pipeline = |name: &'static str, vertex: VertexState| RenderPipelineDescriptor {
+            label: Some(name.into()),
+            layout: vec![layout.clone()],
+            vertex,
+            fragment: Some(FragmentState {
+                shader: shader.clone(),
+                entry_point: Some(name.into()),
+                targets: vec![Some(ColorTargetState {
+                    format,
+                    blend: Some(BlendState::ALPHA_BLENDING),
+                    write_mask: ColorWrites::COLOR,
+                })],
+                ..default()
+            }),
+            ..default()
+        };
+        let streak = VertexState { shader: shader.clone(), entry_point: Some("streak".into()), ..default() };
+        commands.entity(camera).insert(RainPipeline {
+            veil: pipelines.queue_render_pipeline(pipeline("rain_veil", whole_picture.to_vertex_state())),
+            drops: pipelines.queue_render_pipeline(pipeline("rain_drops", streak)),
+            format,
+            layout,
+        });
+    }
+}
+
+type RainView = (
+    &'static ViewTarget,
+    &'static ViewPrepassTextures,
+    &'static RainPipeline,
+    &'static RainPictures,
+    &'static ViewUniformOffset,
+    &'static DynamicUniformIndex<RainTerms>,
+    &'static RainTerms,
+);
+
+fn draw(
+    view: ViewQuery<RainView>,
+    pipelines: Res<PipelineCache>,
+    views: Res<ViewUniforms>,
+    uniforms: Res<ComponentUniforms<RainTerms>>,
+    images: Res<RenderAssets<GpuImage>>,
+    mut ctx: RenderContext,
+) {
+    let (target, prepass, rain, pictures, view, index, terms) = view.into_inner();
+    let (Some(veil), Some(drops), Some(views), Some(uniforms), Some(depth), Some(sky), Some(roofs)) = (
+        pipelines.get_render_pipeline(rain.veil),
+        pipelines.get_render_pipeline(rain.drops),
+        views.uniforms.binding(),
+        uniforms.binding(),
+        &prepass.depth,
+        images.get(pictures.sky),
+        images.get(pictures.roofs),
+    ) else {
+        return;
+    };
+    let bindings = ctx.render_device().create_bind_group(
+        "rain",
+        &pipelines.get_bind_group_layout(&rain.layout),
+        &BindGroupEntries::sequential((
+            views,
+            uniforms,
+            &depth.texture.default_view,
+            &sky.texture_view,
+            &sky.sampler,
+            &roofs.texture_view,
+        )),
+    );
+    let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+        label: Some("rain"),
+        color_attachments: &[Some(target.get_unsampled_color_attachment())],
+        ..default()
+    });
+    pass.set_bind_group(0, &bindings, &[view.offset, index.index()]);
+    pass.set_pipeline(veil);
+    pass.draw(0..3, 0..1);
+    pass.set_pipeline(drops);
+    pass.draw(0..6, 0..terms.drops);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rainy() -> Rainy {
+        Rainy {
+            sky: Handle::default(),
+            rotation: Quat::IDENTITY,
+            nits: 1.0,
+            sunlight: Vec3::ZERO,
+            sun: Vec3::ZERO,
+            detail: RainDetail::Full,
+        }
+    }
+
+    /// Where the shader puts a drop of a flock, in the world.
+    fn place(terms: &RainTerms, eye: &Eye, b: usize, flock: usize, own: Vec3) -> DVec3 {
+        let shift = terms.flocks[b * FLOCKS + flock].truncate();
+        let side = terms.boxes[b].w;
+        let inside = (own + shift).fract() - 0.5;
+        eye.position + (terms.boxes[b].truncate() + inside * side).as_dvec3()
+    }
+
+    #[test]
+    fn a_moving_camera_takes_no_drop_along() {
+        let at = |x: f64, turn: f64| Eye {
+            position: DVec3::new(9000.0 + x, 3.0, -4000.0),
+            rotation: eng_core::DQuat::from_rotation_y(turn),
+            fov_deg: 50.0,
+        };
+        let (rain, wind) = (Rain(0.7), DVec3::new(6.0, 0.0, 3.0));
+        for (b, side) in BOXES.into_iter().enumerate() {
+            for flock in 0..FLOCKS {
+                let own = Vec3::new(0.3, 0.7, 0.1 * flock as f32);
+                let places = [at(0.0, 0.0), at(0.4, 0.3)]
+                    .map(|eye| place(&terms(rain, wind, &eye, 500.0, &rainy()), &eye, b, flock, own));
+                // The same drop, or the one that stands a whole box beside it.
+                let apart = (places[1] - places[0]) / side;
+                assert!((apart - apart.round()).length() * side < 0.002, "box {b}, flock {flock}: {apart}");
+            }
+        }
+    }
+
+    #[test]
+    fn drops_fall_as_fast_as_their_streaks_say() {
+        let eye = Eye::default();
+        let now = |time| terms(Rain(0.5), DVec3::X * 5.0, &eye, time, &rainy());
+        let (one, two) = (now(100.0), now(100.01));
+        let moved = place(&two, &eye, 1, 3, Vec3::splat(0.5)) - place(&one, &eye, 1, 3, Vec3::splat(0.5));
+        let moved = moved - (moved / BOXES[1]).round() * BOXES[1];
+        assert!((moved / 0.01).distance(one.falls[3].truncate().as_dvec3()) < 0.01, "{moved}");
+    }
+
+    #[test]
+    fn harder_rain_is_thicker_and_faster() {
+        let hard = [0.0, 0.2, 0.5, 1.0].map(Rain);
+        assert!(hard.windows(2).all(|r| r[0].density() < r[1].density() && r[0].drop_size() < r[1].drop_size()));
+        // The hardest hides what is 700 m away. Drizzle hides nothing within 10 km.
+        let visibility = |rain: Rain| -0.05_f32.ln() / rain.density();
+        assert!((500.0..900.0).contains(&visibility(hard[3])) && visibility(hard[1]) > 10_000.0);
+        assert_eq!([-1.0, f32::NAN, 3.0].map(|r| Rain(r).share()), [0.0, 0.0, 1.0]);
+        let speed = |rain: Rain| falls(rain, DVec3::ZERO)[FLOCKS / 2].0.y;
+        assert!(speed(hard[3]) < speed(hard[1]) && speed(hard[1]) < -3.0);
+    }
+
+    #[test]
+    fn a_jump_leaves_no_long_streaks() {
+        let mut before = None;
+        let mut speed = |x: f64, time: f64, cut: bool| eye_speed(&mut before, DVec3::X * x, time, cut).x;
+        assert_eq!(speed(0.0, 0.0, false), 0.0);
+        assert!((speed(0.1, 0.02, false) - 5.0).abs() < 1e-4);
+        assert_eq!(speed(900.0, 0.04, false), 0.0);
+        assert_eq!(speed(900.1, 0.06, true), 0.0);
+        assert_eq!(speed(900.2, 9.0, false), 0.0);
+    }
+}

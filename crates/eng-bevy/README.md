@@ -39,10 +39,16 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Haze** takes the color of the sky at the horizon in each direction, so far water and ships sink into it. It is one pass
   over the solid parts of the picture, not Bevy's fog, which knows only one color. Glass, spray and hair are drawn after it and get
   no haze themselves. That is right nearby. A big pane kilometres away would look too clear.
-- **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
-  it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
+- **Rain, wetness and `clear_m`** belong to a light, and are the least there is: `--rain` and `--wet`, or the resources `Rain` and
+  `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
+- **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they
+  are and how fast they fall. Drops have places in the world, so a moving camera passes them, and streaks are as long as a
+  drop moves past the camera while a shutter is open. Farther than about 60 m they are veils. Both take their light from the sky
+  behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
+- **Roofs** (`cinema/roofs.rs`) keep drops out: a picture of each object's highest surfaces, taken once from its triangles. Only what is straight
+  above counts, because nothing knows where walls are. Land and anything longer than 150 m is no roof, nor is what is narrower than 0.8 m. At most 4 objects count at a time, the nearest.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
-- **Order of effects:** solid things, haze, see-through things, smoothing over frames, drizzle, glare, tone mapping, then `finish` (sharpness, corners, grain).
+- **Order of effects:** solid things, haze, see-through things, smoothing over frames, rain, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that

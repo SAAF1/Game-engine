@@ -209,10 +209,10 @@ fn glass_nearby_has_no_haze_whatever_is_behind_it() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
-fn drizzle_stands_still_with_the_time() {
+fn rain_stands_still_with_the_time() {
     // The share of pixels that change by a tenth of a drop between pictures of the same moment, and the greatest change.
     let changes = |ropes: usize| {
-        let (mut app, target) = under(Light::Overcast, |choice| choice.drizzle = 1.0, Quality::Medium, |_| {});
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.7, Quality::Medium, |_| {});
         // Before anything dark, drops show.
         card(&mut app, 60.0, 200.0, Color::BLACK, AlphaMode::Opaque);
         let world = app.world_mut();
