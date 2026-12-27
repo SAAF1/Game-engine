@@ -108,3 +108,13 @@ MAC-LOOP, JOB 9-many-ships
 - breeze_from_above with the SAME test (m), "everything": 26.97 ms (26.28 to 29.29) with 07055ad8 in job 6, 30.18 ms (29.44 to 31.50)
   with 01a870a4 here. So the newer version is about 3 ms slower in this scene, and not because of the test. Nearly all of it is in
   "ships, things, sea and sky": 14.54 ms then, 17.57 ms now. The other columns differ by 0.5 ms or less.
+
+MAC-LOOP, JOB 10-one-color-a-pixel (2d36f6f3)
+- Part 1 to 7: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times.
+- Looked at one picture each of part 1, 3, 5 and 6: the sea is there with waves and foam (nearly flat in flat_calm, as it should be),
+  rain and wet deck are there, no black squares.
+- breeze_from_above, test l, "everything": 27.78 ms (26.09 to 29.06) with 07055ad8 in job 6, 24.71 ms (23.50 to 25.61) here.
+  With 01a870a4 in between it was 30 to 31 ms (tests k and m). So the 3 ms are won back, and about 3 more.
+- live_sunset, test k, "everything": 19.55 ms (19.02 to 20.73) with 01a870a4 in job 9, 20.47 ms (20.09 to 21.45) here. The ranges
+  overlap, and the picture itself may have changed between these versions.
