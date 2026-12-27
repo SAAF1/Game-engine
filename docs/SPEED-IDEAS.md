@@ -141,6 +141,25 @@ On 27 December the code of `night/speed` (d1fde807) was read with one question: 
 
 **Two things the reading had wrong or didn't know:** it took shadows for 1.4 ms (speed test 2, one ship), but on GitHub's Mac they are the largest part of the battle. It took the simulation for 1.2 ms, but `battle_four_ships` takes 8.7 ms a step on one core of our Linux machine, so spare processor cores do help there.
 
+## Third round: Gemini's big swings
+Gemini was asked for [wild ideas](../collab/gemini/SPEED-BRAINSTORM.md) and handed in [twelve](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/SWINGS.md), read on 2026-12-27. The main sources exist. **Every saving in it is a guess,** many overlap with each other and with what is built, so they must not be added up.
+
+**Tested first, in this order:**
+1. **Men with stored poses.** All poses are worked out at build time and kept in one small texture. All but the nearest men are then drawn together, without bones. It removes three costs at once: the main thread's work on bones (found the same day: about half of 71 ms a picture with 400 men, on a slow machine), the bending of skins, and one draw per mesh. Killed if a man at 12 m looks stiff or jumps when he changes to the full model.
+2. **Ships keep their own shadows.** A hull's shadow on herself changes only as the sun turns, seen from her. Draw it again after a small turn, not in every picture. Sails, men and other ships stay live. First find out, here and without a Mac: after how many degrees does a reused shadow show?
+3. **A storm that hides work.** Haze, rain and smoke decide smoothly how much is spent behind them. First step: the sea ends where haze hides it.
+
+**Next, if the Mac's numbers point there:** far sky, sea and ships drawn about 10 times a second and turned with the camera; big steps through a pyramid of wave heights in place of up to 600 small ones; hulls floating on 16 slices; crews simulated on a deck that stands still.
+
+**Waits for a Mac that is often free:** a program that tries thousands of shader variants and keeps the fastest that looks the same ([paper](https://arxiv.org/abs/2612.40376)).
+
+**For Milestone 5:** smoke with stored light from four sides, and holes punched into a merged hull with loose planks only there.
+
+**Doubts:**
+- One pass inside the chip's tile memory is said to save 11 to 17 ms. Our own sum gives 0.3 ms for writing and reading one full-size picture, so the traffic can't explain that much, and it means replacing much of Bevy's renderer.
+- Drawing the screen's edges coarser needs changes to wgpu. We draw 44% of the pixels already, so it saves a share of what is left.
+- The saving for men counts shadow triangles that lighter men have removed since.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
