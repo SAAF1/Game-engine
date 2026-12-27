@@ -1419,6 +1419,10 @@ const HOLLOW: f32 = 1.6;
 /// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
 const FAR_LIGHT: f32 = 1.8;
 
+/// Waves less steep than this hide less of the sky from each other. A breeze's are a little steeper. A calm's swell
+/// tilts by a degree and hides nothing: measured against its own steepness, it lay on the horizon in black and white bars.
+const HIDES: f32 = 0.25;
+
 /// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
 /// sea, mostly in a breeze: a gale has plenty already.
 const CAPS: f32 = 0.93;
@@ -1526,7 +1530,7 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
         // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
         let coarse = smoothstep(0.02, 0.3, sqrt(length(dx) * length(dy)));
-        let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, 1e-6);
+        let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, HIDES);
         out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
