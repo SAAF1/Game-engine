@@ -1,0 +1,34 @@
+Benchmark 3
+scene: breeze.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 9 s
+
+Nothing else was to be done. Any picture the card lost is named above.
+
+part 19, exit code 0, run as ./eng-view, ended 17:20:50
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 Nothing else was to be done. Any picture the card lost is named above.
+   1 [2m2026-12-27T22:20:50.334771Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(510920574848)
+   1 [2m2026-12-27T22:20:49.181059Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1083v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+   1 [2m2026-12-27T22:20:49.181002Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1083v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+   1 [2m2026-12-27T22:20:49.155026Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1080v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+   1 [2m2026-12-27T22:20:49.154985Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1080v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+vm.swapusage: total = 5120.00M  used = 4498.38M  free = 621.62M  (encrypted)
+System-wide memory free percentage: 60%
