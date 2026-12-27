@@ -256,7 +256,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - They are part of the haze's pass, so the sea doesn't mirror them, and they stand still.
 - Cost: on Lavapipe at 1024 × 1024, looking at them, about 10 ms on top of 245 ms, which is within what the runs differ by. Not measured on a Mac.
 - Off switch: `low_clouds: 0` costs nothing, and the lowest quality has none.
-- Left: they are thinner and longer than the target's round heaps. Their warm colors are chosen for the evening; at noon they look dirty.
+- A second try made them rounder, with softer edges and more golden light. The picture shows that one.
+- Left: their warm colors are chosen for the evening; at noon they look dirty.
+
+**Step 6d, darker storm water, fewer caps far off.** Pictures: [`dark-sea.jpg`](../../docs/pictures/2026-12-27-night/look/dark-sea.jpg) (before, after, target) and [`glitter.jpg`](../../docs/pictures/2026-12-27-night/look/glitter.jpg) (towards the sun), without smoothing over time.
+- The brown, mossy speckles near the ship were the sun: Bevy's curve for rough surfaces has long tails, so a low sun shone faintly where it can't be mirrored. Slopes of water follow a bell curve. `glint_shape` in `water.wesl` corrects the sun by that. Its bright path stays.
+- Caps far away have a narrow edge, because no lace fills a wide one there, and in a gale only the higher crests turn white (`FAR_CAPS`). Smaller winds keep their number.
+- The veil of fine bubbles around foam is thinner.
+- Cost: one `exp` and about 20 multiplications per pixel of water in a wind, no new texture reads. Not timed here, not measured on a Mac. No switch of its own: it only corrects light that is worked out anyway, and a sea without wind skips it.
+- Left: the caps nearest to the ship are still larger and whiter in the storm than the target's, which shows a smaller wind.
 
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
