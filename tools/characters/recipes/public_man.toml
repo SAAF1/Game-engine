@@ -111,6 +111,22 @@ drop = 9
 ends = 15
 fabric = { color = [120, 30, 26], size = 1024, rough = 0.7, crumple = 1.2, wear = 0.2, stitch = [0.3], sheen = 0.6, photo = "../../../assets/references/public_man_photos/cotton.jpg", photo_depth = 1.2 }
 
+[many]                           # what men who share this model may look like, besides as he is here
+men = [                          # which skin goes with which hair
+    { skin = [180, 130, 104], hair = [122, 98, 70] },
+    { skin = [174, 120, 96], hair = [90, 56, 38] },
+    { skin = [164, 116, 90], hair = [104, 100, 95] },
+    { skin = [134, 90, 64], hair = [24, 19, 17] },
+    { skin = [106, 69, 49], hair = [22, 18, 16] },
+    { skin = [76, 49, 37], hair = [18, 15, 14] },
+    { skin = [158, 110, 84], hair = [70, 47, 31] },
+]
+shirt = [[200, 192, 174], [104, 114, 124], [116, 72, 58], [134, 116, 90], [62, 68, 80], [112, 104, 94]]
+trousers = [[156, 145, 124], [108, 90, 68], [70, 56, 45], [46, 49, 58], [98, 95, 89]]
+kerchief = [[46, 56, 78], [32, 31, 32], [146, 114, 62], [62, 76, 58], [174, 165, 146]]
+# How much lighter or darker one may be than another of the same colour.
+shade = { man = 0.08, shirt = 0.12, trousers = 0.15, kerchief = 0.12 }
+
 [shapes]
 blink_l = { eyeBlink_L = 1 }
 blink_r = { eyeBlink_R = 1 }

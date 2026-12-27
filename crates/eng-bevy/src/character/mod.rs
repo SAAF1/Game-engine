@@ -6,6 +6,7 @@
 
 mod gaze;
 mod kinds;
+mod looks;
 mod mesh;
 mod mips;
 mod moves;
@@ -22,7 +23,8 @@ use bevy::{
     prelude::*,
 };
 pub use gaze::Gaze;
-use kinds::Kind;
+use kinds::{AllDyes, Dyes, Kind};
+pub use looks::Looks;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;
@@ -67,6 +69,7 @@ struct Made {
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "common.wesl");
+        embedded_asset!(app, "dyes.wesl");
         embedded_asset!(app, "skin.wesl");
         embedded_asset!(app, "eye.wesl");
         embedded_asset!(app, "strands.wesl");
@@ -89,7 +92,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Cloth>>::default(),
                 MaterialPlugin::<Extended<Small>>::default(),
             ))
-            .add_plugins((gaze::plugin, moves::plugin, person::plugin))
+            .add_plugins((gaze::plugin, looks::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (get_wet, dress, renew, retune, forget).chain());
     }
@@ -150,11 +153,13 @@ fn dress(
             prepare_picture(&mut images, picture.id(), kind == Kind::Hair);
         }
         let mut on = commands.entity(entity);
+        let dyes = || Dyes::read(&extras.value);
         match kind {
             Kind::Skin { .. } => {
                 let pores = made.pores.get_or_insert_with(|| images.add(surface::pores())).clone();
-                let (_, new) =
-                    made.skin.entry(id).or_insert_with(|| (kind, skins.add(skin(kind, base, pores, &look, high))));
+                let (_, new) = made.skin.entry(id).or_insert_with(|| {
+                    (kind, skins.add(skin(kind, base, pores, [dyes(), Dyes::read_scalp(&extras.value)], &look, high)))
+                });
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Eye { .. } => {
@@ -165,19 +170,21 @@ fn dress(
                 made.strands.insert(mesh.id());
                 prepare_strands(&mut meshes, mesh.id());
                 let (_, new) =
-                    made.hair.entry(id).or_insert_with(|| (kind, hairs.add(surface::hair(base, &look, high))));
+                    made.hair.entry(id).or_insert_with(|| (kind, hairs.add(surface::hair(base, dyes(), &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Strands => {
                 made.lines.insert(mesh.id());
                 prepare_lines(&mut meshes, mesh.id());
-                let (_, new) =
-                    made.strand.entry(id).or_insert_with(|| (kind, threads.add(surface::strand(base, &look, high))));
+                let (_, new) = made
+                    .strand
+                    .entry(id)
+                    .or_insert_with(|| (kind, threads.add(surface::strand(base, dyes(), &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Cloth { .. } => {
                 let (_, new) =
-                    made.cloth.entry(id).or_insert_with(|| (kind, cloths.add(cloth(kind, base, &look, high))));
+                    made.cloth.entry(id).or_insert_with(|| (kind, cloths.add(cloth(kind, base, dyes(), &look, high))));
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Tears => {
@@ -187,8 +194,9 @@ fn dress(
                 continue;
             }
             Kind::Small { .. } => {
-                let (_, new) =
-                    made.small.entry(id).or_insert_with(|| (kind, smalls.add(small(kind, base, &look, high))));
+                let (_, new) = made.small.entry(id).or_insert_with(|| {
+                    (kind, smalls.add(small(kind, base, Dyes::read_all(&extras.value), &look, high)))
+                });
                 on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Mouth => continue,
@@ -251,9 +259,16 @@ fn renew(
     }
 }
 
-fn skin(kind: Kind, base: StandardMaterial, pores: Handle<Image>, look: &CharacterLook, high: bool) -> Extended<Skin> {
+fn skin(
+    kind: Kind,
+    base: StandardMaterial,
+    pores: Handle<Image>,
+    dyes: [Dyes; 2],
+    look: &CharacterLook,
+    high: bool,
+) -> Extended<Skin> {
     let Kind::Skin { sheet_mm } = kind else { unreachable!("kept with its own kind") };
-    surface::skin(base, sheet_mm, pores, look, high)
+    surface::skin(base, sheet_mm, pores, dyes, look, high)
 }
 
 fn eye(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Eye> {
@@ -261,14 +276,14 @@ fn eye(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> 
     surface::eye(base, iris, look, high)
 }
 
-fn cloth(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Cloth> {
+fn cloth(kind: Kind, base: StandardMaterial, dyes: Dyes, look: &CharacterLook, high: bool) -> Extended<Cloth> {
     let Kind::Cloth { sheen, sheet_cm, threads_per_cm, thin } = kind else { unreachable!("kept with its own kind") };
-    surface::cloth(base, sheen, sheet_cm * threads_per_cm, thin, look, high)
+    surface::cloth(base, sheen, sheet_cm * threads_per_cm, thin, dyes, look, high)
 }
 
-fn small(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Small> {
+fn small(kind: Kind, base: StandardMaterial, dyes: AllDyes, look: &CharacterLook, high: bool) -> Extended<Small> {
     let Kind::Small { sheen, thin } = kind else { unreachable!("kept with its own kind") };
-    surface::small(base, sheen, thin, look, high)
+    surface::small(base, sheen, thin, dyes, look, high)
 }
 
 /// Makes every material again when [`CharacterLook`] or [`CharacterDetail`] changes.
@@ -293,22 +308,25 @@ fn retune(
         made: &HashMap<AssetId<StandardMaterial>, Swapped<E>>,
         standard: &Assets<StandardMaterial>,
         all: &mut Assets<Extended<E>>,
-        make: impl Fn(Kind, StandardMaterial) -> Extended<E>,
+        make: impl Fn(Kind, StandardMaterial, &E) -> Extended<E>,
     ) {
         for (id, (kind, new)) in made {
             if let (Some(base), Some(mut old)) = (standard.get(*id), all.get_mut(new)) {
-                *old = make(*kind, base.clone());
+                let new = make(*kind, base.clone(), &old.extension);
+                *old = new;
             }
         }
     }
     if let Some(pores) = &made.pores {
-        again(&made.skin, &standard, &mut skins, |kind, base| skin(kind, base, pores.clone(), &look, high));
+        again(&made.skin, &standard, &mut skins, |kind, base, old| {
+            skin(kind, base, pores.clone(), [old.dyes, old.painted], &look, high)
+        });
     }
-    again(&made.eye, &standard, &mut eyes, |kind, base| eye(kind, base, &look, high));
-    again(&made.hair, &standard, &mut hairs, |_, base| surface::hair(base, &look, high));
-    again(&made.strand, &standard, &mut threads, |_, base| surface::strand(base, &look, high));
-    again(&made.cloth, &standard, &mut cloths, |kind, base| cloth(kind, base, &look, high));
-    again(&made.small, &standard, &mut smalls, |kind, base| small(kind, base, &look, high));
+    again(&made.eye, &standard, &mut eyes, |kind, base, _| eye(kind, base, &look, high));
+    again(&made.hair, &standard, &mut hairs, |_, base, old| surface::hair(base, old.dyes, &look, high));
+    again(&made.strand, &standard, &mut threads, |_, base, old| surface::strand(base, old.dyes, &look, high));
+    again(&made.cloth, &standard, &mut cloths, |kind, base, old| cloth(kind, base, old.dyes, &look, high));
+    again(&made.small, &standard, &mut smalls, |kind, base, old| small(kind, base, old.dyes, &look, high));
 }
 
 /// Lets go of materials when the model they came from is unloaded.
