@@ -31,6 +31,8 @@ const NEAR: f32 = 160.0;
 
 /// Cells of a patch, along and across the ship.
 pub const PATCH_CELLS: UVec2 = UVec2::new(96, 40);
+/// Cells along one side of a square. The same number is in the shader.
+pub const SQUARE_CELLS: u32 = 44;
 /// How far a patch reaches beyond the hull, in metres. Behind it is the start of the wake.
 pub const PATCH_SIDE: f32 = 10.0;
 pub const PATCH_BEHIND: f32 = 25.0;
@@ -204,7 +206,10 @@ pub fn sea_mesh() -> Mesh {
 
 /// Vertices are (across, 0, along), from 0 to 1.
 pub fn patch_mesh() -> Mesh {
-    let UVec2 { x: along, y: across } = PATCH_CELLS;
+    flat_mesh(PATCH_CELLS.x, PATCH_CELLS.y)
+}
+
+fn flat_mesh(along: u32, across: u32) -> Mesh {
     let corners = (0..=along)
         .flat_map(|z| (0..=across).map(move |x| [x as f32 / across as f32, 0.0, z as f32 / along as f32]))
         .collect();
@@ -217,6 +222,11 @@ pub fn patch_mesh() -> Mesh {
         })
         .collect();
     mesh(corners, indices)
+}
+
+/// A square of [`super::breaker`], from 0 to 1.
+pub fn square_mesh() -> Mesh {
+    flat_mesh(SQUARE_CELLS, SQUARE_CELLS)
 }
 
 fn mesh(corners: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
