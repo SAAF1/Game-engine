@@ -147,7 +147,9 @@ fn up(trail: &[TrailPoint], time: f64) -> DVec3 {
         None => trail.first().map_or(DVec3::Y, up),
         Some(0) => up(&trail[0]),
         Some(i) => {
-            up(&trail[i - 1]).lerp(up(&trail[i]), ((time - trail[i].time) / TRAIL_STEP).clamp(0.0, 1.0)).normalize()
+            let part = ((time - trail[i].time) / TRAIL_STEP).clamp(0.0, 1.0);
+            // Nothing is left halfway if she was turned right over in between.
+            up(&trail[i - 1]).lerp(up(&trail[i]), part).normalize_or(DVec3::Y)
         }
     }
 }
@@ -551,6 +553,15 @@ mod tests {
 
     fn sum(pools: &Pools, wanted: impl Fn(usize, usize) -> bool) -> f32 {
         (0..SQUARES).filter(|i| wanted(i % ACROSS, i / ACROSS)).map(|i| pools.depth[i]).sum()
+    }
+
+    #[test]
+    fn up_is_known_even_while_she_is_put_back_on_her_keel() {
+        let trail = trail(|time| if time < 5.0 { std::f64::consts::PI } else { 0.0 });
+        for i in 0..100 {
+            let up = up(&trail, 4.5 + f64::from(i) * 0.0125);
+            assert!((up.length() - 1.0).abs() < 1e-9, "{up}");
+        }
     }
 
     #[test]

@@ -96,5 +96,9 @@ fn left_by(m: Mark, rest: vec2<f32>, pixel: f32) -> Left {
         let seen = exp(-0.7 * k * k * pixel * pixel) * (1.0 - smoothstep(0.7, 1.0, r / m.reach)) * (1.0 - smoothstep(0.6, 1.0, old));
         left.slope = d / r * (0.32 * there * seen * sin(turned));
     }
+    // There is room for so many marks. The next to go has faded by then.
+    left.foam *= m.much;
+    left.milky *= m.much;
+    left.slope *= m.much;
     return left;
 }
