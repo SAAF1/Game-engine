@@ -70,3 +70,8 @@ MAC-LOOP, JOB 2b-beside-the-picture
 MAC-LOOP, JOB 3-what-is-left
 - All three parts: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
   All have graphics card times. I did not look at these pictures for black squares.
+
+MAC-LOOP, JOB 4-every-kind-of-sea
+- Part 1 (sea.scenario.ron) measured nothing: "test-hull.model.ron: no such model". The first package doesn't have that file.
+  It is now copied on the Mac from sandboxes/naval/scenarios to mac-speed-test/scenarios. It names a .glb that doesn't exist and
+  says "draw the colliders", so this scene may still need that. Part 1 was NOT run again: please ask for it in the next job.
