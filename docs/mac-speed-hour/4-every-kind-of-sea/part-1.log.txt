@@ -1,0 +1,1 @@
+scenarios/../out/../scenarios/test-hull.model.ron: no such model. Models that aren't in the repo have to be made first: the notes at the top of the scenario, or tools/cooker/README.md, say how
