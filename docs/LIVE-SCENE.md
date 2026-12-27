@@ -24,19 +24,19 @@ Use the first way that works.
 ### 2A. With the `gh` program, if it is signed in to GitHub
 ```sh
 cd ~/ship-at-sunset-2
-gh run download RUN_ID -R SAAF1/Game-engine -n live-scene-macos -D .
+gh run download 52063302267 -R SAAF1/Game-engine -n live-scene-macos -D .
 ```
 
 ### 2B. With the browser, if it is signed in to GitHub
-**Ask** the owner to open <https://github.com/SAAF1/Game-engine/actions/runs/RUN_ID>, scroll down to **Artifacts**, click **live-scene-macos** and tell you when it has downloaded. It is about 190 MB. Any GitHub account works, but without signing in there is no download. Then move `live-scene-macos.tar.gz` into `~/ship-at-sunset-2`. It may still be inside `live-scene-macos.zip`: unzip that first.
+**Ask** the owner to open <https://github.com/SAAF1/Game-engine/actions/runs/52063302267>, scroll down to **Artifacts**, click **live-scene-macos** and tell you when it has downloaded. It is about 190 MB. Any GitHub account works, but without signing in there is no download. Then move `live-scene-macos.tar.gz` into `~/ship-at-sunset-2`. It may still be inside `live-scene-macos.zip`: unzip that first.
 
 ### After 2A or 2B: check it, then unpack
 ```sh
 cd ~/ship-at-sunset-2
-echo "CHECKSUM  live-scene-macos.tar.gz" | shasum -a 256 -c -
+echo "578dec60deec252a3f20baf5fd912cbbfe9b7d82c97d1321c0b90e86dc776310  live-scene-macos.tar.gz" | shasum -a 256 -c -
 tar -xzf live-scene-macos.tar.gz && cd live-scene-macos && ls
 ```
-**If the check doesn't say `OK`, don't run the file.** Tell the owner and use 2C. GitHub's own Mac built this file from commit `COMMIT` of this repo and started it. It can be downloaded until 27 March 2027.
+**If the check doesn't say `OK`, don't run the file.** Tell the owner and use 2C. GitHub's own Mac built this file from commit `496bef78` of this repo and started it. It can be downloaded until 27 March 2027.
 
 ### 2C. Build it here
 Needs Apple's command line tools (`xcode-select -p` prints a path if they are there), `git`, `cargo` from [rustup](https://rustup.rs), [Node](https://nodejs.org) 22.15 or newer, [CMake](https://cmake.org) and Python 3.10 or newer. **Ask** once, with a list of what is missing, before installing.
