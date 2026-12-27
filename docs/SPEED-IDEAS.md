@@ -391,7 +391,8 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 - **From a deck the sea is no longer what costs most.** Calm, breeze and battle spend about 20 ms on the rest.
 - **It drizzles in every `Overcast` scene** (`drizzle: 0.35` in the look), also in the calm one. The fine rain costs 3.7 ms in the battle, and the end of the picture is as dear in the calm (7.5 ms against 3.6 at sunset). So a dry grey day is that much faster already, and the cheaper rain helps all of these scenes.
-- **The light of the sky, about 3 ms:** seen between two runs so far, not in one. A clean pair is in job 11.
+- **The light of the sky, 3 ms:** two ships, clean pair in job 11: 27.4 ms with many skies, 24.4 with one (`--one-sky`). It becomes the default.
+- **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
 - **What is left without rain and with one sky,** by earlier tests: building up to full size 3.5, shadows 2 to 3.5, surface noise 2.4, the depth pass 1. The rest, 5 to 6 ms, hasn't been taken apart yet: job 13.
 
 ## Thirteenth round: Gemini on what never goes away
