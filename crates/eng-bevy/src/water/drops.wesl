@@ -58,9 +58,9 @@ const AGAIN: f32 = 1.8;
 /// What covers less can't be seen.
 const LEAST: f32 = 0.004;
 /// Of the mist in the picture of clusters.
-const THICKEST: f32 = 0.75;
+const THICKEST: f32 = 0.77;
 /// How much of what is behind it mist hides at most. Only a wave between hull and sea is beaten to it.
-const MIST: f32 = 0.07;
+const MIST: f32 = 0.11;
 /// Seconds the picture's shutter is open.
 const SHUTTER: f32 = 0.012;
 
@@ -265,11 +265,12 @@ fn vertex(in: Vertex) -> Drop {
         tilt = mix(0.12, 0.35, s.slender) + 0.3 * chance(its, seed, 93u) + 0.6 * three * three;
         from_middle = 0.05 + 0.25 * three * s.size;
         slows = mix(0.45, 2.0, three * three);
-        size = s.size * mix(0.07, 0.3, pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
-        if kind >= 14u {
+        // Large pieces only in the first moment. After that fine drops and mist carry it.
+        size = s.size * mix(0.06, mix(0.26, 0.13, smoothstep(0.1, 0.4, one)), pow(chance(card, seed, 5u), 2.0)) * mix(1.25, 0.7, two);
+        if kind >= 13u {
             mist = 1.0;
             slows = 0.32;
-            size = s.size * mix(0.3, 0.7, three);
+            size = s.size * mix(0.2, 0.6, three);
         }
     } else if kind < 12u {
         // The crown: what leaves first flies highest.
@@ -343,7 +344,7 @@ fn vertex(in: Vertex) -> Drop {
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
     // Nothing larger holds together for long.
-    size = min(size, select(0.6, 0.42, wall && mist < 0.5) + 4.0 * mist);
+    size = min(size, select(0.6, 0.3, wall && mist < 0.5) + 4.0 * mist);
     size *= s.grows * mix(1.0 + select(1.9, 1.1, wall) * part, 1.0 + 4.0 * part, mist);
 
     // Never less than about a pixel, but then see-through.

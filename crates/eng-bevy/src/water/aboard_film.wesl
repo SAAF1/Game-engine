@@ -25,8 +25,8 @@ struct WetFilm {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let water = water_at(in.world_position.xyz);
-    let wetness = water.x;
-    if max(wetness * deck.soaks, water.y) < 0.02 {
+    let wetness = water.wet;
+    if max(wetness * deck.soaks, 20.0 * water.depth) < 0.02 {
         discard;
     }
     let p = (deck.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
@@ -48,30 +48,45 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // Water runs off soon. What is left stands in shallow pools, and the rest is only dark.
     let pools = 0.6 * noise(p * vec3(0.9, 0.9, 0.35) + 11.0) + 0.25 * spots + 0.15 * fine;
     var film = deck.soaks * smoothstep(0.0, 0.1, 0.9 * wetness - pools - 0.36);
-    // A sea that came aboard: clear, a hand deep, with ripples. White only in broken lines along its front.
+    // A sea that came aboard: white and torn where it has just come over or runs fast, clear behind.
     var white = 0.0;
     var waves = vec2(0.0);
+    var lumps = vec2(0.0);
     var stands = 0.0;
-    let deep = water.y * smoothstep(0.5, 0.8, up);
-    if deep > 0.01 {
-        let runs = running(in.world_position.xyz);
-        // Its edge has fingers a hand or two wide.
-        let edge = deep - 0.3 * noise(p * 2.3 + 5.0) - 0.15 * noise(vec3(p.x + 0.6 * p.z, 2.0, p.z - 0.6 * p.x) * 5.0);
-        let body = smoothstep(0.0, 0.1, edge);
+    var deep = 0.0;
+    if water.depth > 0.002 {
+        let fast = length(water.speed);
+        // Its edge has fingers a hand or two wide. What stands in it is under water as far as that reaches.
+        let torn = 0.6 * noise(p * 2.3 + 5.0) + 0.4 * noise(vec3(p.x + 0.6 * p.z, 2.0, p.z - 0.6 * p.x) * 6.0);
+        deep = water.depth - 0.05 * torn;
+        let reach = water.depth + 0.12 * water.foam * torn + 0.02;
+        let body = smoothstep(0.0, 0.015, deep) * (1.0 - smoothstep(reach - 0.02, reach + 0.02, water.above));
         film = max(film, body);
         stands = body;
+        let front = 1.0 - smoothstep(0.01, 0.05, deep);
+        // The pattern says how much foam it takes to turn a spot white.
+        let much = clamp(0.1 + 0.75 * water.foam + front * (0.12 + 0.14 * min(fast, 2.0)), 0.0, 0.85);
+        let turns = running(water);
         for (var i = 0; i < 2; i++) {
-            let q = p.xz - runs[i].xy + f32(i) * 0.77;
-            // Large holes and small bubbles, turned against each other. The pattern says how much foam it takes to
-            // turn a spot white.
+            let q = p.xz - turns[i].xy + f32(i) * 0.77;
+            // Large holes and small bubbles, turned against each other.
             let large = textureSampleGrad(foam, foam_sampler, q * 0.31, dx * 0.31, dy * 0.31);
             let turned = vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8);
             let small = textureSampleGrad(foam, foam_sampler, turned * 1.1, dx * 1.1, dy * 1.1);
-            let takes = 0.65 * large.x + 0.35 * small.x;
-            let much = mix(0.16, 0.6, body * (1.0 - smoothstep(0.03, 0.22, edge)));
-            white += (1.0 - runs[i].z) * body * smoothstep(takes - 0.07, takes + 0.07, much);
-            waves += (1.0 - runs[i].z) * body * (large.zw + 0.4 * small.zw);
+            let tiny = textureSampleGrad(foam, foam_sampler, turned.yx * 3.7, dx.yx * 3.7, dy.yx * 3.7);
+            let takes = 0.45 * large.x + 0.33 * small.x + 0.22 * tiny.x;
+            let here = body * (1.0 - turns[i].z);
+            // Thin at its edges, where the planks show through the bubbles, and lumpy where it is thick.
+            let thick = smoothstep(takes - 0.12, takes + 0.4, much);
+            white += here * thick * (1.15 - 0.5 * tiny.x);
+            lumps += here * (0.5 * small.zw + 0.5 * tiny.zw);
+            waves += here * (large.zw + 0.4 * small.zw);
         }
+        white = saturate(white);
+        // It lies calm in one place and is stirred up in another.
+        waves *= (0.15 + 1.5 * broad * broad) * (0.35 + 0.65 * min(fast, 1.0)) * smoothstep(0.0, 0.06, deep);
+        // Only what lies flat is a mirror.
+        waves *= smoothstep(0.5, 0.8, up);
     }
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
@@ -79,7 +94,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     pbr.V = calculate_view(in.world_position, false);
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     pbr.world_normal = world_normal;
-    pbr.N = normalize(world_normal + (vec3(broad, spots, fine) - 0.5) * 0.06 + vec3(waves.x, 0.0, waves.y) * mix(0.35, 0.9, stands));
+    pbr.N = normalize(world_normal + (vec3(broad, spots, fine) - 0.5) * 0.06 + vec3(waves.x, 0.0, waves.y) * mix(0.35, 0.9, stands)
+        + vec3(lumps.x, 0.0, lumps.y) * 1.6 * white);
     pbr.material.base_color = vec4(vec3(0.75 * white), 1.0);
     pbr.material.perceptual_roughness = mix(mix(mix(0.5, 0.13, film), 0.06, stands), 0.7, white);
     pbr.material.reflectance = vec3(0.354);
@@ -89,7 +105,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // The picture can't hold more than 65504, and the sun in still water comes near.
     light = min(light, vec3(200.0));
     // Planks that are dark already need less of it to look wet, and show through more.
-    let hides = mix(0.42, 0.74, deck.soaks);
+    // The deeper it stands, the less of them comes through.
+    let hides = mix(0.42, 0.74, deck.soaks) * mix(0.7, 1.0, smoothstep(0.0, 0.15, deep));
     let color = vec4(light, mix(mix(0.42 * damp, hides, stands), 0.92, white));
     return through_air(deck.air, main_pass_post_lighting_processing(pbr, color), in.world_position.xyz);
 }
