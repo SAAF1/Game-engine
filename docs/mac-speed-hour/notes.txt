@@ -210,3 +210,15 @@ MAC-LOOP, JOB 19-does-the-card-still-hang (537a352b)
   The hangs came in parts with a new version or another test.
 - Part 19 and 20: three different pictures each, all have graphics card times. battle 19.24 ms (18.28 to 20.12), breeze 16.42 ms (15.80 to 16.95).
 - The new way does remove the slow first picture: every odd part lists one of 330 to 422 ms for "everything", no even part lists any.
+
+MAC-LOOP, JOB 20-four-ships-many-starts (537a352b)
+- HANGS IN macOS's LOG, PER PART:
+  old way: part 1: 0, part 3: 0, part 5: 1 (15:24:07.582, 2 s after the start), part 7: 2 (15:25:22.832 and 15:25:22.958, then SHUT OUT:
+  only "SubmissionsIgnored", the program lost all later pictures), part 9, 11, 13, 15: 0.
+  new way: part 2, 4, 6, 8, 10, 12, 14, 16: 0. Part 17 and 18 (also the new way): 0.
+- Job 19 and 20 together: old way 3 hangs in 2 of 17 starts, new way none in 17 starts and 4 longer parts. Job 19 by part: 0 for each of its 20.
+  This speaks for the new way, but with so few hangs chance could still do it. More starts of the four ships would settle it.
+- Every odd part lists a slowest first picture of 327 to 418 ms, no even part lists any.
+- eng-view now names the lost pictures itself, in part 7: "pictures the card lost". That works.
+- Part 17 (test n, froze in job 18) went through: 21.58 ms (20.96 to 23.52). Part 18 (test t): 21.53 ms (20.78 to 22.49). Three different
+  pictures each.
