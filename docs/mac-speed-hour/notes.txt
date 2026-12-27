@@ -56,3 +56,4 @@ MAC-LOOP, JOB 1-open-sea
   Fixed on the Mac with a link source/out -> mac-speed-test/out, and the job started again. loop.sh itself is unchanged.
 - Second try, 09:55. Part 1: 6 pictures of the ship window while it measured, all different, so it moves. In the one I looked at
   (first line "everything") the sea is there with waves and foam, and no black squares. There are graphics card times.
+- Part 2, 09:59: 3 pictures of the ship window in the first line "everything", all different, so it moves. There are graphics card times.
