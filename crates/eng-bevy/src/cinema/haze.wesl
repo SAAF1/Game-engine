@@ -10,6 +10,7 @@ struct Haze {
     mist: f32,
     /// Where Bevy's (0, 0, 0) lies in the mist, in metres.
     mist_origin: vec3<f32>,
+    low_clouds: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -88,6 +89,48 @@ fn through_mist(away: vec3<f32>) -> f32 {
     return left;
 }
 
+/// The billows of a row of clouds, about 0.5 on average. `up` goes from 0 at the row's foot to 1 at its head.
+fn billows(way: vec2<f32>, up: f32, row: f32, stretch: f32) -> f32 {
+    let at = vec3(way.x * stretch + 31.0 * row, 1.6 * up + 5.0 * row, way.y * stretch + 17.0 * row);
+    let mean = 0.46 * cloud(at) + 0.24 * cloud(at * vec3(2.3, 2.07, 2.3)) + 0.14 * cloud(at * vec3(5.1, 4.6, 5.1))
+        + 0.1 * cloud(at * vec3(11.0, 9.9, 11.0)) + 0.06 * cloud(at * vec3(23.0, 20.7, 23.0));
+    // Averaging makes them all alike: spread them again.
+    return 0.5 + 1.45 * (mean - 0.5);
+}
+
+/// Small clouds with flat feet, painted on the sky in rows that get closer and smaller toward the horizon: their color, times
+/// how much of the sky they cover, and that.
+fn low_clouds(away: vec3<f32>) -> vec4<f32> {
+    const FIRST: f32 = 0.028;
+    let level = length(away.xz);
+    let steep = away.y / max(level, 1e-4);
+    if terms.low_clouds <= 0.0 || steep < FIRST || steep > 0.26 {
+        return vec4(0.0);
+    }
+    let way = away.xz / level;
+    // Not all at quite the same height.
+    let height = steep - 0.016 * cloud(vec3(way.x * 4.0 + 40.0, 3.5, way.y * 4.0 + 40.0)) - FIRST;
+    if height <= 0.0 {
+        return vec4(0.0);
+    }
+    let row = floor(sqrt(height / FIRST));
+    let size = FIRST * (2.0 * row + 1.0);
+    let up = (height - FIRST * row * row) / size;
+    let stretch = 1.19 / sqrt(size);
+    let billow = billows(way, up, row, stretch);
+    let thick = billow - mix(0.7, 0.47, terms.low_clouds) - 0.36 * pow(max(up - 0.12, 0.0), 1.3) - 0.5 * (1.0 - smoothstep(0.0, 0.14, up));
+    if thick <= 0.0 {
+        return vec4(0.0);
+    }
+    // Bright where it gets thinner toward the sun, and toward the top.
+    let side = vec2(-way.y, way.x);
+    let nearer = normalize(way + 0.02 * clamp(3.0 * dot(side, terms.air.sun.xz), -1.0, 1.0) * side);
+    let bright = smoothstep(0.0, 1.0, 0.5 + 2.8 * (billow - billows(nearer, up + 0.12, row, stretch)) + (up - 0.3) - 0.8 * thick);
+    let color = horizon(away) * mix(vec3(0.52, 0.55, 0.68), vec3(2.2, 1.75, 1.3), bright);
+    let covers = 0.92 * smoothstep(0.0, 0.08, thick) * smoothstep(0.01, 0.06, steep) * (1.0 - smoothstep(0.17, 0.26, steep));
+    return vec4(color * covers, covers);
+}
+
 /// Mist over the haze behind it.
 fn with_mist(haze: vec3<f32>, amount: f32, away: vec3<f32>) -> vec4<f32> {
     let through = through_mist(away);
@@ -106,7 +149,10 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         // As far down as up: below the horizon, looking into a wave's trough, there is no bright sky to blend into.
         let low = away.y / terms.air.band;
         let covered = exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0)));
-        return with_mist(horizon(away), covered, away * 20000.0);
+        let front = with_mist(horizon(away), covered, away * 20000.0);
+        let behind = low_clouds(away) * (1.0 - front.a);
+        let all = front.a + behind.a;
+        return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
     }
     let away = from_eye(spot(in.uv), distance_code);
     let left = light_left(terms.air, away);

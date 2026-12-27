@@ -187,6 +187,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Outside this job's files: two lines in `water/film.wesl` (`damp`).
 - Cost: one `smoothstep` per pixel of film. It goes away with the film.
 
+**Step 6c, clouds low over the horizon.** Picture: [`clouds.jpg`](../../docs/pictures/2026-12-27-night/look/clouds.jpg) (before, after, target), without smoothing over time.
+- `low_clouds` in a look, from 0 to 1, paints rows of small clouds with flat feet that get closer toward the horizon, lit from the sun's side. The evening of all `golden` looks has them, with a narrower `haze_band` of 3 degrees so that they show.
+- They are part of the haze's pass, so the sea doesn't mirror them, and they stand still.
+- Cost: on Lavapipe at 1024 × 1024, looking at them, about 10 ms on top of 245 ms, which is within what the runs differ by. Not measured on a Mac.
+- Off switch: `low_clouds: 0` costs nothing, and the lowest quality has none.
+- Left: they are thinner and longer than the target's round heaps. Their warm colors are chosen for the evening; at noon they look dirty.
+
+**A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
+
 ### Shore
 **Step 1, no wall of water: done.**
 - **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.

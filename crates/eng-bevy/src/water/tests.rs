@@ -187,6 +187,13 @@ impl Studio {
     }
 }
 
+/// The scene's rock is there for the check of the shaders. With any ground the sea is drawn on its mesh alone, which is
+/// coarser in a wind (see `REQ-gate-5-water.md`), so tests of the open sea do without.
+fn without_ground(data: &mut SceneData) {
+    let ground = super::shore::ground(data);
+    data.scenario.objects.retain(|object| ground.iter().all(|(name, _)| *name != object.name));
+}
+
 fn fake_sim() -> FakeSim {
     FakeSim::load(Path::new(SCENARIO)).unwrap()
 }
@@ -659,7 +666,10 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
     println!("| Sea | Hull away | Lens | Pixels | More than 5 cm off | Worst |");
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = Some(sea.clone()));
+        let mut studio = Studio::sized(FULL, &sim, false, |data| {
+            data.sea = Some(sea.clone());
+            without_ground(data);
+        });
         for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (2000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
             let fov = f64::to_radians(fov_deg);
             // High enough to look over the swell.
