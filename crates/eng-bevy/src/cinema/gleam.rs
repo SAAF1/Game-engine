@@ -3,7 +3,7 @@
 //!
 //! It can only mirror what the picture shows. Elsewhere the sky stays.
 
-use crate::surface::{WetPlaces, Wetness, how_wet};
+use crate::surface::{HowWet, WetPlaces};
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
@@ -25,7 +25,7 @@ use bevy::{
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
         texture::GpuImage,
-        view::{ExtractedView, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
+        view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
 };
 
@@ -79,12 +79,11 @@ impl Plugin for GleamPlugin {
 fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Gleam)>>,
-    wetness: Extract<Res<Wetness>>,
-    rain: Extract<Option<Res<super::Rain>>>,
+    everywhere: Extract<Option<Res<HowWet>>>,
     places: Extract<Option<Res<WetPlaces>>>,
 ) {
-    let splashed = places.as_ref().is_some_and(|places| places.any());
-    let wet = splashed || how_wet(**wetness, rain.as_deref().copied()) > DAMP;
+    let splashed = places.as_ref().map_or(0.0, |places| places.wettest());
+    let wet = everywhere.as_ref().map_or(0.0, |wet| wet.get()).max(splashed) > DAMP;
     for (entity, gleam) in &cameras {
         let mut entity = commands.entity(entity);
         if wet {
@@ -127,6 +126,7 @@ fn prepare(
                     texture_depth_2d(),
                     texture_cube(TextureSampleType::Float { filterable: true }),
                     sampler(SamplerBindingType::Filtering),
+                    texture_depth_2d(),
                 ),
             ),
         );
@@ -148,6 +148,7 @@ fn prepare(
 
 type GleamView = (
     &'static ViewTarget,
+    &'static ViewDepthStencilTexture,
     &'static ViewPrepassTextures,
     &'static GleamPipeline,
     &'static GleamSky,
@@ -163,12 +164,13 @@ fn draw(
     images: Res<RenderAssets<GpuImage>>,
     mut ctx: RenderContext,
 ) {
-    let (target, prepass, gleam, sky, view, index) = view.into_inner();
-    let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky)) = (
+    let (target, finished, prepass, gleam, sky, view, index) = view.into_inner();
+    let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(finished), Some(sky)) = (
         pipelines.get_render_pipeline(gleam.id),
         views.uniforms.binding(),
         terms.binding(),
         &prepass.depth,
+        finished.attachment.depth_stencil_views().depth_only_view(),
         images.get(sky.0),
     ) else {
         return;
@@ -184,6 +186,7 @@ fn draw(
             &depth.texture.default_view,
             &sky.texture_view,
             &sky.sampler,
+            finished,
         )),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {

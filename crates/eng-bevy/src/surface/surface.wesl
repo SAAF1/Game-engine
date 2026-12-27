@@ -16,7 +16,6 @@ struct SurfaceTerms {
     variation: f32,
     grime: f32,
     soak: f32,
-    wetness: f32,
     patina_color: vec3<f32>,
     patina: f32,
     untile: u32,
@@ -24,8 +23,8 @@ struct SurfaceTerms {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
-/// See `wet.rs`: rain, time and the number of wet places. Then each place with its radius, and how wet it is.
-@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage, read> places: array<vec4<f32>>;
+/// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then each place with its radius, and how wet it is.
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<storage, read> places: array<vec4<f32>>;
 
 /// How wet what happened here has left this place. `ragged` is 0 on average.
 fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
@@ -243,7 +242,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.
-    var wet = terms.wetness;
+    var wet = places[0].w;
     if places[0].z > 0.0 {
         wet = max(wet, splashed(in.world_position.xyz, 0.9 * (broad - 0.5) + 0.35 * (patches - 0.5)));
     }
@@ -267,11 +266,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // of it longest. It runs away between pebbles and into earth.
         var wettest = 0.12 * film * (1.0 - fibres);
         let level = smoothstep(0.93, 0.99, up) * (1.0 - ground) * (1.0 - fibres);
-        mirror = 0.2 * film * level;
+        // Seams break it, and no two boards shine alike.
+        mirror = 0.2 * film * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3));
         if level > 0.0 {
-            let hollow = rough_noise(at * vec3(0.8, 0.0, 0.4) + 11.0, pixel * 0.8) + 0.12 * (patches - 0.5) + 0.05 * corner
-                - 0.03 * edge - 0.08 * tone;
-            let depth = hollow - 0.84 + 0.3 * wet;
+            let hollow = rough_noise(at * vec3(0.8, 0.0, 0.4) + 11.0, pixel * 0.8) + 0.12 * (patches - 0.5) + 0.12 * corner
+                - 0.03 * edge - 0.03 * tone;
+            // Even in a downpour it covers only about a tenth.
+            let depth = hollow - 0.94 + 0.3 * wet;
             // Its rim is damp and dark before the mirror begins.
             color *= 1.0 - 0.3 * level * smoothstep(-0.05, 0.02, depth) * terms.soak;
             let puddle = level * smoothstep(0.0, 0.025, depth);

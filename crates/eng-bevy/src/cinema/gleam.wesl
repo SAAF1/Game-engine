@@ -8,11 +8,16 @@ struct Gleam {
     nits: f32,
 }
 
-/// The way of a reflection, looked along in steps that grow: from 10 cm to about 20 m in all.
-/// Longer steps jump over a bulwark.
-const STEPS = 28;
+/// The way of a reflection, looked along in steps that grow: from 10 cm to about 20 m in all. A puddle needs short ones, or
+/// they jump over a bulwark. In a film several ways are averaged, each with other steps.
 const FIRST = 0.1;
-const GROWTH = 1.22;
+const FINE = vec2(28.0, 1.22);
+const COARSE = vec2(13.0, 1.55);
+const WAYS = 3;
+/// How far the ways in a film spread, as slopes of the water.
+const ROUGH = 0.06;
+/// Less than this is not worth looking for.
+const LEAST = 0.03;
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> gleam: Gleam;
@@ -20,6 +25,8 @@ const GROWTH = 1.22;
 @group(0) @binding(3) var depth: texture_depth_2d;
 @group(0) @binding(4) var sky: texture_cube<f32>;
 @group(0) @binding(5) var sky_sampler: sampler;
+/// With what `depth` leaves out: shallow water.
+@group(0) @binding(6) var finished: texture_depth_2d;
 
 fn clamped(pixel: vec2<i32>) -> vec2<i32> {
     return clamp(pixel, vec2(0), vec2<i32>(textureDimensions(depth)) - 1);
@@ -59,40 +66,12 @@ fn colour(pixel: vec2<f32>) -> vec3<f32> {
     return textureLoad(picture, clamped(vec2<i32>(floor(pixel))), 0).rgb;
 }
 
-/// What stands on a wet floor takes the place of the sky in it. Everything else stays as it is.
-@fragment
-fn mirror(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let pixel = vec2<i32>(in.position.xy);
-    let old = textureLoad(picture, pixel, 0);
-    // Restless water writes 2.
-    if old.a <= 1.01 || old.a >= 1.5 {
-        return old;
-    }
-    let wet = saturate((old.a - 1.0) * 2.5);
-    let puddle = saturate(2.0 * wet - 1.0);
-    let film = saturate(2.0 * wet);
-    let done = vec4(old.rgb, 1.0);
-
-    let here = from_eye(pixel);
-    let down = along(pixel, here, vec2(0, 1));
-    let floor_up = normalize(cross(down, along(pixel, here, vec2(1, 0))));
-    let up = normalize(mix(select(-floor_up, floor_up, floor_up.y > 0.0), vec3(0.0, 1.0, 0.0), puddle));
-    let away = length(here);
-    let ray = reflect(here / away, up);
-    let facing = saturate(dot(up, -here / away));
-    let share = (0.02 + 0.98 * pow(1.0 - facing, 5.0)) * film * mix(0.7, 1.0, puddle);
-    if share < 0.01 {
-        return done;
-    }
-
-    // The depth is only known to a pixel. Seen from low down, the floor itself would seem to stand in the way.
-    let near = 0.001 * away + min(length(down), 0.03 * away);
-    // Neighbors take the same steps. Shifting them would turn the edges of reflections into dots.
-    var reach = FIRST + near;
+/// Metres to what lies in the way from `here`, or a negative number where the picture shows nothing there.
+fn hit(here: vec3<f32>, ray: vec3<f32>, near: f32, steps: vec2<f32>, start: f32) -> f32 {
+    var reach = start;
     var before = 0.0;
     var hidden = false;
-    var hit = false;
-    for (var i = 0; i < STEPS && !hit; i++) {
+    for (var i = 0; i < i32(steps.x); i++) {
         let spot = look(here + ray * reach);
         // A step out of the picture may have passed something at its edge.
         let was = hidden;
@@ -111,36 +90,86 @@ fn mirror(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 }
             }
             let there = look(here + ray * next);
-            hit = there.seen && there.behind < 0.1 + 0.05 * next + 2.0 * near;
-            if hit {
-                reach = next;
-                break;
+            if there.seen && there.behind < 0.1 + 0.05 * next + 2.0 * near {
+                return next;
             }
         }
         if !spot.seen {
             break;
         }
         before = reach;
-        reach *= GROWTH;
+        reach *= steps.y;
     }
-    if !hit {
+    return -1.0;
+}
+
+/// Evenly spread numbers for neighboring pixels. Where pictures are smoothed over time, others in each.
+fn dither(pixel: vec2<i32>) -> f32 {
+    let turn = select(0.0, 5.588238 * f32(view.frame_count % 64u), view.mip_bias < 0.0);
+    return fract(52.9829189 * fract(dot(vec2<f32>(pixel) + turn, vec2(0.06711056, 0.00583715))));
+}
+
+/// What stands on a wet floor takes the place of the sky in it. Everything else stays as it is.
+@fragment
+fn mirror(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let pixel = vec2<i32>(in.position.xy);
+    let old = textureLoad(picture, pixel, 0);
+    // Restless water writes 2.
+    if old.a <= 1.01 || old.a >= 1.5 {
+        return old;
+    }
+    let done = vec4(old.rgb, 1.0);
+    // Shallow water adds its alpha to that of the ground below. It has a mirror of its own.
+    if textureLoad(finished, pixel, 0) > textureLoad(depth, pixel, 0) * 1.0001 {
         return done;
     }
-    let end = look(here + ray * reach);
-    // A film is less smooth than a puddle: it draws reflections out, the more the farther away they stand.
-    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / away;
-    let spread = (1.0 - puddle) * min(0.09 * reach * metre, 0.06 * view.viewport.w);
-    let apart = fract(52.9829189 * fract(dot(vec2<f32>(pixel), vec2(0.06711056, 0.00583715))));
-    var there = vec3(0.0);
-    for (var i = 0; i < 5; i++) {
-        let aside = (f32(i) - 2.0 + apart - 0.5) * 0.5 * spread;
-        there += 0.2 * colour(end.pixel + vec2(0.25 * aside, aside));
-    }
-    let border = min(end.pixel, view.viewport.zw - end.pixel) / view.viewport.w;
-    let sure = saturate(min(border.x, border.y) * 12.0) * (1.0 - smoothstep(10.0, 20.0, reach)) * mix(1.0 / (1.0 + 0.3 * reach), 1.0, puddle);
+    let wet = saturate((old.a - 1.0) * 2.5);
+    let puddle = saturate(2.0 * wet - 1.0);
+    let film = saturate(2.0 * wet);
 
-    // Cubemaps are left-handed.
-    let turned = quat_rotate(gleam.rotation, ray) * vec3(1.0, 1.0, -1.0);
-    let instead = textureSampleLevel(sky, sky_sampler, turned, mix(2.0, 0.3, puddle)).rgb * gleam.nits * view.exposure;
-    return vec4(max(old.rgb + share * sure * (there - instead), 0.25 * old.rgb), 1.0);
+    let here = from_eye(pixel);
+    let away = length(here);
+    let to_eye = -here / away;
+    let down = along(pixel, here, vec2(0, 1));
+    let floor_up = normalize(cross(down, along(pixel, here, vec2(1, 0))));
+    var up = normalize(mix(select(-floor_up, floor_up, floor_up.y > 0.0), vec3(0.0, 1.0, 0.0), puddle));
+    let facing = saturate(dot(up, to_eye));
+    var share = (0.02 + 0.98 * pow(1.0 - facing, 5.0)) * film * mix(0.7, 1.0, puddle);
+    // Fades to nothing where it isn't looked for any more.
+    share *= smoothstep(LEAST, 2.0 * LEAST, share);
+    if share <= 0.0 {
+        return done;
+    }
+    // A film is nowhere quite level: where it is thicker, it shows something a little higher or lower.
+    let flat_eye = normalize(vec3(to_eye.x, 0.0, to_eye.z) + vec3(1e-4, 0.0, 0.0));
+    up = normalize(up + flat_eye * 0.1 * (film - 0.6) * (1.0 - puddle));
+
+    // The depth is only known to a pixel. Seen from low down, the floor itself would seem to stand in the way.
+    let near = 0.001 * away + min(length(down), 0.03 * away);
+    let smooth_water = puddle > 0.5;
+    let ways = select(WAYS, 1, smooth_water);
+    let apart = dither(pixel);
+    var change = vec3(0.0);
+    // Ways that meet nothing count too: they keep the sky. So no reflection in a film ends at a sharp line.
+    for (var i = 0; i < ways; i++) {
+        let part = (f32(i) + apart) / f32(ways);
+        let round = 6.2832 * fract(1.618 * f32(i) + 7.0 * apart);
+        let off = ROUGH * (1.0 - puddle) * sqrt(-log(1.0 - 0.95 * part)) * vec2(cos(round), sin(round));
+        var ray = reflect(-to_eye, normalize(up + vec3(off.x, 0.0, off.y)));
+        // Into the floor there is nothing to see.
+        ray += up * max(0.0, 0.01 - dot(ray, up));
+        let steps = select(COARSE, FINE, smooth_water);
+        let reach = hit(here, ray, near, steps, (FIRST + near) * select(pow(steps.y, fract(apart + 0.618 * f32(i))), 1.0, smooth_water));
+        if reach < 0.0 {
+            continue;
+        }
+        let end = look(here + ray * reach);
+        let border = min(end.pixel, view.viewport.zw - end.pixel) / view.viewport.w;
+        let sure = smoothstep(0.0, 0.15, min(border.x, border.y)) * (1.0 - smoothstep(8.0, 20.0, reach)) * mix(1.0 / (1.0 + 0.3 * reach), 1.0, puddle);
+        // Cubemaps are left-handed.
+        let turned = quat_rotate(gleam.rotation, ray) * vec3(1.0, 1.0, -1.0);
+        let instead = textureSampleLevel(sky, sky_sampler, turned, mix(2.0, 0.3, puddle)).rgb * gleam.nits * view.exposure;
+        change += sure * (colour(end.pixel) - instead);
+    }
+    return vec4(max(old.rgb + share * change / f32(ways), 0.25 * old.rgb), 1.0);
 }

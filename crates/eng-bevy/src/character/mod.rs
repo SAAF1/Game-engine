@@ -13,10 +13,7 @@ mod person;
 mod surface;
 mod swatches;
 
-use crate::{
-    cinema::Rain,
-    surface::{Wetness, how_wet},
-};
+use crate::surface::HowWet;
 use bevy::{
     asset::embedded_asset,
     gltf::GltfMaterialExtras,
@@ -102,9 +99,9 @@ impl Plugin for CharacterPlugin {
 }
 
 /// In steps, so that slowly rising wetness doesn't make all materials again for every picture.
-fn get_wet(wetness: Option<Res<Wetness>>, rain: Option<Res<Rain>>, mut look: ResMut<CharacterLook>) {
-    let Some(wetness) = wetness else { return };
-    let wet = (how_wet(*wetness, rain.as_deref().copied()) * 32.0).round() / 32.0;
+fn get_wet(everywhere: Option<Res<HowWet>>, mut look: ResMut<CharacterLook>) {
+    let Some(everywhere) = everywhere else { return };
+    let wet = (everywhere.get() * 32.0).round() / 32.0;
     if look.wet != wet {
         look.wet = wet;
     }

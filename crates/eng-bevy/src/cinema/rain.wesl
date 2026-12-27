@@ -132,8 +132,8 @@ fn highest_roof(place: vec3<f32>) -> f32 {
 fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32) -> Streak {
     var out: Streak;
     out.position = vec4(0.0, 0.0, -1.0, 1.0);
-    // Most are where they show best: across a deck or a yard.
-    let which = array(0u, 1u, 1u, 1u, 2u, 2u)[drop % 6u];
+    // Rain is seen by its many faint streaks some way off, not by the few that pass before the eye.
+    let which = array(0u, 1u, 1u, 2u, 2u, 2u)[drop % 6u];
     let flock = (drop / 6u) % FLOCKS;
     let own = random(vec3(drop, 17u, 91u));
     let kind = random(vec3(drop, 53u, 29u));
@@ -150,7 +150,7 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     // Boxes begin and end softly.
     let edge = min(inside, 1.0 - inside);
     let distance = length(away);
-    var shown = smoothstep(0.0, 0.12, min(edge.x, min(edge.y, edge.z))) * smoothstep(0.3, 1.3, distance);
+    var shown = smoothstep(0.0, 0.12, min(edge.x, min(edge.y, edge.z))) * smoothstep(0.4, 5.0, distance);
     if shown <= 0.0 || sheltered(view.world_position + away) {
         return out;
     }
@@ -163,13 +163,13 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     let along = path / max(length(path), 1e-3);
     // Pixels in a metre at that distance.
     let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / near;
-    let size = rain.drop_size * fall.w * (0.55 + 1.3 * kind.x * kind.x * kind.x);
+    let size = rain.drop_size * fall.w * (0.45 + 0.5 * kind.x * kind.x * kind.x);
     // The camera is focused far away, so close to the lens a drop is a wide, faint streak.
-    let blurred = size + 0.004 * (1.0 - smoothstep(0.5, 4.0, near));
-    let wide = max(blurred * metre, 0.9);
+    let blurred = size + 0.002 * (1.0 - smoothstep(0.5, 4.0, near));
+    let wide = max(blurred * metre, 0.7);
     // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
     // Few of them catch the light well: most are hardly there, and those few give the rain its depth.
-    let hidden = size * metre / wide * mix(0.22, 1.0, kind.z * kind.z);
+    let hidden = size * metre / wide * mix(0.2, 0.7, kind.z * kind.z);
     let side = f32((corner & 1u) * 2u) - 1.0;
     let front = select(-1.0, 1.0, corner == 2u || corner == 3u || corner == 4u);
     let spot = select(from_spot, to_spot, front > 0.0) + along * front * wide
@@ -209,8 +209,8 @@ struct Splash {
     /// From -1 to 1 across, and from 0 at the floor to 1.
     @location(0) at: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
-    /// How old it is, from 0 to 1, a random number, and the size of a pixel.
-    @location(2) @interpolate(flat) state: vec3<f32>,
+    /// How old it is, from 0 to 1, a random number, the size of a pixel, and how well its droplets show.
+    @location(2) @interpolate(flat) state: vec4<f32>,
 }
 
 /// Metres around the eye that splashes are drawn.
@@ -262,7 +262,8 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     }
     floor_at = place;
     let away = distance(place, view.world_position);
-    let tall = (0.035 + 0.045 * own.z) * (0.6 + 0.4 * rain.drop_size / 0.0024);
+    let kind = random(vec3(number, rain.splash + u32(beat), 67u));
+    let tall = (0.022 + 0.055 * kind.x * kind.x) * (0.6 + 0.4 * rain.drop_size / 0.0024);
     // Pixels in a metre there.
     let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / clip.w;
     let shown = (1.0 - smoothstep(0.65 * SPLASHES, 0.9 * SPLASHES, away)) * smoothstep(0.5, 1.2, away) * smoothstep(1.0, 4.0, tall * metre);
@@ -276,8 +277,10 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     out.position = view.unjittered_clip_from_world * vec4(near + view.world_from_view[0].xyz * side * tall + vec3(0.0, top * tall, 0.0), 1.0);
     out.at = vec2(side, top);
     let ray = normalize(place - view.world_position);
-    out.color = vec4(light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), 0.6 * shown);
-    out.state = vec3(age, own.z, 1.0 / (tall * metre));
+    // Half of what a droplet shows is the dark floor below it.
+    out.color = vec4(0.5 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), shown * mix(0.12, 0.55, kind.y * kind.y));
+    // Few throw droplets that can be seen.
+    out.state = vec4(age, own.z, 1.0 / (tall * metre), smoothstep(0.55, 1.0, kind.z));
     return out;
 }
 
@@ -294,11 +297,12 @@ fn rain_splashes(in: Splash) -> @location(0) vec4<f32> {
         // Each lands in its own time, or they would end up in a row.
         let flown = age * (1.0 + 0.9 * own.x);
         let drop = vec2(aside * flown, up * 4.0 * flown * (1.0 - flown));
-        let real = 0.05 + 0.05 * own.y;
+        let real = 0.03 + 0.06 * own.x * own.y;
         let shown = max(real, 0.8 * pixel);
         // Smaller than a pixel, it only brightens it.
         amount += step(flown, 1.0) * real * real / (shown * shown) * (1.0 - smoothstep(0.4, 1.0, distance(in.at, drop) / shown));
     }
+    amount *= in.state.w;
     let open = 0.12 + 0.5 * age;
     let rim = 0.35 * sqrt(age) * (1.0 - age);
     let wall = 1.0 - smoothstep(0.0, 0.12 + pixel, abs(abs(in.at.x) - open * (0.6 + in.at.y)));

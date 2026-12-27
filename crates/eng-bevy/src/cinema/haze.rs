@@ -127,7 +127,7 @@ fn fill_the_air(cameras: Query<&Haze>, mut air: ResMut<Air>) {
     air.set_if_neq(cameras.iter().next().map(Air::from).unwrap_or_default());
 }
 
-type NeedsDepth = Or<(Added<Haze>, Added<Rainy>)>;
+type NeedsDepth = Or<(Added<Haze>, Added<Rainy>, Added<super::gleam::Gleam>)>;
 
 /// The passes read how far everything is.
 fn let_read_depth(mut cameras: Query<&mut Camera3d, NeedsDepth>) {

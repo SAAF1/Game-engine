@@ -74,7 +74,8 @@ fn drops(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, time: f32, rain: f32) -> D
         let wide = 0.015 * size;
         let shown = max(wide, 0.6 * pixel);
         let part = wide / shown;
-        out.white += part * part * (1.0 - 0.85 * part) * (1.0 - smoothstep(0.6, 1.2, away / shown)) * (1.0 - smoothstep(0.08, 0.22, age));
+        // Clear water, not foam: it hardly brightens anything.
+        out.white += 0.35 * (0.3 + 0.7 * drop.w) * part * part * (1.0 - 0.85 * part) * (1.0 - smoothstep(0.6, 1.2, away / shown)) * (1.0 - smoothstep(0.08, 0.22, age));
     }
     return out;
 }

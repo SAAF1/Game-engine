@@ -6,7 +6,7 @@
 mod wet;
 
 pub use wet::MakeWet;
-pub(crate) use wet::WetPlaces;
+pub(crate) use wet::{HowWet, WetPlaces};
 
 use crate::{cinema::Rain, models::SceneStatus};
 use bevy::{
@@ -36,7 +36,7 @@ impl Wetness {
 }
 
 /// Rain makes everything at least this wet, a drizzle too if it only lasts.
-pub(crate) fn how_wet(wetness: Wetness, rain: Option<Rain>) -> f32 {
+fn how_wet(wetness: Wetness, rain: Option<Rain>) -> f32 {
     let dry = 1.0 - rain.unwrap_or_default().share();
     wetness.share().max(1.0 - dry * dry * dry.sqrt())
 }
@@ -56,13 +56,14 @@ impl Plugin for SurfacePlugin {
         crate::drops::add(app);
         app.init_resource::<Wetness>()
             .init_resource::<WetPlaces>()
+            .init_resource::<HowWet>()
             .add_message::<MakeWet>()
             .init_resource::<ConstantNoise>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
-            .add_systems(PostUpdate, wet::remember.after(TransformSystems::Propagate))
-            .add_systems(Update, (dress, soak, change_noise.run_if(resource_changed::<ConstantNoise>)));
+            .add_systems(PostUpdate, (wet::soak, wet::remember).chain().after(TransformSystems::Propagate))
+            .add_systems(Update, (dress, change_noise.run_if(resource_changed::<ConstantNoise>)));
     }
 }
 
@@ -113,8 +114,8 @@ pub(crate) struct Surface {
     constant_noise: bool,
     #[uniform(100)]
     terms: SurfaceTerms,
-    /// Rain and wet places, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
-    #[storage(101, read_only)]
+    /// Rain and how wet it is, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
+    #[storage(103, read_only)]
     places: Handle<ShaderBuffer>,
 }
 
@@ -138,7 +139,6 @@ struct SurfaceTerms {
     variation: f32,
     grime: f32,
     soak: f32,
-    wetness: f32,
     patina_color: Vec3,
     patina: f32,
     untile: u32,
@@ -188,7 +188,7 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     mut made: ResMut<Made>,
-    (wetness, rain, places): (Res<Wetness>, Option<Res<Rain>>, Res<WetPlaces>),
+    places: Res<WetPlaces>,
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -209,7 +209,6 @@ fn dress(
                 variation: look.variation,
                 grime: look.grime,
                 soak: look.soak,
-                wetness: how_wet(*wetness, rain.as_deref().copied()),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
                 untile: look.untile.into(),
@@ -244,21 +243,6 @@ fn change_noise(
         });
         if let Some(other) = other {
             part.0 = other.clone();
-        }
-    }
-}
-
-fn soak(
-    wetness: Res<Wetness>,
-    rain: Option<Res<Rain>>,
-    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
-    mut last: Local<Option<f32>>,
-) {
-    let wet = how_wet(*wetness, rain.as_deref().copied());
-    if *last != Some(wet) {
-        *last = Some(wet);
-        for (_, material) in surfaces.iter_mut() {
-            material.extension.terms.wetness = wet;
         }
     }
 }
