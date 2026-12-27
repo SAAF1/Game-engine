@@ -38,7 +38,7 @@ pub struct SceneOptions {
     /// Usually 1, and two thirds with `--around`.
     #[arg(long, value_parser = share)]
     pub share: Option<f32>,
-    /// Follow a ray to the open sea for each pixel, as a spyglass does, instead of drawing a mesh. Slow, for comparing.
+    /// Follow a ray to the open sea for each pixel instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
     /// Draw the sea with those rays in the first ten pictures, as it used to be. Only eng-view has it, to compare
