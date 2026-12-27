@@ -4,16 +4,21 @@ import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
+import bevy_pbr::render::mesh_functions::get_tag;
+import super::dyes::{Dyes, choice, dyed};
 import super::common::{slope_of, way};
 
 // x: threads across the sheet. y: sheen. z: depth of the threads. w: how wet it is.
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> dyes: Dyes;
 
 const PI: f32 = 3.14159265;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, is_front);
+    let man = get_tag(in.instance_index);
+    p.material.base_color = vec4(dyed(p.material.base_color.rgb, dyes.about, dyes.colors[choice(dyes.about, man)], man), 1.0);
     if settings.z > 0.0 {
         let t = in.uv * settings.x;
         let wide = fwidth(t);

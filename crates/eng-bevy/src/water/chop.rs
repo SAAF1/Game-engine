@@ -40,11 +40,9 @@ pub fn shape_image(chop: Option<&Chop>) -> Image {
     image
 }
 
-/// For each tile, at each of its points: slope along world x and z, its square, and how much the water is squeezed.
-pub fn slopes(chop: &Chop, t: f64) -> Vec<Vec<u8>> {
-    let points = chop.points(t);
-    let each = |(tile, points): (&ChopTile, &Vec<ChopPoint>)| with_smaller_copies(tile_slopes(tile, points), CHOP_SIDE);
-    chop.tiles.iter().zip(points.iter()).map(each).collect()
+/// At each point of a tile: slope along world x and z, its square, and how much the water is squeezed.
+pub fn slopes(chop: &Chop, tile: usize, t: f64) -> Vec<u8> {
+    with_smaller_copies(tile_slopes(&chop.tiles[tile], &chop.points(t)[tile]), CHOP_SIDE)
 }
 
 fn tile_slopes(tile: &ChopTile, points: &[ChopPoint]) -> Vec<[f32; 4]> {

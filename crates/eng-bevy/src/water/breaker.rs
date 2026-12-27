@@ -42,11 +42,13 @@ impl Square {
 
     /// All squares where waves can break: where the ground lies no deeper than `deep` and no higher than `high`.
     pub fn all(floor: &Floor, deep: f32, high: f32) -> Vec<Self> {
-        let mut squares: Vec<_> = (floor.places(-deep, high))
-            .map(|place| (place / SQUARE).as_uvec2())
-            .filter(|at| at.max_element() < 1 << BITS)
-            .map(|at| (at.y, at.x))
-            .collect();
+        // Every square that such a cell touches, also at its border.
+        let touched = |(from, to): (Vec2, Vec2)| {
+            let (first, last) = ((from / SQUARE).as_uvec2(), (to / SQUARE).as_uvec2());
+            (first.y..=last.y).flat_map(move |y| (first.x..=last.x).map(move |x| (y, x)))
+        };
+        let mut squares: Vec<_> =
+            (floor.cells(-deep, high)).flat_map(touched).filter(|(y, x)| x.max(y) < &(1 << BITS)).collect();
         squares.sort_unstable();
         squares.dedup();
         squares.into_iter().map(|(y, x)| Self(UVec2::new(x, y))).collect()
@@ -70,6 +72,7 @@ mod tests {
 
     use super::super::{grid::SQUARE_CELLS, shore};
     use super::*;
+    use bevy::math::DVec3;
     use std::f32::consts::TAU;
 
     #[test]
@@ -101,6 +104,24 @@ mod tests {
         }
         println!("{} squares in all, at most {most} triangles in view", squares.len());
         assert!((50_000..=MOST_TRIANGLES).contains(&most), "{most}");
+    }
+
+    /// The ground rises so steeply across a square's border that no node lies where waves break, only ground between them.
+    #[test]
+    fn steep_ground_between_nodes_gets_its_squares() {
+        let across = |x: f64, high: f64| [DVec3::new(x, high, -20.0), DVec3::new(x, high, 20.0)];
+        // The floor holds nothing above 4 m or below -9, and begins 2 m beside the slope: its nodes are at -2.9, -1.9, -0.9, 0.1.
+        let rows = [across(-24.0, -9.0), across(-0.9, -9.0), across(-0.1, 3.0), across(20.0, 3.0)];
+        let quads = rows.windows(2).flat_map(|r| [[r[0][0], r[0][1], r[1][0]], [r[1][0], r[0][1], r[1][1]]]);
+        let floor = Floor::from_triangles(&quads.collect::<Vec<_>>()).unwrap();
+        let within = |height: f32| (-1.0..=0.6).contains(&height);
+        assert!(!floor.nodes.iter().any(|node| within(node.x)), "a node lies in it, so this shows nothing");
+        let squares = Square::all(&floor, 1.0, 0.6);
+        let at = -floor.low.x as f32 - 0.5;
+        for z in [1.0, 20.0, 39.0] {
+            let square = Square((Vec2::new(at, z) / SQUARE).as_uvec2());
+            assert!(squares.contains(&square), "{square:?} is not in {squares:?}");
+        }
     }
 
     #[test]

@@ -96,6 +96,22 @@ fn buffer(ships: impl Iterator<Item = Rows>) -> ShaderBuffer {
     ShaderBuffer::new(all, RenderAssetUsages::all())
 }
 
+/// The map of one ship that lies still between `low` and `high` and is dripping everywhere, or of none.
+#[cfg(test)]
+pub fn dripping(ship: Option<[Vec3; 2]>) -> ShaderBuffer {
+    let squares = || Box::new([[pack(1.0, 0.0), 0.0, 0.0, pack_speed(Vec2::ZERO)]; SQUARES]);
+    let turned = Mat4::IDENTITY;
+    let ship = ship.map(|[low, high]| WetShip {
+        ship_from_render: turned,
+        low,
+        high,
+        wettest: 1.0,
+        time: 0.0,
+        squares: squares(),
+    });
+    buffer(ship.iter().map(WetShip::rows))
+}
+
 /// The maps of the nearest ships, for materials.
 #[derive(Resource, Clone)]
 pub struct Wetted {
@@ -935,6 +951,7 @@ mod tests {
             masks: SHIPS.iter().map(|name| (named(name), box_mask(LOW, HIGH))).collect(),
             ocean: Box::new(eng_ocean::FlatWater::default()),
             past: Box::new(eng_ocean::FlatWater::default()),
+            straight: super::super::Straight::new(&eng_ocean::FlatWater::default()),
             floor: None,
             ground: Vec::new(),
         });

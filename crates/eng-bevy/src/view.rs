@@ -1,19 +1,22 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
+    ahead::Ahead,
     bench::Benchmark,
     bevy_plugins,
-    cinema::Rain,
+    cinema::{DrawnShare, OneLastStep, Rain},
     engine_plugins,
     look::Look,
     models::CameraCut,
+    one_sky,
     options::{SceneOptions, cinema},
     orbit::OrbitPlugin,
     play::{PlayAgain, PlayPlugin},
     scene::*,
     show::{self, Tour},
+    sort_lamps,
     surface::Wetness,
-    water::{Moments, WaterMirror},
+    water::{Moments, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -37,11 +40,13 @@ pub struct ViewSettings {
     pub around: bool,
     /// A `*.tour.ron` for it, see [`crate::show`].
     pub tour: Option<PathBuf>,
+    /// Play the simulation before each picture instead of beside it, see [`crate::ahead`]. Only to compare.
+    pub in_line: bool,
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, benchmark, around, tour } = settings;
+    let ViewSettings { scene, start, benchmark, around, tour, in_line } = settings;
     let path = &scene.scenario;
     let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     data.report_stand_ins();
@@ -59,13 +64,23 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         app.insert_resource(cinema);
     }
     app.add_plugins((
-        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(!scene.many_skies)),
         engine_plugins(&data),
     ))
+    .add_systems(PreStartup, sort_lamps(!scene.no_card_clusters))
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
     .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(scene.overhead)
+    .insert_resource(OneLastStep(scene.one_last_step))
+    .insert_resource(SeaWork { rays: scene.sea_rays, ..default() })
+    .insert_resource(RaysFirst(scene.rays_first))
+    .insert_resource(match scene.share {
+        Some(share) => DrawnShare(share),
+        None if around => DrawnShare::BUILT_UP,
+        None => DrawnShare::default(),
+    })
     .insert_resource(Moments(3))
     .insert_resource(data);
     if around {
@@ -87,7 +102,12 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
         (None, None) => {}
     }
-    app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time)).map_err(|e| e.to_string())?);
+    let time = start.map_or(0.0, |(time, _)| time);
+    if in_line {
+        app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
+    } else {
+        app.add_plugins(PlayPlugin::new(Ahead::new(sim), time).map_err(|e| e.to_string())?);
+    }
     match benchmark {
         Some(mut benchmark) => {
             let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };

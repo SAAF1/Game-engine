@@ -1,0 +1,24 @@
+#![enable(implicit_some)]
+// Another ship, 600 m away in a storm, through a spyglass. The most work that the sea's shader can get. For measuring:
+// cargo xtask view storm_spyglass --release -- --mac-test t
+(
+    seed: 1,
+    duration: 120.0,
+    sea: "storm.sea.ron",
+    objects: [
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (164.545, 0.0, -95.000), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (-4.76, 0.0, 2.75), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/detailed_ship/detailed_ship", push: (force: (0.0, 0.0, -140000.0), at: (-0.7, 0.411813, -0.286077), sails: (wind: 5.1, coefficient: 1.17, each: [(at: (-2.9, 6.8, 7.0), area: (30.9, 4.1, 16.9)), (at: (-1.5, 9.0, -14.2), area: (33.1, 12.5, 6.1)), (at: (-0.5, 6.7, -8.3), area: (6.5, 7.8, 35.0)), (at: (-0.5, 13.2, 2.0), area: (7.5, 7.1, 33.6)), (at: (-1.5, 8.4, -12.6), area: (29.8, 8.8, 7.5)), (at: (-0.5, 12.0, -8.5), area: (6.1, 6.2, 27.9)), (at: (-0.4, 18.1, 2.0), area: (3.7, 3.9, 17.7)), (at: (-0.4, 16.5, -8.4), area: (3.2, 3.0, 15.1))]), helm: (at: (0.0, 0.4, 13.0), force: 200000.0, foresight: 5.0, most: 90000.0, reach: 35.0, course: [(130, -75), (87, -50), (43, -25), (0, 0), (-43, 25), (-87, 50), (-130, 75), (-159, 86), (-191, 86), (-220, 75), (-244, 55), (-259, 28), (-265, -3), (-259, -34), (-244, -61), (-220, -81), (-177, -106), (-133, -131), (-90, -156), (-47, -181), (-3, -206), (40, -231), (104, -262), (135, -262), (165, -251), (188, -231), (204, -204), (210, -173), (204, -142), (188, -115), (165, -95)]))),
+        (name: "other ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (464.545, 0.0, 424.615), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (-4.76, 0.0, 2.75), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/detailed_ship/detailed_ship", push: (force: (0.0, 0.0, -140000.0), at: (-0.7, 0.411813, -0.286077), sails: (wind: 5.1, coefficient: 1.17, each: [(at: (-2.9, 6.8, 7.0), area: (30.9, 4.1, 16.9)), (at: (-1.5, 9.0, -14.2), area: (33.1, 12.5, 6.1)), (at: (-0.5, 6.7, -8.3), area: (6.5, 7.8, 35.0)), (at: (-0.5, 13.2, 2.0), area: (7.5, 7.1, 33.6)), (at: (-1.5, 8.4, -12.6), area: (29.8, 8.8, 7.5)), (at: (-0.5, 12.0, -8.5), area: (6.1, 6.2, 27.9)), (at: (-0.4, 18.1, 2.0), area: (3.7, 3.9, 17.7)), (at: (-0.4, 16.5, -8.4), area: (3.2, 3.0, 15.1))]), helm: (at: (0.0, 0.4, 13.0), force: 200000.0, foresight: 5.0, most: 90000.0, reach: 35.0, course: [(130, -75), (87, -50), (43, -25), (0, 0), (-43, 25), (-87, 50), (-130, 75), (-159, 86), (-191, 86), (-220, 75), (-244, 55), (-259, 28), (-265, -3), (-259, -34), (-244, -61), (-220, -81), (-177, -106), (-133, -131), (-90, -156), (-47, -181), (-3, -206), (40, -231), (104, -262), (135, -262), (165, -251), (188, -231), (204, -204), (210, -173), (204, -142), (188, -115), (165, -95)]))),
+    ],
+    characters: [
+    ],
+    events: [
+    ],
+    cameras: [
+        (name: "spyglass", follow: FollowPosition("ship"), position: (6.0, 9.0, 10.4), look_at: (300.0, 5.0, 519.6), fov_deg: 5.0),
+    ],
+    shots: [
+        (at: 30.0, camera: "spyglass"),
+    ],
+    light: Overcast,
+    look: "../assets/looks/golden.look.ron",
+)

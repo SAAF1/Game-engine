@@ -1,6 +1,8 @@
 # Cooker
 Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost. Needs Node 22.15 or newer.
 
+**Before you change how models are split into parts:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
 ```sh
 npm ci --prefix tools/cooker                                    # once
 node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
@@ -27,7 +29,8 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 - `private: false` in a topmost node's notes marks a file as public. With `include`, the result keeps that mark only if every file has it on all its topmost nodes; the report names the files that don't.
 - `mipLevels`, beside the slots: at most this many levels for that material's textures, for example 4 for hair sheets. A texture shared by several materials gets the smallest limit any of them sets.
 - `ends`: parts that stop being drawn after their last level, for example `["pebbles_*"]`. Any other part with fewer levels keeps its last one.
-- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default. Counts in heights of the picture, so a big model may use more than 1.
+- `between`: the parts that a level in between borrows from other levels, for example `{ "2B": ["shirt_LOD2", "buttons_LOD3"] }`. Without it, parts that weren't made for that level look as in the level before.
+- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. A letter puts a level in between: `_LOD2B` comes after `_LOD2` and before `_LOD3`. Has a default. Counts in heights of the picture, so a big model may use more than 1.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
 ## Ships

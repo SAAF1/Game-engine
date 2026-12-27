@@ -16,7 +16,10 @@ use bevy::{
     },
 };
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Cost {
@@ -62,19 +65,57 @@ impl LastStats {
     }
 }
 
+/// Milliseconds that the main thread worked on the last picture, without waiting for the one before to be handed on.
+#[derive(Resource, Default)]
+pub struct MainThread(pub f32, Option<Instant>);
+
+/// Milliseconds that the render thread took for the last picture, with waiting for the card and the screen.
+#[derive(Resource, Clone, Default)]
+pub struct RenderThread(Arc<Mutex<(f32, Option<Instant>)>>);
+
+impl RenderThread {
+    pub fn milliseconds(&self) -> f32 {
+        self.0.lock().unwrap().0
+    }
+
+    fn start(own: Res<Self>) {
+        own.0.lock().unwrap().1 = Some(Instant::now());
+    }
+
+    fn stop(own: Res<Self>) {
+        let mut own = own.0.lock().unwrap();
+        own.0 = own.1.map_or(0.0, |start| start.elapsed().as_secs_f32() * 1e3);
+    }
+}
+
 pub struct StatsPlugin;
 
 impl Plugin for StatsPlugin {
     fn build(&self, app: &mut App) {
         let stats = LastStats::default();
-        app.insert_resource(stats.clone());
+        let thread = RenderThread::default();
+        app.insert_resource(stats.clone())
+            .insert_resource(thread.clone())
+            .init_resource::<MainThread>()
+            .add_systems(First, |mut main: ResMut<MainThread>| main.1 = Some(Instant::now()))
+            .add_systems(Last, |mut main: ResMut<MainThread>| {
+                main.0 = main.1.map_or(0.0, |start| start.elapsed().as_secs_f32() * 1e3);
+            });
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .insert_resource(stats)
+            .insert_resource(thread)
             .init_resource::<Watched>()
             .add_systems(ExtractSchedule, find_camera)
-            .add_systems(Render, count.after(RenderSystems::Render));
+            .add_systems(Render, count.after(RenderSystems::Render))
+            .add_systems(
+                Render,
+                (
+                    RenderThread::start.before(RenderSystems::ExtractCommands),
+                    RenderThread::stop.after(RenderSystems::PostCleanup),
+                ),
+            );
     }
 }
 

@@ -5,8 +5,10 @@ import bevy_pbr::render::{
     mesh_functions::get_world_from_local,
     pbr_fragment::pbr_input_from_standard_material,
     mesh_view_bindings::lights,
+    mesh_view_bindings::view,
+    pbr_lighting,
     pbr_types::PbrInput,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{alpha_discard, apply_pbr_lighting, calculate_diffuse_color, calculate_F0_dielectric, main_pass_post_lighting_processing},
 };
 
 // Filled in by `mod.rs`.
@@ -23,6 +25,15 @@ struct SurfaceTerms {
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
+/// A number for each corner of 128 x 128 x 128 cells, see `noise.rs`.
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var block: texture_3d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var block_sampler: sampler;
+/// Lumps of four sizes added up, the largest 16 to an edge.
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var rough: texture_3d<f32>;
+
+/// Turns the block, so that its repeats never line up with a floor or a wall.
+const SKEWED: mat3x3<f32> = mat3x3(0.7071068, 0.4082483, 0.5773503, -0.7071068, 0.4082483, 0.5773503, 0.0, -0.8164966, 0.5773503);
+
 /// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then how far down
 /// sails are wet, and dry again. Then each place with its radius, and how wet it is.
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var<storage, read> places: array<vec4<f32>>;
@@ -40,14 +51,74 @@ fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
     return 1.0 - dry;
 }
 
+/// See `cinema/roofs.rs`: metres that something is up over each spot of an object, along its own axes.
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var roofs: texture_2d_array<f32>;
+/// Where they begin in `places`: four columns for each.
+const ROOFS: i32 = 66;
+
+/// How much of the light from straight above is kept off here, by a deck or a boat.
+fn roofed(here: vec3<f32>) -> f32 {
+    var most = 0.0;
+    for (var i = 0; i < i32(places[1].z); i++) {
+        let first = ROOFS + 4 * i;
+        let at = mat4x4(places[first], places[first + 1], places[first + 2], places[first + 3]) * vec4(here, 1.0);
+        if any(at.xz <= vec2(0.0)) || any(at.xz >= vec2(1.0)) {
+            continue;
+        }
+        let side = vec2<i32>(textureDimensions(roofs));
+        let spot = at.xz * vec2<f32>(side) - 0.5;
+        let low = vec2<i32>(floor(spot));
+        var over: vec4<f32>;
+        for (var n = 0; n < 4; n++) {
+            let near = clamp(low + vec2(n & 1, n >> 1u), vec2(0), side - 1);
+            over[n] = textureLoad(roofs, near, i32(round(at.w)) - 1, 0).r - at.y;
+        }
+        // The whole sky shines, so whatever is just below something still gets light from beside it.
+        let kept = smoothstep(vec4(0.05), vec4(0.4), over);
+        let f = fract(spot);
+        most = max(most, mix(mix(kept.x, kept.y, f.x), mix(kept.z, kept.w, f.x), f.y));
+    }
+    return most;
+}
+
+/// What the light from straight above adds, exactly as Bevy worked it out.
+fn from_above(pbr: PbrInput) -> vec3<f32> {
+    if lights.n_directional_lights == 0u || lights.directional_lights[0].direction_to_light.y < 0.999 {
+        return vec3(0.0);
+    }
+    let material = pbr.material;
+    let towards = max(dot(pbr.N, pbr.V), 0.0001);
+    var input: pbr_lighting::LightingInput;
+    input.layers[0].NdotV = towards;
+    input.layers[0].N = pbr.N;
+    input.layers[0].R = reflect(-pbr.V, pbr.N);
+    input.layers[0].perceptual_roughness = material.perceptual_roughness;
+    input.layers[0].roughness = pbr_lighting::perceptualRoughnessToRoughness(material.perceptual_roughness);
+    input.P = pbr.world_position.xyz;
+    input.V = pbr.V;
+    input.diffuse_color = calculate_diffuse_color(material.base_color.rgb, material.metallic, 0.0, 0.0);
+    input.metallic = material.metallic;
+    input.F0_dielectric = calculate_F0_dielectric(material.reflectance);
+    input.F0_metallic = material.base_color.rgb;
+    input.F_ab = pbr_lighting::F_AB(material.perceptual_roughness, towards);
+    return view.exposure * pbr_lighting::directional_light(0u, &input, true);
+}
+
 /// How much corners darken sunlight: 0 not at all, 1 fully.
 const CORNERS_IN_SUN: f32 = 0.7;
 
-/// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
+/// Smooth noise from 0 to 1, with lumps about one unit wide.
 fn noise(p: vec3<f32>) -> f32 {
 @if(CONSTANT_NOISE) {
     return 0.5;
 }
+@if(!WORKED_OUT_NOISE) {
+    // The sampler blends the eight corners. It would do so in straight lines, so the way between them is bent first.
+    let corner = floor(p);
+    let part = p - corner;
+    return textureSampleLevel(block, block_sampler, (corner + part * part * (3.0 - 2.0 * part) + 0.5) / 128.0, 0.0).r;
+}
+    // The same without the block, to measure what that saves. All eight corners of a cell are hashed at once.
     let cell = vec3<i32>(floor(p));
     let f = p - vec3<f32>(cell);
     let s = f * f * (3.0 - 2.0 * f);
@@ -72,6 +143,10 @@ fn scramble(corners: vec4<u32>) -> vec4<u32> {
 fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
 @if(CONSTANT_NOISE) {
     return 0.5;
+}
+@if(!NOISE_BY_SIZE && !WORKED_OUT_NOISE) {
+    // Smaller lumps vanish in the block's smaller copies.
+    return textureSampleLevel(rough, block_sampler, SKEWED * p / 16.0 + 0.5 / 128.0, log2(max(10.0 * pixel, 1.0))).r;
 }
     var sum = 0.0;
     var size = 0.5;
@@ -373,6 +448,12 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
+    if places[1].z > 0.0 && pbr.N.y > 0.0 && pbr.material.diffuse_transmission <= 0.0 {
+        let kept = roofed(in.world_position.xyz);
+        if kept > 0.0 {
+            out.color = vec4(max(out.color.rgb - kept * from_above(pbr), vec3(0.0)), out.color.a);
+        }
+    }
     out.color = main_pass_post_lighting_processing(pbr, out.color);
     // Tells `gleam.wesl` how much of a mirror this is.
     out.color.a += mirror;

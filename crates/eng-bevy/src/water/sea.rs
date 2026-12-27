@@ -58,7 +58,7 @@ pub struct Swell {
     /// where the shader works out what all crests together would be.
     pub steepest: f32,
     /// Only for a wind's sea. Other seas have ripples among their waves.
-    pub ripples: Option<Ripples>,
+    pub ripples: Option<Arc<Ripples>>,
     /// The wind's waves between the real ones and the ripples. Theirs is a real shape too.
     pub chop: Option<Arc<Chop>>,
     /// Height of the highest third of the real waves, from trough to crest.
@@ -146,7 +146,7 @@ impl Swell {
             roughness: ripples.roughness,
             whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
             steepest: (3.5 * steep) as f32,
-            ripples: Some(ripples),
+            ripples: Some(Arc::new(ripples)),
             chop: Some(Arc::new(chop)),
         }
     }
