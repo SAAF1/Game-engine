@@ -1,0 +1,67 @@
+{
+  "name": "dry_stone_wall_corner",
+  "source": {
+    "file": "dry_stone_wall_corner.glb",
+    "bytes": 305608,
+    "unzippedBytes": 305608,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 4629,
+    "triangles": 7078,
+    "attributes": 15,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "dry_stone_wall_corner.glb": {
+      "bytes": 305668,
+      "sha256": "8c9cc1714b9da09bffc9e7f24d436b7447816e7e2777258ca171058e688dfe94"
+    },
+    "dry_stone_wall_corner.astc.glb": {
+      "bytes": 305672,
+      "sha256": "9f2473b5a27d6705966885574685a2317d65716ffc5bc663709a9f2f2cec2b3f"
+    },
+    "dry_stone_wall_corner.model.ron": {
+      "bytes": 536,
+      "sha256": "4051e9098d68ece2428551b737338394c69842962aeb3a25277badfafb1962f7"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "triangles": 5450,
+      "minScreenHeight": 0.42
+    },
+    {
+      "nodes": 1,
+      "triangles": 1360,
+      "minScreenHeight": 0.14
+    },
+    {
+      "nodes": 1,
+      "triangles": 268,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "rock"
+  ],
+  "warnings": []
+}

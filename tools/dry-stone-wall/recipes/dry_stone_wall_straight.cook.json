@@ -1,0 +1,14 @@
+{
+  "source": "../../../out/dry-stone-wall/dry_stone_wall_straight.glb",
+  "name": "dry_stone_wall_straight",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.42,
+    0.14,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

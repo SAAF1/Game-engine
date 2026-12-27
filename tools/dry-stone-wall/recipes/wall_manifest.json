@@ -1,0 +1,182 @@
+[
+  {
+    "name": "dry_stone_wall_straight",
+    "stone_count": 245,
+    "unique_stone_hashes": 245,
+    "high_poly_tris": 171960,
+    "tris": {
+      "0": 5450,
+      "1": 1360,
+      "2": 268
+    },
+    "hulls": 1,
+    "dims_m_xyz": [
+      2.5832,
+      1.2244,
+      0.7469
+    ],
+    "y_range_m": [
+      -0.00058,
+      1.22385
+    ],
+    "unique_check": {
+      "stone_count": 245,
+      "unique_hashes": 245,
+      "min_pairwise_shape_l2": 0.05751,
+      "median_nearest_shape_l2": 0.09142
+    },
+    "irregularity": {
+      "face_stone_count": 219,
+      "height_cv": 0.5079,
+      "width_cv": 0.5018,
+      "height_ratio": 6.283,
+      "width_ratio": 6.186,
+      "row_residual_ratio": 0.2247,
+      "horiz_seam_align_frac": 0.1007,
+      "adjacent_pairs_checked": 278
+    },
+    "normal_check": {
+      "size": [
+        1024,
+        1024
+      ],
+      "std_r": 40.8,
+      "std_g": 39.99,
+      "mean_b": 234.73,
+      "mean_unit_len": 0.9741
+    },
+    "ao_stats": {
+      "mean": 0.3518,
+      "p10": 0.0784,
+      "p90": 0.9529
+    },
+    "raw_sha256": "a7130fc5c74d2fd36972b90bb00d00c95c7f17a7b42d3d560d712e85c49dbbfd",
+    "normal_sha256": "18a1754e0d748facc88ff8d4eaa98ead84ba42b32c2552b9495176bbc83a2a5e",
+    "color_sha256": "bef1e42d2667604d8315ffa9965c1f29beb4c36c5510039b6fe0e7173381c28c",
+    "orm_sha256": "1052b47ff3fcdb09144d9c5843699ba1e0853cff8dca62b2534c6e51a8bacc9e",
+    "normal_webp_sha256": "bdcb135d50a85799c3e2c0f9e9ab0a3c8913774db494259755c220988e491726",
+    "ao_webp_sha256": "45bfe1a89a86d0d91b2cb1fee849c801b138c2fff011278393c9c86acdc73ed0",
+    "color_webp_sha256": "7a733ca7451f49d53add201d6b36797ac79806037f6038cda3834f98a8d1764f",
+    "orm_webp_sha256": "d85c081dec60ca64247b60ff4e24b83bd68d907a2986a4c2f94aa0412e2d7b8e"
+  },
+  {
+    "name": "dry_stone_wall_corner",
+    "stone_count": 311,
+    "unique_stone_hashes": 311,
+    "high_poly_tris": 207248,
+    "tris": {
+      "0": 5450,
+      "1": 1360,
+      "2": 268
+    },
+    "hulls": 2,
+    "dims_m_xyz": [
+      2.0248,
+      1.2218,
+      2.0152
+    ],
+    "y_range_m": [
+      -0.00033,
+      1.22145
+    ],
+    "unique_check": {
+      "stone_count": 311,
+      "unique_hashes": 311,
+      "min_pairwise_shape_l2": 0.05258,
+      "median_nearest_shape_l2": 0.09204
+    },
+    "irregularity": {
+      "face_stone_count": 268,
+      "height_cv": 0.5349,
+      "width_cv": 0.5343,
+      "height_ratio": 6.203,
+      "width_ratio": 7.231,
+      "row_residual_ratio": 0.2251,
+      "horiz_seam_align_frac": 0.107,
+      "adjacent_pairs_checked": 299
+    },
+    "normal_check": {
+      "size": [
+        1024,
+        1024
+      ],
+      "std_r": 39.18,
+      "std_g": 38.59,
+      "mean_b": 235.93,
+      "mean_unit_len": 0.9763
+    },
+    "ao_stats": {
+      "mean": 0.3158,
+      "p10": 0.0784,
+      "p90": 0.9451
+    },
+    "raw_sha256": "839dd4937527525336f3762e6d8f7f89f7988f971c0bd2236e70f8d9dd6315b7",
+    "normal_sha256": "7e380c7033fbdc8fb24a69e79edf17facc2b3ed9ecf5551f8e292be43d8f602b",
+    "color_sha256": "3b6e5fda55efc1dbef25fe3c58c001ebc067be5b63403847749c6660af6ceb8c",
+    "orm_sha256": "b14eec0e88dab0e012d6513eb017f33affdae6c2377985780f8b55c7f22b9806",
+    "normal_webp_sha256": "3324bbbb6ed884980245cd65263fd285fa885827d719b30deae8eeb0f6c8e94d",
+    "ao_webp_sha256": "b06b7a01cb26eb506364811018623c5b04b99306e989ee39b76a5887cb2fe78d",
+    "color_webp_sha256": "1d325351a3d7b771d3fc48c3bd71a31cf481c157302d3f85972678de61ed3d3e",
+    "orm_webp_sha256": "dc8a1a04b3c67071ed4d329f8ce8e14fdf9bf913186095af7892a02d56f847b9"
+  },
+  {
+    "name": "dry_stone_wall_end",
+    "stone_count": 109,
+    "unique_stone_hashes": 109,
+    "high_poly_tris": 77960,
+    "tris": {
+      "0": 5450,
+      "1": 1360,
+      "2": 268
+    },
+    "hulls": 2,
+    "dims_m_xyz": [
+      1.6893,
+      1.195,
+      0.7205
+    ],
+    "y_range_m": [
+      -5e-05,
+      1.19492
+    ],
+    "unique_check": {
+      "stone_count": 109,
+      "unique_hashes": 109,
+      "min_pairwise_shape_l2": 0.06857,
+      "median_nearest_shape_l2": 0.10593
+    },
+    "irregularity": {
+      "face_stone_count": 87,
+      "height_cv": 0.5288,
+      "width_cv": 0.54,
+      "height_ratio": 6.412,
+      "width_ratio": 6.854,
+      "row_residual_ratio": 0.1901,
+      "horiz_seam_align_frac": 0.1609,
+      "adjacent_pairs_checked": 87
+    },
+    "normal_check": {
+      "size": [
+        1024,
+        1024
+      ],
+      "std_r": 36.41,
+      "std_g": 32.83,
+      "mean_b": 239.41,
+      "mean_unit_len": 0.9755
+    },
+    "ao_stats": {
+      "mean": 0.3478,
+      "p10": 0.0784,
+      "p90": 0.9647
+    },
+    "raw_sha256": "2230ba22d24f3b27c113ff920acbd0fd906611b27b0fe6c6ae69b8e98a82df86",
+    "normal_sha256": "63f7ffb83549a5cda247b0406bc7988ba8407da82988cb4645d74376995e46c8",
+    "color_sha256": "bebb17012045aeb7fd6008cf4d383ef88e8b9878033aa998a653505add009584",
+    "orm_sha256": "a62ca16aad509242f050a1aee74948fcaa9091496e5947b11b5cd39687ae5e77",
+    "normal_webp_sha256": "334c2b550124a354b5c0997b547edbb2d30fddb1680d23cbf6f18f139a21ce67",
+    "ao_webp_sha256": "d1f76637ac450ef0f9b1efd4f900412127063b5e0c9047a51b268300ccce5fdd",
+    "color_webp_sha256": "5426332cd6eff839c0c398c9fce821f83801f02961910a8e0ad40d5eefdb49ea",
+    "orm_webp_sha256": "4b8213e566d4f3b1ccb8f8acedfdc34d91be162dd240beb5bc792ef8007c1dd3"
+  }
+]
