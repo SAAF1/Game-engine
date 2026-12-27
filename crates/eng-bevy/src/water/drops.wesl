@@ -439,7 +439,7 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, 0.4, in.uv.w)) + 0.3 * ends;
     let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y
         // Then drops carry on. What is left of a sheet for longer looks like flakes.
-        * (1.0 - smoothstep(mix(0.35, 0.12, in.right.y), mix(0.6, 0.35, in.right.y), in.state.x));
+        * (1.0 - smoothstep(select(0.35, 0.1, in.right.x > 0.5), select(0.6, 0.3, in.right.x > 0.5), in.state.x));
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
     let white = max(0.85 * rim, beaten);
@@ -486,7 +486,7 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metr
         // It is full of drops too small to fly far. They make it more than a fog.
         let blurs = 0.08 + 1.2 * sqrt(max(drops.a - drops.b * drops.b, 0.0));
         let fine = near * smoothstep(0.3 - blurs, 0.3 + blurs, drops.b) * smoothstep(0.0, 0.06, drops.b);
-        alpha = min(in.out_of.w * (0.45 + 3.0 * fine), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
+        alpha = min(in.out_of.w * (0.45 + 3.0 * fine * (1.0 - smoothstep(0.12, 0.4, in.state.x))), 1.0) * water.b * (1.0 - in.state.x) * smoothstep(0.0, 0.08, in.state.x);
     }
     alpha *= in.state.y;
     let bump = (select(water.rg, 0.5 * (water.rg + drops.rg), mist) * 2.0 - 1.0) * 1.3;
@@ -494,18 +494,22 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metr
     let thick = smoothstep(least, least + 0.5, water.b);
     var through = 1.0;
     var toward = 0.0;
+    var sunward = vec3(0.0);
     if lights.n_directional_lights > 0u {
         let sun = lights.directional_lights[0].direction_to_light;
         let behind = 0.5 - 0.5 * clamp(dot(in.out_of.xyz, normalize(vec3(sun.x, 1e-3, sun.z))), -1.0, 1.0);
         through = select(exp(-2.6 * in.out_of.w * behind), 1.0, in.state.z > 0.5);
         toward = saturate(dot(-to_eye, sun));
+        sunward = sun;
     }
     var out: Skin;
     // Light finds its way around in broken water, so it is brighter above than below but never dark. The splash as a
     // whole has a bright and a dark side too.
-    out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0));
+    // In dense water it goes from drop to drop and comes out on all sides, also where the sun is beside it.
+    let dense = max(thick, in.state.z);
+    out.normal = normalize(skin + 0.9 * in.out_of.xyz + vec3(0.0, 0.5, 0.0) + 0.9 * dense * through * sunward);
     // Thin water lets what is behind it show, so it takes on the dark of the sea.
-    let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), max(thick, in.state.z));
+    let white = mix(vec3(0.5, 0.55, 0.56), vec3(0.92, 0.94, 0.95), dense);
     // Between the drops of mist it is a little darker, as if they were in each other's shadow.
     out.color = white * mix(0.75, 1.0, through) * select(1.0, mix(0.85, 1.0, saturate(2.0 * drops.b + 1.0 - near)), mist);
     out.rough = mix(0.3, 1.0, in.state.z);
@@ -515,8 +519,6 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metr
     // Drops bend light on, so they glow in front of the sun, most of all at their thin edges.
     let thin = (1.0 - thick) * (1.0 - thick);
     out.glows = through * mix(0.02, 0.2, thin) * pow(toward, 8.0);
-    // In dense white water the light goes from drop to drop and comes out on all sides, also where the sun is beside it.
-    out.glows += 0.13 * through * max(thick, in.state.z);
     return out;
 }
 
