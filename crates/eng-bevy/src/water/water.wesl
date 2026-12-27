@@ -160,6 +160,15 @@ struct Grid {
     pixel: f32,
     side: f32,
     chop: f32,
+    corners: Corners,
+}
+
+/// See `corners.rs`.
+struct Corners {
+    places: array<vec4<f32>, 768>,
+    turns: array<vec4<f32>, 256>,
+    rings: u32,
+    spokes: u32,
 }
 
 /// `view_grid.wesl` says what is in them.
@@ -201,6 +210,11 @@ fn vertex(in: Vertex) -> Varyings {
     let part = get_tag(in.instance_index);
     var out: Varyings;
     out.part = part;
+    // The `SEA_NO_…` ones only measure what a piece costs, see `SeaPiece`.
+    @if(SEA_NO_DEPTH && PREPASS_PIPELINE) {
+        out.position = vec4(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
     @if(TRACED) {
         // Only finds the pixels. A ball around the eye that covers every direction, finest inside the view.
         let ring = sea_corner(u32(in.position.z), in.position.x);
@@ -216,6 +230,20 @@ fn vertex(in: Vertex) -> Varyings {
     }
     out.place = in.position.xz * select(PATCH_CELLS, vec2(1.0), part == 0u);
     out.cell = out.place;
+    @if(CORNERS) {
+        let hit = corner(u32(in.position.z), u32(in.position.x));
+        out.world = hit.world;
+        out.rest = hit.rest;
+        out.position = position_world_to_clip(out.world);
+        @if(SEA_NO_FAR) {
+            if distance(hit.world.xz, view.world_position.xz) > 1500.0 {
+                out.position = vec4(2.0, 2.0, 2.0, 1.0);
+            }
+        }
+        @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+        out.before = hit.world - sea.since * water_motion(hit);
+        return out;
+    }
     if part >= FIRST_SQUARE {
         out.place = in.position.xz * SQUARE_CELLS;
         out.cell = out.place;
@@ -264,6 +292,34 @@ fn vertex(in: Vertex) -> Varyings {
     return out;
 }
 
+/// The water at a corner of the mesh of `corners.rs`. Those there is no use for all lie on the last ones.
+@if(CORNERS)
+fn corner(n: u32, spoke: u32) -> Hit {
+    let ring = min(n, grid.corners.rings - 1u);
+    let place = grid.corners.places[ring / 2u];
+    let r = select(place.x, place.z, ring % 2u == 1u);
+    let before = u32(select(place.y, place.w, ring % 2u == 1u));
+    let s = min(spoke, grid.corners.spokes - 1u);
+    let turn = min(grid.corners.turns[s / 4u][s % 4u], f32(grid.spokes) - 1.001);
+    let angle = grid.first_angle + turn * grid.step;
+    let along = grid.ahead * cos(angle) + vec2(-grid.ahead.y, grid.ahead.x) * sin(angle);
+    let cell = cell_at(before, turn);
+    let x = saturate((r - cell.r) / cell.size);
+    var drift = vec2(0.0);
+    var water = look(cell, grid.eye, along, x, r, &drift, 3);
+    let at = grid.eye.xz + r * along;
+    // Around ships the points are too far apart when they are far from the eye.
+    let fine = select(0.0, smoothstep(0.0, 3.0, inside_patches(at)), r > 40.0);
+    if fine > 0.0 {
+        var moved = water.moved;
+        let exact = whole_water(at, &moved, &drift, 0.0);
+        water.height = mix(water.height, exact.x, fine);
+        water.moved = moved;
+    }
+    let world = vec3(at.x, grid.level + water.height, at.y);
+    return Hit(true, true, world, at - drift - water.moved, water.slope, before, x, turn);
+}
+
 /// A triangle seen edge-on can be thinner than a pixel. GPUs round its corners to a fraction of a pixel, which
 /// then puts the pixel many metres outside the triangle. This moves it back into its cell of the mesh.
 fn back_into_cell(in: Varyings) -> vec3<f32> {
@@ -275,11 +331,21 @@ fn back_into_cell(in: Varyings) -> vec3<f32> {
     let off = clamp(inside, vec2(0.0), vec2(1.0)) - inside;
     let size = cross2(x, y);
     // Cells between the last sector and the first count backwards. They lie behind the camera.
-    if all(off == vec2(0.0)) || size == 0.0 || (in.part == 0u && in.cell.x == f32(sea.rings.sectors) - 1.0) {
+    if all(off == vec2(0.0)) || size == 0.0 || (wraps(in.part) && in.cell.x == f32(sea.rings.sectors) - 1.0) {
         return in.world;
     }
     // How many pixels to move, so that the place in the mesh changes by `off`.
     return in.world + (world_x * cross2(off, y) + world_y * cross2(x, off)) / size;
+}
+
+@if(CORNERS)
+fn wraps(part: u32) -> bool {
+    return false;
+}
+
+@if(!CORNERS)
+fn wraps(part: u32) -> bool {
+    return part == 0u;
 }
 
 /// Where the real waves carry the water that rests at `rest`. Waves too short for corners `spacing`
@@ -390,15 +456,15 @@ fn see_through(in: Varyings) -> bool {
     return floor_at(in.rest).share > 0.0;
 }
 
-/// Traced water draws all of the sea by itself.
-@if(TRACED)
+/// Traced water draws all of the sea by itself, and so does the mesh of `corners.rs`.
+@if(TRACED || CORNERS)
 fn covered_by_patch(in: Varyings) -> bool {
     return false;
 }
 
 /// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
 /// seam of only 0.1 m, about one pixel in six million stayed empty.
-@if(!TRACED)
+@if(!TRACED && !CORNERS)
 fn covered_by_patch(in: Varyings) -> bool {
     if in.part >= FIRST_SQUARE {
         return inside_squares(in.rest) < 0.0;
@@ -425,7 +491,7 @@ struct Hit {
 }
 
 /// Real water at a place in the world: height, slope along x and z.
-@if(TRACED)
+@if(TRACED || CORNERS)
 fn real_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>) -> vec3<f32> {
     var height = 0.0;
     var slope = vec2(0.0);
@@ -1026,7 +1092,7 @@ fn near_a_hull(world: vec3<f32>, reach: f32) -> bool {
 }
 
 /// As `real_water`, with chop. `drift` is how far the chop carries this water sideways.
-@if(TRACED && GRID)
+@if((TRACED || CORNERS) && GRID)
 fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<function, vec2<f32>>, t: f32) -> vec3<f32> {
     var water = real_water(at - *drift, sideways);
     var chop = chop_at(at - *drift - *sideways, t);

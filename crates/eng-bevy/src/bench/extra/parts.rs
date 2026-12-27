@@ -13,6 +13,11 @@ fn up_to(count: usize) -> u16 {
     order[..count].iter().fold(0, |all, piece| all | piece.bit())
 }
 
+/// Every level but the last is only for things larger than the picture.
+const COARSEST: &[f32] = &[f32::INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY];
+/// Far too little for a picture. 256 x 144 of 2560 x 1440.
+const TINY: f32 = 0.1;
+
 pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
     type Turn = fn(&mut Change);
     let earlier: Turn = |change| {
@@ -20,7 +25,12 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         (change.without_coarsest, change.limits) = (2, EARLIER_LEVELS);
         change.surface_noise = SurfaceNoise::WorkedOut;
         change.shaded_at_once = true;
-        change.sea = SeaWork { traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
+        change.sea = SeaWork { rays: true, traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
+    };
+    let everything = match part {
+        Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
+        Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
+        _ => everything,
     };
     let lines: Vec<(&'static str, Turn)> = match part {
         // Below zero is what the new way saves.
@@ -32,7 +42,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the men for the middle distance", |change| change.limits = EARLIER_LEVELS),
             ("surface noise worked out, not stored", |change| change.surface_noise = SurfaceNoise::WorkedOut),
             ("corner shading in three directions, not one", |change| change.shaded_at_once = true),
-            ("rays followed to the sea twice, not once", |change| change.sea.traced_twice = true),
+            ("rays to the sea, no mesh", |change| change.sea.rays = true),
             ("waves added up in each picture, not kept", |change| change.sea.added_up = true),
         ],
         Part::B => vec![
@@ -101,16 +111,61 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("1280 x 720", |change| change.size = (1280, 720)),
         ],
         Part::J => vec![
-            ("the sea as a mesh", |change| change.sea.mesh = true),
-            ("the sea as a mesh, waves standing still", |change| (change.sea.mesh, change.sea.frozen) = (true, true)),
-            ("the sea as a mesh, waves added up for each pixel", |change| {
-                (change.sea.mesh, change.sea.added_up_per_pixel) = (true, true);
+            ("rays to the sea, no mesh", |change| change.sea.rays = true),
+            ("rays to the sea, never a second look", |change| {
+                (change.sea.rays, change.sea.without_second_look) = (true, true);
             }),
+            ("waves standing still", |change| change.sea.frozen = true),
+            ("waves added up for each pixel", |change| change.sea.added_up_per_pixel = true),
             ("without the sea", |change| change.without_sea = true),
-            ("rays to the sea, never a second look", |change| change.sea.without_second_look = true),
         ],
         Part::K => vec![
-            ("the sea as a mesh", |change| change.sea.mesh = true),
+            ("rays to the sea, no mesh", |change| change.sea.rays = true),
+            ("without the sea", |change| change.without_sea = true),
+        ],
+        Part::P => vec![
+            ("the usual size (below zero is what pixels cost)", |change| change.share = DrawnShare::BUILT_UP.0),
+            ("without ships", |change| change.ships = Some(0)),
+            ("without men", |change| change.people = Some(0)),
+            ("without the sea", |change| change.without_sea = true),
+            ("without ropes", |change| change.without_ropes = true),
+            ("small things and men as coarse as they get", |change| change.limits = COARSEST),
+            ("without corner shading and its depth pass", |change| change.without.occlusion = true),
+            ("without shadows", |change| change.without.shadows = true),
+        ],
+        Part::Q => vec![
+            ("without ships", |change| change.ships = Some(0)),
+            ("without the sky", |change| change.without_sky = true),
+            ("without the wet film", |change| change.without_overlay = Some(Overlay::Film)),
+            ("without spray", |change| change.without_overlay = Some(Overlay::Spray)),
+            ("without surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
+            ("without corner shading", |change| change.without.occlusion = true),
+            ("one shadow sample a pixel, not eight", |change| change.one_shadow_sample = true),
+            ("without sky light", |change| change.without.sky_light = true),
+        ],
+        Part::N => vec![
+            ("without haze", |change| change.without.haze = true),
+            ("without glow", |change| change.without.glow = true),
+            ("without tones", |change| change.without_tones = true),
+            ("without sharpness and grain", |change| change.without.finish = true),
+            ("without the empty pass", |change| change.skip_empty_pass = true),
+            ("without any of these", |change| {
+                (change.without.haze, change.without.glow, change.without.finish) = (true, true, true);
+                (change.without_tones, change.skip_empty_pass) = (true, true);
+            }),
+            ("the same, and nothing built up to full size", |change| {
+                let small = |side: u32| (side as f32 * change.share).round() as u32;
+                change.size = (small(change.size.0), small(change.size.1));
+                (change.without.haze, change.without.glow, change.without.finish) = (true, true, true);
+                (change.without_tones, change.without.smoothing) = (true, true);
+            }),
+        ],
+        Part::O => vec![
+            ("not in the depth pass", |change| change.sea.without = SeaPiece::Depth.bit()),
+            ("nothing beyond 1.5 km", |change| change.sea.without = SeaPiece::Far.bit()),
+            ("without holes", |change| change.sea_keeps_pixels = true),
+            ("waves standing still", |change| change.sea.frozen = true),
+            ("one color", |change| change.sea.without = SeaPiece::Color.bit()),
             ("without the sea", |change| change.without_sea = true),
         ],
         Part::L => vec![
@@ -146,9 +201,6 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the sea", |change| change.without_sea = true),
         ],
     };
-    // These take the sea apart as it will be drawn, and not one that follows a ray for each pixel.
-    let meshed = matches!(part, Part::L | Part::M);
-    let everything = Change { sea: SeaWork { mesh: meshed, ..everything.sea }, ..everything };
     let change = |(name, turn): (&'static str, Turn)| {
         let mut change = Change { name, ..everything };
         turn(&mut change);
@@ -167,7 +219,8 @@ mod tests {
         for part in Part::value_variants() {
             let costs = Costs { size: (2560, 1440), minutes: 5.0, only: "", part: Some(*part) };
             let lines = changes(Kind::Costs(costs));
-            assert_eq!(lines[0].share, DrawnShare::BUILT_UP.0, "compared with what players get");
+            let share = if *part == Part::P { TINY } else { DrawnShare::BUILT_UP.0 };
+            assert_eq!(lines[0].share, share, "compared with what players get");
             for (i, line) in lines.iter().enumerate() {
                 let same = |other: &Change| Change { name: "", ..*line } == Change { name: "", ..*other };
                 assert!(!lines[..i].iter().any(same), "{}", line.name);

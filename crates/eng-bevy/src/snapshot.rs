@@ -70,7 +70,7 @@ impl Snapshot {
             wet: self.wet,
             mirror: self.mirror,
             share: None,
-            mesh_sea: false,
+            sea_rays: false,
         }
     }
 }

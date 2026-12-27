@@ -218,6 +218,7 @@ fn ships_in_view_come_first() {
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
         spacings: super::Spacings::new(&Swell::new(&default())),
+        straight: super::Straight::new(&eng_ocean::FlatWater::default()),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
@@ -253,6 +254,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
         spacings: super::Spacings::new(&Swell::new(&default())),
+        straight: super::Straight::new(&eng_ocean::FlatWater::default()),
         swell: Swell::new(&default()),
         hulls: Vec::new(),
         floating: vec![("ship".into(), corners)],
@@ -1393,6 +1395,7 @@ fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
         let prepared = Prepared {
             radii: super::grid::radii(&swell()),
             spacings: super::Spacings::new(&swell()),
+            straight: super::Straight::new(&eng_ocean::FlatWater::default()),
             swell: swell(),
             hulls: Vec::new(),
             floating: Vec::new(),

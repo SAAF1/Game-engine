@@ -113,9 +113,18 @@ impl View {
         [steepest, flattest]
     }
 
-    /// Whether the lens is so narrow that the mesh can't be right to a pixel. The normal lens has 50 degrees.
+    /// Whether the lens is so narrow that these rings can't be right to a pixel. The normal lens has 50 degrees.
     pub fn traced(&self) -> bool {
-        self.pixel < 2.0 * (45f32.to_radians() / 2.0).tan() / 1080.0
+        self.narrower_than(45.0)
+    }
+
+    /// Whether the lens is so narrow that not even the finer mesh for a windy sea can be right to a pixel.
+    pub fn spyglass(&self) -> bool {
+        self.narrower_than(20.0)
+    }
+
+    fn narrower_than(&self, degrees: f32) -> bool {
+        self.pixel < 2.0 * (degrees.to_radians() / 2.0).tan() / 1080.0
     }
 }
 
@@ -181,6 +190,20 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
         distances[at] + (distances[at + 1] - distances[at]) * share
     });
     std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4]))
+}
+
+/// Vertices are (spoke, 0, ring). For [`super::corners`].
+pub fn corner_mesh(rings: u32, spokes: u32) -> Mesh {
+    let places = (0..rings).flat_map(|ring| (0..spokes).map(move |s| [s as f32, 0.0, ring as f32]));
+    let vertex = |ring: u32, spoke: u32| ring * spokes + spoke;
+    let cells = (0..rings - 1).flat_map(|ring| (0..spokes - 1).map(move |s| (ring, s)));
+    // From the eye outwards, so that water behind a crest is hidden before its pixels are worked out.
+    let indices = cells.flat_map(|(ring, s)| {
+        let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
+        let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));
+        [a, b, d, a, d, c]
+    });
+    mesh(places.collect(), indices.collect())
 }
 
 /// Vertices are (sector, 0, ring).

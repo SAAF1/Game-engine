@@ -13,9 +13,10 @@ use crate::{
     shaders::ShaderProblems,
     stats::{MainThread, RenderThread},
     surface::SurfaceNoise,
-    water::{KeepEveryPixel, SeaWork, WaterMirror},
+    water::{KeepEveryPixel, Overlay, SeaWork, WaterMirror},
 };
 use bevy::{
+    core_pipeline::{Skybox, tonemapping::Tonemapping},
     ecs::{entity_disabling::Disabled, query::Allow},
     render::renderer::RenderDevice,
 };
@@ -72,6 +73,9 @@ struct Change {
     skip_empty_pass: bool,
     fewer_corner_samples: bool,
     crowd: Crowd,
+    without_overlay: Option<Overlay>,
+    without_sky: bool,
+    without_tones: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -120,6 +124,9 @@ fn changes(kind: Kind) -> Vec<Change> {
         skip_empty_pass: false,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
+        without_overlay: None,
+        without_sky: false,
+        without_tones: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -322,6 +329,7 @@ pub(super) struct ExtraPlugin;
 impl Plugin for ExtraPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(First, switch.run_if(resource_exists::<Extra>))
+            .add_systems(Last, undress.run_if(resource_exists::<Extra>))
             .add_systems(Update, measure.before(SceneSet::Camera).run_if(resource_exists::<Extra>));
     }
 }
@@ -329,6 +337,22 @@ impl Plugin for ExtraPlugin {
 /// A mesh that casts no shadow for as long as a [`Change`] says so.
 #[derive(Component)]
 struct Muted;
+
+/// Takes off a new camera again what `look` gave it.
+fn undress(
+    extra: Res<Extra>,
+    mut commands: Commands,
+    skies: Query<Entity, With<Skybox>>,
+    mut tones: Query<&mut Tonemapping>,
+) {
+    let Some(change) = extra.changes.get(extra.current) else { return };
+    if change.without_sky {
+        skies.iter().for_each(|camera| _ = commands.entity(camera).remove::<Skybox>());
+    }
+    if change.without_tones {
+        tones.iter_mut().for_each(|mut tones| _ = tones.set_if_neq(Tonemapping::None));
+    }
+}
 
 /// Before `look` runs, so that not one frame is drawn half changed.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -343,7 +367,7 @@ fn switch(
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
-    (sea, cinema): (Query<Entity, Sea>, Option<ResMut<Cinema>>),
+    (sea, overlays, cinema): (Query<Entity, Sea>, Query<(Entity, &Overlay)>, Option<ResMut<Cinema>>),
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
     things: Query<(Entity, &Thing)>,
@@ -378,6 +402,10 @@ fn switch(
     // See `super::measure`.
     for sea in &sea {
         commands.entity(sea).insert(RenderLayers::layer(if change.without_sea { 31 } else { 0 }));
+    }
+    for (mesh, overlay) in &overlays {
+        let hidden = change.without_overlay == Some(*overlay) || (change.without_sea && *overlay == Overlay::Spray);
+        commands.entity(mesh).insert(RenderLayers::layer(if hidden { 31 } else { 0 }));
     }
     if (window.physical_width(), window.physical_height()) != change.size {
         window.resolution.set_physical_resolution(change.size.0, change.size.1);
@@ -940,6 +968,9 @@ mod tests {
                     change.less_in_shadows != first.less_in_shadows,
                     change.skip_empty_pass,
                     change.fewer_corner_samples,
+                    change.without_overlay.is_some(),
+                    change.without_sky,
+                    change.without_tones,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

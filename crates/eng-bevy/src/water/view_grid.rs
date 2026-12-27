@@ -7,6 +7,7 @@
 //! slopes, which can be ten times coarser than triangles for the same error.
 
 use super::{
+    corners::CornerTerms,
     grid::View,
     kept::{self, Kept, KeptTerms, Plan, Reach},
     sea::{MAX_WAVES, Swell, WaveTerm},
@@ -45,13 +46,16 @@ const POINT_BYTES: u64 = 32;
 /// Near rings leave out spokes: every other one, or up to 15 of 16.
 const HALVINGS: usize = 4;
 /// Beyond the horizon for any camera up to 100 m high.
-const EDGE: f32 = 40_000.0;
-/// Close by, the water between the points may be off by this much, in metres. Gate 5 allows 0.05.
-const NEAR_ERROR: f32 = 0.045;
-/// Far away, by this many pixels. Gate 5 allows 1.
+pub const EDGE: f32 = 40_000.0;
+/// Close by, the water between the points may be off by this much, in metres. Gate 5 allows 0.05, and the mesh of
+/// [`super::corners`] adds some.
+const NEAR_ERROR: f32 = 0.027;
+/// Far away, by this many pixels. Gate 5 allows 3.
 const FAR_ERROR: f32 = 0.65;
-/// From here on, in metres. Gate 5 changes from one to the other at 150 m.
-const FAR: f32 = 130.0;
+/// From here on, in metres. Gate 5 changes from one to the other at 50 m.
+const FAR: f32 = 54.0;
+/// And from here on also through a spyglass. Gate 5 counts in pixels beyond 150 m.
+const FAR_FOR_ALL: f32 = 130.0;
 
 /// See [`GridTerms::too_rough`].
 pub const TOO_ROUGH: f32 = 3.2;
@@ -80,6 +84,8 @@ pub struct GridTerms {
     side: f32,
     /// Highest the chop can add to the water between the points.
     chop: f32,
+    /// Only the mesh reads these, so `view_grid.wesl` leaves them out.
+    pub corners: CornerTerms,
 }
 
 impl Default for GridTerms {
@@ -98,6 +104,7 @@ impl Default for GridTerms {
             pixel: 0.0,
             side: 1.0,
             chop: 0.0,
+            corners: default(),
         }
     }
 }
@@ -205,7 +212,13 @@ impl<'a> Layout<'a> {
     }
 
     fn error(&self, r: f32) -> f32 {
-        if r < FAR { NEAR_ERROR } else { self.coarser * FAR_ERROR * self.pixel * r }
+        let far = self.coarser * FAR_ERROR * self.pixel * r;
+        // Through a spyglass a pixel is still less than that there.
+        match r {
+            ..FAR => NEAR_ERROR,
+            ..FAR_FOR_ALL => far.max(NEAR_ERROR),
+            _ => far,
+        }
     }
 
     /// How far apart rings are.
@@ -348,6 +361,7 @@ impl GridTerms {
             pixel: view.pixel * 1080.0 / lines.max(1.0),
             side: 1.0,
             chop: 0.0,
+            corners: default(),
         };
         (grid, best.coarser)
     }
@@ -359,11 +373,36 @@ impl GridTerms {
     /// Decides what to work out of the waves in this view, see [`kept`]. `origin` is Bevy's (0, 0, 0), and
     /// `lens` the height of the picture in radians.
     pub fn plan(&self, kept: &mut Kept, origin: DVec3, waves: &[WaveTerm], time: f64, lens: f32) -> Option<Plan> {
-        let radii = self.radii.iter().flat_map(|r| r.to_array()).take(self.rings as usize);
-        let rings: Vec<_> = radii.enumerate().map(|(i, r)| (r, r * self.step * self.stride(i as u32) as f32)).collect();
+        let rings: Vec<_> =
+            (self.radii().enumerate()).map(|(i, r)| (r, r * self.step * self.stride(i as u32) as f32)).collect();
         let half = (self.spokes - 1) as f32 * self.step / 2.0;
         let reach = Reach { rings: &rings, middle: self.ahead.to_angle() + self.first_angle + half, half, lens };
         kept.plan(&reach, self.eye.as_dvec3() + origin, origin, waves, time)
+    }
+
+    /// Distance of each ring from the eye.
+    pub fn radii(&self) -> impl Iterator<Item = f32> {
+        self.radii.iter().flat_map(|r| r.to_array()).take(self.rings as usize)
+    }
+
+    pub fn spokes(&self) -> u32 {
+        self.spokes
+    }
+
+    pub fn eye(&self) -> Vec3 {
+        self.eye
+    }
+
+    /// How many spokes after the first one a direction lies, given as an angle from x to z. It counts on from
+    /// `near`, so that directions on both sides of it don't end up a full turn apart.
+    pub fn turn(&self, near: f32, angle: f32) -> f32 {
+        let middle = (near - self.ahead.to_angle() + PI).rem_euclid(TAU) - PI;
+        (middle + angle - near - self.first_angle) / self.step
+    }
+
+    /// Angle between two spokes.
+    pub fn step(&self) -> f32 {
+        self.step
     }
 
     /// The shader has the same.

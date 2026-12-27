@@ -199,7 +199,14 @@ fn dress(
                 },
             })
         });
-        commands.spawn((Film, shape, MeshMaterial3d(film.clone()), NotShadowCaster, ChildOf(mesh)));
+        commands.spawn((
+            Film,
+            super::Overlay::Film,
+            shape,
+            MeshMaterial3d(film.clone()),
+            NotShadowCaster,
+            ChildOf(mesh),
+        ));
     }
 }
 
