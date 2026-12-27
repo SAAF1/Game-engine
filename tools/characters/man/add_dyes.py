@@ -10,8 +10,9 @@ import numpy as np
 from .add_small import CODES, Part, light, look_up, picture
 from .levels import Model
 
-# Parts with the same choice go together. `man` is skin and hair: they are chosen as pairs.
-CHOICES = ["man", "shirt", "trousers", "kerchief"]
+# Parts with the same choice go together: `man` is skin and hair, `clothes` are shirt and trousers.
+CHOICES = ["man", "clothes", "kerchief"]
+WORN = dict(shirt="clothes", trousers="clothes", kerchief="kerchief")
 # As the engine takes them.
 MOST = 8
 
@@ -46,8 +47,9 @@ def dyes(model, many):
     # Skin keeps the red and the brown of its own picture and is only tinted.
     made = dict(skin=row("man", brightness(face), [own] + [[*as_light(one["skin"]) / face, 0] for one in many["men"]]))
     made["hair"] = row("man", brightness(mean(model, "hair", 3)), [own] + [[*as_light(one["hair"]), 1] for one in many["men"]])
-    for name in CHOICES[1:]:
-        made[name] = row(name, brightness(mean(model, name, 2)), [own] + [[*as_light(color), 1] for color in many[name]])
+    for name, choice in WORN.items():
+        colors = [one[name] if isinstance(one, dict) else one for one in many[choice]]
+        made[name] = row(choice, brightness(mean(model, name, 2)), [own] + [[*as_light(color), 1] for color in colors])
     return made
 
 
@@ -57,7 +59,7 @@ def add(data, recipe):
     for name, one in made.items():
         print(f"{name}: average brightness {one['mean']}, {len(one['colors'])} to choose from")
     parts = dict(strands="hair", hair="hair", skin_face="skin", skin_neck="skin", skin_body="skin")
-    parts |= {name + side: name for name in CHOICES[1:] for side in ("", "_back")}
+    parts |= {name + side: name for name in WORN for side in ("", "_back")}
     # In the levels in one part, by what the alpha of a corner says.
     whole = [None] * 7
     for name, code in CODES.items():
