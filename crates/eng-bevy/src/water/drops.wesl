@@ -52,8 +52,15 @@ const TAU: f32 = 6.283185307;
 const G: f32 = 9.81;
 /// Seconds for which a wave that hit a hull goes on throwing water up.
 const SLAP: f32 = 0.6;
-/// Seconds after which a drop leaves a hole in the side again. No fall takes longer, and an hour has a whole number.
-const AGAIN: f32 = 0.9;
+/// Seconds after which a drop leaves a hole in the side again. No fall takes longer, not even 15 m, and an hour has a whole
+/// number.
+const AGAIN: f32 = 1.8;
+/// What covers less can't be seen.
+const LEAST: f32 = 0.004;
+/// Of the mist in the picture of clusters.
+const THICKEST: f32 = 0.75;
+/// How much of what is behind it mist hides at most. Only a wave between hull and sea is beaten to it.
+const MIST: f32 = 0.07;
 /// Seconds the picture's shutter is open.
 const SHUTTER: f32 = 0.012;
 
@@ -273,7 +280,7 @@ fn vertex(in: Vertex) -> Drop {
         slows = mix(0.5, 2.6, three * three);
         // Few large clusters low down and many small ones above.
         size = s.size * mix(0.05, 0.22, pow(chance(card, seed, 5u), 3.0)) * mix(1.2, 0.75, two);
-    } else if kind < 15u {
+    } else {
         // Then the pit closes and a jet shoots up from its middle.
         born = beat * (1.5 + 0.9 * one);
         speed = fastest * mix(0.72, 1.05, s.slender) * mix(1.0, 0.3, one) * mix(0.4, 1.0, sqrt(two));
@@ -281,15 +288,6 @@ fn vertex(in: Vertex) -> Drop {
         from_middle = 0.12 * s.size * chance(card, seed, 6u);
         slows = 2.0;
         size = s.size * mix(0.08, 0.17, chance(card, seed, 5u));
-    } else {
-        // Drops too small to see, which the wind takes along.
-        born = 1.1 * beat * one;
-        speed = fastest * mix(0.5, 1.15, two);
-        tilt = mix(0.7, 0.3, s.slender) * three;
-        from_middle = s.radius + 0.2 * s.size;
-        slows = 0.32;
-        size = s.size * mix(0.2, 0.45, three);
-        mist = 1.0;
     }
     let age = s.ago - born;
     if age < 0.0 {
@@ -353,6 +351,10 @@ fn vertex(in: Vertex) -> Drop {
     let pixel = 2.0 * max(away, 0.01) / (view.clip_from_view[1][1] * view.viewport.w);
     let drawn = max(size, 1.3 * pixel);
     let covers = s.much * thins * fades * (size / drawn) * (size / drawn);
+    // Mist grows as it thins out, so what nobody can see any more would cover the most pixels.
+    if covers * mix(1.0, MIST * THICKEST * (1.0 - part), mist) < LEAST {
+        return out;
+    }
 
     // A picture shows drops as streaks along their way.
     let to_eye = normalize(view.world_position - place);
@@ -384,8 +386,7 @@ fn vertex(in: Vertex) -> Drop {
         outward = 0.6 * away_from_hull + 1.5 * lump;
         dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
-    // A wave between hull and sea is beaten to mist, a stone makes little.
-    out.out_of = vec4(outward, select(dense, select(0.014, 0.07, wall), mist > 0.5));
+    out.out_of = vec4(outward, select(dense, MIST, mist > 0.5));
     out.right = side;
     out.up = along;
     return out;
@@ -507,7 +508,7 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
     } else {
         skin = cluster(in, to_eye, sheet, drops);
     }
-    if skin.hides < 0.004 {
+    if skin.hides < LEAST {
         discard;
     }
     var pbr = pbr_input_new();

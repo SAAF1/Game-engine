@@ -57,6 +57,7 @@ use std::collections::HashMap;
 use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
+pub use blows::Moments;
 pub use splash::NoSplashes;
 
 pub struct WaterPlugin;

@@ -8,6 +8,8 @@ use super::{
     Prepared,
     aboard::DRY,
     film::{STATIONS, Sides},
+    hulls::MAX_HULLS,
+    splash::NoSplashes,
 };
 use crate::{
     play::{FASTEST, TRAIL_STEP, TrailPoint, Trails},
@@ -34,6 +36,19 @@ const GENTLE: f64 = 0.6;
 pub const FLIGHT: f64 = 3.5;
 /// Further away than this nobody can see it.
 const REACH: f32 = 400.0;
+/// A place this far under water is no longer a rail that the sea comes over, metres.
+const SWAMPED: f64 = 2.0;
+
+/// How many moments of the sea one picture may work out, the newest first. After a jump to another ship a window fills in
+/// the last half minute over a few pictures rather than stop for it. Stills need all of it at once.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Moments(pub usize);
+
+impl Default for Moments {
+    fn default() -> Self {
+        Self(usize::MAX)
+    }
+}
 
 /// Part of a hull at calm water, in the ship's own space.
 #[derive(Clone, Copy, Debug)]
@@ -197,7 +212,7 @@ impl Course {
                 at: DVec2::new(piece.middle.x, piece.middle.z),
                 faces: DVec2::new(piece.outward.x, piece.outward.z),
                 stood: piece.middle.y + above,
-                over: (above - piece.rail).max(0.0),
+                over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
             }
         };
         pieces.iter().enumerate().map(look).collect()
@@ -227,10 +242,17 @@ impl Stretch {
     fn look(&mut self, ocean: &dyn WaterSurface, pieces: &[Piece]) {
         let Some(course) = &self.course else { return };
         self.looks.push(course.look(ocean, pieces, self.looks.len()));
+        // The look between `before` and `after`.
+        let middle = self.looks.len() - 1 == LOOKS / 2 + 1;
         let [.., before, blows, after] = &self.looks[..] else { return };
         for ((blow, before), after) in blows.iter().zip(before).zip(after).filter(|((blow, _), _)| blow.half > 0.05) {
             let peak = blow.force > GENTLE && blow.force > before.force && blow.force >= after.force;
-            if blow.over > 0.0 || peak {
+            // A rail can stay under for minutes. Water comes aboard while the sea rises over it, most when it stands
+            // highest, and what is there when it goes down again stays.
+            let over = [before.over, blow.over, after.over];
+            let highest = over[1] > over[0] && over[1] >= over[2];
+            let comes = blow.over > 0.0 && (highest || over[2] == 0.0 || middle && over[2] > over[0] + 0.06);
+            if comes || peak {
                 self.found.push(*blow);
             }
         }
@@ -265,15 +287,17 @@ impl Known {
 }
 
 /// Takes every look that is due. The sea works out a moment once for all places, so all ships look at one moment before
-/// any looks at the next.
-fn look_out<'a>(ocean: &dyn WaterSurface, ships: impl Iterator<Item = &'a mut Known>, now: f64) {
+/// any looks at the next. The newest come first, and `most` moments at a time.
+fn look_out<'a>(ocean: &dyn WaterSurface, ships: impl Iterator<Item = &'a mut Known>, now: f64, most: usize) {
     let mut all: Vec<(&[Piece], &mut Stretch)> = ships
         .flat_map(|ship| {
             let pieces = &ship.pieces[..];
             ship.stretches.iter_mut().map(move |stretch| (pieces, stretch))
         })
         .collect();
-    while let Some(first) = all.iter().filter_map(|(_, stretch)| stretch.next(now)).reduce(f64::min) {
+    for _ in 0..most {
+        let due = all.iter().filter_map(|(_, stretch)| Some((stretch.pair[1].time, stretch.next(now)?)));
+        let Some((_, first)) = due.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.total_cmp(&a.1))) else { return };
         for (pieces, stretch) in &mut all {
             if stretch.next(now) == Some(first) {
                 stretch.look(ocean, pieces);
@@ -291,22 +315,31 @@ pub fn feel(
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut hulls: Local<HashMap<String, Known>>,
-    mut found: ResMut<Blows>,
+    (mut found, off, most): (ResMut<Blows>, Res<NoSplashes>, Res<Moments>),
 ) {
+    if off.0 {
+        if !found.0.is_empty() {
+            *found = Blows::default();
+        }
+        return;
+    }
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
+    let far = |name: &String| {
+        let object = frame.0.objects.iter().find(|o| o.name == *name)?;
+        Some(to_render(object.value.position, &origin).distance(eye.translation)).filter(|far| *far < REACH)
+    };
+    let mut nearest: Vec<_> = prepared.masks.iter().filter_map(|(name, mask)| Some((far(name)?, name, mask))).collect();
+    nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut near = Vec::new();
-    for (name, mask) in &prepared.masks {
-        let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
+    for (_, name, mask) in nearest.into_iter().take(MAX_HULLS) {
         let (Some(trail), Some(sides)) = (trails.0.get(name), prepared.sides.get(name)) else { continue };
-        if to_render(object.value.position, &origin).distance(eye.translation) > REACH {
-            continue;
-        }
         let new = || Known { pieces: pieces(sides, mask), stretches: Vec::new() };
         hulls.entry(name.clone()).or_insert_with(new).follow(trail.iter().copied(), now);
         near.push(name);
     }
-    look_out(&*prepared.past, hulls.iter_mut().filter(|(name, _)| near.contains(name)).map(|(_, known)| known), now);
+    let near_ones = hulls.iter_mut().filter(|(name, _)| near.contains(name)).map(|(_, known)| known);
+    look_out(&*prepared.past, near_ones, now, most.0);
     found.0 = near.iter().map(|name| (name.to_string(), hulls[*name].blows(now))).collect();
 }
 
@@ -324,7 +357,7 @@ mod tests {
 
     fn all(ocean: &dyn WaterSurface, pieces: &[Piece], pair: [TrailPoint; 2]) -> Vec<Blow> {
         let mut known = Known { pieces: pieces.to_vec(), stretches: vec![Stretch::new(pair)] };
-        look_out(ocean, std::iter::once(&mut known), f64::MAX);
+        look_out(ocean, std::iter::once(&mut known), f64::MAX, usize::MAX);
         known.stretches.remove(0).found
     }
 
@@ -374,7 +407,7 @@ mod tests {
             (0..40).map(|i| TrailPoint { time: i as f64 / 2.0, pose: Pose::IDENTITY, sailed: 0.0 }).collect();
         let at = |now: f64, known: &mut Known| {
             known.follow(trail.iter().filter(|p| p.time < now).copied(), now);
-            look_out(&ocean, std::iter::once(&mut *known), now);
+            look_out(&ocean, std::iter::once(&mut *known), now, usize::MAX);
             known.blows(now)
         };
         let new = || Known { pieces: pieces.clone(), stretches: Vec::new() };
@@ -383,6 +416,41 @@ mod tests {
             let now = 10.03 + f64::from(i) * 0.1;
             assert_eq!(at(now, &mut known), at(now, &mut new()), "at {now}");
         }
+    }
+
+    /// Of a ship that is held for 40 s so deep that calm water stands `over` her rail.
+    fn held_under(over: f64) -> Vec<Blow> {
+        let pose = Pose { position: DVec3::NEG_Y * (2.0 + over), ..Pose::IDENTITY };
+        let point = |i: u32| TrailPoint { time: f64::from(i) * TRAIL_STEP, pose, sailed: 0.0 };
+        let (ocean, pieces) = (windy(), hull());
+        (1..80).flat_map(|i| all(&ocean, &pieces, [point(i - 1), point(i)])).collect()
+    }
+
+    #[test]
+    fn a_ship_held_under_water_collects_few_blows() {
+        let counts = [0.3, 1.0, 3.0].map(|over| held_under(over).len());
+        println!("{counts:?} blows in 40 s at {PLACES} places");
+        assert!(counts[0] > 0, "the sea comes over a low rail");
+        // One a second at each place is as much as waves can bring.
+        assert!(counts.iter().all(|count| *count < 40 * PLACES), "{counts:?}");
+        assert_eq!(counts[2], 0);
+    }
+
+    #[test]
+    fn a_picture_works_out_only_so_many_moments_and_the_newest_first() {
+        let (ocean, pieces) = (windy(), hull());
+        let trail: Vec<_> =
+            (0..40).map(|i| TrailPoint { time: i as f64 / 2.0, pose: Pose::IDENTITY, sailed: 0.0 }).collect();
+        let mut known = [(); 2].map(|()| Known { pieces: pieces.clone(), stretches: Vec::new() });
+        let now = 19.5;
+        known.iter_mut().for_each(|known| known.follow(trail.iter().copied(), now));
+        let looks = |known: &Known| known.stretches.iter().map(|s| s.looks.len()).collect::<Vec<_>>();
+        look_out(&ocean, std::iter::once(&mut known[0]), now, 4);
+        let first = looks(&known[0]);
+        assert_eq!((first.iter().sum::<usize>(), first[0], first.last()), (4, 0, Some(&1)), "{first:?}");
+        (0..200).for_each(|_| look_out(&ocean, std::iter::once(&mut known[0]), now, 4));
+        look_out(&ocean, std::iter::once(&mut known[1]), now, usize::MAX);
+        assert_eq!(known[0].blows(now), known[1].blows(now));
     }
 
     /// Each moment of a windy sea costs the same however many ships look at it.
@@ -412,7 +480,7 @@ mod tests {
                 let trail: Vec<_> = (0..=(now / TRAIL_STEP) as u32).map(|n| point(n, i)).collect();
                 ship.follow(trail.into_iter(), now);
             }
-            look_out(&sea, ships.iter_mut(), now);
+            look_out(&sea, ships.iter_mut(), now, usize::MAX);
             let asked = std::mem::take(&mut *sea.0.lock().unwrap());
             assert!(asked.len() <= 1, "{asked:?} at {now}");
         }

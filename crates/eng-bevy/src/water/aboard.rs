@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     cinema::Air,
+    look::{Look, Quality},
     play::{FASTEST, Splashed, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, Thing, to_render},
     surface::{MakeWet, SurfaceMaterial},
@@ -136,8 +137,8 @@ impl Wetted {
             let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero();
             let ahead = (at[0] + at[1] + at[2]) / 3.0 + front * 0.12;
             // A rail, or a deck without one, lies on top of the inside.
-            let on_board = mask.contains(ahead) || front.y > 0.7 && mask.contains(ahead - Vec3::Y);
-            if most.y < water || least.y > high.y + 1.0 || !on_board {
+            let on_board = || mask.contains(ahead) || front.y > 0.7 && mask.contains(ahead - Vec3::Y);
+            if most.y < water || least.y > high.y + 1.0 || !on_board() {
                 continue;
             }
             wanted.extend_from_slice(t);
@@ -368,12 +369,21 @@ struct Patch {
 }
 
 impl Patch {
-    fn at(&self, place: DVec2) -> f64 {
-        let off = ((place - self.middle) / self.half).length();
-        let here = 1.0 - ((off - 0.6) / 0.7).clamp(0.0, 1.0);
+    /// How wet its middle is now.
+    fn left(&self) -> f64 {
         // Dry wood stays pale for a while after the last drop has gone, so it doesn't end at once.
         let left = (1.0 - self.ago / DRY).max(0.0).powf(1.3);
-        self.much * here * here * (3.0 - 2.0 * here) * left * (self.ago / SOAKS).clamp(0.0, 1.0)
+        self.much * left * (self.ago / SOAKS).clamp(0.0, 1.0)
+    }
+
+    /// The part of that which there is at `place`.
+    fn covers(&self, place: DVec2) -> f64 {
+        let off = ((place - self.middle) / self.half).length_squared();
+        if off >= 1.3 * 1.3 {
+            return 0.0;
+        }
+        let here = 1.0 - ((off.sqrt() - 0.6) / 0.7).clamp(0.0, 1.0);
+        here * here * (3.0 - 2.0 * here)
     }
 }
 
@@ -566,11 +576,14 @@ fn square(i: usize, low: Vec3, high: Vec3) -> DVec2 {
 
 /// How wet every square is.
 fn map(patches: &[Patch], low: Vec3, high: Vec3) -> [f32; SQUARES] {
-    std::array::from_fn(|i| {
-        let place = square(i, low, high);
-        // Two half wet patches make a wetter one, but never more than wet.
-        (1.0 - patches.iter().map(|patch| 1.0 - patch.at(place)).product::<f64>()) as f32
-    })
+    // Two half wet patches make a wetter one, but never more than wet.
+    let mut dry = [1.0; SQUARES];
+    for (patch, left) in patches.iter().map(|patch| (patch, patch.left())).filter(|(_, left)| *left > 0.0) {
+        for (i, dry) in dry.iter_mut().enumerate() {
+            *dry *= 1.0 - left * patch.covers(square(i, low, high));
+        }
+    }
+    dry.map(|dry| (1.0 - dry) as f32)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -578,7 +591,7 @@ pub fn wet(
     prepared: Res<Prepared>,
     data: Res<SceneData>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (blows, off, mut spouts): (Res<Blows>, Res<NoSplashes>, ResMut<Spouts>),
+    (blows, off, mut spouts, look): (Res<Blows>, Res<NoSplashes>, ResMut<Spouts>, Option<Res<Look>>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
@@ -595,11 +608,19 @@ pub fn wet(
         let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
         DVec2::new(sin, -cos) * wind.wind_speed_10m
     });
-    let mut ships: Vec<(f32, &str, WetShip)> = Vec::new();
+    let mut ships: Vec<(&str, WetShip)> = Vec::new();
     let mut runs_out = Vec::new();
-    for (name, [low, high]) in prepared.floating.iter().filter(|(name, _)| prepared.masks.contains_key(name)) {
-        let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
-        let pose = object.value;
+    let pose = |name: &String| Some(frame.0.objects.iter().find(|o| o.name == *name)?.value);
+    let mut nearest: Vec<_> = (prepared.floating.iter())
+        .filter(|(name, _)| !off.0 && prepared.masks.contains_key(name))
+        .filter_map(|(name, corners)| Some((name, corners, pose(name)?)))
+        .map(|(name, corners, pose)| (to_render(pose.position, &origin).distance(eye.translation), name, corners, pose))
+        .collect();
+    nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
+    nearest.truncate(MAX_HULLS);
+    // Nothing is drawn on deck then. Surfaces that show by themselves that they are wet cost the same anyway.
+    let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
+    for (far, name, [low, high], pose) in nearest {
         let trail: Vec<TrailPoint> = trails.0.get(name).map(|t| t.iter().copied().collect()).unwrap_or_default();
         let struck = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
         let reach = f64::from((*high - *low).length());
@@ -614,10 +635,7 @@ pub fn wet(
         let washes: Vec<Wash> = struck.filter_map(|blow| Wash::from_blow(blow, wind, &trail, width, now)).collect();
         let landed = patches.len();
         patches.extend(washes.iter().map(Wash::leaves));
-        if off.0 {
-            continue;
-        }
-        let near = to_render(pose.position, &origin).distance(eye.translation) < SEEN;
+        let near = far < SEEN;
         let ship = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(on) if on == name));
         if let (Some((on, _)), true, true) = (ship, near, tells.is_some()) {
             for (i, patch) in patches.iter().enumerate() {
@@ -631,11 +649,6 @@ pub fn wet(
         }
         patches.retain(|patch| (0.0..DRY).contains(&patch.ago));
         if patches.is_empty() {
-            continue;
-        }
-        let wetness = map(&patches, *low, *high);
-        let wettest = wetness.iter().copied().fold(0.0, f32::max);
-        if wettest <= 0.004 {
             continue;
         }
         if !washes.is_empty() {
@@ -653,8 +666,15 @@ pub fn wet(
                 spouts::spout(hole, &pose, moves, stands, downhill(&pose), &*prepared.ocean, now)
             }));
         }
+        if low_quality {
+            continue;
+        }
+        let wetness = map(&patches, *low, *high);
+        let wettest = wetness.iter().copied().fold(0.0, f32::max);
+        if wettest <= 0.004 {
+            continue;
+        }
         ships.push((
-            to_render(pose.position, &origin).distance(eye.translation),
             name,
             WetShip {
                 ship_from_render: ship_from_render(&pose, &origin),
@@ -678,18 +698,16 @@ pub fn wet(
     if !(runs_out.is_empty() && spouts.0.is_empty()) {
         spouts.0 = runs_out;
     }
-    ships.sort_by(|a, b| a.0.total_cmp(&b.0));
-    ships.truncate(MAX_HULLS);
     let any = !ships.is_empty();
     // Dry ships cost nothing, not even the way to the graphics card.
     if (any || *had)
         && let Some(mut maps) = buffers.get_mut(&wetted.buffer)
     {
-        *maps = buffer(ships.iter().map(|(.., ship)| ship.rows()));
+        *maps = buffer(ships.iter().map(|(_, ship)| ship.rows()));
     }
     *had = any;
     let runs = |ship: &WetShip| ship.squares.iter().any(|[.., runs]| *runs > 0.004);
-    let wet: Vec<_> = ships.iter().map(|(_, name, ship)| ((*name).to_owned(), runs(ship))).collect();
+    let wet: Vec<_> = ships.iter().map(|(name, ship)| ((*name).to_owned(), runs(ship))).collect();
     if wetted.wet != wet {
         wetted.wet = wet;
     }
@@ -770,7 +788,7 @@ mod tests {
         assert!(starboard.middle.x > 2.0 && port.middle.x < -2.0, "{starboard:?} {port:?}");
         assert!([starboard, port].iter().all(|wash| wash.middle.x.abs() < 3.0), "the rail holds it");
         assert_eq!(starboard.middle.y, -4.0);
-        assert!(port.leaves().at(DVec2::new(0.0, -4.0)) > 0.3, "it ran over the middle");
+        assert!(port.leaves().left() * port.leaves().covers(DVec2::new(0.0, -4.0)) > 0.3, "it ran over the middle");
         // It never jumps, at new trail points either.
         let all: Vec<Wash> = (0..1200).filter_map(|i| wash(-0.2, 10.41 + 0.01 * f64::from(i))).collect();
         assert!(all.windows(2).all(|two| two[0].middle.distance(two[1].middle) < 0.04));

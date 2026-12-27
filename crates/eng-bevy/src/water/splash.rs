@@ -391,7 +391,7 @@ fn drain(spout: &Spout, now: f64, origin: &Origin) -> Strike {
         seed: spout.seed.rem_euclid(4093.0) as f32,
         slender: spout.much as f32,
         height: 0.3,
-        share: 0.2,
+        share: 0.4,
         half: 0.15,
         outward: spout.outward.as_vec2(),
         pours: -spout.falls as f32,
@@ -401,7 +401,8 @@ fn drain(spout: &Spout, now: f64, origin: &Origin) -> Strike {
     }
 }
 
-fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark> {
+/// Its place is where the water was when it was struck, until `at_rest` says where that lies in a calm sea.
+fn mark(at: &Splashed, now: f64, origin: &Origin) -> Option<Mark> {
     let size = size_of(at.splash.energy);
     let (ago, life) = (now - at.time, life_of(size));
     if size < SMALLEST || ago < 0.0 || ago > life {
@@ -409,7 +410,7 @@ fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark>
     }
     let place = to_render(at.splash.point, origin);
     Some(Mark {
-        place: at_rest(swell, origin.0, at.time, Vec2::new(place.x, place.z)),
+        place: Vec2::new(place.x, place.z),
         size: size as f32,
         radius: at.splash.radius as f32,
         ago: ago as f32,
@@ -422,7 +423,7 @@ fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark>
 }
 
 /// The water that a hull threw up comes down beside it and stays white for a while.
-fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark> {
+fn slap_mark(blow: &Blow, now: f64, origin: &Origin) -> Option<Mark> {
     let height = blow.height();
     let size = 0.4 + 0.35 * height.min(3.0);
     let (ago, life) = (now - blow.time, 3.0 + 4.0 * size);
@@ -433,7 +434,7 @@ fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Ma
     }
     let place = to_render(blow.place, origin);
     Some(Mark {
-        place: at_rest(swell, origin.0, blow.time, Vec2::new(place.x, place.z)),
+        place: Vec2::new(place.x, place.z),
         size: size as f32,
         radius: 0.0,
         ago: ago as f32,
@@ -505,19 +506,25 @@ fn throw(
         }
     }
     let struck = blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0);
-    let mut left: Vec<Mark> = recent()
-        .filter_map(|at| mark(at, now, &prepared.swell, &origin))
-        .chain(struck.filter_map(|blow| slap_mark(blow, now, &prepared.swell, &origin)))
+    let mut left: Vec<(Mark, f64)> = recent()
+        .filter_map(|at| Some((mark(at, now, &origin)?, at.time)))
+        .chain(struck.filter_map(|blow| Some((slap_mark(blow, now, &origin)?, blow.time))))
         .collect();
     let plain = |m: &Mark| {
         let place = Vec3::new(m.place.x, to_render(DVec3::ZERO, &origin).y, m.place.y);
         looks(m.size * m.much * (1.0 - m.ago / m.life), place) * arrives(m.ago)
     };
-    left.sort_by(|a, b| plain(b).total_cmp(&plain(a)));
-    let room = room_for(&left.iter().map(plain).collect::<Vec<_>>(), MARKS);
-    left.truncate(MARKS);
-    left.iter_mut().zip(room).for_each(|(mark, much)| mark.much *= much);
-    *marks = Marks(std::array::from_fn(|i| left.get(i).copied().unwrap_or_default()), left.len() as u32);
+    left.sort_by(|a, b| plain(&b.0).total_cmp(&plain(&a.0)));
+    // Every pixel of the sea looks at each of them.
+    let most = if low { MARKS / 3 } else { MARKS };
+    let room = room_for(&left.iter().map(|(mark, _)| plain(mark)).collect::<Vec<_>>(), most);
+    left.truncate(most);
+    for ((mark, time), much) in left.iter_mut().zip(room) {
+        mark.much *= much;
+        mark.place = at_rest(&prepared.swell, origin.0, *time, mark.place);
+    }
+    *marks =
+        Marks(std::array::from_fn(|i| left.get(i).map_or_else(Mark::default, |(mark, _)| *mark)), left.len() as u32);
 }
 
 /// Points along a side of the picture of clusters, which has 4 by 4 of them.
@@ -698,8 +705,7 @@ mod tests {
                 stood: 0.0,
                 over: 0.0,
             };
-            let calm = Swell::new(&eng_ocean::SeaState::default());
-            slap_mark(&blow, now, &calm, &Origin(DVec3::ZERO))
+            slap_mark(&blow, now, &Origin(DVec3::ZERO))
         };
         assert_eq!(left(0.6, 11.0), None, "it only laps");
         let (weak, hard) = (left(1.0, 11.0).unwrap(), left(2.0, 11.0).unwrap());
@@ -724,7 +730,7 @@ mod tests {
             for ago in [0.3, 1.0, 2.0] {
                 let Some(s) = strike(&hit(energy, radius), 5.0 + ago, &Origin::default()) else { continue };
                 let (wide, high) = reach(&s, wind);
-                // As in `drops.wesl`: the fastest of the mist, which leaves at once, straight up and then slanted most.
+                // Faster than any, and as light as mist: straight up and then slanted most.
                 let fastest = 1.15 * (2.0 * 9.81 * s.height).sqrt();
                 let (age, slows) = (ago as f32, 0.32f32);
                 for tilt in [0.0f32, 0.7] {
@@ -753,5 +759,11 @@ mod tests {
         let full = (0..PICTURE * PICTURE * 3 / 4).filter(|i| thick(i % PICTURE, i / PICTURE) > 60).count();
         let share = full as f32 / (PICTURE * PICTURE * 3 / 4) as f32;
         assert!((0.03..0.5).contains(&share), "{share} of the picture is water");
+        // Mist too thin to see isn't drawn, and the shader has to know how thick it gets.
+        let mist = (0..PICTURE * tile).map(|i| thick(i % PICTURE, i / PICTURE + 3 * tile)).max().unwrap();
+        let mist = f32::from(mist) / 255.0;
+        let known = include_str!("drops.wesl").split("const THICKEST: f32 = ").nth(1).unwrap();
+        let known: f32 = known.split(';').next().unwrap().parse().unwrap();
+        assert!((mist..mist + 0.05).contains(&known), "{mist}");
     }
 }

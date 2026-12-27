@@ -56,6 +56,7 @@ impl Plugin for FilmPlugin {
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()
+            .init_resource::<blows::Moments>()
             .init_resource::<Spouts>()
             .add_systems(
                 Update,

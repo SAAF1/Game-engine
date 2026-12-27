@@ -130,6 +130,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - When more splashes are remembered than fit, the faintest goes, not the oldest, and it has faded out before. Many small ones no longer push out a large one.
 - **Hooks in files of others:** in `play.rs`, which splash is forgotten. **Off switch:** `NoSplashes`; `Low` draws 40% of the cards. **Cost:** far splashes use fewer cards (an eighth at the least), so I expect less than before. Not measured on a graphics card.
 - **Left:** spray reaches the rail but rarely flies high over it. Some sheets still look like smooth tan tongues in low sun. Water on the deck still doesn't part around masts and guns.
+**Repairs after the review.** They change what it costs, not how it looks.
+- A ship whose rail stays under water used to find a new hit at every look, about 8,000 in all. Now the sea comes aboard while it rises over the rail, where it stands highest and when it goes down again. More than 2 m under counts as swamped, and nothing comes aboard. In a test over 40 s a ship held 0.3 m under counts 821 at 21 places, 1 m under 702, 3 m under none. The map of wet squares works out what is the same for all squares once.
+- Mist that nobody can see is no longer drawn. A splash without a hull had some that hid 0.7% of what is behind it at most: it is gone. Mist at a hull goes as soon as it hides less than 0.4%.
+- A window works out 3 moments of the sea per picture at most, the newest first (`Moments`), so a cut to another ship doesn't stop it. Stills still get everything at once.
+- Only the 24 patches of foam that are kept are traced back to calm water.
+- `NoSplashes` now also stops the search for hits and wet places. `Low` keeps 8 patches of foam and draws no water on deck.
+- Streams from scuppers reach the sea from up to 15 m instead of 4 m.
+- **Hooks in files of others:** one line in `view.rs` for `Moments`.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
