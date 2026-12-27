@@ -107,3 +107,8 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Hooks in files of others:** `scenarios/fake.scenario.ron` drops its second ball beside the ship, so `cargo xtask shaders` also draws the wet deck. **Off switch:** `NoSplashes`. **Cost:** dry ships draw nothing. A wet one draws her deck a second time without depth or shadow passes: I expect 0.3 to 0.5 ms at 2560×1440 on an M1 Pro when the deck fills the picture. Not measured there.
 - **Left:** water doesn't run to the lee side or out of the scuppers. In a strong wind the wet places run together and the whole deck is dark. Sails and masts don't show in the pools.
 - **Tried without success:** the same film everywhere (a blue deck, not a wet one), and water that lands as far in as its highest drops (the lee half got the wettest).
+
+**Step 4, done: waves that hit the hull leave foam beside it.** Pictures: `splash/5-foam-before.jpg` and `5-foam-after.jpg`, the lee side of a ship lying still in 14 m/s of wind.
+- The harder the hit, the wider the band of foam along the planks. It drifts outward and fades like the ring of a splash. Under sail it adds little, because the wake is already there.
+- In `water.wesl` the cards of the old crest spray have softer edges when they are small and far away. In the one pair I compared, I couldn't see a difference.
+- **Hooks in files of others:** the length of `marks` in `struct Sea` of `water.wesl`, 24 instead of 12. **Off switch:** `NoSplashes`. **Cost:** the loop over the foam marks can be twice as long for each water pixel, but it skips marks that are out of reach. Not measured on a graphics card.
