@@ -1,5 +1,6 @@
 //! Gate 5 on a sea made by a wind, with the limits of 2026-12-27 in SPEC-M1, see [`used_up`].
 
+use super::super::SeaWork;
 use super::*;
 use eng_ocean::SeaState;
 
@@ -157,6 +158,37 @@ fn a_light_wind_ruffles_the_water() {
     let (light, strong) = (grain(&light_wind), grain(&wind_sea(1)));
     println!("neighbouring pixels differ by {light:.4} in a light wind, {strong:.4} in a strong one");
     assert!(light > 0.2 * strong, "{light} and {strong}");
+}
+
+/// The mesh has to know which side of the water the eye is on, as a ray for each pixel does. From below, the light of
+/// the wrong side would give another picture.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_sea_seen_from_below_is_the_same_on_the_mesh() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = studio(&sim, &wind_sea(1), false);
+    studio.app.world_mut().spawn((
+        DirectionalLight { illuminance: 1e5, ..default() },
+        Transform::from_xyz(1.0, 1.0, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    studio.aim(DVec3::ZERO, DVec3::Y * -6.0, Vec3::new(0.3, 0.6, -1.0), 50f64.to_radians(), 12.0);
+    let [mesh, rays] = [false, true].map(|rays| {
+        studio.app.insert_resource(SeaWork { rays, ..default() });
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        assert!(water.iter().flatten().count() > 100_000, "the water fills the picture");
+        studio.app.insert_resource(WaterChecks::default());
+        studio.settle();
+        studio.photograph()
+    });
+    let (mut change, mut whole) = (0.0, 0.0);
+    for (here, there) in mesh.iter().zip(&rays) {
+        let [here, there] = [here, there].map(|(.., pixel)| f64::from(pixel[1]));
+        change += (here - there).abs();
+        whole += there;
+    }
+    println!("the mesh differs from the rays by {:.4} of the light", change / whole);
+    assert!(whole > 0.0 && change < 0.05 * whole, "{change} of {whole}");
 }
 
 /// Gate 5's own measurement, at 1080 lines. Run it with `-- --nocapture` for the table.
