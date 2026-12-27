@@ -163,8 +163,8 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     out.world = place;
     out.position = position_world_to_clip(place);
     out.uv = vec4(metres, at.y * lasts * fastest, at.x, at.y);
-    let old = age / flight;
-    out.state = vec3(old, s.much * (1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / flight)), 2.0);
+    let old = age / max(flight, 1e-3);
+    out.state = vec3(old, s.much * (1.0 - smoothstep(0.75, 1.0, (s.ago - 0.5 * born) / max(flight, 1e-3))), 2.0);
     // Where it stands on the water keeps light from the rest.
     out.out_of = vec4(select(radial, away, wall), 0.6 * at.y);
     // Water between hull and wave is beaten white. A stone or a crate lifts it whole.
@@ -349,7 +349,7 @@ fn vertex(in: Vertex) -> Drop {
         // It stays whole for most of the way.
         flight = select(3.0 * drop, 0.6, foot);
     }
-    let part = saturate(age / flight);
+    let part = saturate(age / max(flight, 1e-3));
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);
     // Nothing larger holds together for long.
@@ -393,7 +393,9 @@ fn vertex(in: Vertex) -> Drop {
     let from_axis = place - middle;
     let wide = s.radius + 0.8 * s.size + 0.5 * fastest * s.ago * sin(0.5);
     var outward = vec3(from_axis.x, 0.0, from_axis.z) / max(wide, 0.05);
-    var dense = exp(-max(from_axis.y, 0.0) / (0.45 * s.height)) * (1.0 - 0.7 * part);
+    // What runs out of a hole isn't thrown up at all.
+    let high = max(s.height, 0.05);
+    var dense = exp(-max(from_axis.y, 0.0) / (0.45 * high)) * (1.0 - 0.7 * part);
     if wall {
         // A sheet has lumps and hollows. Without them it is one flat, bright patch.
         let lump = vec3(chance(its, seed, 94u), chance(card, seed, 11u), chance(card, seed, 12u)) - 0.5;
@@ -401,7 +403,7 @@ fn vertex(in: Vertex) -> Drop {
         dense = select(max(dense, 0.0) + 0.5 * chance(card, seed, 13u) * (1.0 - part), 0.0, drains);
     }
     // A burst is one white mass at first, low down for longer.
-    let low = exp(-max(from_axis.y, 0.0) / (0.3 * s.height));
+    let low = exp(-max(from_axis.y, 0.0) / (0.3 * high));
     let burst = MIST * (1.0 + select(0.0, s.slender, wall && !pours) * (5.0 + 6.0 * low) * (1.0 - smoothstep(0.0, 0.3 + 0.3 * low, part)));
     out.out_of = vec4(outward, select(dense, burst, mist > 0.5));
     out.right = side;
@@ -541,7 +543,8 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
         let metres = (length(across) + length(down)) / max(length(dx) + length(dy), 1e-6);
         skin = cluster(in, to_eye, sheet, drops, metres);
     }
-    if skin.hides < LEAST {
+    // The other way round, something that isn't a number would be drawn.
+    if !(skin.hides >= LEAST) {
         discard;
     }
     var pbr = pbr_input_new();

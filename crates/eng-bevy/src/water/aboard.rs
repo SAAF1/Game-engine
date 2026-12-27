@@ -571,8 +571,16 @@ fn map(patches: &[Patch], low: Vec3, high: Vec3) -> [f32; SQUARES] {
     // Two half wet patches make a wetter one, but never more than wet.
     let mut dry = [1.0; SQUARES];
     for (patch, left) in patches.iter().map(|patch| (patch, patch.left())).filter(|(_, left)| *left > 0.0) {
-        for (i, dry) in dry.iter_mut().enumerate() {
-            *dry *= 1.0 - left * patch.covers(square(i, low, high));
+        // Most patches are far smaller than the ship.
+        let (first, last) = (square(0, low, high), square(SQUARES - 1, low, high));
+        let parts = DVec2::new(ACROSS as f64, ALONG as f64) - 1.0;
+        let to = |at: DVec2| ((at - first) / (last - first) * parts).clamp(DVec2::ZERO, parts);
+        let (from, to) =
+            (to(patch.middle - 1.3 * patch.half).as_uvec2(), to(patch.middle + 1.3 * patch.half).ceil().as_uvec2());
+        for z in from.y..=to.y {
+            for i in (from.x..=to.x).map(|x| (z * ACROSS as u32 + x) as usize) {
+                dry[i] *= 1.0 - left * patch.covers(square(i, low, high));
+            }
         }
     }
     dry.map(|dry| (1.0 - dry) as f32)
@@ -611,6 +619,7 @@ pub fn wet(
         .collect();
     nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
     nearest.truncate(MAX_HULLS);
+    all_runs.retain(|name, _| nearest.iter().any(|(_, near, ..)| *near == name));
     // Nothing is drawn on deck then. Surfaces that show by themselves that they are wet cost the same anyway.
     let steps = moments.0.saturating_mul(100);
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
@@ -634,9 +643,13 @@ pub fn wet(
                 let water = prepared.sides.get(name).map_or(0.0, |sides| sides[0].y);
                 let found = wetted.found(name, &prepared.masks[name], water, [*low, *high]);
                 wetted.decks.insert(name.clone(), found);
+                // What ran over the deck as it was known before.
+                all_runs.remove(name);
             }
-            let runs = all_runs.entry(name.clone()).or_default();
+            let runs = all_runs.entry(name.clone()).or_insert_with(|| Runs::new(name));
             pools = runs.at(&wetted.decks[name].0, pours, &trail, now, steps);
+        } else {
+            all_runs.remove(name);
         }
         let running = pools.as_ref().and_then(|pools| under(pools, &wetted.decks[name].0, middle, now));
         let ship = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(on) if on == name));
@@ -670,6 +683,7 @@ pub fn wet(
         if wettest <= 0.004 {
             continue;
         }
+        let floors = pools.as_ref().map(|pools| (pools, &wetted.decks[name].0.floor));
         ships.push((
             name,
             WetShip {
@@ -679,11 +693,10 @@ pub fn wet(
                 wettest,
                 time: now.rem_euclid(3600.0) as f32,
                 squares: Box::new(std::array::from_fn(|i| {
-                    let Some(pools) = &pools else {
+                    let Some((pools, floors)) = floors else {
                         return [pack(wetness[i], 0.0), wetted.deck(name, i), 0.0, pack_speed(Vec2::ZERO)];
                     };
-                    let floor = wetted.decks[name].0.floor[i];
-                    [pack(wetness[i], pools.foam[i]), floor, pools.depth[i], pack_speed(pools.speed[i])]
+                    [pack(wetness[i], pools.foam[i]), floors[i], pools.depth[i], pack_speed(pools.speed[i])]
                 })),
             },
         ));
@@ -712,7 +725,7 @@ pub fn wet(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_sim::{Lost, Splash};
+    use eng_sim::{Lost, Named, SimApi, Splash, fake::FakeSim};
 
     const LOW: Vec3 = Vec3::new(-3.0, -2.0, -12.0);
     const HIGH: Vec3 = Vec3::new(3.0, 2.0, 12.0);
@@ -889,5 +902,82 @@ mod tests {
         // As the shader takes them apart. Nothing is lost on the way through a number for the graphics card.
         let both = pack(0.25, 1.0);
         assert!(((both % 4096.0) / 4095.0 - 0.25).abs() < 2e-4 && (both / 4096.0).floor() == 4095.0);
+    }
+
+    /// Prints how long `wet` takes on average and at worst: `cargo test --release --features dev -- --ignored four_wet`.
+    #[test]
+    #[ignore = "measures time"]
+    fn four_wet_ships_cost_little() {
+        const SHIPS: [&str; 4] = ["a", "b", "c", "d"];
+        let corners = [0, 1, 2, 3, 4, 5, 6, 7]
+            .map(|i| Vec3::new([LOW.x, HIGH.x][i & 1], [LOW.y, HIGH.y][i >> 1 & 1], [LOW.z, HIGH.z][i >> 2]));
+        let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let box_mask = MaskMesh {
+            vertices: corners.to_vec(),
+            triangles: faces.iter().flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]).collect(),
+        };
+        let swell = super::super::Swell::new(&default());
+        let named = |name: &&str| (*name).to_owned();
+        let mut world = World::new();
+        world.insert_resource(Prepared {
+            radii: super::super::grid::radii(&swell),
+            spacings: super::super::Spacings::new(&swell),
+            swell,
+            hulls: default(),
+            floating: SHIPS.iter().map(|name| (named(name), [LOW, HIGH])).collect(),
+            sides: default(),
+            masks: SHIPS.iter().map(|name| (named(name), box_mask.clone())).collect(),
+            ocean: Box::new(eng_ocean::FlatWater::default()),
+            past: Box::new(eng_ocean::FlatWater::default()),
+            floor: None,
+            ground: Vec::new(),
+        });
+        let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
+        let sim = FakeSim::load(std::path::Path::new(scenario)).unwrap();
+        world.insert_resource(SceneData::new(&sim, std::path::Path::new(scenario), true).unwrap());
+        world.insert_resource(Assets::<ShaderBuffer>::default());
+        world.init_resource::<Wetted>();
+        let floor = || Box::new([[1.0; PROBES.len()]; SQUARES]);
+        world.resource_mut::<Wetted>().floors = SHIPS.iter().map(|name| (named(name), floor())).collect();
+        let pose = |ship: usize, time: f64| Pose {
+            position: DVec3::X * 20.0 * ship as f64,
+            rotation: eng_core::DQuat::from_rotation_z(0.2 * (time + ship as f64).sin()),
+        };
+        let mut trails = Trails::default();
+        for (i, name) in SHIPS.iter().enumerate() {
+            let point = |time: f64| TrailPoint { time, pose: pose(i, time), sailed: 0.0 };
+            trails.0.insert(named(name), (0..200).map(|n| point(f64::from(n) * TRAIL_STEP)).collect());
+        }
+        world.insert_resource(trails);
+        world.insert_resource(NoSplashes(false));
+        world.init_resource::<Moments>();
+        world.init_resource::<Origin>();
+        world.init_resource::<Spouts>();
+        world.init_resource::<Blows>();
+        world.spawn((SceneCamera, Transform::default()));
+        let mut frame = sim.frame().clone();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(wet);
+        let mut took = Vec::new();
+        for i in 0..2400 {
+            let now = 40.0 + f64::from(i) / 60.0;
+            frame.time = now;
+            frame.objects =
+                (SHIPS.iter().enumerate()).map(|(i, name)| Named { name: named(name), value: pose(i, now) }).collect();
+            world.insert_resource(CurrentFrame(frame.clone()));
+            // Each is hit every two seconds, all in the same picture.
+            let hits = (0..60).map(|n| 2.0 * f64::from(n)).filter(|time| (0.3..DRY).contains(&(now - time)));
+            let hits: Vec<Blow> = hits.map(|time| Blow { time, over: 0.6, seed: time, ..blow(2.0) }).collect();
+            world.insert_resource(Blows(SHIPS.iter().map(|name| (named(name), hits.clone())).collect()));
+            let start = std::time::Instant::now();
+            schedule.run(&mut world);
+            took.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        assert_eq!(world.resource::<Wetted>().wet.iter().filter(|(_, runs)| *runs).count(), 4);
+        // The first ones catch up.
+        let mut took = took.split_off(120);
+        took.sort_by(f64::total_cmp);
+        let mean = took.iter().sum::<f64>() / took.len() as f64;
+        println!("mean {mean:.3} ms, 99% {:.3} ms, worst {:.3} ms", took[took.len() * 99 / 100], took[took.len() - 1]);
     }
 }

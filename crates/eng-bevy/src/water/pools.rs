@@ -7,18 +7,24 @@
 //! dry at a round time, and is shown only once so much has drained since that it no longer matters what was there
 //! before. Runs overlap, and one fades into the next.
 
-use super::aboard::{ACROSS, ALONG, DRY, NO_FLOOR, SQUARES};
+use super::{
+    aboard::{ACROSS, ALONG, DRY, NO_FLOOR, SQUARES},
+    blows::FLIGHT,
+};
 use crate::play::{TRAIL_STEP, TrailPoint};
 use bevy::math::{DVec2, DVec3, Vec2};
 use eng_core::GRAVITY;
 
 /// Seconds of one step.
-const STEP: f64 = 1.0 / 30.0;
-/// A run begins this often, is first shown so long after it began, and fades into the next in so long, seconds. All
-/// together it has to be less than how long blows are remembered.
+const STEP: f64 = 1.0 / 15.0;
+/// A run begins this often, is first shown so long after it began, and fades into the next in so long, seconds.
 const EVERY: f64 = 5.0;
-const HIDDEN: f64 = 24.0;
+const HIDDEN: f64 = 20.0;
 const FADES: f64 = 4.0;
+// While a run is shown, all blows that it began with have to be known. They struck before their water came down.
+const _: () = assert!(HIDDEN + EVERY + FADES + FLIGHT < DRY);
+/// Steps in one picture for all runs that aren't shown yet. They have `HIDDEN` seconds to catch up.
+const AHEAD: usize = 2;
 /// How soon planks and what stands on them slow running water down, for each second.
 pub const DRAG: f64 = 1.3;
 /// Seconds in which water falls on board.
@@ -28,7 +34,8 @@ const TAKES: f32 = 1.4;
 /// What runs through the seams, metres in a second, and what part of all goes through the gun ports and over the side.
 const SEEPS: f32 = 0.002;
 const LOSES: f32 = 0.09;
-/// It never stands deeper than the rail is high.
+/// It never stands deeper than the rail is high, nor so deep that a wave crosses more than half a square in one step:
+/// beyond that the sums run wild.
 const DEEPEST: f32 = 0.7;
 /// Shallower than this it is only wet, metres.
 const WET: f32 = 0.004;
@@ -37,7 +44,7 @@ const CLEARS: f32 = 1.1;
 /// Water that runs faster than this goes on foaming, m/s.
 const FOAMS: f32 = 1.3;
 /// Steps between two states that are kept to go back to. Hits of the last half second can still change a little.
-const KEPT: u32 = 30;
+const KEPT: u32 = 8;
 /// Higher than the deck around it by this, it is something that stands there, metres.
 const STANDS: f32 = 0.2;
 
@@ -46,6 +53,8 @@ const STANDS: f32 = 0.2;
 pub struct Basin {
     /// Of one square.
     size: Vec2,
+    /// How deep water can stand, metres.
+    deepest: f32,
     /// How high the planks are. Under what stands there, as high as beside it.
     pub floor: Vec<f32>,
     /// Where water can be: not in a gun or a mast, nor beside the ship.
@@ -200,6 +209,9 @@ impl State {
         };
         let share: Vec<[f32; 2]> = (0..SQUARES)
             .map(|i| {
+                if self.depth[i] == 0.0 {
+                    return [0.0; 2];
+                }
                 let (depth, gives) =
                     (self.depth[i], step * (gives(across, 1, i) / wide + gives(along, ACROSS, i) / long));
                 let part = if gives > depth { depth / gives } else { 1.0 };
@@ -222,9 +234,13 @@ impl State {
             }
         }
         for i in 0..SQUARES {
+            if self.depth[i] == 0.0 && self.been[i] == 0.0 {
+                self.foam[i] = 0.0;
+                continue;
+            }
             let takes = if deck.scuppers[i] { TAKES } else { 0.0 };
-            let depth = (self.depth[i] * (1.0 - (LOSES + takes) * step) - SEEPS * step).clamp(0.0, DEEPEST);
-            let more = (self.speed(i).length() - FOAMS).max(0.0) * 1.5 * depth * step;
+            let depth = (self.depth[i] * (1.0 - (LOSES + takes) * step) - SEEPS * step).clamp(0.0, deck.deepest);
+            let more = if depth > 0.0 { (self.speed(i).length() - FOAMS).max(0.0) * 1.5 * depth * step } else { 0.0 };
             self.depth[i] = depth;
             self.foam[i] = (self.foam[i] * (1.0 - step / CLEARS) + more).clamp(0.0, depth);
             let been = &mut self.been[i];
@@ -238,11 +254,17 @@ impl State {
             .clamp_length_max(4.0)
     }
 
-    fn shown(&self) -> Pools {
-        let foam = self.foam.iter().zip(&self.depth).map(|(foam, depth)| foam / depth.max(0.01));
-        let wet = self.been.iter().map(|been| 0.85 * been.powf(1.3));
-        let speed = (0..SQUARES).map(|i| self.speed(i));
-        Pools { depth: self.depth.clone(), foam: foam.collect(), wet: wet.collect(), speed: speed.collect() }
+    /// `part` of the way from this one to the next.
+    fn shown(&self, next: &Self, part: f32) -> Pools {
+        let between = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a + (b - a) * part).collect::<Vec<_>>();
+        let depth = between(&self.depth, &next.depth);
+        let foam =
+            between(&self.foam, &next.foam).iter().zip(&depth).map(|(foam, depth)| foam / depth.max(0.01)).collect();
+        // Dry wood stays pale for a while after the last drop has gone, so it doesn't end at once.
+        let wet = |been: f32| 0.85 * been * been.sqrt().sqrt();
+        let wet = between(&self.been, &next.been).into_iter().map(wet).collect();
+        let speed = (0..SQUARES).map(|i| self.speed(i).lerp(next.speed(i), part)).collect();
+        Pools { depth, foam, wet, speed }
     }
 }
 
@@ -292,14 +314,23 @@ impl Run {
         most
     }
 
-    fn shown(&self, now: f64) -> Option<Pools> {
-        if self.time() <= now || self.now.dry && self.before.dry {
-            return None;
+    fn shown(&self, now: f64) -> Shown {
+        if self.time() <= now {
+            return Shown::Behind;
         }
-        let mut pools = self.before.shown();
-        pools.mix(&self.now.shown(), (1.0 - (self.time() - now) / STEP) as f32);
-        Some(pools)
+        if self.now.dry && self.before.dry {
+            return Shown::Dry;
+        }
+        Shown::Wet(self.before.shown(&self.now, (1.0 - (self.time() - now) / STEP) as f32))
     }
+}
+
+/// What a run has for one moment.
+enum Shown {
+    /// It isn't worked out that far yet.
+    Behind,
+    Dry,
+    Wet(Pools),
 }
 
 impl Basin {
@@ -322,7 +353,9 @@ impl Basin {
         let stands = |i: usize| found[i] > around[i] + STANDS || walls[i] > 0.35 * size.min_element();
         let open: Vec<bool> = (0..SQUARES).map(|i| known(i) && !stands(i)).collect();
         let floor = (0..SQUARES).map(|i| if known(i) && !open[i] { found[i].min(around[i]) } else { found[i] });
-        let mut deck = Self { size, floor: floor.collect(), scuppers: vec![false; SQUARES], open };
+        let crosses = 0.5 * size.min_element() / STEP as f32;
+        let deepest = DEEPEST.min(crosses * crosses / GRAVITY as f32);
+        let mut deck = Self { size, deepest, floor: floor.collect(), scuppers: vec![false; SQUARES], open };
         for [x, z] in scuppers {
             if let Some(i) = deck.nearest([x, z]) {
                 deck.scuppers[i] = true;
@@ -345,9 +378,22 @@ impl Basin {
 
 /// All runs for one ship that matter now or soon, oldest first.
 #[derive(Clone, Debug, Default)]
-pub struct Runs(Vec<Run>);
+pub struct Runs {
+    all: Vec<Run>,
+    /// Always the same for the same ship.
+    ship: usize,
+}
 
 impl Runs {
+    pub fn new(name: &str) -> Self {
+        Self { all: Vec::new(), ship: name.bytes().map(usize::from).sum() }
+    }
+
+    /// When run `n` begins. Runs and ships that began a little apart don't all take a step in the same picture.
+    fn from(&self, n: i64) -> f64 {
+        n as f64 * EVERY + (n + self.ship as i64).rem_euclid(4) as f64 / 4.0 * STEP
+    }
+
     /// What stands on her deck at `now`, or nothing if she is dry. `pours` count from the middle of the ship. At most
     /// `most` steps are worked out: after a jump a window fills in over a few pictures.
     pub fn at(
@@ -362,31 +408,44 @@ impl Runs {
         let newest = ((now - HIDDEN) / EVERY).floor() as i64;
         let fades = 1.0 - ((now - HIDDEN - newest as f64 * EVERY) / FADES) as f32;
         let last = (now / EVERY).floor() as i64;
-        let mut old = std::mem::take(&mut self.0);
-        for from in (newest - 1..=last).map(|n| n as f64 * EVERY) {
+        // The one before is needed only while it fades out.
+        let first = if fades > 0.0 { newest - 1 } else { newest };
+        let mut old = std::mem::take(&mut self.all);
+        let mut ahead = AHEAD.min(most);
+        for n in first..=last {
+            let from = self.from(n);
             let since = &pours[pours.partition_point(|pour| pour.time < from)..];
             let at = old.iter().position(|run| run.from == from);
             let mut run = at.map_or_else(|| Run::new(from), |at| old.swap_remove(at));
             run.back(since, now);
-            most = run.go(deck, since, trail, now, most);
-            self.0.push(run);
+            let left = if n <= newest { &mut most } else { &mut ahead };
+            *left = run.go(deck, since, trail, now, *left);
+            self.all.push(run);
         }
-        // The one that has run longest, and the one before while that fades out.
-        let new = self.0[1].shown(now);
-        let old = if fades > 0.0 { self.0[0].shown(now) } else { None };
-        if new.is_none() && old.is_none() {
-            return None;
-        }
-        let mut pools = new.unwrap_or_else(|| State::dry().shown());
-        if fades > 0.0 {
-            pools.mix(&old.unwrap_or_else(|| State::dry().shown()), fades);
-        }
+        let old = if fades > 0.0 { self.all[0].shown(now) } else { Shown::Behind };
+        // While one is behind, the other shows alone.
+        let mut pools = match (self.all[(newest - first) as usize].shown(now), old) {
+            (Shown::Behind | Shown::Dry, Shown::Behind | Shown::Dry) => return None,
+            (Shown::Wet(new), Shown::Behind) => new,
+            (Shown::Behind, Shown::Wet(old)) => old,
+            (new, old) => {
+                let or_dry = |shown| if let Shown::Wet(pools) = shown { pools } else { Pools::dry() };
+                let mut pools = or_dry(new);
+                pools.mix(&or_dry(old), fades);
+                pools
+            }
+        };
         pools.fill(deck);
         Some(pools)
     }
 }
 
 impl Pools {
+    fn dry() -> Self {
+        let none = || vec![0.0; SQUARES];
+        Self { depth: none(), foam: none(), wet: none(), speed: vec![Vec2::ZERO; SQUARES] }
+    }
+
     fn mix(&mut self, other: &Self, part: f32) {
         for (all, others) in
             [(&mut self.depth, &other.depth), (&mut self.foam, &other.foam), (&mut self.wet, &other.wet)]
@@ -548,6 +607,54 @@ mod tests {
             all / pools.depth.iter().sum::<f32>()
         };
         assert!(foam(40.5) > 0.6 && foam(45.0) < 0.1, "{} {}", foam(40.5), foam(45.0));
+    }
+
+    #[test]
+    fn a_hit_is_known_for_as_long_as_its_water_is_shown_and_nothing_jumps_with_few_steps() {
+        let (deck, trail) = (deck(|_, _| false), trail(|_| 0.1));
+        // The longest fall. It lands just after a run began, so that run shows it for as long as any can.
+        let pour = pour(40.05);
+        let mut runs = Runs::default();
+        let mut before: Option<Pools> = None;
+        for i in 0..2000 {
+            let now = 40.5 + f64::from(i) / 60.0;
+            let known = now - (pour.time - FLIGHT) < DRY;
+            let pools = runs.at(&deck, if known { vec![pour] } else { Vec::new() }, &trail, now, 20);
+            if !known {
+                assert_eq!(pools, None, "{now}");
+            }
+            let deep = |pools: &Option<Pools>| pools.as_ref().map_or(0.0, |pools| sum(pools, |_, _| true));
+            assert!(i < 60 || (deep(&before) - deep(&pools)).abs() < 0.03 * deep(&before) + 0.02, "{now}");
+            before = pools;
+        }
+    }
+
+    #[test]
+    fn while_one_run_is_behind_the_other_shows_alone() {
+        let (deck, trail) = (deck(|_, _| false), trail(|_| 0.1));
+        // One second after 40 + HIDDEN: a run fades into the next, and both have this water.
+        let now = 41.0 + HIDDEN;
+        let whole = at(&deck, &[pour(now - 3.0)], &trail, now).unwrap();
+        let mut runs = Runs::default();
+        let mut seen = Vec::new();
+        for _ in 0..80 {
+            seen.extend(runs.at(&deck, vec![pour(now - 3.0)], &trail, now, 10));
+        }
+        let [least, all] = [&seen[0], &whole].map(|pools| sum(pools, |_, _| true));
+        assert!(seen.len() < 70 && least > 0.95 * all, "{} {least} {all}", seen.len());
+        assert_eq!(seen.last(), Some(&whole));
+    }
+
+    #[test]
+    fn it_stays_calm_in_a_small_boat() {
+        let small = Basin::new(Vec2::splat(0.1), &[1.0; SQUARES], &[0.0; SQUARES], std::iter::empty());
+        let mut state = State::dry();
+        state.depth = (0..SQUARES).map(|i| small.deepest * luck(i, 1.0) as f32).collect();
+        let rough = |state: &State| state.across.iter().chain(&state.along).map(|run| run.abs()).sum::<f32>();
+        state.run(&small, Vec2::ZERO);
+        let first = rough(&state);
+        (0..45).for_each(|_| state.run(&small, Vec2::ZERO));
+        assert!(rough(&state) < 0.2 * first, "{} {first}", rough(&state));
     }
 
     #[test]
