@@ -85,6 +85,7 @@ MAC-LOOP, JOB 5-only-sea
 MAC-LOOP, JOB 6-sea-piece-by-piece
 - Part 1 to 4: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
   I did not look at these pictures for black squares.
-- Part 4 (live_sunset) was NOT finished: the 2 hours were over at 11:51, about a minute after it began. No results from it.
-- THE LOOP HAS STOPPED (11:51). New jobs in job.txt are not picked up until the owner starts it again.
+- Part 4 (live_sunset) was cut off at 11:51 when the 2 hours were over. It was run again from the start at 11:51 to 11:57, by hand
+  with the same test.sh, and finished. Those are the numbers in part-4.txt.
+- The owner started the loop again for 2 more hours, with the newer loop.sh.
 - The Mac was asleep with its lid closed from about 11:11 to 11:28, while no job was running.
