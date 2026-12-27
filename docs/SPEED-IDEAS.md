@@ -1,5 +1,7 @@
 # Speed ideas
 
+Every kind of sea, not only the storm: [OCEAN.md](OCEAN.md).
+
 Ways to draw the full battle many times faster on an M1 Pro without a player noticing. For the agents who build it. The job, its goal (60 pictures a second at `Max`, 2560×1440) and its rules are in [TASK-night-water](../collab/tasks/TASK-night-water.md#speed).
 
 **Every saving here is an estimate.** Nothing in this file was built or timed. Marks: † = the page couldn't be opened from here, so only a search result or excerpt was read. *Memory* = no source looked up. *Guess* = just that.
@@ -18,7 +20,7 @@ A line through the two sizes gives **about 31 ms that grow with the pixels and 2
 
 The parts overlap and come from different scenes, so they don't add up to 51.
 
-**The storm battle on a real M1 Pro, 2026-12-27** (`battle`, `Medium`, 2560×1440 with 44% of the pixels drawn, middle of 3 rounds; reports on the branch `mac/speed-results`):
+**The storm battle on a real M1 Pro, 2026-12-27** (`battle`, `--quality medium` at 2560×1440 with 44% of the pixels drawn, which the viewer calls "max", middle of 3 rounds; reports on the branch `mac/speed-results`):
 
 | ms | Every pixel follows a ray to the sea (part 4) | The sea is a mesh (part 7) |
 |---|---|---|
@@ -31,7 +33,20 @@ The parts overlap and come from different scenes, so they don't add up to 51.
 
 The mesh also shows none of the black squares. With it, leaving one thing out saves: the sea 4 to 6, shadows 4, people 3, haze and drizzle 2 to 3, surface noise 2 to 3, building up to full size about 5. The mirror, corner shading and ropes: nothing that can be told from noise. For 60 pictures a second 10 ms are left to find.
 
-**Four ships and 400 men in the same storm** (parts 6 and 8): 225 ms with rays, **47.6 ms** with the mesh. Now the processor holds it up: a picture with a quarter of the pixels takes just as long, while the graphics card needs 37.4 ms. Drawing the 400 men costs the picture about 12 ms, drawing the ships nothing. 34 ms stay with a single man in the picture. Our guess: in that package the simulation runs in line with the pictures, and the slower the picture, the more steps it owes.
+**Four ships and 400 men in the same storm** (parts 6 and 8): 225 ms with rays, **47.6 ms** with the mesh. Now the processor holds it up: a picture with a quarter of the pixels takes just as long, while the graphics card needs 37.4 ms. Drawing the 400 men costs the picture about 12 ms, drawing the ships nothing. 34 ms stay with a single man in the picture. Our guess: in that package the simulation runs in line with the pictures, and the slower the picture, the more steps it owes. **The guess was right:** with the simulation beside the picture and unseen men standing still, the same battle takes [36.1 ms](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/1-open-sea/part-2.txt) (card 33.8, main thread 9.9), and the graphics card is what holds it up again. Both numbers are with the mesh that fails gate 5, see below.
+
+**The switch in the build itself** (2026-12-27, 09:55 on the Mac, [part 1 of `1-open-sea`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/1-open-sea/part-1.txt), two ships and 100 men in a storm, graphics card only):
+
+| | Whole card | Waves and shadows | Depth | Ships, sea, sky | Full-screen end |
+|---|---|---|---|---|---|
+| Rays | 141.9 ms | 6.0 | 70.9 | 54.4 | 7.1 |
+| Mesh | 28.0 ms | 4.4 | 3.5 | 13.1 | 7.0 |
+| Mesh, waves standing still | 26.1 ms | 2.4 | 3.7 | 12.5 | 7.0 |
+| No sea at all | 23.5 ms | 4.3 | 1.5 | 10.7 | 7.1 |
+
+So the sea now costs about 4.5 ms, near the 4 ms that round 7 aims at, plus 2 ms for its waves, which go on in the line without a sea. **The other 21 ms are the next target:** ships and men, the full-screen end, shadows.
+
+**Not the normal way yet.** This mesh fails gate 5: within 150 m the drawn water is 34 to 41 cm off the water the ships float on (5 cm allowed), and further out up to 2.8 pixels (1 allowed), because the small waves are only shaded, not in its shape. Views narrower than 45° also still follow rays. Pictures from the deck look the same, so comparing pictures doesn't show it. The speed job is building a mesh whose corners take the exact water, which costs something these numbers don't hold yet.
 
 ## The ten best
 Savings are for each idea **alone, on today's 51 ms**. Together they give less: see "What multiplies".
@@ -205,6 +220,69 @@ Judged from [ROUND6-PARADIGM-SHIFT.md](https://github.com/SAAF1/Game-engine/blob
 - **Test first:** one rough distance field per hull for smoke, spray and water inside. Not in place of Jolt, the meshes and the shadows, as Gemini wants: too coarse for deck, stairs and guns.
 - **Doubtful:** work for the Neural Engine. It shares its memory traffic with the graphics chip, wgpu can't reach it, and nothing slow today is of that kind.
 - **Known already:** shadows drawn again only where something moved (third round), and a machine that searches for faster shaders. That one now needs a Mac that is often free.
+
+## Seventh round: Gemini's stormy sea in 4 ms
+Judged from [ROUND6-SEA-4MS.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND6-SEA-4MS.md). Five ways to draw the sea, and Gemini throws most of them out itself. It started from 114 ms for the sea. With the mesh it is 3.5 to 6 ms already, so what is left to win here is about 3 ms.
+
+- **Measure, one switch each:** work out the mesh once a picture for depth and color; draw ships first and cut the inside of the hulls out of the sea, so that no sea pixel needs a depth of its own or the search through hull triangles; a lean shader for water in place of the full lighting.
+- **Take, for the look:** real curling lips, small meshes on the 20 to 40 crests near the camera that are breaking. Foam hides their seams.
+- **Take, for the look:** water on deck that stays, sloshes and parts around the guns. A small height map per deck may do it better than Gemini's blobs, which can look like mercury.
+- **No:** columns of the screen from front to back (a rolling camera breaks it), a sea made of repeated 3D waves (seams, and ships would float wrong), a quarter of the sea per picture (smears, and we build pictures up over time already).
+
+**Real water in a box, for a tenth of the cost.** `@saaf1` found a clip by @mogmek on X: 8 million particles, drawn as a volume, "105 fps" on a machine that isn't named. It is a small tank, and its curl, white burst and falling threads are what our storm lacks. Two ways to get that look, cheapest first:
+1. **Work it out once, play it back.** Run such a tank slowly in the cloud, store a breaking crest, a bow burst and a wave over the rail as moving meshes with drops and foam, and place them where our own waves break or hit. In the game it costs what a small mesh and some spray cost. Several versions, turned, scaled and blended, so nobody sees a repeat.
+2. **A small live tank around the player's ship only,** with a few hundred thousand particles or fewer, for what a recording can't know: water that sloshes on this deck and parts around that gun. Only if the height map per deck isn't enough.
+
+Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND7-RECORDED-FLUID.md), and it lands on the first way too. Its times are guesses.
+- **Taken for the trial:** store how far the water is from the resting surface, falling to zero at the rim, and lay that on our moving wave, so it meets the sea without a step. Shade it with the sea's own shader. Lay foam under it in a wider patch than the recording. Leave the foam behind when it ends. For drops, store only where, when and how fast each one leaves, and let the wind of the moment carry it. Our splashes already work that way.
+- **Against repeats:** a splash that is larger also plays slower, by the square root of its size, as real water does. Mirror, bend and stretch each one, mix the water of one recording with the drops of another, and never show the same one twice close together.
+- **Doubted:** a mesh with fixed triangles can curl over but not tear and join again, so the tearing has to come from holes in the shader, foam and drops. 1,200 corners may be too coarse near the camera. 200,000 drops of one to three pixels need a pass of their own, so only once they are measured against what we draw now.
+- **Its two tests are good and come first:** can one find the seam in a still picture, and can one spot twelve copies of a single recording?
+
+## Does each part of the sea pull its weight?
+`@saaf1` asked on 2026-12-27 for an audit of every part: looking good counts for more than being exact, and a change nobody notices is welcome if it saves much. **Measured** = on the Mac, two ships in a storm, seen from the deck, sea as a mesh ([part 1 of `1-open-sea`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/1-open-sea/part-1.txt)). *Guess* = counted or judged from the code, not timed.
+
+**In all:** 6.4 of the picture's 28 ms: waves 1.9, sea in the depth pass 2.0, sea in color 2.4 (measured, by leaving out). With rays it was about 120.
+
+| Part | Costs | Does a player notice? | Verdict |
+|---|---|---|---|
+| Finding the exact water for each pixel (rays) | 114 ms more than the mesh, measured | No. Pictures from the deck differ by 0.8 of 255 on average | **Drop**, also in views narrower than 45°, which still do it |
+| The sea in the depth pass, before the color | 2.0, measured | Only through what reads it: smoothing, haze, corner shading | **Test without**, or work the corners out once for both passes |
+| 112 waves, added up anew for every point and picture | 1.9, measured | Near by, yes. Far away, hardly | **Cheapen:** stop where haze hides the sea (now 40 km; *guess* 0.5 to 1), and work out far points every second picture |
+| Short waves in the shape beyond about 50 m, where nothing floats | the reason why the mesh isn't allowed yet | No | **Cheapen:** `@saaf1` allowed it, see [gate 5](specs/SPEC-M1-sea-legs-and-iron.md#gate-5-water-agreement) |
+| Color of the sea: foam, ripples, noise, wakes, light, shadow | 2.4 together, measured. Single parts unknown | Yes, this is what people call water | **Keep near by. Skip far away** what is smaller than a pixel: wake and hull tests, foam pattern, noise |
+| Search through the hull's triangles for each sea pixel | *guess* 0.1 to 0.5 | Only when it is missing | **Cheapen:** only pixels inside a ship's box, or a mask drawn by the ship |
+| Shadows on the sea | *guess* 0.1 to 0.3 | Beside the ship, yes | Only where a ship can cast one |
+| Ships mirrored in the sea | 0.4, near the noise, measured | In calm water a lot, in a storm no | Keep in calm, **leave out in a storm** |
+| Foam, spray, curling crests, wake, water on deck | no number yet | **Most of all.** Nearly all complaints were about these | **Spend here** what the rest saves |
+
+**Most of a picture's time doesn't follow the pixels.** Four ships and 400 men ([part 1 of `2b`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-1.txt)): 32.2 ms on the card at 2560×1440, and still 24.8 with a quarter of the pixels. Ships, men and sea in color only fall from 15.3 to 12.4. So triangles and draws are the likely cost there (*guess*), and cheaper shading of the sea alone will save little from the deck. It counts more where the sea fills the view. The 400 men cost 3.5 ms of the card and 4.8 of the frame.
+
+**The simulation beside the picture** instead of in line with it takes the main thread from 22.7 to 10.2 ms in the same scene ([part 2](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-2.txt)). The picture is no faster yet (34.4 and 34.0 ms), because it waits for the card. At 60 pictures a second it would have waited for the processor.
+
+**Even fewer pixels** ([part 3](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-3.txt), two ships and 100 men, 27.0 ms a picture): drawing 25% of them, not 44%, saves 2 to 3 ms, and 33% saves 1 to 2. Fewer corner shading samples and no empty pass save nothing. Not taken: too little for a softer picture.
+
+**Leaving things out of the shadow maps saves nothing** ([part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-4.txt), two ships): not what can't be seen casting, not lighter men, not small things, not all three. Without any shadows a picture is 3.5 ms faster. So the cost must sit in the maps themselves or in reading them, which part c takes apart. **Part c** ([two ships, only two rounds, so rough](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-1.txt)): without shadows a picture is 5.0 ms faster, but with all maps empty and still read only 0.1. Smaller maps save 0.8, one sample instead of eight 0.7. So what is drawn into the maps isn't the cost. Having them is: three passes that start and end, and the reading.
+
+**Four ships and 400 men taken apart** ([part b](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-2.txt), 33.9 ms a picture). Leaving one thing out saves, in ms of the whole picture: building up to full size 5.7, sea 5.1, shadows 5.0, men 4.7, haze and drizzle 2.6 (half of the full-screen end), surface noise 1.2, glow 1.0. Mirror, corner shading, ropes: nothing sure. No single part is the culprit any more: 17 ms have to come from five of them.
+
+**More ships and men hardly cost more** ([part d](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-3.txt), seen from the deck). In ms a picture: 4 ships and 400 men 33.7, 200 men 33.3, 100 men 32.6, 1 man 29.5; one ship instead of four, no difference. So the first ship with its sea, shadows and full-screen end is nearly the whole cost, and the crowd rides along. **The target is this fixed part.** Counts limit us again only once it is gone.
+
+**Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
+
+## Eighth round: Gemini looks for what our sea lacks
+Judged from [ROUND8-SEA-STATES-AND-PHENOMENA.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND8-SEA-STATES-AND-PHENOMENA.md). This one is about looks, and it is good. It compares our shader with pictures of eight kinds of sea. All its times (0.45 ms together) are guesses.
+- **Take first:** dark troughs and light shining green through thin crests; foam of three kinds (fresh and thick, old and lacy, bubbles under the surface) with old foam in rows along the wind; heavy rain that flattens the ripples; a smooth dark strip behind a moving ship.
+- **Take later:** single glints of the sun, spray blown off crests, glowing water at night.
+- **Fits the audit:** in a hurricane the sea ends in spray at 100 to 200 m, so it also needs fewer waves.
+- **Not right:** our ripples aren't the same everywhere, `surface()` already makes gusty patches. Waves that come in sets need no extra factor: a sum of many waves makes them by itself, and one only in the picture would part it from the water ships float on.
+
+## Ninth round: Gemini on calm and unusual water
+Judged from [ROUND9-UNUSUAL-WATER-OPTICS.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND9-UNUSUAL-WATER-OPTICS.md). Also about looks, and its times are guesses too.
+- **Take, after the storm's troughs and foam:** sunlight thrown up by the waves, moving over the shaded side of the hull. One small repeating texture on wood near the water, strong in sun and calm water, nothing in a storm.
+- **Take the idea behind it:** one number for each place says how strong the small ripples are. Rain, the smooth strip behind a ship, gusts and calm patches all change that number, so they cost one read together.
+- **Later:** lanterns stretched over dark water with the night light, the view from under water, light patterns on a shallow bottom, muddy river mouths.
+- **Two swells that cross** belong in the simulation's list of waves, not in the picture alone, or ships would float on other water than one sees.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.

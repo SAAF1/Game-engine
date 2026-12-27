@@ -1,0 +1,4 @@
+job 5-only-sea
+commit 33ab5fab8b95352e5d221bc3a2d45660eed155d5
+scenarios/../out/../scenarios/raft.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+scenarios/../out/../scenarios/raft.scenario.ron --quality medium --mirror --mac-test b --size 2560x1440 --minutes 3

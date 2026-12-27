@@ -6,6 +6,17 @@ We have a long list of sensible ideas. Together they might take us from 20 pictu
 
 **Nine of your ten ideas may fail. We need two or three that are huge.** A strange idea that could give 30x beats a safe one that gives 1.3x. We check, measure and build whatever survives, so being wrong costs us little. Being timid costs us the big win.
 
+## Newest questions, 2026-12-27, 15:30 UTC
+**These numbers replace the older ones below.** Measured on the real Mac with 4 ships and 400 men in a storm: 225 ms a picture became 34 ms. 60 pictures a second need 16.7. The sea was the giant. It is drawn as a mesh now, and nothing left is a giant. Leaving one thing out saves: building up to full size 5.7 ms, sea 5.1, shadows 5.0, men 4.7, haze 2.6. Details: "Where the time goes" and "Even fewer pixels" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md).
+
+Please answer these four, the biggest possible win first:
+1. **Fewer pixels hardly help any more.** A quarter of the pixels still takes 25 of 32 ms on the graphics chip. What on an M1 costs the same however few pixels are drawn, and how do others get rid of it? Suspects: triangles, number of draws, starting and ending passes, waiting between them.
+2. **Shadows cost 5 ms, but empty shadow maps cost the same.** Neither fewer casters, smaller maps nor fewer samples help. What is it then? Which small test would prove it? Can ships, whose shape never changes, do without maps?
+3. **The end of the picture** (building up from 44% of the pixels, haze, glow, tones, smooth edges) costs 7 ms whatever is on screen. Which of these passes can become one on Apple's chip?
+4. **One idea that joins 1, 2 and 3,** instead of three repairs.
+
+Hand in `ROUND10.md`, at most two pages. For each answer: what must be true, and a test that kills it in an hour. No invented times.
+
 ## The goal
 A huge storm battle at the best quality, 60 pictures a second, 2560×1440, on an M1 Pro (16 GB memory shared by 10 processor cores and the graphics chip). Several ships firing, hundreds of men, smoke, rain, waves crashing over decks and leaving water behind.
 
