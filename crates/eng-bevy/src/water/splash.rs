@@ -531,8 +531,9 @@ fn throw(
 const PICTURE: usize = 1024;
 
 /// Clusters of drops and threads of water. Each point holds the slopes of the water's skin, how thick it is and that
-/// squared. The shader shows what is thicker than some limit. Six tiles are torn sheets and threads, the six after them
-/// the drops these break into, and the last row is mist.
+/// squared. The shader shows what is thicker than some limit. Six tiles are torn sheets and threads. The six after them
+/// are the drops these break into: two as they hang in the air, and four, side by side, as fast ones look in a picture,
+/// which is long. The last row is mist.
 fn clusters() -> Image {
     const TILE: usize = PICTURE / 4;
     let mut thick = vec![0.0f32; PICTURE * PICTURE];
@@ -545,7 +546,7 @@ fn clusters() -> Image {
     };
     for tile in 0..16 {
         let corner = UVec2::new(tile % 4, tile / 4).as_vec2() * TILE as f32;
-        let (drops, mist) = ((6..12).contains(&tile), tile >= 12);
+        let (drops, fast, mist) = ((6..12).contains(&tile), matches!(tile, 6 | 7 | 10 | 11), tile >= 12);
         let count = if mist {
             26
         } else if drops {
@@ -577,7 +578,19 @@ fn clusters() -> Image {
                 let at = if n % 5 == 0 { Vec2::ZERO } else { clump.truncate() };
                 let far = if n % 5 == 0 { 0.9 } else { 0.15 + 0.35 * clump.z };
                 let wide = 0.011 + 0.034 * random().powi(7);
-                (at + Vec2::from_angle(turn) * out * far, wide * (1.0 + 0.5 * random()), wide, 0.9 + 1.3 * random())
+                let (long, peak) = (1.0 + 0.5 * random(), 0.9 + 1.3 * random());
+                // The small ones slow down sooner, but are also drawn out more for their size.
+                let (long, wide) =
+                    if fast { (long * (1.3 + 3.5 * random().powi(2)), 0.65 * wide) } else { (long, wide) };
+                // What tore off one thread falls as a string of drops.
+                let at = if fast && n % 2 == 0 {
+                    let thread = threads[n / 2 % threads.len()];
+                    let up = random() * 1.6 - 0.8;
+                    Vec2::new(1.2 * thread.x + thread.y * up + (random() - 0.5) * 0.14, up)
+                } else {
+                    at + Vec2::from_angle(turn) * out * far
+                };
+                (at, wide * long, wide, peak)
             };
             let lean = if drops { 0.0 } else { threads[n % threads.len()].y };
             // Fewer and thinner toward the edge, so that no card shows its outline.

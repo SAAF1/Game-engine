@@ -148,6 +148,13 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **After the review:** a hit is remembered for as long as its water shows, the picture no longer mixes with a dry deck while water is still being worked out, runs that aren't shown wait their turn, and small boats hold less water so it stays calm. The divisions in `drops.wesl` can't be by zero any more.
 - **Left:** drops within a few metres of the camera still look like small balls, and a few flakes stay at the rail. The water doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands.
 
+**Step 8, done: drops look like drops, and any source can pour water on a ship.** Pictures: `splash/10-deck-before.jpg` and `10-deck-after.jpg`, `10-cannonball-before.jpg` and `10-cannonball-after.jpg`, the same moments.
+- Fast drops are drawn out along their way and fall in strings, so spray near the camera no longer looks like sand. Drops that hang in the air stay round.
+- What strikes fast and narrow, such as a cannonball, throws a white core with torn mist and single drops around it. A crate still lifts a clear, glassy crown.
+- `eng_bevy::water::Poured`: any source lists `Pour`s under its own name, with the ship, place, size, depth, speed and time. That water runs, foams and drains like a wave's. It is only the water on deck, not its way through the air.
+- **Hooks in files of others:** one line in `water/mod.rs` (`pub use`). **Off switch:** `NoSplashes`; `Low` as before. **Cost:** as many cards and texture reads as before, but up to three in sixteen of a cannonball's cards are now mist, which is larger, so near splashes fill more pixels. Not measured on a graphics card. `Poured` costs nothing while it is empty.
+- **Left:** a few flakes stay at the rail. The water on deck doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands. The hull outside dries in 35 s, the deck in four minutes.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
