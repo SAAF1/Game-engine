@@ -46,7 +46,8 @@ pub struct Runner<P> {
     /// By place in the scenario, those that already have.
     lost_objects: Vec<usize>,
     lost_people: Vec<usize>,
-    forces: Vec<ForceAt>,
+    /// What the sea does to each object.
+    forces: Vec<Vec<ForceAt>>,
     frame: Frame,
 }
 
@@ -329,26 +330,31 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
+    /// The waves on a hull take longer than all else about her, so several hulls are worked out side by side. None depends
+    /// on another, and the forces are added in scenario order, so the result is the same as one after the other.
     fn float_objects(&mut self) -> Result<(), SimError> {
         let Some(ocean) = &self.ocean else { return Ok(()) };
-        let t = self.time();
-        for (i, float) in self.floats.iter().enumerate() {
+        let (t, buoyancy, ocean) = (self.time(), self.buoyancy, ocean.as_ref());
+        let mut hulls = Vec::new();
+        self.forces.resize_with(self.floats.len(), Vec::new);
+        for (i, (float, forces)) in self.floats.iter().zip(&mut self.forces).enumerate() {
             let Some(float) = float else { continue };
-            let id = self.bodies[i];
-            let state = self.physics.body(id)?;
-            let mass = self.scenario.objects[i].body.mass;
-            (self.buoyancy)(
-                ocean.as_ref(),
-                float,
-                mass,
-                &state.pose,
-                state.center_of_mass,
-                &state.motion,
-                t,
-                &mut self.forces,
-            );
-            for force in &self.forces {
-                self.physics.add_force(id, *force)?;
+            let (state, mass) = (self.physics.body(self.bodies[i])?, self.scenario.objects[i].body.mass);
+            hulls.push(move || {
+                buoyancy(ocean, float, mass, &state.pose, state.center_of_mass, &state.motion, t, forces);
+            });
+        }
+        let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
+        std::thread::scope(|scope| {
+            let most = hulls.len().div_ceil(cores).max(1);
+            let mut shares = hulls.chunks_mut(most);
+            let own = shares.next();
+            shares.for_each(|share| drop(scope.spawn(|| share.iter_mut().for_each(|hull| hull()))));
+            own.into_iter().flatten().for_each(|hull| hull());
+        });
+        for (float, (id, forces)) in self.floats.iter().zip(self.bodies.iter().zip(&self.forces)) {
+            if float.is_some() {
+                forces.iter().try_for_each(|force| self.physics.add_force(*id, *force))?;
             }
         }
         Ok(())

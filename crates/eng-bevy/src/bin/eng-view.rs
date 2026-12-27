@@ -52,6 +52,9 @@ struct Args {
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
     #[arg(long, conflicts_with = "benchmark")]
     around: bool,
+    /// Play the simulation before each picture instead of beside it, to compare
+    #[arg(long)]
+    in_line: bool,
     /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
     #[arg(long, requires = "around")]
     tour: Option<PathBuf>,
@@ -64,8 +67,21 @@ fn size(text: &str) -> Result<(u32, u32), String> {
 }
 
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds, processor, upscaler, costs, size, minutes, only, mac_test, around, tour } =
-        Args::parse();
+    let Args {
+        scene,
+        benchmark,
+        seconds,
+        processor,
+        upscaler,
+        costs,
+        size,
+        minutes,
+        only,
+        mac_test,
+        around,
+        tour,
+        in_line,
+    } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
@@ -86,7 +102,7 @@ fn main() -> AppExit {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, benchmark, around, tour })
+                open(ViewSettings { scene: snapshot.options(), start, benchmark, around, tour, in_line })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -94,7 +110,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, benchmark, around, tour })
+    open(ViewSettings { scene, start: None, benchmark, around, tour, in_line })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

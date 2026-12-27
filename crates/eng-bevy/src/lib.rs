@@ -9,6 +9,7 @@
 //! | `character` | Characters |
 //! | `surface` | Assets |
 
+pub mod ahead;
 pub mod bench;
 pub mod bench_physics;
 pub mod capture;
