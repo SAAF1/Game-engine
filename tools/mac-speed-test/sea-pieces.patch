@@ -1,0 +1,417 @@
+From 8334f3b4f33f26f9cfb8fb573011898fb59dccaf Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 15:52:59 +0000
+Subject: [PATCH] Measure each piece of the sea's light by itself
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HNU15yCuPARPKytJZJ2Hc7
+---
+ crates/eng-bevy/src/bench.rs             |  4 ++
+ crates/eng-bevy/src/bench/extra/parts.rs | 44 +++++++++++-
+ crates/eng-bevy/src/water/README.md      |  5 ++
+ crates/eng-bevy/src/water/mod.rs         | 92 ++++++++++++++++++++++--
+ crates/eng-bevy/src/water/water.wesl     | 29 ++++++++
+ scenarios/breeze_from_above.scenario.ron | 30 ++++++++
+ 6 files changed, 198 insertions(+), 6 deletions(-)
+ create mode 100644 scenarios/breeze_from_above.scenario.ron
+
+diff --git a/crates/eng-bevy/src/bench.rs b/crates/eng-bevy/src/bench.rs
+index 8e62759c..1ac6f021 100644
+--- a/crates/eng-bevy/src/bench.rs
++++ b/crates/eng-bevy/src/bench.rs
+@@ -114,6 +114,10 @@ pub enum Part {
+     J,
+     /// The same, only the most important lines.
+     K,
++    /// The sea as a mesh, without one piece of its light at a time.
++    L,
++    /// The sea as a mesh, taking away one piece after another until nothing is left.
++    M,
+ }
+ 
+ /// Rounds of a [`Part`].
+diff --git a/crates/eng-bevy/src/bench/extra/parts.rs b/crates/eng-bevy/src/bench/extra/parts.rs
+index f3f7a1c7..1f8ca7d4 100644
+--- a/crates/eng-bevy/src/bench/extra/parts.rs
++++ b/crates/eng-bevy/src/bench/extra/parts.rs
+@@ -1,11 +1,18 @@
+ //! The parts of the test for a real graphics card. All of them compare with the highest quality as players get it.
+ 
+ use super::*;
+-use crate::bench::Part;
++use crate::{bench::Part, water::SeaPiece};
+ 
+ /// The people's detail levels as they were before there was one for the middle distance. That one is never seen.
+ const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
+ 
++/// The first pieces that [`Part::M`] takes away.
++fn up_to(count: usize) -> u16 {
++    use SeaPiece::*;
++    let order = [Foam, Wakes, Noise, Ripples, Ships, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
++    order[..count].iter().fold(0, |all, piece| all | piece.bit())
++}
++
+ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
+     type Turn = fn(&mut Change);
+     let earlier: Turn = |change| {
+@@ -106,7 +113,42 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
+             ("the sea as a mesh", |change| change.sea.mesh = true),
+             ("without the sea", |change| change.without_sea = true),
+         ],
++        Part::L => vec![
++            ("without the sea", |change| change.without_sea = true),
++            ("water of one color", |change| change.sea.without = SeaPiece::Color.bit()),
++            ("water without any light", |change| change.sea.without = SeaPiece::Light.bit()),
++            ("water without the mirrored sky", |change| change.sea.without = SeaPiece::Sky.bit()),
++            ("water without shadows on it", |change| change.sea.without = SeaPiece::Shadows.bit()),
++            ("water without mirrored ships", |change| change.sea.without = SeaPiece::Mirror.bit()),
++            ("water without small waves", |change| change.sea.without = SeaPiece::Ripples.bit()),
++            ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
++            ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
++            ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
++            ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Ships.bit()),
++            ("water without shine through crests", |change| change.sea.without = SeaPiece::Shine.bit()),
++            ("water that knows no shore", |change| change.sea.without = SeaPiece::Shore.bit()),
++            ("water without air before it", |change| change.sea.without = SeaPiece::Air.bit()),
++            ("waves standing still", |change| change.sea.frozen = true),
++            ("without corner shading", |change| change.without.occlusion = true),
++        ],
++        Part::M => vec![
++            ("water without foam", |change| change.sea.without = up_to(1)),
++            ("and without wakes", |change| change.sea.without = up_to(2)),
++            ("and without gusts and ragged foam", |change| change.sea.without = up_to(3)),
++            ("and without small waves", |change| change.sea.without = up_to(4)),
++            ("and not left out inside ships", |change| change.sea.without = up_to(5)),
++            ("and without mirrored ships", |change| change.sea.without = up_to(6)),
++            ("and without shine and shore", |change| change.sea.without = up_to(8)),
++            ("and without shadows", |change| change.sea.without = up_to(9)),
++            ("and without the mirrored sky", |change| change.sea.without = up_to(10)),
++            ("and without any light and air", |change| change.sea.without = up_to(12)),
++            ("only one color", |change| change.sea.without = up_to(13)),
++            ("without the sea", |change| change.without_sea = true),
++        ],
+     };
++    // These take the sea apart as it will be drawn, and not one that follows a ray for each pixel.
++    let meshed = matches!(part, Part::L | Part::M);
++    let everything = Change { sea: SeaWork { mesh: meshed, ..everything.sea }, ..everything };
+     let change = |(name, turn): (&'static str, Turn)| {
+         let mut change = Change { name, ..everything };
+         turn(&mut change);
+diff --git a/crates/eng-bevy/src/water/README.md b/crates/eng-bevy/src/water/README.md
+index 32ee9d49..bc458232 100644
+--- a/crates/eng-bevy/src/water/README.md
++++ b/crates/eng-bevy/src/water/README.md
+@@ -48,3 +48,8 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from
+ - **Waves curl over within 26 m of the camera,** in the picture only. A sheet of heights can't hang over, so there the water is also moved towards the beach, on a finer mesh. Things that float take no part in it. Set `Quality::Low` to leave it out.
+ - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
+ - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.
++
++## What each piece of a water pixel costs
++
++`SeaWork::without` leaves pieces of the water's light out, see `SeaPiece`. `--mac-test l` measures them one at a time, `--mac-test m` takes away
++one after another until the sea is a single color. `scenarios/breeze_from_above.scenario.ron` fills the picture with water.
+diff --git a/crates/eng-bevy/src/water/mod.rs b/crates/eng-bevy/src/water/mod.rs
+index d89ce531..fd7f710a 100644
+--- a/crates/eng-bevy/src/water/mod.rs
++++ b/crates/eng-bevy/src/water/mod.rs
+@@ -39,7 +39,7 @@ use bevy::{
+         },
+         storage::ShaderBuffer,
+     },
+-    shader::ShaderRef,
++    shader::{ShaderDefVal, ShaderRef},
+     tasks::{ComputeTaskPool, Task, block_on},
+     transform::TransformSystems,
+ };
+@@ -94,6 +94,60 @@ pub struct SeaWork {
+     pub mesh: bool,
+     /// Where the prepass isn't right to a hair, rays aren't followed once more.
+     pub without_second_look: bool,
++    /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
++    pub without: u16,
++}
++
++/// What makes up the color of a pixel of water, to measure each by itself.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum SeaPiece {
++    /// Whether it lies inside a ship, and how far the next hull is.
++    Ships,
++    /// What ships leave behind.
++    Wakes,
++    /// Small waves and streaks from pictures.
++    Ripples,
++    /// Gusts and ragged foam along hulls.
++    Noise,
++    Foam,
++    /// The ships mirrored in it.
++    Mirror,
++    /// Sunlight through the tops of waves.
++    Shine,
++    /// Shadows on the water.
++    Shadows,
++    /// The sky mirrored in it.
++    Sky,
++    /// All light, also [`Self::Sky`] and [`Self::Shadows`].
++    Light,
++    Shore,
++    /// Bevy's fog and whatever else comes after light.
++    Air,
++    /// Everything: one color.
++    Color,
++}
++
++impl SeaPiece {
++    pub const fn bit(self) -> u16 {
++        1 << self as u16
++    }
++
++    /// Their names in the shader. `None` for what Bevy's own shader does.
++    const NAMES: [(Self, &str); 11] = [
++        (Self::Ships, "SEA_NO_SHIPS"),
++        (Self::Wakes, "SEA_NO_WAKES"),
++        (Self::Ripples, "SEA_NO_RIPPLES"),
++        (Self::Noise, "SEA_NO_NOISE"),
++        (Self::Foam, "SEA_NO_FOAM"),
++        (Self::Mirror, "SEA_NO_MIRROR"),
++        (Self::Shine, "SEA_NO_SHINE"),
++        (Self::Shadows, "SEA_NO_SHADOWS"),
++        (Self::Light, "SEA_NO_LIGHT"),
++        (Self::Shore, "SEA_NO_SHORE"),
++        (Self::Color, "SEA_FLAT"),
++    ];
++    /// Bevy's names for what only its own shader does.
++    const BEVYS: [(Self, &str); 2] = [(Self::Sky, "ENVIRONMENT_MAP"), (Self::Air, "DISTANCE_FOG")];
+ }
+ 
+ /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
+@@ -115,6 +169,7 @@ struct WaterMaterial {
+     traced_twice: bool,
+     added_up_per_pixel: bool,
+     without_second_look: bool,
++    without: u16,
+     #[uniform(0)]
+     sea: SeaTerms,
+     /// Every ship's interior, see [`hulls`].
+@@ -194,6 +249,8 @@ fn fit_mirror(
+ #[repr(C)]
+ #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+ struct WaterKey {
++    /// See [`SeaPiece`].
++    without: u16,
+     /// Without `discard`.
+     keep_every_pixel: bool,
+     traced_twice: bool,
+@@ -209,6 +266,7 @@ struct WaterKey {
+ impl From<&WaterMaterial> for WaterKey {
+     fn from(material: &WaterMaterial) -> Self {
+         Self {
++            without: material.without,
+             keep_every_pixel: material.keep_every_pixel,
+             traced_twice: material.traced_twice,
+             without_second_look: material.without_second_look,
+@@ -308,6 +366,16 @@ impl Material for WaterMaterial {
+         {
+             fragment.shader_defs.push("WITHOUT_SECOND_LOOK".into());
+         }
++        let without = key.bind_group_data.without;
++        if let Some(fragment) = descriptor.fragment.as_mut().filter(|_| without != 0) {
++            let gone = |piece: SeaPiece| without & piece.bit() != 0;
++            fragment
++                .shader_defs
++                .extend(SeaPiece::NAMES.iter().filter(|(p, _)| gone(*p)).map(|(_, name)| (*name).into()));
++            for (_, name) in SeaPiece::BEVYS.iter().filter(|(p, _)| gone(*p)) {
++                fragment.shader_defs.retain(|def| *def != ShaderDefVal::from(*name));
++            }
++        }
+         // The surface can be seen from below too.
+         descriptor.primitive.cull_mode = None;
+         // Shallow water lets the ground shine through. Bevy draws materials with holes after all solid ones, so
+@@ -497,6 +565,7 @@ fn spawn(
+         keep_every_pixel: false,
+         traced_twice: false,
+         without_second_look: false,
++        without: 0,
+         added_up_per_pixel: false,
+         mirror,
+         ripples_0,
+@@ -629,11 +698,24 @@ fn update(
+     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
+     // A new material, because one that is already drawn keeps its shader.
+     let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
+-    let wanted = (keep_every_pixel.0, work.traced_twice, work.added_up_per_pixel && meshed, work.without_second_look);
+-    let now =
+-        |of: &WaterMaterial| (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel, of.without_second_look);
++    let wanted = (
++        keep_every_pixel.0,
++        work.traced_twice,
++        work.added_up_per_pixel && meshed,
++        work.without_second_look,
++        work.without,
++    );
++    let now = |of: &WaterMaterial| {
++        (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel, of.without_second_look, of.without)
++    };
+     if let Some(mut other) = current.filter(|current| now(current) != wanted).cloned() {
+-        (other.keep_every_pixel, other.traced_twice, other.added_up_per_pixel, other.without_second_look) = wanted;
++        (
++            other.keep_every_pixel,
++            other.traced_twice,
++            other.added_up_per_pixel,
++            other.without_second_look,
++            other.without,
++        ) = wanted;
+         let other = materials.add(other);
+         water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
+     }
+diff --git a/crates/eng-bevy/src/water/water.wesl b/crates/eng-bevy/src/water/water.wesl
+index a918ead6..a5857350 100644
+--- a/crates/eng-bevy/src/water/water.wesl
++++ b/crates/eng-bevy/src/water/water.wesl
+@@ -1174,6 +1174,7 @@ struct Ships {
+ 
+ fn check_ships(world: vec3<f32>) -> Ships {
+     var result = Ships(false, 1000.0);
++    @if(!SEA_NO_SHIPS)
+     for (var i = 0u; i < sea.hull_count; i++) {
+         let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
+         if all(p >= sea.hulls[i].low) && all(p <= sea.hulls[i].high) && is_inside(i, p) {
+@@ -1252,6 +1253,9 @@ struct Surface {
+ /// is already known of the real waves.
+ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surface) -> Surface {
+     // Gusts make some patches rougher than others.
++    @if(SEA_NO_NOISE)
++    let gusts = 1.0;
++    @if(!SEA_NO_NOISE)
+     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
+     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
+     // horizon they line up in rows, so there the light comes from many made-up waves instead.
+@@ -1330,6 +1334,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
+ 
+ /// Average slope of the ripples in one pixel, and of its square. `ripples.rs` lays the tiles out.
+ fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
++    @if(SEA_NO_RIPPLES) {
++        return vec4(0.0);
++    }
+     let t = sea.tiles[i];
+     let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+     let at = turn * rest + t.xy;
+@@ -1897,6 +1904,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+         return picture;
+     }
+ 
++    @if(SEA_FLAT) {
++        picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u));
++        return picture;
++    }
+     var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+     @if(GRID && !TRACED)
+     let hit = place_in_grid(in.world, in.rest);
+@@ -1908,7 +1919,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+     }
+     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
+     let pixel = sqrt(length(dx) * length(dy));
++    @if(!SEA_NO_WAKES)
+     let passed = wakes(in.world.xz, ships.distance, dx, dy);
++    @if(SEA_NO_WAKES)
++    let passed = Wake(0.0, 0.0, vec2(0.0));
+     var slope = water.slope + passed.slope;
+     // Not from where the water is, because the eye can be right on it.
+     @if(TRACED)
+@@ -1919,7 +1933,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+     if windy {
+         slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
+     }
++    @if(!SEA_NO_SHORE)
+     let ground = floor_at(in.rest);
++    @if(SEA_NO_SHORE)
++    let ground = Floor(-1000.0, 0.0, vec2(1.0, 0.0), vec2(0.0), 0.0);
+     let depth = in.world.y - ground.height;
+     var surf = 0.0;
+     var crest = water.crest;
+@@ -1978,11 +1995,17 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+     }
+     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
+     // foam rides on the water, so it stays behind when the ship moves on.
++    @if(!SEA_NO_NOISE)
+     let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
++    @if(SEA_NO_NOISE)
++    let ragged = 0.5;
+     let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
+     let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+     let open_sea = max(breaking * (1.0 - ground.share), churned);
+     let along = ground.way * fall.stretch;
++    @if(SEA_NO_FOAM)
++    let froth = Foam(0.0, 0.0, vec2(0.0));
++    @if(!SEA_NO_FOAM)
+     let froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
+     let bubbles = froth.cover;
+     // Its lumps have a bright and a dark side.
+@@ -2012,6 +2035,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+     pbr.frag_coord = in.position;
+     pbr.world_position = vec4(in.world, 1.0);
+     pbr.V = to_eye;
++    @if(!SEA_NO_SHADOWS)
+     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
+     // A crest seen edge-on can show a sliver of its back, which isn't a view from under water.
+     if front || to_eye.y > 0.0 {
+@@ -2028,16 +2052,21 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
+     pbr.material.reflectance = vec3(0.354);
+     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
+     var ship = vec4(0.0);
++    @if(!SEA_NO_MIRROR)
+     if sea.show_mirror != 0u && to_eye.y > 0.0 {
+         ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
+         // The ship hides the sky behind it.
+         pbr.specular_occlusion = 1.0 - ship.a;
+     }
++    @if(!SEA_NO_LIGHT)
+     var light = apply_pbr_lighting(pbr);
++    @if(SEA_NO_LIGHT)
++    var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
+     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
+     // The same share as of the sky she hides. With more, her dark side would not darken the water.
+     let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
+     light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
++    @if(!SEA_NO_SHINE)
+     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
+     // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
+     light = vec4(light.rgb * (1.0 - 0.75 * fall.hollow), light.a);
+diff --git a/scenarios/breeze_from_above.scenario.ron b/scenarios/breeze_from_above.scenario.ron
+new file mode 100644
+index 00000000..69ec4d90
+--- /dev/null
++++ b/scenarios/breeze_from_above.scenario.ron
+@@ -0,0 +1,30 @@
++#![enable(implicit_some)]
++// The live scene's ship on the open sea in a strong breeze, seen from half way up her mast, so that water fills the picture. For measuring, on a computer with a real graphics card:
++// cargo xtask view breeze_from_above --release -- --benchmark out/costs.txt --costs --wet 1
++(
++    seed: 1,
++    duration: 120.0,
++    sea: "m2.sea.ron",
++    objects: [
++        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (164.545, 0.0, -95.000), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (-4.76, 0.0, 2.75), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/detailed_ship/detailed_ship", push: (force: (0.0, 0.0, -140000.0), at: (-0.7, 0.411813, -0.286077), sails: (wind: 5.1, coefficient: 1.17, each: [(at: (-2.9, 6.8, 7.0), area: (30.9, 4.1, 16.9)), (at: (-1.5, 9.0, -14.2), area: (33.1, 12.5, 6.1)), (at: (-0.5, 6.7, -8.3), area: (6.5, 7.8, 35.0)), (at: (-0.5, 13.2, 2.0), area: (7.5, 7.1, 33.6)), (at: (-1.5, 8.4, -12.6), area: (29.8, 8.8, 7.5)), (at: (-0.5, 12.0, -8.5), area: (6.1, 6.2, 27.9)), (at: (-0.4, 18.1, 2.0), area: (3.7, 3.9, 17.7)), (at: (-0.4, 16.5, -8.4), area: (3.2, 3.0, 15.1))]), helm: (at: (0.0, 0.4, 13.0), force: 200000.0, foresight: 5.0, most: 90000.0, reach: 35.0, course: [(130, -75), (87, -50), (43, -25), (0, 0), (-43, 25), (-87, 50), (-130, 75), (-159, 86), (-191, 86), (-220, 75), (-244, 55), (-259, 28), (-265, -3), (-259, -34), (-244, -61), (-220, -81), (-177, -106), (-133, -131), (-90, -156), (-47, -181), (-3, -206), (40, -231), (104, -262), (135, -262), (165, -251), (188, -231), (204, -204), (210, -173), (204, -142), (188, -115), (165, -95)]))),
++    ],
++    characters: [
++        (name: "man", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (158.025, 1.56, -94.792)), model: "../out/man/public_man", stands: "beside_rail"),
++    ],
++    events: [
++        Walk(at: 0.0, character: "man", input: (walk: (0.173, 0.0, -0.1), jump: false)),
++        Walk(at: 0.25, character: "man", input: (walk: (0.0, 0.0, 0.0), jump: false)),
++    ],
++    cameras: [
++        (name: "ship", follow: FollowPosition("ship"), position: (-47.5, 6.0, -8.35), look_at: (-1.5, 9.0, 1.0), fov_deg: 40.0),
++        (name: "deck", follow: FollowPosition("ship"), position: (-26.0, 14.0, 6.0), look_at: (-2.0, 1.0, -4.0), fov_deg: 60.0),
++        (name: "man", follow: FollowPose("ship"), position: (0.95, 2.95, -1.35), look_at: (3.22, 2.72, -3.85), fov_deg: 35.0),
++    ],
++    shots: [
++        (at: 30.0, camera: "ship"),
++        (at: 4.0, camera: "deck"),
++        (at: 30.0, camera: "man"),
++    ],
++    light: Overcast,
++    look: "../assets/looks/golden.look.ron",
++)
+-- 
+2.43.0
+
