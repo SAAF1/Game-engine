@@ -249,10 +249,10 @@ fn vertex(in: Vertex) -> Drop {
         let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
         let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
         starts = along_hull * part * s.half * 1.3;
-        strong_here = strong * (1.0 - 0.55 * part * part);
+        strong_here = mix(strong, 1.0, 0.45 * s.slender) * (1.0 - 0.55 * part * part);
         born = SLAP * one * mix(0.5, 1.0, abs(part));
         radial = normalize(away_from_hull + along_hull * (0.9 * part + 1.2 * (chance(card, seed, 10u) - 0.5)));
-        speed = fastest * strong_here * mix(1.0, 0.45, one) * mix(0.3, 1.0, sqrt(two));
+        speed = fastest * strong_here * mix(1.0, 0.45, one) * mix(mix(0.3, 0.55, s.slender), 1.0, sqrt(two));
         tilt = mix(0.12, 0.35, s.slender) + 0.3 * chance(its, seed, 93u) + 0.6 * three * three;
         from_middle = 0.05 + 0.25 * three * s.size;
         slows = mix(0.45, 2.0, three * three);
@@ -310,8 +310,8 @@ fn vertex(in: Vertex) -> Drop {
         let speeds = (0.4 + 1.1 * s.slender) * mix(0.85, 1.05, one);
         let fell = 0.5 * G * age * age;
         // A hull that gets wider below pushes it out.
-        let least = s.radius * smoothstep(0.0, 0.7, -fell / s.pours) + 0.04;
-        let aside = (two - 0.5) * (0.1 + 0.22 * age);
+        let least = s.radius * smoothstep(0.0, 0.5, -fell / s.pours) + 0.04 + 0.1 * saturate(-fell / s.pours);
+        let aside = (two - 0.5) * (0.07 + 0.2 * age);
         place = s.place + away_from_hull * max(speeds * age, least) + along_hull * aside + carried * 0.2 * age * age
             - vec3(0.0, fell + 0.05 * three, 0.0);
         // Its streaks run as it is seen from on board.
@@ -358,7 +358,7 @@ fn vertex(in: Vertex) -> Drop {
     let fast = length(across);
     let turn = TAU * chance(card, seed, 7u);
     let level = normalize(cross(vec3(0.0, 1.0, 0.0), to_eye) + vec3(1e-4, 0.0, 0.0));
-    let any = level * cos(turn) + cross(to_eye, level) * sin(turn);
+    let any = select(level * cos(turn) + cross(to_eye, level) * sin(turn), cross(level, to_eye), drains && !foot);
     let along = normalize(mix(any, across / max(fast, 1e-3), smoothstep(0.2, 1.5, fast)));
     let side = cross(along, to_eye) * select(-1.0, 1.0, chance(card, seed, 8u) < 0.5);
     let long = drawn + min(0.5 * SHUTTER * fast, 1.5 * drawn);
@@ -415,8 +415,8 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let water = saturate(0.5 + mix(1.5, 2.1, in.right.y) * (mix(calm, rough, in.right.y) - 0.5));
     // Holes open first at the rim, and everywhere as it gets thin.
     let ends = in.right.y * smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
-    let thins = smoothstep(0.03, mix(0.42, 0.5, in.right.y), in.state.x);
-    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, mix(0.45, 0.7, in.right.y), in.uv.w)) + 0.3 * ends;
+    let thins = smoothstep(0.03, mix(0.55, 0.5, in.right.y), in.state.x);
+    let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, 0.4, in.uv.w)) + 0.3 * ends;
     let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y;
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
@@ -435,7 +435,7 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let beaten_white = vec3(0.88, 0.9, 0.91) * mix(1.0, 0.45 + 0.75 * water, in.right.y);
     out.color = mix(vec3(0.02, 0.05, 0.05), beaten_white, white);
     out.rough = mix(0.08, 0.7, white);
-    out.hides = whole * mix(deep, mix(0.95, 0.8, in.right.y), white);
+    out.hides = whole * mix(deep, mix(0.95, 0.8 - 0.35 * smoothstep(0.05, 0.4, in.state.x), in.right.y), white);
     // A mirror is as bright on thin water as on deep.
     out.shows = whole * mix(0.7, 1.0, white);
     // Light from behind comes through, scattered where it is white and bent where it is clear.

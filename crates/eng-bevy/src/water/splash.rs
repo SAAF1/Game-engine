@@ -389,7 +389,7 @@ fn drain(spout: &Spout, now: f64, origin: &Origin) -> Strike {
         seed: spout.seed.rem_euclid(4093.0) as f32,
         slender: spout.much as f32,
         height: 0.3,
-        share: 0.1,
+        share: 0.2,
         half: 0.15,
         outward: spout.outward.as_vec2(),
         pours: -spout.falls as f32,
