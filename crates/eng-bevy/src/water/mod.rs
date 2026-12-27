@@ -919,7 +919,8 @@ fn update(
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
-        spray.crest_cards = spray::crest_cards(quality, off.0);
+        // Mist in front of the water would hide what is measured.
+        spray.crest_cards = spray::crest_cards(quality, off.0 || terms.show_depth != 0);
     }
     // Traced water is exact everywhere, and that of `corners` around ships, so they need no patches. The mirror still asks them
     // where ships are.
