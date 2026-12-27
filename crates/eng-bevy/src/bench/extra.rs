@@ -237,6 +237,8 @@ pub(super) struct Extra {
     rounds: Vec<(usize, Option<Cost>)>,
     /// The card's time for each of [`PARTS`], for every one of `rounds` that has it.
     parts: Vec<(usize, [f32; PARTS.len()])>,
+    /// The size each of `rounds` that has a time was really drawn at.
+    sizes: Vec<(usize, (u32, u32))>,
     /// Before a part of the test is measured, everything it will draw is drawn once, so that all shaders are there.
     warming: bool,
 }
@@ -260,6 +262,7 @@ impl Extra {
             costs: None,
             rounds: Vec::new(),
             parts: Vec::new(),
+            sizes: Vec::new(),
             warming: false,
         }
     }
@@ -574,6 +577,9 @@ fn next_cost(extra: &mut Extra, bench: &mut Bench, line: &str) {
 /// Keeps a time, or that there is none. Returns what can be said by now.
 fn remember(extra: &mut Extra, measured: Option<(f32, Option<f32>)>) -> String {
     extra.rounds.push((extra.current, measured));
+    if measured.is_some() {
+        extra.sizes.push((extra.current, extra.size));
+    }
     match (extra.rounds.len(), measured) {
         (1, Some((frame, card))) => {
             let card = card.map_or(String::new(), |card| format!(", graphics card {card:.2} ms"));
@@ -637,6 +643,9 @@ fn table(extra: &Extra) -> String {
             }
         }
         text.truncate(text.trim_end().len());
+        if !fitted(extra, i) {
+            write!(text, "  WRONG SIZE: {}", real_size(extra, i)).unwrap();
+        }
         text += "\n";
     }
     if let [first, .., last] = &whole[..] {
@@ -653,13 +662,36 @@ fn table(extra: &Extra) -> String {
     text
 }
 
+/// Whether a line was always drawn at the size it asks for.
+fn fitted(extra: &Extra, change: usize) -> bool {
+    extra.sizes.iter().all(|(of, size)| *of != change || *size == extra.changes[change].size)
+}
+
+/// The size a line was drawn at, or all of them, and a mark if that isn't what it asks for.
+fn real_size(extra: &Extra, change: usize) -> String {
+    let mut sizes: Vec<_> = extra.sizes.iter().filter(|(of, _)| *of == change).map(|(_, size)| *size).collect();
+    sizes.sort();
+    sizes.dedup();
+    if sizes.is_empty() {
+        return "-".into();
+    }
+    let sizes: Vec<_> = sizes.iter().map(|(wide, high)| format!("{wide} x {high}")).collect();
+    let mut text = sizes.join(" and ");
+    if !fitted(extra, change) {
+        let (wide, high) = extra.changes[change].size;
+        write!(text, ", NOT the {wide} x {high} asked for, the window didn't fit").unwrap();
+    }
+    text
+}
+
 /// What each line took itself, not the difference, and how the card spent it.
 fn itself(extra: &Extra) -> String {
     let middle = |mut times: Vec<f32>| {
         times.sort_by(f32::total_cmp);
         (!times.is_empty()).then(|| share(&times, 0.5))
     };
-    let mut text = format!("\nThe times themselves, in ms: frame | graphics card | {}\n", PARTS.join(" | "));
+    let mut text =
+        format!("\nThe times themselves, in ms: frame | graphics card | {} | real size\n", PARTS.join(" | "));
     for (i, change) in extra.changes.iter().enumerate() {
         let costs: Vec<Cost> = extra.rounds.iter().filter(|(of, _)| *of == i).filter_map(|(_, cost)| *cost).collect();
         let parts: Vec<_> = extra.parts.iter().filter(|(of, _)| *of == i).map(|(_, parts)| *parts).collect();
@@ -669,7 +701,7 @@ fn itself(extra: &Extra) -> String {
         ];
         times.extend((0..PARTS.len()).map(|part| middle(parts.iter().map(|parts| parts[part]).collect())));
         let times: Vec<_> = times.iter().map(|time| time.map_or("-".into(), |time| format!("{time:.2}"))).collect();
-        writeln!(text, "  {}: {}", change.name, times.join(" | ")).unwrap();
+        writeln!(text, "  {}: {} | {}", change.name, times.join(" | "), real_size(extra, i)).unwrap();
     }
     text
 }
@@ -741,6 +773,22 @@ mod tests {
         extra.current = 2;
         assert_eq!(describe(&mut extra, None, false, None), "frame 10.0 ms");
         assert_eq!(describe(&mut extra, None, true, Some(100.0)).matches("NOT MEASURED").count(), 1);
+    }
+
+    #[test]
+    fn a_window_that_did_not_fit_is_marked_at_each_line() {
+        let mut extra = extra();
+        let asked = extra.changes[0].size;
+        extra.size = asked;
+        remember(&mut extra, Some((10.0, None)));
+        assert_eq!(real_size(&extra, 0), format!("{} x {}", asked.0, asked.1));
+        assert!(!table(&extra).contains("WRONG SIZE"));
+        extra.size = (asked.0, asked.1 - 88);
+        remember(&mut extra, Some((10.0, None)));
+        assert!(real_size(&extra, 0).contains("NOT the"));
+        assert!(table(&extra).contains("WRONG SIZE"));
+        assert!(itself(&extra).contains("NOT the"));
+        assert_eq!(real_size(&extra, 1), "-");
     }
 
     #[test]
