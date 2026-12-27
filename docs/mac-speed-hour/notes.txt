@@ -278,3 +278,18 @@ MAC-LOOP, JOB 24-everything-joined (e58d8c4e)
 
 - The owner lets the loop run until 18:00. It was started again at 16:15, between jobs 24 and the next.
 - New: the owner lets it run until 22:00. The loop is started again between jobs, about every 2 hours, so a gap of a minute is no fault.
+
+MAC-LOOP, JOB 25-new-crew-and-breeze-again (46b0c284)
+- HANGS IN macOS's LOG, PER PART: none in any of the 6 parts.
+- THE CRASH OF JOB 24: no part ended that way. breeze ran three times (part 1, 4, 5), all exit code 0, and no log names the window's setup.
+  It came once in 7 parts before, so 6 good parts are a good sign, not a proof.
+- target_storm GETS SLOWER BECAUSE OF THE SCENE, NOT HEAT. Pictures drawn in each "everything" line, in the order measured:
+    job 24: 59 57 53 47 44 43 43 43 44 44 44
+    job 25: 59 57 53 47 44 43 43 43 45 44 44 45 44 46 48 49 45 45 44 42 42 44 47 44 46 48 43 44 44 42
+  The first eight are the same in both runs, though the Mac had done other work before. It falls over the first six lines and then stays.
+  macOS's own heat level, read every 15 s, was 0 (normal) all the time. Something that builds up after the start, such as foam or breaking
+  waves near the shore, is the place to look. For comparison, breeze: 87 87 86 81 85 86 84 86.
+- target_storm, "everything": 32.11 ms (23.85 to 34.08). Without the sea: 10.5 ms less in round 1, 15.6 ms less in round 2.
+- Others, test b: breeze 16.88 ms (job 19: 16.42), four ships with the new crew 22.28 (job 24: 21.75), breeze_from_above 20.78 (job 10: 24.7).
+- Pictures: three different ones each in part 1, 2, 3 and 6. Looked at one or two of each: no black, white or missing water. The men now have
+  different shirts, hair and sizes. No pictures of part 4 and 5, they only start and stop.
