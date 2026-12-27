@@ -8,7 +8,8 @@
 use super::roofs::{self, MOST_NEAR, Roofs};
 use crate::{
     models::CameraCut,
-    scene::{CurrentFrame, Eye, Origin, SceneData, to_render},
+    scene::{CurrentFrame, Eye, Origin, SceneData, SceneSet, to_render},
+    water::EyeInWater,
 };
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
@@ -34,7 +35,7 @@ use bevy::{
     },
 };
 use eng_core::DVec3;
-use eng_ocean::{GerstnerOcean, SeaState, WaterSurface};
+use eng_ocean::SeaState;
 use serde::Deserialize;
 
 /// How hard it rains: 0 is dry, 0.2 a light drizzle, 0.5 a steady rain, 1 a heavy storm. A look sets at least its own.
@@ -182,9 +183,12 @@ impl Plugin for RainPlugin {
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
             .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
+            .init_resource::<EyeInWater>()
+            .init_resource::<Jumped>()
+            .add_systems(Update, remember_jumps.in_set(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
-                (roofs::measure, roofs::follow, let_it_fall)
+                ((roofs::measure, roofs::follow).chain().run_if(it_rains), let_it_fall)
                     .chain()
                     .after(TransformSystems::Propagate)
                     .run_if(any_with_component::<Rainy>),
@@ -196,6 +200,18 @@ impl Plugin for RainPlugin {
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
             .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
     }
+}
+
+fn it_rains(rain: Res<Rain>) -> bool {
+    rain.share() > 0.0
+}
+
+/// Whether the camera jumped since rain was last drawn. [`CameraCut`] is over by then.
+#[derive(Resource, Default)]
+struct Jumped(bool);
+
+fn remember_jumps(cut: Option<Res<CameraCut>>, mut jumped: ResMut<Jumped>) {
+    jumped.0 |= cut.is_some_and(|cut| cut.0);
 }
 
 /// The wind that rain falls through, in metres per second. Hand-written seas say nothing about it.
@@ -240,34 +256,76 @@ fn eye_speed(before: &mut Option<Before>, eye: DVec3, time: f64, cut: bool) -> V
     if speed.length() < 40.0 { speed } else { Vec3::ZERO }
 }
 
+/// How far everything has come since the scene began. It adds up from picture to picture: with speed times time, a change
+/// of the rain after an hour would throw all drops far away.
+#[derive(Clone, Copy, Debug)]
+struct Fallen {
+    time: f64,
+    flocks: [DVec3; FLOCKS],
+    /// Showers drift with the wind, a little slower.
+    showers: DVec3,
+}
+
+impl Fallen {
+    /// As if it had always rained like this, so that a scene looks the same whenever its clock is set to this time.
+    fn at(time: f64, rain: Rain, wind: DVec3) -> Self {
+        let begin = Self { time: 0.0, flocks: [DVec3::ZERO; FLOCKS], showers: DVec3::ZERO };
+        begin.moved(time, rain, wind)
+    }
+
+    fn moved(mut self, time: f64, rain: Rain, wind: DVec3) -> Self {
+        let passed = time - self.time;
+        for (place, (fall, _)) in self.flocks.iter_mut().zip(falls(rain, wind)) {
+            *place += fall * passed;
+        }
+        self.showers += wind * 0.9 * passed;
+        self.time = time;
+        self
+    }
+
+    fn go_on(&mut self, time: f64, rain: Rain, wind: DVec3) {
+        // A second is more than any picture takes. The clock was set.
+        *self = if (0.0..1.0).contains(&(time - self.time)) {
+            self.moved(time, rain, wind)
+        } else {
+            Self::at(time, rain, wind)
+        };
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn let_it_fall(
     mut commands: Commands,
     rain: Res<Rain>,
-    (eye, origin, frame, cut): (Res<Eye>, Res<Origin>, Res<CurrentFrame>, Option<Res<CameraCut>>),
+    (eye, origin, frame, in_water): (Res<Eye>, Res<Origin>, Res<CurrentFrame>, Res<EyeInWater>),
+    mut jumped: ResMut<Jumped>,
     data: Option<Res<SceneData>>,
     roofs: Res<Roofs>,
     cameras: Query<(Entity, &Rainy, Has<Falling>)>,
     mut before: Local<Option<Before>>,
-    mut sea: Local<Option<GerstnerOcean>>,
+    mut fallen: Local<Option<Fallen>>,
 ) {
     let time = frame.0.time;
-    let speed = eye_speed(&mut before, eye.position, time, cut.is_some_and(|cut| cut.0));
-    let state = data.as_ref().and_then(|data| data.sea.as_ref());
-    if data.as_ref().is_some_and(|data| data.is_changed()) {
-        *sea = state.and_then(|sea| GerstnerOcean::new(sea.clone()).ok());
-    }
-    let (x, height, z) = eye.position.into();
-    let under_water = || sea.as_ref().is_some_and(|sea| height < 20.0 && height < sea.sample(x, z, time).height);
-    let dry = rain.share() == 0.0 || cameras.is_empty() || under_water();
+    let speed = eye_speed(&mut before, eye.position, time, std::mem::take(&mut jumped.0));
+    let wind = wind(data.as_ref().and_then(|data| data.sea.as_ref()));
+    let dry = rain.share() == 0.0 || cameras.is_empty();
+    // Rain that begins, or that nothing drew for a while, has no places to keep.
+    let fallen = if dry {
+        *fallen = None;
+        Fallen::at(time, *rain, wind)
+    } else {
+        let fallen = fallen.get_or_insert_with(|| Fallen::at(time, *rain, wind));
+        fallen.go_on(time, *rain, wind);
+        *fallen
+    };
     for (camera, rainy, falling) in &cameras {
-        if dry || rainy.detail == RainDetail::Off {
+        if dry || in_water.0 || rainy.detail == RainDetail::Off {
             if falling {
                 commands.entity(camera).remove::<Falling>();
             }
             continue;
         }
-        let mut terms = terms(*rain, wind(state), &eye, time, rainy);
+        let mut terms = terms(*rain, wind, &eye, &fallen, rainy);
         terms.eye_speed = speed;
         for (i, roof) in roofs.near(to_render(eye.position, &origin)).enumerate() {
             terms.roofs[i] = roof;
@@ -279,23 +337,22 @@ fn let_it_fall(
     }
 }
 
-fn terms(rain: Rain, wind: DVec3, eye: &Eye, time: f64, rainy: &Rainy) -> RainTerms {
+fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> RainTerms {
     let ahead = eye.rotation * DVec3::NEG_Z;
     let falls = falls(rain, wind);
     let middle = falls[FLOCKS / 2].0;
     let mut flocks = [Vec4::ZERO; BOXES.len() * FLOCKS];
     for (b, side) in BOXES.into_iter().enumerate() {
         let corner = eye.position + (ahead * AHEAD - 0.5) * side;
-        for (k, (fall, _)) in falls.iter().enumerate() {
-            let shift = (*fall * time - corner) / side;
+        for (k, place) in fallen.flocks.iter().enumerate() {
+            let shift = (*place - corner) / side;
             flocks[b * FLOCKS + k] = shift.map(|part| part.rem_euclid(1.0)).as_vec3().extend(0.0);
         }
     }
     // Veils stand along the way the rain falls, so what counts is where that line meets the height 0.
     let lean = DVec3::new(middle.x, 0.0, middle.z) / -middle.y;
     let foot = eye.position + lean * eye.position.y;
-    // Showers drift with the wind. Their folds change slowly against it.
-    let drifted = foot - wind * time * 0.9;
+    let drifted = foot - fallen.showers;
     let noise = |at: f64, size: f64| (at / size).rem_euclid(REPEAT) as f32;
     let density = rain.density();
     RainTerms {
@@ -308,7 +365,7 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, time: f64, rainy: &Rainy) -> RainTe
             Vec4::new(a, b, c, d)
         }),
         shells: SHELLS.map(|[away, fold, wisp]| {
-            let fallen = noise(eye.position.y - middle.y * time, wisp * WISP);
+            let fallen = noise(eye.position.y - fallen.flocks[FLOCKS / 2].y, wisp * WISP);
             Vec4::new(fallen, away as f32, fold as f32, wisp as f32)
         }),
         roofs: [Mat4::ZERO; MOST_NEAR],
@@ -326,8 +383,8 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, time: f64, rainy: &Rainy) -> RainTe
         drops: (rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
         gloom: 0.4 * rain.share(),
         splashes: (rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
-        splash: (time / SPLASH).rem_euclid(65_536.0) as u32,
-        splashed: (time / SPLASH).rem_euclid(1.0) as f32,
+        splash: (fallen.time / SPLASH).rem_euclid(65_536.0) as u32,
+        splashed: (fallen.time / SPLASH).rem_euclid(1.0) as f32,
     }
 }
 
@@ -500,8 +557,9 @@ mod tests {
         for (b, side) in BOXES.into_iter().enumerate() {
             for flock in 0..FLOCKS {
                 let own = Vec3::new(0.3, 0.7, 0.1 * flock as f32);
-                let places = [at(0.0, 0.0), at(0.4, 0.3)]
-                    .map(|eye| place(&terms(rain, wind, &eye, 500.0, &rainy()), &eye, b, flock, own));
+                let places = [at(0.0, 0.0), at(0.4, 0.3)].map(|eye| {
+                    place(&terms(rain, wind, &eye, &Fallen::at(500.0, rain, wind), &rainy()), &eye, b, flock, own)
+                });
                 // The same drop, or the one that stands a whole box beside it.
                 let apart = (places[1] - places[0]) / side;
                 assert!((apart - apart.round()).length() * side < 0.002, "box {b}, flock {flock}: {apart}");
@@ -512,11 +570,26 @@ mod tests {
     #[test]
     fn drops_fall_as_fast_as_their_streaks_say() {
         let eye = Eye::default();
-        let now = |time| terms(Rain(0.5), DVec3::X * 5.0, &eye, time, &rainy());
+        let (rain, wind) = (Rain(0.5), DVec3::X * 5.0);
+        let now = |time| terms(rain, wind, &eye, &Fallen::at(time, rain, wind), &rainy());
         let (one, two) = (now(100.0), now(100.01));
         let moved = place(&two, &eye, 1, 3, Vec3::splat(0.5)) - place(&one, &eye, 1, 3, Vec3::splat(0.5));
         let moved = moved - (moved / BOXES[1]).round() * BOXES[1];
         assert!((moved / 0.01).distance(one.falls[3].truncate().as_dvec3()) < 0.01, "{moved}");
+    }
+
+    #[test]
+    fn drops_do_not_jump_when_the_rain_changes() {
+        let wind = DVec3::X * 5.0;
+        let mut fallen = Fallen::at(3600.0, Rain(0.4), wind);
+        let before = fallen;
+        fallen.go_on(3600.02, Rain(0.9), wind);
+        for (one, two) in before.flocks.iter().zip(&fallen.flocks) {
+            assert!(one.distance(*two) < 0.4, "{}", one.distance(*two));
+        }
+        // A clock that is set shows what it always shows at that time.
+        fallen.go_on(30.0, Rain(0.9), wind);
+        assert_eq!(fallen.flocks, Fallen::at(30.0, Rain(0.9), wind).flocks);
     }
 
     #[test]

@@ -34,6 +34,8 @@ pub struct Floor {
     low: DVec3,
     cell: f32,
     size: UVec2,
+    /// The highest ground at each node, also far above the water.
+    land: Vec<f32>,
     /// For each node: height, seconds a wave needs from here to the shore, and the way it goes (x, z).
     pub nodes: Vec<Vec4>,
 }
@@ -104,24 +106,8 @@ impl Floor {
         let extent = (high - low).as_vec3();
         let cell = (extent.x.max(extent.z) / (MOST_NODES - 1.0)).max(1.0);
         let size = (extent.xz() / cell).ceil().as_uvec2() + 1;
-        let mut heights = vec![DEEP; (size.x * size.y) as usize];
-        for t in near {
-            let [a, b, c] = t.map(|p| (p - low).as_vec3() / Vec3::new(cell, 1.0, cell));
-            let area = (b - a).xz().perp_dot((c - a).xz());
-            let from = a.min(b).min(c).ceil().max(Vec3::ZERO).xz().as_uvec2();
-            let to = a.max(b).max(c).floor().xz().as_uvec2().min(size - 1);
-            for z in from.y..=to.y {
-                for x in from.x..=to.x {
-                    let p = Vec2::new(x as f32, z as f32) - a.xz();
-                    let (v, w) = (p.perp_dot((c - a).xz()) / area, (b - a).xz().perp_dot(p) / area);
-                    if v >= -1e-4 && w >= -1e-4 && v + w <= 1.0001 {
-                        let height = low.y as f32 + a.y + v * (b.y - a.y) + w * (c.y - a.y);
-                        let node = &mut heights[(z * size.x + x) as usize];
-                        *node = node.max(height);
-                    }
-                }
-            }
-        }
+        let land = highest(triangles.iter(), low, cell, size);
+        let mut heights = highest(near.into_iter(), low, cell, size);
         let times = travel_times(&heights, size, cell);
         // A shoal that no land belongs to has no beach for waves to run to. The simulation's waves stay there.
         for (height, time) in heights.iter_mut().zip(&times) {
@@ -140,7 +126,15 @@ impl Floor {
                 Vec4::new(heights[i as usize], times[i as usize], way.x, way.y)
             })
             .collect();
-        Some(Self { low, cell, size, nodes })
+        Some(Self { low, cell, size, land, nodes })
+    }
+
+    /// Metres of still water. Below 0 is dry land.
+    pub fn depth(&self, x: f64, z: f64) -> f32 {
+        let at = (DVec3::new(x, 0.0, z) - self.low).as_vec3().xz() / self.cell;
+        let node = at.round().as_ivec2();
+        let inside = node.cmpge(IVec2::ZERO).all() && node.cmplt(self.size.as_ivec2()).all();
+        if inside { -self.land[(node.y as u32 * self.size.x + node.x as u32) as usize] } else { -DEEP }
     }
 
     /// `first` is where the nodes start in the buffer.
@@ -162,6 +156,29 @@ impl Floor {
             run_up: 0.5 * swell.significant,
         }
     }
+}
+
+/// The highest point of the triangles at each node of a grid that begins at `low`.
+fn highest<'a>(triangles: impl Iterator<Item = &'a [DVec3; 3]>, low: DVec3, cell: f32, size: UVec2) -> Vec<f32> {
+    let mut heights = vec![DEEP; (size.x * size.y) as usize];
+    for t in triangles {
+        let [a, b, c] = t.map(|p| (p - low).as_vec3() / Vec3::new(cell, 1.0, cell));
+        let area = (b - a).xz().perp_dot((c - a).xz());
+        let from = a.min(b).min(c).ceil().max(Vec3::ZERO).xz().as_uvec2();
+        let to = a.max(b).max(c).floor().xz().as_uvec2().min(size - 1);
+        for z in from.y..=to.y {
+            for x in from.x..=to.x {
+                let p = Vec2::new(x as f32, z as f32) - a.xz();
+                let (v, w) = (p.perp_dot((c - a).xz()) / area, (b - a).xz().perp_dot(p) / area);
+                if v >= -1e-4 && w >= -1e-4 && v + w <= 1.0001 {
+                    let height = low.y as f32 + a.y + v * (b.y - a.y) + w * (c.y - a.y);
+                    let node = &mut heights[(z * size.x + x) as usize];
+                    *node = node.max(height);
+                }
+            }
+        }
+    }
+    heights
 }
 
 /// A collision shape's triangles in the world.
@@ -243,6 +260,21 @@ mod tests {
             assert!((node(x).y / exact(x as f32) - 1.0).abs() < 0.12, "{x}: {} {}", node(x).y, exact(x as f32));
         }
         assert!(node(-30.0).z > 0.99, "{}", node(-30.0));
+    }
+
+    #[test]
+    fn land_far_above_the_water_is_land_too() {
+        let p = |x: f64, z: f64| DVec3::new(x, x / 10.0, z);
+        // The second half lies wholly above what waves can reach.
+        let strip = |from: f64, to: f64| {
+            let (a, b, c, d) = (p(from, -80.0), p(to, -80.0), p(from, 80.0), p(to, 80.0));
+            [[a, c, b], [b, c, d]]
+        };
+        let floor = Floor::from_triangles(&[strip(-60.0, 45.0), strip(45.0, 46.0)].concat()).unwrap();
+        for x in [-30.0, 20.0, 45.6] {
+            assert!((floor.depth(x, 0.0) + x as f32 / 10.0).abs() < 0.11, "{x}: {}", floor.depth(x, 0.0));
+        }
+        assert!(floor.depth(-500.0, 0.0) > 100.0);
     }
 
     #[test]

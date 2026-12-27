@@ -50,6 +50,25 @@ use wake::WakeTerm;
 
 pub struct WaterPlugin;
 
+/// Whether the camera is in the water that the picture shows. Only kept up to date while it rains.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EyeInWater(pub bool);
+
+/// Waves of the open sea don't reach over land, and there is no water inside ships.
+fn in_water(prepared: &Prepared, frame: &CurrentFrame, eye: DVec3) -> bool {
+    let depth = prepared.floor.as_ref().map_or(f32::MAX, |(floor, _)| floor.depth(eye.x, eye.z));
+    // Near land, the shore's own low waves take the place of the simulation's.
+    let [deep, shallow] = shore::PARTS;
+    let open = ((depth - shallow) / (deep - shallow)).clamp(0.0, 1.0) as f64;
+    if depth <= 0.0 || eye.y >= prepared.ocean.sample(eye.x, eye.z, frame.0.time).height * open {
+        return false;
+    }
+    !prepared.masks.iter().any(|(name, mask)| {
+        let ship = frame.0.objects.iter().find(|o| o.name == *name);
+        ship.is_some_and(|ship| hulls::is_inside(mask, ship.value.point_to_local(eye).as_vec3()))
+    })
+}
+
 /// Changes how water is drawn, to measure it. The defaults give the normal picture.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WaterChecks {
@@ -342,6 +361,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
+            .init_resource::<EyeInWater>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, view_grid::ViewGridPlugin))
@@ -502,7 +522,8 @@ type CameraOnly = (With<SceneCamera>, Without<Water>);
 fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
-    (origin, trails, rain): (Res<Origin>, Res<Trails>, Option<Res<Rain>>),
+    (origin, trails): (Res<Origin>, Res<Trails>),
+    (rain, mut eye_in_water): (Option<Res<Rain>>, ResMut<EyeInWater>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
@@ -538,6 +559,7 @@ fn update(
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     terms.rain = rain.map_or(0.0, |rain| rain.share());
+    eye_in_water.0 = terms.rain > 0.0 && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();

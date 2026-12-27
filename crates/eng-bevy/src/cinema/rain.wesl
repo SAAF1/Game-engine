@@ -154,7 +154,7 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / near;
     let size = rain.drop_size * fall.w * (0.7 + 0.6 * own.x);
     // The camera is focused far away, so close to the lens a drop is a wide, faint streak.
-    let blurred = size + 0.004 * smoothstep(4.0, 0.5, near);
+    let blurred = size + 0.004 * (1.0 - smoothstep(0.5, 4.0, near));
     let wide = max(blurred * metre, 1.1);
     // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
     let hidden = 0.6 * size * metre / wide;
@@ -256,7 +256,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     let tall = (0.035 + 0.045 * own.z) * (0.6 + 0.4 * rain.drop_size / 0.0024);
     // Pixels in a metre there.
     let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / clip.w;
-    let shown = smoothstep(0.5 * SPLASHES, 0.25 * SPLASHES, away - 0.4 * SPLASHES) * smoothstep(0.5, 1.2, away) * smoothstep(1.0, 4.0, tall * metre);
+    let shown = (1.0 - smoothstep(0.65 * SPLASHES, 0.9 * SPLASHES, away)) * smoothstep(0.5, 1.2, away) * smoothstep(1.0, 4.0, tall * metre);
     if shown <= 0.0 {
         return out;
     }
@@ -312,7 +312,8 @@ fn thickness(shell: i32, ray: vec3<f32>) -> f32 {
     let there = ray * size.y;
     // Along the way it falls, rain stays equally thick.
     let foot = there.xz + rain.lean * there.y;
-    let fold = smooth_noise(start.xy + foot / size.z, 3u) + 0.5 * smooth_noise(start.xy + foot / size.z * 2.0, 5u);
+    let across = start.xy + foot / size.z;
+    let fold = smooth_noise(across, 3u) + 0.5 * smooth_noise(2.0 * across, 5u);
     let layer = size.x + there.y / (size.w * WISP);
     let wisps = start.zw + foot / size.w;
     let lower = floor(layer);

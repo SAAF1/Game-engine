@@ -1,5 +1,5 @@
-//! What keeps rain off: the highest solid surface over each spot of an object, looked up once when its model is there.
-//! Costs a small picture for each object, and nothing while the look has no rain in it.
+//! What keeps rain off: the highest solid surface over each spot of an object, looked up once, when its model is there and it
+//! first rains. Costs a small picture for each object, and nothing in a scene without rain.
 
 use crate::{models::Model, scene::Thing, surface::SurfaceMaterial};
 use bevy::{
@@ -20,6 +20,8 @@ const LARGEST: f32 = 150.0;
 /// Metres that something has to be wide to keep rain off. Yards, rails and ropes aren't.
 const NARROWEST: f32 = 0.8;
 const NOTHING: f32 = -1000.0;
+/// Roofs there can be in a scene. Each takes a quarter of a megabyte on the graphics card.
+const MOST: usize = 64;
 
 #[derive(Resource)]
 pub struct Roofs {
@@ -84,6 +86,7 @@ type Part<'a> = (
 pub(super) fn measure(
     mut commands: Commands,
     things: Query<(Entity, &Thing, &GlobalTransform), Without<Measured>>,
+    every: Query<(), With<Thing>>,
     models: Query<(&Model, &ChildOf)>,
     parts: Query<Part>,
     meshes: Res<Assets<Mesh>>,
@@ -93,6 +96,8 @@ pub(super) fn measure(
     mut roofs: ResMut<Roofs>,
 ) {
     let old = roofs.all.len();
+    roofs.all.retain(|roof| every.contains(roof.of));
+    let mut changed = roofs.all.len() != old;
     for (model, above) in &models {
         let Ok((thing, Thing::Object(_), at)) = things.get(above.parent()) else { continue };
         let Some(finest) = model.finest() else { continue };
@@ -111,11 +116,14 @@ pub(super) fn measure(
             }
         }
         commands.entity(thing).insert(Measured);
-        if let Some(roof) = roof(thing, &triangles) {
+        if roofs.all.len() == MOST {
+            warn_once!("more than {MOST} things could keep rain off, so it falls through the others");
+        } else if let Some(roof) = roof(thing, &triangles) {
             roofs.all.push(roof);
+            changed = true;
         }
     }
-    if roofs.all.len() != old {
+    if changed {
         roofs.picture = images.add(picture(&roofs.all));
     }
 }
@@ -206,17 +214,37 @@ fn heights(triangles: &[[Vec3; 3]], corner: Vec3, size: Vec3) -> Vec<f32> {
 
 /// The most, or the least, of all spots up to that many steps away.
 fn spread(heights: &[f32], x: usize, z: usize, pick: fn(f32, f32) -> f32) -> Vec<f32> {
-    let along = |from: &[f32], reach: usize, stride: usize| -> Vec<f32> {
-        (0..from.len())
-            .map(|i| {
-                let place = i / stride % SPOTS;
-                let first = i - place.min(reach) * stride;
-                let count = place.min(reach) + reach.min(SPOTS - 1 - place) + 1;
-                (0..count).map(|n| from[first + n * stride]).reduce(pick).unwrap_or(NOTHING)
-            })
-            .collect()
+    let along = |mut heights: Vec<f32>, reach: usize, stride: usize| -> Vec<f32> {
+        for line in 0..SPOTS {
+            let first = line * SPOTS / stride;
+            let spots: Vec<f32> = (0..SPOTS).map(|n| heights[first + n * stride]).collect();
+            for (n, height) in spread_line(&spots, reach, pick).into_iter().enumerate() {
+                heights[first + n * stride] = height;
+            }
+        }
+        heights
     };
-    along(&along(heights, x, 1), z, SPOTS)
+    along(along(heights.to_vec(), x, 1), z, SPOTS)
+}
+
+/// It takes equally long however far it reaches. The line is cut into pieces as long as the reach to both sides. Any stretch
+/// of that length is the end of one piece and the beginning of the next, and those are known.
+fn spread_line(line: &[f32], reach: usize, pick: fn(f32, f32) -> f32) -> Vec<f32> {
+    let piece = 2 * reach + 1;
+    // The ends go on with the last spot, which counts there anyway.
+    let ends = |i: usize| line[i.saturating_sub(reach).min(line.len() - 1)];
+    let longer: Vec<f32> = (0..(line.len() + 2 * reach).next_multiple_of(piece)).map(ends).collect();
+    let (mut beginning, mut end) = (longer.clone(), longer);
+    for i in 1..beginning.len() {
+        if i % piece != 0 {
+            beginning[i] = pick(beginning[i], beginning[i - 1]);
+        }
+        let back = end.len() - 1 - i;
+        if (back + 1) % piece != 0 {
+            end[back] = pick(end[back], end[back + 1]);
+        }
+    }
+    (0..line.len()).map(|i| pick(end[i], beginning[i + 2 * reach])).collect()
 }
 
 /// All heights above each other. One empty spot if there are none.
@@ -262,6 +290,20 @@ mod tests {
         let roof = roof(Entity::PLACEHOLDER, &ship).unwrap();
         assert_eq!([above(&roof, 5.0, 5.0), above(&roof, 5.0, 33.0), above(&roof, 5.0, 15.15)], [2.0, 4.5, 2.0]);
         assert_eq!(above(&roof, -0.05, 20.0), NOTHING);
+    }
+
+    #[test]
+    fn spreading_reaches_as_far_as_it_says() {
+        let line: Vec<f32> = (0..SPOTS).map(|i| ((i * 7919) % 1000) as f32).collect();
+        for reach in [1, 3, 40, 300] {
+            for pick in [f32::min, f32::max] {
+                let slow = (0..SPOTS).map(|i| {
+                    let near = &line[i.saturating_sub(reach)..(i + reach + 1).min(SPOTS)];
+                    near.iter().copied().reduce(pick).unwrap()
+                });
+                assert!(slow.eq(spread_line(&line, reach, pick)), "{reach}");
+            }
+        }
     }
 
     #[test]
