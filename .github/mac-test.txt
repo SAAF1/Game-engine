@@ -1,7 +1,3 @@
 A change to this file on night/speed packs the test for the owner's Mac. Each line after this one is a part: options for `eng-view`. 
-scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test a --size 2560x1440 --minutes 6
-scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test c --size 2560x1440 --minutes 6
-scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test e --size 2560x1440 --minutes 5
-scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test b --size 2560x1440 --minutes 6
-scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test f --size 2560x1440 --minutes 5
-scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --mac-test d --size 2560x1440 --minutes 5
+scenarios/battle.scenario.ron --quality medium --wet 1 --mirror --mac-test j --size 2560x1440 --minutes 7
+scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --mac-test k --size 2560x1440 --minutes 5
