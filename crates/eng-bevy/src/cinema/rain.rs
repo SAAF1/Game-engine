@@ -134,6 +134,8 @@ const AHEAD: f64 = 0.42;
 const SHUTTER: f32 = 1.0 / 50.0;
 /// Metres to the three shells in which the veils show their folds, and the size of a fold and of a wisp in each.
 const SHELLS: [[f64; 3]; 3] = [[28.0, 11.0, 0.45], [95.0, 36.0, 1.5], [340.0, 130.0, 5.0]];
+/// The same for the curtains of heavy showers far off: metres to them, and the size of one.
+const CURTAINS: [f64; 2] = [1000.0, 330.0];
 /// Noise repeats after this many folds. The same as in the shader.
 const REPEAT: f64 = 256.0;
 /// A wisp is this many times longer than wide.
@@ -153,6 +155,8 @@ pub struct RainTerms {
     folds: [Vec4; 3],
     /// How far the wisps have fallen, the metres to the shell, and the sizes of a fold and a wisp.
     shells: [Vec4; 3],
+    /// Where the eye is in the noise of the curtains, then [`CURTAINS`].
+    curtains: Vec4,
     /// From the world to a roof's own box, where x and z go from 0 to 1.
     roofs: [Mat4; MOST_NEAR],
     /// And back.
@@ -413,6 +417,12 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
             let fallen = noise(eye.position.y - fallen.flocks[FLOCKS / 2].y, wisp * WISP);
             Vec4::new(fallen, away as f32, fold as f32, wisp as f32)
         }),
+        curtains: Vec4::new(
+            noise(drifted.x, CURTAINS[1]),
+            noise(drifted.z, CURTAINS[1]),
+            CURTAINS[0] as f32,
+            CURTAINS[1] as f32,
+        ),
         roofs: [Mat4::ZERO; MOST_NEAR],
         on_roofs: [Mat4::ZERO; MOST_NEAR],
         rotation: rainy.rotation.inverse().into(),
