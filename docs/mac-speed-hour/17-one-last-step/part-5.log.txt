@@ -1,0 +1,83 @@
+[2m2026-12-27T19:56:14.945577Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T19:56:14.945853Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T19:56:15.001748Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T19:56:15.059807Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T19:56:15.059874Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T19:56:15.099355Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/flat_calm.scenario.ron (65v0)
+[2m2026-12-27T19:56:15.783650Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T19:56:20.788651Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: flat_calm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: 
+[2m2026-12-27T19:56:20.825661Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(960, 540), views: 1 }
+drawn once: everything
+[2m2026-12-27T19:56:21.397147Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-27T19:56:21.398028Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+drawn once: glow, tones and sharpness each in a step of its own
+drawn once: shadow maps for the light from above
+drawn once: without the light from above
+
+everything was drawn once before measuring: 8 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 14.4 ms, graphics card 13.52 ms
+  glow, tones and sharpness each in a step of its own: -0.71 ms of the graphics card, 0.4 ms of the frame
+  shadow maps for the light from above: -1.13 ms of the graphics card, -1.6 ms of the frame
+  without the light from above: 0.18 ms of the graphics card, 0.2 ms of the frame
+  glow, tones and sharpness each in a step of its own: -0.52 ms of the graphics card, 0.5 ms of the frame
+  shadow maps for the light from above: -1.09 ms of the graphics card, -1.6 ms of the frame
+  without the light from above: 0.25 ms of the graphics card, 0.3 ms of the frame
+  glow, tones and sharpness each in a step of its own: -0.62 ms of the graphics card, 0.5 ms of the frame
+  shadow maps for the light from above: -1.12 ms of the graphics card, -1.6 ms of the frame
+  without the light from above: 0.25 ms of the graphics card, 0.2 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 13.49 ms (13.46 to 13.52)  frame 14.37 ms (14.33 to 14.40)
+  glow, tones and sharpness each in a step of its own: graphics card -0.62 ms (-0.71 to -0.52)  frame 0.46 ms (0.44 to 0.50)
+  shadow maps for the light from above: graphics card -1.12 ms (-1.13 to -1.09)  frame -1.62 ms (-1.65 to -1.55)
+  without the light from above: graphics card 0.25 ms (0.18 to 0.25)  frame 0.23 ms (0.18 to 0.25)
+
+Everything, first: 13.52 ms of the graphics card, 14.4 ms of the frame. Last: 13.51 ms of the graphics card, 14.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 14.37 | 4.76 | 13.80 | 13.49 | 0.62 | 1.60 | 0.03 | 6.73 | 4.48 | 2560 x 1440 | 1 men move
+  glow, tones and sharpness each in a step of its own: 13.90 | 4.82 | 13.35 | 14.09 | 0.86 | 1.49 | 0.04 | 6.76 | 5.02 | 2560 x 1440 | 1 men move
+  shadow maps for the light from above: 15.99 | 4.77 | 15.41 | 14.59 | 1.67 | 1.08 | 0.02 | 7.32 | 4.47 | 2560 x 1440 | 1 men move
+  without the light from above: 14.12 | 4.73 | 13.56 | 13.23 | 0.62 | 1.56 | 0.03 | 6.51 | 4.48 | 2560 x 1440 | 1 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 100 pictures timed (102 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  glow, tones and sharpness each in a step of its own: 102 pictures timed (104 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 891 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 101 pictures timed (103 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  shadow maps for the light from above: 92 pictures timed (94 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 100 pictures timed (102 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  without the light from above: 102 pictures timed (104 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  everything: 101 pictures timed (103 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  glow, tones and sharpness each in a step of its own: 104 pictures timed (106 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 892 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 46%
+  everything: 100 pictures timed (102 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  shadow maps for the light from above: 92 pictures timed (94 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  everything: 101 pictures timed (103 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 877 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  without the light from above: 102 pictures timed (104 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 878 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  everything: 100 pictures timed (102 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 878 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  glow, tones and sharpness each in a step of its own: 104 pictures timed (106 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 892 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  everything: 101 pictures timed (103 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 878 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  shadow maps for the light from above: 92 pictures timed (94 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  everything: 100 pictures timed (102 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 878 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  without the light from above: 103 pictures timed (105 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 878 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 47%
+  everything: 100 pictures timed (102 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 878 MB of 12124 recommended, swap total = 5120.00M  used = 3623.31M  free = 1496.69M  (encrypted), system-wide memory free percentage: 48%
+
+saved in results/part-5.txt
+[2m2026-12-27T19:57:52.480330Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(515031943040)
