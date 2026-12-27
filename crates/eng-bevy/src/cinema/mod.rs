@@ -373,7 +373,10 @@ fn dress_cameras(
                 visibility: choice.visibility_km * 1000.0,
                 clear: choice.clear_m,
                 sun: -light_direction(look.light, choice).normalize(),
+                tint: choice.haze_tint,
+                band: choice.haze_band.to_radians(),
                 glow: scan.sun.map_or(Vec3::ZERO, |sun| sun.color * sun.lux * choice.haze_glow / (4.0 * PI)),
+                mist: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.mist },
             });
         }
         if step.rain(look.quality) != RainDetail::Off {

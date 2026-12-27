@@ -2,13 +2,13 @@
 (
     skies: [
         (
-            light: Sunset, sky: "../skies/golden_warm.sky.ron", turn: -92, ev100: 11.2, visibility_km: 0.6, haze_glow: 0.5,
+            light: Sunset, sky: "../skies/golden_warm.sky.ron", turn: -92, ev100: 11.2, visibility_km: 2, haze_glow: 0.5, haze_tint: (1.08, 0.97, 0.93), haze_band: 6, mist: 0.6,
             grade: Some((contrast: 1.3, saturation: 1.12, warmth: 0.0, glare: 0.05)),
         ),
         (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 5),
         (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.5, visibility_km: 5),
         (
-            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 3.5,
+            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 2, mist: 0.6,
             clear_m: 60, drizzle: 0.35, wetness: 0.2, turn: -131, grade: Some((contrast: 1.45, saturation: 0.95, warmth: 0.0, glare: 0.03)),
         ),
     ],

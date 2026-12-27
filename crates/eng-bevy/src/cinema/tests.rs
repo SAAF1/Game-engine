@@ -241,6 +241,7 @@ impl Material for Veil {
 fn black_in_haze(ahead: f32, own_haze: bool) -> [f32; 4] {
     let change = |choice: &mut SkyChoice| {
         (choice.visibility_km, choice.clear_m, choice.haze_glow) = (1.0, 0.0, 0.3);
+        choice.haze_tint = Vec3::new(1.2, 1.0, 0.6);
     };
     let (mut app, target) = under(Light::Sunset, change, Quality::Low, |app| {
         app.add_plugins(MaterialPlugin::<Veil>::default());
@@ -278,6 +279,70 @@ fn what_is_drawn_after_the_haze_gets_the_same_haze() {
         let apart = (0..3).map(|i| (pass[i] - own[i]).abs() / pass[i]).fold(0.0, f32::max);
         assert!(apart < 0.03, "{ahead} m away: {own:?}, but the pass gives {pass:?}");
     }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn haze_covers_the_low_sky_as_far_up_as_the_look_says() {
+    // Haze without any blue, so blue is what is left of the sky.
+    let blue = |tint: Vec3, band: f32, up: f32| {
+        let change = |choice: &mut SkyChoice| (choice.haze_tint, choice.haze_band) = (tint, band);
+        let (mut app, target) = under(Light::Noon, change, Quality::Low, |_| {});
+        let way = Vec3::new(0.0, up.to_radians().sin(), -up.to_radians().cos());
+        view(&mut app, &target, way)[(SIZE * SIZE / 2 + SIZE / 2) as usize][2]
+    };
+    let hazy = Vec3::new(1.0, 1.0, 0.2);
+    for (band, up, covered) in [(1.146, 6.0, false), (10.0, 6.0, true), (10.0, 30.0, false)] {
+        let left = blue(hazy, band, up) / blue(Vec3::ONE, band, up);
+        assert_eq!(covered, left < 0.75, "{up} degrees up under a band of {band}, {left} of the blue is left");
+        assert!(covered || left > 0.98, "{up} degrees up under a band of {band}, only {left} of the blue is left");
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn mist_hangs_in_patches_over_far_land_only() {
+    // A black wall in clear air, `ahead` metres away. How much light the rows from `first` to `last` send, dimmest and brightest.
+    let light = |quality: Quality, mist: f32, ahead: f32, first: u32, last: u32| {
+        let change = |choice: &mut SkyChoice| (choice.visibility_km, choice.mist) = (50.0, mist);
+        let (mut app, target) = under(Light::Noon, change, quality, |_| {});
+        card(&mut app, ahead, 4.0 * ahead, Color::BLACK, AlphaMode::Opaque);
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        let rows = &picture[(first * SIZE) as usize..(last * SIZE) as usize];
+        let light = rows.iter().map(|p| p[0] + p[1] + p[2]);
+        (light.clone().fold(f32::MAX, f32::min), light.fold(0.0, f32::max))
+    };
+    // The wall from the height of the eye down to 60 m below it.
+    let (least, most) = light(Quality::Medium, 1.0, 500.0, SIZE / 2, SIZE * 5 / 8);
+    assert!(most > 0.1 && least < 0.5 * most, "no patches: {least} to {most}");
+    let clear = |what: &str, (_, most): (f32, f32)| assert!(most < 0.01, "{what}: {most}");
+    clear("the look has none", light(Quality::Medium, 0.0, 500.0, 0, SIZE));
+    clear("the lowest quality has none", light(Quality::Low, 1.0, 500.0, 0, SIZE));
+    clear("nearby there is none", light(Quality::Medium, 1.0, 60.0, 0, SIZE));
+    clear("low over the sea there is none", light(Quality::Medium, 1.0, 500.0, SIZE - 8, SIZE));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn mist_stays_in_place_when_the_origin_moves() {
+    // The same wall seen from the same place in the world. The eye is close enough to each origin to leave it there.
+    let [here, moved] = [DVec3::ZERO, DVec3::new(500.0, 0.0, -300.0)].map(|origin| {
+        let change = |choice: &mut SkyChoice| (choice.visibility_km, choice.mist) = (50.0, 1.0);
+        let (mut app, target) = under(Light::Noon, change, Quality::Medium, |_| {});
+        card(&mut app, 500.0, 2000.0, Color::BLACK, AlphaMode::Opaque);
+        let world = app.world_mut();
+        world.resource_mut::<Origin>().0 = origin;
+        for mut wall in world.query_filtered::<&mut Transform, With<Mesh3d>>().iter_mut(world) {
+            wall.translation -= origin.as_vec3();
+        }
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        assert_eq!(app.world().resource::<Origin>().0, origin);
+        picture
+    });
+    // Smoothing starts afresh when the origin moves, so single pixels at an edge may differ a little.
+    let all: f32 = here.iter().map(|p| p[1]).sum();
+    let change = here.iter().zip(&moved).map(|(a, b)| (a[1] - b[1]).abs()).sum::<f32>() / all;
+    assert!(all > 500.0 && change < 0.02, "changed by {change} of {all}");
 }
 
 #[test]

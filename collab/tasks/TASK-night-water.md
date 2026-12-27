@@ -133,6 +133,49 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Cost: a few multiplications per pixel in a pass that was there already. Not measured on a Mac.
 - Tried without success: distance squared (greys the ship or leaves the distance too clear), a second, low layer of haze (not needed), taking the haze's color closer to the horizon (gets the sea's dark blue).
 
+**Step 2, the sea.** Pictures: [`sea.jpg`](../../docs/pictures/2026-12-27-night/look/sea.jpg) (before, after, target), [`sea-storm.jpg`](../../docs/pictures/2026-12-27-night/look/sea-storm.jpg), [`sea-near.jpg`](../../docs/pictures/2026-12-27-night/look/sea-near.jpg) (the side, and toward the sun).
+- Dark slate troughs: Bevy's mirror curve for rough surfaces is nearly level at the low angles a sea is seen from, so every side of a wave looked alike. The sea now has the curve of water (`water_mirrors`). Hollows between ripples see less sky, and the water itself is a little darker.
+- Crisp ripples: they run across the wind in long crests instead of all ways, the two shortest layers are steeper, and less of them is blurred away before smoothing. The glitter toward the sun comes from the same ripples, no extra light.
+- Foam: thick strands are white, thin ones let water through, with a veil of fine bubbles around them. The hull has a dark line at the water. Beside her the foam now lies in patches with dark water between, no longer as an even speckle.
+- The mirrored ship reaches further down the waves. Her mirror picture shows twice the height for that, squeezed into the same number of pixels.
+- A thin straight line in the water behind the stern is gone: the waves of the wake jumped where two pieces of the ship's path meet.
+- Outside this job's files: two lines in `surface/surface.wesl` (Rain's directory) make sailcloth darker and its seams clearer.
+- Cost: some arithmetic per water pixel. No new textures or lookups. Not measured on a Mac.
+- The two scenarios are rebuilt: the ship now stands off the shore as in the owner's picture, with the sun where they saw it (`assets/looks/golden-left.look.ron`, which is `golden-behind` with the sky turned). Step 1's pictures show the older view.
+- The pictures of this step are taken without smoothing over time, before and after alike, because it takes minutes per picture here.
+- Left: far water is darker than the target's, which has more white caps and haze; the hull's plank seams are too faint; no gusts on the water.
+- Tried without success: a mirror picture with twice the pixels (a test holds its size, rightly), hollows from all four ripple layers (moss), foam strands twice as large (leopard spots, flat from nearby), ripples that run all ways alike (fur).
+
+**Step 3, dark corners, seams, worn sails and warm haze.** Pictures: [`corners.jpg`](../../docs/pictures/2026-12-27-night/look/corners.jpg) (before, after, target), [`corners-side.jpg`](../../docs/pictures/2026-12-27-night/look/corners-side.jpg), [`corners-storm.jpg`](../../docs/pictures/2026-12-27-night/look/corners-storm.jpg), [`sails.jpg`](../../docs/pictures/2026-12-27-night/look/sails.jpg) (only the cloth differs). All without smoothing over time.
+- Corners: shade between things only took away light from the sky, so in low sun the deck and the inside of the rail glowed. It now takes away 70% of its square from sunlight too (`CORNERS_IN_SUN`).
+- Plank seams stay visible from further away. Once a gap is thinner than a pixel, the plank edges beside it darken instead.
+- Sails: streaks washed down by rain, folds and uneven threads now darken the cloth itself, not only the light that comes through it.
+- Haze: two new, optional numbers in a look. `haze_tint` is multiplied with its color, `haze_band` says how many degrees of the low sky it covers. Looks without them are unchanged. The evening of all `golden` looks uses them, also in `golden.look.ron`.
+- Outside this job's files: all of the shading above is in `surface/surface.wesl` (Rain's directory). It changes every wooden or solid thing drawn with that material, on land too.
+- Cost: some multiplications per pixel. The corner shade and the noise were computed already. Quality levels without that corner shade lose the first effect. Not measured on a Mac.
+- Left: the hills are still greener than the target's, which comes from the grass picture of the test shore. The lower hull is an even olive where the target has weathered, warm wood. Far water is still too dark.
+- Tried without success: `warmth` in the grade (turns the whole picture pink).
+
+**Step 4, far sea, dry hills and drifting mist.** Pictures: [`far.jpg`](../../docs/pictures/2026-12-27-night/look/far.jpg) (before, after, target), [`far-storm.jpg`](../../docs/pictures/2026-12-27-night/look/far-storm.jpg), [`far-ship.jpg`](../../docs/pictures/2026-12-27-night/look/far-ship.jpg) (a ship 300 m away, in the mist). All without smoothing over time.
+- Far sea: paler, with the shape of the swell kept, and with more and crisper white caps. `FAR_LIGHT` and `CAPS` in `water.wesl` are chosen by eye to match the target, not measured from nature.
+- Hills: scanned grass is lawn green, so most of it is now dried, in broad patches of straw and olive.
+- Air: evening and overcast in the `golden` looks see 2 km far, so a ship 1 km away keeps about 70% of her contrast. The thick 0.6 km evening is a look of its own, `misty-sunset.look.ron`. It isn't in any package yet (`xtask/src/visual/package.rs` lists only `golden`).
+- `mist` in a look, from 0 to 1, hangs patches of haze over far land from some metres up. They drift at 3 m/s and stay in place when the render origin moves (`mist_stays_in_place_when_the_origin_moves`: 66% of the light changed without that, under 2% now).
+- Also new: `clear_m` has to be less than the visibility. Where there is no light from the sky, spray and wet film get no haze instead of black haze. Cameras that get haze later can read the depth too.
+- Cost: on Lavapipe at 1024 × 1024, with mist over the whole picture, 4 to 20 ms on top of 175 ms, so up to a tenth. Not measured on a Mac.
+- Off switch: `mist: 0` costs nothing, the lowest quality has none, and the speed test uses no look, so it has none either.
+- Outside this job's files: the dry hills are in `surface/surface.wesl` (Rain's directory), for ground with `untile`. Their colors are fixed in the shader and belong in the surface's own file one day.
+- Left: close to the ship, storm foam has more contrast than the target's.
+- Tried without success: only tinting the grass, which left it green.
+
+**Step 5, weathered hull.** Picture: [`hull.jpg`](../../docs/pictures/2026-12-27-night/look/hull.jpg) (before, after, target), without smoothing over time.
+- Dark wood that stands upright has lost its tar in long patches, some planks before others, down to warm brown wood. In between the tar is darker, and dull: smooth tar mirrored the low sun in one even olive.
+- Old grey wood is a little warmer, on decks and rails too.
+- Outside this job's files: all of it is in `surface/surface.wesl` (Rain's directory). It changes every dark wooden wall drawn with that material, on land too.
+- Cost: one more noise per pixel, only on dark wood. Not measured on a Mac. No switch of its own; surfaces with no `grain` don't pay for it.
+- Left: the target's hull is darker toward the water. The shader doesn't know where the water is.
+- Tried without success: stripping light planks too, which bleached the upper side and the red bulwark. Only darkening the tar, which changed nothing, since what one saw was the sun in it.
+
 ### Shore
 **Step 1, no wall of water: done.**
 - **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.
