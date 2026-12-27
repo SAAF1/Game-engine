@@ -48,3 +48,8 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Waves curl over within 26 m of the camera,** in the picture only. A sheet of heights can't hang over, so there the water is also moved towards the beach, on a finer mesh. Things that float take no part in it. Set `Quality::Low` to leave it out.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.
+
+## What each piece of a water pixel costs
+
+`SeaWork::without` leaves pieces of the water's light out, see `SeaPiece`. `--mac-test l` measures them one at a time, `--mac-test m` takes away
+one after another until the sea is a single color. `scenarios/breeze_from_above.scenario.ron` fills the picture with water.

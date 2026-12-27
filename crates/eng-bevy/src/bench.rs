@@ -114,6 +114,10 @@ pub enum Part {
     J,
     /// The same, only the most important lines.
     K,
+    /// The sea as a mesh, without one piece of its light at a time.
+    L,
+    /// The sea as a mesh, taking away one piece after another until nothing is left.
+    M,
 }
 
 /// Rounds of a [`Part`].

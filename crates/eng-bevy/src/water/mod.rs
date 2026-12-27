@@ -39,7 +39,7 @@ use bevy::{
         },
         storage::ShaderBuffer,
     },
-    shader::ShaderRef,
+    shader::{ShaderDefVal, ShaderRef},
     tasks::{ComputeTaskPool, Task, block_on},
     transform::TransformSystems,
 };
@@ -94,6 +94,60 @@ pub struct SeaWork {
     pub mesh: bool,
     /// Where the prepass isn't right to a hair, rays aren't followed once more.
     pub without_second_look: bool,
+    /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
+    pub without: u16,
+}
+
+/// What makes up the color of a pixel of water, to measure each by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeaPiece {
+    /// Whether it lies inside a ship, and how far the next hull is.
+    Ships,
+    /// What ships leave behind.
+    Wakes,
+    /// Small waves and streaks from pictures.
+    Ripples,
+    /// Gusts and ragged foam along hulls.
+    Noise,
+    Foam,
+    /// The ships mirrored in it.
+    Mirror,
+    /// Sunlight through the tops of waves.
+    Shine,
+    /// Shadows on the water.
+    Shadows,
+    /// The sky mirrored in it.
+    Sky,
+    /// All light, also [`Self::Sky`] and [`Self::Shadows`].
+    Light,
+    Shore,
+    /// Bevy's fog and whatever else comes after light.
+    Air,
+    /// Everything: one color.
+    Color,
+}
+
+impl SeaPiece {
+    pub const fn bit(self) -> u16 {
+        1 << self as u16
+    }
+
+    /// Their names in the shader. `None` for what Bevy's own shader does.
+    const NAMES: [(Self, &str); 11] = [
+        (Self::Ships, "SEA_NO_SHIPS"),
+        (Self::Wakes, "SEA_NO_WAKES"),
+        (Self::Ripples, "SEA_NO_RIPPLES"),
+        (Self::Noise, "SEA_NO_NOISE"),
+        (Self::Foam, "SEA_NO_FOAM"),
+        (Self::Mirror, "SEA_NO_MIRROR"),
+        (Self::Shine, "SEA_NO_SHINE"),
+        (Self::Shadows, "SEA_NO_SHADOWS"),
+        (Self::Light, "SEA_NO_LIGHT"),
+        (Self::Shore, "SEA_NO_SHORE"),
+        (Self::Color, "SEA_FLAT"),
+    ];
+    /// Bevy's names for what only its own shader does.
+    const BEVYS: [(Self, &str); 2] = [(Self::Sky, "ENVIRONMENT_MAP"), (Self::Air, "DISTANCE_FOG")];
 }
 
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
@@ -115,6 +169,7 @@ struct WaterMaterial {
     traced_twice: bool,
     added_up_per_pixel: bool,
     without_second_look: bool,
+    without: u16,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
@@ -194,6 +249,8 @@ fn fit_mirror(
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct WaterKey {
+    /// See [`SeaPiece`].
+    without: u16,
     /// Without `discard`.
     keep_every_pixel: bool,
     traced_twice: bool,
@@ -209,6 +266,7 @@ struct WaterKey {
 impl From<&WaterMaterial> for WaterKey {
     fn from(material: &WaterMaterial) -> Self {
         Self {
+            without: material.without,
             keep_every_pixel: material.keep_every_pixel,
             traced_twice: material.traced_twice,
             without_second_look: material.without_second_look,
@@ -307,6 +365,16 @@ impl Material for WaterMaterial {
             && let Some(fragment) = &mut descriptor.fragment
         {
             fragment.shader_defs.push("WITHOUT_SECOND_LOOK".into());
+        }
+        let without = key.bind_group_data.without;
+        if let Some(fragment) = descriptor.fragment.as_mut().filter(|_| without != 0) {
+            let gone = |piece: SeaPiece| without & piece.bit() != 0;
+            fragment
+                .shader_defs
+                .extend(SeaPiece::NAMES.iter().filter(|(p, _)| gone(*p)).map(|(_, name)| (*name).into()));
+            for (_, name) in SeaPiece::BEVYS.iter().filter(|(p, _)| gone(*p)) {
+                fragment.shader_defs.retain(|def| *def != ShaderDefVal::from(*name));
+            }
         }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
@@ -497,6 +565,7 @@ fn spawn(
         keep_every_pixel: false,
         traced_twice: false,
         without_second_look: false,
+        without: 0,
         added_up_per_pixel: false,
         mirror,
         ripples_0,
@@ -629,11 +698,24 @@ fn update(
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
     let current = water.iter().next().and_then(|(.., material)| materials.get(&material.0));
-    let wanted = (keep_every_pixel.0, work.traced_twice, work.added_up_per_pixel && meshed, work.without_second_look);
-    let now =
-        |of: &WaterMaterial| (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel, of.without_second_look);
+    let wanted = (
+        keep_every_pixel.0,
+        work.traced_twice,
+        work.added_up_per_pixel && meshed,
+        work.without_second_look,
+        work.without,
+    );
+    let now = |of: &WaterMaterial| {
+        (of.keep_every_pixel, of.traced_twice, of.added_up_per_pixel, of.without_second_look, of.without)
+    };
     if let Some(mut other) = current.filter(|current| now(current) != wanted).cloned() {
-        (other.keep_every_pixel, other.traced_twice, other.added_up_per_pixel, other.without_second_look) = wanted;
+        (
+            other.keep_every_pixel,
+            other.traced_twice,
+            other.added_up_per_pixel,
+            other.without_second_look,
+            other.without,
+        ) = wanted;
         let other = materials.add(other);
         water.iter_mut().for_each(|(.., mut material)| material.0 = other.clone());
     }

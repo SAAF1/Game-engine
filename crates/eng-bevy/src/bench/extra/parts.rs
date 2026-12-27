@@ -1,10 +1,17 @@
 //! The parts of the test for a real graphics card. All of them compare with the highest quality as players get it.
 
 use super::*;
-use crate::bench::Part;
+use crate::{bench::Part, water::SeaPiece};
 
 /// The people's detail levels as they were before there was one for the middle distance. That one is never seen.
 const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
+
+/// The first pieces that [`Part::M`] takes away.
+fn up_to(count: usize) -> u16 {
+    use SeaPiece::*;
+    let order = [Foam, Wakes, Noise, Ripples, Ships, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
+    order[..count].iter().fold(0, |all, piece| all | piece.bit())
+}
 
 pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
     type Turn = fn(&mut Change);
@@ -106,7 +113,42 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("the sea as a mesh", |change| change.sea.mesh = true),
             ("without the sea", |change| change.without_sea = true),
         ],
+        Part::L => vec![
+            ("without the sea", |change| change.without_sea = true),
+            ("water of one color", |change| change.sea.without = SeaPiece::Color.bit()),
+            ("water without any light", |change| change.sea.without = SeaPiece::Light.bit()),
+            ("water without the mirrored sky", |change| change.sea.without = SeaPiece::Sky.bit()),
+            ("water without shadows on it", |change| change.sea.without = SeaPiece::Shadows.bit()),
+            ("water without mirrored ships", |change| change.sea.without = SeaPiece::Mirror.bit()),
+            ("water without small waves", |change| change.sea.without = SeaPiece::Ripples.bit()),
+            ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
+            ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
+            ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
+            ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Ships.bit()),
+            ("water without shine through crests", |change| change.sea.without = SeaPiece::Shine.bit()),
+            ("water that knows no shore", |change| change.sea.without = SeaPiece::Shore.bit()),
+            ("water without air before it", |change| change.sea.without = SeaPiece::Air.bit()),
+            ("waves standing still", |change| change.sea.frozen = true),
+            ("without corner shading", |change| change.without.occlusion = true),
+        ],
+        Part::M => vec![
+            ("water without foam", |change| change.sea.without = up_to(1)),
+            ("and without wakes", |change| change.sea.without = up_to(2)),
+            ("and without gusts and ragged foam", |change| change.sea.without = up_to(3)),
+            ("and without small waves", |change| change.sea.without = up_to(4)),
+            ("and not left out inside ships", |change| change.sea.without = up_to(5)),
+            ("and without mirrored ships", |change| change.sea.without = up_to(6)),
+            ("and without shine and shore", |change| change.sea.without = up_to(8)),
+            ("and without shadows", |change| change.sea.without = up_to(9)),
+            ("and without the mirrored sky", |change| change.sea.without = up_to(10)),
+            ("and without any light and air", |change| change.sea.without = up_to(12)),
+            ("only one color", |change| change.sea.without = up_to(13)),
+            ("without the sea", |change| change.without_sea = true),
+        ],
     };
+    // These take the sea apart as it will be drawn, and not one that follows a ray for each pixel.
+    let meshed = matches!(part, Part::L | Part::M);
+    let everything = Change { sea: SeaWork { mesh: meshed, ..everything.sea }, ..everything };
     let change = |(name, turn): (&'static str, Turn)| {
         let mut change = Change { name, ..everything };
         turn(&mut change);

@@ -1174,6 +1174,7 @@ struct Ships {
 
 fn check_ships(world: vec3<f32>) -> Ships {
     var result = Ships(false, 1000.0);
+    @if(!SEA_NO_SHIPS)
     for (var i = 0u; i < sea.hull_count; i++) {
         let p = (sea.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
         if all(p >= sea.hulls[i].low) && all(p <= sea.hulls[i].high) && is_inside(i, p) {
@@ -1252,6 +1253,9 @@ struct Surface {
 /// is already known of the real waves.
 fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surface) -> Surface {
     // Gusts make some patches rougher than others.
+    @if(SEA_NO_NOISE)
+    let gusts = 1.0;
+    @if(!SEA_NO_NOISE)
     let gusts = 0.4 + 1.2 * mix(noise(rest, 1.0 / 32.0), noise(rest, 1.0 / 128.0), 0.5);
     // The simulation has only a few waves. Close by they must be seen as they are, but toward the
     // horizon they line up in rows, so there the light comes from many made-up waves instead.
@@ -1330,6 +1334,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
 
 /// Average slope of the ripples in one pixel, and of its square. `ripples.rs` lays the tiles out.
 fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    @if(SEA_NO_RIPPLES) {
+        return vec4(0.0);
+    }
     let t = sea.tiles[i];
     let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
     let at = turn * rest + t.xy;
@@ -1897,6 +1904,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
 
+    @if(SEA_FLAT) {
+        picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u));
+        return picture;
+    }
     var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     @if(GRID && !TRACED)
     let hit = place_in_grid(in.world, in.rest);
@@ -1908,7 +1919,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
+    @if(!SEA_NO_WAKES)
     let passed = wakes(in.world.xz, ships.distance, dx, dy);
+    @if(SEA_NO_WAKES)
+    let passed = Wake(0.0, 0.0, vec2(0.0));
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
     @if(TRACED)
@@ -1919,7 +1933,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if windy {
         slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
     }
+    @if(!SEA_NO_SHORE)
     let ground = floor_at(in.rest);
+    @if(SEA_NO_SHORE)
+    let ground = Floor(-1000.0, 0.0, vec2(1.0, 0.0), vec2(0.0), 0.0);
     let depth = in.world.y - ground.height;
     var surf = 0.0;
     var crest = water.crest;
@@ -1978,11 +1995,17 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
+    @if(!SEA_NO_NOISE)
     let ragged = noise(in.rest, 0.25) * 0.5 + noise(in.rest, 0.5) * 0.3 + noise(in.rest, 1.0) * 0.2;
+    @if(SEA_NO_NOISE)
+    let ragged = 0.5;
     let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
     let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
+    @if(SEA_NO_FOAM)
+    let froth = Foam(0.0, 0.0, vec2(0.0));
+    @if(!SEA_NO_FOAM)
     let froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
     let bubbles = froth.cover;
     // Its lumps have a bright and a dark side.
@@ -2012,6 +2035,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.frag_coord = in.position;
     pbr.world_position = vec4(in.world, 1.0);
     pbr.V = to_eye;
+    @if(!SEA_NO_SHADOWS)
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     // A crest seen edge-on can show a sliver of its back, which isn't a view from under water.
     if front || to_eye.y > 0.0 {
@@ -2028,16 +2052,21 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.reflectance = vec3(0.354);
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
+    @if(!SEA_NO_MIRROR)
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
         ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
         // The ship hides the sky behind it.
         pbr.specular_occlusion = 1.0 - ship.a;
     }
+    @if(!SEA_NO_LIGHT)
     var light = apply_pbr_lighting(pbr);
+    @if(SEA_NO_LIGHT)
+    var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     // The same share as of the sky she hides. With more, her dark side would not darken the water.
     let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
     light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
+    @if(!SEA_NO_SHINE)
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
     light = vec4(light.rgb * (1.0 - 0.75 * fall.hollow), light.a);
