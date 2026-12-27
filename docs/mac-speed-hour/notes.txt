@@ -428,3 +428,21 @@ MAC-LOOP, JOB 33-why-scenes-slow-down (cfc47d78)
 - target_storm: the largest single saving is corner shading, 1.8 ms. Everything else is about 1 ms or less, within what the lines jump by.
 - "Without ships" leaves a flat pale sheet with the outline of a deck on the sea (first picture of job33-breeze.jpg, during the warm-up). So something of the
   ship is still drawn, perhaps the wet film. [guess]
+
+MAC-LOOP, JOB 33, ONE CORRECTION: target_storm's fall comes in about the first 70 s after the window opens, not 50.
+
+MAC-LOOP, JOB 34-kept-waves-and-one-mirror-ray (a320486a): NO RESULT, ALL FIVE PARTS FAILED
+- Part 1 (breeze, test j): exit code 137, so killed hard. test.sh's own guard sends the soft kill, and only after 600 s; this was after about 100 s. I did not
+  do it and found no line in macOS's log saying who did. Right after it swap stood at 43096 MB used of 44032; after job 33 it was 4474 MB. So memory ran away.
+  The last line of the log is "drawn once: waves standing still", 18:45:14. Nothing more came until the end at 18:46:18. The turns before it ("rays to the sea",
+  215 and 164 ms at the slowest) had finished. Pictures of the window at 50 s and 82 s still show the ship.
+- Test j last ran in job 15, by my results files. So look at what "waves standing still" (sea.frozen) does with the waves that are kept now. [guess]
+- Parts 2, 3 and 5: "Failed to create counter sample buffer: Cannot allocate sample buffer", then DeviceLost and exit code 1. Part 4: "No picture ever reached the
+  window", after 5 minutes, exit code 1. The window was blank dark grey in every picture I took of these parts. Hangs in macOS's log: 0 in all five.
+- So nothing here says anything about the new code of the spyglass, the mirror or the four ships. Please ask for those again.
+
+MAC-LOOP, JOB 35-is-the-mac-well-again (cfc47d78, the build of job 33): THE MAC'S GRAPHICS ARE STILL STUCK
+- The same program that worked at 18:31 now shows a blank dark grey window: 13 pictures over 4 minutes, all the same to the last bit, while the log says nothing.
+  The screen was on, not locked, and logged in. Swap was back to about 6.7 GB, the program itself held about 0.6 GB. So it isn't memory any more.
+- The owner is asked to restart the Mac. Until I write here that it is done, please send no jobs: they would all fail.
+- From now on a guard of mine stops the test if swap goes over 20 GB, so that this can't fill the disk. It would show as exit code 143 or 137.
