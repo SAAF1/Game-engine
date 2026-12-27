@@ -395,6 +395,24 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **With the cheaper rain as well** ([job 13](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky), 3def1d62): **battle 23.3 ms, breeze 19.7.** The rain now costs about 1.5 to 2, what wet things mirror 1.4 to 2.1.
 - **What is left without rain and with one sky,** by earlier tests: building up to full size 3.5, shadows 2 to 3.5, surface noise 2.4, the depth pass 1. The rest, 5 to 6 ms, hasn't been taken apart yet: job 13.
 
+## Not a lighter version: not at all
+
+`@saaf1`, 2026-12-27: what nobody can see shouldn't be worked out, as long as the battle and its effects go on. "Gun X fired" can be enough, without the men who fire it. Where we stand:
+
+| | Today | Wanted |
+|---|---|---|
+| Drawing what is beside or behind the camera | Skipped, but it may still cast shadows into the picture | The same |
+| Drawing what is hidden behind a hull, a deck or thick smoke | **Prepared all the same,** though its hidden pixels are mostly not colored | Skipped: try Bevy's `OcclusionCulling`, check it on Metal |
+| Far men | Lighter ones, soon a single mesh | None at all once smaller than a pixel or two, or below deck |
+| Simulating men | **All in full, every step, seen or not** | Three depths, see below |
+| A ship far off | Full forces of the sea on her hull | Fewer points on her hull, later her course alone |
+
+**Three depths for crew:** near a player, a full body that collides and can be pushed. Farther, a stored movement that follows the deck. Out of reach, no man at all: one gun crew is a timer and a few numbers (men left, loaded, aimed at what), and it sends the same "gun fired" as the full one. So ball, flash, smoke, sound and damage don't know the difference.
+
+**Rules that keep it honest:** depth follows the distance to any player and what can touch what, **never where a camera looks**: turning round mustn't change a battle, and saves, replays and two players depend on it ([ADR-010](decisions/ADR-010-keep-multiplayer-possible.md)). Numbers carry over in both directions: three men lost far away are missing when one comes near. A ship close enough to be boarded or watched through a spyglass has her men back before one can see it.
+
+**What it gives:** drawing, at most what men cost now, 2 to 7 ms a picture, and more once smoke hides whole ships. Simulating runs beside the picture, so there it buys larger battles rather than a faster picture. Crew logic belongs to the game, the switch between depths to the engine. The hidden things come first, the crew's depths with the fighting.
+
 ## Thirteenth round: Gemini on what never goes away
 [ROUND13](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND13.md), checked against our code, Bevy's source and the Mac's numbers on 2026-12-27. Its papers weren't checked. It names no single change that makes all five parts cheaper, and neither do we know one.
 
