@@ -24,11 +24,17 @@
         // From the deck, over the rail.
         (name: "deck", follow: FollowPosition("ship"), position: (0.5, 6.0, 3.0), look_at: (12.0, 2.8, 22.0), fov_deg: 60.0),
         (name: "ship", follow: FollowPosition("ship"), position: (-24.0, 5.0, 20.0), look_at: (0.0, 5.5, 1.0), fov_deg: 50.0),
+        // Low over open water, where the crests of a high sea stand above the horizon.
+        (name: "low", follow: FollowPosition("ship"), position: (29.5, 3.0, 5.2), look_at: (46.8, 3.0, -4.8), fov_deg: 50.0),
+        // As low, with the ship to compare the waves with.
+        (name: "beside", follow: FollowPosition("ship"), position: (-39.9, 3.0, 47.5), look_at: (0.0, 7.0, 0.0), fov_deg: 40.0),
     ],
     shots: [
         (at: 30.0, camera: "out"),
         (at: 30.0, camera: "down"),
         (at: 30.0, camera: "deck"),
+        (at: 30.0, camera: "low"),
+        (at: 31.0, camera: "beside"),
     ],
     light: Sunset,
     look: "../assets/looks/golden-left.look.ron",

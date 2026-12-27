@@ -412,6 +412,16 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Checked:** 11 tests of `water::ripples`, `water::sea`, the light wind and the foam streaks pass, clippy is clean. The slow water tests have **not** been run.
 - **Left:** under the overcast sky the calm has little contrast, and its ruffled patches are soft smudges (the ripples' sharpness belongs to night/look). Gemini's calm has clearer lumps of 5 to 10 m.
 
+**B, the storm: done.** Picture: [`storm.jpg`](../../docs/pictures/2026-12-27-night/swell/storm.jpg) (before and after, drawn like `calm.jpg`, overcast).
+- **`seas_storm.sea.ron` now has 330 km of wind instead of 150.** Significant wave heights measured in the simulation, swell included: calm 0.5 m (before its second swell), breeze 1.6, strong 3.5, storm 5.3 before and 7.9 now. The highest wave in the sample is 12.8 m, the highest crest 6.9 m above the mean. 600 km would give 10.9 m, not 8.
+- **Nothing in the code keeps large waves down** below about 690 km at 20 m/s, where the wind can raise them no further.
+- **Two new cameras in all four `seas_*` scenes:** `low` (3 m above the ship's height, on open water, 30 s) and `beside` (62 m from the ship, 31 s). In both, the new storm's crests stand above the horizon.
+- **The ship, `cargo xtask sim --soak` (10 minutes), old storm and new:** worst heel 33.7 and 30.6 degrees, worst error in height 3.4 and 5.8 m, 2.2 ms a step in both, the man stays aboard.
+- **Accuracy (gate 5):** the new test `open_water_in_a_high_storm_is_right` uses this sea: at worst 86% of the limit, the same as `storm.sea.ron`. That one and `drawn_height_matches_in_other_winds` pass too.
+- **Cost:** no shader change. The picture has slightly fewer triangles than before (`low` 711,000 against 738,000, `out` 674,000 against 695,000), but these scenes were and are over the budget of 650,000. Not timed on a real card.
+- **Also run:** clippy on `eng-bevy` and `eng-ocean`, `cargo xtask check` (without `--all`) and `cargo xtask sim` on the four scenes. **Not run:** the other slow water tests. The new test adds a few minutes to them.
+- **Left:** single high waves show, but few long rows of them. Foam lies in even white patches, spray hangs as small pale puffs, and dark soft smudges show between the crests.
+
 ### Shore
 **Step 1, no wall of water: done.**
 - **Cause:** not `run_up` alone, as the ticket guessed. `swash` let a wave be `0.55 · depth + run_up` high, so at the edge, and on all land beyond it, a full wave could stand in no water at all. Now a wave is never higher than its water allows, and what reaches the beach is a separate thin tongue that slows down, stops and drains.
