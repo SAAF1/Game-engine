@@ -107,7 +107,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Rain now offers `MakeWet`** (seen on `night/rain`, not used yet). It remembers 32 round places and starts from messages, so a jump in time forgets them. My map covers the whole ship and is the same at the same moment. Best join them once both are merged: `surface.wesl` takes the larger of its own wetness and `wetness_at`, and my film keeps only the running foam.
 - **Hooks in files of others:** `scenarios/fake.scenario.ron` drops its second ball beside the ship, so `cargo xtask shaders` also draws the wet deck. **Off switch:** `NoSplashes`. **Cost:** dry ships draw nothing. A wet one draws her deck a second time without depth or shadow passes: I expect 0.3 to 0.5 ms at 2560×1440 on an M1 Pro when the deck fills the picture. Not measured there.
 - **When merging:** the files on wet decks are called `aboard.*`, because the shore has `wet.*`. The rock in `fake.scenario.ron` is the same change as on `night/rain`: without it `cargo xtask shaders` fails on the shore's `wet.wesl`. But ground anywhere in a scene puts the whole sea on the coarser mesh (`ViewGrid` is off), and two tests in `tests/wind.rs` then fail by up to 29 cm. So `Studio` in `water/tests.rs` leaves the rock out: take that change along with the rock.
-- **Left:** water doesn't run out of the scuppers. In a strong wind the wet places run together and the whole deck is dark. Sails and masts don't show in the pools.
+- **Left:** in a strong wind the wet places run together and the whole deck is dark. Sails and masts don't show in the pools.
 - **Tried without success:** the same film everywhere (a blue deck, not a wet one), and water that lands as far in as its highest drops (the lee half got the wettest).
 
 **Step 4, done: waves that hit the hull leave foam beside it.** Pictures: `splash/5-foam-before.jpg` and `5-foam-after.jpg`, the lee side of a ship lying still in 14 m/s of wind.
@@ -121,8 +121,16 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - `wetness_at` for Rain is unchanged. `water_at` in the same file also says how much water runs there.
 - **Also repaired from step 3:** water without `SurfacePlugin` couldn't load the film's vertex shader. Four tests found it.
 - **Hooks in files of others:** one line in `water/mod.rs`, which hands on the foam pattern. **Off switch:** `NoSplashes`. **Cost:** nothing on dry ships. The map is 34 KB for all ships, sent only while something is wet, and planks under running water take four more texture reads. Not measured on a graphics card.
-- **Left:** the water has no thickness, so it doesn't stand against the rail or part around the mast, hatches and guns. Nothing pours out of the scuppers outside. The deck counts as flat apart from how she lies.
+- **Left:** the water has no thickness, so it doesn't stand against the rail or part around the mast, hatches and guns. The deck counts as flat apart from how she lies.
 - **Tried without success:** foam made from noise (looked woven, like bricks), and foam that covers most of the water (looked like snow).
+
+**Step 6, done: harder bow hits, and water pours out of the scuppers.** Pictures: `splash/7-bow-before.jpg` and `7-bow-after.jpg`, `7-scupper-before.jpg` and `7-scupper-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- A bow that falls onto a wave throws more water than a wave that only passes along the side: how fast the bow itself comes down now counts. The torn sheet and the drops are finer.
+- What runs over the deck leaves through the scuppers on the low side, as streams down the planks, as long as water stands there.
+- Water on the deck is clearer: you see dark planks through it, with broken foam on top. The furry white fringe at the waterline of the hull is gone.
+- When more splashes are remembered than fit, the faintest goes, not the oldest, and it has faded out before. Many small ones no longer push out a large one.
+- **Hooks in files of others:** in `play.rs`, which splash is forgotten. **Off switch:** `NoSplashes`; `Low` draws 40% of the cards. **Cost:** far splashes use fewer cards (an eighth at the least), so I expect less than before. Not measured on a graphics card.
+- **Left:** spray reaches the rail but rarely flies high over it. Some sheets still look like smooth tan tongues in low sun. Water on the deck still doesn't part around masts and guns.
 
 ### Shore
 **Step 1, no wall of water: done.**

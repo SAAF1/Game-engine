@@ -696,9 +696,12 @@ mod tests {
         let trail = [TrailPoint { time: 9.9, pose: Pose::IDENTITY, sailed: 0.0 }];
         let onto_her = DVec2::new(0.0, -15.0);
         let wash = |force: f64, wind: DVec2| Wash::from_blow(&blow(force), wind, &trail, |_| [-3.0, 3.0], 13.0);
-        assert!(wash(2.0, onto_her).unwrap().much > 0.1);
+        // Thrown 5 m high, of which the rail takes 1.5 m.
+        let hard = 2.4;
+        assert!((4.5..5.5).contains(&blow(hard).height()));
+        assert!(wash(hard, onto_her).unwrap().much > 0.1);
         assert_eq!(wash(1.0, onto_her), None);
-        assert_eq!(wash(2.0, -onto_her), None, "the wind took it away");
+        assert_eq!(wash(hard, -onto_her), None, "the wind took it away");
     }
 
     #[test]
