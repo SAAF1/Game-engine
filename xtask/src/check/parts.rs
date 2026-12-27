@@ -77,8 +77,10 @@ struct Report {
     listed: Vec<String>,
     /// The ones this machine had to run.
     given: Vec<String>,
-    /// How many the test programs say they ran, with the ignored ones, which `--list` names too.
+    /// How many the test programs say they ran.
     ran: usize,
+    /// How many they skipped because of `#[ignore]`. `--list` names these too.
+    ignored: usize,
 }
 
 fn folder() -> PathBuf {
@@ -107,13 +109,14 @@ pub fn run(test: &[&str], part: Part) -> Outcome {
     } else {
         command.extend(given.iter().map(String::as_str));
     }
-    let mut ran = 0;
+    let (mut ran, mut ignored) = (0, 0);
     read_lines(&command, |line| {
         println!("{line}");
-        ran += count(line);
+        ran += count(line, &["passed", "failed"]);
+        ignored += count(line, &["ignored"]);
     })?;
 
-    let report = Report { number: part.number, of: part.of, listed, given, ran };
+    let report = Report { number: part.number, of: part.of, listed, given, ran, ignored };
     report.check()?;
     let file = folder().join(format!("{}.json", part.number));
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
@@ -136,10 +139,11 @@ pub fn joined(folder: &Path) -> Outcome {
 
 impl Report {
     fn check(&self) -> Outcome {
-        if self.ran == self.given.len() {
+        let Report { number, given, ran, ignored, .. } = self;
+        if ran + ignored == given.len() {
             return Ok(());
         }
-        Err(format!("part {} had to run {} tests and ran {}", self.number, self.given.len(), self.ran))
+        Err(format!("part {number} had to run {} tests, but {ran} ran and {ignored} are ignored", given.len()))
     }
 }
 
@@ -177,8 +181,11 @@ fn compare(mut reports: Vec<Report>) -> Result<String, String> {
     if !wrong.is_empty() {
         return Err(wrong.join("\n"));
     }
-    let ran: Vec<_> = reports.iter().map(|report| report.ran.to_string()).collect();
-    Ok(format!("{} = {} tests, all that --list names", ran.join(" + "), first.listed.len()))
+    let shares: Vec<_> = reports.iter().map(|report| report.given.len().to_string()).collect();
+    let ran: usize = reports.iter().map(|report| report.ran).sum();
+    let ignored: usize = reports.iter().map(|report| report.ignored).sum();
+    let (all, shares) = (first.listed.len(), shares.join(" + "));
+    Ok(format!("{ran} ran, {ignored} ignored: {shares} = {all} tests, all that --list names"))
 }
 
 /// The tests of each part. The slowest are given out first, each to the part with the least to do.
@@ -207,8 +214,8 @@ fn seconds(name: &str) -> u32 {
     SECONDS.iter().find(|(known, _)| *known == short).map_or(UNKNOWN_SECONDS, |(_, seconds)| *seconds)
 }
 
-/// The passed, failed and ignored tests in a line such as `test result: ok. 5 passed; 0 failed; 1 ignored; ...`.
-fn count(line: &str) -> usize {
+/// How many tests of these kinds are in a line such as `test result: ok. 5 passed; 0 failed; 1 ignored; ...`.
+fn count(line: &str, kinds: &[&str]) -> usize {
     let Some((_, result)) = line.split_once("test result: ") else { return 0 };
     result
         .split(';')
@@ -216,7 +223,7 @@ fn count(line: &str) -> usize {
             let mut words = piece.split_whitespace().rev();
             let kind = words.next()?;
             let number = words.next()?.parse::<usize>().ok()?;
-            ["passed", "failed", "ignored"].contains(&kind).then_some(number)
+            kinds.contains(&kind).then_some(number)
         })
         .sum()
 }
@@ -250,7 +257,14 @@ mod tests {
     fn reports(parts: usize) -> Vec<Report> {
         let shares = split(&listed(), parts).into_iter().enumerate();
         shares
-            .map(|(i, given)| Report { number: i + 1, of: parts, listed: listed(), ran: given.len(), given })
+            .map(|(i, given)| Report {
+                number: i + 1,
+                of: parts,
+                listed: listed(),
+                ran: given.len(),
+                ignored: 0,
+                given,
+            })
             .collect()
     }
 
@@ -304,8 +318,17 @@ mod tests {
     #[test]
     fn counts_come_from_the_result_line() {
         let line = "test result: ok. 102 passed; 0 failed; 2 ignored; 0 measured; 7 filtered out; finished in 1.2s";
-        assert_eq!(count(line), 104);
-        assert_eq!(count("test a ... ok"), 0);
+        assert_eq!(count(line, &["passed", "failed"]), 102);
+        assert_eq!(count(line, &["ignored"]), 2);
+        assert_eq!(count("test a ... ok", &["passed"]), 0);
+    }
+
+    #[test]
+    fn ignored_tests_are_counted_apart() {
+        let mut some = reports(3);
+        some[1].ran -= 2;
+        some[1].ignored += 2;
+        assert!(compare(some).unwrap().starts_with("23 ran, 2 ignored: "));
     }
 
     #[test]
