@@ -1,9 +1,6 @@
-job 25-new-crew-and-breeze-again
-commit 46b0c284c6a77fee30c05b3641a8d905c7b6871a
-note In job 24 the breeze ended right after the warm-up: "Failed to wait for GPU to come idle before reconfiguring the Surface". This version should never do that, so please say if any part ends that way. The 400 men now differ in clothes and size. target_storm got slower during its run last time: is that heat, or the scene?
+job 26-spray-off-the-crests
+commit 33d9d0e5cab78776bcf264fa0e117ec6501cb534
+note New: torn mist and drops off breaking crests out to 150 m (5184 cards instead of 1440), larger mist in splashes, clothes in light and dark pairs. What does the spray cost? Compare with job 24 and 25. Please also look at the pictures of parts 1 and 2: does the mist look right, and is any of it a square or a hard edge?
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test b
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --wet 1 --mac-test b
 scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test b
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/breeze_from_above.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
