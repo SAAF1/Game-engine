@@ -1,0 +1,41 @@
+#![enable(implicit_some)]
+// What `eng-view --benchmark` measures: two cooked ships, crates and a sailor in the gates' sea.
+// A changed scene can't be compared with older reports, so change it only on purpose.
+(
+    seed: 1,
+    duration: 120.0,
+    sea: "m1.sea.ron",
+    objects: [
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344700.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../assets/cooked/test_ship/test_ship"),
+        (name: "other", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (26.0, 0.0, -6.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344700.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../assets/cooked/test_ship/test_ship"),
+        (name: "crate_00", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (-1.0, 3.0, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_01", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (1.0, 3.0, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_02", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (-1.0, 3.62, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_03", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (1.0, 3.62, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_04", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (-1.0, 4.24, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_05", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (1.0, 4.24, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_06", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (-1.0, 4.86, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_07", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (1.0, 4.86, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_08", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (-1.0, 5.48, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate_09", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.3, 0.3, 0.3)), pose: (position: (1.0, 5.48, 2.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 10.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+    ],
+    characters: [
+        (name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 3.0, 5.0))),
+    ],
+    events: [],
+    cameras: [
+        // From another boat, close enough to fill the picture.
+        (name: "water", follow: FollowPosition("ship"), position: (-17.0, 4.0, 21.0), look_at: (2.0, 2.5, 0.0), fov_deg: 50.0),
+        (name: "deck", follow: FollowPose("ship"), position: (1.5, 4.0, 9.0), look_at: (0.0, 2.5, -4.0), fov_deg: 60.0),
+        (name: "both", follow: FollowPosition("ship"), position: (13.0, 16.0, 45.0), look_at: (13.0, 2.0, 0.0), fov_deg: 50.0),
+        // Nothing but sea and sky, the most water a picture can hold.
+        (name: "sea", follow: FollowPosition("ship"), position: (-20.0, 6.0, 0.0), look_at: (-120.0, 0.0, 0.0), fov_deg: 60.0),
+    ],
+    shots: [
+        (at: 6.0, camera: "water"),
+        (at: 6.0, camera: "deck"),
+        (at: 6.0, camera: "both"),
+        (at: 6.0, camera: "sea"),
+    ],
+    light: Noon,
+)

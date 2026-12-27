@@ -1,0 +1,59 @@
+// Skies from Poly Haven, CC0. The elevations are those of the lights in `eng-bevy`'s `look.rs`.
+[
+    (
+        name: "low_sun",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_2_puresky_8k.hdr",
+        sun_elevation: 6.71,
+        sun_lux: 25000,
+        sky_lux: 6000,
+        size: 1024,
+    ),
+    (
+        name: "golden",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloppenheim_06_puresky_8k.hdr",
+        sun_elevation: 6.71,
+        sun_lux: 22000,
+        // A cloud covers this sun. The color is that of the sun at 5.8 degrees in the scan rocky_ridge_puresky.
+        sun_color: (1.65, 0.89, 0.21),
+        sky_lux: 5000,
+        size: 1024,
+    ),
+    (
+        // The same evening on warmer film: the blue is softer, the haze golden, and shaded sides are less blue.
+        name: "golden_warm",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloppenheim_06_puresky_8k.hdr",
+        sun_elevation: 6.71,
+        sun_lux: 22000,
+        sun_color: (1.65, 0.89, 0.21),
+        sky_lux: 5000,
+        tint: (1.14, 1.0, 0.84),
+        size: 1024,
+    ),
+    (
+        name: "morning",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_1_puresky_8k.hdr",
+        sun_elevation: 18.94,
+        sun_lux: 60000,
+        sky_lux: 11000,
+        size: 1024,
+    ),
+    (
+        name: "noon",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloofendal_48d_partly_cloudy_puresky_8k.hdr",
+        sun_elevation: 63.43,
+        sun_lux: 95000,
+        sky_lux: 28000,
+        size: 1024,
+    ),
+    (
+        name: "overcast",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/overcast_soil_puresky_8k.hdr",
+        sun_elevation: None,
+        sky_lux: 7500,
+        // A white balance for cold sea air, and the depth of cloud that the camera flattened.
+        cloud_contrast: 1.35,
+        color: 0.35,
+        tint: (0.93, 1.0, 1.02),
+        size: 1024,
+    ),
+]

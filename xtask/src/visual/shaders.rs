@@ -11,6 +11,8 @@ pub struct Args {
 
 /// Rendering this scene must use every shader the engine has, or it won't be checked.
 const SCENE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../scenarios/fake.scenario.ron");
+/// It is drawn a second time with this look, whose shaders are otherwise never loaded.
+const LOOK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/looks/sea.look.ron");
 
 pub fn run(args: Args) -> Outcome {
     let folder = match args.from {
@@ -22,7 +24,22 @@ pub fn run(args: Args) -> Outcome {
                 std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
             }
             let full = absolute(&folder).map_err(|e| e.to_string())?;
-            shoot(Path::new(SCENE), Path::new("out/shot"), &["--fake", "--dump-shaders", &full.to_string_lossy()])?;
+            for (i, look) in [None, Some(LOOK)].into_iter().enumerate() {
+                // Both number their files from 0.
+                let part = full.join(i.to_string());
+                let mut options = vec!["--fake", "--dump-shaders"];
+                let text = part.to_string_lossy();
+                options.push(&text);
+                if let Some(look) = look {
+                    // Smoothing over frames makes each picture slow. Small ones use every shader too.
+                    options.extend(["--look", look, "--width", "320", "--height", "180"]);
+                }
+                shoot(Path::new(SCENE), &PathBuf::from("out/shot").join(i.to_string()), &options)?;
+                for file in std::fs::read_dir(&part).map_err(|e| e.to_string())?.flatten() {
+                    let name = format!("{i}-{}", file.file_name().to_string_lossy());
+                    std::fs::rename(file.path(), full.join(name)).map_err(|e| e.to_string())?;
+                }
+            }
             folder
         }
     };

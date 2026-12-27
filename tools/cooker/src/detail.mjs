@@ -25,10 +25,10 @@ export class Parts {
     return this.parts.get(material);
   }
   surface(material) { return readSurface(this.library, /^surface:([\w-]+)/.exec(material)[1]); }
-  /** Builds something in its own axes: `x` and `z` are where those point, `scale` its size. Scans keep their real size. */
-  at(origin, x, scale, build) {
-    const side = unit(x), ahead = cross(side, Y), before = this.place;
-    const turn = (v) => add(add(add([0, 0, 0], side, v[0]), Y, v[1]), ahead, v[2]);
+  /** Builds something in its own axes: `x` and `up` are where its x and y point, `scale` its size. Scans keep their real size. */
+  at(origin, x, scale, build, up = Y) {
+    const side = unit(x), ahead = cross(side, up), before = this.place;
+    const turn = (v) => add(add(add([0, 0, 0], side, v[0]), up, v[1]), ahead, v[2]);
     this.place = { point: (p) => add(origin, turn(p), scale), turn, scale };
     try { build(); } finally { this.place = before; }
   }
@@ -39,9 +39,13 @@ export class Parts {
     return part.p.length / 3 - 1;
   }
 
+  /** `far` parts are only seen from tens of metres away: what is smaller than a hand there is left out. */
+  tiny(...sizes) { return this.far && Math.max(...sizes) * (this.place?.scale ?? 1) < 0.11; }
+
   /** A straight board from `from` to `to`, `width` along `side` and `thick` along `up`, both measured across its middle line. */
   board(material, from, to, side, up, width, thick, { steps, bow = 0, ...options } = {}) {
     const length = Math.hypot(...sub(to, from));
+    if (this.tiny(width, length)) return;
     steps ??= Math.max(1, Math.round((length * (this.place?.scale ?? 1)) / [0.5, 1.2, 4][this.level]));
     const lift = between(-1, 1) * bow, frames = [];
     for (let i = 0; i <= steps; i++) {
@@ -55,7 +59,7 @@ export class Parts {
    * A board through `frames` of { p: its middle, side, up, width }. Its long edges are rounded by `round`, it shows its
    * own strip of a scanned board, and it is most worn along its edges and at its ends. `handled` wears the upper face.
    */
-  sweep(material, frames, thick, { round = 0.006, wear = 0.8, handled = 0, sheet = false } = {}) {
+  sweep(material, frames, thick, { round = 0.006, wear = 0.8, handled = 0, sheet = false, laid = false } = {}) {
     // A metal sheet has no edges to round.
     const part = this.part(material), s = this.surface(material), level = sheet ? Math.max(1, this.level) : this.level, k = this.place?.scale ?? 1;
     const strip = s.boards ? pick(s.boards) : [0, 1], room = ((strip[1] - strip[0]) * s.size) / k, widest = Math.max(...frames.map((f) => f.width));
@@ -66,8 +70,8 @@ export class Parts {
     const ring = level === 0 ? (w) => {
       const e = Math.max(0, Math.min(0.022 / k, (w - r) * 0.7));
       return [[-w + r, t, 0, 1, E, 0.02], [-w + r + e, t, 0, 1, F, 0.12], [w - r - e, t, 0, 1, F, 0.88], [w - r, t, 0, 1, E, 0.98], [w, t - r, 1, 0, E, 1], [w, -t + r, 1, 0, D, 0.8], [w - r, -t, 0, -1, D, 0.98], [-w + r, -t, 0, -1, D, 0.02], [-w, -t + r, -1, 0, D, 0.2], [-w, t - r, -1, 0, E, 0]];
-    } : level === 1 ? (w) => [[-w, t, -0.3, 1, F + 0.1, 0], [w, t, 0.3, 1, F + 0.1, 1], [w, -t, 1, -0.5, D, 0.9], [-w, -t, -1, -0.5, D, 0.1]]
-      : (w) => [[-w, t, 0, 1, 0.5, 0], [w, t, 0, 1, 0.5, 1]];
+    } : level === 1 ? (w) => [[-w, t, -0.04, 1, F, 0], [w, t, 0.04, 1, F, 1], [w, -t, 1, -0.5, D, 0.9], [-w, -t, -1, -0.5, D, 0.1]]
+      : (w) => [[-w, t, 0, 1, F, 0], [w, t, 0, 1, F, 1]];
     const uvAt = (f, v) => { const a = ((start + across * f) / s.size) , b = (down / k + v * flip) / s.size; return s.grain === 'u' ? [b, a] : [a, b]; };
     // Two more frames just inside the ends carry the worn ends.
     if (level === 0 && wear > 0) {
@@ -85,6 +89,8 @@ export class Parts {
     });
     const count = rows[0].length, sides = level === 2 ? 1 : count;
     for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < sides; j++) {
+      // Nobody sees the underside of a plank that lies on something.
+      if (laid && ((level === 0 && j >= 5 && j <= 7) || (level === 1 && j === 2))) continue;
       const q = (j + 1) % count, [a, b, c, d] = [rows[i][j], rows[i][q], rows[i + 1][q], rows[i + 1][j]].map((v) => v.id);
       part.index.push(a, b, c, a, c, d);
     }
@@ -97,7 +103,8 @@ export class Parts {
   /** Turns a profile of [distance along, radius] about an axis. `sharp` profiles keep their corners. */
   lathe(material, base, axis, profile, { sides = 32, wear = 0.5, look } = {}) {
     const { level } = this;
-    if (level) { sides = Math.max(level === 1 ? 8 : 5, Math.round(sides / (level === 1 ? 3 : 7))); profile = simpler(profile, level === 1 ? 0.012 : 0.05); }
+    if (this.tiny(Math.max(...profile.map((q) => q[1])) * 2, Math.abs(profile.at(-1)[0] - profile[0][0]))) return;
+    if (level) { sides = Math.max(level === 1 ? 6 : 4, Math.round(sides / (level === 1 ? 3.6 : 7))); profile = simpler(profile, (level === 1 ? 0.012 : 0.05) / (this.place?.scale ?? 1)); }
     const part = this.part(material), s = this.surface(material), a = unit(axis), u = unit(cross(a, Math.abs(a[1]) < 0.9 ? Y : X)), v = cross(a, u), id = random(), shift = [random(), random()];
     const widest = Math.max(...profile.map((q) => q[1])), repeats = Math.max(1, Math.round((TAU * widest) / s.size));
     let far = 0;
@@ -121,10 +128,12 @@ export class Parts {
       far += step;
     }
   }
-  bolt(at, out, r = 0.014, material = 'surface:iron') { if (this.level === 0) this.lathe(material, at, out, [[0, r * 1.2], [0.006, r], [0.011, 0.0001]], { sides: 7, wear: 0.7 }); }
+  bolt(at, out, r = 0.014, material = 'surface:iron') { if (this.level === 0) this.lathe(material, at, out, [[0, r * 1.2], [0.008, r * 0.8], [0.011, 0.0001]], { sides: 5, wear: 0.7 }); }
 
   /** A round bar bent along points. */
   tube(material, points, radius, { sides = 8, closed = false, look = 0.5, id = random(), twist = 0, stretch = 1 } = {}) {
+    // A rope tells the shader how thick it is, so that it never gets thinner than a pixel. A net would turn solid.
+    if (material.startsWith('surface:rope') && material !== 'surface:rope/net' && typeof radius === 'number' && radius < 0.06) look = 1 + radius * (this.place?.scale ?? 1);
     const part = this.part(material), s = this.surface(material), count = points.length, first = part.p.length / 3, shift = [random(), random()];
     let up = null, far = 0;
     for (let i = 0; i < count; i++) {
@@ -144,13 +153,14 @@ export class Parts {
 
   /** Three strands laid round each other, as real rope is. */
   rope(points, r, { sides = 4, tarred = false, plain = false } = {}) {
+    if (this.far && r * (this.place?.scale ?? 1) < 0.012) return;
     const { level } = this, id = random(), material = tarred ? 'surface:rope/tarred' : 'surface:rope';
     if (level === 2 && r < 0.02) return;
     // Laid strands only show on rope thicker than a finger. Thin lines on a small gun are made a little stouter.
     const real = r * (this.place?.scale ?? 1);
     if (real < 0.0065) r *= 1.4;
     if (level || plain || real < 0.0065) return void this.tube(material, resample(points, r * [5, 14, 30][level]), r, { sides: [5, 4, 3][level], id, look: 0.47 });
-    const line = resample(points, r * 1.3), pitch = r * 7.5;
+    const line = resample(points, r * 2.4), pitch = r * 7.5;
     let up = null, far = 0;
     const frames = line.map((p, i) => {
       const along = unit(sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]));
@@ -164,11 +174,11 @@ export class Parts {
     }), r * 0.5, { sides, id: (id + s * 0.07) % 1, look: 0.47, stretch: 2 });
   }
 
-  ring(at, normal, r, bar, material = 'surface:iron') {
-    if (this.level === 2) return;
-    const steps = this.level ? 8 : 16;
+  ring(at, normal, r, bar, material = 'surface:iron', fine = 16) {
+    if (this.level === 2 || this.tiny(r * 2)) return;
+    const steps = this.level ? 8 : fine;
     const u = unit(cross(normal, Math.abs(normal[1]) < 0.9 ? Y : X)), v = cross(unit(normal), u);
-    this.tube(material, Array.from({ length: steps + 1 }, (_, i) => add(add(at, u, Math.cos((TAU * i) / steps) * r), v, Math.sin((TAU * i) / steps) * r)), bar, { closed: true, sides: this.level ? 4 : 6, look: 0.6 });
+    this.tube(material, Array.from({ length: steps + 1 }, (_, i) => add(add(at, u, Math.cos((TAU * i) / steps) * r), v, Math.sin((TAU * i) / steps) * r)), bar, { closed: true, sides: this.level || fine < 16 ? 4 : 6, look: 0.6 });
   }
 
   /** A flat outline (points [a, b]) with thickness, for cheeks and brackets. Outline must be convex pieces. */
@@ -201,7 +211,7 @@ function simpler(profile, least) {
 }
 
 /** Points at even distances along a smooth curve through the given ones. */
-function resample(points, step) {
+export function resample(points, step) {
   const smooth = [];
   for (let i = 0; i + 1 < points.length; i++) {
     const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
@@ -325,7 +335,10 @@ export function buildFittings(m, mast) {
 }
 
 /** Colors of the variants of a surface. */
-const TINTS = { 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
+const TINTS = {
+  'deck/below': [0.22, 0.2, 0.18], 'painted/below': [0.22, 0.2, 0.17], 'spar/below': [0.155, 0.15, 0.143],
+  'stone/grey': [1.0, 0.98, 0.97], 'stone/tan': [1.0, 0.86, 0.7], 'stone/dark': [0.5, 0.48, 0.5], 'stone/wall': [0.43, 0.41, 0.36], 'stone/mortar': [0.3, 0.27, 0.22], spar: [0.62, 0.65, 0.71], 'spar/side': [0.8, 0.62, 0.34], 'spar/mast': [0.88, 0.6, 0.32], 'turf/gorse': [0.62, 0.7, 0.42], 'turf/heather': [0.8, 0.6, 0.55], 'turf/blade': [0.95, 0.9, 0.5], 'turf/dry': [1.0, 0.78, 0.42], 'turf/weed': [0.16, 0.12, 0.05], 'rope/net': [0.32, 0.24, 0.16], 'painted/blue': [0.13, 0.24, 0.32], 'painted/door': [0.17, 0.26, 0.22],
+  'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.55, 0.06, 0.05], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
 
 /** Turns every triangle to face the way its normals point, whichever way round a board was given. */
 function faceOutward({ p, n, index }) {
@@ -336,19 +349,36 @@ function faceOutward({ p, n, index }) {
   }
 }
 
-/** Adds everything built to `document`, one node for each material and level. */
-export function addParts(document, m, suffix = '') {
+/** Sorts the triangles of a part into pieces by `region(x, y, z)` of their middle. */
+function pieces({ p, n, uv, look, index }, region) {
+  const found = new Map();
+  for (let i = 0; i < index.length; i += 3) {
+    const three = index.slice(i, i + 3), name = region(...[0, 1, 2].map((k) => three.reduce((sum, c) => sum + p[c * 3 + k], 0) / 3));
+    if (!found.has(name)) found.set(name, { p: [], n: [], uv: [], look: [], index: [], moved: new Map() });
+    const to = found.get(name);
+    for (const c of three) {
+      if (!to.moved.has(c)) { to.moved.set(c, to.p.length / 3); for (const [list, from, size] of [[to.p, p, 3], [to.n, n, 3], [to.uv, uv, 2], [to.look, look, 2]]) for (let k = 0; k < size; k++) list.push(from[c * size + k]); }
+      to.index.push(to.moved.get(c));
+    }
+  }
+  return [...found].sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+/** Adds everything built to `document`, one node for each material and level. With `region`, one for each region too, so that those out of sight aren't drawn. */
+export function addParts(document, m, suffix = '', region = null) {
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer(), scene = document.getRoot().listScenes()[0] ?? document.createScene('ship');
   const store = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
-  for (const [name, part] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (!part.index.length) continue;
-    faceOutward(part);
+  for (const [name, whole] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!whole.index.length) continue;
+    faceOutward(whole);
     const material = document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '')] ?? [1, 1, 1]), 1]);
-    const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
-      .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))
-      .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
-    const node = `${name.replace('surface:', '').replace('/', '_')}${suffix}`;
-    scene.addChild(document.createNode(node).setMesh(document.createMesh(node).addPrimitive(primitive)));
+    for (const [where, part] of region ? pieces(whole, region) : [['', whole]]) {
+      const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
+        .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))
+        .setAttribute('TEXCOORD_0', store('VEC2', new Float32Array(part.uv))).setAttribute('TEXCOORD_1', store('VEC2', new Float32Array(part.look)));
+      const node = `${name.replace('surface:', '').replace('/', '_')}${where && `_${where}`}${suffix}`;
+      scene.addChild(document.createNode(node).setMesh(document.createMesh(node).addPrimitive(primitive)));
+    }
   }
   return document;
 }

@@ -208,8 +208,27 @@ impl HullTerm {
     }
 }
 
+/// Whether `p` is inside the mask, by the same rule as the shader's: straight up, more triangles lead out than in.
+pub fn is_inside(mask: &MaskMesh, p: Vec3) -> bool {
+    let mut out = 0.0;
+    for [a, b, c] in mask.triangles.iter().map(|t| t.map(|i| mask.vertices[i as usize])) {
+        let crosses = |a: Vec3, b: Vec3| {
+            let (low, high) = if a.z < b.z { (a, b) } else { (b, a) };
+            (a.z > p.z) != (b.z > p.z) && p.x < low.x + (p.z - low.z) / (high.z - low.z) * (high.x - low.x)
+        };
+        if (crosses(a, b) != crosses(b, c)) == crosses(c, a) {
+            continue;
+        }
+        let n = (b - a).cross(c - a);
+        if n.y != 0.0 && a.y - ((p.x - a.x) * n.x + (p.z - a.z) * n.z) / n.y > p.y {
+            out += n.y.signum();
+        }
+    }
+    out != 0.0
+}
+
 /// Where the mask's surface crosses the height `y`, as line pieces seen from above.
-fn outline(mask: &MaskMesh, y: f32) -> Vec<[Vec2; 2]> {
+pub fn outline(mask: &MaskMesh, y: f32) -> Vec<[Vec2; 2]> {
     let mut pieces = Vec::new();
     for corners in mask.triangles.iter().map(|t| t.map(|i| mask.vertices[i as usize])) {
         let crossings: Vec<Vec2> = [(0, 1), (1, 2), (2, 0)]
@@ -260,6 +279,14 @@ mod tests {
         let mut open = cube();
         open.triangles.pop();
         assert!(pack(&open, None, &mut buffer).unwrap_err().contains("closed"));
+    }
+
+    #[test]
+    fn inside_is_told_from_outside() {
+        // The cube reaches from 0 to 2.
+        let inside = |x, y, z| is_inside(&cube(), Vec3::new(x, y, z));
+        assert!(inside(1.0, 1.0, 1.1) && inside(0.1, 1.9, 0.2));
+        assert!(!inside(1.0, 2.1, 1.1) && !inside(1.0, -0.1, 1.1) && !inside(-0.1, 1.0, 1.1) && !inside(1.0, 1.0, 2.1));
     }
 
     #[test]

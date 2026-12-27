@@ -1,12 +1,13 @@
 {
   "source": "public_man.glb",
-  "forward": "+X",
-  "maxTextureSize": 2048,
+  "forward": "-Z",
   "lodScreenHeights": [
-    0.45,
-    0.12,
-    0
+    0.9,
+    0.65,
+    0.25,
+    0.0
   ],
+  "maxTextureSize": 2048,
   "textures": {
     "hair": {
       "mipLevels": 5

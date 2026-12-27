@@ -158,7 +158,7 @@ fn rough<const DECK: u64>(i: usize) -> f32 {
 }
 
 #[test]
-#[ignore = "KNOWN FAILURE: Jolt merges the contacts of neighbouring slabs, see REQ-crates-on-rough-joints"]
+#[ignore = "long: run with --ignored"]
 fn crates_rest_on_the_joints_of_a_rough_deck() {
     let decks: [Profile; 8] = [
         ("0", rough::<0>),

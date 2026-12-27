@@ -49,7 +49,9 @@ impl Crowd {
     fn input(&mut self, jumps: bool) {
         let (heading, stand, jump) = (self.roll() * std::f64::consts::TAU, self.roll() < 0.2, self.roll() < 0.3);
         let walk = if stand { DVec3::ZERO } else { DVec3::new(heading.cos(), 0.0, heading.sin()) * 1.4 };
-        self.world.set_character_input(self.person, CharacterInput { walk, jump: jump && jumps }).unwrap();
+        self.world
+            .set_character_input(self.person, CharacterInput { walk, jump: jump && jumps, ..Default::default() })
+            .unwrap();
     }
 
     fn speeds(&self) -> Vec<f64> {

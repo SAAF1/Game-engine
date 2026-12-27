@@ -160,6 +160,7 @@ def main():
     a.add_argument("--clip")
     a.add_argument("--clips")
     a.add_argument("--pose", help="one of the test poses in poses.py")
+    a.add_argument("--move", help="stand or walk, from moves.py")
     a.add_argument("--at", type=float, default=0.0)
     a.add_argument("--shape", action="append", default=[])
     a.add_argument("--size", default="600x800")
@@ -174,6 +175,9 @@ def main():
     if x.pose:
         from . import poses
         M = poses.pose(d["sk"], x.pose)
+    if x.move:
+        from . import moves
+        M = pose(d["sk"], moves.clip(d["sk"], x.move), x.at)
     w, h = map(int, x.size.split("x"))
     look.scene(w, h, x.samples)
     build(d, M, {k: float(v) for k, v in (s.split("=") for s in x.shape)}, x.gray, tmp=str(Path(x.out).resolve().parent))

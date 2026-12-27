@@ -37,9 +37,13 @@ impl Scenario {
                 say("name", format!("there is already an object called `{}`; names must differ", object.name));
             }
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+            if object.float.is_some() && self.sea.is_none() {
+                let message = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
+                say("float", format!("object `{}`: {message}", object.name));
+            }
         }
 
-        for (i, Named { name, value }) in self.characters.iter().enumerate() {
+        for (i, Person { name, value, speed, .. }) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
                 say("name", format!("something is already called `{name}`; names must differ"));
@@ -51,6 +55,9 @@ impl Scenario {
                 if !positive(number) {
                     say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
                 }
+            }
+            if !(0.0..=100.0).contains(speed) {
+                say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
             }
             if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
                 say("height", format!("character `{name}`: `height` must be at least twice the radius"));
@@ -81,8 +88,8 @@ impl Scenario {
                         say("walk", "`walk` must be finite numbers".into());
                     }
                 }
-                Event::Fire { at, from, offset, speed, radius, mass, .. }
-                | Event::FireAt { at, from, offset, speed, radius, mass, .. } => {
+                Event::Launch { at, from, offset, speed, radius, mass, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     has_step(*at).into_iter().for_each(|m| say("at", m));
                     if !objects.contains(&from.as_str()) {
                         say("from", missing("object", from, &objects));
@@ -98,16 +105,16 @@ impl Scenario {
                 }
             }
             match event {
-                Event::Fire { direction, .. } if direction.try_normalize().is_none() => {
+                Event::Launch { direction, .. } if direction.try_normalize().is_none() => {
                     say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
                 }
-                Event::FireAt { target, .. } if !objects.contains(&target.as_str()) => {
+                Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
                     say("target", missing("object", target, &objects));
                 }
-                Event::FireAt { from, target, .. } if from == target => {
-                    say("target", format!("`{from}` can't fire at itself"));
+                Event::LaunchAt { from, target, .. } if from == target => {
+                    say("target", format!("`{from}` can't launch at itself"));
                 }
-                Event::FireAt { point, .. } if !point.is_finite() => {
+                Event::LaunchAt { point, .. } if !point.is_finite() => {
                     say("point", "`point` must be finite numbers".into());
                 }
                 _ => {}
@@ -178,14 +185,42 @@ impl Object {
         if body.kind == BodyKind::Dynamic && !(positive(body.mass) && body.mass <= 1e7) {
             say("mass", format!("`mass` must be more than 0 and at most 10,000,000 kg, not {}", body.mass));
         }
-        if !(body.friction >= 0.0 && body.restitution >= 0.0) {
-            say("friction", "`friction` and `restitution` can't be negative".into());
+        if !(body.friction >= 0.0 && body.friction.is_finite()) {
+            say("friction", format!("`friction` must be a number from 0 up, not {}", body.friction));
+        }
+        if !(0.0..=1.0).contains(&body.restitution) {
+            say("restitution", format!("`restitution` must be from 0 to 1, not {}", body.restitution));
         }
         if matches!(body.shape, Shape::FromModel) && self.model.is_none() {
             say("shape", "`shape: FromModel` needs a `model`".into());
         }
         if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
             say("shape", "a `Mesh` shape is only for `kind: Static`; use `Hull` or `Compound` parts".into());
+        }
+        if let Some(push) = &self.push {
+            if body.kind != BodyKind::Dynamic {
+                say("push", "only `kind: Dynamic` can be pushed".into());
+            }
+            if !(push.force.is_finite() && push.at.is_finite()) {
+                say("push", "`push` must be finite numbers".into());
+            }
+            if let Some(helm) = &push.helm {
+                let numbers = [helm.force, helm.foresight, helm.most, helm.reach];
+                let points = helm.course.iter().all(|(x, z)| x.is_finite() && z.is_finite());
+                if !(helm.at.is_finite() && points && numbers.iter().all(|n| *n >= 0.0 && n.is_finite())) {
+                    say("helm", "`helm` must be finite numbers, and only `at` and `course` may be negative".into());
+                }
+                if helm.course.is_empty() {
+                    say("helm", "`course` needs at least one point".into());
+                }
+            }
+            if let Some(sails) = &push.sails {
+                let good = |n: f64| n >= 0.0 && n.is_finite();
+                let each = |s: &Sail| s.at.is_finite() && s.area.to_array().into_iter().all(good);
+                if !(good(sails.wind) && good(sails.coefficient) && sails.each.iter().all(each)) {
+                    say("sails", "`sails` must be finite numbers, and only `at` may be negative".into());
+                }
+            }
         }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
@@ -208,10 +243,19 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
     {
         return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
     }
-    if !(float.drag_vertical >= 0.0 && float.drag_horizontal >= 0.0) {
-        return Err("float drag can't be negative".into());
+    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| *drag >= 0.0 && drag.is_finite()) {
+        return Err("float drag must be a number from 0 up".into());
     }
     Ok(())
+}
+
+/// Why a [`Event::LaunchAt`] has no direction.
+pub(crate) fn no_aim(path: &Path, number: usize, at: f64, target: &str) -> SimError {
+    let message = format!(
+        "event {number} (counting from 0, at {at} s): there is no direction to `{target}`, because its `point` is where \
+         the ball starts, or too far away"
+    );
+    SimError::Scenario { path: path.to_owned(), message }
 }
 
 fn positive(number: f64) -> bool {
@@ -332,7 +376,9 @@ fn parse<T: serde::de::DeserializeOwned>(path: &Path, text: &str) -> Result<(T, 
         message: format!("line {}, column {}: {}", e.span.start.line, e.span.start.col, e.code),
     };
     let mut unknown = Vec::new();
-    let mut source = ron::Deserializer::from_str(text).map_err(fail)?;
+    // Files may leave out both `Some(..)` and the line that allows it.
+    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let mut source = ron::Deserializer::from_str_with_options(text, &options).map_err(fail)?;
     let value = serde_ignored::deserialize(&mut source, |field| {
         // Options show up in the path as `?`.
         unknown.push(field.to_string().split('.').filter(|part| *part != "?").collect::<Vec<_>>().join("."));
@@ -354,11 +400,12 @@ pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T,
     Ok(value)
 }
 
-/// The manifests a scenario's objects use, by object name.
+/// The manifests a scenario's objects and people use, by their names.
 pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
     let mut models = BTreeMap::new();
-    for object in &scenario.objects {
-        if let Some(model) = &object.model {
+    let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
+    for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
+        if let Some(model) = model {
             let file = Scenario::beside(path, format!("{model}.model.ron"));
             if !file.exists() {
                 let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
@@ -369,7 +416,7 @@ pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<S
             read_ron::<AssetManifest>(&file)?;
             let manifest =
                 AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
-            models.insert(object.name.clone(), manifest);
+            models.insert(name.clone(), manifest);
         }
     }
     Ok(models)

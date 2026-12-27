@@ -19,9 +19,16 @@ pub struct Scene {
     /// noon, morning, sunset or overcast, instead of the scenario's own light
     #[arg(long)]
     pub light: Option<String>,
+    /// A `*.look.ron`, instead of the scenario's own look.
+    // The programs start in another folder.
+    #[arg(long, value_parser = |look: &str| absolute(look).map(|full| full.display().to_string()))]
+    pub look: Option<String>,
     /// How wet everything is, from 0 (dry) to 1 (streaming)
     #[arg(long)]
     pub wet: Option<String>,
+    /// Mirror ships in the water
+    #[arg(long)]
+    pub mirror: bool,
 }
 
 impl Scene {
@@ -35,6 +42,12 @@ impl Scene {
         }
         if let Some(light) = &self.light {
             options.extend(["--light", light]);
+        }
+        if let Some(look) = &self.look {
+            options.extend(["--look", look]);
+        }
+        if self.mirror {
+            options.push("--mirror");
         }
         if let Some(wet) = &self.wet {
             options.extend(["--wet", wet]);
@@ -102,6 +115,9 @@ pub fn shoot_from(code: &Path, scenario: &Path, out: &Path, extra: &[&str]) -> O
     // Not `cargo run`, which might build once more. The paths are absolute, because the program starts in the
     // folder of its code.
     let mut run = Command::new(&program.file);
+    if let Some(warning) = crate::sim::other_forces(scenario) {
+        eprintln!("{warning}");
+    }
     run.current_dir(code).arg(full(scenario)?).arg("--out").arg(full(out)?).args(extra);
     crate::run(&mut run)?;
     if extra.contains(&"--studio") {

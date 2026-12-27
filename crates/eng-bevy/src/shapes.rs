@@ -45,12 +45,15 @@ fn triangle_mesh(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Mesh {
 
 /// The same triangles that things collide with, shaded smoothly.
 fn ground_mesh(ground: &HeightGround) -> Mesh {
-    let (side, half) = (ground.side, ground.half() as f32);
-    let at = |i: u32| i as f32 * ground.spacing - half;
-    let corners = |i: u32| [i, i + side, i + side + 1, i, i + side + 1, i + 1];
-    let points: Vec<Vec3> =
-        (0..).zip(&ground.heights).map(|(i, &y)| Vec3::new(at(i % side), y, at(i / side))).collect();
-    let cells = (0..side * (side - 1)).filter(|i| i % side < side - 1);
+    let columns = ground.columns;
+    let [half_x, half_z] = ground.half().map(|half| half as f32);
+    let at = |i: u32, half: f32| i as f32 * ground.spacing - half;
+    let corners = |i: u32| [i, i + columns, i + columns + 1, i, i + columns + 1, i + 1];
+    let points: Vec<Vec3> = (0..)
+        .zip(&ground.heights)
+        .map(|(i, &y)| Vec3::new(at(i % columns, half_x), y, at(i / columns, half_z)))
+        .collect();
+    let cells = (0..columns * (ground.rows - 1)).filter(|i| i % columns < columns - 1);
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_indices(Indices::U32(cells.flat_map(corners).collect()))
@@ -109,10 +112,10 @@ mod tests {
 
     #[test]
     fn drawn_ground_is_the_ground_things_collide_with() {
-        let ground = HeightGround::from_fn(9, 2.0, |x, z| (x * 0.7).sin() + 0.1 * z * z);
+        let ground = HeightGround::rectangle(9, 6, 2.0, |x, z| (x * 0.7).sin() + 0.1 * z * z);
         let mesh = ground_mesh(&ground);
         let triangles: Vec<_> = mesh.triangles().unwrap().collect();
-        assert_eq!(triangles.len(), 2 * 8 * 8);
+        assert_eq!(triangles.len(), 2 * 8 * 5);
         for triangle in triangles {
             let [a, b, c] = triangle.vertices;
             assert!((b - a).cross(c - a).y > 0.0, "faces down");

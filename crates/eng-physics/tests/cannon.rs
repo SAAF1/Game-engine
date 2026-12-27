@@ -61,3 +61,31 @@ fn a_hundred_shots_hit_a_moving_plank() {
     }
     println!("cannon: 100/100, worst error {:.1} mm", worst * 1e3);
 }
+
+/// A hit may go on for two steps, but only for the same two bodies.
+#[test]
+fn two_balls_that_hit_the_same_place_one_after_the_other_both_count() {
+    for i in (0..20).map(f64::from) {
+        let mut world = World::new();
+        let plank = body(BodyKind::Dynamic, Layer::Hull, cuboid(3.0, 3.0, 0.1), at(0.0, 0.0, 0.0), 300_000.0);
+        world.add_body(&plank).unwrap();
+        // The second is one step behind, and a hand's breadth aside.
+        let speed = 400.0;
+        let start = 20.0 + 0.31 * i;
+        let mut shoot = |x: f64, z: f64| {
+            let shot = ball(DVec3::new(x, 0.0, z), DVec3::new(0.0, 0.0, -speed));
+            world.add_body(&BodyDesc { shape: Shape::Sphere { radius: 0.02 }, ..shot }).unwrap()
+        };
+        let balls = [shoot(0.0, start), shoot(0.045, start + speed * DT)];
+        let mut hits = [0; 2];
+        for _ in 0..30 {
+            world.step().unwrap();
+            for hit in world.contacts().iter().filter(|c| c.started && c.impulse > 0.0) {
+                for (count, id) in hits.iter_mut().zip(balls) {
+                    *count += u32::from(hit.a == id || hit.b == id);
+                }
+            }
+        }
+        assert!(hits.iter().all(|count| *count > 0), "run {i}: {hits:?}");
+    }
+}

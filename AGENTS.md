@@ -6,6 +6,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
 2. Read the [build plan](./docs/specs/M1-BUILD-PLAN.md) and the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
 3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach.
+4. Follow the rules for [saving usage](./collab/PROTOCOL.md#saving-usage).
 
 ## Rules
 1. **Bevy is pinned to exactly 0.20.1.** Bevy changes often, so read the pinned source, not your memory.
@@ -18,11 +19,11 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 8. **Never modify `SAAF1/Abraham` from here, and don't port or copy from `SAAF1/Dragon-Rider`** ([ADR-007](./docs/decisions/ADR-007-dragon-game-inspires-not-ported.md)). Abraham is private and this repo is public: never commit its files or pictures of them. Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
 9. **One source of truth per topic.** Link instead of copying. To change a decision, supersede its ADR.
 
-## Commands (`sim` and `compare` are still stubs)
+## Commands
 
 | Command | Does |
 |---|---|
-| `cargo xtask check` | Format, lint, fast tests, dependency rules. `--all` adds the Bevy crates |
+| `cargo xtask check` | Format, lint, fast tests, dependency rules, no game words in `crates/`. `--all` adds the Bevy crates |
 | `cargo xtask sim --soak` | Long physics runs |
 | `cargo xtask shot <scenario>` | Headless PNGs + JSON metrics |
 | `cargo xtask compare <scenario>` | Before/after against `main` |

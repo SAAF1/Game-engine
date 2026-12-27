@@ -4,3 +4,5 @@
 *.gz binary
 *.ktx2 binary
 *.webp binary
+# The vendored crate stays byte for byte as published.
+vendor/** -text

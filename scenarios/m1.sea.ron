@@ -1,4 +1,4 @@
-// The sea state every Milestone 1 gate uses. Changing it changes the gates.
+// The test sea. Gate 5 uses it, and the other gates use rougher or later versions of it. Changing it changes the gates.
 (waves: [
     (amplitude: 1.0, wavelength: 90.0, heading_deg: 143.0, steepness: 0.4, phase: 0.0),
     (amplitude: 0.6, wavelength: 55.0, heading_deg: 107.0, steepness: 0.4, phase: 1.3),

@@ -16,7 +16,7 @@ Rolling ground with collision, then one building to walk into with no sea loaded
 - [x] `cargo xtask check --all` passes on Linux
 - [x] `cargo test -p land` passes: a walk over the hills into the house, and against every wall
 - [x] `cargo run -p land` draws three pictures without the water plugin
-- [ ] The land scene as a scenario file, after G1
+- [x] The land scene as scenario files, with sound: `cargo test -p land`, `cargo xtask shot sandboxes/land/scene/land.scenario.ron --stand-ins`
 
 ## Result
 Numbers and limits are in the [eng-physics README](../../crates/eng-physics/README.md#ground-from-a-height-map).
@@ -29,8 +29,6 @@ Numbers and limits are in the [eng-physics README](../../crates/eng-physics/READ
 
 - Approved in review, which also measured seams and starts under the surface. Tests for both are in now.
 
-## What the land scene needs from G1
-- `Scenario::sea`, `SimApi::sea` and `SceneData::sea` optional. Until then the sandbox runs on `eng-physics` without `eng-sim`.
-- The runner passes `WaterSurface` to every floating object, so a floating object without a sea needs a clear error.
-- `look.rs` paints the planet beyond the scene as dark as the sea and puts it 20 m below height 0. In the pictures that is a dark band behind the hills, and land lower than -20 m would vanish under it.
-- `eng-bevy` always depends on `eng-ocean`. The plugin can be left out, the code can't.
+## Restart here
+- `m3/land-scene` (PR #87) holds the scene, on top of #76 (ground from a picture) and `m3/footsteps` (hits and footsteps in `eng-audio`). Its text files are the source since the review.
+- When both are in main: merge main, run `cargo xtask check --all`, put the result into the PR and take it out of draft.

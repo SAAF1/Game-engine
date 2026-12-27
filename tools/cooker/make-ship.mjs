@@ -8,7 +8,7 @@ import { Document } from '@gltf-transform/core';
 import { newIO } from './src/read.mjs';
 
 const LENGTH = 30, STATIONS = 60, ROWS = 24, WALL = 0.25;
-const MAIN = 1.5, LOWER = -0.6, HATCH = { x: 0.7, z: [-3, 0] };
+const MAIN = 1.5, LOWER = -0.6, HATCH = { x: 0.7, z: [-3, 0] }, LADDER = { foot: -0.8, head: -3 };
 const PORTS = [12, 18, 24, 32, 38, 44], PORT_ROWS = [20, 21]; // each two stations wide
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -48,7 +48,7 @@ const paintOf = (y, j) => (y < 0.05 ? 'copper' : j >= 19 && j <= 22 ? 'ochre' : 
 const deckHeight = (height, i, x) => height + 0.5 * (i / STATIONS - 0.45) ** 2 + 0.07 * (1 - (x / 4) ** 2);
 const deckEdge = (height, i) => breadth(i / STATIONS, height) - WALL * 0.8;
 /** Her lines, for make-detailed-ship.mjs. */
-export const lines = { STATIONS, ROWS, WALL, MAIN, HATCH, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge };
+export const lines = { STATIONS, ROWS, WALL, MAIN, LOWER, HATCH, LADDER, PORTS, PORT_ROWS, at, zAt, paintOf, deckHeight, deckEdge };
 
 export async function makeShip() {
   const parts = Object.fromEntries(['hull:copper', 'hull:black', 'hull:ochre', 'hull_inner:lining', 'deck_main:planks', 'deck_lower:planks', 'fittings:oak', 'masts:pine'].map((k) => [k, new Part()]));
@@ -102,7 +102,7 @@ export async function makeShip() {
   const mainAt = deck(parts['deck_main:planks'], MAIN, [2, STATIONS - 1], true), lowerAt = deck(parts['deck_lower:planks'], LOWER, [8, 50], false);
   const station = (z) => ((z + LENGTH / 2) / LENGTH) * STATIONS;
 
-  const ladder = { foot: [0, lowerAt(station(-0.8), 0), -0.8], head: [0, mainAt(station(-3), 0), -3], width: 0.9 }, steps = 11;
+  const ladder = { foot: [0, lowerAt(station(LADDER.foot), 0), LADDER.foot], head: [0, mainAt(station(LADDER.head), 0), LADDER.head], width: 0.9 }, steps = 11;
   for (let k = 0; k < steps; k++) {
     const t = (k + 0.5) / steps, z = ladder.foot[2] + (ladder.head[2] - ladder.foot[2]) * t, y = ladder.foot[1] + ((ladder.head[1] - ladder.foot[1]) * (k + 1)) / steps;
     parts['fittings:oak'].box([-0.45, y - 0.05, z - 0.12], [0.45, y, z + 0.12]);

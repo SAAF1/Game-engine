@@ -13,7 +13,6 @@
 - Detail levels: 265,000, 108,000 and 37,000 triangles, changing at 51 and 92 m going away, and at 47 and 84 m coming closer.
 
 ## Open
-- **Soon:** the 76 MiB of textures also stay in main memory. Release them after upload; it matters on a Mac with 8 GB.
 - Pale smudges on black and red planks ignore the grain and look like fog. Thin lines break into dots from 50 m.
 - She isn't committed: `npm run detailed-ship` in `tools/cooker` makes her. A scene that uses her has to run that first.
 - Copper, iron and rope are made from other materials' scans, because no free ones were found.

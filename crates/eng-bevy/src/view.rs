@@ -1,8 +1,16 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
-    EnginePlugins, bench::Benchmark, bevy_plugins, look::Look, models::CameraCut, options::SceneOptions,
-    play::PlayPlugin, scene::*, surface::Wetness,
+    bench::Benchmark,
+    bevy_plugins, engine_plugins,
+    look::Look,
+    models::CameraCut,
+    options::{SceneOptions, cinema},
+    orbit::{self, OrbitPlugin},
+    play::{PlayAgain, PlayPlugin},
+    scene::*,
+    surface::Wetness,
+    water::WaterMirror,
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -21,11 +29,13 @@ pub struct ViewSettings {
     /// Start at this time and place, instead of at the first camera.
     pub start: Option<(f64, Eye)>,
     pub benchmark: Option<Benchmark>,
+    /// Look around with the mouse, see [`orbit`].
+    pub around: bool,
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, benchmark } = settings;
+    let ViewSettings { scene, start, benchmark, around } = settings;
     let path = &scene.scenario;
     let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     data.report_stand_ins();
@@ -37,15 +47,27 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         window.present_mode = PresentMode::AutoNoVsync;
         window.resizable = false;
     }
+    let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
-    app.add_plugins((bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }), EnginePlugins))
-        .insert_resource(look)
-        .insert_resource(Wetness(scene.wet))
-        .insert_resource(data)
-        .add_systems(Startup, |mut commands: Commands| {
+    if let Some(cinema) = cinema {
+        app.insert_resource(cinema);
+    }
+    app.add_plugins((
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
+        engine_plugins(&data),
+    ))
+    .insert_resource(look)
+    .insert_resource(Wetness(scene.wet))
+    .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(data);
+    if around {
+        app.insert_resource(PlayAgain { scenario: path.clone(), now: false }).add_plugins(OrbitPlugin);
+    } else {
+        app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn((SceneCamera, Camera3d::default()));
         });
-    match (start, sim.scenario().cameras.first()) {
+    }
+    match (start, sim.scenario().cameras.first().filter(|_| !around)) {
         (Some((_, eye)), _) => {
             app.insert_resource(eye);
         }
@@ -58,9 +80,12 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     match benchmark {
         Some(mut benchmark) => {
             let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };
-            benchmark.scene = format!("{}, {motion}", path.display());
+            // Only the file's name: a whole path can hold the name of whoever ran this.
+            let name = path.file_name().unwrap_or_default().display();
+            benchmark.scene = format!("{name}, {motion}");
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
+        None if around => println!("{}", orbit::CONTROLS),
         None => {
             println!("{CONTROLS}");
             app.add_systems(Update, (next_camera, fly).chain().before(SceneSet::Camera));
