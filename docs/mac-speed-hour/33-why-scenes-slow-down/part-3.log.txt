@@ -1,0 +1,135 @@
+[2m2026-12-27T23:40:16.416188Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T23:40:16.416478Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T23:40:16.470976Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T23:40:16.528475Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T23:40:16.528543Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T23:40:16.559776Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/breeze.scenario.ron (65v0)
+[2m2026-12-27T23:40:16.772659Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-27T23:40:17.287117Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T23:40:22.338217Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: breeze.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-27T23:40:22.380984Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(960, 540), views: 1 }
+drawn once: everything
+[2m2026-12-27T23:40:22.837295Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+drawn once: without rain
+drawn once: without what wet things mirror
+drawn once: without haze
+drawn once: without glow
+drawn once: without tones
+[2m2026-12-27T23:40:25.691056Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1081v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:40:25.691118Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1081v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T23:40:25.721335Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1084v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:40:25.721395Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1084v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+drawn once: without sharpness and grain
+
+everything was drawn once before measuring: 9 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 17.0 ms, graphics card 17.57 ms
+  without rain: 1.96 ms of the graphics card, 1.9 ms of the frame
+  without what wet things mirror: 2.57 ms of the graphics card, 2.3 ms of the frame
+  without haze: 0.94 ms of the graphics card, 1.8 ms of the frame
+  without glow: 1.09 ms of the graphics card, -0.4 ms of the frame
+[2m2026-12-27T23:41:09.142091Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1114v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:41:09.142160Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1114v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T23:41:09.179185Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1116v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:41:09.179250Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1116v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  without tones: 0.92 ms of the graphics card, 0.8 ms of the frame
+  without sharpness and grain: -0.31 ms of the graphics card, 0.5 ms of the frame
+  without rain: 1.70 ms of the graphics card, 1.2 ms of the frame
+  without what wet things mirror: 2.58 ms of the graphics card, 2.2 ms of the frame
+  without haze: 1.19 ms of the graphics card, 1.0 ms of the frame
+  without glow: 0.92 ms of the graphics card, 0.2 ms of the frame
+[2m2026-12-27T23:42:05.508155Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1148v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:42:05.508235Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1148v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T23:42:05.545655Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1150v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:42:05.545718Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1150v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  without tones: 0.40 ms of the graphics card, 0.9 ms of the frame
+  without sharpness and grain: -0.10 ms of the graphics card, -0.2 ms of the frame
+  without rain: 2.06 ms of the graphics card, 1.6 ms of the frame
+  without what wet things mirror: 2.05 ms of the graphics card, 3.1 ms of the frame
+  without haze: 1.19 ms of the graphics card, 0.9 ms of the frame
+  without glow: 0.94 ms of the graphics card, 0.8 ms of the frame
+[2m2026-12-27T23:43:01.941070Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1182v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:43:01.941133Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1182v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+[2m2026-12-27T23:43:01.980919Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1184v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2026-12-27T23:43:01.980976Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 1184v0 has `Tonemapping::None` with a non-default `ColorGrading`, so color grading has no effect. Use `Tonemapping::Linear` to keep color grading, or set `ColorGrading::default()`.
+  without tones: -0.06 ms of the graphics card, 1.6 ms of the frame
+  without sharpness and grain: 0.77 ms of the graphics card, -1.8 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 17.99 ms (17.32 to 22.64)  frame 17.60 ms (16.95 to 22.54)
+  without rain: graphics card 1.96 ms (1.70 to 2.06)  frame 1.56 ms (1.23 to 1.91)
+  without what wet things mirror: graphics card 2.57 ms (2.05 to 2.58)  frame 2.26 ms (2.16 to 3.12)
+  without haze: graphics card 1.19 ms (0.94 to 1.19)  frame 1.00 ms (0.94 to 1.75)
+  without glow: graphics card 0.94 ms (0.92 to 1.09)  frame 0.18 ms (-0.40 to 0.83)
+  without tones: graphics card 0.40 ms (-0.06 to 0.92)  frame 0.85 ms (0.80 to 1.59)
+  without sharpness and grain: graphics card -0.10 ms (-0.31 to 0.77)  frame -0.25 ms (-1.81 to 0.53)
+
+Everything, first: 17.57 ms of the graphics card, 17.0 ms of the frame. Last: 22.64 ms of the graphics card, 22.5 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 17.60 | 5.38 | 17.00 | 17.99 | 1.52 | 2.08 | 0.04 | 9.29 | 4.96 | 2560 x 1440 | 1 men move
+  without rain: 15.87 | 5.31 | 15.31 | 15.90 | 1.71 | 1.85 | 0.02 | 8.75 | 3.51 | 2560 x 1440 | 1 men move
+  without what wet things mirror: 15.09 | 5.31 | 14.52 | 15.29 | 1.69 | 1.81 | 0.02 | 6.73 | 4.97 | 2560 x 1440 | 1 men move
+  without haze: 16.29 | 5.48 | 15.73 | 16.92 | 1.72 | 1.87 | 0.02 | 8.31 | 4.96 | 2560 x 1440 | 1 men move
+  without glow: 18.17 | 5.43 | 17.57 | 17.34 | 1.52 | 1.96 | 0.04 | 9.30 | 4.48 | 2560 x 1440 | 1 men move
+  without tones: 17.07 | 5.38 | 16.51 | 17.67 | 1.53 | 1.99 | 0.04 | 9.33 | 4.64 | 2560 x 1440 | 1 men move
+  without sharpness and grain: 17.91 | 5.44 | 17.34 | 18.27 | 1.52 | 2.20 | 0.03 | 9.53 | 4.65 | 2560 x 1440 | 1 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 83 pictures timed (85 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 47%
+  without rain: 94 pictures timed (96 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 907 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 47%
+  everything: 84 pictures timed (86 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 47%
+  without what wet things mirror: 98 pictures timed (100 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  everything: 82 pictures timed (84 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  without haze: 87 pictures timed (89 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  everything: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  without glow: 83 pictures timed (86 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  everything: 78 pictures timed (80 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  without tones: 83 pictures timed (85 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  everything: 82 pictures timed (84 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  without sharpness and grain: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  everything: 84 pictures timed (86 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  without rain: 91 pictures timed (93 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 907 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 48%
+  everything: 82 pictures timed (84 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  without what wet things mirror: 96 pictures timed (98 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  everything: 82 pictures timed (84 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  without haze: 87 pictures timed (89 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without glow: 83 pictures timed (86 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without tones: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  everything: 83 pictures timed (85 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without sharpness and grain: 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 78 pictures timed (80 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without rain: 86 pictures timed (88 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 908 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 75 pictures timed (77 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 49%
+  without what wet things mirror: 85 pictures timed (87 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 77 pictures timed (79 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 909 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without haze: 81 pictures timed (83 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 75 pictures timed (77 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without glow: 77 pictures timed (80 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 51%
+  everything: 74 pictures timed (76 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without tones: 65 pictures timed (67 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 63 pictures timed (65 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 50%
+  without sharpness and grain: 66 pictures timed (68 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 54%
+  everything: 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 910 MB of 12124 recommended, swap total = 5120.00M  used = 4474.38M  free = 645.62M  (encrypted), system-wide memory free percentage: 54%
+
+saved in results/part-3.txt
+[2m2026-12-27T23:43:20.921187Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(517233608576)
