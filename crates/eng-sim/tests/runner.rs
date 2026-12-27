@@ -72,6 +72,33 @@ fn a_ball_gets_the_ships_velocity_and_the_ship_gets_the_recoil() {
 }
 
 #[test]
+fn a_helm_steers_from_point_to_point() {
+    let course = [(0.0, -60.0), (-60.0, -60.0), (-60.0, 0.0), (0.0, 0.0)];
+    let push = format!(
+        "push: (force: (0.0, 0.0, -40000.0), at: (0.0, 0.0, 0.0), helm: (at: (0.0, 0.0, 7.0), force: 60000.0, \
+         foresight: 1.0, most: 30000.0, reach: 10.0, course: {course:?})),"
+    );
+    let raft = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
+    let raft = raft
+        .replacen("model: None,", &format!("model: None, {push}"), 1)
+        .replace("m1.sea.ron", scenario("m1.sea.ron").to_str().unwrap());
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("helm.scenario.ron");
+    std::fs::write(&path, raft).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let mut reached = 0;
+    // Long enough to go around once, 240 m, and begin again.
+    for _ in 0..200 * 60 {
+        sim.step().unwrap();
+        let place = sim.frame().objects[0].value.position;
+        let (x, z) = course[reached % 4];
+        if (place - DVec3::new(x, place.y, z)).length() < 12.0 {
+            reached += 1;
+        }
+    }
+    assert!(reached >= 5, "it only reached {reached} points");
+}
+
+#[test]
 fn people_walk_when_told() {
     let mut sim = Runner::<FakeWorld>::load(&scenario("fake.scenario.ron")).unwrap();
     let start = sim.frame().characters[0].value.position;

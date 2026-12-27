@@ -19,6 +19,7 @@ pub mod look;
 mod marks;
 pub mod models;
 pub mod options;
+pub mod orbit;
 pub mod play;
 #[cfg(feature = "dev")]
 pub mod remote;

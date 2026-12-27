@@ -10,6 +10,7 @@ use eng_physics::Stride;
 use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
 use std::{
     collections::{HashMap, VecDeque},
+    path::PathBuf,
     sync::Mutex,
 };
 
@@ -222,6 +223,13 @@ impl<S: SimApi> PlayPlugin<S> {
     }
 }
 
+/// Set `now` to load this scenario again and play it from the beginning.
+#[derive(Resource)]
+pub struct PlayAgain {
+    pub scenario: PathBuf,
+    pub now: bool,
+}
+
 #[derive(Resource)]
 struct Playing<S: Send + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
@@ -237,12 +245,32 @@ impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
             .insert_resource(player.trails().clone())
             .insert_resource(self.1.clone())
             .insert_resource(Playing { player: Mutex::new(player), waiting: 0.0 })
-            .add_systems(Update, advance::<S>.before(SceneSet::Camera));
+            .add_systems(
+                Update,
+                (play_again::<S>.run_if(resource_exists::<PlayAgain>), advance::<S>).chain().before(SceneSet::Camera),
+            );
     }
 }
 
 /// After a long pause, such as loading, the simulation continues instead of catching up.
 const LONGEST_CATCH_UP: f64 = 0.1;
+
+fn play_again<S: SimApi + Send + 'static>(
+    mut again: ResMut<PlayAgain>,
+    mut playing: ResMut<Playing<S>>,
+    mut hits: ResMut<Hits>,
+) {
+    if !std::mem::take(&mut again.now) {
+        return;
+    }
+    match S::load(&again.scenario) {
+        Ok(sim) => {
+            *playing = Playing { player: Mutex::new(Player::new(sim)), waiting: 0.0 };
+            *hits = Hits::default();
+        }
+        Err(problem) => error!("can't start again: {problem}"),
+    }
+}
 
 fn advance<S: SimApi + Send + 'static>(
     time: Res<Time>,

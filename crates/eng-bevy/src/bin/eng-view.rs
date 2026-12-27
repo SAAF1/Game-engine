@@ -33,10 +33,13 @@ struct Args {
     /// What enlarges the picture in the benchmark. Only `off` works so far.
     #[arg(long, value_enum, default_value_t, requires = "benchmark")]
     upscaler: Upscaler,
+    /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
+    #[arg(long, conflicts_with = "benchmark")]
+    around: bool,
 }
 
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds, processor, upscaler } = Args::parse();
+    let Args { scene, benchmark, seconds, processor, upscaler, around } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
@@ -50,7 +53,7 @@ fn main() -> AppExit {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, benchmark })
+                open(ViewSettings { scene: snapshot.options(), start, benchmark, around })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -58,7 +61,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, benchmark })
+    open(ViewSettings { scene, start: None, benchmark, around })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

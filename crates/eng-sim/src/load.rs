@@ -204,6 +204,16 @@ impl Object {
             if !(push.force.is_finite() && push.at.is_finite()) {
                 say("push", "`push` must be finite numbers".into());
             }
+            if let Some(helm) = &push.helm {
+                let numbers = [helm.force, helm.foresight, helm.most, helm.reach];
+                let points = helm.course.iter().all(|(x, z)| x.is_finite() && z.is_finite());
+                if !(helm.at.is_finite() && points && numbers.iter().all(|n| *n >= 0.0 && n.is_finite())) {
+                    say("helm", "`helm` must be finite numbers, and only `at` and `course` may be negative".into());
+                }
+                if helm.course.is_empty() {
+                    say("helm", "`course` needs at least one point".into());
+                }
+            }
             if let Some(sails) = &push.sails {
                 let good = |n: f64| n >= 0.0 && n.is_finite();
                 let each = |s: &Sail| s.at.is_finite() && s.area.to_array().into_iter().all(good);

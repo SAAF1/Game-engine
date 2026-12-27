@@ -130,6 +130,26 @@ pub struct Push {
     /// Sails, wings or walls that the air holds back when the object rolls, pitches or turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sails: Option<Sails>,
+    /// Without one, waves soon turn a ship off her course.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helm: Option<Helm>,
+}
+
+/// Steers towards the points of a course, again and again. Its force stands in for a rudder and for trimming the sails.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Helm {
+    /// Where the force acts, in the object's own space. Behind the centre of mass.
+    pub at: DVec3,
+    /// Newtons to the side for each radian off the course.
+    pub force: f64,
+    /// Seconds that it looks ahead, which keeps it from swinging about.
+    pub foresight: f64,
+    /// The largest force, newtons.
+    pub most: f64,
+    /// It steers for the next point this many metres before it reaches one.
+    pub reach: f64,
+    /// World x and z of each point.
+    pub course: Vec<(f64, f64)>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

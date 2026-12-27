@@ -20,6 +20,8 @@ const AIR_DENSITY: f64 = 1.225;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
+    /// For each object, the point of its course that is next.
+    steering_for: Vec<usize>,
     path: PathBuf,
     pub(crate) scenario: Scenario,
     pub(crate) sea: Option<SeaState>,
@@ -144,6 +146,7 @@ impl<P: PhysicsApi> Runner<P> {
             }));
         }
         let mut runner = Self {
+            steering_for: Vec::new(),
             path: path.to_owned(),
             scenario,
             sea,
@@ -290,12 +293,31 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn push_objects(&mut self) -> Result<(), SimError> {
-        for (object, id) in self.scenario.objects.iter().zip(&self.bodies) {
+        self.steering_for.resize(self.bodies.len(), 0);
+        for ((object, id), next) in self.scenario.objects.iter().zip(&self.bodies).zip(&mut self.steering_for) {
             let Some(push) = &object.push else { continue };
             let state = self.physics.body(*id)?;
             let pose = state.pose;
             let force = ForceAt { force: pose.rotation * push.force, point: pose.point_to_world(push.at) };
             self.physics.add_force(*id, force)?;
+            if let Some(helm) = &push.helm {
+                let to = |(x, z): (f64, f64)| DVec3::new(x - pose.position.x, 0.0, z - pose.position.z);
+                let after = (*next + 1) % helm.course.len();
+                let leg = to(helm.course[after]) - to(helm.course[*next]);
+                // Also when it missed the point and is beyond it, or it would circle around the point.
+                let missed = to(helm.course[*next]).dot(leg) < 0.0;
+                if missed || to(helm.course[*next]).length() < helm.reach {
+                    *next = after;
+                }
+                let ahead = (pose.rotation * DVec3::NEG_Z).with_y(0.0);
+                let way = to(helm.course[*next]);
+                // How far to turn, to the left.
+                let off = ahead.cross(way).y.atan2(ahead.dot(way)) - state.motion.angular.y * helm.foresight;
+                // The stern has to go right for the bow to go left.
+                let side = ahead.normalize_or_zero().cross(DVec3::Y);
+                let force = side * (off * helm.force).clamp(-helm.most, helm.most);
+                self.physics.add_force(*id, ForceAt { force, point: pose.point_to_world(helm.at) })?;
+            }
             let Some(sails) = &push.sails else { continue };
             for sail in &sails.each {
                 let point = pose.point_to_world(sail.at);

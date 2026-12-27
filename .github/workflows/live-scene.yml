@@ -1,0 +1,89 @@
+# Builds the ship at sunset for a Mac, to look around in. The result is only an artifact of the run, never a release.
+# This file is only on the branch that has the scene.
+name: Live scene for a Mac
+on:
+  push:
+    branches: [claude/relaxed-mccarthy-flg182]
+    paths: [".github/live-scene.txt"]
+permissions:
+  contents: read
+concurrency:
+  group: live-scene
+  cancel-in-progress: true
+
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Ship and shore
+        run: |
+          # The newest Node that GitHub's machine brings along.
+          export PATH="$(ls -d "$RUNNER_TOOL_CACHE"/node/*/x64/bin | sort -V | tail -1):$PATH"
+          npm ci --prefix tools/cooker
+          npm run detailed-ship --prefix tools/cooker
+          npm run shore --prefix tools/cooker
+      - name: The sailor, with his hand on the rail
+        working-directory: tools/characters
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install numpy scipy numba opencv-python-headless pillow
+          mkdir -p ../../out/man
+          "$RUNNER_TEMP/venv/bin/python" -m man.add_clip ../../assets/cooked/public_man/public_man.glb ../../out/man/public_man.glb beside_rail
+          cp ../../assets/cooked/public_man/public_man.model.ron ../../out/man/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: live-models
+          path: |
+            out/*/*.glb
+            out/*/*.model.ron
+            out/*/*.ground.png
+            out/surfaces/*.bc7.ktx2
+            !out/made/**
+            !out/**/*.astc.*
+          if-no-files-found: error
+          retention-days: 7
+
+  mac:
+    runs-on: macos-15
+    needs: models
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: live-models
+          path: out
+      - run: cargo xtask package --live
+        env:
+          CARGO_INCREMENTAL: 0
+      - run: shasum -a 256 out/package/live-scene-macos.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: live-scene-macos
+          path: out/package/live-scene-macos.tar.gz
+          if-no-files-found: error
+      # After the upload, because GitHub's Mac has hardly any graphics card.
+      - name: Start both from the packed file
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/try" pictures && tar -xzf out/package/live-scene-macos.tar.gz -C "$RUNNER_TEMP/try"
+          for way in beautiful smooth; do
+            "$RUNNER_TEMP/try/live-scene-macos/sail-$way.command" > "pictures/$way.log" 2>&1 < /dev/null &
+            started=$!
+            for n in 1 2 3; do sleep 45; screencapture -x "pictures/$way-$n.png" || true; done
+            cat "pictures/$way.log"
+            kill -0 $started || { echo "it stopped by itself"; exit 1; }
+            pkill eng-view; wait $started || true
+            if grep -iE "panicked|can't be drawn|validation error" "pictures/$way.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: live-scene-pictures
+          path: pictures

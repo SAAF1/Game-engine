@@ -76,6 +76,9 @@ impl Plugin for MirrorPlugin {
     }
 }
 
+/// Not the camera that only shows a finished picture in the window.
+type SceneView = (With<Camera3d>, Without<crate::orbit::ShowsPicture>);
+
 /// `bevy_metalfx` draws the scene smaller by putting this on the camera in the render world.
 #[cfg(test)]
 pub fn copy_resolution(
@@ -302,10 +305,10 @@ fn prepare(
     (meshes, images, fallback): (Res<RenderAssets<RenderMesh>>, Res<RenderAssets<GpuImage>>, Res<FallbackImage>),
     (device, queue): (Res<RenderDevice>, Res<RenderQueue>),
     mut textures: ResMut<TextureCache>,
-    views: Query<&ExtractedView, With<Camera3d>>,
+    views: Query<&ExtractedView, SceneView>,
     keys: Res<ViewKeyCache>,
     cost: Res<LastMirrorCost>,
-    counted: Query<(&ExtractedCamera, &ViewTarget), With<Camera3d>>,
+    counted: Query<(&ExtractedCamera, &ViewTarget), SceneView>,
 ) {
     let ready = &mut *ready;
     ready.draws.clear();
@@ -377,7 +380,7 @@ fn prepare(
 }
 
 fn draw(
-    view: ViewQuery<&MeshViewBindGroup, With<Camera3d>>,
+    view: ViewQuery<&MeshViewBindGroup, SceneView>,
     ready: Res<Ready>,
     meshes: Res<RenderAssets<RenderMesh>>,
     allocator: Res<MeshAllocator>,
