@@ -279,7 +279,8 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 
 - Rays make *any* wind's sea without land slow, not only a storm. The mesh ends that: a whole storm costs 3 ms.
 - Near land the sea costs twice that. It draws an older, coarser mesh with the ground below, worth moving to the new one.
-- The old test sea without wind costs 15 ms, all of it in shading. Games won't use it, but gates and benchmarks do. Job 5 takes it apart.
+- The old test sea without wind costs 15 ms, all of it in shading. Games won't use it, but gates and benchmarks do.
+- **Water that fills the view is dear, mesh or not** ([job 5](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/5-only-sea), a bare raft, without the new look, so at full size): 40 ms, and 10.6 without the sea. With 44% of the pixels still 22. Nothing else we can leave out matters there. So the color of each water pixel is what costs, not its shape. From a deck little water is in view. Looking down from the rail or a mast it all is.
 - Without any sea, one ship still takes 12 to 20 ms. So the fixed part is the next target in every weather.
 
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
