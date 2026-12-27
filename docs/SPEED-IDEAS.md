@@ -486,6 +486,43 @@ No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 p
 - **The fine rain falls in every overcast picture**, also in this breeze: the end of the picture takes 7.5 ms there and 3.6 at sunset, where none falls. The new rain doesn't draw when it is dry.
 - **Shadows in the storm battle: 4 ms, and no single part of them** (map, size, men, ships) saves anything sure. Only two rounds, and they differ a lot.
 
+## Fourteenth round, and every idea read again
+`@saaf1`, 2026-12-27: go through all of Gemini's ideas again with what we know now. Its [fourteenth round](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND14.md) and the sixteen files before it were read in full by three readers, each with the Mac's numbers beside them. Claims about our code were checked in `night/speed` (3def1d62).
+
+**First, what the newest numbers say** (Mac job 14, `battle_four_ships`, wet, 30.9 ms for the picture, 28.8 for the card):
+
+| | Card | Picture |
+|---|---|---|
+| A quarter of the pixels (1280×720) | 6.5 less | 7.9 less |
+| 1 man, not 400 | 3.9 less | 4.6 less |
+| No shadows at all | 2.0 less | 4.3 less |
+| 1 ship drawn, not 4 | 1.4 less | 0.9 less |
+
+So with four ships **about 20 of the card's 29 ms have nothing to do with pixels** (6.5 is three quarters of what pixels cost, so all pixels cost about 9). They go to points and triangles: the sea's and the men's. Ideas that make a pixel cheaper can't win more than that 9. Leaving out three ships saves next to nothing; our guess is that the sea keeps its fine points around ships that aren't drawn.
+
+**What deserves more than we gave it, best first.** "At most" is what we measured for that part; all of it is never won.
+
+| Idea | From | What it hits | At most | First test |
+|---|---|---|---|---|
+| **Overcast shade from the map of roofs.** Under clouds the only light that casts shadows is one we made up, straight overhead. It asks "is there a deck above me?", and `cinema/roofs.rs` has stored that for the rain already | 2, 4, 5, 10, 14. All three readers put it first | Shadows in every storm and battle | 2 ms of the card, 4.3 of the picture | Light times the roof map, no shadow maps; look at the open deck, below deck and a man's feet |
+| **Men played from a stored table of poses,** each with his own height, coat and hat | 4, 6, 12, 14 | Men, 4 to 5 ms with 400; main thread, 3 ms; and all men looking alike | 4.6 ms | 400 men without bones: what is left is the ceiling |
+| **A list of flat sails for wet decks to mirror** | 1, and our readers | The mirror on wet wood finds only what is on the screen and fades out from 8 to 20 m (`gleam.wesl`), so it can **never** show a sail | Looks. Perhaps part of 1.3 to 2.1 ms | One ship, ten rectangles |
+| **Moving water kept fresher** when pictures are joined | 13 | Smeared water. Near a shore the sea isn't marked as restless at all | Looks | Mark it there too, `MOST_ON_WATER` 1.5 → 0.5, a clip |
+| **Fine ripples and single glints added after joining,** at full size | 1, 11, 13, SWINGS 5 | Smeared water; glitter as a white sheet | Looks; costs a little | A clip with and without |
+| **Wood's color at its sources** | 14 | Too orange and clean. "Silver" wood is peach, wet wood is raised to a power, spars are tinted twice | Looks, free | Change the values; four skies, dry and wet |
+| **Crests that break in open water,** with the shore's curl on the steepest ones | 6, 7, 12 | The storm never breaks | Looks; costs a little | One curl on one crest |
+
+**To build in from the start of the fighting:**
+- Everything that flies (spray, splinters, sparks) is one kind of thing: when, where, how fast, how large, what. The card works out its flight.
+- Smoke, fire and mist go into one small picture like the rain's. Each puff is stored lit from several sides, so a flash costs next to nothing.
+- Flashes are a short list of our own numbers, not Bevy's lamps: one lamp today makes every unseen man move again (`place_things` in `scene.rs`).
+- A shot-away plank is one bit. The points of that plank fold away before drawing, so no pixel has to be thrown out, and the roof map gets a hole there too: light, rain and water then follow by themselves.
+- That map is worth widening: wet, burnt, holed and shaded, one picture for each ship.
+
+**Wrong or dead in round 14:** the mist is not drawn at full size; the noise is no longer worked out 192 times a pixel; there are three shadow maps and a fourth only near a man; throwing sea pixels out (`discard`) costs 0.2 to 1 ms and isn't the culprit. From before: the far world as a picture, waves worked out less often, shadow maps drawn in turns, fewer shadow samples, all timed and next to nothing; rate maps and tile memory can't be reached from here.
+
+**The pictures** ([78 of them](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures), all invented) give targets: the same grey sea in five weathers, our own pictures improved one step at a time, and usable patterns for foam in four ages, smoke, spray and wood. What they show and ours lacks: water is dark, foam is mostly grey and full of holes, every slope has ripples of a few centimetres, wet wood is dark and mirrors the sails, and smoke glows orange from inside.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
