@@ -363,7 +363,7 @@ Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-
 - **Leave:** shaders bred by a program over night, and work for the chip's neural part. Both are big projects, and nothing we measured points at them.
 
 ## Four ships and 400 men, on the Mac
-The first test of a large battle with the sea as a mesh: a storm, seen from a deck at 2560×1440, best quality. The Mac ran on battery, so it may do a little better on power. Middle of three rounds:
+The first test of a large battle with the sea as a mesh: a storm, seen from a deck at 2560×1440, best quality. On battery; the second run below had the charger and was as fast. Middle of three rounds:
 
 | | Whole picture | Graphics chip |
 |---|---|---|
@@ -376,7 +376,21 @@ The first test of a large battle with the sea as a mesh: a storm, seen from a de
 | 1280×720 | 8.8 less | 7.7 less |
 
 - **More ships and men cost little.** Two more ships and 300 more men add about 4 ms, so a larger battle is not what stands in the way.
-- **About 20 ms stay whatever is taken away.** On the chip: choosing and shadows 3.7, depth and normals 6.4, main pass 15.7, end 7.1. The main thread takes 9.8 beside that. This fixed part is now the target.
+- **About 20 ms stay however few ships and men there are.** The same battle with one thing left out at a time (33.9 ms with everything) says where they go:
+
+| Left out | Whole picture | Graphics chip |
+|---|---|---|
+| Building up from 44% of the pixels, and finer corner shading | 6.0 less | 6.2 less |
+| The sea | 5.4 less | 5.7 less |
+| Shadows | 5.2 less | 4.0 less |
+| All 400 men | 4.9 less | 4.8 less |
+| Haze and drizzle | 3.3 less | 5.6 less |
+| Surface noise | 1.5 less | 3.6 less |
+| Glow | 1.1 less | 0.4 less |
+| Corner shading | 0.1 less | 2.1 less |
+| Mirror, ropes | nothing | nothing sure |
+
+No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 pictures a second needs about 17 ms gone in all.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
