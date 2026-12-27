@@ -14,7 +14,7 @@ mod tests;
 mod view_grid;
 mod wake;
 
-use crate::cinema::{Air, Rain};
+use crate::cinema::{Air, Rain, Rainy, rings};
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
 use bevy::{
@@ -523,7 +523,7 @@ fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
-    (rain, mut eye_in_water): (Option<Res<Rain>>, ResMut<EyeInWater>),
+    (rain, rainy, mut eye_in_water): (Option<Res<Rain>>, Query<&Rainy>, ResMut<EyeInWater>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
     keep_every_pixel: Res<KeepEveryPixel>,
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
@@ -558,8 +558,9 @@ fn update(
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
-    terms.rain = rain.map_or(0.0, |rain| rain.share());
-    eye_in_water.0 = terms.rain > 0.0 && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
+    terms.rain = rings(rain.as_deref(), &rainy);
+    eye_in_water.0 =
+        rain.is_some_and(|rain| rain.share() > 0.0) && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();

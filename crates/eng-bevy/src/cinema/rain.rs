@@ -67,7 +67,7 @@ impl Rain {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum RainDetail {
     Off,
-    /// A third of the drops. Veils are plain, without the pass's costly noise.
+    /// A third of the drops, and no rings. Veils are plain, without the pass's costly noise.
     Few,
     Full,
 }
@@ -100,6 +100,13 @@ pub struct Rainy {
     pub sunlight: Vec3,
     pub sun: Vec3,
     pub detail: RainDetail,
+}
+
+/// How hard it rains for the rings on water and on wet things. They cost something in every pixel nearby, so only the full
+/// rain has them.
+pub(crate) fn rings(rain: Option<&Rain>, cameras: &Query<&Rainy>) -> f32 {
+    let shown = cameras.iter().any(|rainy| rainy.detail == RainDetail::Full);
+    rain.filter(|_| shown).map_or(0.0, |rain| rain.share())
 }
 
 /// Metres along the sides of the boxes of drops.

@@ -16,6 +16,7 @@ pub use finish::Finish;
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
+pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
 
 use crate::{

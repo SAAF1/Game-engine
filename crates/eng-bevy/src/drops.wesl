@@ -69,12 +69,12 @@ fn drops(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, time: f32, rain: f32) -> D
         let band = behind / length_of;
         let near = smoothstep(0.0, 0.4 * length_of, away);
         let fades = (1.0 - age) * smoothstep(0.0, 0.06, age);
-        out.slope += way * (0.5 * size * fades * seen * near * cos(k * behind) * exp(-band * band));
-        // The splash itself: over in a moment. Smaller than a pixel, it only brightens it.
+        out.slope += way * (1.3 * size * fades * seen * near * cos(k * behind) * exp(-band * band));
+        // The splash itself: over in a moment. Smaller than a pixel, it only brightens it. Up close `rain.wesl` draws it.
         let wide = 0.015 * size;
         let shown = max(wide, 0.6 * pixel);
         let part = wide / shown;
-        out.white += part * part * (1.0 - smoothstep(0.6, 1.2, away / shown)) * (1.0 - smoothstep(0.08, 0.22, age));
+        out.white += part * part * (1.0 - 0.85 * part) * (1.0 - smoothstep(0.6, 1.2, away / shown)) * (1.0 - smoothstep(0.08, 0.22, age));
     }
     return out;
 }

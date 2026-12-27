@@ -12,5 +12,8 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
   Water darkens what soaks it up, by the scan's `soak`, and covers it with a film that shines, except on cloth, rope and earth.
   Level floors get puddles. Rooms, which the cooker marks as dirty corners all over, stay dry.
   What a wet floor mirrors besides the sky is drawn by [`cinema/gleam.rs`](../cinema/gleam.rs).
+- **`MakeWet`** says "this place is wet": what it is on, where, how large and how wet. Write one wherever water lands, as often as you
+  like: places near each other become one. The place moves with what it is on and dries within four minutes. At most 32 are remembered,
+  and then the driest goes. Costs each pixel a distance for every place there is, and nothing without any.
 
-Not done: wetness for single places (spray at the bow), and moving water drops.
+Not done: water that runs, and places that dry faster in the sun or wind.

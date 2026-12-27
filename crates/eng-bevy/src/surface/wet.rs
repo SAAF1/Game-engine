@@ -1,7 +1,10 @@
 //! "This place is wet": what splashed over a deck or a quay leaves it dark and shining until it dries.
 
 use super::Wetness;
-use crate::{cinema::Rain, scene::CurrentFrame};
+use crate::{
+    cinema::{Rain, Rainy, rings},
+    scene::CurrentFrame,
+};
 use bevy::{asset::RenderAssetUsages, math::Affine3A, prelude::*, render::storage::ShaderBuffer};
 
 /// Write one wherever water lands on something. Places near each other become one, so writing many costs nothing.
@@ -94,7 +97,7 @@ pub(super) fn remember(
     things: Query<&GlobalTransform>,
     mut places: ResMut<WetPlaces>,
     frame: Option<Res<CurrentFrame>>,
-    (rain, wetness): (Option<Res<Rain>>, Res<Wetness>),
+    (rain, rainy, wetness): (Option<Res<Rain>>, Query<&Rainy>, Res<Wetness>),
     mut buffers: Option<ResMut<Assets<ShaderBuffer>>>,
 ) {
     let time = frame.map_or(0.0, |frame| frame.0.time);
@@ -108,7 +111,7 @@ pub(super) fn remember(
         }
     }
     places.all.retain(|place| things.contains(place.on));
-    let rain = rain.as_deref().copied().unwrap_or_default().share();
+    let rain = rings(rain.as_deref(), &rainy);
     // Only drops need the time. Without them nothing has to be sent.
     let since = if rain > 0.0 { (time % 3600.0) as f32 } else { 0.0 };
     let mut now = [Vec4::ZERO; 1 + 2 * MOST];
