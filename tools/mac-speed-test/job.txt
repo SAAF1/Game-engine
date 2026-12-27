@@ -1,8 +1,8 @@
 What the owner's Mac should build and measure next. loop.sh there looks here every half minute. A new name starts a new job, "job stop" ends the loop.
 Job 2: the far rock of parts 7 and 8 draws the sea as a mesh. First whether simulating beside the picture and unseen men who stand still help (part 8 without them: 47.6 ms), then what fewer pixels and fewer shadows save.
-job 2-beside-the-picture
+job 2b-beside-the-picture
 commit 33ab5fab8b95352e5d221bc3a2d45660eed155d5
-scenarios/../../mac-speed-test/scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test h --size 2560x1440 --minutes 3
-scenarios/../../mac-speed-test/scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test h --size 2560x1440 --minutes 2 --in-line
-scenarios/../../mac-speed-test/scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test f --size 2560x1440 --minutes 3
-scenarios/../../mac-speed-test/scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test e --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test h --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/four_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test h --size 2560x1440 --minutes 2 --in-line
+scenarios/../out/../scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test f --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/battle_rock.scenario.ron --quality medium --wet 1 --mirror --mac-test e --size 2560x1440 --minutes 3
