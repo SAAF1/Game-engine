@@ -5,6 +5,7 @@
 //! pass can't know how far they are. They have none themselves: our spray and wet film are only drawn within 300 m, where it
 //! would be a tenth at most.
 
+use super::join::{Joining, Shifting, join};
 use crate::scene::CurrentFrame;
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
@@ -13,7 +14,7 @@ use bevy::{
         FullscreenShader,
         core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
         prepass::{DepthPrepass, ViewPrepassTextures},
-        schedule::{Core3d, Core3dSystems},
+        schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems},
     },
     ecs::query::QueryData,
     pbr::main_transmissive_pass_3d,
@@ -88,7 +89,8 @@ impl Plugin for HazePlugin {
                     .in_set(Core3dSystems::MainPass),
             )
             // Smoothing would rub out the drizzle, which falls too far between two pictures.
-            .add_systems(Core3d, draw_drizzle.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+            .add_systems(Core3d, draw_drizzle.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess))
+            .add_systems(Core2d, draw_drizzle_on_joined.after(join).in_set(Core2dSystems::EarlyPostProcess));
     }
 }
 
@@ -188,9 +190,25 @@ fn draw(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
     draw_with(view.2.haze, "haze", view, shared, ctx);
 }
 
-fn draw_drizzle(view: ViewQuery<HazeView>, shared: Shared, ctx: RenderContext) {
+fn draw_drizzle(view: ViewQuery<HazeView, Without<Shifting>>, shared: Shared, ctx: RenderContext) {
     let view = view.into_inner();
     if view.6.drizzle > 0.0 {
+        draw_with(view.2.drizzle, "drizzle", view, shared, ctx);
+    }
+}
+
+/// The scene's camera knows where the drops are, but the picture they fall in is the one built out of several.
+fn draw_drizzle_on_joined(
+    finished: ViewQuery<(&ViewTarget, &Joining)>,
+    scenes: Query<HazeView>,
+    shared: Shared,
+    ctx: RenderContext,
+) {
+    let (target, joining) = finished.into_inner();
+    if let Ok(mut view) = scenes.get(joining.scene)
+        && view.6.drizzle > 0.0
+    {
+        view.0 = target;
         draw_with(view.2.drizzle, "drizzle", view, shared, ctx);
     }
 }

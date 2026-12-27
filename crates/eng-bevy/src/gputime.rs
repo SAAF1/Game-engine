@@ -7,6 +7,7 @@
 //! That stops the card from working on two parts at once, which makes pictures slower. So it only runs while
 //! [`GpuTimes::measure`] is on, never while whole frames are timed.
 
+use crate::cinema::Joining;
 use bevy::{
     core_pipeline::{
         Core3d, Core3dSystems,
@@ -293,8 +294,13 @@ fn finish(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
     view: Query<View>,
+    joined: Query<&ViewTarget, With<Joining>>,
 ) {
-    let (Some(stretch), Ok(view)) = (marker.active, view.single()) else { return };
+    let (Some(stretch), Ok(mut view)) = (marker.active, view.single()) else { return };
+    // The last picture may be another camera's, built out of what this one drew.
+    if let Ok(finished) = joined.single() {
+        view.0 = finished;
+    }
     let device = device.wgpu_device();
     let size = MARKS as u64 * 2 * 8;
     let buffer = |usage| {

@@ -8,6 +8,7 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `raft.scenario.ron` | The small example from the interfaces |
 | `land.scenario.ron` | The smallest scene without a sea: a field, two crates and someone who walks |
 | `benchmark.scenario.ron` | What the speed benchmark measures: two cooked ships in the gates' sea. Changing it makes older reports useless |
+| `storm.scenario.ron`, `storm.sea.ron` | The live scene's ship on the open sea in a storm, to measure what the worst weather costs. Needs the live scene's models in `out/` |
 | `m1.scenario.ron` | The Milestone 1 scene people see: two brigs, ten crates, a broadside and three people. Ten views and a film |
 | `m1_stress.scenario.ron` | The same in the full test sea, which tilts the brigs by 12 degrees |
 | `look.scenario.ron` | The generated ship under way, for judging sky, light and camera |

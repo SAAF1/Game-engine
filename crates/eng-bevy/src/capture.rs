@@ -2,7 +2,7 @@
 
 use crate::{
     bevy_plugins,
-    cinema::Cinema,
+    cinema::{Cinema, DrawnShare},
     engine_plugins,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
@@ -54,6 +54,8 @@ pub struct CaptureSettings {
     pub wetness: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
+    /// See [`DrawnShare`].
+    pub share: f32,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -78,6 +80,7 @@ impl Default for CaptureSettings {
             takes: None,
             wetness: 0.0,
             mirror: false,
+            share: 1.0,
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -332,6 +335,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
         .insert_resource(WaterMirror(settings.mirror))
+        .insert_resource(DrawnShare(settings.share))
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             // The lead-up to a picture may start before the picture before it was taken.

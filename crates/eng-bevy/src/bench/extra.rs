@@ -3,11 +3,12 @@
 
 use super::*;
 use crate::{
+    cinema::DrawnShare,
     look::Without,
     scene::{SceneCamera, Thing},
     shaders::ShaderProblems,
     surface::ConstantNoise,
-    water::KeepEveryPixel,
+    water::{KeepEveryPixel, SeaWork, WaterMirror},
 };
 
 /// The one with the most work, in `benchmark.scenario.ron`. Other scenarios use their first.
@@ -20,15 +21,25 @@ const CARD_SECONDS: f32 = 2.5;
 const LONGEST_HIDDEN: f32 = 60.0;
 /// No change is started later than this many seconds after the first camera.
 const LONGEST_RUN: f32 = 220.0;
+/// In a list of costs every change is measured several times, so each time may be short. On a machine that never gets
+/// steady, waiting longer wouldn't help.
+const COSTS_FRAMES_SECONDS: f32 = 2.0;
+const COSTS_CARD_SECONDS: f32 = 1.5;
+const COSTS_LONGEST_SETTLE: f32 = 4.0;
 
 struct Change {
     name: &'static str,
     size: (u32, u32),
     without: Without,
     sea_keeps_pixels: bool,
+    sea: SeaWork,
     constant_noise: bool,
     /// How many of the people are drawn. All of them if `None`.
     people: Option<usize>,
+    share: f32,
+    /// `None` leaves it as the program was started.
+    mirror: Option<bool>,
+    without_sea: bool,
 }
 
 /// The most important first, because the time may run out.
@@ -39,6 +50,8 @@ pub(super) enum Kind {
     Plain,
     Surfaces,
     People,
+    /// What each effect costs, at this size. See [`super::Costs`].
+    Costs((u32, u32)),
 }
 
 fn changes(kind: Kind) -> Vec<Change> {
@@ -48,9 +61,16 @@ fn changes(kind: Kind) -> Vec<Change> {
         size: SIZE,
         without,
         sea_keeps_pixels: false,
+        sea: SeaWork::default(),
         constant_noise: false,
         people: None,
+        share: 1.0,
+        mirror: None,
+        without_sea: false,
     };
+    if let Kind::Costs(size) = kind {
+        return costs(size).into_iter().map(|part| part(change("", all))).collect();
+    }
     let first = change("1920 x 1080", all);
     let large = Change { size: (2560, 1600), ..change("2560 x 1600", all) };
     // If this differs from the first, the machine got slower or faster meanwhile.
@@ -76,6 +96,45 @@ fn changes(kind: Kind) -> Vec<Change> {
         change("without shadows", Without { shadows: true, ..all }),
         Change { sea_keeps_pixels: true, ..change("sea without discard", all) },
         again,
+    ]
+}
+
+/// How many lines a list of costs has, without the first.
+pub(super) fn cost_count(size: (u32, u32)) -> usize {
+    changes(Kind::Costs(size)).len() - 1
+}
+
+/// The first is what every other one is compared with.
+fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
+    let all = Without::default();
+    let line = |name: &'static str, change: fn(&mut Change)| -> Box<dyn Fn(Change) -> Change> {
+        Box::new(move |mut plain| {
+            (plain.name, plain.size, plain.mirror) = (name, size, Some(true));
+            plain.without = all;
+            change(&mut plain);
+            plain
+        })
+    };
+    vec![
+        line("everything", |_| {}),
+        line("sea", |change| change.without_sea = true),
+        line("working out the waves", |change| change.sea.frozen = true),
+        line("following rays to the sea only once (below zero is what that saves)", |change| {
+            change.sea.traced_twice = true;
+        }),
+        line("mirror", |change| change.mirror = Some(false)),
+        line("corner shading", |change| change.without.occlusion = true),
+        line("surface noise", |change| change.constant_noise = true),
+        line("haze and drizzle", |change| change.without.haze = true),
+        line("smoothing", |change| change.without.smoothing = true),
+        line("shadows", |change| change.without.shadows = true),
+        line("glow", |change| change.without.glow = true),
+        line("sharpness and grain", |change| change.without.finish = true),
+        line("people", |change| change.people = Some(0)),
+        line("three quarters of all pixels", |change| {
+            change.size = (change.size.0 / 2, change.size.1 / 2);
+        }),
+        line("drawing at two thirds and building the picture up", |change| change.share = 2.0 / 3.0),
     ]
 }
 
@@ -111,6 +170,9 @@ pub(super) struct Extra {
     restarts: usize,
     /// The first one's frame and card times.
     first: Option<(f32, Option<f32>)>,
+    costs: Option<Costs>,
+    /// What was measured of each change, in the order it happened. `None` where it failed.
+    rounds: Vec<(usize, Option<Cost>)>,
 }
 
 impl Extra {
@@ -129,7 +191,13 @@ impl Extra {
             size: SIZE,
             restarts: 0,
             first: None,
+            costs: None,
+            rounds: Vec::new(),
         }
+    }
+
+    pub(super) fn costs(cameras: &[&str], costs: Costs) -> Self {
+        Self { costs: Some(costs), size: costs.size, ..Self::new(cameras, Kind::Costs(costs.size)) }
     }
 
     fn go(&mut self, step: Step) {
@@ -156,7 +224,9 @@ fn switch(
     mut extra: ResMut<Extra>,
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
-    (mut water, mut noise): (ResMut<KeepEveryPixel>, ResMut<ConstantNoise>),
+    (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<ConstantNoise>),
+    (mut share, mut mirror): (ResMut<DrawnShare>, ResMut<WaterMirror>),
+    sea: Query<Entity, Sea>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<SceneCamera>>,
     mut things: Query<(&Thing, &mut Visibility)>,
@@ -169,7 +239,18 @@ fn switch(
     look.set_if_neq(Look { quality: Quality::Medium, ..*look });
     without.set_if_neq(change.without);
     water.set_if_neq(KeepEveryPixel(change.sea_keeps_pixels));
+    work.set_if_neq(change.sea);
     noise.set_if_neq(ConstantNoise(change.constant_noise));
+    share.set_if_neq(DrawnShare(change.share));
+    if let Some(on) = change.mirror
+        && mirror.0 != on
+    {
+        mirror.0 = on;
+    }
+    // See `super::measure`.
+    for sea in &sea {
+        commands.entity(sea).insert(RenderLayers::layer(if change.without_sea { 31 } else { 0 }));
+    }
     if (window.physical_width(), window.physical_height()) != change.size {
         window.resolution.set_physical_resolution(change.size.0, change.size.1);
     }
@@ -208,10 +289,23 @@ fn measure(
     if extra.step == Step::Next {
         if extra.current == 0 {
             let camera = extra.camera.as_deref().unwrap_or("none");
-            let text = format!("\ncamera {camera} again, in Medium. Each line changes one thing against the first:\n");
-            bench.add(&text);
+            if let Some(costs) = extra.costs {
+                if extra.rounds.is_empty() {
+                    let (wide, high) = costs.size;
+                    bench.add(&format!("\ncamera {camera}, everything on, {wide} x {high}. What each part costs:\n"));
+                }
+            } else {
+                let text =
+                    format!("\ncamera {camera} again, in Medium. Each line changes one thing against the first:\n");
+                bench.add(&text);
+            }
         }
-        if let Some(why) = (bench.running > LONGEST_RUN).then_some("to keep this short") {
+        if extra.costs.is_some_and(|costs| costs.done(&extra.rounds, bench.running)) {
+            bench.add(&table(extra));
+            exit.write(bench.finish());
+            return;
+        }
+        if let Some(why) = (extra.costs.is_none() && bench.running > LONGEST_RUN).then_some("to keep this short") {
             leave_out_the_rest(extra, bench, why);
         }
         if extra.current >= extra.changes.len() {
@@ -255,7 +349,11 @@ fn measure(
                 extra.calm = 0.0;
             }
             extra.steady = extra.calm >= SETTLE;
-            let longest = if unprepared { LONGEST_SHADERS } else { LONGEST_SETTLE };
+            let longest = match extra.costs {
+                _ if unprepared => LONGEST_SHADERS,
+                Some(_) => COSTS_LONGEST_SETTLE,
+                None => LONGEST_SETTLE,
+            };
             if !extra.steady && extra.elapsed < longest {
                 return;
             }
@@ -267,7 +365,7 @@ fn measure(
         }
         Step::Frames => {
             extra.frames.push(frame * 1000.0);
-            if extra.elapsed < FRAMES_SECONDS {
+            if extra.elapsed < if extra.costs.is_some() { COSTS_FRAMES_SECONDS } else { FRAMES_SECONDS } {
                 return;
             }
             if gpu.supported() {
@@ -278,7 +376,8 @@ fn measure(
             }
         }
         Step::Card => {
-            let enough = extra.elapsed >= CARD_SECONDS && gpu.count() >= FEWEST_PICTURES;
+            let seconds = if extra.costs.is_some() { COSTS_CARD_SECONDS } else { CARD_SECONDS };
+            let enough = extra.elapsed >= seconds && gpu.count() >= FEWEST_PICTURES;
             if !enough && extra.elapsed < LONGEST_PARTS {
                 return;
             }
@@ -296,6 +395,12 @@ fn finish(extra: &mut Extra, bench: &mut Bench, card: Card, timer: bool, broken:
     if !broken.is_empty() {
         return not_ready(extra, bench, broken);
     }
+    if extra.costs.is_some() {
+        extra.frames.sort_by(f32::total_cmp);
+        let measured = (share(&extra.frames, 0.5), card.map(|(_, whole)| whole));
+        let line = remember(extra, Some(measured));
+        return next_cost(extra, bench, &line);
+    }
     let line = describe(extra, card, timer, bench.rate);
     end(extra, bench, &line);
 }
@@ -307,9 +412,95 @@ fn not_ready(extra: &mut Extra, bench: &mut Bench, broken: &[String]) {
 
 /// Writes the line of the current change and goes on to the next.
 fn end(extra: &mut Extra, bench: &mut Bench, line: &str) {
+    if extra.costs.is_some() {
+        let line = format!("  {}: {line}\n", extra.changes[extra.current].name);
+        remember(extra, None);
+        return next_cost(extra, bench, &line);
+    }
     bench.add(&format!("  {}: {line}\n", extra.changes[extra.current].name));
     extra.current += 1;
     extra.go(Step::Next);
+}
+
+/// Everything, then without one thing, then everything again: so a machine that gets slower or faster meanwhile does so on
+/// both sides of each change.
+fn next_cost(extra: &mut Extra, bench: &mut Bench, line: &str) {
+    bench.add(line);
+    let changes = extra.rounds.iter().filter(|(change, _)| *change > 0).count();
+    let after_a_change = extra.rounds.last().is_some_and(|(change, _)| *change > 0);
+    extra.current = if after_a_change { 0 } else { changes % (extra.changes.len() - 1) + 1 };
+    extra.go(Step::Next);
+}
+
+/// Keeps a time, or that there is none. Returns what can be said by now.
+fn remember(extra: &mut Extra, measured: Option<(f32, Option<f32>)>) -> String {
+    extra.rounds.push((extra.current, measured));
+    match (extra.rounds.len(), measured) {
+        (1, Some((frame, card))) => {
+            let card = card.map_or(String::new(), |card| format!(", graphics card {card:.2} ms"));
+            format!("  everything: frame {frame:.1} ms{card}\n")
+        }
+        _ => match differences(&extra.rounds).last() {
+            Some((change, cost)) if extra.current == 0 => {
+                format!("  {}: {}\n", extra.changes[*change].name, say(*cost))
+            }
+            _ => String::new(),
+        },
+    }
+}
+
+/// How much quicker each change was than what was measured right before and after it: frame and card.
+type Cost = (f32, Option<f32>);
+
+fn differences(rounds: &[(usize, Option<Cost>)]) -> Vec<(usize, Cost)> {
+    let of = |three: &[(usize, Option<Cost>)]| {
+        let [(0, Some(before)), (change, Some(there)), (0, Some(after))] = three else { return None };
+        let card = |cost: &Cost| cost.1;
+        let card = card(before).zip(card(after)).zip(card(there)).map(|((a, b), there)| (a + b) / 2.0 - there);
+        Some((*change, ((before.0 + after.0) / 2.0 - there.0, card)))
+    };
+    rounds.windows(3).filter_map(of).collect()
+}
+
+fn say((frame, card): Cost) -> String {
+    match card {
+        Some(card) => format!("{card:.2} ms of the graphics card, {frame:.1} ms of the frame"),
+        None => format!("{frame:.1} ms of the frame"),
+    }
+}
+
+/// The middle of all rounds, and how far they were apart.
+fn table(extra: &Extra) -> String {
+    let differences = differences(&extra.rounds);
+    let whole: Vec<Cost> =
+        extra.rounds.iter().filter(|(change, _)| *change == 0).filter_map(|(_, cost)| *cost).collect();
+    let mut text = format!(
+        "\nIn the middle of {} rounds (lowest to highest):\n",
+        differences.len().div_ceil(extra.changes.len() - 1)
+    );
+    for (i, change) in extra.changes.iter().enumerate() {
+        let costs: Vec<Cost> = match i {
+            0 => whole.clone(),
+            _ => differences.iter().filter(|(change, _)| *change == i).map(|(_, cost)| *cost).collect(),
+        };
+        let mut frames: Vec<f32> = costs.iter().map(|cost| cost.0).collect();
+        let mut cards: Vec<f32> = costs.iter().filter_map(|cost| cost.1).collect();
+        if frames.is_empty() {
+            writeln!(text, "  {}: NOT MEASURED", change.name).unwrap();
+            continue;
+        }
+        frames.sort_by(f32::total_cmp);
+        cards.sort_by(f32::total_cmp);
+        write!(text, "  {}: ", change.name).unwrap();
+        for (what, times) in [("graphics card", &cards), ("frame", &frames)] {
+            if let (Some(least), Some(most)) = (times.first(), times.last()) {
+                write!(text, "{what} {:.2} ms ({least:.2} to {most:.2})  ", share(times, 0.5)).unwrap();
+            }
+        }
+        text.truncate(text.trim_end().len());
+        text += "\n";
+    }
+    text
 }
 
 fn leave_out_the_rest(extra: &mut Extra, bench: &mut Bench, why: &str) {
@@ -382,11 +573,41 @@ mod tests {
     }
 
     #[test]
+    fn a_cost_is_what_is_missing_beside_its_neighbours() {
+        let mut extra = Extra::costs(&["deck"], Costs { size: (1280, 720), minutes: 1.0 });
+        for (current, frame) in [(0, 50.0), (1, 40.0), (0, 54.0), (2, 53.0), (0, 58.0)] {
+            extra.current = current;
+            remember(&mut extra, Some((frame, Some(frame - 10.0))));
+        }
+        assert_eq!(differences(&extra.rounds), [(1, (12.0, Some(12.0))), (2, (3.0, Some(3.0)))]);
+        let text = table(&extra);
+        assert!(text.contains("everything: graphics card 44.00 ms (40.00 to 48.00)  frame 54.00 ms"), "{text}");
+        assert!(text.contains("sea: graphics card 12.00 ms (12.00 to 12.00)"), "{text}");
+        assert!(text.contains("corner shading: NOT MEASURED"), "{text}");
+    }
+
+    #[test]
+    fn a_cost_without_a_neighbour_is_left_out() {
+        let time = Some((10.0, None));
+        assert!(differences(&[(0, time), (1, time), (0, None), (2, time), (0, time)]).is_empty());
+    }
+
+    #[test]
+    fn costs_take_whole_rounds_until_the_time_is_over() {
+        let costs = Costs { size: (1280, 720), minutes: 2.0 };
+        let round: Vec<_> =
+            (1..changes(Kind::Costs(costs.size)).len()).flat_map(|i| [(0, None::<Cost>), (i, None)]).collect();
+        let whole: Vec<_> = round.iter().copied().chain([(0, None)]).collect();
+        assert!(!costs.done(&whole[..0], 500.0) && !costs.done(&whole, 60.0), "there is time for another");
+        assert!(costs.done(&whole, 121.0) && !costs.done(&round, 121.0), "the last one needs its neighbour");
+    }
+
+    #[test]
     fn every_change_changes_one_thing() {
-        for changes in [Kind::Plain, Kind::Surfaces, Kind::People].map(changes) {
-            let (first, rest) = (&changes[0], &changes[1..changes.len() - 1]);
-            for change in rest {
-                let Without { shadows, occlusion, smoothing, glow, sky_light } = change.without;
+        for changes in [Kind::Plain, Kind::Surfaces, Kind::People, Kind::Costs((2560, 1440))].map(changes) {
+            let (first, rest) = (&changes[0], &changes[1..]);
+            for change in rest.iter().filter(|change| change.name != "like the first again") {
+                let Without { shadows, occlusion, smoothing, glow, sky_light, haze, finish } = change.without;
                 let switches = [
                     shadows,
                     occlusion,
@@ -395,7 +616,13 @@ mod tests {
                     sky_light,
                     change.sea_keeps_pixels,
                     change.constant_noise,
+                    haze,
+                    finish,
                     change.people.is_some(),
+                    change.share != first.share,
+                    change.mirror != first.mirror,
+                    change.without_sea,
+                    change.sea != first.sea,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

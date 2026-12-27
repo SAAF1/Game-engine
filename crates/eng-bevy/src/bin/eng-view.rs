@@ -3,7 +3,7 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Upscaler, begin, finished},
+    bench::{Benchmark, Costs, Upscaler, begin, finished},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
@@ -33,6 +33,15 @@ struct Args {
     /// What enlarges the picture in the benchmark. Only `off` works so far.
     #[arg(long, value_enum, default_value_t, requires = "benchmark")]
     upscaler: Upscaler,
+    /// Instead of every camera, list what each part of the picture costs: the sea, the mirror, haze and so on.
+    #[arg(long, requires = "benchmark", conflicts_with = "processor")]
+    costs: bool,
+    /// The size for `--costs`.
+    #[arg(long, value_parser = size, default_value = "2560x1440")]
+    size: (u32, u32),
+    /// How long `--costs` measures. It always finishes one round, which takes about three.
+    #[arg(long, default_value_t = 5.0)]
+    minutes: f32,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
     #[arg(long, conflicts_with = "benchmark")]
     around: bool,
@@ -41,8 +50,14 @@ struct Args {
     tour: Option<PathBuf>,
 }
 
+fn size(text: &str) -> Result<(u32, u32), String> {
+    let side = |text: &str| text.parse().ok().filter(|side| (64..=8192).contains(side));
+    let sides = text.split_once('x').and_then(|(wide, high)| side(wide).zip(side(high)));
+    sides.ok_or("expected a width and a height such as 2560x1440".into())
+}
+
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds, processor, upscaler, around, tour } = Args::parse();
+    let Args { scene, benchmark, seconds, processor, upscaler, costs, size, minutes, around, tour } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
@@ -50,7 +65,8 @@ fn main() -> AppExit {
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
     }
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, scene: String::new() });
+    let costs = costs.then_some(Costs { size, minutes });
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, costs, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {

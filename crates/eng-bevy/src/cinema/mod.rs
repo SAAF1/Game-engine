@@ -4,6 +4,7 @@
 mod file;
 mod finish;
 mod haze;
+mod join;
 pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,8 @@ mod tests;
 pub use file::*;
 pub use finish::Finish;
 pub use haze::Haze;
+pub use join::DrawnShare;
+pub(crate) use join::{Joining, Shifted};
 
 use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
@@ -24,7 +27,7 @@ use bevy::{
         taa::TemporalAntiAliasing,
     },
     asset::AssetPath,
-    camera::{Exposure, Hdr, visibility::RenderLayers},
+    camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
@@ -93,7 +96,7 @@ impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
         smooth::replace(app);
-        app.add_plugins((finish::FinishPlugin, haze::HazePlugin))
+        app.add_plugins((finish::FinishPlugin, haze::HazePlugin, join::JoinPlugin))
             .init_resource::<Without>()
             .init_resource::<Wetness>()
             // Before anything asks for a model.
@@ -260,9 +263,15 @@ fn watch_for_close_ups(
 
 /// Old frames don't fit after the camera jumps, or after everything moves with [`Origin`]. Shifting them along isn't
 /// possible from here: Bevy keeps the last positions of meshes on the graphics card.
-fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Query<&mut TemporalAntiAliasing>) {
+fn forget_after_cuts(
+    cut: Res<CameraCut>,
+    origin: Res<Origin>,
+    mut cameras: Query<&mut TemporalAntiAliasing>,
+    mut joined: Query<&mut join::Joined>,
+) {
     if cut.0 || origin.is_changed() {
         cameras.iter_mut().for_each(|mut camera| camera.reset = true);
+        joined.iter_mut().for_each(|mut camera| camera.fresh = true);
     }
 }
 
@@ -281,14 +290,17 @@ fn dress_cameras(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
+    share: Res<DrawnShare>,
     sky: Res<Sky>,
-    cameras: Query<Entity, Added<SceneCamera>>,
+    cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
     let Cinema { file: LookFile { film, .. }, choice, sky: scan, .. } = &*cinema;
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;
     }
+    step.haze &= !without.haze;
+    step.finish &= !without.finish;
     if without.occlusion {
         step.occlusion = Occlusion::Off;
     }
@@ -299,19 +311,20 @@ fn dress_cameras(
     };
     let grade = choice.grade.as_ref().unwrap_or(&film.grade);
     let exposure = Exposure { ev100: choice.ev100 };
-    for camera in &cameras {
-        let mut camera = commands.entity(camera);
+    for (scene, settings, target) in &cameras {
+        let fewer = step.smoothing == Smoothing::Frames && share.0 < 1.0;
+        // The camera of the finished picture, if it isn't the one that draws the scene.
+        let last = match fewer {
+            true => join::split(&mut commands, scene, target, settings.order, share.0),
+            false => scene,
+        };
+        let mut camera = commands.entity(scene);
         camera.insert((
             Hdr,
             // Ambient occlusion and smoothing over frames can't be combined with multisampling.
             Msaa::Off,
             exposure,
             Skybox { image: Some(sky.background.clone()), brightness: scan.nits, rotation },
-            match film.tone {
-                Tone::Neutral => Tonemapping::TonyMcMapface,
-                Tone::Film => Tonemapping::AgX,
-            },
-            color(grade),
         ));
         if !without.sky_light {
             camera.insert(EnvironmentMapLight {
@@ -326,6 +339,9 @@ fn dress_cameras(
             Smoothing::Off => {}
             Smoothing::Edges => {
                 camera.insert(Smaa { preset: SmaaPreset::Medium });
+            }
+            Smoothing::Frames if fewer => {
+                camera.insert(ShadowFilteringMethod::Temporal);
             }
             Smoothing::Frames => {
                 camera.insert((TemporalAntiAliasing::default(), ShadowFilteringMethod::Temporal));
@@ -344,9 +360,6 @@ fn dress_cameras(
                 constant_object_thickness: cinema.file.corners.thickness,
             });
         }
-        if step.glare && grade.glare > 0.0 {
-            camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });
-        }
         if step.haze {
             camera.insert(Haze {
                 sky: sky.reflections.clone(),
@@ -356,6 +369,18 @@ fn dress_cameras(
                 clear: choice.clear_m,
                 drizzle: choice.drizzle,
             });
+        }
+        let mut camera = commands.entity(last);
+        camera.insert((
+            Hdr,
+            match film.tone {
+                Tone::Neutral => Tonemapping::TonyMcMapface,
+                Tone::Film => Tonemapping::AgX,
+            },
+            color(grade),
+        ));
+        if step.glare && grade.glare > 0.0 {
+            camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.

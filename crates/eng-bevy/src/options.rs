@@ -1,6 +1,9 @@
 //! Command-line options that the programs in `bin/` share.
 
-use crate::{cinema::Cinema, look::Quality};
+use crate::{
+    cinema::{Cinema, DrawnShare},
+    look::Quality,
+};
 use clap::{Args, ValueEnum};
 use eng_sim::{Light, Scenario};
 use std::path::{Path, PathBuf};
@@ -28,6 +31,9 @@ pub struct SceneOptions {
     /// Mirror ships in the water.
     #[arg(long)]
     pub mirror: bool,
+    /// Draw the scene this much smaller, 0.4 to 1 of the width and height, and build the full picture out of several.
+    #[arg(long, default_value_t = 1.0, value_parser = share)]
+    pub share: f32,
 }
 
 impl SceneOptions {
@@ -45,6 +51,12 @@ pub(crate) fn cinema(
 ) -> Result<Option<Cinema>, String> {
     let own = scenario.look.as_ref().map(|look| Scenario::beside(path, look));
     asked.map(Path::to_owned).or(own).map(|look| Cinema::load(&look, light)).transpose()
+}
+
+fn share(text: &str) -> Result<f32, String> {
+    let share: f32 = text.parse().map_err(|_| "expected a number")?;
+    let fine = (DrawnShare::LEAST..=1.0).contains(&share);
+    fine.then_some(share).ok_or_else(|| format!("expected {} to 1", DrawnShare::LEAST))
 }
 
 impl ValueEnum for Quality {

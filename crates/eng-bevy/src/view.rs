@@ -2,7 +2,9 @@
 
 use crate::{
     bench::Benchmark,
-    bevy_plugins, engine_plugins,
+    bevy_plugins,
+    cinema::DrawnShare,
+    engine_plugins,
     look::Look,
     models::CameraCut,
     options::{SceneOptions, cinema},
@@ -63,6 +65,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
     .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(DrawnShare(scene.share))
     .insert_resource(data);
     if around {
         if let Some(tour) = tour {

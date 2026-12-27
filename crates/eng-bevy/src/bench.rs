@@ -80,11 +80,30 @@ pub enum Upscaler {
     Metalfx,
 }
 
+/// Instead of every camera: one of them with everything on, and then without one thing at a time.
+#[derive(Clone, Copy, Debug)]
+pub struct Costs {
+    pub size: (u32, u32),
+    /// Rounds go on until this time is over. There is always one.
+    pub minutes: f32,
+}
+
+impl Costs {
+    /// `rounds` are the changes measured so far, 0 for none.
+    fn done<T>(&self, rounds: &[(usize, T)], running: f32) -> bool {
+        let most = extra::cost_count(self.size);
+        let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
+        let whole = changes >= most && rounds.last().is_some_and(|(change, _)| *change == 0);
+        whole && running >= self.minutes * 60.0
+    }
+}
+
 pub struct Benchmark {
     pub report: PathBuf,
     /// How long whole frames are timed, per camera.
     pub seconds: f32,
     pub upscaler: Upscaler,
+    pub costs: Option<Costs>,
     /// What is played, for the report.
     pub scene: String,
 }
@@ -130,6 +149,7 @@ struct Bench {
     report: PathBuf,
     seconds: f32,
     upscaler: Upscaler,
+    costs: Option<Costs>,
     camera: usize,
     stage: Stage,
     started: bool,
@@ -289,6 +309,7 @@ impl Plugin for Benchmark {
             report: self.report.clone(),
             seconds: self.seconds,
             upscaler: self.upscaler,
+            costs: self.costs,
             camera: 0,
             stage: Stage::Frames,
             started: false,
@@ -366,7 +387,10 @@ fn measure(
             false => extra::Kind::Plain,
         };
         let cameras: Vec<_> = data.scenario.cameras.iter().map(|camera| camera.name.as_str()).collect();
-        commands.insert_resource(extra::Extra::new(&cameras, kind));
+        commands.insert_resource(match bench.costs {
+            Some(costs) => extra::Extra::costs(&cameras, costs),
+            None => extra::Extra::new(&cameras, kind),
+        });
         return;
     };
     if !bench.started {
@@ -426,6 +450,10 @@ fn measure(
             text += "graphics card time: this card or driver has no timer\n";
         }
         bench.add(&text);
+        if bench.costs.is_some() {
+            bench.camera = data.scenario.cameras.len();
+            return;
+        }
     }
     let size = (window.physical_width(), window.physical_height());
     let resized = bench.size.replace(size).is_some_and(|before| before != size);

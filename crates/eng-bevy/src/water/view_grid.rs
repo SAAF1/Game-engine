@@ -369,6 +369,8 @@ pub struct ViewGrid {
     pub points: Handle<ShaderBuffer>,
     pub climbs: Handle<ShaderBuffer>,
     pub motions: Handle<ShaderBuffer>,
+    /// The points are already there, from an earlier picture.
+    pub worked_out: bool,
 }
 
 impl ViewGrid {
@@ -379,7 +381,8 @@ impl ViewGrid {
             buffers.add(ShaderBuffer::with_size(count * bytes, RenderAssetUsages::RENDER_WORLD))
         };
         let (points, climbs, motions) = (buffer(POINT_BYTES), buffer(8), buffer(16));
-        Self { place: GridTerms::default(), waves: [WaveTerm::default(); MAX_WAVES], points, climbs, motions }
+        let (place, waves) = (GridTerms::default(), [WaveTerm::default(); MAX_WAVES]);
+        Self { place, waves, points, climbs, motions, worked_out: false }
     }
 }
 
@@ -438,7 +441,7 @@ fn work_out(
     queue: Res<RenderQueue>,
     cameras: Query<(), With<ExtractedCamera>>,
 ) {
-    let Some(grid) = grid.filter(|grid| grid.place.exists() && !cameras.is_empty()) else { return };
+    let Some(grid) = grid.filter(|grid| grid.place.exists() && !grid.worked_out && !cameras.is_empty()) else { return };
     let [Some(points), Some(climbs), Some(motions)] =
         [&grid.points, &grid.climbs, &grid.motions].map(|buffer| buffers.get(buffer))
     else {

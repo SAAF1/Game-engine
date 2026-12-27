@@ -66,6 +66,15 @@ pub struct WaterChecks {
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeepEveryPixel(pub bool);
 
+/// Changes how much work the open sea is, only to measure it. The defaults are the normal way.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SeaWork {
+    /// Every pixel follows its ray to the water once more, although the depth prepass already did.
+    pub traced_twice: bool,
+    /// The waves aren't worked out again for each picture. They stand still.
+    pub frozen: bool,
+}
+
 /// Reads one `[red, green, blue, alpha]` pixel of a [`WaterChecks::show_depth`] picture: metres from
 /// the camera, measured along the view direction. `None` if it isn't water.
 pub fn water_depth([coarse, middle, fine, marker]: [f32; 4]) -> Option<f64> {
@@ -81,6 +90,8 @@ const WATER_MARKER: f32 = 100.0;
 struct WaterMaterial {
     /// See [`KeepEveryPixel`].
     keep_every_pixel: bool,
+    /// See [`SeaWork`].
+    traced_twice: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
@@ -162,6 +173,7 @@ fn fit_mirror(
 struct WaterKey {
     /// Without `discard`.
     keep_every_pixel: bool,
+    traced_twice: bool,
     /// Each pixel follows its own ray to the water, as through a spyglass. A normal lens doesn't pay for it.
     traced: bool,
     /// Those rays read the water from [`view_grid`].
@@ -174,6 +186,7 @@ impl From<&WaterMaterial> for WaterKey {
     fn from(material: &WaterMaterial) -> Self {
         Self {
             keep_every_pixel: material.keep_every_pixel,
+            traced_twice: material.traced_twice,
             traced: material.sea.pixel > 0.0,
             grid: material.grid.exists(),
             shore: material.sea.shore.exists(),
@@ -259,6 +272,11 @@ impl Material for WaterMaterial {
         {
             fragment.shader_defs.push("KEEP_EVERY_PIXEL".into());
         }
+        if key.bind_group_data.traced_twice
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("TRACED_TWICE".into());
+        }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
         // Shallow water lets the ground shine through. Bevy draws materials with holes after all solid ones, so
@@ -337,6 +355,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
+            .init_resource::<SeaWork>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((mirror::MirrorPlugin, film::FilmPlugin, view_grid::ViewGridPlugin))
@@ -438,6 +457,7 @@ fn spawn(
         climbs: view_grid.climbs.clone(),
         motions: view_grid.motions.clone(),
         keep_every_pixel: false,
+        traced_twice: false,
         mirror,
         ripples_0,
         ripples_1,
@@ -499,7 +519,7 @@ fn update(
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
     (checks, mirror): (Res<WaterChecks>, Res<WaterMirror>),
-    keep_every_pixel: Res<KeepEveryPixel>,
+    (keep_every_pixel, work): (Res<KeepEveryPixel>, Res<SeaWork>),
     camera: Query<(&Transform, &Projection, &Camera), CameraOnly>,
     mut water: Query<(&Water, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
@@ -520,6 +540,9 @@ fn update(
     }
     if prepared.swell.ripples.is_some() && prepared.floor.is_none() {
         terms.pixel = view.pixel;
+        view_grid.worked_out = work.frozen && view_grid.place.exists();
+    }
+    if prepared.swell.ripples.is_some() && prepared.floor.is_none() && !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
         let eye = view.eye.as_dvec3() + origin.0;
@@ -539,8 +562,9 @@ fn update(
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
     // A new material, because one that is already drawn keeps its shader.
     let current = water.iter().next().and_then(|(_, _, material)| materials.get(&material.0));
-    if let Some(mut other) = current.filter(|now| now.keep_every_pixel != keep_every_pixel.0).cloned() {
-        other.keep_every_pixel = keep_every_pixel.0;
+    let wanted = (keep_every_pixel.0, work.traced_twice);
+    if let Some(mut other) = current.filter(|now| (now.keep_every_pixel, now.traced_twice) != wanted).cloned() {
+        (other.keep_every_pixel, other.traced_twice) = wanted;
         let other = materials.add(other);
         water.iter_mut().for_each(|(_, _, mut material)| material.0 = other.clone());
     }

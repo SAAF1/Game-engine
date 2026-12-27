@@ -83,6 +83,7 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         look: args.scene.look.clone(),
         wetness: args.scene.wet,
         mirror: args.scene.mirror,
+        share: args.scene.share,
         camera: args.camera,
         allow_stand_ins: args.scene.allow_stand_ins(),
         studio: args.studio,

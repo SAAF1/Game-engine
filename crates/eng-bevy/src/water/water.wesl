@@ -15,6 +15,8 @@ import bevy_pbr::prepass::io::Vertex;
 import bevy_pbr::render::forward_io::Vertex;
 @if(!PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::utils::prepass_motion_vector;
+@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
+import bevy_pbr::prepass::utils::prepass_depth as drawn_before;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
 import bevy_pbr::prepass::bindings::previous_view_uniforms;
 
@@ -635,6 +637,168 @@ fn chop_curves(rest: vec2<f32>, t: f32, kind: u32) -> vec3<f32> {
     return sum;
 }
 
+/// Between two rings, along the spoke or between the two spokes where a ray runs.
+@if(GRID)
+struct Cell {
+    ring: u32,
+    turn: f32,
+    r: f32,
+    size: f32,
+    near: RingWater,
+    far: RingWater,
+}
+
+@if(GRID)
+fn cell_at(ring: u32, turn: f32) -> Cell {
+    let r = ring_radius(ring);
+    return Cell(ring, turn, r, ring_radius(ring + 1u) - r, ring_water(ring, turn), ring_water(ring + 1u, turn));
+}
+
+@if(GRID)
+struct Look {
+    height: f32,
+    /// Of the long waves alone.
+    slope: vec2<f32>,
+    /// How far they carry this water sideways. The chop does too, by `drift`.
+    moved: vec2<f32>,
+}
+
+/// The water at a share `x` of a cell. `t` says how far along the ray that is.
+/// The chop carries water sideways too. So what is here lies on another part of the long waves, and rests somewhere
+/// else again. Each round comes closer, starting from the last answer in `drift`.
+@if(GRID)
+fn look(cell: Cell, eye: vec3<f32>, along: vec2<f32>, x: f32, t: f32, drift: ptr<function, vec2<f32>>, rounds: i32) -> Look {
+    let near = cell.near;
+    let far = cell.far;
+    let size = cell.size;
+    let near_moved = moved_there(near);
+    let far_moved = moved_there(far);
+    let place = cell.r + x * size;
+    let at = eye.xz + place * along;
+    let beside = vec2(-along.y, along.x);
+    var chop = vec3(0.0);
+    var height = vec2(0.0);
+    var turned = 0.0;
+    var moved = vec2(0.0);
+    for (var round = 0; round < rounds; round++) {
+        let there = x - dot(*drift, along) / size;
+        let aside = -dot(*drift, beside) / max(place, 0.01);
+        height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, there);
+        turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, there).x;
+        height.x += turned * aside;
+        let ring_apart = near_moved.rise * size;
+        let far_apart = far_moved.rise * size;
+        moved = vec2(
+            curve(near_moved.here.x, ring_apart.x, far_moved.here.x, far_apart.x, there).x,
+            curve(near_moved.here.y, ring_apart.y, far_moved.here.y, far_apart.y, there).x,
+        ) + mix(near_moved.turned, far_moved.turned, there) * aside;
+        chop = chop_at(at - *drift - moved, t);
+        if round + 1 < rounds {
+            *drift = chop.yz;
+        }
+    }
+    let slope = along * (height.y / size) + beside * (turned / max(place, 0.01));
+    return Look(height.x + chop.x, slope, moved);
+}
+
+/// How far from a hit the exact water can be. The flatter the ray, the further.
+@if(GRID)
+fn exact_within(hit: Hit, ray: vec3<f32>, side: f32, t: f32) -> f32 {
+    let closing = max(side * (dot(hit.slope, ray.xz) - ray.y), 0.002);
+    return min(2.0 * sea.pixel * t / closing, 100.0) + 1.0;
+}
+
+/// Which spoke a ray runs along, or between which two.
+@if(GRID)
+fn turn_of(ray: vec3<f32>) -> f32 {
+    let turn = atan2(cross2(grid.ahead, ray.xz), dot(grid.ahead, ray.xz)) - grid.first_angle;
+    return clamp(turn / grid.step, 0.0, f32(grid.spokes) - 1.001);
+}
+
+/// What `trace` finds, but quickly: the depth prepass already followed this ray, so this only looks at the water where
+/// the prepass ended. If it ended at something else, no water is seen here, and nothing is found. The sea writes its own
+/// depth, so without this the graphics card would work out all water behind ships and decks too.
+@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID && !TRACED_TWICE)
+fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
+    var hit = Hit(false, true, eye, eye.xz, vec2(0.0), 0u, 0.0, 0.0);
+    let side = points[0].side;
+    hit.above = side >= 0.0;
+    // Undoes `prepass_depth`.
+    let depth = drawn_before(pixel, 0u) / 0.99999;
+    let ahead = -(view.view_from_world * vec4(ray, 0.0)).z;
+    let t = view.clip_from_view[3][2] / max(depth, 1e-12) / ahead;
+    let flat_part = max(length(ray.xz), 1e-7);
+    let place = t * flat_part;
+    // Water in the shallows isn't in the prepass, because the ground shows through it. Right at the eye the ray has to
+    // be followed too.
+    let slow = side == 0.0 || place < ring_radius(1u) || crosses_shore(eye.xz, eye.xz + min(t, 1e5) * ray.xz);
+    if slow {
+        return visible(trace(eye, ray), depth);
+    }
+    if depth <= 0.0 || place >= ring_radius(grid.rings - 1u) {
+        return hit;
+    }
+    // The last ring before it.
+    var ring = 0u;
+    var end = grid.rings - 1u;
+    while ring + 1u < end {
+        let middle = (ring + end) / 2u;
+        if ring_radius(middle) <= place {
+            ring = middle;
+        } else {
+            end = middle;
+        }
+    }
+    let cell = cell_at(ring, turn_of(ray));
+    let x = (place - cell.r) / cell.size;
+    let at = eye + t * ray;
+    var drift = vec2(0.0);
+    let water = look(cell, eye, ray.xz / flat_part, x, t, &drift, 5);
+    // `trace` stops this close to the water. Further off, it is a ship, or water that `exact_water` found.
+    let gap = abs(at.y - grid.level - water.height);
+    let close = clamp(0.1 * sea.pixel * t, 0.0005, 0.01);
+    if gap > 1.0 + 4.0 * sea.pixel * t {
+        return hit;
+    }
+    hit.world = at;
+    hit.slope = water.slope;
+    hit.ring = ring;
+    hit.between = x;
+    hit.turn = cell.turn;
+    hit.rest = at.xz - water.moved - drift;
+    if gap > 1.5 * close + 1e-6 * t || (place > 100.0 && near_a_hull(at, 6.0 + exact_within(hit, ray, side, t))) {
+        return visible(trace(eye, ray), depth);
+    }
+    hit.found = true;
+    return hit;
+}
+
+/// Leaves out what lies behind something.
+@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
+fn visible(found: Hit, depth: f32) -> Hit {
+    var hit = found;
+    // Water itself is there too, a rounding error nearer or further.
+    hit.found = found.found && traced_depth(found.world) >= depth * 0.9999;
+    return hit;
+}
+
+/// Whether a line passes over the box with the shore in it.
+@if(!PREPASS_PIPELINE && DEPTH_PREPASS && GRID)
+fn crosses_shore(a: vec2<f32>, b: vec2<f32>) -> bool {
+    if sea.shore.size.x == 0u {
+        return false;
+    }
+    let low = sea.shore.low - 5.0;
+    let high = sea.shore.low + vec2<f32>(sea.shore.size) / sea.shore.nodes_per_metre + 5.0;
+    let way = b - a;
+    let safe = select(way, vec2(1e-6), abs(way) < vec2(1e-6));
+    let one = (low - a) / safe;
+    let other = (high - a) / safe;
+    let into = max(min(one.x, other.x), min(one.y, other.y));
+    let out = min(max(one.x, other.x), max(one.y, other.y));
+    return max(into, 0.0) <= min(out, 1.0);
+}
+
 /// Finds the first water a ray meets, between the points that `view_grid.wesl` worked out for this picture.
 @if(GRID)
 fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
@@ -646,8 +810,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
     }
     // The ray runs along one spoke, or between two.
     let flat_part = max(length(ray.xz), 1e-7);
-    var turn = atan2(cross2(grid.ahead, ray.xz), dot(grid.ahead, ray.xz)) - grid.first_angle;
-    turn = clamp(turn / grid.step, 0.0, f32(grid.spokes) - 1.001);
+    let turn = turn_of(ray);
     let row = u32(turn) * grid.rings;
     let climb = side * ray.y / flat_part;
     // The first ring where water rises to the ray.
@@ -672,8 +835,9 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         }
         let r = ring_radius(ring);
         let size = ring_radius(ring + 1u) - r;
-        let near = ring_water(ring, turn);
-        let far = ring_water(ring + 1u, turn);
+        let cell = cell_at(ring, turn);
+        let near = cell.near;
+        let far = cell.far;
         // How far the water is above the ray, times `flat_part`, as a curve like the above.
         let scale = side * flat_part;
         let gap_a = scale * near.height.x - start - side * ray.y * r;
@@ -688,9 +852,6 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         }
         x = max(x, (passed - r) / size);
         let along = ray.xz / flat_part;
-        let beside = vec2(-along.y, along.x);
-        let near_moved = moved_there(near);
-        let far_moved = moved_there(far);
         var before = x;
         var under = 2.0;
         var halvings = 0;
@@ -699,32 +860,8 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
             let place = r + x * size;
             let t = place / flat_part;
             let at = eye.xz + place * along;
-            // The chop carries water sideways too. So what is here lies on another part of the long waves, and rests
-            // somewhere else again. The last step's answer is a good first guess.
-            var chop = vec3(0.0);
-            var height = vec2(0.0);
-            var turned = 0.0;
-            var moved = vec2(0.0);
-            for (var round = 0; round < 3; round++) {
-                let there = x - dot(drift, along) / size;
-                let aside = -dot(drift, beside) / max(place, 0.01);
-                height = curve(near.height.x, near.rise.x * size, far.height.x, far.rise.x * size, there);
-                turned = curve(near.height.y, near.rise.y * size, far.height.y, far.rise.y * size, there).x;
-                height.x += turned * aside;
-                let ring_apart = near_moved.rise * size;
-                let far_apart = far_moved.rise * size;
-                moved = vec2(
-                    curve(near_moved.here.x, ring_apart.x, far_moved.here.x, far_apart.x, there).x,
-                    curve(near_moved.here.y, ring_apart.y, far_moved.here.y, far_apart.y, there).x,
-                ) + mix(near_moved.turned, far_moved.turned, there) * aside;
-                chop = chop_at(at - drift - moved, t);
-                if round < 2 {
-                    drift = chop.yz;
-                }
-            }
-            let slope = along * (height.y / size) + beside * (turned / max(place, 0.01));
-            let water = height.x + chop.x;
-            let gap = side * (eye.y + t * ray.y - grid.level - water);
+            let water = look(cell, eye, along, x, t, &drift, 3);
+            let gap = side * (eye.y + t * ray.y - grid.level - water.height);
             let close = clamp(0.1 * sea.pixel * t, 0.0005, 0.01);
             if gap < -close && x > before && halvings < 14 {
                 under = x;
@@ -748,12 +885,12 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
                 continue;
             }
             hit.found = true;
-            hit.world = vec3(at.x, grid.level + water, at.y);
-            hit.slope = slope;
+            hit.world = vec3(at.x, grid.level + water.height, at.y);
+            hit.slope = water.slope;
             hit.ring = ring;
             hit.between = x;
             hit.turn = turn;
-            hit.rest = at - moved - drift;
+            hit.rest = at - water.moved - drift;
             break;
         }
         if !hit.found {
@@ -763,8 +900,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
         // Beside a hull, water has to be right to 5 cm at any distance. The flatter the ray, the further away the
         // exact water can be.
         let t = place / flat_part;
-        let closing = max(side * (dot(hit.slope, ray.xz) - ray.y), 0.002);
-        let further = min(2.0 * sea.pixel * t / closing, 100.0) + 1.0;
+        let further = exact_within(hit, ray, side, t);
         if place > 100.0 && near_a_hull(hit.world, 6.0 + further) {
             let exact = exact_water(eye, ray, side, vec2(t - further, t + 2.0 * further), hit.world.xz - hit.rest);
             if exact.found {
@@ -1580,8 +1716,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let turn_x = dpdx(ray);
     @if(TRACED)
     let turn_y = dpdy(ray);
-    @if(TRACED)
+    @if(TRACED && !(DEPTH_PREPASS && GRID && !TRACED_TWICE))
     let hit = trace(view.world_position, ray);
+    @if(TRACED && DEPTH_PREPASS && GRID && !TRACED_TWICE)
+    let hit = trace_again(view.world_position, ray, seen.position);
     @if(TRACED)
     let dx = reach(hit, view.world_position, ray, turn_x) * finer;
     @if(TRACED)

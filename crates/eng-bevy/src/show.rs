@@ -2,7 +2,7 @@
 //! picture that says what is on. For [`crate::orbit`].
 
 use crate::{
-    cinema::{Cinema, load_all_skies},
+    cinema::{Cinema, DrawnShare, Shifted, load_all_skies},
     look::{Look, Quality, Without},
     orbit::{Around, SCREEN, Sharpness, scene_camera, view_key},
     scene::*,
@@ -135,6 +135,7 @@ impl Shown {
             smoothing: out(LeftOut::Smoothing),
             glow: out(LeftOut::Glow),
             sky_light: out(LeftOut::SkyLight),
+            ..default()
         }
     }
 
@@ -339,12 +340,14 @@ fn new_camera(
     mut commands: Commands,
     look: Res<Look>,
     without: Res<Without>,
-    old: Query<(Entity, &bevy::camera::RenderTarget), With<SceneCamera>>,
-    mut dressed: Local<Option<(Look, Without)>>,
+    share: Option<Res<DrawnShare>>,
+    old: Query<(Entity, &bevy::camera::RenderTarget, Option<&Shifted>), With<SceneCamera>>,
+    mut dressed: Local<Option<(Look, Without, Option<DrawnShare>)>>,
 ) {
-    let wanted = Some((*look, *without));
+    let wanted = Some((*look, *without, share.as_deref().copied()));
     if dressed.is_some() && *dressed != wanted {
-        for (camera, target) in &old {
+        for (camera, target, shifted) in &old {
+            let target = shifted.map_or(target, |shifted| &shifted.0);
             commands.entity(camera).despawn();
             commands.spawn(scene_camera(target.clone()));
         }
