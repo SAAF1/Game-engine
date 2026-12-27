@@ -6,3 +6,4 @@ scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --ma
 scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test p --size 2560x1440 --minutes 3
 scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test o --size 2560x1440 --minutes 3
 scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test q --size 2560x1440 --minutes 3
+scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
