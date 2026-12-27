@@ -160,6 +160,15 @@ Gemini was asked for [wild ideas](../collab/gemini/SPEED-BRAINSTORM.md) and hand
 - Drawing the screen's edges coarser needs changes to wgpu. We draw 44% of the pixels already, so it saves a share of what is left.
 - The saving for men counts shadow triangles that lighter men have removed since.
 
+## Fourth round: Gemini reads our code
+[A list of bigger changes](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND4-1000X.md) for the whole engine, and seven findings in our code. We checked four against the source on 2026-12-27:
+- **True, and worth doing now:** each column of a hull asks for the full sum of waves three times a step. Its two ends lie almost above each other, so one sum with its slope could serve both. Hulls are about half of the simulation.
+- **True, small, easy:** every man is looked up by name twice a picture, among all men. That grows with the square of the crew.
+- **True, but known:** patterns on surfaces are worked out for every pixel. The stored block that replaces most of that work is in the current Mac test. "300 to 400 a pixel" is too high, because lumps smaller than a pixel are skipped.
+- **Small:** textures that shaders may write to can lose Apple's compression. Of the prepass textures only the one for motion is marked so.
+
+The "1000x" in its title is a guess. Light, smoke, sound and crowds from the list belong to later milestones, and each needs its own small test first. NVIDIA's ocean library WaveWorks 2.2 [is reported to be under MIT now](https://www.tomshw.it/hardware/nvidia-rende-open-source-waveworks-22-con-licenza-mit). NVIDIA's own pages we found still name the older licence, so check the licence file before using anything.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
