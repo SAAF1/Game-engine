@@ -75,6 +75,9 @@ impl Studio {
 
     fn sized(size: UVec2, sim: &FakeSim, with_ships: bool, change: impl FnOnce(&mut SceneData)) -> Self {
         let mut data = SceneData::new(sim, Path::new(SCENARIO), true).unwrap();
+        // With ground anywhere, the whole sea is drawn on the mesh. These tests are about the open sea, which is held
+        // to stricter limits. Those of the shore bring their own ground.
+        data.scenario.objects.retain(|object| object.body.kind != eng_physics::BodyKind::Static);
         change(&mut data);
         let mut app = App::new();
         app.add_plugins((
