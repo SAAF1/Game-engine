@@ -1403,6 +1403,20 @@ fn an_eye_exactly_on_the_water_still_sees() {
     }
 }
 
+/// Or what still drips from a ship after the rain would be drawn there too.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn an_eye_under_water_is_noticed_after_the_rain_too() {
+    let _alone = alone();
+    let mut studio = Studio::new(&fake_sim(), false, |data| data.scenario.objects.clear());
+    studio.app.insert_resource(crate::surface::HowWet::after_rain());
+    for (height, under) in [(-20.0, true), (20.0, false)] {
+        studio.aim(DVec3::ZERO, DVec3::Y * height, Vec3::NEG_Z, 0.9, 3.0);
+        studio.settle();
+        assert_eq!(studio.app.world().resource::<super::EyeInWater>().0, under, "at {height} m");
+    }
+}
+
 #[test]
 fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
     let pixel = |sum: f64| {

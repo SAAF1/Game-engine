@@ -37,6 +37,7 @@ use bevy::{
     },
     window::PrimaryWindow,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// On the camera of the finished picture.
 #[derive(Component, Clone, Copy, Debug)]
@@ -309,9 +310,10 @@ pub struct Histories {
     size: Extent3d,
     /// Which one to write next.
     turn: usize,
+    /// Whether the last frame left nothing in the other one.
     empty: bool,
-    /// Whether this frame writes something.
-    written: bool,
+    /// Whether this frame wrote something. Only known once it is drawn: a pipeline or a picture can be missing until then.
+    drawn: AtomicBool,
 }
 
 #[derive(Resource, Clone)]
@@ -321,6 +323,8 @@ pub(super) struct Pipeline {
     id: CachedRenderPipelineId,
     layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
+    /// Imported by the shader, and only loaded with it.
+    _rain: Handle<Shader>,
 }
 
 /// The shader is only loaded once a camera needs it.
@@ -375,9 +379,9 @@ fn prepare(
             min_filter: FilterMode::Linear,
             ..default()
         });
-        commands.insert_resource(Pipeline { id, with_rain, layout, sampler });
+        let _rain = load_embedded_asset!(assets.as_ref(), "rain.wesl");
+        commands.insert_resource(Pipeline { id, with_rain, layout, sampler, _rain });
     }
-    let written = pipeline.is_some_and(|pipeline| pipelines.get_render_pipeline(pipeline.id).is_some());
     for (camera, target, old) in &mut cameras {
         let size = target.main_texture().size();
         let mut texture = |label, format| {
@@ -401,11 +405,17 @@ fn prepare(
         match old {
             Some(mut old) if old.size == size => {
                 (old.pictures, old.nearest, old.turn) = (pictures, nearest, 1 - old.turn);
-                old.empty &= !old.written;
-                old.written = written;
+                old.empty = !std::mem::take(old.drawn.get_mut());
             }
             _ => {
-                commands.entity(camera).insert(Histories { pictures, nearest, size, turn: 0, empty: true, written });
+                commands.entity(camera).insert(Histories {
+                    pictures,
+                    nearest,
+                    size,
+                    turn: 0,
+                    empty: true,
+                    drawn: default(),
+                });
             }
         }
     }
@@ -483,6 +493,7 @@ pub(super) fn join(
     }
     pass.set_bind_group(1, &bindings, &[]);
     pass.draw(0..3, 0..1);
+    histories.drawn.store(true, Ordering::Relaxed);
     if let Some(rain) = &rain {
         draw_rain(rain, veil.is_none(), &mut pass);
     }

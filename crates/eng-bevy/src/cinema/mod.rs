@@ -22,8 +22,8 @@ pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
 pub use last::OneLastStep;
-pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
+pub(crate) use rain::{falls_or_drips, rings};
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
 
 use crate::{
