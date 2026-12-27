@@ -1,3 +1,4 @@
+import super::super::cinema::{air::Air, through_air::through_air};
 import bevy_pbr::render::{
     forward_io::VertexOutput,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
@@ -16,6 +17,7 @@ struct Film {
     time: f32,
     high: vec3<f32>,
     speed: f32,
+    air: Air,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> film: Film;
@@ -110,5 +112,5 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let light = apply_pbr_lighting(pbr).rgb * shine;
     let cover = max(0.62 * soaked, foam);
     let fades = outside * (1.0 - smoothstep(200.0, 280.0, distance(in.world_position.xyz, view.world_position)));
-    return main_pass_post_lighting_processing(pbr, vec4(light, cover) * fades);
+    return through_air(film.air, main_pass_post_lighting_processing(pbr, vec4(light, cover) * fades), in.world_position.xyz);
 }

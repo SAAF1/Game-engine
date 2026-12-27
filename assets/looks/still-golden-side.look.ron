@@ -2,19 +2,19 @@
 (
     skies: [
         (
-            light: Sunset, sky: "../skies/golden_warm.sky.ron", turn: -92, ev100: 11.2, visibility_km: 12,
-            grade: Some((contrast: 1.3, saturation: 1.12, warmth: 0.0, glare: 0.1)),
+            light: Sunset, sky: "../skies/golden_warm.sky.ron", turn: -92, ev100: 11.2, visibility_km: 0.6, haze_glow: 0.5,
+            grade: Some((contrast: 1.3, saturation: 1.12, warmth: 0.0, glare: 0.05)),
         ),
-        (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 15),
-        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.5, visibility_km: 15),
+        (light: Morning, sky: "../skies/morning.sky.ron", ev100: 13.0, visibility_km: 5),
+        (light: Noon, sky: "../skies/noon.sky.ron", ev100: 13.5, visibility_km: 5),
         (
-            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 8,
+            light: Overcast, sky: "../skies/overcast.sky.ron", ev100: 10.75, overhead_lux: 3500, visibility_km: 3.5,
             clear_m: 60, drizzle: 0.35, wetness: 0.2, turn: -131, grade: Some((contrast: 1.45, saturation: 0.95, warmth: 0.0, glare: 0.03)),
         ),
     ],
     film: (
         tone: Neutral,
-        grade: (contrast: 1.25, saturation: 1.08, warmth: 0.0, glare: 0.12),
+        grade: (contrast: 1.25, saturation: 1.08, warmth: 0.0, glare: 0.05),
         grain: 0.004,
         dark_edges: 0.12,
         sharpness: 0.35,

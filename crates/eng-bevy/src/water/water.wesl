@@ -1,3 +1,7 @@
+import super::super::drops::drops;
+import super::super::cinema::air::Air;
+@if(SPRAY)
+import super::super::cinema::through_air::through_air;
 import bevy_pbr::render::{
     mesh_functions::get_tag,
     mesh_view_bindings::lights,
@@ -110,6 +114,7 @@ struct Sea {
     roughness: f32,
     whitecaps: f32,
     time: f32,
+    rain: f32,
     steepest: f32,
     windy: u32,
     wakes: array<WakeTerm, 8>,
@@ -127,6 +132,8 @@ struct Sea {
     since: f32,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
+    /// For the spray. The haze pass covers the sea itself.
+    air: Air,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sea: Sea;
@@ -1785,6 +1792,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
+    let fallen = drops(in.rest + sea.noise_origin, dx, dy, sea.time, sea.rain);
     let passed = wakes(in.world.xz, ships.distance, dx, dy);
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
@@ -1856,6 +1864,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if film > 0.0 {
         slope = mix(slope, 0.6 * (vec2(noise(in.rest, 16.0), noise(in.rest + 9.0, 16.0)) - 0.5), film);
     }
+    slope += fallen.slope;
     var normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) + leaning);
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
@@ -1880,7 +1889,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let along = ground.way * fall.stretch;
     let froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
     // The last film of water at its very edge is too thin to carry foam.
-    let bubbles = froth.cover * mix(1.0, smoothstep(0.0, 0.03, depth), ground.share);
+    let bubbles = max(froth.cover, 0.7 * fallen.white) * mix(1.0, smoothstep(0.0, 0.03, depth), ground.share);
     // Its lumps have a bright and a dark side.
     normal = normalize(normal - vec3(froth.slope.x, 0.0, froth.slope.y));
 
@@ -1918,7 +1927,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         pbr.world_normal = -normal;
         pbr.N = -normal;
     }
-    let mirror = sqrt(sqrt(sea.roughness + 2.0 * water.hidden));
+    let mirror = sqrt(sqrt(sea.roughness + 2.0 * (water.hidden + fallen.hidden)));
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
@@ -2275,7 +2284,7 @@ fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     pbr.material.perceptual_roughness = 0.95;
     pbr.material.reflectance = vec3(0.354);
     let light = apply_pbr_lighting(pbr).rgb;
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }
 
 @if(SPRAY)
@@ -2327,5 +2336,5 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
         light += sun.color.rgb * view.exposure * 0.22 * pow(toward, 6.0);
     }
-    return main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha));
+    return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }

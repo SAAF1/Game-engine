@@ -2,7 +2,7 @@
 
 use crate::{
     bevy_plugins,
-    cinema::Cinema,
+    cinema::{Cinema, Rain},
     engine_plugins,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
@@ -52,6 +52,8 @@ pub struct CaptureSettings {
     pub takes: Option<Vec<Take>>,
     /// 0 is dry, 1 streaming wet, see [`Wetness`].
     pub wetness: f32,
+    /// See [`Rain`].
+    pub rain: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
@@ -77,6 +79,7 @@ impl Default for CaptureSettings {
             look: None,
             takes: None,
             wetness: 0.0,
+            rain: 0.0,
             mirror: false,
             camera: None,
             allow_stand_ins: false,
@@ -331,6 +334,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
+        .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
