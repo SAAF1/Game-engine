@@ -70,11 +70,12 @@ Light left in the photos is taken out. Pores become pits where the photo has sma
 Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **The code holds no values that describe a man.** What a recipe leaves out has no effect, comes from those landmarks, or stops the build.
 
 ## The file
-`<name>.glb` holds all detail levels, in nodes that end in `_LOD0`, `_LOD1` and so on, with one set of pictures and joints. The build makes four of them; `finest = 1` in a recipe leaves out the finest, which is what the public man does. Three more steps add levels to a finished man, in this order:
+`<name>.glb` holds all detail levels, in nodes that end in `_LOD0`, `_LOD1` and so on, with one set of pictures and joints. The build makes four of them; `finest = 1` in a recipe leaves out the finest, which is what the public man does. Four more steps, in this order, add levels and colours to a finished man:
 
-- `python -m man.add_small` adds two for men under about 0.2 and 0.08 of the picture's height: about 2,400 and 800 triangles, each in one part with one opaque material. All his pictures are in one small sheet. Brows and stubble are painted on his skin, longer hair is a solid shape, and his eyes go with his head. The alpha of a corner's colour says whether it is hair, skin, cloth or thin cloth (`small.wesl` reads it), so that low sun still shines through his shirt.
+- `python -m man.add_small` adds two for men under about 0.2 and 0.08 of the picture's height: about 2,400 and 800 triangles, each in one part with one opaque material. All his pictures are in one small sheet. Brows and stubble are painted on his skin, longer hair is a solid shape, and his eyes go with his head. The alpha of a corner's colour says what he is made of there (`small.wesl` reads it), so that low sun still shines through his shirt.
 - `python -m man.add_speck` adds one of about 460 triangles without pictures, for wide shadow maps and for men under about 14 pixels tall.
 - `python -m man.add_middle` puts one between `_LOD2` and `_LOD3`, with half the single hairs, for the men who stand round you.
+- `python -m man.add_dyes` adds the colours of skin, hair and clothes from `[many]` in the recipe. The engine picks some for each man who shares the model, and colours the same pictures for him, so no two neighbours look alike and none costs more to draw. Of each list at most seven, besides the man as he is.
 
 `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
 

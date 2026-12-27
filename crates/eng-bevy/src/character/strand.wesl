@@ -11,11 +11,13 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::common::way;
+import super::dyes::{Dyes, choice, dyed};
 import super::ribbon::{covered, ribbon};
 import super::shine::shine;
 import super::strands::card_of;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;  // full, white shine, coloured shine, from behind
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> dyes: Dyes;
 
 // Lashes and brows go where the face goes.
 @if(MORPH_TARGETS)
@@ -70,7 +72,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         discard;
     }
     var p = pbr_input_from_standard_material(in, is_front);
-    p.material.base_color.a = cover;
+    let man = mesh_functions::get_tag(in.instance_index);
+    p.material.base_color = vec4(dyed(p.material.base_color.rgb, dyes.about, dyes.colors[choice(dyes.about, man)], man), cover);
     let along = way(in.world_tangent.xyz);
     // The ribbon stands for a round thread, and the thread for one of many that cover a round head.
     let facing = way(p.V - along * dot(p.V, along));

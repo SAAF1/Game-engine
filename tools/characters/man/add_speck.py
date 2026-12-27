@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 
+from .add_small import CODES
 from .levels import Model, add_to_manifest, as_share, simplify, write
 
 LEVEL = "_LOD6"
@@ -33,7 +34,7 @@ def add(data):
         before = len(tri)
         tri, off = simplify(tri, values["POSITION"], values["NORMAL"], uv * 0, wanted)
         use, inverse = np.unique(tri, return_inverse=True)
-        color = np.round(np.r_[light.mean(0), 1] * 65535).astype(np.uint16)
+        color = np.round(np.r_[light.mean(0), CODES[name] / 6] * 65535).astype(np.uint16)
         made = {k: v[use] for k, v in values.items() if k != "COLOR_0"}
         made |= dict(COLOR_0=np.tile(color, (len(use), 1)), indices=inverse.reshape(-1, 1).astype(np.uint16) + corners)
         for k, v in made.items():
@@ -45,7 +46,7 @@ def add(data):
     kinds["COLOR_0"] = dict(componentType=5123, type="VEC4", normalized=True)
     whole = {k: np.concatenate(v) for k, v in whole.items()}
     indices = model.store(whole.pop("indices"), dict(componentType=5123, type="SCALAR"), 34963)
-    g["materials"].append(dict(name="speck", pbrMetallicRoughness=dict(metallicFactor=0.0, roughnessFactor=0.9), doubleSided=True))
+    g["materials"].append(dict(name="speck", pbrMetallicRoughness=dict(metallicFactor=0.0, roughnessFactor=0.9), doubleSided=True, extras=dict(kind="small", sheen=0, thin=0)))
     made = dict(attributes={k: model.store(v, kinds[k], 34962) for k, v in whole.items()}, indices=indices, material=len(g["materials"]) - 1)
     model.add_part("man" + LEVEL, made, nodes[f"{name}_LOD{level}"])
     return model.bytes(), ["man" + LEVEL]
