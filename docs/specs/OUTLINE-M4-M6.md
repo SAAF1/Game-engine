@@ -31,7 +31,7 @@
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
 
 ## Wishes that must stay possible
-Sailors who decide for themselves, people mixed from a library of parts, and bodies that are really hurt: [LATER.md](../LATER.md). **Read it before writing the full spec of any of these milestones,** and say there how the spec keeps to it.
+Sailors who decide for themselves, people mixed from a library of parts, bodies that are really hurt, and things that break the way they were hit: [LATER.md](../LATER.md). **Read it before writing the full spec of any of these milestones,** and say there how the spec keeps to it.
 
 ## Holes found
 From [Gemini's round 15](https://github.com/SAAF1/Game-engine/blob/gemini/round-15/docs/research/round15/1-forgot.md), 2026-12-27, the ones confirmed in the code or in no plan. None is work for now: each has to be settled when its milestone starts, because it gets dearer the later it comes.

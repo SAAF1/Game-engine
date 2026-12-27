@@ -1,7 +1,7 @@
 # eng-physics
 Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that may touch `oxijolt`.
 
-**Before you change how people move, act, look or get hurt:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+**Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
 - `World` is the real one. `fake::FakeWorld` has gravity, forces at the centre and nothing else: no collisions, no rotation.
 - Everything in and out is in real units. Jolt counts mass in 10 kg units (`units.rs`), because it refuses more than 1,000,000 of them.

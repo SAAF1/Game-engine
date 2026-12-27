@@ -1,6 +1,8 @@
 # Cooker
 Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost. Needs Node 22.15 or newer.
 
+**Before you change how models are split into parts:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
 ```sh
 npm ci --prefix tools/cooker                                    # once
 node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
