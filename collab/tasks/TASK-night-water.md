@@ -400,6 +400,17 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Nothing in the code keeps large waves down** below about 690 km at 20 m/s, where the wind can raise them no further.
 - **Two new cameras in all four `seas_*` scenes:** `low` (3 m above the ship's height, on open water, 30 s) and `beside` (62 m from the ship, 31 s). In both, the new storm's crests stand above the horizon.
 - **The ship, `cargo xtask sim --soak` (10 minutes), old storm and new:** worst heel 33.7 and 30.6 degrees, worst error in height 3.4 and 5.8 m, 2.2 ms a step in both, the man stays aboard.
+- **Other scenes, only observed:** temporary copies of `storm`, `battle` and `target_storm` with 330 km of wind. The scenes themselves keep their seas, and no physics was changed.
+
+| Scene | Worst heel, as it is | In the high sea | Water over the rail | Water over the deck's edge |
+|---|---|---|---|---|
+| `storm`, 600 s | 25° | 32° | 4 and 7 times | 31 and 26 times |
+| `battle`, 420 s, first ship | 26° | 24° | 5 and 5 times | 25 and 28 times |
+| `battle`, second ship | 28° | 23° | 6 and 7 times | 34 and 21 times |
+| `target_storm`, its own 60 s | 8° | 12° | never | not measured |
+| `target_storm`, run on to 180 s | 20° | **118°, she goes over** | 0 and 9 times | 1 and 9 times |
+
+  Every man (100 in `battle`) and all 40 crates stay on board. In `target_storm` she reaches the shallows at about 85 s in both seas. In the high one waves throw her onto the shore and she lies on her side from 130 s. The same sea without the shore heels her 25° at most. Two things the simulation leaves out: water that comes aboard has no weight, and it doesn't wash men away.
 - **Accuracy (gate 5):** the new test `open_water_in_a_high_storm_is_right` uses this sea: at worst 86% of the limit, the same as `storm.sea.ron`. That one and `drawn_height_matches_in_other_winds` pass too.
 - **Cost:** no shader change. The picture has slightly fewer triangles than before (`low` 711,000 against 738,000, `out` 674,000 against 695,000), but these scenes were and are over the budget of 650,000. Not timed on a real card.
 - **Also run:** clippy on `eng-bevy` and `eng-ocean`, `cargo xtask check` (without `--all`) and `cargo xtask sim` on the four scenes. **Not run:** the other slow water tests. The new test adds a few minutes to them.
