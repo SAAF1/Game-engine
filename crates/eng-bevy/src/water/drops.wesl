@@ -25,7 +25,8 @@ struct Strike {
     half: f32,
     outward: vec2<f32>,
     rail: f32,
-    spare: f32,
+    /// Above 0 if the sea came over that rail: how deep it then falls.
+    pours: f32,
 }
 
 struct Air {
@@ -105,7 +106,24 @@ fn vertex(in: Vertex) -> Drop {
     let away_from_hull = vec3(s.outward.x, 0.0, s.outward.y);
     var starts = vec3(0.0);
     var strong_here = 1.0;
-    if wall {
+    let pours = s.pours > 0.0;
+    if pours {
+        // The top of the wave tips over the rail, whole at first, and tears as it falls on board.
+        let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
+        let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
+        starts = along_hull * part * s.half * 1.2 - vec3(0.0, (s.pours - 1.1) * two, 0.0);
+        born = SLAP * one;
+        radial = normalize(-away_from_hull + along_hull * 0.5 * (part + chance(card, seed, 10u) - 0.5));
+        speed = fastest * mix(0.6, 1.5, strong * three);
+        tilt = mix(1.2, 0.35, two * strong);
+        from_middle = 0.3 * three * s.size;
+        slows = 1.5;
+        size = s.size * mix(0.12, 0.42, pow(chance(card, seed, 5u), 2.0));
+        if kind == 15u {
+            mist = 1.0;
+            size = s.size * mix(0.3, 0.6, three);
+        }
+    } else if wall {
         // A sheet that climbs the planks, torn along its top. Some of it bounces off.
         let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
         let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
@@ -162,11 +180,12 @@ fn vertex(in: Vertex) -> Drop {
     let final_speed = carried + falls;
     let way = final_speed * age + (v - final_speed) * slows * (1.0 - left);
     let velocity = final_speed + (v - final_speed) * left;
-    if velocity.y < 0.0 && way.y < -0.6 * s.size - 0.5 {
+    let deepest = select(0.6 * s.size + 0.5, s.pours - 0.1 + starts.y, pours);
+    if velocity.y < 0.0 && way.y < -deepest {
         return out;
     }
     var place = s.place + s.water * born + starts + radial * from_middle + way;
-    if wall {
+    if wall && !pours {
         // Nothing flies through the planks. Only above the rail does the wind carry it across the deck.
         let base = s.place + s.water * s.ago;
         let clear = dot(place - base, away_from_hull);
@@ -177,7 +196,7 @@ fn vertex(in: Vertex) -> Drop {
             place += away_from_hull * (0.06 - clear);
         }
     }
-    let flight = 2.0 * fastest / G;
+    let flight = select(2.0 * fastest / G, fastest / G + sqrt(2.0 * (s.height + s.pours) / G), pours);
     let part = saturate(age / flight);
     let lives = mix(1.0, 1.6, mist) * flight;
     let fades = 1.0 - smoothstep(0.75 * lives, lives, age);

@@ -39,6 +39,8 @@ pub const MARKS: usize = 24;
 const CARDS: u32 = 1600;
 /// Seconds for which a wave that hit a hull goes on throwing water up. The same number is in the shader.
 const SLAP: f64 = 0.6;
+/// How high a rail stands above the floor behind it, metres.
+const BULWARK: f64 = 1.1;
 /// What is smaller is lost among the ripples, metres.
 const SMALLEST: f64 = 0.08;
 
@@ -69,7 +71,8 @@ struct Strike {
     outward: Vec2,
     /// How far its rail is above the water.
     rail: f32,
-    spare: f32,
+    /// Above 0 if the sea came over that rail: how deep it then falls, to where people stand.
+    pours: f32,
 }
 
 /// What it leaves on the water. See `splash.wesl`.
@@ -280,7 +283,10 @@ fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strik
 fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
     let ago = now - blow.time;
     let (fastest, height) = (blow.fastest(), blow.height());
-    if blow.over > 0.0 || ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
+    if blow.over > 0.0 {
+        return pour(blow, ago, origin);
+    }
+    if ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
         return None;
     }
     Some(Strike {
@@ -294,6 +300,29 @@ fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
         half: blow.half as f32,
         outward: blow.outward.as_vec2(),
         rail: blow.rail as f32,
+        ..default()
+    })
+}
+
+/// The top of a wave falls over the rail.
+fn pour(blow: &Blow, ago: f64, origin: &Origin) -> Option<Strike> {
+    let pours = blow.over + BULWARK;
+    let height = 0.25 + 0.7 * blow.over.min(2.0);
+    let falls = (2.0 * height / GRAVITY).sqrt() + (2.0 * (height + pours) / GRAVITY).sqrt();
+    if !(0.0..SLAP + falls).contains(&ago) {
+        return None;
+    }
+    Some(Strike {
+        place: to_render(blow.place, origin),
+        size: (0.6 + 0.6 * blow.over.min(2.0)) as f32,
+        water: blow.velocity.with_y(0.0).as_vec3(),
+        ago: ago as f32,
+        seed: blow.seed.rem_euclid(4093.0) as f32,
+        height: height as f32,
+        share: (0.12 + 0.5 * blow.over).min(0.5) as f32,
+        half: blow.half as f32,
+        outward: blow.outward.as_vec2(),
+        pours: pours as f32,
         ..default()
     })
 }
@@ -530,6 +559,32 @@ mod tests {
         assert!((0.6..3.0).contains(&crate_.height), "{crate_:?}");
         assert!(strike(&hit(0.1, 0.02), 5.5, Vec3::ZERO, &origin).is_none(), "a pebble's splash is too small to see");
         assert!(strike(&hit(4e5, 0.08), 30.0, Vec3::ZERO, &origin).is_none(), "all drops have fallen");
+    }
+
+    #[test]
+    fn a_sea_over_the_rail_pours_by_how_deep_it_stood() {
+        let pours = |over: f64, now: f64| {
+            let blow = Blow {
+                time: 10.0,
+                place: DVec3::new(3.0, 2.0, -4.0),
+                outward: DVec2::X,
+                half: 1.0,
+                force: 2.0,
+                velocity: DVec3::new(0.0, 1.0, 4.0),
+                rail: 0.0,
+                seed: 7.0,
+                at: DVec2::new(3.0, -4.0),
+                faces: DVec2::X,
+                stood: 2.0,
+                over,
+            };
+            slap(&blow, now, &Origin(DVec3::ZERO))
+        };
+        assert_eq!(pours(0.0, 10.5).unwrap().pours, 0.0, "it was thrown up outside");
+        let (little, much) = (pours(0.1, 10.5).unwrap(), pours(0.8, 10.5).unwrap());
+        assert!(much.pours > little.pours && much.size > little.size && much.share > little.share);
+        assert_eq!(much.water, Vec3::new(0.0, 0.0, 4.0), "she carries it along");
+        assert_eq!((pours(0.8, 9.9), pours(0.8, 13.0)), (None, None));
     }
 
     #[test]
