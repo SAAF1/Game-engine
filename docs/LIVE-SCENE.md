@@ -60,9 +60,24 @@ nohup ./sail-beautiful.command > run.log 2>&1 < /dev/null &
 ```
 The first start can take a minute or two. Wait until the ship is on the screen, then tell the owner:
 
-> The ship is sailing. **Drag** to turn around her. **Scroll or pinch** to go closer or further. **1** shows the ship, **2** the deck, **3** the sailor, **4** the view from the shore. Drag with two fingers pressed down to look around, and use W A S D to move. **F** is full screen, **R** starts again, **Escape** quits. The top of the window says how many pictures a second your Mac draws.
+> The ship is sailing. Press **Space** for a tour of 15 stops that show what the engine can do, and **B** to go back. A line at the bottom says what you are looking at. **H** shows or hides all the keys.
 
-If the picture is soft or jerky: `=` makes it sharper and slower, `-` faster and softer. It adjusts itself until one of them is pressed. For the fastest version, quit and run `./sail-smooth.command` the same way.
+The other keys, if the owner asks:
+
+| Key | Does |
+|---|---|
+| C | Stay with the ship, or fly freely while she sails on |
+| L | Light: sunset, morning, noon, grey day |
+| P | Picture: smooth (fastest), beautiful, max (every pixel, slowest) |
+| X | Leaves out one effect at a time, to see what it does |
+| T | Wet or dry |
+| 1 2 3 4 | The ship, on deck, the sailor, from the shore |
+| Mouse | Drag to turn, scroll or pinch to go closer, drag with two fingers pressed down to look around |
+| W A S D, Q E | Move, down and up. Shift is faster |
+| - and = | Faster or sharper picture |
+| R, F, Escape | Start again, full screen, quit |
+
+The first time a light or a picture setting is used, the window can stand still for some seconds. After that, switching is quick. The top of the window says how many pictures a second the Mac draws. The picture adjusts its sharpness to stay smooth, except with "max" or after `-` or `=`. For the fastest version from the start, run `./sail-smooth.command` the same way.
 
 Next time, the owner can double-click `sail-beautiful` in the folder `ship-at-sunset/live-scene-macos` in their home folder.
 
