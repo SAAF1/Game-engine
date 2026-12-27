@@ -293,3 +293,16 @@ MAC-LOOP, JOB 25-new-crew-and-breeze-again (46b0c284)
 - Others, test b: breeze 16.88 ms (job 19: 16.42), four ships with the new crew 22.28 (job 24: 21.75), breeze_from_above 20.78 (job 10: 24.7).
 - Pictures: three different ones each in part 1, 2, 3 and 6. Looked at one or two of each: no black, white or missing water. The men now have
   different shirts, hair and sizes. No pictures of part 4 and 5, they only start and stop.
+
+MAC-LOOP, JOB 26-spray-off-the-crests (33d9d0e5)
+- HANGS IN macOS's LOG, PER PART: none in any of the 3 parts. No crash.
+- WHAT THE SPRAY COSTS: nothing that can be seen, on the whole frame. "everything", test b: storm 19.56 ms (job 24: 19.58), four ships 22.42 (job 25: 22.28),
+  breeze 16.87 (job 25: 16.88). Without drops and splashes: 0.59, 0.07 and 0.77 ms less, each measured once.
+- DOES THE MIST LOOK RIGHT? NOT QUITE. Five full-size pictures each of part 1 and 2, 15 s apart, all from the deck:
+  (1) HARD EDGES: one of the ten (part 2, 16:47:21) has four small patches on far crests that are plainly brighter and warmer white than the foam. One
+      has a straight upright left edge, one a flat top. See job26-mist-close-up.png, six times enlarged: left and right are two places of it.
+      They look like mist cards that are cut off or too bright. That is a guess from the picture.
+  (2) In the other nine I could not make out any torn mist off the crests from the deck. It may be too faint or too rare to notice.
+  (3) Apart from the mist: in one picture of part 2 (16:47:05, while "without shadows" was measured) the near, dark side of a wave is speckled
+      with hard-edged grey flecks, like camouflage. The other nine don't show it that strongly.
+- The clothes in light and dark pairs look good, the men are easy to tell apart.
