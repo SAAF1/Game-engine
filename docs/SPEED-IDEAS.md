@@ -48,7 +48,7 @@ So the sea now costs about 4.5 ms, near the 4 ms that round 7 aims at, plus 2 ms
 
 **Not the normal way yet.** This mesh fails gate 5: within 150 m the drawn water is 34 to 41 cm off the water the ships float on (5 cm allowed), and further out up to 2.8 pixels (1 allowed), because the small waves are only shaded, not in its shape. Views narrower than 45° also still follow rays. Pictures from the deck look the same, so comparing pictures doesn't show it. The speed job is building a mesh whose corners take the exact water, which costs something these numbers don't hold yet.
 
-**The mesh as the normal way, commit 01a870a4** (2026-12-27, 12:20 to 12:30 on the Mac, [parts 1 to 5 of `7-fast-sea`](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/7-fast-sea), graphics card only). This is the mesh whose corners take the exact water, so it keeps to gate 5:
+**The mesh as the normal way, commit 01a870a4** (2026-12-27, 12:20 to 12:30 on the Mac, [parts 1 to 6 of `7-fast-sea`](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/7-fast-sea), graphics card only). This is the mesh whose corners take the exact water, so it keeps to gate 5:
 
 | | Mesh | Rays | No sea | The sea costs |
 |---|---|---|---|---|
@@ -58,6 +58,7 @@ So the sea now costs about 4.5 ms, near the 4 ms that round 7 aims at, plus 2 ms
 - **In the breeze the mesh is no gain yet.** Job 6 took 27.2 ms in the same scene with an older commit, 12 of them the sea. Why is open. 13 of the 15 ms are the color of the water, not its shape.
 - **End of the picture, 7.1 ms:** fine rain 2.9 to 3.5, building up to full size about 3.5. Glow, tones, sharpness and the empty pass: nothing that can be told from noise. The fine rain works on every full-size pixel before it knows whether a drop is there, so it is the cheapest thing to fix.
 - **In the storm the shape of the sea has nothing left to give** (part 5). Leaving it out of the depth pass, ending it at 1.5 km, or letting the waves stand still saves nothing that can be told from noise. One flat color saves about 2 ms, no sea at all 4.6 of the frame. So leave the mesh as it is.
+- **What pixels of one ship cost** (part 6): light from the sky saves 3.4 ms when left out, surface noise 1 to 3, ships about 2 to 3. Sky, wet film, spray, corner shading and softer shadows: nothing that can be told from noise. The light from the sky can't go, but why reading two small maps costs so much is worth a look.
 - **The battle on a tiny picture** still takes 19.3 of 26.5 ms. 7 of them are the end of the picture, which keeps its size. **The men cost about 4, in triangles and not in pixels.** With men and small things as coarse as they get, 3 are saved: they are drawn finer than their size on the screen needs.
 
 ## The ten best
