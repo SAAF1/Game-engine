@@ -1,0 +1,137 @@
+# Pictures We Can Build From — Index & Lessons (`gemini/pictures`)
+
+**Deliverables:** 78 verified images across threads A–E (`a/`: 18, `b/`: 24, `c/`: 20 PNGs, `d/`: 10, `e/`: 6; `32.03 MB` total). All invented: zero real people/faces, zero real/named ships, zero brands, zero web inputs. Tool for all 78: `gemini-nano-banana-3` (`1K`, `thinkingLevel: MINIMAL`; `1344×756` JPEG `≤ 367 KB` for A/B/D/E; `1024×1024` PNG `≤ 1.83 MB` for C). Tags: **`[seen]`** = observed directly in these images (invented images are not proof of nature); **`[read]`/`[remembered]`/`[guess]`** = real-sea physics.
+
+---
+
+## Ten Most Useful Things We Learned (Best First)
+
+1. **Darkening wet wood & breaking glare sheets beat every other single-variable tweak (`Thread A`).** `[seen]` Turning matte grey planks in `9-deck-after.jpg` into dark, sky-and-sail-reflecting wet oak (`a/05-deck-wet-3.jpg`) and breaking the solid milky sun-sheet in `02-morning-into-the-sun.jpg` into deep slate troughs dotted with pinpoint glints (`a/02-sun-path-3.jpg`) transformed the entire frame without touching ship, sky, or big waves (water fills wood pores to cut diffuse albedo while adding sharp Fresnel specular `[read]`; real sun glitter hits only facets near the half-vector `[read]`).
+2. **Under overcast noon, ~85–90% of visually "white" foam is mid-high grey (`140–214` luma), NOT pure white (`Thread D`).** `[seen]` Even in Beaufort 6–10 (`d/03-strong-*`, `d/04-storm-*`), only `1.06–2.66%` of sea pixels exceed `215` luma while `11–17%` sit above `170`, and storm troughs plunge to `RGB 21–35` right beside `228–237` crest cores (`p99 - p01 = 191` luma). Over-brightening foam lace to `255` under overcast clouds is what makes CG foam look painted on.
+3. **Rain without wind darkens water ~22 luma below calm under the exact same overcast sky (`Thread D`).** `[seen]` In `d/05-rain-normal.jpg` vs `d/01-calm-normal.jpg` (sky mean `226` vs `221`), brightest water drops from `p99 = 203` to `181` with `0.00%` whitecaps because dense `1–2 cm` concentric rings & `3–6 mm` splash crowns scatter away grazing sky reflection (rain physically damps short wind ripples `[read]`).
+4. **Gunsmoke changes optical character completely in 1 second, while fading takes 90 seconds (`Thread B`).** `[seen]` In `b/01-gunsmoke-*`: straight muzzle flame collapses by `0.3s` and vanishes by `1s`; crisp chalk-white cauliflower density peaks at `0.3–1s` and detaches by `3s`; from `10–90s`, edge contrast collapses far faster than spatial footprint (strictly warm-white to neutral grey, zero turquoise). Supports splitting short-lived gunport stamps (`0–2s`) from a slow drifting veil (`3–90s`).
+5. **Splash silhouettes peak twice at different times (`Thread B`).** `[seen]` In `b/02-splash-*`: vertical height peaks sharply at `0.5s` (narrow tapering Worthington jet), overall whitewater width peaks at `1s` (collapsing dome + rain curtains), airborne spray clears almost completely by `2s`, and a ragged expanding foam ring lingers past `5s`.
+6. **Deck green-water drainage is sharply one-sided (`Thread B`).** `[seen]` In `b/04-deckwave-*`: by the pouring stage (`4-pouring`), the windward half of the deck is already bare gleaming wet oak while frothy streams still gush through leeward scuppers; at `1 min` (`5-wet1min`), only wet sheen and tiny seam flecks remain.
+7. **In an evening rain battle, 5 coarse cues carry 90% of realism—and distant ship detail is invisible (`Thread E`).** `[seen]` **Missed first:** warm horizon/flash reflections on wet deck planks, orange-gold internal scatter inside white-grey smoke + shimmering water reflection beneath, atmospheric depth falloff across 100–600 m ships, tiny raindrop splash crowns on wet planks, and slanted rain/wind agreement. **Nobody misses:** spiral deck rope coils, deadeye holes/belaying pins, carriage bolts, lower hulls behind smoke, or rigging/gunports/hull stripes beyond ~300–350 m.
+8. **Steep downward camera pitch cuts overcast water brightness by almost a full stop (`Thread D`).** `[seen]` Looking down ~45–55° at 3 m (`d/01-calm-down.jpg`) drops median sea luma from `131 → 73` (`p01 = 35`) vs horizon view (`d/01-calm-normal.jpg`), matching Fresnel reflectance falling to ~2–3% near vertical `[read]`.
+9. **Single-shot image generation nails seamless non-periodic textures, but fails diagonal periodic twist (`Thread C`).** `[seen]` Testing 2×2 tile sheets: **`05-sailcloth` (`0.83x/0.88x` LR/TB RMSE ratio), `06-wet-sand` (`1.31x/1.23x`), and `01-oak-dry` (`0.43x/1.12x`) truly meet cleanly on all 4 sides**; `02-oak-wet` (`1.62x/1.06x`) & `03-oak-split` (`1.98x/0.93x`) meet cleanly TB with faint LR grain/fiber breaks; **`04-tarred-rope` (`0.82x/2.00x`) fails vertical twist phase-locking even after retry**—periodic diagonal geometry needs procedural or offset-blended tiling.
+10. **Monochrome VFX masks (`Thread C`) come out engine-ready on first or second try.** `[seen]` All 14 white-on-black PNGs (`c/07`–`20`: 4 foam decay stages, 4 smoke puffs, 4 spray bursts, 2 drop sheets) achieved `border_mean ≤ 0.3` (pure `#000000` margin), `chroma_mean ≤ 1.12`, zero clipped borders, and crisp droplet/filament detail.
+
+---
+
+## Compact Per-Thread Findings (`[seen]`)
+
+**Thread A — Single-variable edits (`orig → 1 → 2 → 3`):**
+- `01-noon-breeze` (*fine water*): Eye sees stretched plastic snap into crisp dark-hollowed chop; brightness widens from narrow mid-tones to dark navy hollows + bright facets; detail drops from multi-m swells to cm ripples; color shifts grey-blue → saturated navy-teal + cool sky facets.
+- `02-sun-path` (*glints*): Eye sees the solid milky left sheet shatter into dark slate water with pinpoint diamonds; left troughs drop from clipped white to deep shadow; feature size shrinks from screen-wide blob to tiny foreground glints.
+- `03-storm-foam` (*whitecaps/streaks*): Eye sees smeared right bars turn into sharp crests, Langmuir windrows & gossamer lace (`-3`); brightness gains sunlit/shadowed ridge contrast; color splits warm peach-gold sunlit caps from cool slate shadows + faint teal sub-foam.
+- `04-bow-spray` (*bow spray*): Eye sees muddy smear & dark diagonal bar vanish into tearing liquid curtains & backlit droplets; color separates dark emerald-teal sheet core, white froth & golden mist halos.
+- `05-deck-wet` (*wet planks*): Eye sees flat grey planks & milky decals turn into dark mirror-slick espresso oak reflecting golden sail/mast & cool sky, with glossy seam rivulets & lacy foam edges.
+- `06-shore-foam` (*sand foam*): Eye sees flat white blotches turn into 3D bubbly scalloped spiderweb lace casting micro-shadows onto dark mirror-wet pebbles/sand, with golden-cream sunlit rims.
+
+**Thread D — Five weathers (`4 m` eye, `50°` lens, overcast noon; `normal` / `down` `[seen]`):**
+| Weather | Visual white % | `> 215` / `> 170` luma % | Darkest `p01` (n / d) | Brightest `p99` (n / d) | Smallest visible feature (`down`, ~3 m) |
+|---|---|---|---|---|---|
+| Calm | 0% | 0.00 / 23.9 (n), 0.00 / 1.3 (d) | 56 / 35 | 203 / 172 | 1.5–4 cm oily capillary wrinkles |
+| Breeze | ~1–3% | 0.14 / 15.8 (n), 0.51 / 12.1 (d) | 59 / 43 | 198 / 209 | 1.5–3 cm ripples, 5–10 mm foam flecks |
+| Strong wind | ~10–25% | 1.36 / 11.1 (n), 1.61 / 11.3 (d) | 57 / 46 | 218 / 220 | 2–4 cm chop, 1–2 cm lace ribs, 5–10 mm drops |
+| Storm | ~25–45% | 1.06 / 14.9 (n), 2.66 / 16.6 (d) | 45 / 34 | 216 / 225 | 2–5 cm chop, 1–3 cm foam webs, 3–8 mm spray |
+| Rain (calm) | 0% | 0.00 / 2.2 (n), 0.00 / 1.9 (d) | 40 / 39 | 181 / 178 | 1–2 cm ring crests & crowns, 3–6 mm stalks |
+
+---
+
+## Cost & What Didn't Work (Honest Disclosure)
+
+**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output):
+- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept).
+
+**What didn't work perfectly:**
+- **C1 tile seams:** `04-tarred-rope.png` has a diagonal twist phase jog on TB (`2.00x`) even after retry; `02-oak-wet` (`1.62x` LR) & `03-oak-split` (`1.98x` LR) have faint horizontal-grain edge breaks (still clean TB). `05-sailcloth` & `06-wet-sand` were losslessly palette-indexed (PSNR `> 46 dB`, zero seam edit) to stay under 2 MB.
+- **A `3-lace.jpg` split input & conservative steps:** `3-lace.jpg` was a stacked before/after strip; we cropped its bottom `after` panel to 16:9 for `06-shore-foam-1` and locked `-2`/`-3` to it. `03-storm-foam-1/2` stayed modest under tight pixel lock before `-3` jumped strongly; `04-bow-spray-3` & `06-shore-foam-3` slightly upgraded adjacent wave texture for blending.
+- **B chained background freeze:** Tight frame-to-frame `--input` locking froze distant background swells/clouds across multi-second spans (`01-gunsmoke`, `02-splash`, `04-deckwave`); a tiny bow stub disappeared between `01-gunsmoke-3s` and `10s`.
+- **D downward pitch & storm sky:** Top ~20% of `-down` views recedes ~10–20 m (~40–48° effective pitch vs strict 53°), and `04-storm-normal` darkened the nimbostratus sky (`181` vs `216–228`), depressing `> 215` pixel count vs `03-strong-normal` despite heavier foam.
+
+---
+
+## Complete File Catalog (78 Kept Files — All `gemini-nano-banana-3`)
+
+| File | T | Words Used to Make It |
+|---|---|---|
+| `a/01-noon-breeze-1.jpg` | A | Keep `01-noon-breeze` ship/sky/swells; subtle small wind wavelets, darker hollows |
+| `a/01-noon-breeze-2.jpg` | A | Keep `01-noon-breeze`; multi-scale sharp wind waves, darker navy-teal hollows |
+| `a/01-noon-breeze-3.jpg` | A | Keep `01-noon-breeze`; photographic nested chop & capillary ripples, deep navy hollows |
+| `a/02-sun-path-1.jpg` | A | Keep `02-morning-into-the-sun`; subtly split glare sheet into shimmer bands |
+| `a/02-sun-path-2.jpg` | A | Keep `02-morning-into-the-sun`; darken 60% glare sheet to slate troughs + sparkling ridges |
+| `a/02-sun-path-3.jpg` | A | Keep `02-morning-into-the-sun`; deep slate water + razor-sharp single pinpoint sun glints |
+| `a/03-storm-foam-1.jpg` | A | Keep `05-storm-from-above`; crisper breaking whitecap crests & cleaner foam lines |
+| `a/03-storm-foam-2.jpg` | A | Keep `05-storm-from-above`; sharper sunlit/shadowed crests, lacy ribbons & faint teal sub-foam |
+| `a/03-storm-foam-3.jpg` | A | Keep `05-storm-from-above`; gale whitecaps, spindrift, Langmuir windrows & spiderweb lace |
+| `a/04-bow-spray-1.jpg` | A | Keep `9-bow-after`; refine soft smear & coarse dots into cleaner wisps & fine droplets |
+| `a/04-bow-spray-2.jpg` | A | Keep `9-bow-after`; remove dark bar, add crisp frothy tearing sheets & golden droplets |
+| `a/04-bow-spray-3.jpg` | A | Keep `9-bow-after`; 1/2000s tearing translucent water curtains, ligaments & backlit droplets |
+| `a/05-deck-wet-1.jpg` | A | Keep `9-deck-after`; subtle damp wood sheen reflecting sky, soften milky decals |
+| `a/05-deck-wet-2.jpg` | A | Keep `9-deck-after`; dark soaked oak planks, glossy sky/sail reflections & seam rivulets |
+| `a/05-deck-wet-3.jpg` | A | Keep `9-deck-after`; rain-slicked oak, crisp distorted mast/sail reflections & lacy foam |
+| `a/06-shore-foam-1.jpg` | A | Bottom `after` of `3-lace` in 16:9; subtly crisper ragged foam lace on wet sand |
+| `a/06-shore-foam-2.jpg` | A | Lock to `06-shore-foam-1`; bubbly foam webs, scalloped sunlit rims & dark wet-sand cells |
+| `a/06-shore-foam-3.jpg` | A | Lock to `06-shore-foam-1`; macro 3D bubbly lace casting micro-shadows on wet sand/pebbles |
+| `b/01-gunsmoke-0p1s.jpg` | B | Side hull gunport, straight horizontal muzzle flame + tight white-cream burst, no turquoise |
+| `b/01-gunsmoke-0p3s.jpg` | B | From `0p1s`: flame retracted to dying ember, expanding bright white-cream cauliflower puff |
+| `b/01-gunsmoke-1s.jpg` | B | From `0p3s`: no flame, dense opaque chalk-white to pale-grey billowing cloud pushing right |
+| `b/01-gunsmoke-3s.jpg` | B | From `1s`: cloud detached from muzzle, drifting right & curling upward, looser grey-white folds |
+| `b/01-gunsmoke-10s.jpg` | B | From `3s`: muzzle clear, wider softer partly-translucent grey-white cloud in right half |
+| `b/01-gunsmoke-30s.jpg` | B | From `10s`: thinned stretched semi-transparent grey-white veil, horizon showing through |
+| `b/01-gunsmoke-90s.jpg` | B | From `30s`: hull & sea clear, faint ghostly grey-white haze far downwind at right edge |
+| `b/02-splash-0p05s.jpg` | B | Open overcast sea, violent impact cavity + low sharp outward radial white splash crown |
+| `b/02-splash-0p2s.jpg` | B | From `0p05s`: expanded splash crown + jagged central Worthington jet rising halfway |
+| `b/02-splash-0p5s.jpg` | B | From `0p2s`: outer crown collapsed, tall jagged Worthington jet peaking into overcast sky |
+| `b/02-splash-1s.jpg` | B | From `0p5s`: crater filled with boil, jet collapsing to broad dome & falling spray curtains |
+| `b/02-splash-2s.jpg` | B | From `1s`: dome collapsed below horizon, sky clear, low spray rain onto wide white boil ring |
+| `b/02-splash-5s.jpg` | B | From `2s`: zero airborne spray, wide ragged lacy white surface foam ring & damped ripples |
+| `b/03-breaker-1-rising.jpg` | B | Along-shore overcast beach, wet sand left, steep rising translucent green-grey swell |
+| `b/03-breaker-2-lip.jpg` | B | From `1-rising`: steeper concave face, thinned crest pitching left into feathered lip |
+| `b/03-breaker-3-curled.jpg` | B | From `2-lip`: crest curled into hollow cylindrical plunging barrel tube, spray off crest |
+| `b/03-breaker-4-falling.jpg` | B | From `3-curled`: barrel collapsed, lip slammed into trough exploding to turbulent whitewater |
+| `b/03-breaker-5-runup.jpg` | B | From `4-falling`: broad bright frothy white swash sheet rushing up wet dark sand/shingle |
+| `b/03-breaker-6-runback.jpg` | B | From `5-runup`: foam draining back exposing mirror-wet dark sand & thin lacy filaments |
+| `b/04-deckwave-1-arriving.jpg` | B | Unmanned sloped oak deck, stormy grey sky, dark foaming wave crest lipping over left rail |
+| `b/04-deckwave-2-ondeck.jpg` | B | From `1-arriving`: solid white-green seawater sheet crashing over left rail onto deck/hatch |
+| `b/04-deckwave-3-lowside.jpg` | B | From `2-ondeck`: outer wave subsided, churning ankle-deep foam surge hitting right scuppers |
+| `b/04-deckwave-4-pouring.jpg` | B | From `3-lowside`: left deck bare gleaming wet oak, frothy water gushing out right scuppers |
+| `b/04-deckwave-5-wet1min.jpg` | B | From `4-pouring`: 1 min later, surge gone, dark soaked glistening oak + tiny seam foam flecks |
+| `c/01-oak-dry.png` | C | Seamless 1:1 PBR albedo, dry salt-greyed horizontal oak planks, dark caulked seams, flat light |
+| `c/02-oak-wet.png` | C | Seamless 1:1 PBR albedo, dark water-soaked wet oak planks, black seams, shadowless zero glare |
+| `c/03-oak-split.png` | C | Seamless 1:1 PBR albedo, freshly split pale-blonde oak fibers straight horizontal, flat light |
+| `c/04-tarred-rope.png` | C | Seamless 1:1 PBR albedo, tightly laid vertical dark tarred 3-strand hemp ropes, flat light |
+| `c/05-sailcloth.png` | C | Seamless 1:1 PBR albedo, old woven off-white linen sailcloth, 2 vertical seams, salt mottling |
+| `c/06-wet-sand.png` | C | Seamless 1:1 PBR albedo, dark damp coastal wet sand with fine shell/mineral grit, zero glare |
+| `c/07-foam-1-fresh.png` | C | White-on-#000000 mask: stage 1 dense bright bubbly sea foam with small ragged holes |
+| `c/08-foam-2-medium.png` | C | White-on-#000000 mask: stage 2 medium lacy net of crisp white foam ribs & cellular holes |
+| `c/09-foam-3-thin.png` | C | White-on-#000000 mask: stage 3 thin stretched wispy white foam web filaments |
+| `c/10-foam-4-fading.png` | C | White-on-#000000 mask: stage 4 sparse broken fading white foam shreds (~5% area) |
+| `c/11-smoke-1.png` | C | White-on-#000000 VFX sprite: centered compact cauliflower gunsmoke puff, wide black margin |
+| `c/12-smoke-2.png` | C | White-on-#000000 VFX sprite: centered asymmetrical turbulent curling smoke puff |
+| `c/13-smoke-3.png` | C | White-on-#000000 VFX sprite: centered wind-sheared diagonal smoke puff |
+| `c/14-smoke-4.png` | C | White-on-#000000 VFX sprite: centered wispy dispersing translucent smoke plume puff |
+| `c/15-spray-1.png` | C | White-on-#000000 VFX sprite: centered explosive upward fan of white spray mist & droplets |
+| `c/16-spray-2.png` | C | White-on-#000000 VFX sprite: centered angled wind-driven bow spray sheet breaking into drops |
+| `c/17-spray-3.png` | C | White-on-#000000 VFX sprite: centered tall narrow cannonball splash column burst |
+| `c/18-spray-4.png` | C | White-on-#000000 VFX sprite: centered fine feathered sea-spray mist plume & outer pinpricks |
+| `c/19-drops-1-fine.png` | C | White-on-#000000 mask sheet: evenly scattered isolated tiny varied white water droplets |
+| `c/20-drops-2-streaks.png` | C | White-on-#000000 mask sheet: evenly distributed ~20° wind-slanted white rain/spray streaks |
+| `d/01-calm-normal.jpg` | D | 4m eye, 50° lens, overcast noon horizon, Beaufort 0–1 glassy swell, zero foam |
+| `d/01-calm-down.jpg` | D | 4m eye, 50° lens, steep down 3m away, overcast noon, dark glassy swell & cm ripples |
+| `d/02-breeze-normal.jpg` | D | 4m eye, 50° lens, overcast noon horizon, Beaufort 3–4 chop, sparse isolated whitecaps (~2%) |
+| `d/02-breeze-down.jpg` | D | 4m eye, 50° lens, steep down 3m away, overcast noon, 15–50cm wavelets, 1 small whitecap |
+| `d/03-strong-normal.jpg` | D | 4m eye, 50° lens, overcast noon horizon, Beaufort 6–7 rough waves, frequent whitecaps/windrows |
+| `d/03-strong-down.jpg` | D | 4m eye, 50° lens, steep down 3m away, overcast noon, steep slopes, breaker & lacy bubble webs |
+| `d/04-storm-normal.jpg` | D | 4m eye, 50° lens, overcast noon horizon, Beaufort 9–10 gale swells, heavy foam & spindrift |
+| `d/04-storm-down.jpg` | D | 4m eye, 50° lens, steep down 3m away, overcast noon, violent foam mats, flying spray & hollows |
+| `d/05-rain-normal.jpg` | D | 4m eye, 50° lens, overcast noon horizon, steady rain + calm sea, leaden swell & rain haze |
+| `d/05-rain-down.jpg` | D | 4m eye, 50° lens, steep down 3m away, overcast noon, edge-to-edge raindrop rings & crowns |
+| `e/01-broadside-line.jpg` | E | Wet waist deck, 3 ships 120–550m firing broadsides in smoke/rain, left amber twilight break |
+| `e/02-smoke-bank-flash.jpg` | E | Wet deck & gun, thick smoke bank 100–250m glowing orange inside, 2 masts above, 3rd at 500m |
+| `e/03-quarterdeck-rain.jpg` | E | Elevated wet quarterdeck past own rigging, 3 ships in smoke & heavy rain 150–600m, right dusk |
+| `e/04-close-engagement.jpg` | E | Tight deck view past wet cannons at rival ship ~100m firing broadside, 2 ships 350–600m |
+| `e/05-after-salvo-drift.jpg` | E | Seconds after salvo, choking backlit pale smoke rolling over wet deck, veiling 3–4 ships |
+| `e/06-twilight-squall.jpg` | E | Late-evening rain squall from wet deck w/ raindrop splashes, 3 dark ship silhouettes, 2 flashes |
