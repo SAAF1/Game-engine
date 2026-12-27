@@ -80,6 +80,8 @@ pub struct Without {
     pub rain_rings: bool,
     /// What wet things mirror of the scene.
     pub wet_mirror: bool,
+    /// Saving rays in that mirror: without this, each pixel looks three ways in every picture and not only in single ones.
+    pub one_mirror_ray: bool,
     /// Sharpness, dark corners and grain.
     pub finish: bool,
 }

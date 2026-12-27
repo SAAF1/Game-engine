@@ -510,7 +510,8 @@ fn dress_cameras(
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
         if !without.wet_mirror && step.wet_mirror(look.quality) {
-            camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits, sunlight, sun });
+            let (sky, one_ray) = (sky.reflections.clone(), !without.one_mirror_ray);
+            camera.insert(Gleam { sky, rotation, nits: scan.nits, sunlight, sun, one_ray });
         }
         let mut camera = commands.entity(last);
         camera.insert((
