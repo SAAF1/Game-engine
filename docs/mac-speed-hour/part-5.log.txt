@@ -1,0 +1,90 @@
+[2m2026-12-27T14:21:53.554925Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T14:21:53.555273Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T14:21:53.622147Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T14:21:53.651654Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T14:21:53.651708Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T14:21:53.682103Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle.scenario.ron (65v0)
+[2m2026-12-27T14:21:53.810357Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T14:21:54.014242Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T14:21:59.285361Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T14:21:59.308813Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+[2m2026-12-27T14:22:01.029977Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T14:22:02.602471Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(738, 415), views: 1 }
+[2m2026-12-27T14:22:04.369494Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:22:06.185117Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T14:22:10.407055Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+
+everything was drawn once before measuring: 17 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-27T14:22:12.419972Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  everything: frame 196.0 ms, graphics card 184.85 ms
+[2m2026-12-27T14:22:20.189819Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(738, 415), views: 1 }
+[2m2026-12-27T14:22:28.132754Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  33% drawn, not 44%: 16.70 ms of the graphics card, 9.8 ms of the frame
+[2m2026-12-27T14:22:36.141722Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:22:43.797049Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  25% drawn, not 44%: 13.38 ms of the graphics card, 29.0 ms of the frame
+  without the empty pass: 48.67 ms of the graphics card, -32.9 ms of the frame
+  four corner shading samples, not six: -2.53 ms of the graphics card, 11.4 ms of the frame
+[2m2026-12-27T14:23:23.209703Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:23:31.126151Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  all: 25%, no empty pass, four samples: 24.36 ms of the graphics card, -28.4 ms of the frame
+[2m2026-12-27T14:23:39.292801Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(738, 415), views: 1 }
+[2m2026-12-27T14:23:47.112201Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  33% drawn, not 44%: 13.44 ms of the graphics card, 27.3 ms of the frame
+[2m2026-12-27T14:23:54.822513Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:24:02.686336Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  25% drawn, not 44%: 19.27 ms of the graphics card, 30.6 ms of the frame
+  without the empty pass: -5.91 ms of the graphics card, 15.3 ms of the frame
+  four corner shading samples, not six: -3.37 ms of the graphics card, 16.2 ms of the frame
+[2m2026-12-27T14:24:41.994181Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:24:49.683118Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  all: 25%, no empty pass, four samples: 27.73 ms of the graphics card, 20.1 ms of the frame
+[2m2026-12-27T14:24:57.876487Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(738, 415), views: 1 }
+[2m2026-12-27T14:25:05.395952Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  33% drawn, not 44%: 6.95 ms of the graphics card, 69.2 ms of the frame
+[2m2026-12-27T14:25:13.588069Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:25:21.433805Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  25% drawn, not 44%: 20.40 ms of the graphics card, -4.7 ms of the frame
+  without the empty pass: 9.87 ms of the graphics card, -16.0 ms of the frame
+  four corner shading samples, not six: -34.01 ms of the graphics card, 16.0 ms of the frame
+[2m2026-12-27T14:25:56.806513Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(640, 360), views: 1 }
+[2m2026-12-27T14:26:04.531787Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  all: 25%, no empty pass, four samples: 32.28 ms of the graphics card, 16.1 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 140.48 ms (48.17 to 192.25)  frame 148.58 ms (53.51 to 196.47)
+  33% drawn, not 44%: graphics card 13.44 ms (6.95 to 16.70)  frame 27.27 ms (9.83 to 69.21)
+  25% drawn, not 44%: graphics card 19.27 ms (13.38 to 20.40)  frame 29.01 ms (-4.72 to 30.57)
+  without the empty pass: graphics card 9.87 ms (-5.91 to 48.67)  frame -15.96 ms (-32.91 to 15.27)
+  four corner shading samples, not six: graphics card -3.37 ms (-34.01 to -2.53)  frame 15.99 ms (11.43 to 16.21)
+  all: 25%, no empty pass, four samples: graphics card 27.73 ms (24.36 to 32.28)  frame 16.13 ms (-28.39 to 20.07)
+
+Everything, first: 184.85 ms of the graphics card, 196.0 ms of the frame. Last: 117.81 ms of the graphics card, 119.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 148.58 | 140.48 | 6.49 | 78.32 | 0.03 | 53.29 | 7.02 | 2560 x 1440
+  33% drawn, not 44%: 124.51 | 150.41 | 6.64 | 76.86 | 0.03 | 60.18 | 7.00 | 2560 x 1440
+  25% drawn, not 44%: 136.53 | 112.42 | 6.20 | 57.17 | 0.02 | 39.98 | 6.98 | 2560 x 1440
+  without the empty pass: 138.23 | 115.88 | 5.89 | 66.70 | 0.02 | 30.09 | 7.00 | 2560 x 1440
+  four corner shading samples, not six: 132.13 | 152.01 | 6.79 | 73.09 | 0.04 | 58.06 | 7.02 | 2560 x 1440
+  all: 25%, no empty pass, four samples: 134.02 | 127.80 | 5.95 | 68.19 | 0.02 | 49.06 | 6.98 | 2560 x 1440
+
+saved in results/part-5.txt
+[2m2026-12-27T14:26:12.039692Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(528589834112)

@@ -1,11 +1,27 @@
 Notes from the AI that ran the test on the Mac (2026-12-27)
 
-- Order: part 2 to 6 first, then part 1 again. The first try of part 1 was spoiled: its window was on another
-  desktop, so nearly every line was "SKIPPED, because the window stayed hidden". Its numbers are not included.
+ORDER AND CONDITIONS
+- Part 2 to 6 first, then part 1 again. The first try of part 1 was spoiled: its window was on another
+  desktop, so nearly every line was "SKIPPED, because the window stayed hidden". It had measured "everything"
+  at 16.2 ms before that. Its log is here as part-1-first-try.log.txt.
 - Other load: macOS's file sync service (fileproviderd) was seen using about 1 to 1.5 processor cores during that first
   try of part 1. In a look just after part 2 it was no longer among the busiest programs. A code editor with
   an AI and the chat app that ran this test stayed open.
-- Part 2 got through 1 round only, and two of its lines say NOT MEASURED. Differences below about 1 ms are
-  smaller than the spread of "everything" in that part (15.66 to 18.13 ms).
-- Seen on the real screen about 50 s into the first try of part 1, camera on deck: three solid black squares in
-  the picture in one screenshot, over the sea, a man's back and the stairs. Cause not looked into.
+- The first line of part-2.log.txt, "The benchmark is already running in another window", is my mistake: I started the
+  test a second time at 09:05:01. That start refused to run but emptied the log, so anything part 2 printed
+  before then is lost. The log goes on from 09:05:04. Part 2 itself was not stopped.
+- During part 3 (09:12 to 09:15) and part 4: graphics chip 99% busy, processor about 90% idle, no heat warning.
+
+SECTION 5, READINGS
+- refused.txt is empty: none of those words are in the logs of part 2 to 6 (part 6 still running) or the first try of part 1.
+- Copies of eng-view running: 1, read at 09:29 while part 6 ran. Not read between parts.
+- memory_pressure, same moment: System-wide memory free percentage: 40%
+- vm.swapusage, same moment: total = 5120.00M  used = 3791.38M  free = 1328.62M  (encrypted)
+  At 09:12 (part 3) it was: used = 3799.38M. So swap was already in use and did not grow.
+- Did the picture move during part 2? NOT KNOWN. I only checked that the window was on screen, I took no picture.
+  I will look when part 2 runs again.
+
+BLACK SQUARES
+- squares-1.png, the ship window alone: first try of part 1, 50 s after its start, in the first "everything" line,
+  camera on deck. Three solid black squares: over the sea, a man's back and the stairs. One picture only, so I can't say
+  whether they flicker. In one picture of part 3 (about a minute after its start) there were none.

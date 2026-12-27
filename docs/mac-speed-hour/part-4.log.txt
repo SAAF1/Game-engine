@@ -1,0 +1,94 @@
+[2m2026-12-27T14:15:47.734148Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T14:15:47.734504Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T14:15:47.806694Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T14:15:47.836549Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T14:15:47.836608Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T14:15:47.870463Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle.scenario.ron (65v0)
+[2m2026-12-27T14:15:48.005107Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T14:15:48.217161Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T14:15:53.369955Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+[2m2026-12-27T14:15:53.390331Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T14:15:54.979665Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T14:16:03.105338Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(1, 1), views: 1 }
+[2m2026-12-27T14:16:15.514374Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T14:16:41.162883Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(854, 480), views: 1 }
+
+everything was drawn once before measuring: 53 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-27T14:16:42.812933Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  everything: frame 220.1 ms, graphics card 170.95 ms
+  without shadows: -13.84 ms of the graphics card, 14.0 ms of the frame
+  without the sea: 156.15 ms of the graphics card, 130.5 ms of the frame
+  without people: 31.65 ms of the graphics card, 11.0 ms of the frame
+[2m2026-12-27T14:17:43.207946Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(1, 1), views: 1 }
+[2m2026-12-27T14:17:43.370872Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  without the mirror: -26.81 ms of the graphics card, 39.0 ms of the frame
+  without corner shading: 24.04 ms of the graphics card, 58.4 ms of the frame
+  without haze and drizzle: -21.64 ms of the graphics card, 7.4 ms of the frame
+  without glow: -43.23 ms of the graphics card, -22.3 ms of the frame
+  without the ships' ropes: -22.80 ms of the graphics card, -15.3 ms of the frame
+  without surface noise: -27.62 ms of the graphics card, -16.0 ms of the frame
+[2m2026-12-27T14:19:10.461353Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(854, 480), views: 1 }
+[2m2026-12-27T14:19:18.361432Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  the 44% alone, nothing built up to full size, simpler corner shading: -68.08 ms of the graphics card, 22.6 ms of the frame
+  without shadows: -2.20 ms of the graphics card, 32.6 ms of the frame
+  without the sea: 92.46 ms of the graphics card, 98.4 ms of the frame
+  without people: 50.04 ms of the graphics card, -19.1 ms of the frame
+[2m2026-12-27T14:20:13.395874Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(1, 1), views: 1 }
+[2m2026-12-27T14:20:13.505615Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  without the mirror: -25.57 ms of the graphics card, 13.5 ms of the frame
+  without corner shading: 34.72 ms of the graphics card, -6.6 ms of the frame
+  without haze and drizzle: 3.42 ms of the graphics card, -13.7 ms of the frame
+  without glow: -12.91 ms of the graphics card, -5.4 ms of the frame
+  without the ships' ropes: 33.03 ms of the graphics card, 20.3 ms of the frame
+  without surface noise: 38.98 ms of the graphics card, 1.1 ms of the frame
+[2m2026-12-27T14:21:38.062012Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(854, 480), views: 1 }
+[2m2026-12-27T14:21:45.672186Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+  the 44% alone, nothing built up to full size, simpler corner shading: 39.08 ms of the graphics card, 21.9 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything: graphics card 138.77 ms (50.96 to 228.19)  frame 141.34 ms (52.66 to 220.10)
+  without shadows: graphics card -2.20 ms (-13.84 to -2.20)  frame 32.59 ms (14.01 to 32.59)
+  without the sea: graphics card 156.15 ms (92.46 to 156.15)  frame 130.51 ms (98.37 to 130.51)
+  without people: graphics card 50.04 ms (31.65 to 50.04)  frame 11.00 ms (-19.11 to 11.00)
+  without the mirror: graphics card -25.57 ms (-26.81 to -25.57)  frame 38.96 ms (13.52 to 38.96)
+  without corner shading: graphics card 34.72 ms (24.04 to 34.72)  frame 58.43 ms (-6.62 to 58.43)
+  without haze and drizzle: graphics card 3.42 ms (-21.64 to 3.42)  frame 7.43 ms (-13.65 to 7.43)
+  without glow: graphics card -12.91 ms (-43.23 to -12.91)  frame -5.37 ms (-22.33 to -5.37)
+  without the ships' ropes: graphics card 33.03 ms (-22.80 to 33.03)  frame 20.29 ms (-15.34 to 20.29)
+  without surface noise: graphics card 38.98 ms (-27.62 to 38.98)  frame 1.05 ms (-15.99 to 1.05)
+  the 44% alone, nothing built up to full size, simpler corner shading: graphics card 39.08 ms (-68.08 to 39.08)  frame 22.64 ms (21.90 to 22.64)  WRONG SIZE: 1708 x 960, NOT the 1707 x 960 asked for, the window didn't fit
+
+Everything, first: 170.95 ms of the graphics card, 220.1 ms of the frame. Last: 139.92 ms of the graphics card, 141.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 141.34 | 138.77 | 6.37 | 69.00 | 0.04 | 51.18 | 7.03 | 2560 x 1440
+  without shadows: 177.97 | 190.52 | 1.43 | 97.43 | 0.62 | 83.28 | 7.04 | 2560 x 1440
+  without the sea: 24.38 | 24.69 | 5.32 | 1.67 | 0.02 | 10.82 | 7.03 | 2560 x 1440
+  without people: 139.66 | 125.49 | 5.35 | 61.30 | 0.06 | 53.39 | 7.07 | 2560 x 1440
+  without the mirror: 141.54 | 210.29 | 6.12 | 101.95 | 0.14 | 93.27 | 7.02 | 2560 x 1440
+  without corner shading: 121.39 | 155.54 | 6.31 | 77.39 | 0.20 | 63.38 | 7.03 | 2560 x 1440
+  without haze and drizzle: 128.62 | 151.40 | 6.46 | 92.50 | 0.27 | 67.74 | 3.52 | 2560 x 1440
+  without glow: 144.99 | 156.44 | 6.26 | 73.10 | 0.03 | 63.63 | 6.59 | 2560 x 1440
+  without the ships' ropes: 152.70 | 161.31 | 6.12 | 86.62 | 0.05 | 59.46 | 7.02 | 2560 x 1440
+  without surface noise: 172.28 | 168.48 | 6.87 | 87.32 | 0.04 | 62.36 | 7.03 | 2560 x 1440
+  the 44% alone, nothing built up to full size, simpler corner shading: 159.61 | 210.51 | 6.19 | 126.65 | 0.06 | 74.47 | 2.63 | 1708 x 960, NOT the 1707 x 960 asked for, the window didn't fit
+
+saved in results/part-4.txt
+[2m2026-12-27T14:21:53.015431Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(515167274880)

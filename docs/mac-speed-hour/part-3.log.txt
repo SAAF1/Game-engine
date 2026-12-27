@@ -1,0 +1,67 @@
+[2m2026-12-27T14:11:27.859421Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T14:11:27.859753Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T14:11:27.922081Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T14:11:27.950891Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T14:11:27.950945Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T14:11:27.984225Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle.scenario.ron (65v0)
+[2m2026-12-27T14:11:28.110681Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-27T14:11:28.315889Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 480, draws: 40, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T14:11:33.541903Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T14:11:33.563081Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(960, 540), views: 1 }
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+[2m2026-12-27T14:11:35.343802Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 73084, draws: 80, size: UVec2(853, 480), views: 1 }
+
+everything was drawn once before measuring: 17 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 177.0 ms, graphics card 216.47 ms
+  only what can cast into a map's part of the view: -5.99 ms of the graphics card, -4.5 ms of the frame
+  the lightest men in the near map too: -10.53 ms of the graphics card, -24.6 ms of the frame
+  nothing smaller than three dots: -9.21 ms of the graphics card, -11.3 ms of the frame
+  all three: 2.46 ms of the graphics card, -19.5 ms of the frame
+  without shadows: -81.84 ms of the graphics card, -35.5 ms of the frame
+  only what can cast into a map's part of the view: -39.66 ms of the graphics card, -8.0 ms of the frame
+  the lightest men in the near map too: -3.71 ms of the graphics card, 21.5 ms of the frame
+  nothing smaller than three dots: 19.88 ms of the graphics card, 26.1 ms of the frame
+  all three: 22.90 ms of the graphics card, 8.7 ms of the frame
+  without shadows: 6.96 ms of the graphics card, 6.8 ms of the frame
+  only what can cast into a map's part of the view: -10.08 ms of the graphics card, -36.6 ms of the frame
+  the lightest men in the near map too: -8.24 ms of the graphics card, 12.9 ms of the frame
+  nothing smaller than three dots: -17.16 ms of the graphics card, 48.4 ms of the frame
+  all three: -7.46 ms of the graphics card, -6.3 ms of the frame
+  without shadows: 38.63 ms of the graphics card, 28.2 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 137.11 ms (62.54 to 216.47)  frame 149.46 ms (61.27 to 180.93)
+  only what can cast into a map's part of the view: graphics card -10.08 ms (-39.66 to -5.99)  frame -7.98 ms (-36.59 to -4.50)
+  the lightest men in the near map too: graphics card -8.24 ms (-10.53 to -3.71)  frame 12.92 ms (-24.61 to 21.55)
+  nothing smaller than three dots: graphics card -9.21 ms (-17.16 to 19.88)  frame 26.13 ms (-11.35 to 48.43)
+  all three: graphics card 2.46 ms (-7.46 to 22.90)  frame -6.34 ms (-19.48 to 8.74)
+  without shadows: graphics card 6.96 ms (-81.84 to 38.63)  frame 6.76 ms (-35.50 to 28.22)
+
+Everything, first: 216.47 ms of the graphics card, 177.0 ms of the frame. Last: 62.54 ms of the graphics card, 94.5 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 149.46 | 137.11 | 6.24 | 71.71 | 0.03 | 54.44 | 7.03 | 2560 x 1440
+  only what can cast into a map's part of the view: 174.40 | 161.40 | 6.66 | 79.39 | 0.03 | 69.27 | 7.00 | 2560 x 1440
+  the lightest men in the near map too: 136.31 | 139.74 | 6.60 | 78.43 | 0.04 | 52.51 | 7.04 | 2560 x 1440
+  nothing smaller than three dots: 116.63 | 138.87 | 6.40 | 81.27 | 0.04 | 56.34 | 7.02 | 2560 x 1440
+  all three: 145.00 | 137.47 | 5.97 | 68.23 | 0.03 | 43.98 | 7.04 | 2560 x 1440
+  without shadows: 166.62 | 159.86 | 1.23 | 82.11 | 0.05 | 69.46 | 7.02 | 2560 x 1440
+
+saved in results/part-3.txt
+[2m2026-12-27T14:15:47.214031Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(523790845824)
