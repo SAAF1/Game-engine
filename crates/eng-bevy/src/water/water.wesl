@@ -1494,7 +1494,7 @@ fn falling(place: vec2<f32>, ground: Floor, here: Swash) -> Curl {
         c.heap * w.strength, c.longer * w.high * w.strength, c.stretch * w.strength);
 }
 
-/// Moves a corner of a square by up to half a cell onto the edge of the falling sheet. Cells that lie across that
+/// Moves a corner of a square that is close to it onto the edge of the falling sheet. Cells that lie across that
 /// sharp fold would show as saw teeth.
 fn onto_lip(rest: vec2<f32>) -> vec2<f32> {
     let ground = floor_at(rest);
@@ -1503,8 +1503,16 @@ fn onto_lip(rest: vec2<f32>) -> vec2<f32> {
         return rest;
     }
     let off = LIP * w.long - w.ahead;
-    let half_cell = 0.5 * SQUARE / SQUARE_CELLS * (abs(ground.way.x) + abs(ground.way.y));
-    return rest + ground.way * select(0.0, off, abs(off) <= half_cell);
+    // Of every two corners on either side of the edge at least one must move, or a tooth is left. Half a cell would do
+    // if the distance were exact, but it is an estimate.
+    let near = 0.65 * SQUARE / SQUARE_CELLS * (abs(ground.way.x) + abs(ground.way.y));
+    if abs(off) > near {
+        return rest;
+    }
+    let moved = rest + ground.way * off;
+    let below = floor_at(moved);
+    let again = front_at(moved, below, swash(moved, below, 0.0));
+    return moved + ground.way * clamp(LIP * again.long - again.ahead, -near, near);
 }
 
 /// Where the shore's own waves put the water that rests at `rest`.

@@ -231,3 +231,12 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Pictures:** `5-green-crest.jpg` (20 m/s, 38.8 s) and `5-no-seam.jpg` (37.6 s, a part enlarged twice. Both halves have the new green). Also looked at 10 m/s.
 - **Tried without success:** a test for the seam that looks for steps in the depth picture. The mesh rounds the step off, so it passed with the seam too, and it is gone again. The seam was only checked by eye.
 - **Left:** the needle at the end of the lip, and a faint glint where a curl begins.
+- **After merging Rain:** its rock in `scenarios/fake.scenario.ron` made three tests in `water/tests.rs` fail, because they hold the open sea against the simulation and don't draw ground. They take the rock out of their own scene now. No limit changed.
+
+**Step 6, a curl lands cleanly: done.**
+- **Causes:** the edge of the falling sheet rose again as soon as it had landed, while the sheet beside it was still falling, so the landing place stuck out as a needle. And a corner of the mesh just over half a cell from the edge stayed where it was, which left a tooth in the edge.
+- **Fix:** in `breaker.wesl` the hollow closes first, and its water comes out from under the edge as a low toe of foam. Only then does the heap swell. In `water.wesl`, `onto_lip` moves corners from a little further away, and corrects their place once more.
+- **Tests:** none of its own, the needle and the tooth were judged by eye. `waves_curl_over_near_the_camera_without_holes` covers the new shape.
+- **Cost:** one more height worked out for each corner that moves onto the edge, only on the squares near the camera. Not measured on a real GPU. **Off:** as for all curls, at `Quality::Low`.
+- **Pictures:** `6-clean-lip.jpg` (20 m/s, 39.2 s) and `6-landing.jpg` (10 m/s, 34.2 s, through a long lens). Also looked at 5 m/s.
+- **Left:** through a long lens the end of the edge still looks cut and not torn, and a faint glint where a curl begins.
