@@ -320,3 +320,11 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Cost: three noise lookups for pixels on a curl, none elsewhere. Not timed on a real GPU.
 - Left: the edge is torn only in the picture, not in its shape. Nothing splashes up where it lands. Yellow glints at the fold where a curl begins.
 - Tried without success: real gaps between the fingers. Their outline is the best of all, but from the beach one looks up through them into the empty inside of the wave and sees sky. Gaps that stay open until the edge lands: a black band on the bright beach.
+
+**Step 8, white water where a curl lands: done.** Pictures, the same moment and camera before and after: [`8-boil.jpg`](../../docs/pictures/2026-12-27-night/shore/8-boil.jpg), [`8-boil-near.jpg`](../../docs/pictures/2026-12-27-night/shore/8-boil-near.jpg).
+- Where the falling edge strikes, the water now bursts up again in lumps (`boil` in `breaker.wesl`), not everywhere at once and not equally high, and rolls on as white foam. Before it lay down as a smooth ramp. The foam's pattern is laid by where the lumps are and runs on down their sides, so it is hardly drawn out into threads.
+- Hooks outside my files: none. Look's `foam` is called a second time, unchanged.
+- Cost: only on the squares near the camera, and only for the part of a wave that is falling: four noise lookups for each corner of the mesh, and a second look at the foam's pattern for each pixel. Not timed on a real GPU. **Off:** as for all curls, at `Quality::Low`.
+- Also looked at 5 and 10 m/s.
+- Left: no mist or drops above it. Seen close, a few steep spots still show short threads.
+- Tried without success: 900 spray cards that burst up along the landing line (flat beige patches, some floating in the air). A second thin sheet standing up there (a picket fence). The same with real holes (one sees brown beach through the wave).

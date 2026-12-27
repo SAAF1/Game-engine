@@ -1893,6 +1893,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var fall = NO_CURL;
     // Leans the water's face where a wave falls over: there it is no sheet of heights.
     var leaning = vec3(0.0);
+    // On tumbling lumps patterns are laid by where the water is, and run on down their sides: towards the beach, or away.
+    var downhill = vec2(0.0);
     // How much deeper the water is a little further along the line of sight: much, where a steep front is seen.
     var beyond = 0.0;
     // How much light comes through a steep wave from behind: much, near its thin top.
@@ -1921,7 +1923,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             let to_east = shore_water(in.rest + vec2(step, 0.0), floor_at(in.rest + vec2(step, 0.0))) - at;
             let to_south = shore_water(in.rest + vec2(0.0, step), floor_at(in.rest + vec2(0.0, step))) - at;
             // Instead of the plain wave's slope, which `slope` holds.
-            leaning = normalize(cross(to_south, to_east)) - normalize(vec3(-own.x, 1.0, -own.y));
+            let face = normalize(cross(to_south, to_east));
+            leaning = face - normalize(vec3(-own.x, 1.0, -own.y));
+            downhill = select(-1.0, 1.0, dot(face.xz, ground.way) * face.y > 0.0) * ground.way;
             // Where a curl begins or ends its wall turns along the beach, and would catch a low sun that the rest of
             // the wave keeps from it.
             let lengthwise = vec3(-ground.way.y, 0.0, ground.way.x);
@@ -1953,7 +1957,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         // Broken water is lumpy.
         let lump = max(pixel, 0.04);
         let rough = surf * 0.8;
-        let place = select(in.rest + carried, in.world.xz + ground.way * in.world.y, fall.heap > 0.1);
+        let place = select(in.rest + carried, in.world.xz - downhill * in.world.y, fall.heap > 0.1);
         slope += rough * (vec2(lumps(place + vec2(lump, 0.0)), lumps(place + vec2(0.0, lump))) - lumps(place)) / lump;
     }
     // A thin film follows every pebble, as in `wet.wesl`.
@@ -1990,8 +1994,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let along = ground.way * fall.stretch;
     var froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
     if fall.heap > 0.0 {
-        // Lumps have no plain length along them, so there the foam's pattern is laid by where the water is.
-        let on_lumps = foam(in.world.xz + ground.way * in.world.y, surf, across.xz + ground.way * across.y, upward.xz + ground.way * upward.y);
+        let on_lumps = foam(in.world.xz - downhill * in.world.y, surf, across.xz - downhill * across.y, upward.xz - downhill * upward.y);
         let lumpy = smoothstep(0.0, 0.4, fall.heap);
         froth = Foam(mix(froth.cover, on_lumps.cover, lumpy), mix(froth.thick, on_lumps.thick, lumpy), mix(froth.slope, on_lumps.slope, lumpy));
     }
