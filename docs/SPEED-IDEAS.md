@@ -18,7 +18,7 @@ A line through the two sizes gives **about 31 ms that grow with the pixels and 2
 
 The parts overlap and come from different scenes, so they don't add up to 51.
 
-**The storm battle on a real M1 Pro, 2026-12-27** (`battle`, `Medium`, 2560×1440 with 44% of the pixels drawn, middle of 3 rounds; reports on the branch `mac/speed-results`):
+**The storm battle on a real M1 Pro, 2026-12-27** (`battle`, `--quality medium` at 2560×1440 with 44% of the pixels drawn, which the viewer calls "max", middle of 3 rounds; reports on the branch `mac/speed-results`):
 
 | ms | Every pixel follows a ray to the sea (part 4) | The sea is a mesh (part 7) |
 |---|---|---|
@@ -205,6 +205,14 @@ Judged from [ROUND6-PARADIGM-SHIFT.md](https://github.com/SAAF1/Game-engine/blob
 - **Test first:** one rough distance field per hull for smoke, spray and water inside. Not in place of Jolt, the meshes and the shadows, as Gemini wants: too coarse for deck, stairs and guns.
 - **Doubtful:** work for the Neural Engine. It shares its memory traffic with the graphics chip, wgpu can't reach it, and nothing slow today is of that kind.
 - **Known already:** shadows drawn again only where something moved (third round), and a machine that searches for faster shaders. That one now needs a Mac that is often free.
+
+## Seventh round: Gemini's stormy sea in 4 ms
+Judged from [ROUND6-SEA-4MS.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND6-SEA-4MS.md). Five ways to draw the sea, and Gemini throws most of them out itself. It started from 114 ms for the sea. With the mesh it is 3.5 to 6 ms already, so what is left to win here is about 3 ms.
+
+- **Measure, one switch each:** work out the mesh once a picture for depth and color; draw ships first and cut the inside of the hulls out of the sea, so that no sea pixel needs a depth of its own or the search through hull triangles; a lean shader for water in place of the full lighting.
+- **Take, for the look:** real curling lips, small meshes on the 20 to 40 crests near the camera that are breaking. Foam hides their seams.
+- **Take, for the look:** water on deck that stays, sloshes and parts around the guns. A small height map per deck may do it better than Gemini's blobs, which can look like mercury.
+- **No:** columns of the screen from front to back (a rolling camera breaks it), a sea made of repeated 3D waves (seams, and ships would float wrong), a quarter of the sea per picture (smears, and we build pictures up over time already).
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
