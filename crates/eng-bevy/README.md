@@ -52,6 +52,7 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
 - **Where drops land** they splash: within 14 m of the eye on decks, roofs, sea and beach. They also leave rings on water and in puddles (`drops.wesl`), and farther out
   small white spots. Clothes, hair and skin get as wet as everything else. Only `rain: Full` has the rings.
+- **Drips** (`cinema/drips.rs`) fall from yards, ropes, rails and the feet of sails that rain gets to, and go on until things are dry.
 - **Roofs** (`cinema/roofs.rs`) keep drops out: a picture of each object's highest surfaces, taken once from its triangles when it first rains. Only what is straight
   above counts, because nothing knows where walls are. Land and anything longer than 150 m is no roof, nor is what is narrower than 0.8 m. At most 4 objects count at a time, the nearest.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).

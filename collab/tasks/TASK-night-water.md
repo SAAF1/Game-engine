@@ -96,12 +96,12 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **The rain on deck:** nearly three times as many drops, most of them across the deck. Few catch the light well, most hardly do, and no two are as long or thick. So they no longer look like scratches.
 - **Why the deck stayed matte grey:** three things at once. The wet color was about six times too dark, so only the reflection was left to see. One puddle covered nearly the whole deck. And nothing but the plain sky was mirrored in it, which looks like grey paint.
 - **Now:** wet wood keeps half its light and more of its color, no two boards shine alike, puddles fill shallow hollows from the seams, and stone, sailcloth, rope and earth each get wet in their own way (`surface/surface.wesl`). Wet floors also mirror what stands on them: the new pass `cinema/gleam.*` looks for it in the picture.
-- **Rain wets by itself**, a drizzle too: `how_wet` in `surface/mod.rs`. So the overcast light of the looks, which has always asked for a drizzle of 0.35, now has a wet deck. `wetness:` still sets the least.
+- **Rain wets by itself**, a drizzle too: `how_wet` in `surface/mod.rs`. So the overcast light of the looks, which has always asked for a drizzle of 0.35, now has a wet deck. `wetness:` still sets the least. The deck gets wet within 15 s and dries within four minutes (`HowWet` in `surface/wet.rs`).
 - **Also fixed from step 1:** in rain, a hard-edged piece of sea was missing at the shore. Rain now reads the depth of the finished picture, because the early one leaves out shallow water.
 - **Cost:** the surface shader costs the same when dry, and a little more noise when wet. `gleam` is one full-screen pass that only runs while something is wet. It stops at once on dry pixels and reads the depth about 30 times on wet ones. I expect at most 1 ms at 2560×1440 on an M1 Pro. **Not measured.**
 - **Off switch:** `wet_mirror: false` in a quality step. Left out, only `medium` has it.
 - **Hooks elsewhere:** `character/` (one number, `wet`, for clothes, hair and skin), `cinema/mod.rs`, `cinema/file.rs`, and `draw` in `cinema/haze.rs` is visible to `gleam`, which must come before it.
-- **Left:** the mirror only knows what the picture shows, so things beyond its edge are missing in it. Sails darken only a little. Clothes get wet all over at once, also under a roof. Straight down in overcast light, a puddle shows a highlight of the light that stands for the clouds.
+- **Left:** the mirror only knows what the picture shows, so things beyond its edge are missing in it. Clothes get wet all over at once, also under a roof. Straight down in overcast light, a puddle shows a highlight of the light that stands for the clouds.
 - **Tried without success:** shifting the steps of each pixel, which turned the edges of reflections into dots, and longer steps, which jumped over the bulwark.
 
 **Step 3, where drops land: done.** Pictures: [`3-rings.jpg`](../../docs/pictures/2026-12-27-night/rain/3-rings.jpg), [`3-beach.jpg`](../../docs/pictures/2026-12-27-night/rain/3-beach.jpg), [`3-man.jpg`](../../docs/pictures/2026-12-27-night/rain/3-man.jpg).
@@ -113,6 +113,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Hooks elsewhere:** `water/water.wesl` (five lines, "fallen") and `water/mod.rs`.
 - **Left:** rings also show on water inside the boathouse. What the wet deck mirrors besides the sky isn't rippled. Water beside a ship gets splashes even where her side leans out over it. A splash and a ring don't start in the same spot.
 - **Tried without success:** rings as fine as real ones. From a man's height they were thinner than a pixel, so they are now larger and steeper than in nature.
+
+**After the review of steps 2 and 3:** the mirror looks three ways at once and ends softly, puddles cover about a tenth of a level floor, near drops are thinner and fainter, and splashes are dimmer and no two alike. The material's binding 103 holds rain, time and all wet places (layout in `surface.wesl`); 101 and 102 stay free for Speed. New tests: `reflections_in_a_film_end_softly`, `drops_ring_and_burst_on_a_wet_floor`. Hooks since the merge: haze in Shore's `water/wet.*`, `shore::parts` in `water/mod.rs`, and a rock in `scenarios/fake.scenario.ron`, because `cargo xtask shaders` failed on the lead's branch: no scene used `water/wet.wesl`.
+
+**Step 4, drips and soaked sails.** Pictures: PICTURES4
+- **Drips** (`cinema/drips.rs`, `drip` in `cinema/rain.wesl`) hang and fall from the undersides of yards, ropes and rails and from the feet of sails, wherever rain gets to and there is a fall below. One place in twelve pours. They let go of the ship's movement, go with the wind, and go on after the rain until things are dry.
+- **Sails** soak from the head down in 90 s, in some lines faster than in others, and dry the same way (`Sails` in `surface/wet.rs`). A drizzle never reaches the foot. `surface/sails.rs` works out how far down its sail each corner is and keeps it in the vertex color, so no model needs to be cooked again.
+- **Cost:** at most 5,000 drips for each of the four nearest objects, each a small streak that is thrown away when dry, far or sheltered. Sails cost one more noise. I expect 0.2 ms at 2560×1440 on an M1 Pro. **Not measured.** Finding the places happens once for each object, together with its roof, and is **not timed**.
+- **Off switch:** `rain:` again. `Few` has a third of the drips.
+- **Left:** places are found in the model as it stands, so sails that move in the shader or are set anew drip from where they were. Rain does not feed Splash's `Wash` yet: it wasn't on `night/splash` when this was written.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
