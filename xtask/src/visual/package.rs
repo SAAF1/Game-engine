@@ -335,7 +335,7 @@ Double-click \"sail-beautiful\". If it stutters, close it and try \"sail-smooth\
 
 Space goes to the next stop of a tour that shows what the engine can do. B goes back. H shows all the other keys.
 C: stay with the ship, or fly freely while she sails on. L: the light. P: smooth, beautiful or max. X: leave out one
-effect to see what it does. T: wet or dry. Drag, scroll and W A S D move you around. Escape: quit.
+effect to see what it does. T: wet or dry. Drag, scroll and W A S D move you around. Escape twice: quit.
 ";
 
 const PLAY: &str = "\n\

@@ -14,7 +14,7 @@ use bevy::{
     camera::visibility::RenderLayers,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    window::PrimaryWindow,
+    window::{PrimaryWindow, WindowMode},
 };
 use eng_sim::{Follow, Light};
 use font8x8::{BASIC_FONTS, UnicodeFonts};
@@ -35,7 +35,7 @@ pub const KEYS: [&str; 14] = [
     "- and =     faster or sharper picture",
     "R           start again",
     "F           full screen",
-    "H           hide or show this. Escape: quit",
+    "H           hide or show this. Escape twice: quit",
 ];
 
 const LIGHTS: [Light; 4] = [Light::Sunset, Light::Morning, Light::Noon, Light::Overcast];
@@ -182,6 +182,8 @@ struct Showing {
     now: Option<Shown>,
     stop: Option<usize>,
     help: bool,
+    /// Seconds in which Escape quits.
+    leaving: f32,
 }
 
 /// Text at the bottom of the picture.
@@ -215,7 +217,8 @@ fn choose(
     (data, frame, tour): (Res<SceneData>, Res<CurrentFrame>, Res<Tour>),
     (mut look, mut without): (ResMut<Look>, ResMut<Without>),
     mut mirror: ResMut<WaterMirror>,
-    mut sharpness: ResMut<Sharpness>,
+    (mut sharpness, window): (ResMut<Sharpness>, Single<&Window, With<PrimaryWindow>>),
+    mut exit: MessageWriter<AppExit>,
     mut around: ResMut<Around>,
     mut cut: ResMut<crate::models::CameraCut>,
     mut showing: ResMut<Showing>,
@@ -226,6 +229,15 @@ fn choose(
     let before = *showing.now.get_or_insert(Shown { light: look.light, level, left_out: LeftOut::Nothing, wet: false });
     let mut now = before;
     let mut say = None;
+    let passed = time.delta_secs().min(0.5);
+    showing.leaving = (showing.leaving - passed).max(0.0);
+    if keys.just_pressed(KeyCode::Escape) {
+        if showing.leaving > 0.0 {
+            exit.write(AppExit::Success);
+        }
+        showing.leaving = 5.0;
+        say = Some("Press Escape again to quit".into());
+    }
     if keys.just_pressed(KeyCode::KeyL) {
         now.light = after(&LIGHTS, now.light);
         say = Some(format!("Light: {}", now.light()));
@@ -289,7 +301,7 @@ fn choose(
     } else if say.is_some() {
         showing.help = false;
     }
-    caption.left = (caption.left - time.delta_secs().min(0.5)).max(0.0);
+    caption.left = (caption.left - passed).max(0.0);
     let state = format!("{}, {}, {}{}", now.light(), now.level(), now.left_out(), if now.wet { ", wet" } else { "" });
     if let Some(say) = say {
         caption.lines = vec![say, format!("Now: {state}"), "Space: next   H: all keys".into()];
@@ -297,8 +309,13 @@ fn choose(
     } else if showing.help {
         let keys = KEYS.iter().skip(if stops == 0 { 1 } else { 0 }).map(|line| line.to_string());
         caption.lines = keys.chain([String::new(), format!("Now: {state}")]).collect();
-    } else if caption.left == 0.0 && !caption.lines.is_empty() {
-        caption.lines.clear();
+    } else if caption.left == 0.0 {
+        // A full screen has no title to read it in.
+        let full = window.mode != WindowMode::Windowed;
+        let speed = full.then(|| format!("{:.0} pictures a second", sharpness.last_fps));
+        if caption.lines != Vec::from_iter(speed.clone()) {
+            caption.lines = speed.into_iter().collect();
+        }
     }
 }
 
