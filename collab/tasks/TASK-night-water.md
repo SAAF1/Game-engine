@@ -249,7 +249,7 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **The white patches on the rail were puddles.** Splash asks for 0.55 at most, which leaves none, but wet places add up. Many small splashes now add up to 0.7 and no more, wet through without puddles. One that brings more by itself, and rain, leave puddles as before.
 - **For Rain:** the lead let me change this in your `surface/surface.wesl` (`splashed` and the wet part) and `surface/wet.rs` (`SOAKED`). It costs no texture read. Rain wets the same wood, so a deck in rain is browner too.
 - **Left:** the threads fade out some 15 m away. The dull part of the rail still sparkles in single pixels.
-- **Checks of steps 10 and 11:** all but one of the 258 tests of `eng-bevy` pass. `no_crest_is_skipped_in_a_wind` fails, as on the shared branch; `night/speed` repairs it. `cargo xtask shaders` stopped at `rain.wesl … never used by this scene` before the merge, which Rain repairs; all 77 shaders load when checked by hand.
+- **Checks of steps 10 and 11:** of the 258 tests of `eng-bevy` 251 pass, 6 are always left out unless asked for, and 1 fails: `no_crest_is_skipped_in_a_wind`, as on the shared branch; `night/speed` repairs it. `cargo xtask shaders` stopped at `rain.wesl … never used by this scene` before the merge, which Rain repairs; all 77 shaders load when checked by hand.
 
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.

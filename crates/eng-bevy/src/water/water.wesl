@@ -2827,16 +2827,20 @@ fn vertex(in: Vertex) -> Card {
             let here = floor_at(rest);
             var top = raise(rest, 0.5, false);
             top = mix(top, vec3(rest.x, sea.level + swash(rest, here, 0.0).height, rest.y), here.share);
-            let v = vec3(0.0, (0.8 + 2.2 * up * most) * select(1.0, 0.6, mist), 0.0);
+            // The wind climbs the back of the wave and lifts the mist off its top.
+            let v = vec3(0.0, select(0.8 + 2.2 * up * most, 1.0 + 1.6 * up * most, mist), 0.0);
             place = top + max(thrown(v, age), vec3(0.0, -0.1, 0.0));
             let strays = 5.0 * (chance(card, seed, 3u) - 0.5) * vec2(-way.y, way.x);
             place += vec3(strays.x, 0.0, strays.y) * age;
             velocity = vec3(way.x * speed + strays.x, 0.0, way.y * speed + strays.y) + thrown_speed(v, age);
             water = top.y;
-            life = 0.6 + 0.85 * up;
-            size = larger * select(0.18 + 0.3 * age, 0.3 + 0.6 * age, mist) * (0.5 + 0.9 * chance(card, seed, 4u));
+            life = select(0.6 + 0.85 * up, 0.9 + 0.6 * up, mist);
+            size = larger * select(0.18 + 0.3 * age, 0.45 + 1.2 * age, mist) * (0.5 + 0.9 * chance(card, seed, 4u));
             place.y += 0.4 * size;
-            dense = most * (1.0 - wide * wide * wide * wide) * shown;
+            dense = smoothstep(0.2, 0.7, most) * (1.0 - wide * wide * wide * wide) * shown;
+            // Thick only where it leaves the crest. Above that it is a veil.
+            // Far away a few large cards stand for many, so each has to be thin.
+            dense *= select(1.0, (1.25 - 0.85 * up) * select(1.0, 0.45, far), mist);
         }
     }
     let part = age / life;
@@ -2864,8 +2868,8 @@ fn vertex(in: Vertex) -> Card {
         on = normalize(level + cross(to_eye, level) * askew) * select(-1.0, 1.0, blown >= 0.0);
     }
     let side = cross(on, to_eye) * select(-1.0, 1.0, chance(card, seed, 8u) < 0.5);
-    let long = drawn * (1.0 + select(min(0.03 * fast, 0.3), min(0.12 * abs(blown), 1.5), mist));
-    let broad = drawn * select(1.0, 0.55, mist);
+    let long = drawn * (1.0 + select(min(0.03 * fast, 0.3), min(0.2 * abs(blown), 2.4), mist));
+    let broad = drawn * select(1.0, 0.38, mist);
     out.world = place + side * in.position.x * broad + on * in.position.y * long;
     out.position = position_world_to_clip(out.world);
     // The tiles of the picture: see `clusters` in `splash.rs`.
@@ -2873,7 +2877,7 @@ fn vertex(in: Vertex) -> Card {
     let streaks = select(8u + four % 2u, 6u + four % 2u + 4u * (four / 2u), fast > 1.5 && card < BURST_CARDS);
     let tile = select(select(four + four / 3u, streaks, part > 0.15), 12u + four, mist);
     let shrunk = in.position.xy * 0.49;
-    let torn = vec2(in.position.x * broad, in.position.y * long * 0.5) + 64.0 * vec2(chance(card, seed, 7u), chance(card, seed, 9u));
+    let torn = vec2(in.position.x * broad, in.position.y * long * 0.3) + 64.0 * vec2(chance(card, seed, 7u), chance(card, seed, 9u));
     out.sheet = vec4((vec2(f32(tile % 4u), f32(tile / 4u)) + 0.5 + shrunk) / 4.0, torn);
     out.normal = on;
     out.corner = vec2((out.world.y - water) / drawn, 0.0);
@@ -2948,7 +2952,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         let p = in.sheet.zw + 16.0;
         let coarse = noise_at(p, 2.0) * 0.55 + noise_at(p + 5.0, 4.0) * 0.45;
         let finer = mix(noise_at(p + 9.0, 16.0) * 0.6 + noise_at(p + 3.0, 32.0) * 0.4, 0.5, smoothstep(0.02, 0.08, pixel));
-        let wisps = smoothstep(0.34, 0.66, coarse + 0.5 * (finer - 0.5) - 0.2 * in.state.y);
+        let wisps = smoothstep(0.36, 0.74, coarse + 0.6 * (finer - 0.5) - 0.15 * in.state.y);
         alpha = 0.9 * water.b * wisps * (1.0 - in.state.y);
     }
     // Where it meets the water there is no edge.
