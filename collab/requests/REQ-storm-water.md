@@ -28,7 +28,7 @@ In `@saaf1`'s words: "waves on land are a F- minus, waves crashing against the h
 `scenarios/live_sunset.scenario.ron` with `wind_speed_10m: 20.0` in its sea, from the camera `shore`. For 2, drop a crate beside the ship.
 
 ## Done when
-- [ ] 1: a test that water at the edge of the beach never stands higher than a real wave could, at 5, 10 and 20 m/s
+- [x] 1: a test that water at the edge of the beach never stands higher than a real wave could, at 5, 10 and 20 m/s
 - [ ] 2 to 4: a clip of a crate dropped in the sea, a wave against the side, and the deck getting wet and drying
 - [ ] 5: before/after pictures from 2 m and 50 m away
 - [ ] `@saaf1` grades each one again
