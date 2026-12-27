@@ -328,6 +328,16 @@ Judged from [ROUND9-UNUSUAL-WATER-OPTICS.md](https://github.com/SAAF1/Game-engin
 - **Later:** lanterns stretched over dark water with the night light, the view from under water, light patterns on a shallow bottom, muddy river mouths.
 - **Two swells that cross** belong in the simulation's list of waves, not in the picture alone, or ships would float on other water than one sees.
 
+## Eleventh round: Gemini on what we measured
+Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND11.md) against the code of `night/speed`. Its best round: most of it starts from our own numbers. It gives no promise of a time, and neither do we. (Round ten went straight to the speed job.)
+- **Right, and it changes our numbers:** the lines "without the sea" only hide the sea's mesh. The waves are still worked out (`work_out` in `view_grid.rs`) and the mirror still drawn (`mirror.rs`). So ship, men and end of picture cost less than the 14 to 20 ms we wrote down, and the sea more.
+- **Take first, ship trails:** one picture of the sea from above that remembers foam, bubbles and calmed ripples for all ships. Each pixel reads it once instead of walking along each ship's path. The same picture can hold the rings of cannonballs and foam that is minutes old. Test it against one small picture per ship.
+- **Take, rain:** no drizzle over the whole picture, only over what is dark. Against a bright sky real rain can't be seen.
+- **Try, sharper and cheaper at once:** the smoothing over pictures wipes away ripples, because it can't follow them. Put the finest ripples and glints in after it, at full size. Then the rest could be drawn smaller still. Nobody knows yet what the extra light on the water costs there.
+- **Try, waves worked out less often:** long ones once or twice a second, short ones a few times, with a smooth curve between.
+- **For ten ships that differ:** `Surface` in `surface/mod.rs` isn't `#[bindless]`, so each material is bound by itself. Dirt and wear baked into pictures once. Far ships as flat pictures with depth, one renewed at a time.
+- **Not right:** the mesh that adds up all waves for each point is the old one, `corners.rs` reads finished points. Two ripple pictures that slide over each other show from a mast, so first work ours out less often. Taking away the light we add to far water is a question of looks, not of speed.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
