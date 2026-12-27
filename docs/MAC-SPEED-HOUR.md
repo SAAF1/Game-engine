@@ -46,9 +46,12 @@ Otherwise show the owner the text of the files to paste into the other chat.
 
 **Black squares in the picture:** if you see any, note the part, the seconds since its start and the line it was measuring. If you can, also save a picture of the ship window alone, never of the rest of the screen, as `docs/mac-speed-hour/squares-N.png`.
 
+**If the owner asks you to look at section 5 now, do its step 1 and the readings of step 2 at once, while the parts go on, and push.**
+
 ## 5. Before a second package: parts 2 and 3 don't fit together
 Part 2 says 17 ms a frame for "everything" and has no graphics card times. Part 3 says 149 ms for the same picture, with the card at 137 ms. At least one is wrong. After the last part, please:
 1. Copy what each run printed next to its results, without paths under `/Users`: `for n in 1 2 3 4 5 6; do sed 's#/Users/[^/ ]*#~#g' ../mac-speed-test/results/part-$n.log | tail -n 150 > docs/mac-speed-hour/part-$n.log.txt; done`
+   Then look for refused work: `grep -nE "command buffer|Insufficient Memory|abort|Timeout|Ignored|ERROR|lost" ../mac-speed-test/results/part-*.log | sed 's#/Users/[^/ ]*#~#g' | cut -c1-300 | head -60 > docs/mac-speed-hour/refused.txt`. An empty file is an answer too.
 2. Add to `notes.txt`: how many copies of `eng-view` are running (`pgrep -x eng-view | wc -l`, it should be 0 between parts), the last line of `memory_pressure`, the line `sysctl vm.swapusage`, and whether the picture moved, stood still or was black during part 2.
 3. Run part 2 again as `part-2-again.txt`, with nothing else busy, and push it all. Keep the first one.
 
