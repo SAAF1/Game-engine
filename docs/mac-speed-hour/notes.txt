@@ -1,0 +1,11 @@
+Notes from the AI that ran the test on the Mac (2026-12-27)
+
+- Order: part 2 to 6 first, then part 1 again. The first try of part 1 was spoiled: its window was on another
+  desktop, so nearly every line was "SKIPPED, because the window stayed hidden". Its numbers are not included.
+- Other load: macOS's file sync service (fileproviderd) was seen using about 1 to 1.5 processor cores during that first
+  try of part 1. In a look just after part 2 it was no longer among the busiest programs. A code editor with
+  an AI and the chat app that ran this test stayed open.
+- Part 2 got through 1 round only, and two of its lines say NOT MEASURED. Differences below about 1 ms are
+  smaller than the spread of "everything" in that part (15.66 to 18.13 ms).
+- Seen on the real screen about 50 s into the first try of part 1, camera on deck: three solid black squares in
+  the picture in one screenshot, over the sea, a man's back and the stairs. Cause not looked into.
