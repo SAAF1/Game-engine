@@ -1059,7 +1059,7 @@ mod tests {
                     change.map_size.is_some(),
                     change.one_shadow_sample,
                     change.less_in_shadows != first.less_in_shadows,
-                    change.skip_empty_pass,
+                    change.skip_empty_pass != first.skip_empty_pass,
                     change.join != first.join,
                     change.fewer_corner_samples,
                     change.without_overlay.is_some(),
