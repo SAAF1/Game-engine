@@ -17,11 +17,11 @@ uname -m; pmset -g batt | head -1; pmset -g | grep -i lowpowermode; df -h . | ta
 It needs `arm64`, the charger, Low Power Mode off (`0`) and 2 GB free. Ask the owner to close games, video calls and browsers with many tabs, and not to use the Mac during a part.
 
 ## 2. Get the program
-`RUN` and `SUM` are at the end of this file, under "Which package".
+`RUN`, `NAME` and `SUM` are at the end of this file, under "Which package".
 ```sh
-gh run download RUN -R SAAF1/Game-engine -n mac-speed-test -D .
+gh run download RUN -R SAAF1/Game-engine -n NAME -D .
 echo "SUM  mac-speed-test.tar.gz" | shasum -a 256 -c -
-tar -xzf mac-speed-test.tar.gz && cd mac-speed-test && cat parts.txt
+tar -xzf mac-speed-test.tar.gz && cd mac-speed-test && cat commit.txt parts.txt
 ```
 **If the check doesn't say `OK`, don't run it.** Tell the owner.
 
