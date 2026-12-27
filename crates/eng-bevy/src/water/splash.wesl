@@ -53,8 +53,8 @@ fn left_by_hull(m: Mark, d: vec2<f32>) -> Left {
     let coarse = smooth_noise(d * 1.3 / m.size + m.seed);
     let fine = smooth_noise(d * 4.0 / m.size + m.seed + 9.0);
     let off = length(vec2(out - 0.35 * spread, along) / vec2(0.75 * spread, m.half + 0.4 * spread)) + 0.7 * (coarse - 0.5) + 0.25 * (fine - 0.5);
-    let there = m.much * smoothstep(1.0, 0.35, off) * smoothstep(0.0, 0.5, t);
-    left.foam = there * (0.75 * exp(-old * 5.0) + 0.45 * (1.0 - old) * (0.4 + 0.6 * fine)) * smoothstep(1.0, 0.7, old);
+    let there = m.much * (1.0 - smoothstep(0.35, 1.0, off)) * smoothstep(0.0, 0.5, t);
+    left.foam = there * (0.75 * exp(-old * 5.0) + 0.45 * (1.0 - old) * (0.4 + 0.6 * fine)) * (1.0 - smoothstep(0.7, 1.0, old));
     left.milky = there * exp(-t / 1.8);
     return left;
 }
@@ -84,7 +84,7 @@ fn left_by(m: Mark, rest: vec2<f32>, pixel: f32) -> Left {
     let ring = exp(-off * off * select(1.0, 0.45, off < 0.0)) * (1.0 - smoothstep(0.35, 1.0, old));
     let inside = (1.0 - smoothstep(0.75 * edge, edge, r)) * (1.1 * exp(-old * 11.0) + 0.32 * exp(-old * 2.5) * fine);
     left.foam = max(ring * (0.42 + 0.6 * fine + 0.35 * exp(-old * 5.0)), inside) * smoothstep(0.0, 0.3 * beat, t);
-    left.foam *= smoothstep(1.0, 0.8, old);
+    left.foam *= (1.0 - smoothstep(0.8, 1.0, old));
     left.milky = (1.0 - smoothstep(0.3 * edge, 1.15 * edge, r)) * exp(-t / (1.0 + 1.5 * m.size));
 
     // Rings of waves run out from where the water closed again (Cauchy and Poisson): the longer, the faster.
@@ -93,7 +93,7 @@ fn left_by(m: Mark, rest: vec2<f32>, pixel: f32) -> Left {
         let k = turned / r;
         let long = k * m.size;
         let there = smoothstep(0.3, 1.4, long) * exp(-long * long / 14.0) * min(1.0, 1.6 * m.size / r);
-        let seen = exp(-0.7 * k * k * pixel * pixel) * smoothstep(1.0, 0.7, r / m.reach) * smoothstep(1.0, 0.6, old);
+        let seen = exp(-0.7 * k * k * pixel * pixel) * (1.0 - smoothstep(0.7, 1.0, r / m.reach)) * (1.0 - smoothstep(0.6, 1.0, old));
         left.slope = d / r * (0.32 * there * seen * sin(turned));
     }
     return left;

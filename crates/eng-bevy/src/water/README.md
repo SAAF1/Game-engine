@@ -16,8 +16,11 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `aboard.rs`, `aboard.wesl` | How wet every place on a ship is after spray came on board, for any material to ask |
 | `aboard_film.wesl` | A film of water on deck, until materials ask that themselves |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
-| `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
+| `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
+| `wet.rs`, `wet.wesl` | Wet ground above the water, as far as each of the last waves came. At low quality it is evenly damp |
+| `swash.wesl` | How far a wave runs up a beach, for both the water and the wet ground |
 | `shore.rs` | How deep the water is near land and when waves arrive there |
+| `breaker.rs`, `breaker.wesl` | Waves that curl over at a beach near the camera |
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
@@ -47,6 +50,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **What thrown water reaches gets wet** (`aboard.rs`). Each of the nearest 8 ships has a map of 8 by 32 squares, seen from above. It follows from the hits and splashes of the last half minute, so the same moment always has the same wet places. The deck is dry again after 34 s, and rooms below it stay dry. A material that wants to know binds `Wetted::buffer` as `#[storage(110, read_only)]` and calls `wetness_at(world)` from `aboard.wesl`, which gives 0 to 1.
 - **Much water runs** (`Wash` in `aboard.rs`): over the deck to the side that lay low since it landed, as the recorded trail says, and
   out through the scuppers in 14 s. It moves only sheets of foam on the planks, and nothing in the simulation.
-- **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
+- **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, or up to 9 m under high waves, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
+- **Waves curl over within 26 m of the camera,** in the picture only. A sheet of heights can't hang over, so there the water is also moved towards the beach, on a finer mesh. Things that float take no part in it. Set `Quality::Low` to leave it out.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.

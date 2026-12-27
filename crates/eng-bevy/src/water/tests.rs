@@ -1,8 +1,10 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
+mod shore;
 mod wind;
 
 use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
+use crate::look::Quality;
 use crate::play::{TRAIL_STEP, TrailPoint, Trails};
 use crate::{
     bevy_plugins,
