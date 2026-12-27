@@ -24,6 +24,9 @@ struct SurfaceTerms {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
 
+/// How much corners darken sunlight: 0 not at all, 1 fully.
+const CORNERS_IN_SUN: f32 = 0.7;
+
 /// Smooth noise from 0 to 1, with lumps about one unit wide. All eight corners of a cell are hashed at once.
 fn noise(p: vec3<f32>) -> f32 {
 @if(CONSTANT_NOISE) {
@@ -246,14 +249,30 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         color *= mix(vec3(0.86, 0.85, 0.84), vec3(0.62, 0.58, 0.54), old) * mix(1.0, 0.86, damp);
         // Two layers of cloth, sewn: thread, shadow and dirt make a seam darker from the lit side too.
         color *= 1.0 - 0.45 * smoothstep(0.3, 0.7, corner);
-        pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
+        // Dirt that rain has washed down in streaks, folds, and thick and thin threads. They darken the cloth and hold
+        // back the light behind it.
         let h = folds(at, pixel);
+        let streak = smoothstep(0.42, 0.72, run) * steep;
+        let marks = (1.0 - 0.3 * streak) * (1.0 - 0.3 * h) * (0.8 + 0.4 * grain);
+        color *= 0.85 * marks * mix(vec3(1.0), vec3(1.0, 0.93, 0.82), streak);
+        pbr.material.diffuse_transmission *= (0.7 + 0.6 * patches) * (1.0 - 0.3 * old) * (1.0 - 0.2 * damp);
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
         let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
         pbr.N = normalize(pbr.N - 0.8 * (bend - pbr.N * dot(bend, pbr.N)));
     }
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);
+
+    // Corner shade only takes away light from the sky. Low sun is dimmed in corners too: whatever stands around them
+    // hides part of the glow around the sun, and small bumps shade each other.
+    if pbr.material.diffuse_transmission <= 0.0 {
+        let shaded = dot(pbr.diffuse_occlusion, vec3(0.3333));
+        color *= mix(1.0, shaded * shaded, CORNERS_IN_SUN);
+        // Gaps between planks are deep and full of tar. From far away they are thinner than a pixel and would break up
+        // into dots, so the edges beside them darken instead.
+        let gap = max(smoothstep(0.15, 0.6, corner), smoothstep(0.1, 0.7, edge) * smoothstep(0.006, 0.02, pixel));
+        color *= 1.0 - 0.6 * gap * f32(terms.grain.x + terms.grain.y > 0.0);
+    }
 
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);

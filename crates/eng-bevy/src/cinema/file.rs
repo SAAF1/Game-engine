@@ -39,6 +39,13 @@ pub struct SkyChoice {
     /// How much of the sunlight the haze sends on, from 0 to 1. It warms the haze before far hills in the evening.
     #[serde(default)]
     pub haze_glow: f32,
+    /// What the color of the haze is multiplied by. The sky at the horizon gives it, and a scanned one is often greyer than
+    /// an evening should be.
+    #[serde(default = "plain")]
+    pub haze_tint: Vec3,
+    /// Degrees above the horizon up to which the haze covers the sky too. Land then sinks into air and not into a clean sky.
+    #[serde(default = "thin_band")]
+    pub haze_band: f32,
     /// How thick the drizzle falls, from 0 to 1.
     #[serde(default)]
     pub drizzle: f32,
@@ -51,6 +58,15 @@ pub struct SkyChoice {
     pub turn: f32,
     /// In place of the film's own.
     pub grade: Option<Grade>,
+}
+
+fn plain() -> Vec3 {
+    Vec3::ONE
+}
+
+/// Just enough to hide the line where the sea ends.
+fn thin_band() -> f32 {
+    1.146
 }
 
 /// What a camera and its film add. 1 or 0 changes nothing, depending on the number.
@@ -207,6 +223,10 @@ impl LookFile {
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
             within("haze_glow", choice.haze_glow, 0.0, 1.0)?;
+            for part in choice.haze_tint.to_array() {
+                within("haze_tint", part, 0.2, 2.0)?;
+            }
+            within("haze_band", choice.haze_band, 0.5, 30.0)?;
             within("drizzle", choice.drizzle, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;

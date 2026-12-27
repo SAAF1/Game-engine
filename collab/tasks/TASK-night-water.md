@@ -94,3 +94,13 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - The pictures of this step are taken without smoothing over time, before and after alike, because it takes minutes per picture here.
 - Left: far water is darker than the target's, which has more white caps and haze; the hull's plank seams are too faint; no gusts on the water.
 - Tried without success: a mirror picture with twice the pixels (a test holds its size, rightly), hollows from all four ripple layers (moss), foam strands twice as large (leopard spots, flat from nearby), ripples that run all ways alike (fur).
+
+**Step 3, dark corners, seams, worn sails and warm haze.** Pictures: [`corners.jpg`](../../docs/pictures/2026-12-27-night/look/corners.jpg) (before, after, target), [`corners-side.jpg`](../../docs/pictures/2026-12-27-night/look/corners-side.jpg), [`corners-storm.jpg`](../../docs/pictures/2026-12-27-night/look/corners-storm.jpg), [`sails.jpg`](../../docs/pictures/2026-12-27-night/look/sails.jpg) (only the cloth differs). All without smoothing over time.
+- Corners: shade between things only took away light from the sky, so in low sun the deck and the inside of the rail glowed. It now takes away 70% of its square from sunlight too (`CORNERS_IN_SUN`).
+- Plank seams stay visible from further away. Once a gap is thinner than a pixel, the plank edges beside it darken instead.
+- Sails: streaks washed down by rain, folds and uneven threads now darken the cloth itself, not only the light that comes through it.
+- Haze: two new, optional numbers in a look. `haze_tint` is multiplied with its color, `haze_band` says how many degrees of the low sky it covers. Looks without them are unchanged. The evening of all `golden` looks uses them, also in `golden.look.ron`.
+- Outside this job's files: all of the shading above is in `surface/surface.wesl` (Rain's directory). It changes every wooden or solid thing drawn with that material, on land too.
+- Cost: some multiplications per pixel. The corner shade and the noise were computed already. Quality levels without that corner shade lose the first effect. Not measured on a Mac.
+- Left: the hills are still greener than the target's, which comes from the grass picture of the test shore. The lower hull is an even olive where the target has weathered, warm wood. Far water is still too dark.
+- Tried without success: `warmth` in the grade (turns the whole picture pink).

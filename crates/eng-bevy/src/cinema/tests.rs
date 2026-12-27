@@ -233,6 +233,7 @@ impl Material for Veil {
 fn black_in_haze(ahead: f32, own_haze: bool) -> [f32; 4] {
     let change = |choice: &mut SkyChoice| {
         (choice.visibility_km, choice.clear_m, choice.haze_glow) = (1.0, 0.0, 0.3);
+        choice.haze_tint = Vec3::new(1.2, 1.0, 0.6);
     };
     let (mut app, target) = under(Light::Sunset, change, Quality::Low, |app| {
         app.add_plugins(MaterialPlugin::<Veil>::default());
@@ -269,6 +270,24 @@ fn what_is_drawn_after_the_haze_gets_the_same_haze() {
         let (pass, own) = (black_in_haze(ahead, false), black_in_haze(ahead, true));
         let apart = (0..3).map(|i| (pass[i] - own[i]).abs() / pass[i]).fold(0.0, f32::max);
         assert!(apart < 0.03, "{ahead} m away: {own:?}, but the pass gives {pass:?}");
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn haze_covers_the_low_sky_as_far_up_as_the_look_says() {
+    // Haze without any blue, so blue is what is left of the sky.
+    let blue = |tint: Vec3, band: f32, up: f32| {
+        let change = |choice: &mut SkyChoice| (choice.haze_tint, choice.haze_band) = (tint, band);
+        let (mut app, target) = under(Light::Noon, change, Quality::Low, |_| {});
+        let way = Vec3::new(0.0, up.to_radians().sin(), -up.to_radians().cos());
+        view(&mut app, &target, way)[(SIZE * SIZE / 2 + SIZE / 2) as usize][2]
+    };
+    let hazy = Vec3::new(1.0, 1.0, 0.2);
+    for (band, up, covered) in [(1.146, 6.0, false), (10.0, 6.0, true), (10.0, 30.0, false)] {
+        let left = blue(hazy, band, up) / blue(Vec3::ONE, band, up);
+        assert_eq!(covered, left < 0.75, "{up} degrees up under a band of {band}, {left} of the blue is left");
+        assert!(covered || left > 0.98, "{up} degrees up under a band of {band}, only {left} of the blue is left");
     }
 }
 

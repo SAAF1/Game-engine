@@ -42,8 +42,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   same haze themselves, with `through_air.wesl`. Glass and hair get none. That is right nearby. A big pane kilometres away would look too clear.
 - **`visibility_km` is the one number for how thick the haze is.** It grows with the distance cubed: at a tenth of the
   visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
-  thick fog. `haze_glow` lets it take the sun's color. The lowest two degrees of
-  the sky blend into it, or a line would show where the sea ends.
+  thick fog. `haze_glow` lets it take the sun's color, and `haze_tint` warms or cools it on its own. The lowest degrees of
+  the sky blend into it, or a line would show where the sea ends. `haze_band` says how far up, in degrees.
 - **Drizzle, wetness and `clear_m`** belong to a light. Drizzle is drawn in one pass after smoothing over frames, which would erase
   it. It knows no roofs yet: it also falls inside a cabin, and in the water when the eye is below the surface. Wetness never makes a scene drier than it asks to be.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).

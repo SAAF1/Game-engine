@@ -24,7 +24,7 @@ fn horizon(away: vec3<f32>) -> vec3<f32> {
     var ahead = normalize(vec3(away.x, 0.0, away.z) + vec3(1e-4, 0.0, 0.0));
     ahead = quat_rotate(terms.rotation, normalize(vec3(ahead.x, 0.035, ahead.z)));
     // Cubemaps are left-handed. The second level is smooth enough to hide clouds.
-    return textureSampleLevel(sky, sky_sampler, ahead * vec3(1.0, 1.0, -1.0), 1.0).rgb * terms.nits * view.exposure;
+    return textureSampleLevel(sky, sky_sampler, ahead * vec3(1.0, 1.0, -1.0), 1.0).rgb * terms.air.tint * terms.nits * view.exposure;
 }
 
 fn spot(uv: vec2<f32>) -> vec2<f32> {
@@ -48,9 +48,9 @@ fn from_eye(spot: vec2<f32>, distance_code: f32) -> vec3<f32> {
 fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
     if distance_code == 0.0 {
-        // The sky has its haze already. Only its lowest 2 degrees run into the color of the farthest sea, so no line parts them.
+        // The sky has its haze already. Only its lowest part runs into the color of the farthest sea, so no line parts them.
         let away = normalize(from_eye(spot(in.uv), 0.001));
-        let low = max(away.y, 0.0) / 0.02;
+        let low = max(away.y, 0.0) / terms.air.band;
         return vec4(horizon(away), exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0))));
     }
     let away = from_eye(spot(in.uv), distance_code);

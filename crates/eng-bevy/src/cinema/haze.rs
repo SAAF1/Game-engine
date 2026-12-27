@@ -50,6 +50,10 @@ pub struct Haze {
     pub sun: Vec3,
     /// cd/m² that sunlight adds to thick haze, averaged over all directions.
     pub glow: Vec3,
+    /// Its color is that of the sky at the horizon times this.
+    pub tint: Vec3,
+    /// Radians above the horizon up to which it covers the sky.
+    pub band: f32,
     /// From 0 to 1.
     pub drizzle: f32,
 }
@@ -61,6 +65,9 @@ pub struct Air {
     density: f32,
     glow: Vec3,
     clear: f32,
+    tint: Vec3,
+    /// Sine of the angle.
+    band: f32,
 }
 
 impl From<&Haze> for Air {
@@ -70,6 +77,8 @@ impl From<&Haze> for Air {
             density: 20f32.ln().cbrt() / (haze.visibility - haze.clear).max(1.0),
             glow: haze.glow,
             clear: haze.clear,
+            tint: haze.tint,
+            band: haze.band.sin(),
         }
     }
 }
