@@ -1102,7 +1102,7 @@ struct Surface {
 const HOLLOW: f32 = 1.6;
 
 /// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
-const FAR_LIGHT: f32 = 1.45;
+const FAR_LIGHT: f32 = 1.8;
 
 /// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
 /// sea, mostly in a breeze: a gale has plenty already.
@@ -1207,9 +1207,9 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         out.slope += ripples / max(1.0 - bunched, 0.35);
         // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
         // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
-        let coarse = smoothstep(0.05, 0.4, sqrt(length(dx) * length(dy)));
+        let coarse = smoothstep(0.02, 0.3, sqrt(length(dx) * length(dy)));
         let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, 1e-6);
-        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.4, coarse));
+        out.open = clamp(mix(0.9, FAR_LIGHT, coarse) + HOLLOW * short + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
@@ -1969,7 +1969,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
     if sea.show_mirror != 0u && to_eye.y > 0.0 {
-        ship = mirrored_ship(in.world, normalize(pbr.N + vec3(0.0, 0.4, 0.0)), to_eye, mirror) * (1.0 - bubbles);
+        ship = mirrored_ship(in.world, pbr.N, to_eye, mirror) * (1.0 - bubbles);
     }
     let square = max(dot(pbr.N, to_eye), 0.0001);
     // Bevy's curve for rough surfaces is nearly level at the low angles that the sea is seen from, so all sides of
