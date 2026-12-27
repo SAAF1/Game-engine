@@ -165,7 +165,7 @@ struct Grid {
 
 /// See `corners.rs`.
 struct Corners {
-    places: array<vec4<f32>, 768>,
+    places: array<vec4<f32>, 896>,
     turns: array<vec4<f32>, 256>,
     rings: u32,
     spokes: u32,
