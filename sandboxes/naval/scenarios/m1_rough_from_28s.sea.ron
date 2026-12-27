@@ -1,0 +1,10 @@
+#![enable(implicit_some)]
+// m1_rough.sea.ron, but it starts at another time.
+// Written by sandboxes/naval/tests/scenes.rs. Change it there.
+(
+    waves: [
+        (amplitude: 2.0, wavelength: 90.0, heading_deg: 103.0, steepness: 0.4, phase: -4.322321076459026),
+        (amplitude: 1.2, wavelength: 55.0, heading_deg: 67.0, steepness: 0.4, phase: -3.208823422944967),
+        (amplitude: 0.6, wavelength: 31.0, heading_deg: 164.0, steepness: 0.3, phase: -5.966298752292644),
+    ],
+)

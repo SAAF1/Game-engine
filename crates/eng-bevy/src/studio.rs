@@ -3,8 +3,8 @@
 
 use crate::{
     capture::{Director, From, Step, Take, spawn_camera},
+    cinema::Cinema,
     look::{Look, Quality, Without},
-    play::Player,
     remote::RemoteServer,
     scene::{Eye, Hits, SceneCamera, SceneData, SceneSet, Thing},
     shaders::ShaderProblems,
@@ -222,7 +222,7 @@ fn start<S: SimApi + Send + Sync + 'static>(
     mut effects: ResMut<Without>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    data: Res<SceneData>,
+    (data, cinema): (Res<SceneData>, Option<Res<Cinema>>),
     old: Query<Entity, With<SceneCamera>>,
     things: Query<(Entity, &Thing)>,
     children: Query<&Children>,
@@ -259,7 +259,7 @@ fn start<S: SimApi + Send + Sync + 'static>(
                 desk.result = Some(Err("the scenario file has changed. Close the studio and open it again".into()));
                 return;
             }
-            Ok(sim) => director.player = Player::new(sim).into(),
+            Ok(sim) => director.start_over(sim),
             Err(error) => {
                 desk.result = Some(Err(error.to_string()));
                 return;
@@ -268,6 +268,12 @@ fn start<S: SimApi + Send + Sync + 'static>(
         hits.0.clear();
     }
 
+    if let Some(light) = order.light
+        && let Some(Err(problem)) = cinema.map(|cinema| cinema.in_light(light))
+    {
+        desk.result = Some(Err(problem));
+        return;
+    }
     let wanted = Look { light: order.light.unwrap_or(look.light), quality: order.quality.unwrap_or(look.quality) };
     look.set_if_neq(wanted);
     effects.set_if_neq(without(&order.off).unwrap_or_default());

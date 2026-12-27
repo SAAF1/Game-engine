@@ -19,7 +19,7 @@ So physics alone allows about 20 active people beside ships and debris. Balance,
 - **There:** ragdolls, joint motors with limits in N·m, contact points with depth, friction that can change at any time, compounds that lose parts.
 - **Missing:** a finished ragdoll can't change a joint's strength, report its torque or hold an axe by a joint. So **we build people from ordinary bodies and joints**, which can do all three.
 - **Missing:** the real force of a lasting contact, and its area. Sharpness must come from our tool data, never from the solver.
-- **Not possible:** denting a mesh and using it for collisions. **Jolt refuses triangle meshes on moving things.** Dents are drawn; collisions use convex pieces.
+- **Not possible:** denting a mesh and using it for collisions. **Jolt refuses triangle meshes on bodies that forces move.** Dents are drawn; collisions use convex pieces.
 - Swapping a shape is refused while the body hangs on a joint. A mast that breaks has to become new bodies.
 
 ## 3. Drawing damage
@@ -34,7 +34,7 @@ Bevy uploads a whole mesh again after any change. So: marks and shallow dents as
 Each compares with a number from outside our code, or with a film:
 - A beam breaks within 10% of the textbook load, at three sizes that weren't used for tuning.
 - An axe needs a similar number of blows for a given oak post as filmed people do.
-- A man of 80 kg can hold 15 kg at arm's length only briefly: about 96 N·m at the shoulder. The same settings must also fail at 40 kg.
+- A man of 80 kg can hold 15 kg at arm's length only briefly: about 96 N·m at the shoulder from the weight alone, and roughly 108 with his arm. The same settings must also fail at 40 kg.
 - Pushed with a measured blow on a deck rolling 15°, 20 people of different build: how many step, stagger or fall is stated **before** the run.
 - Energy never grows without a cause, over ten minutes.
 - A blind viewer compares five clips with real film and names the worst fault.

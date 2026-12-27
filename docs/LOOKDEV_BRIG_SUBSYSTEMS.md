@@ -11,13 +11,13 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
 | **1 Golden** | L2 sky, L11b light through sails, L13 camera | Sun shafts through moving clouds wait for L9 (later) |
 | 2 Storm | [Milestone 4](./specs/OUTLINE-M4-M6.md#4-living-wind-and-sea) | Drops on the lens |
 | **3 High seas** | L7 sea, L8a mirrored ship, foam, wake and bow wave, L8b light through crests, spray and wet hull | Water running out of the scuppers |
-| 4 Sea fog, lanterns | | All of it: fog banks, lanterns, their light in fog and on water |
-| 5 Cannon smoke | [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew) has smoke and fire | Smoke lit from inside, gun flashes that light ship and sea, rings on the water from the blast |
+| 4 Sea fog, lanterns | L18 (later) | |
+| 5 Cannon smoke | [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew): smoke and fire, smoke lit from inside, gun flashes | Rings on the water from the blast |
 | 6 Gale | Milestone 4 | |
 | 7 Shallows | L8b shallow water and shore foam, L11b shore | Light patterns on the sea bed |
-| 8 Moonlit night | | All of it: moon, stars, lit windows, tuning exposure for night |
+| 8 Moonlit night | L18 (later) | |
 | **9 Overcast** | L2 sky, L5 bounced light, L10 surfaces and wetness, drizzle in Milestone 4 | Drops on the lens |
-| 10 Dusk | L2 sky, L13 camera | Blurred distance, lanterns and their light on the water |
+| 10 Dusk | L2 sky, L13 camera, L18 lanterns (later) | Blurred distance |
 
 ---
 

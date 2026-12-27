@@ -1,0 +1,2 @@
+# The vendored crates keep their own style.
+disable_all_formatting = true

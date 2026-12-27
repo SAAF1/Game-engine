@@ -1,0 +1,24 @@
+#![enable(implicit_some)]
+// The generated ship under way, for judging light, sky and sea. `--light` changes the hour.
+(
+    seed: 1,
+    duration: 20.0,
+    sea: "m1.sea.ron",
+    objects: [
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -4.0), angular: (0.0, 0.0, 0.0)), mass: 300000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../assets/cooked/test_ship/test_ship"),
+    ],
+    characters: [],
+    events: [],
+    cameras: [
+        (name: "water", follow: FollowPosition("ship"), position: (-26.0, 2.6, -30.0), look_at: (2.0, 6.0, -2.0), fov_deg: 38.0),
+        (name: "into_sun", follow: FollowPosition("ship"), position: (30.0, 2.6, -26.0), look_at: (-6.0, 6.0, 0.0), fov_deg: 45.0),
+        (name: "deck", follow: FollowPose("ship"), position: (0.4, 3.2, 9.5), look_at: (-0.4, 2.6, 0.0), fov_deg: 55.0),
+    ],
+    shots: [
+        (at: 7.5, camera: "water"),
+        (at: 7.5, camera: "into_sun"),
+        (at: 7.5, camera: "deck"),
+    ],
+    light: Sunset,
+    look: "../assets/looks/sea.look.ron",
+)

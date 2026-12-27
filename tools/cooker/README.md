@@ -26,7 +26,8 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 - `textures`: by material name. Slots: `baseColor`, `normal`, `occlusion`, `metallicRoughness`, `emissive`.
 - `private: false` in a topmost node's notes marks a file as public. With `include`, the result keeps that mark only if every file has it on all its topmost nodes; the report names the files that don't.
 - `mipLevels`, beside the slots: at most this many levels for that material's textures, for example 4 for hair sheets. A texture shared by several materials gets the smallest limit any of them sets.
-- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default.
+- `ends`: parts that stop being drawn after their last level, for example `["pebbles_*"]`. Any other part with fewer levels keeps its last one.
+- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default. Counts in heights of the picture, so a big model may use more than 1.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
 ## Ships
@@ -62,7 +63,7 @@ See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
 
-`make-detailed-ship.mjs` dresses the test ship with planks, copper plates, guns and ropes. One gun, at the fourth port from the bow to starboard, is finished for close pictures. Her collisions, floating and dry inside come from the plain ship, through the recipe's `shapesFrom`, and a test checks that they are the same. She isn't committed (19 MB), so make her first:
+`make-detailed-ship.mjs` dresses the test ship with planks, copper plates, guns, a rig and sails. One gun, at the fourth port from the bow to starboard, is finished for close pictures. Her collisions, floating and dry inside come from the plain ship, through the recipe's `shapesFrom`, and a test checks that they are the same. She isn't committed (19 MB), so make her first. The sails settle once in a steady wind while she is made: `WIND_FROM` in `src/rig.mjs` turns wind, yards and sails together. The spars follow Steel's proportions of 1794, taken from a [transcription by a model builder](https://modelshipworld.com/topic/13503-mast-lengths-and-their-above-deck-heights-for-hmb-endeavour/page/3) and not from the book. Mast heights are our own. Nothing above the plain ship's masts can be collided with.
 
 ```sh
 npm run detailed-ship   # in tools/cooker; two minutes the first time
@@ -71,13 +72,25 @@ cargo xtask shot tools/cooker/detailed-ship.scenario.ron --light morning --wet 0
 
 | Level | Triangles | Used up to, in a 45° picture |
 |---|---|---|
-| 0 | 265,000 | 51 m |
-| 1 | 108,000 | 92 m |
-| 2 | 37,000 | any distance |
+| 0 | 279,000 | 59 m coming closer, 65 m going away |
+| 1 | 103,000 | 106 m coming closer, 116 m going away |
+| 2 | 36,000 | any distance |
 
-A level is kept until she is 10% past its limit, so coming closer they change at about 47 and 84 m.
+A level is kept until she is 10% past its limit, which is why the two differ.
 
 - `shapesFrom`: a plainer model of the same ship, for everything under `ship`. Decoration then can't change how she floats or is walked in.
+
+### The shore
+`make-shore.mjs` generates the shore of the ship-and-shore scene: `shore` (ground above and under water, scrub), `rocks` (the rocks on the hills), `beach` (pebbles, grass, weed, driftwood, gear, and the finer rocks and scrub near the house) and `boathouse`. `npm run shore` makes and cooks them, and `shore.scenario.ron` shows them without the ship. One function, `ground(x, z)`, gives the picture, the collisions and `out/shore/shore.heights.json`.
+
+| | Level 0 | Level 1 | Level 2 |
+|---|---|---|---|
+| shore | 33,000 | | |
+| rocks | 12,500 | | |
+| beach | 153,000 | 37,000 | 4,300 |
+| boathouse | 61,000 | 6,900 | 3,200 |
+
+For things that stand still, `solids` beside `source` gives collisions, in the same form as a ship's. `ground` gives them a height map instead: `{ "file", "spacing", "low", "high", "at" }`, a PNG with 16 bits of grey beside the recipe (see [`eng-assets`](../../crates/eng-assets/README.md)). `at` is the middle of the map. Rocks belong in a model of their own.
 
 ## Good to know
 - Mipmaps are averaged as light, normals keep their length, and cut-outs (`MASK`) keep their density.

@@ -37,7 +37,7 @@ fn main() {
             } else {
                 let person = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: *p + DVec3::Y * 0.1 };
                 let id = world.add_character(&person).unwrap();
-                let walk = CharacterInput { walk: DVec3::new(0.3, 0.0, 1.0), jump: false };
+                let walk = CharacterInput { walk: DVec3::new(0.3, 0.0, 1.0), ..Default::default() };
                 world.set_character_input(id, walk).unwrap();
             }
         }

@@ -97,6 +97,16 @@ def sheets(piece, cfg, size, ao, body_y, seed=0):
     slub *= 0.7 + 0.5 * _fbm((size, size), px, rng, [1.2], [1])
     fade = _fbm((size, size), px, rng, [9, 3, 0.8], [0.6, 0.4, 0.25])
     lg = 0.035 * cfg.get("slub", 1.0) * slub + 0.05 * fade + cfg.get("wear", 0) * wear
+    if "photo" in cfg:
+        # uneven threads of a real cloth, laid along ours. Its own colour and light stay out.
+        g = cv2.imread(str(cfg["photo"]), cv2.IMREAD_GRAYSCALE).astype(np.float32)
+        n = max(int(cfg.get("photo_cm", 10) * px), 8)
+        g = np.log(cv2.resize(g, (n, n), interpolation=cv2.INTER_AREA) + 4)
+        g = g - cv2.GaussianBlur(g, (0, 0), 1.2 * px)
+        at = [np.float32(n - 1 - np.abs((U[..., k] * px + 0.37 * n * k) % (2 * n) - (n - 1)).clip(0, n - 1)) for k in (0, 1)]
+        real = cv2.remap(g, at[0], at[1], cv2.INTER_LINEAR)
+        lg = lg + cfg.get("photo_depth", 1.0) * np.clip(real, -0.5, 0.4)
+        slub = slub + 2.5 * real / max(float(real.std()), 1e-3)
     edge = np.exp(-(E / 0.25) ** 2)
     lg = lg + cfg.get("wear", 0) * 1.2 * edge * (0.6 + 0.4 * fade)
     col = col * np.exp(lg)[..., None]

@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "surface-noise"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+description = "Standalone wgpu trial benchmarking cheaper 3D texture surface noise against surface.wesl hash noise"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+futures-lite = "2.7"
+png = "0.18"
+wgpu = "=30.0.2"
+
+[dev-dependencies]
+naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out", "hlsl-out"] }

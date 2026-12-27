@@ -1,4 +1,5 @@
 // The whole job: read, change, write, read back, compare.
+import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -9,7 +10,7 @@ import { manifestText } from './manifest.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
-import { buildShip } from './ship.mjs';
+import { buildShip, readySolid } from './ship.mjs';
 import { attachTextures, cookTextures, useTextures } from './textures.mjs';
 
 /** Fixed definition in docs/specs/M1-INTERFACES.md. */
@@ -20,7 +21,7 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
-const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'zstd', 'include', 'ship', 'shapesFrom', 'surfaces'];
+const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'ground', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
 export function readRecipe(path) {
@@ -34,6 +35,12 @@ export function readRecipe(path) {
   return { ...recipe, source: resolve(folder, recipe.source), folder };
 }
 
+/** Single hairs come as lines, and the engine makes a ribbon of two triangles from each. */
+const LINES = 1, TRIANGLES = 4;
+const corners = (p) => (p.getIndices() ?? p.getAttribute('POSITION')).getCount();
+const trianglesIn = (p) => (p.getMode() === TRIANGLES ? corners(p) / 3 : 0);
+const linesIn = (p) => (p.getMode() === LINES ? corners(p) / 2 : 0);
+
 function count(document) {
   const root = document.getRoot(), meshes = root.listMeshes(), primitives = meshes.flatMap((m) => m.listPrimitives());
   const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
@@ -41,7 +48,8 @@ function count(document) {
     nodes: root.listNodes().length,
     meshes: meshes.length,
     vertices: sum(primitives, (p) => p.getAttribute('POSITION').getCount()),
-    triangles: sum(primitives, (p) => (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3),
+    triangles: sum(primitives, trianglesIn),
+    lines: sum(primitives, linesIn),
     attributes: sum(primitives, (p) => p.listSemantics().length),
     materials: root.listMaterials().length,
     textures: root.listTextures().length,
@@ -51,6 +59,12 @@ function count(document) {
     channels: sum(root.listAnimations(), (a) => a.listChannels().length),
     faceShapes: sum(meshes, (m) => m.listPrimitives()[0]?.listTargets().length ?? 0),
   };
+}
+
+/** What a level really draws, counted in the finished file. */
+function trianglesOf(document, names) {
+  const drawn = new Set(names);
+  return document.getRoot().listNodes().filter((n) => n.getMesh() && drawn.has(n.getName())).flatMap((n) => n.getMesh().listPrimitives()).reduce((sum, p) => sum + trianglesIn(p) + 2 * linesIn(p), 0);
 }
 
 const rounded = (value) => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
@@ -63,7 +77,7 @@ function checkLimits(document) {
   for (const mesh of document.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
     const shapes = p.listTargets().length;
     if (shapes > 256) throw new CookError(`mesh "${mesh.getName()}" has ${shapes} face shapes; Bevy draws at most 256`);
-    if (p.getMode() !== 4) throw new CookError(`mesh "${mesh.getName()}" isn't made of plain triangles`);
+    if (![TRIANGLES, LINES].includes(p.getMode())) throw new CookError(`mesh "${mesh.getName()}" isn't made of plain triangles or lines`);
     if (p.getAttribute('JOINTS_1')) throw new CookError(`mesh "${mesh.getName()}" has more than 4 joints per vertex; Bevy uses only 4`);
   }
 }
@@ -101,7 +115,7 @@ function partsAtRest(document, poser) {
     const primitive = poser.nodes[part.node].getMesh().listPrimitives()[part.primitive];
     const index = primitive.getIndices()?.getArray() ?? Uint32Array.from({ length: posed[i].length / 3 }, (_, v) => v);
     const corner = (v) => Array.from(posed[i].subarray(v * 3, v * 3 + 3));
-    return { name: part.name, material: primitive.getMaterial()?.getName() ?? '', triangles: Array.from({ length: index.length / 3 }, (_, t) => [corner(index[t * 3]), corner(index[t * 3 + 1]), corner(index[t * 3 + 2])]) };
+    return { name: part.name, material: primitive.getMaterial()?.getName() ?? '', triangles: Array.from({ length: primitive.getMode() === TRIANGLES ? index.length / 3 : 0 }, (_, t) => [corner(index[t * 3]), corner(index[t * 3 + 1]), corner(index[t * 3 + 2])]) };
   });
 }
 
@@ -110,6 +124,20 @@ function withSolids({ ship, folder }) {
   if (typeof ship.solids !== 'string') return ship;
   const path = resolve(folder, ship.solids);
   try { return { ...ship, solids: JSON.parse(readFileSync(path, 'utf8')) }; } catch (error) { throw new CookError(`ship: solids: ${path}: ${error.message}`); }
+}
+
+/** Reads the picture of heights that a recipe's `ground` names, and checks what the engine would refuse. */
+async function readGround({ ground, folder, forward = '-Z', ship }) {
+  const wrong = (message) => { throw new CookError(`ground: ${message}`); };
+  if (ship || forward !== '-Z') wrong('is for things that stand still and already look along -Z');
+  const unknown = Object.keys(ground).filter((k) => !['file', 'spacing', 'low', 'high', 'at'].includes(k));
+  if (unknown.length) wrong(`unknown setting ${unknown}. Use file, spacing, low, high, at`);
+  if (!/^[\w.-]+\.png$/.test(ground.file ?? '')) wrong('file must be the name of a .png beside the recipe');
+  if (!(ground.spacing > 0) || !(ground.high > ground.low) || ![ground.low, ground.high, ...(ground.at?.length === 3 ? ground.at : [NaN])].every(Number.isFinite)) wrong('needs a spacing above 0, low below high, and at: [x, y, z], its middle');
+  let bytes, picture;
+  try { bytes = readFileSync(resolve(folder, ground.file)); picture = await sharp(bytes).metadata(); } catch (error) { wrong(`${ground.file}: ${error.message}`); }
+  if (picture.format !== 'png' || picture.depth !== 'ushort' || picture.channels !== 1) wrong(`${ground.file} must have 16 bits of grey`);
+  return new Uint8Array(bytes);
 }
 
 /** Turns a recipe's point or direction, given in the source's axes. */
@@ -134,6 +162,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (!(recipe.forward === undefined || recipe.forward in TURNS)) {
     throw new CookError(`forward must be one of ${Object.keys(TURNS).join(', ')}`);
   }
+  if (recipe.solids && recipe.ship) throw new CookError('`solids` beside `ship` is for things that stand still; put them inside `ship`');
+  const ground = recipe.ground && (await readGround(recipe));
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
   const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
@@ -173,7 +203,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (recipe.shapesFrom && !recipe.ship) throw new CookError('shapesFrom is only used with `ship`');
   const plain = recipe.shapesFrom && (await readModel(resolve(recipe.folder, recipe.shapesFrom))).document;
   const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
-  const lods = findLods(document, recipe.lodScreenHeights);
+  const still = recipe.solids && (typeof recipe.solids === 'string' ? withSolids({ ship: recipe, folder: recipe.folder }).solids : recipe.solids).map((s, i) => readySolid(s, i, turner(recipe.forward ?? '-Z')));
+  const lods = findLods(document, recipe.lodScreenHeights, recipe.ends);
   const { files, report: textures } = await cookTextures(document, recipe, mipLimits);
 
   document.getRoot().getAsset().generator = MADE_BY;
@@ -185,7 +216,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
-  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship })));
+  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still, ground: recipe.ground })));
+  if (ground) outputs.set(recipe.ground.file, ground);
 
   // From here on, only what was written counts.
   const written = await io.readBinary(outputs.get(gltf));
@@ -207,15 +239,17 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   const sum = (key) => textures.reduce((total, t) => total + t[key], 0);
   const report = {
     name,
-    source: { file: basename(recipe.source), bytes: fileSize, unzippedBytes: unzippedSize, ...before },
+    source: { file: basename(recipe.source), bytes: fileSize, unzippedBytes: unzippedSize, ...before, lines: before.lines || undefined },
     cooked: Object.fromEntries([...outputs].map(([file, bytes]) => [file, { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }])),
     kept: 'every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape',
     largestMove: { millimetres: +poses.millimetres.toFixed(6), where: poses.where, posesCompared: poses.poses, allowed: TOLERANCE_MM },
-    detailLevels: lods.map((l) => ({ nodes: l.nodes.length, minScreenHeight: l.min_screen_height })),
+    detailLevels: lods.map((l) => ({ nodes: l.nodes.length, triangles: trianglesOf(written, l.nodes), minScreenHeight: l.min_screen_height })),
     textureMemory: { bytes: sum('gpuBytes'), bytesUncompressed: sum('gpuBytesUncompressed') },
     textures,
     ...(surfaces && { surfaces: surfaces.used }),
     ...(ship && { ship: rounded(ship.report) }),
+    ...(still && { collisionShapes: still.length }),
+    ...(ground && { ground: recipe.ground }),
     warnings,
   };
   if (writePoses) {

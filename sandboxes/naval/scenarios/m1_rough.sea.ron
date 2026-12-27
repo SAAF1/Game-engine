@@ -1,0 +1,10 @@
+#![enable(implicit_some)]
+// m1.sea.ron with waves twice as high, from another side. For gates 4 and 6 to 8.
+// Written by sandboxes/naval/tests/scenes.rs. Change it there.
+(
+    waves: [
+        (amplitude: 2.0, wavelength: 90.0, heading_deg: 103.0, steepness: 0.4, phase: -4.048211735551661),
+        (amplitude: 1.2, wavelength: 55.0, heading_deg: 67.0, steepness: 0.4, phase: -6.080442055151856),
+        (amplitude: 0.6, wavelength: 31.0, heading_deg: 164.0, steepness: 0.3, phase: -1.3207381087392278),
+    ],
+)

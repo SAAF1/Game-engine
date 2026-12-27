@@ -10,9 +10,10 @@ use bevy::{
 };
 use eng_assets::Lod;
 use eng_bevy::{
-    EnginePlugins, bevy_plugins,
+    EnginePlugins, bevy_plugins, engine_plugins,
     models::{Model, SceneStatus},
     scene::{Eye, SceneCamera, SceneData},
+    water::WaterPlugin,
 };
 use eng_core::DVec3;
 use eng_sim::{SimApi, fake::FakeSim};
@@ -183,4 +184,14 @@ fn a_missing_model_is_an_error_unless_stand_ins_are_allowed() {
     let sim = FakeSim::load(&path).unwrap();
     assert!(SceneData::new(&sim, &path, false).err().unwrap().contains("fake-hull.glb"));
     assert_eq!(SceneData::new(&sim, &path, true).ok().unwrap().stand_ins, ["hull"]);
+}
+
+#[test]
+fn a_scene_on_land_loads_nothing_about_water() {
+    let water = |name: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").join(name);
+        let data = SceneData::new(&FakeSim::load(&path).unwrap(), &path, true).ok().unwrap();
+        engine_plugins(&data).enabled::<WaterPlugin>()
+    };
+    assert!(water("fake.scenario.ron") && !water("land.scenario.ron"));
 }

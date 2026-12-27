@@ -35,9 +35,10 @@ export function nameDrawnNodes(document) {
 
 /**
  * The manifest's `lods`. Parts without a tag appear in every level. A part with fewer levels than the
- * others keeps its last one.
+ * others keeps its last one, unless `ends` names it (`*` stands for anything): then nothing of it is drawn further away.
  */
-export function findLods(document, heights) {
+export function findLods(document, heights, ends = []) {
+  const stops = ends.map((p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`));
   const drawn = document.getRoot().listNodes().filter((n) => n.getMesh()).map((n) => ({ name: n.getName(), tag: tag(n) }));
   const tagged = drawn.filter((d) => d.tag);
   if (!tagged.length) {
@@ -52,10 +53,12 @@ export function findLods(document, heights) {
   }
   const available = new Map();
   for (const { tag: { base, level } } of tagged) available.set(base, [...(available.get(base) ?? []), level]);
+  for (const [i, p] of ends.entries()) if (![...available.keys()].some((base) => stops[i].test(base))) throw new CookError(`ends: no part with detail levels is called "${p}"`);
   return levels.map((level, i) => ({
     min_screen_height: screen[i],
     nodes: drawn.filter(({ tag: t }) => {
       if (!t) return true;
+      if (stops.some((s) => s.test(t.base))) return t.level === level;
       const own = available.get(t.base).filter((l) => l <= level);
       return own.length ? t.level === Math.max(...own) : false;
     }).map((d) => d.name),

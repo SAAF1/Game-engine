@@ -54,6 +54,8 @@
       0.13,
       0.14,
       0.09
-    ]
+    ],
+    "translucent": 0,
+    "untile": false
   }
 }

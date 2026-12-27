@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 eng-core.workspace = true
 eng-ocean.workspace = true
+eng-input.workspace = true
 eng-physics.workspace = true
 eng-assets.workspace = true
 ron.workspace = true

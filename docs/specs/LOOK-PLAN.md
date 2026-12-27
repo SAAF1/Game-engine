@@ -35,6 +35,7 @@ What is worth keeping: the simulation, the tools that make pictures quickly, the
 - **We will not match Unreal 5 at everything.** Our research found no small team that has reached that realism across a broad game. Teardown, Tiny Glade and The Witness each won with a narrow scope, excellent light and one consistent style.
 - **The sea is our best chance.** The techniques are published, the simulation is cheap, and sky and water dominate the picture.
 - **People are the riskiest promise.** Good shaders aren't enough. Scan-quality input and animation matter more.
+- **Stricter goal, set by `@saaf1` on 2026-12-25:** about **five people close to the player, all with the good face**, on the M1 with 16 GB. Detail goes by size on screen, so people farther off cost less. A small stock is mixed for variety: about ten base skins and hairstyles, faces and clothes swapped. Not measured yet; the budget is 2.5 ms for people and spray together. This is for after Milestone 2's first slice, whose sailor stays at mid-distance.
 
 ## What the look experiment showed
 On 2026-12-25 we spent about half an hour seeing how far Bevy gets with nothing held back: [pictures and sources](https://github.com/SAAF1/Game-engine/tree/m1/evidence/render/look-spike). They are slow stills from software rendering, so they say nothing about speed or about Macs.
@@ -48,7 +49,7 @@ On 2026-12-25 we spent about half an hour seeing how far Bevy gets with nothing 
 2. **Models, materials and sky before effects.** Then the sea and its reflections, then bounced light, then polish.
 3. **One world on every machine.** The same scene, materials and waves. Precomputed sky visibility, relit live, gives bounced light without ray tracing. Nothing may depend on ray tracing.
 4. **Draw fewer pixels, show more.** MetalFX on Macs, DLSS on NVIDIA.
-5. **Every effect is a ladder** with a cost per step. A governor lowers resolution first, then steps, to hold the frame rate.
+5. **Every effect is a ladder** with a cost per step. A governor goes down them to hold the frame rate, in the order [the budgets](#starting-budgets) give.
 6. **Real inputs.** CC0 scans and measured photo references, never eyeballed colors.
 7. **Judge like an audience.** A fresh reviewer compares it blind with photos. Then `@saaf1` decides. Agents don't declare their own pictures beautiful.
 
@@ -80,7 +81,7 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 - **The mirror draws the ship a second time.** To fit 3 ms it is half size, uses the simple version of the ship and has no shadows of its own. Smooth mirrors only the sky and a captured picture.
 - **What gives way, in this order:** mirror resolution, shadow distance, then the resolution of the whole picture. Never the waves.
 - **Clouds must fit 2 ms** or stay a sky picture on the M1. `@gemini` expects 1 to 2.5.
-- **Memory:** the Mac has 8 or 16 GB, shared by everything. Until we know which, plan for 8: at most about 384 MB of textures.
+- **Memory:** the Mac has 16 GB, shared by everything. Keep to about 384 MB of textures until the benchmark has run on it.
 
 ## Roadmap
 
@@ -88,13 +89,12 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 |---|---|---|
 | Now | Milestone 1 finishes | Milestone 1 finishes |
 | Next | **[2. One breathtaking scene](./SPEC-M2-one-breathtaking-scene.md)**, about 60 | **[3. Any game](./SPEC-M3-any-game.md)**, about 26, at most two lanes |
-| Then | Its "Later" list, about 45, and **[4. Living wind and sea](./OUTLINE-M4-M6.md#4-living-wind-and-sea)**, 30 to 40 | **[5. Breaking things and crew](./OUTLINE-M4-M6.md#5-breaking-things-and-crew)**, 35 to 50 |
+| Then | Its "Later" list, about 45, plus 8 to 10 for L18, and **[4. Living wind and sea](./OUTLINE-M4-M6.md#4-living-wind-and-sea)**, 30 to 40 | **[5. Breaking things and crew](./OUTLINE-M4-M6.md#5-breaking-things-and-crew)**, 35 to 50 |
 | After | **[6. A world](./OUTLINE-M4-M6.md#6-a-world)**, 40 to 60 | with the above |
 
-That is about 260 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 330 to 470**. A job is about one agent-hour plus review.
+That is about 270 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 350 to 500**. A job is about one agent-hour plus review.
 
 ## What only `@saaf1` can do
-- Say whether the Mac has **8 or 16 GB** of memory.
 - Run the ready-made benchmark at three checkpoints on that Mac, and once on the 4090. One double-click, one file to paste back.
 - Pick 5 to 10 pictures or games that look right. "This light", "this water".
 - Say yes or no at the decision point.

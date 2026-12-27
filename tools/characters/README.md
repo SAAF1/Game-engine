@@ -1,5 +1,5 @@
 # Character workshop
-Builds a man from a text recipe: head, body, skin, hair, clothes, joints and three detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
+Builds a man from a text recipe: head, body, skin, hair, clothes, joints and up to five detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
 
 ```sh
 tools/characters/setup.sh                                  # once: Blender as a Python module, public data
@@ -18,7 +18,7 @@ cargo run -p portrait -- out/characters/public_man/public_man.glb --light noon -
 | Skin | `skin.py` | The studio's light is fitted on the head and divided out. Hair is taken off and the gaps filled with his own skin |
 | Hair | `hair.py` | Strands grown on the head, carried by narrow cards. Beard, brows and lashes the same way. Under them the skin is tinted a little towards the hair's colour, as roots do |
 | Clothes | `tailor.py`, `drape.py`, `sew.py` | Cut flat in straight pieces, put round the man, draped by a small cloth solver, then hemmed, rolled, collared and knotted |
-| Cloth | `fabric.py` | Colour, checks, wear, dirt and seams, laid along the threads |
+| Cloth | `fabric.py` | Colour, checks, wear, dirt and seams, laid along the threads. `photo` in `fabric` adds the uneven threads of a real cloth |
 | File | `build.py`, `gltf.py` | Joint weights, face shapes, detail levels, report |
 
 ## Recipe
@@ -48,10 +48,27 @@ order = [0, 1, 2]                # best view first
 hair_signs = { stubble = [1, 3], busy = [2, 5], red = [0.1, 0.5], dark = [0.5, 1.0] }
 ```
 
+### Skin from an image AI's photos
+For a man without photos, `[skin] photos` lays pictures on his head that an image AI made from **our own renders** of him:
+
+```toml
+[skin]
+photos = { folder = "photos", views = ["front", "left45", "right45", "chinup"], hem = { below_eyes = 10.6, tilt = 2.4 } }
+```
+
+1. Render him bald, in even light, with pore dots in his skin. Write the camera beside each picture as `<view>.json`: Blender's camera matrix with him facing +X, `lens`, `sensor`.
+2. Have the AI turn each render into a photo without moving anything. Four views in one picture agree with each other better than four pictures.
+3. The first view sets the tone. A closer picture wins over one from farther away. `hem` leaves out what his clothes hid: centimetres below the eyes, lower in front than behind.
+
+Light left in the photos is taken out. Pores become pits where the photo has small dark dots; how deep is a rule per region, because a photo doesn't tell. `oil` (0 to 1) sets how much nose and forehead shine. `[eyes] photo` and `box` take the iris from a picture.
+
+### Single hairs
+`strands` in `[hair]`, `[beard]`, `[brows]` or `[lashes]` adds single hairs; farther off he keeps cards. `per_card` splits each card into that many; `count` grows them from roots of their own, which suits beards and brows. `radius` is in centimetres. Each level has fewer and thicker ones. Lashes and brows follow face shapes, a beard doesn't.
+
 Brows, hairline and beard start from landmarks of the average head. A man's own go in his recipe, as `[sideways, up]` pairs on that head: `line` in `[brows]` and `[beard]`, `front` in `[hair]`. **The code holds no values that describe a man.** What a recipe leaves out has no effect, comes from those landmarks, or stops the build.
 
 ## The file
-`<name>.glb` holds all three detail levels, in nodes that end in `_LOD0`, `_LOD1` and `_LOD2`, with one set of pictures and joints. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
+`<name>.glb` holds all detail levels, in nodes that end in `_LOD0`, `_LOD1` and so on, with one set of pictures and joints. There are five; `finest = 1` in a recipe leaves out the finest, which is what the public man does. `<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
 
 ## Face shapes
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.

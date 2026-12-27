@@ -36,7 +36,7 @@
         ),
     ],
     characters: [],
-    events: [Fire(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
+    events: [Launch(at: 2.0, from: "raft", offset: (0.0, 1.5, -8.0), direction: (0.0, 0.0, -1.0), speed: 400.0, radius: 0.08, mass: 14.5)],
     cameras: [
         (name: "side", follow: World, position: (30.0, 8.0, 0.0), look_at: (0.0, 0.0, 0.0), fov_deg: 45.0),
         (name: "aboard", follow: FollowPose("raft"), position: (0.0, 2.2, 6.0), look_at: (0.0, 1.0, 0.0), fov_deg: 60.0),
