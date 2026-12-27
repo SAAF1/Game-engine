@@ -1,0 +1,20 @@
+{
+  "source": "bracken_patch.glb",
+  "forward": "+Z",
+  "maxTextureSize": 2048,
+  "lodScreenHeights": [
+    0.28,
+    0.1,
+    0.0
+  ],
+  "textures": {
+    "foliage": {
+      "baseColor": "../atlas/foliage_diff.webp",
+      "normal": "../atlas/foliage_nor.webp",
+      "occlusion": "../atlas/foliage_arm.webp",
+      "metallicRoughness": "../atlas/foliage_arm.webp",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.42
+    }
+  }
+}

@@ -1,0 +1,608 @@
+{
+  "schema": "foliage-cards-models/v1",
+  "blender_version": "5.3.1",
+  "atlas_schema": "foliage-cards-atlas/v1",
+  "asset_count": 8,
+  "assets": [
+    {
+      "name": "grass_tuft",
+      "glb": "grass_tuft.glb",
+      "glb_bytes": 17856,
+      "cook_recipe": "grass_tuft.cook.json",
+      "uses_bark": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 192,
+          "foliage_triangles": 192,
+          "bark_triangles": 0,
+          "budget": 600,
+          "vertices": 205,
+          "bbox_min": [
+            -0.2767,
+            -0.3999,
+            -0.0469
+          ],
+          "bbox_max": [
+            0.4798,
+            0.3964,
+            0.3003
+          ],
+          "dimensions_m": [
+            0.756,
+            0.796,
+            0.347
+          ]
+        },
+        "LOD1": {
+          "triangles": 60,
+          "foliage_triangles": 60,
+          "bark_triangles": 0,
+          "budget": 250,
+          "vertices": 80,
+          "bbox_min": [
+            -0.3329,
+            -0.2777,
+            -0.044
+          ],
+          "bbox_max": [
+            0.5289,
+            0.3317,
+            0.2896
+          ],
+          "dimensions_m": [
+            0.862,
+            0.609,
+            0.334
+          ]
+        },
+        "LOD2": {
+          "triangles": 24,
+          "foliage_triangles": 24,
+          "bark_triangles": 0,
+          "budget": 100,
+          "vertices": 36,
+          "bbox_min": [
+            -0.3495,
+            -0.2334,
+            -0.048
+          ],
+          "bbox_max": [
+            0.4976,
+            0.2276,
+            0.3149
+          ],
+          "dimensions_m": [
+            0.847,
+            0.461,
+            0.363
+          ]
+        }
+      }
+    },
+    {
+      "name": "marram_tussock",
+      "glb": "marram_tussock.glb",
+      "glb_bytes": 18688,
+      "cook_recipe": "marram_tussock.cook.json",
+      "uses_bark": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 240,
+          "foliage_triangles": 240,
+          "bark_triangles": 0,
+          "budget": 850,
+          "vertices": 225,
+          "bbox_min": [
+            -0.6919,
+            -0.8415,
+            -0.1564
+          ],
+          "bbox_max": [
+            1.0427,
+            0.8748,
+            0.6928
+          ],
+          "dimensions_m": [
+            1.735,
+            1.716,
+            0.849
+          ]
+        },
+        "LOD1": {
+          "triangles": 60,
+          "foliage_triangles": 60,
+          "bark_triangles": 0,
+          "budget": 360,
+          "vertices": 80,
+          "bbox_min": [
+            -0.4212,
+            -0.79,
+            -0.1296
+          ],
+          "bbox_max": [
+            0.9671,
+            0.7645,
+            0.6645
+          ],
+          "dimensions_m": [
+            1.388,
+            1.554,
+            0.794
+          ]
+        },
+        "LOD2": {
+          "triangles": 20,
+          "foliage_triangles": 20,
+          "bark_triangles": 0,
+          "budget": 140,
+          "vertices": 30,
+          "bbox_min": [
+            -0.5543,
+            -0.6314,
+            -0.0933
+          ],
+          "bbox_max": [
+            0.9699,
+            0.6999,
+            0.5877
+          ],
+          "dimensions_m": [
+            1.524,
+            1.331,
+            0.681
+          ]
+        }
+      }
+    },
+    {
+      "name": "heather_shrub",
+      "glb": "heather_shrub.glb",
+      "glb_bytes": 51920,
+      "cook_recipe": "heather_shrub.cook.json",
+      "uses_bark": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 645,
+          "foliage_triangles": 400,
+          "bark_triangles": 245,
+          "budget": 1800,
+          "vertices": 625,
+          "bbox_min": [
+            -0.5331,
+            -0.5781,
+            -0.0621
+          ],
+          "bbox_max": [
+            0.6646,
+            0.5845,
+            0.478
+          ],
+          "dimensions_m": [
+            1.198,
+            1.163,
+            0.54
+          ]
+        },
+        "LOD1": {
+          "triangles": 216,
+          "foliage_triangles": 104,
+          "bark_triangles": 112,
+          "budget": 700,
+          "vertices": 240,
+          "bbox_min": [
+            -0.3882,
+            -0.4856,
+            -0.0626
+          ],
+          "bbox_max": [
+            0.6552,
+            0.5316,
+            0.4785
+          ],
+          "dimensions_m": [
+            1.043,
+            1.017,
+            0.541
+          ]
+        },
+        "LOD2": {
+          "triangles": 116,
+          "foliage_triangles": 60,
+          "bark_triangles": 56,
+          "budget": 260,
+          "vertices": 132,
+          "bbox_min": [
+            -0.5229,
+            -0.5273,
+            -0.0582
+          ],
+          "bbox_max": [
+            0.6388,
+            0.6011,
+            0.4791
+          ],
+          "dimensions_m": [
+            1.162,
+            1.128,
+            0.537
+          ]
+        }
+      }
+    },
+    {
+      "name": "gorse_bush",
+      "glb": "gorse_bush.glb",
+      "glb_bytes": 183220,
+      "cook_recipe": "gorse_bush.cook.json",
+      "uses_bark": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 2688,
+          "foliage_triangles": 2032,
+          "bark_triangles": 656,
+          "budget": 3400,
+          "vertices": 2774,
+          "bbox_min": [
+            -0.9825,
+            -1.0453,
+            -0.0694
+          ],
+          "bbox_max": [
+            1.4371,
+            1.0605,
+            1.0791
+          ],
+          "dimensions_m": [
+            2.42,
+            2.106,
+            1.148
+          ]
+        },
+        "LOD1": {
+          "triangles": 727,
+          "foliage_triangles": 352,
+          "bark_triangles": 375,
+          "budget": 1200,
+          "vertices": 813,
+          "bbox_min": [
+            -0.8958,
+            -1.0814,
+            -0.0699
+          ],
+          "bbox_max": [
+            1.4239,
+            1.1293,
+            1.119
+          ],
+          "dimensions_m": [
+            2.32,
+            2.211,
+            1.189
+          ]
+        },
+        "LOD2": {
+          "triangles": 236,
+          "foliage_triangles": 152,
+          "bark_triangles": 84,
+          "budget": 420,
+          "vertices": 291,
+          "bbox_min": [
+            -0.7818,
+            -0.9454,
+            -0.0725
+          ],
+          "bbox_max": [
+            1.4818,
+            0.8308,
+            1.0714
+          ],
+          "dimensions_m": [
+            2.264,
+            1.776,
+            1.144
+          ]
+        }
+      }
+    },
+    {
+      "name": "bracken_patch",
+      "glb": "bracken_patch.glb",
+      "glb_bytes": 28908,
+      "cook_recipe": "bracken_patch.cook.json",
+      "uses_bark": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 400,
+          "foliage_triangles": 400,
+          "bark_triangles": 0,
+          "budget": 1200,
+          "vertices": 360,
+          "bbox_min": [
+            -1.2374,
+            -1.1202,
+            -0.0979
+          ],
+          "bbox_max": [
+            1.4488,
+            1.2191,
+            0.7099
+          ],
+          "dimensions_m": [
+            2.686,
+            2.339,
+            0.808
+          ]
+        },
+        "LOD1": {
+          "triangles": 144,
+          "foliage_triangles": 144,
+          "bark_triangles": 0,
+          "budget": 480,
+          "vertices": 144,
+          "bbox_min": [
+            -1.1326,
+            -1.1079,
+            -0.1011
+          ],
+          "bbox_max": [
+            1.3559,
+            1.1149,
+            0.6937
+          ],
+          "dimensions_m": [
+            2.489,
+            2.223,
+            0.795
+          ]
+        },
+        "LOD2": {
+          "triangles": 32,
+          "foliage_triangles": 32,
+          "bark_triangles": 0,
+          "budget": 180,
+          "vertices": 48,
+          "bbox_min": [
+            -1.1002,
+            -1.3205,
+            -0.0774
+          ],
+          "bbox_max": [
+            1.1971,
+            1.1911,
+            0.5433
+          ],
+          "dimensions_m": [
+            2.297,
+            2.512,
+            0.621
+          ]
+        }
+      }
+    },
+    {
+      "name": "kelp_drift",
+      "glb": "kelp_drift.glb",
+      "glb_bytes": 20616,
+      "cook_recipe": "kelp_drift.cook.json",
+      "uses_bark": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 240,
+          "foliage_triangles": 240,
+          "bark_triangles": 0,
+          "budget": 750,
+          "vertices": 225,
+          "bbox_min": [
+            -0.9372,
+            -0.5724,
+            -0.0212
+          ],
+          "bbox_max": [
+            0.7156,
+            0.3544,
+            0.1118
+          ],
+          "dimensions_m": [
+            1.653,
+            0.927,
+            0.133
+          ]
+        },
+        "LOD1": {
+          "triangles": 108,
+          "foliage_triangles": 108,
+          "bark_triangles": 0,
+          "budget": 320,
+          "vertices": 108,
+          "bbox_min": [
+            -1.0092,
+            -0.485,
+            -0.0348
+          ],
+          "bbox_max": [
+            0.9717,
+            0.4698,
+            0.1242
+          ],
+          "dimensions_m": [
+            1.981,
+            0.955,
+            0.159
+          ]
+        },
+        "LOD2": {
+          "triangles": 28,
+          "foliage_triangles": 28,
+          "bark_triangles": 0,
+          "budget": 130,
+          "vertices": 42,
+          "bbox_min": [
+            -0.7104,
+            -0.4804,
+            -0.0382
+          ],
+          "bbox_max": [
+            0.5669,
+            0.4271,
+            0.1088
+          ],
+          "dimensions_m": [
+            1.277,
+            0.907,
+            0.147
+          ]
+        }
+      }
+    },
+    {
+      "name": "ivy_moss_mat",
+      "glb": "ivy_moss_mat.glb",
+      "glb_bytes": 19448,
+      "cook_recipe": "ivy_moss_mat.cook.json",
+      "uses_bark": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 212,
+          "foliage_triangles": 212,
+          "bark_triangles": 0,
+          "budget": 750,
+          "vertices": 204,
+          "bbox_min": [
+            -0.5901,
+            -0.1771,
+            0.0129
+          ],
+          "bbox_max": [
+            0.6167,
+            0.1369,
+            0.8441
+          ],
+          "dimensions_m": [
+            1.207,
+            0.314,
+            0.831
+          ]
+        },
+        "LOD1": {
+          "triangles": 100,
+          "foliage_triangles": 100,
+          "bark_triangles": 0,
+          "budget": 320,
+          "vertices": 105,
+          "bbox_min": [
+            -0.5874,
+            -0.1358,
+            0.016
+          ],
+          "bbox_max": [
+            0.4891,
+            0.1442,
+            0.81
+          ],
+          "dimensions_m": [
+            1.077,
+            0.28,
+            0.794
+          ]
+        },
+        "LOD2": {
+          "triangles": 28,
+          "foliage_triangles": 28,
+          "bark_triangles": 0,
+          "budget": 130,
+          "vertices": 42,
+          "bbox_min": [
+            -0.7106,
+            -0.1166,
+            0.0665
+          ],
+          "bbox_max": [
+            0.5436,
+            0.1645,
+            0.7971
+          ],
+          "dimensions_m": [
+            1.254,
+            0.281,
+            0.731
+          ]
+        }
+      }
+    },
+    {
+      "name": "windswept_pine",
+      "glb": "windswept_pine.glb",
+      "glb_bytes": 509240,
+      "cook_recipe": "windswept_pine.cook.json",
+      "uses_bark": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 7796,
+          "foliage_triangles": 5856,
+          "bark_triangles": 1940,
+          "budget": 12000,
+          "vertices": 7881,
+          "bbox_min": [
+            -0.7046,
+            -2.3401,
+            -0.2366
+          ],
+          "bbox_max": [
+            4.5554,
+            2.2376,
+            5.0417
+          ],
+          "dimensions_m": [
+            5.26,
+            4.578,
+            5.278
+          ]
+        },
+        "LOD1": {
+          "triangles": 2275,
+          "foliage_triangles": 1120,
+          "bark_triangles": 1155,
+          "budget": 3000,
+          "vertices": 2498,
+          "bbox_min": [
+            -0.6561,
+            -2.0504,
+            -0.2201
+          ],
+          "bbox_max": [
+            4.1785,
+            2.0316,
+            5.2832
+          ],
+          "dimensions_m": [
+            4.835,
+            4.082,
+            5.503
+          ]
+        },
+        "LOD2": {
+          "triangles": 543,
+          "foliage_triangles": 272,
+          "bark_triangles": 271,
+          "budget": 600,
+          "vertices": 604,
+          "bbox_min": [
+            -0.2514,
+            -2.2344,
+            -0.221
+          ],
+          "bbox_max": [
+            4.4851,
+            2.1042,
+            5.0852
+          ],
+          "dimensions_m": [
+            4.737,
+            4.339,
+            5.306
+          ]
+        }
+      }
+    }
+  ]
+}

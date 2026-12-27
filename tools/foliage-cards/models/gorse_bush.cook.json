@@ -1,0 +1,27 @@
+{
+  "source": "gorse_bush.glb",
+  "forward": "+Z",
+  "maxTextureSize": 2048,
+  "lodScreenHeights": [
+    0.32,
+    0.12,
+    0.0
+  ],
+  "textures": {
+    "foliage": {
+      "baseColor": "../atlas/foliage_diff.webp",
+      "normal": "../atlas/foliage_nor.webp",
+      "occlusion": "../atlas/foliage_arm.webp",
+      "metallicRoughness": "../atlas/foliage_arm.webp",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.42
+    },
+    "bark": {
+      "baseColor": "../atlas/bark_diff.webp",
+      "normal": "../atlas/bark_nor.webp",
+      "occlusion": "../atlas/bark_arm.webp",
+      "metallicRoughness": "../atlas/bark_arm.webp",
+      "alphaMode": "OPAQUE"
+    }
+  }
+}

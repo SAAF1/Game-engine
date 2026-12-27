@@ -1,0 +1,1604 @@
+{
+  "schema": "foliage-cards-atlas/v1",
+  "atlas_size": [
+    2048,
+    2048
+  ],
+  "bleed_padding_px": 18,
+  "base_pack_scale": 0.7511,
+  "rect_utilization": 0.792,
+  "opaque_pixel_fraction": 0.2509,
+  "normal_convention": "OpenGL +Y",
+  "target_view_distance_m": 3.0,
+  "textures": {
+    "diff": "foliage_diff.webp",
+    "nor": "foliage_nor.webp",
+    "arm": "foliage_arm.webp"
+  },
+  "sprig_count": 50,
+  "species_counts": {
+    "grass": 8,
+    "marram": 6,
+    "heather": 6,
+    "gorse": 6,
+    "pine": 6,
+    "bracken": 6,
+    "kelp": 6,
+    "ivy_moss": 6
+  },
+  "sprigs": [
+    {
+      "id": "grass_00",
+      "species": "grass",
+      "index": 0,
+      "variant": "tuft",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        1645,
+        1441,
+        148,
+        250
+      ],
+      "uv_rect": [
+        0.803467,
+        0.174561,
+        0.875244,
+        0.296143
+      ],
+      "pivot_x_norm": 0.5161,
+      "pivot_y_norm": 0.0054,
+      "pivot_uv": [
+        0.840511,
+        0.175217
+      ],
+      "aspect": 0.592,
+      "opaque_coverage": 0.1594
+    },
+    {
+      "id": "grass_01",
+      "species": "grass",
+      "index": 1,
+      "variant": "blade",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        1261,
+        1444,
+        94,
+        261
+      ],
+      "uv_rect": [
+        0.615967,
+        0.167725,
+        0.661377,
+        0.294678
+      ],
+      "pivot_x_norm": 0.3551,
+      "pivot_y_norm": 0.0052,
+      "pivot_uv": [
+        0.632092,
+        0.168385
+      ],
+      "aspect": 0.3602,
+      "opaque_coverage": 0.1254
+    },
+    {
+      "id": "grass_02",
+      "species": "grass",
+      "index": 2,
+      "variant": "tuft",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        527,
+        1826,
+        129,
+        195
+      ],
+      "uv_rect": [
+        0.257568,
+        0.013428,
+        0.320068,
+        0.108154
+      ],
+      "pivot_x_norm": 0.4421,
+      "pivot_y_norm": 0.007,
+      "pivot_uv": [
+        0.2852,
+        0.014091
+      ],
+      "aspect": 0.6615,
+      "opaque_coverage": 0.2422
+    },
+    {
+      "id": "grass_03",
+      "species": "grass",
+      "index": 3,
+      "variant": "blade",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        1261,
+        1723,
+        110,
+        259
+      ],
+      "uv_rect": [
+        0.615967,
+        0.032471,
+        0.669189,
+        0.158447
+      ],
+      "pivot_x_norm": 0.6957,
+      "pivot_y_norm": 0.0052,
+      "pivot_uv": [
+        0.652994,
+        0.033126
+      ],
+      "aspect": 0.4247,
+      "opaque_coverage": 0.0866
+    },
+    {
+      "id": "grass_04",
+      "species": "grass",
+      "index": 4,
+      "variant": "tuft",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        1645,
+        1709,
+        151,
+        249
+      ],
+      "uv_rect": [
+        0.803467,
+        0.044189,
+        0.876709,
+        0.165283
+      ],
+      "pivot_x_norm": 0.426,
+      "pivot_y_norm": 0.0054,
+      "pivot_uv": [
+        0.834668,
+        0.044843
+      ],
+      "aspect": 0.6064,
+      "opaque_coverage": 0.194
+    },
+    {
+      "id": "grass_05",
+      "species": "grass",
+      "index": 5,
+      "variant": "blade",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        1814,
+        1709,
+        85,
+        245
+      ],
+      "uv_rect": [
+        0.885986,
+        0.046143,
+        0.927002,
+        0.165283
+      ],
+      "pivot_x_norm": 0.408,
+      "pivot_y_norm": 0.0055,
+      "pivot_uv": [
+        0.902721,
+        0.046798
+      ],
+      "aspect": 0.3469,
+      "opaque_coverage": 0.1382
+    },
+    {
+      "id": "grass_06",
+      "species": "grass",
+      "index": 6,
+      "variant": "tuft",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        782,
+        1801,
+        145,
+        216
+      ],
+      "uv_rect": [
+        0.38208,
+        0.015381,
+        0.452393,
+        0.120361
+      ],
+      "pivot_x_norm": 0.514,
+      "pivot_y_norm": 0.0063,
+      "pivot_uv": [
+        0.418221,
+        0.016042
+      ],
+      "aspect": 0.6713,
+      "opaque_coverage": 0.1423
+    },
+    {
+      "id": "grass_07",
+      "species": "grass",
+      "index": 7,
+      "variant": "blade",
+      "source": "grass.jpg",
+      "pixel_rect": [
+        711,
+        1127,
+        67,
+        269
+      ],
+      "uv_rect": [
+        0.347412,
+        0.318604,
+        0.379639,
+        0.449463
+      ],
+      "pivot_x_norm": 0.3163,
+      "pivot_y_norm": 0.005,
+      "pivot_uv": [
+        0.357605,
+        0.319258
+      ],
+      "aspect": 0.2491,
+      "opaque_coverage": 0.1518
+    },
+    {
+      "id": "marram_00",
+      "species": "marram",
+      "index": 0,
+      "variant": "tussock_0",
+      "source": "marram.jpg",
+      "pixel_rect": [
+        996,
+        773,
+        248,
+        327
+      ],
+      "uv_rect": [
+        0.486572,
+        0.463135,
+        0.607178,
+        0.622314
+      ],
+      "pivot_x_norm": 0.465,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.542654,
+        0.463867
+      ],
+      "aspect": 0.7584,
+      "opaque_coverage": 0.2459
+    },
+    {
+      "id": "marram_01",
+      "species": "marram",
+      "index": 1,
+      "variant": "tussock_1",
+      "source": "marram.jpg",
+      "pixel_rect": [
+        1262,
+        773,
+        250,
+        324
+      ],
+      "uv_rect": [
+        0.616455,
+        0.4646,
+        0.738037,
+        0.622314
+      ],
+      "pivot_x_norm": 0.4789,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.674681,
+        0.465325
+      ],
+      "aspect": 0.7716,
+      "opaque_coverage": 0.2427
+    },
+    {
+      "id": "marram_02",
+      "species": "marram",
+      "index": 2,
+      "variant": "tussock_2",
+      "source": "marram.jpg",
+      "pixel_rect": [
+        527,
+        773,
+        237,
+        336
+      ],
+      "uv_rect": [
+        0.257568,
+        0.45874,
+        0.372803,
+        0.622314
+      ],
+      "pivot_x_norm": 0.4825,
+      "pivot_y_norm": 0.0067,
+      "pivot_uv": [
+        0.313169,
+        0.459836
+      ],
+      "aspect": 0.7054,
+      "opaque_coverage": 0.2287
+    },
+    {
+      "id": "marram_03",
+      "species": "marram",
+      "index": 3,
+      "variant": "tussock_3",
+      "source": "marram.jpg",
+      "pixel_rect": [
+        1787,
+        773,
+        237,
+        315
+      ],
+      "uv_rect": [
+        0.872803,
+        0.468994,
+        0.988037,
+        0.622314
+      ],
+      "pivot_x_norm": 0.4794,
+      "pivot_y_norm": 0.0048,
+      "pivot_uv": [
+        0.928046,
+        0.46973
+      ],
+      "aspect": 0.7524,
+      "opaque_coverage": 0.223
+    },
+    {
+      "id": "marram_04",
+      "species": "marram",
+      "index": 4,
+      "variant": "tussock_4",
+      "source": "marram.jpg",
+      "pixel_rect": [
+        996,
+        1118,
+        247,
+        318
+      ],
+      "uv_rect": [
+        0.486572,
+        0.299072,
+        0.606689,
+        0.453857
+      ],
+      "pivot_x_norm": 0.503,
+      "pivot_y_norm": 0.0047,
+      "pivot_uv": [
+        0.546991,
+        0.2998
+      ],
+      "aspect": 0.7767,
+      "opaque_coverage": 0.2298
+    },
+    {
+      "id": "marram_05",
+      "species": "marram",
+      "index": 5,
+      "variant": "tussock_5",
+      "source": "marram.jpg",
+      "pixel_rect": [
+        1530,
+        773,
+        239,
+        322
+      ],
+      "uv_rect": [
+        0.747314,
+        0.465576,
+        0.863525,
+        0.622314
+      ],
+      "pivot_x_norm": 0.5142,
+      "pivot_y_norm": 0.0047,
+      "pivot_uv": [
+        0.80707,
+        0.466313
+      ],
+      "aspect": 0.7422,
+      "opaque_coverage": 0.2305
+    },
+    {
+      "id": "heather_00",
+      "species": "heather",
+      "index": 0,
+      "variant": "olive",
+      "source": "heather.jpg",
+      "pixel_rect": [
+        782,
+        1121,
+        183,
+        330
+      ],
+      "uv_rect": [
+        0.38208,
+        0.291748,
+        0.470947,
+        0.452393
+      ],
+      "pivot_x_norm": 0.4234,
+      "pivot_y_norm": 0.0045,
+      "pivot_uv": [
+        0.419706,
+        0.292471
+      ],
+      "aspect": 0.5545,
+      "opaque_coverage": 0.1808
+    },
+    {
+      "id": "heather_01",
+      "species": "heather",
+      "index": 1,
+      "variant": "flowering",
+      "source": "heather.jpg",
+      "pixel_rect": [
+        527,
+        1477,
+        165,
+        331
+      ],
+      "uv_rect": [
+        0.257568,
+        0.117432,
+        0.337646,
+        0.278564
+      ],
+      "pivot_x_norm": 0.6278,
+      "pivot_y_norm": 0.0045,
+      "pivot_uv": [
+        0.307841,
+        0.118157
+      ],
+      "aspect": 0.4985,
+      "opaque_coverage": 0.262
+    },
+    {
+      "id": "heather_02",
+      "species": "heather",
+      "index": 2,
+      "variant": "olive",
+      "source": "heather.jpg",
+      "pixel_rect": [
+        256,
+        1520,
+        197,
+        337
+      ],
+      "uv_rect": [
+        0.125244,
+        0.093506,
+        0.220947,
+        0.257568
+      ],
+      "pivot_x_norm": 0.5581,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.178656,
+        0.094228
+      ],
+      "aspect": 0.5846,
+      "opaque_coverage": 0.1696
+    },
+    {
+      "id": "heather_03",
+      "species": "heather",
+      "index": 3,
+      "variant": "olive",
+      "source": "heather.jpg",
+      "pixel_rect": [
+        782,
+        1469,
+        197,
+        314
+      ],
+      "uv_rect": [
+        0.38208,
+        0.129639,
+        0.477783,
+        0.282471
+      ],
+      "pivot_x_norm": 0.4436,
+      "pivot_y_norm": 0.0047,
+      "pivot_uv": [
+        0.424534,
+        0.130357
+      ],
+      "aspect": 0.6274,
+      "opaque_coverage": 0.1809
+    },
+    {
+      "id": "heather_04",
+      "species": "heather",
+      "index": 4,
+      "variant": "flowering",
+      "source": "heather.jpg",
+      "pixel_rect": [
+        527,
+        1127,
+        166,
+        332
+      ],
+      "uv_rect": [
+        0.257568,
+        0.287842,
+        0.338135,
+        0.449463
+      ],
+      "pivot_x_norm": 0.3795,
+      "pivot_y_norm": 0.0067,
+      "pivot_uv": [
+        0.288143,
+        0.288925
+      ],
+      "aspect": 0.5,
+      "opaque_coverage": 0.2595
+    },
+    {
+      "id": "heather_05",
+      "species": "heather",
+      "index": 5,
+      "variant": "olive",
+      "source": "heather.jpg",
+      "pixel_rect": [
+        996,
+        1454,
+        227,
+        310
+      ],
+      "uv_rect": [
+        0.486572,
+        0.138916,
+        0.596924,
+        0.289795
+      ],
+      "pivot_x_norm": 0.6319,
+      "pivot_y_norm": 0.0048,
+      "pivot_uv": [
+        0.556303,
+        0.13964
+      ],
+      "aspect": 0.7323,
+      "opaque_coverage": 0.1578
+    },
+    {
+      "id": "gorse_00",
+      "species": "gorse",
+      "index": 0,
+      "variant": "flowering",
+      "source": "gorse.jpg",
+      "pixel_rect": [
+        18,
+        1148,
+        231,
+        347
+      ],
+      "uv_rect": [
+        0.009033,
+        0.270264,
+        0.121338,
+        0.439209
+      ],
+      "pivot_x_norm": 0.5322,
+      "pivot_y_norm": 0.0045,
+      "pivot_uv": [
+        0.068802,
+        0.271024
+      ],
+      "aspect": 0.6657,
+      "opaque_coverage": 0.352
+    },
+    {
+      "id": "gorse_01",
+      "species": "gorse",
+      "index": 1,
+      "variant": "flowering",
+      "source": "gorse.jpg",
+      "pixel_rect": [
+        1318,
+        406,
+        226,
+        342
+      ],
+      "uv_rect": [
+        0.643799,
+        0.63501,
+        0.753662,
+        0.801514
+      ],
+      "pivot_x_norm": 0.4722,
+      "pivot_y_norm": 0.0069,
+      "pivot_uv": [
+        0.695676,
+        0.636159
+      ],
+      "aspect": 0.6608,
+      "opaque_coverage": 0.368
+    },
+    {
+      "id": "gorse_02",
+      "species": "gorse",
+      "index": 2,
+      "variant": "spiny",
+      "source": "gorse.jpg",
+      "pixel_rect": [
+        818,
+        406,
+        220,
+        345
+      ],
+      "uv_rect": [
+        0.399658,
+        0.633545,
+        0.506592,
+        0.801514
+      ],
+      "pivot_x_norm": 0.4342,
+      "pivot_y_norm": 0.0068,
+      "pivot_uv": [
+        0.446089,
+        0.634687
+      ],
+      "aspect": 0.6377,
+      "opaque_coverage": 0.315
+    },
+    {
+      "id": "gorse_03",
+      "species": "gorse",
+      "index": 3,
+      "variant": "flowering",
+      "source": "gorse.jpg",
+      "pixel_rect": [
+        1799,
+        406,
+        225,
+        340
+      ],
+      "uv_rect": [
+        0.878662,
+        0.635986,
+        0.988037,
+        0.801514
+      ],
+      "pivot_x_norm": 0.507,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.934115,
+        0.636748
+      ],
+      "aspect": 0.6618,
+      "opaque_coverage": 0.3683
+    },
+    {
+      "id": "gorse_04",
+      "species": "gorse",
+      "index": 4,
+      "variant": "spiny",
+      "source": "gorse.jpg",
+      "pixel_rect": [
+        1056,
+        406,
+        244,
+        344
+      ],
+      "uv_rect": [
+        0.515869,
+        0.634033,
+        0.634521,
+        0.801514
+      ],
+      "pivot_x_norm": 0.484,
+      "pivot_y_norm": 0.0068,
+      "pivot_uv": [
+        0.573297,
+        0.635172
+      ],
+      "aspect": 0.7093,
+      "opaque_coverage": 0.3275
+    },
+    {
+      "id": "gorse_05",
+      "species": "gorse",
+      "index": 5,
+      "variant": "spiny",
+      "source": "gorse.jpg",
+      "pixel_rect": [
+        1562,
+        406,
+        219,
+        341
+      ],
+      "uv_rect": [
+        0.762939,
+        0.635498,
+        0.869385,
+        0.801514
+      ],
+      "pivot_x_norm": 0.4731,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.813299,
+        0.636262
+      ],
+      "aspect": 0.6422,
+      "opaque_coverage": 0.3048
+    },
+    {
+      "id": "pine_00",
+      "species": "pine",
+      "index": 0,
+      "variant": "lush",
+      "source": "pine.jpg",
+      "pixel_rect": [
+        828,
+        18,
+        246,
+        368
+      ],
+      "uv_rect": [
+        0.404541,
+        0.811768,
+        0.52417,
+        0.990967
+      ],
+      "pivot_x_norm": 0.6952,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.487707,
+        0.812592
+      ],
+      "aspect": 0.6685,
+      "opaque_coverage": 0.4142
+    },
+    {
+      "id": "pine_01",
+      "species": "pine",
+      "index": 1,
+      "variant": "weathered",
+      "source": "pine.jpg",
+      "pixel_rect": [
+        1092,
+        18,
+        327,
+        367
+      ],
+      "uv_rect": [
+        0.533447,
+        0.812256,
+        0.692627,
+        0.990967
+      ],
+      "pivot_x_norm": 0.4974,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.612623,
+        0.813078
+      ],
+      "aspect": 0.891,
+      "opaque_coverage": 0.2489
+    },
+    {
+      "id": "pine_02",
+      "species": "pine",
+      "index": 2,
+      "variant": "lush",
+      "source": "pine.jpg",
+      "pixel_rect": [
+        18,
+        18,
+        220,
+        373
+      ],
+      "uv_rect": [
+        0.009033,
+        0.809326,
+        0.115967,
+        0.990967
+      ],
+      "pivot_x_norm": 0.3577,
+      "pivot_y_norm": 0.0045,
+      "pivot_uv": [
+        0.047283,
+        0.810144
+      ],
+      "aspect": 0.5898,
+      "opaque_coverage": 0.3804
+    },
+    {
+      "id": "pine_03",
+      "species": "pine",
+      "index": 3,
+      "variant": "weathered",
+      "source": "pine.jpg",
+      "pixel_rect": [
+        527,
+        406,
+        273,
+        349
+      ],
+      "uv_rect": [
+        0.257568,
+        0.631592,
+        0.390381,
+        0.801514
+      ],
+      "pivot_x_norm": 0.2291,
+      "pivot_y_norm": 0.0048,
+      "pivot_uv": [
+        0.287996,
+        0.632407
+      ],
+      "aspect": 0.7822,
+      "opaque_coverage": 0.4014
+    },
+    {
+      "id": "pine_04",
+      "species": "pine",
+      "index": 4,
+      "variant": "lush",
+      "source": "pine.jpg",
+      "pixel_rect": [
+        558,
+        18,
+        252,
+        370
+      ],
+      "uv_rect": [
+        0.272705,
+        0.810791,
+        0.395264,
+        0.990967
+      ],
+      "pivot_x_norm": 0.396,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.321238,
+        0.81162
+      ],
+      "aspect": 0.6811,
+      "opaque_coverage": 0.2699
+    },
+    {
+      "id": "pine_05",
+      "species": "pine",
+      "index": 5,
+      "variant": "weathered",
+      "source": "pine.jpg",
+      "pixel_rect": [
+        256,
+        18,
+        284,
+        370
+      ],
+      "uv_rect": [
+        0.125244,
+        0.810791,
+        0.263428,
+        0.990967
+      ],
+      "pivot_x_norm": 0.4451,
+      "pivot_y_norm": 0.0046,
+      "pivot_uv": [
+        0.18675,
+        0.81162
+      ],
+      "aspect": 0.7676,
+      "opaque_coverage": 0.2944
+    },
+    {
+      "id": "bracken_00",
+      "species": "bracken",
+      "index": 0,
+      "variant": "green",
+      "source": "bracken.jpg",
+      "pixel_rect": [
+        256,
+        1150,
+        250,
+        352
+      ],
+      "uv_rect": [
+        0.125244,
+        0.266846,
+        0.246826,
+        0.438232
+      ],
+      "pivot_x_norm": 0.5016,
+      "pivot_y_norm": 0.0045,
+      "pivot_uv": [
+        0.18623,
+        0.267617
+      ],
+      "aspect": 0.7102,
+      "opaque_coverage": 0.3397
+    },
+    {
+      "id": "bracken_01",
+      "species": "bracken",
+      "index": 1,
+      "variant": "green",
+      "source": "bracken.jpg",
+      "pixel_rect": [
+        256,
+        779,
+        243,
+        353
+      ],
+      "uv_rect": [
+        0.125244,
+        0.44751,
+        0.243408,
+        0.619385
+      ],
+      "pivot_x_norm": 0.5032,
+      "pivot_y_norm": 0.0067,
+      "pivot_uv": [
+        0.184704,
+        0.448661
+      ],
+      "aspect": 0.6884,
+      "opaque_coverage": 0.3556
+    },
+    {
+      "id": "bracken_02",
+      "species": "bracken",
+      "index": 2,
+      "variant": "ochre",
+      "source": "bracken.jpg",
+      "pixel_rect": [
+        256,
+        406,
+        253,
+        355
+      ],
+      "uv_rect": [
+        0.125244,
+        0.628662,
+        0.248291,
+        0.801514
+      ],
+      "pivot_x_norm": 0.4954,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.186202,
+        0.629423
+      ],
+      "aspect": 0.7127,
+      "opaque_coverage": 0.3501
+    },
+    {
+      "id": "bracken_03",
+      "species": "bracken",
+      "index": 3,
+      "variant": "rust",
+      "source": "bracken.jpg",
+      "pixel_rect": [
+        1713,
+        18,
+        252,
+        357
+      ],
+      "uv_rect": [
+        0.83667,
+        0.817139,
+        0.959229,
+        0.990967
+      ],
+      "pivot_x_norm": 0.5031,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.898329,
+        0.817904
+      ],
+      "aspect": 0.7059,
+      "opaque_coverage": 0.3549
+    },
+    {
+      "id": "bracken_04",
+      "species": "bracken",
+      "index": 4,
+      "variant": "rust",
+      "source": "bracken.jpg",
+      "pixel_rect": [
+        1437,
+        18,
+        258,
+        359
+      ],
+      "uv_rect": [
+        0.701904,
+        0.816162,
+        0.827393,
+        0.990967
+      ],
+      "pivot_x_norm": 0.4954,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.764071,
+        0.816931
+      ],
+      "aspect": 0.7187,
+      "opaque_coverage": 0.3216
+    },
+    {
+      "id": "bracken_05",
+      "species": "bracken",
+      "index": 5,
+      "variant": "rust",
+      "source": "bracken.jpg",
+      "pixel_rect": [
+        18,
+        409,
+        214,
+        355
+      ],
+      "uv_rect": [
+        0.009033,
+        0.627197,
+        0.113037,
+        0.800049
+      ],
+      "pivot_x_norm": 0.4982,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.060848,
+        0.627958
+      ],
+      "aspect": 0.6028,
+      "opaque_coverage": 0.319
+    },
+    {
+      "id": "kelp_00",
+      "species": "kelp",
+      "index": 0,
+      "variant": "bladderwrack",
+      "source": "kelp.jpg",
+      "pixel_rect": [
+        1380,
+        1441,
+        247,
+        278
+      ],
+      "uv_rect": [
+        0.674072,
+        0.160889,
+        0.794189,
+        0.296143
+      ],
+      "pivot_x_norm": 0.4883,
+      "pivot_y_norm": 0.0052,
+      "pivot_uv": [
+        0.732725,
+        0.161592
+      ],
+      "aspect": 0.8885,
+      "opaque_coverage": 0.3729
+    },
+    {
+      "id": "kelp_01",
+      "species": "kelp",
+      "index": 1,
+      "variant": "frond",
+      "source": "kelp.jpg",
+      "pixel_rect": [
+        710,
+        1477,
+        72,
+        327
+      ],
+      "uv_rect": [
+        0.346924,
+        0.119385,
+        0.381592,
+        0.278564
+      ],
+      "pivot_x_norm": 0.5556,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.366185,
+        0.120085
+      ],
+      "aspect": 0.2202,
+      "opaque_coverage": 0.5344
+    },
+    {
+      "id": "kelp_02",
+      "species": "kelp",
+      "index": 2,
+      "variant": "bladderwrack",
+      "source": "kelp.jpg",
+      "pixel_rect": [
+        1533,
+        1118,
+        257,
+        278
+      ],
+      "uv_rect": [
+        0.748779,
+        0.318604,
+        0.873779,
+        0.453857
+      ],
+      "pivot_x_norm": 0.4958,
+      "pivot_y_norm": 0.0052,
+      "pivot_uv": [
+        0.810754,
+        0.319307
+      ],
+      "aspect": 0.9245,
+      "opaque_coverage": 0.4351
+    },
+    {
+      "id": "kelp_03",
+      "species": "kelp",
+      "index": 3,
+      "variant": "frond",
+      "source": "kelp.jpg",
+      "pixel_rect": [
+        1380,
+        1118,
+        135,
+        305
+      ],
+      "uv_rect": [
+        0.674072,
+        0.30542,
+        0.739502,
+        0.453857
+      ],
+      "pivot_x_norm": 0.5161,
+      "pivot_y_norm": 0.0047,
+      "pivot_uv": [
+        0.707841,
+        0.306118
+      ],
+      "aspect": 0.4426,
+      "opaque_coverage": 0.4201
+    },
+    {
+      "id": "kelp_04",
+      "species": "kelp",
+      "index": 4,
+      "variant": "bladderwrack",
+      "source": "kelp.jpg",
+      "pixel_rect": [
+        1380,
+        1737,
+        243,
+        275
+      ],
+      "uv_rect": [
+        0.674072,
+        0.017822,
+        0.792236,
+        0.151611
+      ],
+      "pivot_x_norm": 0.4911,
+      "pivot_y_norm": 0.0079,
+      "pivot_uv": [
+        0.732103,
+        0.018879
+      ],
+      "aspect": 0.8836,
+      "opaque_coverage": 0.3717
+    },
+    {
+      "id": "kelp_05",
+      "species": "kelp",
+      "index": 5,
+      "variant": "frond",
+      "source": "kelp.jpg",
+      "pixel_rect": [
+        1261,
+        1118,
+        101,
+        308
+      ],
+      "uv_rect": [
+        0.615967,
+        0.303955,
+        0.664795,
+        0.453857
+      ],
+      "pivot_x_norm": 0.4029,
+      "pivot_y_norm": 0.0047,
+      "pivot_uv": [
+        0.63564,
+        0.30466
+      ],
+      "aspect": 0.3279,
+      "opaque_coverage": 0.5724
+    },
+    {
+      "id": "ivy_moss_00",
+      "species": "ivy_moss",
+      "index": 0,
+      "variant": "ivy",
+      "source": "ivy_moss.jpg",
+      "pixel_rect": [
+        782,
+        773,
+        196,
+        330
+      ],
+      "uv_rect": [
+        0.38208,
+        0.46167,
+        0.477295,
+        0.622314
+      ],
+      "pivot_x_norm": 0.4945,
+      "pivot_y_norm": 0.0044,
+      "pivot_uv": [
+        0.429164,
+        0.462377
+      ],
+      "aspect": 0.5939,
+      "opaque_coverage": 0.3748
+    },
+    {
+      "id": "ivy_moss_01",
+      "species": "ivy_moss",
+      "index": 1,
+      "variant": "ivy",
+      "source": "ivy_moss.jpg",
+      "pixel_rect": [
+        18,
+        782,
+        235,
+        348
+      ],
+      "uv_rect": [
+        0.009033,
+        0.448486,
+        0.123291,
+        0.61792
+      ],
+      "pivot_x_norm": 0.5662,
+      "pivot_y_norm": 0.0042,
+      "pivot_uv": [
+        0.073726,
+        0.449198
+      ],
+      "aspect": 0.6753,
+      "opaque_coverage": 0.321
+    },
+    {
+      "id": "ivy_moss_02",
+      "species": "ivy_moss",
+      "index": 2,
+      "variant": "ivy",
+      "source": "ivy_moss.jpg",
+      "pixel_rect": [
+        18,
+        1513,
+        221,
+        345
+      ],
+      "uv_rect": [
+        0.009033,
+        0.093018,
+        0.116455,
+        0.260986
+      ],
+      "pivot_x_norm": 0.4754,
+      "pivot_y_norm": 0.0063,
+      "pivot_uv": [
+        0.060102,
+        0.094076
+      ],
+      "aspect": 0.6406,
+      "opaque_coverage": 0.2955
+    },
+    {
+      "id": "ivy_moss_03",
+      "species": "ivy_moss",
+      "index": 3,
+      "variant": "moss",
+      "source": "ivy_moss.jpg",
+      "pixel_rect": [
+        996,
+        1782,
+        212,
+        247
+      ],
+      "uv_rect": [
+        0.486572,
+        0.009521,
+        0.5896,
+        0.129639
+      ],
+      "pivot_x_norm": 0.3993,
+      "pivot_y_norm": 0.0088,
+      "pivot_uv": [
+        0.527711,
+        0.010579
+      ],
+      "aspect": 0.8583,
+      "opaque_coverage": 0.6497
+    },
+    {
+      "id": "ivy_moss_04",
+      "species": "ivy_moss",
+      "index": 4,
+      "variant": "moss",
+      "source": "ivy_moss.jpg",
+      "pixel_rect": [
+        1808,
+        1118,
+        206,
+        251
+      ],
+      "uv_rect": [
+        0.883057,
+        0.331787,
+        0.983154,
+        0.453857
+      ],
+      "pivot_x_norm": 0.4351,
+      "pivot_y_norm": 0.0058,
+      "pivot_uv": [
+        0.926609,
+        0.332495
+      ],
+      "aspect": 0.8207,
+      "opaque_coverage": 0.6101
+    },
+    {
+      "id": "ivy_moss_05",
+      "species": "ivy_moss",
+      "index": 5,
+      "variant": "moss",
+      "source": "ivy_moss.jpg",
+      "pixel_rect": [
+        1811,
+        1441,
+        208,
+        249
+      ],
+      "uv_rect": [
+        0.884521,
+        0.175049,
+        0.985596,
+        0.296143
+      ],
+      "pivot_x_norm": 0.5382,
+      "pivot_y_norm": 0.0087,
+      "pivot_uv": [
+        0.93892,
+        0.176102
+      ],
+      "aspect": 0.8353,
+      "opaque_coverage": 0.6165
+    }
+  ],
+  "mip_coverage": {
+    "cutoff": 0.5,
+    "preserved_levels": [
+      {
+        "level": 0,
+        "size": [
+          2048,
+          2048
+        ],
+        "mean_alpha_scale": 1.0,
+        "coverage": 0.25092,
+        "rel_error": 0.0
+      },
+      {
+        "level": 1,
+        "size": [
+          1024,
+          1024
+        ],
+        "mean_alpha_scale": 0.9965,
+        "coverage": 0.25122,
+        "rel_error": 0.00121
+      },
+      {
+        "level": 2,
+        "size": [
+          512,
+          512
+        ],
+        "mean_alpha_scale": 0.992,
+        "coverage": 0.25075,
+        "rel_error": 0.00067
+      },
+      {
+        "level": 3,
+        "size": [
+          256,
+          256
+        ],
+        "mean_alpha_scale": 1.0382,
+        "coverage": 0.25043,
+        "rel_error": 0.00196
+      },
+      {
+        "level": 4,
+        "size": [
+          128,
+          128
+        ],
+        "mean_alpha_scale": 1.1224,
+        "coverage": 0.25323,
+        "rel_error": 0.00923
+      }
+    ],
+    "preserved_per_species": {
+      "grass": [
+        0.1577,
+        0.1576,
+        0.1575,
+        0.1581,
+        0.1532
+      ],
+      "marram": [
+        0.2356,
+        0.2358,
+        0.2355,
+        0.2357,
+        0.2363
+      ],
+      "heather": [
+        0.1991,
+        0.199,
+        0.1989,
+        0.1984,
+        0.2004
+      ],
+      "gorse": [
+        0.341,
+        0.341,
+        0.3409,
+        0.3408,
+        0.3412
+      ],
+      "pine": [
+        0.331,
+        0.3309,
+        0.3311,
+        0.3305,
+        0.3296
+      ],
+      "bracken": [
+        0.3419,
+        0.3419,
+        0.3419,
+        0.3416,
+        0.3414
+      ],
+      "kelp": [
+        0.4275,
+        0.4273,
+        0.4271,
+        0.4257,
+        0.4281
+      ],
+      "ivy_moss": [
+        0.4515,
+        0.4512,
+        0.4508,
+        0.4515,
+        0.4545
+      ]
+    },
+    "naive_box_levels": [
+      {
+        "level": 0,
+        "size": [
+          2048,
+          2048
+        ],
+        "mean_alpha_scale": 1.0,
+        "coverage": 0.25092,
+        "rel_error": 0.0
+      },
+      {
+        "level": 1,
+        "size": [
+          1024,
+          1024
+        ],
+        "mean_alpha_scale": 1.0,
+        "coverage": 0.25214,
+        "rel_error": 0.00489
+      },
+      {
+        "level": 2,
+        "size": [
+          512,
+          512
+        ],
+        "mean_alpha_scale": 1.0,
+        "coverage": 0.251,
+        "rel_error": 0.00031
+      },
+      {
+        "level": 3,
+        "size": [
+          256,
+          256
+        ],
+        "mean_alpha_scale": 1.0,
+        "coverage": 0.2498,
+        "rel_error": 0.00445
+      },
+      {
+        "level": 4,
+        "size": [
+          128,
+          128
+        ],
+        "mean_alpha_scale": 1.0,
+        "coverage": 0.24554,
+        "rel_error": 0.02142
+      }
+    ],
+    "naive_box_per_species": {
+      "grass": [
+        0.1577,
+        0.158,
+        0.1535,
+        0.1385,
+        0.0885
+      ],
+      "marram": [
+        0.2356,
+        0.2366,
+        0.2193,
+        0.2087,
+        0.2053
+      ],
+      "heather": [
+        0.1991,
+        0.2007,
+        0.2047,
+        0.2052,
+        0.1961
+      ],
+      "gorse": [
+        0.341,
+        0.3436,
+        0.3445,
+        0.3433,
+        0.3337
+      ],
+      "pine": [
+        0.331,
+        0.3337,
+        0.3356,
+        0.3407,
+        0.3274
+      ],
+      "bracken": [
+        0.3419,
+        0.3428,
+        0.3447,
+        0.3472,
+        0.3555
+      ],
+      "kelp": [
+        0.4275,
+        0.4247,
+        0.4278,
+        0.4337,
+        0.4483
+      ],
+      "ivy_moss": [
+        0.4515,
+        0.4517,
+        0.4545,
+        0.45,
+        0.4288
+      ]
+    }
+  }
+}
