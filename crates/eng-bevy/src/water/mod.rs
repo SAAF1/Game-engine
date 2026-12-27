@@ -60,7 +60,7 @@ use wake::WakeTerm;
 
 pub use blows::Moments;
 pub use pools::{Pour, Poured};
-pub use splash::NoSplashes;
+pub use splash::{NoSplashes, Toss, Tossed};
 
 pub struct WaterPlugin;
 
@@ -602,7 +602,7 @@ fn update(
     mut water: Query<(&Water, Option<&Square>, &mut Visibility, &mut MeshMaterial3d<WaterMaterial>)>,
     (mut materials, mut images): (ResMut<Assets<WaterMaterial>>, ResMut<Assets<Image>>),
     (mut view_grid, mut sprays): (ResMut<ViewGrid>, ResMut<Assets<SprayMaterial>>),
-    (bursts, marks, air): (Res<film::Bursts>, Res<splash::Marks>, Res<Air>),
+    (bursts, marks, air, off): (Res<film::Bursts>, Res<splash::Marks>, Res<Air>, Res<NoSplashes>),
     mut last: Local<Option<f64>>,
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
@@ -629,8 +629,9 @@ fn update(
     }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
+    let quality = look.map(|look| look.quality).unwrap_or_default();
     if terms.shore.exists() && terms.pixel == 0.0 {
-        terms.shore.curls = breaker::reach(look.map(|look| look.quality).unwrap_or_default());
+        terms.shore.curls = breaker::reach(quality);
     }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     (terms.marks, terms.mark_count) = (marks.0, marks.1);
@@ -640,6 +641,7 @@ fn update(
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
+        spray.crest_cards = spray::crest_cards(quality, off.0);
     }
     // Traced water is exact everywhere, so it needs no patches. The mirror still asks them where ships are.
     let drawn_patches = if terms.pixel > 0.0 { 0 } else { terms.patch_count };
