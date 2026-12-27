@@ -362,6 +362,22 @@ Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-
 - **Wrong or already measured:** holes in the sea cost nothing we can measure (0.2 ms, part 5 of `7-fast-sea`). `gaze.rs` doesn't search through every man for each picture, it finds the eyes once. Loading ASTC instead of BC7 alone saves no memory, as both take one byte per pixel here. Only bigger ASTC blocks would.
 - **Leave:** shaders bred by a program over night, and work for the chip's neural part. Both are big projects, and nothing we measured points at them.
 
+## Four ships and 400 men, on the Mac
+The first test of a large battle with the sea as a mesh: a storm, seen from a deck at 2560×1440, best quality. The Mac ran on battery, so it may do a little better on power. Middle of three rounds:
+
+| | Whole picture | Graphics chip |
+|---|---|---|
+| Everything | 34.4 ms | 33.3 ms |
+| 1 ship instead of 4 | no less | 1.6 less |
+| 100 men instead of 400 | 2.4 less | 2.6 less |
+| 1 man instead of 400 | 5.2 less | 5.5 less |
+| 2 ships and 100 men | 4.2 less | 4.0 less |
+| 1920×1080 | 4.3 less | 3.9 less |
+| 1280×720 | 8.8 less | 7.7 less |
+
+- **More ships and men cost little.** Two more ships and 300 more men add about 4 ms, so a larger battle is not what stands in the
+- **About 20 ms stay whatever is taken away.** On the chip: choosing and shadows 3.7, depth and normals 6.4, main pass 15.7, end 7.1. The main thread takes 9.8 beside that. This fixed part is now the target.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
