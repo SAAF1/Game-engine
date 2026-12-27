@@ -42,8 +42,8 @@
 
 ## Cost & What Didn't Work (Honest Disclosure)
 
-**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 (`f/`: 13), Round 16 (`g/`: 8), and Round 18 (`h/`: 10, `i/`: 7, `j/`: 4 via built-in free `generate_image`)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
-- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (9 PNG + 4 JPG) | **G:** `$0.00` (5 PNG + 3 JPG) | **H:** `$0.00` (10 JPG via free `generate_image`) | **I:** `$0.00` (7 JPG via free `generate_image`) | **J:** `$0.00` (4 JPG via free `generate_image`).
+**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 (`f/`: 13), Round 16 (`g/`: 8), Round 18 (`h/`: 10, `i/`: 7, `j/`: 4), and Round 19 (`k/`: 8 via built-in free `generate_image`)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
+- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (9 PNG + 4 JPG) | **G:** `$0.00` (5 PNG + 3 JPG) | **H:** `$0.00` (10 JPG) | **I:** `$0.00` (7 JPG) | **J:** `$0.00` (4 JPG) | **K:** `$0.00` (8 JPG via free `generate_image`).
 
 **What didn't work perfectly:**
 - **C1 tile seams:** `04-tarred-rope.png` has a diagonal twist phase jog on TB (`2.00x`) even after retry; `02-oak-wet` (`1.62x` LR) & `03-oak-split` (`1.98x` LR) have faint horizontal-grain edge breaks (still clean TB). `05-sailcloth` & `06-wet-sand` were losslessly palette-indexed (PSNR `> 46 dB`, zero seam edit) to stay under 2 MB.
@@ -55,10 +55,11 @@
 - **H shore targets & 6-frame break burst (all 10 PASS, `$0.00`, 4 free retries):** `h/01` & `h/03` cleanly extended ultra-wide strips (`1280×356`/`1280×360`) to `16:9` without stretching; `h/04` cropped the right `after` half of `6-landing.jpg`; `h/05`–`h/10` stayed pixel-locked on headland/pebbles/two boulders across all 6 stages (minor caveat: foreground bottom-left swash curve stays nearly static across `h/05`–`h/07` while the offshore wave rises, throws, and lands, then surges and retreats cleanly off the boulders in `h/08`–`h/10`).
 - **I breaking & impact damage (all 7 PASS, `$0.00`, 1 retry on `05-hull-hole-inside`):** `i/01→03` pixel-locked on exact same oak rail (`1/3/8` hatchet blows); `i/05` v1 rejected for wedged ball on beam, v2 clean; caveat: `i/07-mast-nearly-through` right-side peel bows outward slightly dramatically for pure tension/compression bending.
 - **J wood & sky targets (all 4 PASS, `$0.00`):** `j/01..04` lock camera/framing/lighting to `03-deck-at-sunset`, `12-deck-in-rain`, `01-noon-breeze`, and `clouds` (`after` panel expanded cleanly to 16:9); HUD/people removed; because `clouds.jpg` is a 3-panel strip (`1100×248` middle strip) vs 16:9 `j/04`, cloud measurements used matched feature crops.
+- **K capsize sequence & own-deck heel (all 8 PASS, `$0.00`, 2 free retries on `02`/`08`):** `k/01`–`k/06` hold tight foreground-rail camera lock across `broadside → 45–50° → 90° flat → 135° → 180° bottom-up → stern-down plunge` (caveats: chained clouds/far-right crest stay nearly static, and the inverted hull in `04`–`06` reads slightly larger/closer in frame than `01`–`03`); `k/07`–`k/08` hold exact own-deck continuity (caveat: `k/08` reads closer to `~50–55°` with rail awash rather than a full wall-like `70°` submerged rail).
 
 ---
 
-## Complete File Catalog (120 Kept Files: 78 API + 13 `f/` + 8 `g/` + 10 `h/` + 7 `i/` + 4 `j/`)
+## Complete File Catalog (128 Kept Files: 78 API + 13 `f/` + 8 `g/` + 10 `h/` + 7 `i/` + 4 `j/` + 8 `k/`)
 
 | File | T | Words Used to Make It |
 |---|---|---|
@@ -182,4 +183,12 @@
 | `j/02-deck-rain-real.jpg` | J | Matching real-photo target for `12-deck-in-rain`: rain-soaked dark silver-taupe planks w/ puddles, non-orange wet mast, luminous overcast sky (`$0`) |
 | `j/03-noon-breeze-real.jpg` | J | Matching real-photo target for `01-noon-breeze`: weathered pale ochre-taupe hull band, crisp off-white flax sails, luminous white/slate noon cumuli (`$0`) |
 | `j/04-clouds-real.jpg` | J | Matching real-photo target for `clouds` (`after` panel): golden-hour ivory cumulus tops, clean cool slate-blue bellies, azure coastal sky (`$0`) |
+| `k/01-caught-broadside.jpg` | K | Locked-rail 60 m storm sequence 1/6: unnamed ~25 m wooden square-rigged brig caught broadside on steep 8 m breaking wave (`$0`) |
+| `k/02-heels-past-rail.jpg` | K | Locked to `01-caught-broadside` (2/6): brig heeling ~45–50°, leeward rail buried in whitewater, wet deck tilted into view (`$0`) |
+| `k/03-on-her-side.jpg` | K | Locked to `02-heels-past-rail` (3/6): knocked down flat at 90° beam ends, deck vertical and both masts/sails flat in storm sea (`$0`) |
+| `k/04-rolls-over.jpg` | K | Locked to `03-on-her-side` (4/6): rolling past ~135° inverted, dark bottom planking/keel heaving skyward as masts submerge (`$0`) |
+| `k/05-bottom-up.jpg` | K | Locked to `04-rolls-over` (5/6): floating completely bottom-up (180° keel up) in storm swells with broken spars and rigging (`$0`) |
+| `k/06-goes-down.jpg` | K | Locked to `05-bottom-up` (6/6): overturned dark hull plunging steeply stern-first beneath churning foam, spray and debris (`$0`) |
+| `k/07-deck-30deg.jpg` | K | Unmanned own-deck view looking forward at ~30° starboard heel: tilted horizon, water lipping scuppers, strained guns and crates (`$0`) |
+| `k/08-deck-70deg.jpg` | K | Chained from `07-deck-30deg` at extreme ~50–55°+ heel: steep wet oak deck, waves surging past mast base, starboard rail awash (`$0`) |
 
