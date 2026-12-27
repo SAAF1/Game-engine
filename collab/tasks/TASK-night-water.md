@@ -60,3 +60,38 @@ An optimization counts only with a time before and after from the same machine a
 
 ## Notes per job
 Each job adds its own part here when it ends a step: done, left, tried without success.
+
+### Speed
+**No time below comes from a graphics card yet.** Two runs got no Mac from GitHub and one stopped early, so "saved" says what was counted. The command that measures all of it is in the first row.
+
+| Idea | Could save (guess, of ~51 ms at 1440p) | Did save | Costs in looks | State |
+|---|---|---|---|---|
+| One line per part: `eng-view <scenario> --benchmark file --costs`, some lines only with `--only word,word` | nothing itself | – | none | kept |
+| Follow each ray to the sea once, starting where the depth pass ended | – | the second of two searches along each ray on open sea | none | kept |
+| Store the added-up waves, on the open sea and near a shore | 3–5 ms on deck, >10 where the sea fills the view | 25–29× fewer wave sums in the storm. **One stray reading on a virtual Mac had it slower: open** | at most 0.82 pixels and 1 cm beside a hull | kept, to be measured |
+| – the same with the first, coarser settings | a little more | – | up to 1.64 pixels through a narrow lens and 11 cm beside a distant hull; three tests failed | dropped |
+| Lightest men (2,800 triangles, not 9,900) for crowds and shadows | 5–8 ms with idea 7 | crowd: 2.59 → 1.11 million triangles | none seen | kept |
+| – sew the edges of the lightest shirt together | – | – | changed nothing | dropped |
+| Wear and dirt from a small stored block | 5–8 ms | this noise is read, no longer worked out per pixel. **One stray reading had it slower: open** | marks sit elsewhere, same kind | kept, to be measured |
+| `Max` draws 44% of the pixels, built up over time and sharpened | 12–21 ms | 56% of the pixels | small ties and finest foam a bit softer at 2×; 68% of ropes kept against 75% (slow pan); no trails seen | kept, off with "every pixel" |
+| – 59% of the pixels (0.77 of each side) | 8–14 ms | 41% of the pixels | error 3.89 against 4.27 at 44% and 3.11 at all pixels | dropped, too little for its price |
+| – a quarter of the pixels (half of each side) | 18–28 ms | 75% of the pixels | 36% of the thin rope pixels break up, against 23% at 44% of the pixels and 14% at all of them | dropped until the rigging is widened to a drawn pixel |
+| Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
+| – 4 samples (`Low`) | 3–5 ms | – | lighter by 0.9 of 255 and coarser | dropped |
+
+**A budget for the full battle:** 14 ms on the card at 2560×1440, `Max`. A plan, not a measurement; the last column says what makes the part fit.
+
+| Part | ms | What makes it fit |
+|---|---|---|
+| Depth and shadows | 2.0 | light men and ships, far maps in turn |
+| Ships and people | 3.0 | 44% of the pixels, stored noise |
+| Sea with mirror | 2.5 | stored waves, foam read and not worked out |
+| Water on deck, waves crashing over it | 1.0 | thin layers, nothing where it is dry |
+| Smoke, spray and rain | 2.5 | all in **one** picture at half size or less |
+| Corner shading, haze, glow | 1.5 | half size, built up over time |
+| Building up, sharpening, tones | 1.0 | one pass where possible |
+| Left over | 0.5 | |
+
+**In files of others:** `water.wesl` (following the ray, start of `fragment`), the drizzle hook, `noise()` in `surface.wesl` with bindings 101 and 102, one word (`occlusion: OverFrames`) in `golden.look.ron`, `cinema/` (join, sharpness, corner shading), the levels in `show.rs`.
+
+**Left:** Mac times; men as simple shapes in the farthest shadow map; mirror without ships outside the picture; far shadow maps in turn; fewer tile stores; drawing size that follows the time; MetalFX.
