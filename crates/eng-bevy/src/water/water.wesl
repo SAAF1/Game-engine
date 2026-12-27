@@ -1085,7 +1085,7 @@ fn trace(eye: vec3<f32>, ray: vec3<f32>) -> Hit {
                 hit.world = exact.world;
                 hit.rest = exact.rest;
                 hit.slope = exact.slope;
-            } else {
+            } else if exact_steps < MOST_EXACT_STEPS {
                 // The ray only just clears this crest.
                 hit.found = false;
                 passed = place + 2.0 * further * flat_part;
@@ -1166,6 +1166,14 @@ fn whole_water(at: vec2<f32>, sideways: ptr<function, vec2<f32>>, drift: ptr<fun
     return water;
 }
 
+/// How often a ray may look at the exact waves, all crests that it only just clears together. One that needs more ends
+/// at the water between the points, so that no pixel can hold the graphics card up for long.
+@if(TRACED && GRID)
+const MOST_EXACT_STEPS: i32 = 400;
+
+@if(TRACED && GRID)
+var<private> exact_steps: i32 = 0;
+
 /// Follows a ray along a short `stretch` to the exact waves. Too slow for every pixel.
 @if(TRACED && GRID)
 fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, moved: vec2<f32>) -> Hit {
@@ -1174,7 +1182,8 @@ fn exact_water(eye: vec3<f32>, ray: vec3<f32>, side: f32, stretch: vec2<f32>, mo
     var drift = vec2(0.0);
     var t = max(stretch.x, 0.0);
     var before = t;
-    for (var i = 0; i < 400; i++) {
+    for (var i = 0; exact_steps < MOST_EXACT_STEPS; i++) {
+        exact_steps += 1;
         var water = whole_water(eye.xz + t * ray.xz, &sideways, &drift, t);
         var gap = side * (eye.y + t * ray.y - sea.level - water.x);
         if gap < -0.01 && i > 0 {
