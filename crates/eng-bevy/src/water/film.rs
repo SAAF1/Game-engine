@@ -9,6 +9,7 @@ use super::{
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
+    cinema::{Air, add_air},
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
 };
@@ -44,6 +45,7 @@ pub struct Soak;
 
 impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
+        add_air(app);
         embedded_asset!(app, "film.wesl");
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default()).init_resource::<Films>().add_systems(
             Update,
@@ -69,6 +71,7 @@ struct FilmTerms {
     high: Vec3,
     /// Metres per second.
     speed: f32,
+    air: Air,
 }
 
 impl Material for FilmMaterial {
@@ -196,6 +199,7 @@ fn dress(
                     time: 0.0,
                     high,
                     speed: 0.0,
+                    air: Air::default(),
                 },
             })
         });
@@ -222,7 +226,7 @@ pub struct Bursts {
 fn soak(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    films: Res<Films>,
+    (films, air): (Res<Films>, Res<Air>),
     mut materials: ResMut<Assets<FilmMaterial>>,
     camera: Query<&Transform, With<SceneCamera>>,
     mut meshes: Query<(&GlobalTransform, &Aabb, &mut Visibility), With<Film>>,
@@ -267,6 +271,7 @@ fn soak(
             terms.lines = past.lines(now.time, &current);
             terms.time = (now.time % 3600.0) as f32;
             terms.speed = speed;
+            terms.air = *air;
         }
         if !hull {
             continue;

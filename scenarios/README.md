@@ -15,6 +15,7 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `m1_stress.scenario.ron` | The same in the full test sea, which tilts the brigs by 12 degrees |
 | `look.scenario.ron` | The generated ship under way, for judging sky, light and camera |
 | `look-motion.scenario.ron` | A panning camera, thin ropes, walking people and foam: what smoothing over frames can smear |
+| `target.scenario.ron`, `target_storm.scenario.ron` | The ship of `live_sunset.scenario.ron` in the view of [the target picture](../docs/pictures/2026-12-27-sunset-target/), in a fresh breeze and in a gale. Needs the live scene's models in `out/` |
 | `fake.scenario.ron`, `fake-hull.model.ron` | A stand-in ship, crates, sailor and cannon for work on pictures. Play it with `--fake` |
 
 The `m1` scenes and the gentle sea are written by the tests of [`sandboxes/naval`](../sandboxes/naval/README.md), so don't edit them by hand. The scenes of the physics gates are there too.

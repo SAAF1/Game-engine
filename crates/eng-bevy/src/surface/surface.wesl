@@ -1,3 +1,4 @@
+import super::super::drops::drops;
 import super::thin::flatness;
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
@@ -15,7 +16,6 @@ struct SurfaceTerms {
     variation: f32,
     grime: f32,
     soak: f32,
-    wetness: f32,
     patina_color: vec3<f32>,
     patina: f32,
     untile: u32,
@@ -26,6 +26,26 @@ struct SurfaceTerms {
 /// A number for each corner of 128 x 128 x 128 cells, see `noise.rs`.
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var block: texture_3d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var block_sampler: sampler;
+
+/// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then how far down
+/// sails are wet, and dry again. Then each place with its radius, and how wet it is.
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<storage, read> places: array<vec4<f32>>;
+
+/// How wet what happened here has left this place. `ragged` is 0 on average.
+fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
+    var dry = 1.0;
+    for (var i = 0; i < i32(places[0].z); i++) {
+        let place = places[2 + 2 * i];
+        let off = distance(here, place.xyz) / place.w + ragged;
+        if off < 1.0 {
+            dry *= 1.0 - places[3 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
+        }
+    }
+    return 1.0 - dry;
+}
+
+/// How much corners darken sunlight: 0 not at all, 1 fully.
+const CORNERS_IN_SUN: f32 = 0.7;
 
 /// Smooth noise from 0 to 1, with lumps about one unit wide.
 fn noise(p: vec3<f32>) -> f32 {
@@ -90,7 +110,14 @@ fn folds(p: vec3<f32>, pixel: f32) -> f32 {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var in = given;
+    // How far down its sail this is, see `sails.rs`. Below 0 on everything else.
+    var down = -1.0;
+@if(VERTEX_COLORS) {
+    down = in.color.r;
+    in.color = vec4(1.0);
+}
     // Where this is on the model, in metres, so that the marks move with it.
     let place = get_world_from_local(in.instance_index);
     let offset = in.world_position.xyz - place[3].xyz;
@@ -130,12 +157,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     let up = dot(normalize(place[1].xyz), pbr.world_normal);
     let pixel = length(fwidth(at));
+    let right = dpdx(at.xz);
+    let below = dpdy(at.xz);
 
     // The second set of texture coordinates: a number for each piece, then dirt below a half and wear above it.
     var piece = 0.5;
     var edge = 0.0;
     var corner = 0.0;
+    var rope = 0.0;
 @if(VERTEX_UVS_B) {
+    rope = f32(in.uv_b.y > 1.0);
     piece = in.uv_b.x;
     // Above 1 it is the radius of a rope, see `thin.wesl`.
     let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
@@ -170,7 +201,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if terms.grain.x + terms.grain.y > 0.0 {
         let age = fract(piece * 13.7) + (broad - 0.5) * 0.5;
         let grey = vec3(dot(color, vec3(0.3, 0.6, 0.1)));
-        color = mix(color, grey * vec3(1.12, 1.04, 0.92), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
+        color = mix(color, grey * vec3(1.18, 1.0, 0.84), smoothstep(0.35, 0.9, age) * saturate(terms.variation * 1.4));
         color *= mix(1.0, 0.62, (1.0 - smoothstep(0.08, 0.32, age)) * saturate(terms.variation * 1.4));
     }
 
@@ -183,9 +214,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let spots = rough_noise(at * 0.31 + 30.0, slant * 0.31);
         // Olive, green and straw in broad patches. Clumps of a metre or so fray their edges and stand out themselves.
         let clumps = (rough_noise(at * vec3(0.9, 1.6, 0.9) + 70.0, slant * 1.2) - 0.5) + 0.8 * (spots - 0.5);
-        var tint = mix(vec3(0.62, 0.64, 0.42), vec3(0.95, 1.0, 0.62), smoothstep(0.4, 0.56, field + 0.5 * clumps));
-        tint = mix(tint, vec3(1.7, 1.28, 0.78), smoothstep(0.5, 0.64, other + 0.6 * clumps));
-        color = mix(color, color * tint, saturate(terms.variation * 1.6));
+        var tint = mix(vec3(0.6, 0.5, 0.46), vec3(0.95, 0.8, 0.7), smoothstep(0.4, 0.56, field + 0.5 * clumps));
+        tint = mix(tint, vec3(1.55, 1.2, 0.98), smoothstep(0.5, 0.64, other + 0.6 * clumps));
+        // Scanned grass is as green as on a lawn. On open hills most of it has dried.
+        let dried = dot(color, vec3(0.3, 0.6, 0.1)) * vec3(1.08, 0.92, 0.78);
+        color = mix(color, mix(color, dried, 0.65) * tint, saturate(terms.variation * 1.6));
         color *= clamp(1.0 + 3.6 * terms.variation * clumps, 0.45, 1.7);
     }
 
@@ -210,6 +243,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
     rough = mix(rough, mix(0.75, 0.38, pbr.material.metallic), wear);
 
+    // Sun, spray and rubbing ropes strip dark tar and paint from the upright sides of ships and sheds in long patches,
+    // some planks before others. In between it has run and stayed thick.
+    let dark = 1.0 - smoothstep(0.07, 0.2, light);
+    if repeat > 0.0 && dark > 0.0 {
+        let side = dark * (1.0 - abs(up)) * (1.0 - corner);
+        let stripped = rough_noise(at * vec3(0.4, 0.9, 0.4) + 80.0, pixel * 0.9) + 0.35 * (chips - 0.5) + 0.25 * tone;
+        let bare = smoothstep(0.44, 0.68, stripped) * side * saturate(2.4 * terms.wear);
+        // Old tar is dull, or low sun would shine on it in one even color.
+        rough = mix(rough, max(rough, 0.85), side);
+        color *= 1.0 - 0.45 * side * (1.0 - smoothstep(0.3, 0.46, stripped));
+        color = mix(color, terms.wear_color * vec3(1.15, 0.92, 0.72) * (0.45 + 4.0 * light) * (0.6 + 0.8 * grain), bare);
+    }
+
     // Dirt lies in corners, and water carries it down upright faces in runs of different lengths.
     let steep = 1.0 - abs(up);
     let run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
@@ -218,46 +264,103 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);
 
+    // Inside, everything counts as a corner. Nothing grows there in the dark, and no rain gets in.
+    let outside = max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
+
     // Patina: green on copper, rust on iron, green growth on wood, earth or sand on ground. It starts in corners and in the runs, on some pieces first.
     if terms.patina > 0.0 {
         let grown = terms.patina * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
-        // Nothing grows in the dark inside, where everything counts as a corner. On ground it is what lies underneath.
-        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
+        // On ground it is what lies underneath.
+        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * outside;
         color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
         rough = mix(rough, 0.85, patina);
         pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.6 * patina * ground));
         pbr.material.metallic *= 1.0 - patina;
     }
 
-    // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
-    if terms.wetness > 0.0 {
-        let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
-        // Flat floors have shallow hollows a metre or two wide. Edges of planks stand out of the water first.
-        let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
-        var puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
-        // Water runs away between pebbles and into earth.
-        puddle *= f32(terms.untile == 0u);
-        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);
-        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - terms.wetness)), film * 0.95);
-        rough = mix(rough, 0.04, puddle);
-        color *= 1.0 - 0.45 * puddle;
+    var soaked = 0.0;
+    // Rain gets into a sail at its head and runs down it, in some lines faster than in others.
+    if down >= 0.0 && places[1].x > 0.0 {
+        let lines = rough_noise(at * vec3(3.1, 0.3, 3.1) + 20.0, pixel * 3.1);
+        let uneven = 1.1 * (lines - 0.5) + 0.8 * (broad - 0.5) + 0.25 * (patches - 0.5) - down;
+        let reached = smoothstep(-0.03, 0.07, 1.25 * places[1].x - 0.12 + uneven);
+        let dry = smoothstep(-0.1, 0.1, 1.5 * places[1].y - 0.25 + uneven) * smoothstep(0.0, 0.1, places[1].y);
+        // Where water has just run down it is darkest.
+        soaked = reached * (1.0 - dry) * saturate(0.8 + 1.0 * (lines - 0.5) + 0.6 * (broad - 0.5));
+    }
+
+    // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.
+    var wet = select(places[0].w, 0.0, down >= 0.0);
+    if places[0].z > 0.0 {
+        wet = max(wet, splashed(in.world_position.xyz, 0.9 * (broad - 0.5) + 0.35 * (patches - 0.5)));
+    }
+    wet *= outside;
+    var mirror = 0.0;
+    if max(wet, soaked) > 0.0 {
+        var film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
+        film = max(film, soaked);
+        // Wet wood keeps nearly half its light and more of its color. Any darker, and all one sees of it is gray sky.
+        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * 0.5, film * select(terms.soak, 0.95, down >= 0.0));
+        // Fibres hold no smooth film: wet cloth, rope and grass only gleam.
+        let fibres = max(rope, max(ground * terms.soak, f32(pbr.material.diffuse_transmission > 0.0)));
+        let gloss = mix(mix(0.12, 0.26, terms.soak), 0.5, fibres);
+        rough = mix(rough, min(rough, gloss + 0.12 * (patches - 0.5)), film);
         // Water reflects half as much as the varnish-like default when looked down on.
         pbr.material.reflectance = mix(pbr.material.reflectance, vec3(0.35), film * (1.0 - pbr.material.metallic));
-        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.5 * film));
-        pbr.N = normalize(mix(pbr.N, normalize(place[1].xyz), puddle));
-        // Light that would hide in the scan's own dents bounces off the water above them.
-        pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
+        // No two boards lie quite level, so each shows another part of the sky.
+        let lean = 0.05 * tone * (1.0 - fibres) * normalize(place[0].xyz);
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal + lean, 0.6 * film * (1.0 - fibres)));
+
+        // Level floors have shallow hollows a metre or two wide. Water fills them from the seams, and high boards stand out
+        // of it longest. It runs away between pebbles and into earth.
+        var wettest = 0.12 * film * (1.0 - fibres);
+        let level = smoothstep(0.93, 0.99, up) * (1.0 - ground) * (1.0 - fibres);
+        // Seams break it, and no two boards shine alike.
+        mirror = 0.2 * film * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3));
+        if level > 0.0 {
+            // Smooth lumps, longer along the boards, so pools are round. Only what the boards do breaks their outline.
+            let ground_plan = at * vec3(1.0, 0.0, 0.5) + 11.0;
+            let hollow = 0.72 * noise(ground_plan) + 0.28 * noise(ground_plan * 2.3 + 5.0) + 0.03 * (patches - 0.5)
+                + 0.06 * corner - 0.03 * edge - 0.05 * tone;
+            // Even in a downpour it covers only about a tenth.
+            let depth = hollow - 0.93 + 0.3 * wet;
+            // Its rim is damp and dark before the mirror begins.
+            color *= 1.0 - 0.3 * level * smoothstep(-0.1, 0.05, depth) * terms.soak;
+            // It gets deeper over a hand's width, and only then a mirror.
+            let puddle = level * smoothstep(0.0, 0.11, depth);
+            rough = mix(rough, 0.06, puddle);
+            mirror = mix(mirror, 0.4, puddle);
+            // Water lies level, however the ship does.
+            pbr.N = normalize(mix(pbr.N, vec3(0.0, 1.0, 0.0), puddle));
+            // Light that would hide in the scan's own dents bounces off the water above them.
+            pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
+            wettest = max(wettest, puddle);
+        }
+        // Drops ring in puddles, and burst on anything that faces up.
+        let open = outside * smoothstep(0.75, 0.95, up) * places[0].x;
+        if open > 0.0 {
+            let fallen = drops(at.xz, right, below, places[0].y, open);
+            let rings = normalize(place[0].xyz) * fallen.slope.x + normalize(place[2].xyz) * fallen.slope.y;
+            pbr.N = normalize(pbr.N - wettest * rings);
+            rough = mix(rough, min(1.0, sqrt(sqrt(pow(rough, 4.0) + 2.0 * fallen.hidden))), wettest);
+            color = mix(color, vec3(0.55), 0.6 * fallen.white * (1.0 - fibres));
+        }
     }
 
     if pbr.material.diffuse_transmission > 0.0 && terms.untile == 0u {
         // Cloth is never clean or flat: old stains, thin and thick places, and small folds that catch the light.
         let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
         let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
-        color *= mix(vec3(1.02), vec3(0.8, 0.75, 0.68), old) * mix(1.0, 0.92, damp);
+        color *= mix(vec3(0.86, 0.85, 0.84), vec3(0.62, 0.58, 0.54), old) * mix(1.0, 0.86, damp);
         // Two layers of cloth, sewn: thread, shadow and dirt make a seam darker from the lit side too.
-        color *= 1.0 - 0.22 * smoothstep(0.3, 0.7, corner);
-        pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
+        color *= 1.0 - 0.45 * smoothstep(0.3, 0.7, corner);
+        // Dirt that rain has washed down in streaks, folds, and thick and thin threads. They darken the cloth and hold
+        // back the light behind it.
         let h = folds(at, pixel);
+        let streak = smoothstep(0.42, 0.72, run) * steep;
+        let marks = (1.0 - 0.3 * streak) * (1.0 - 0.3 * h) * (0.8 + 0.4 * grain);
+        color *= 0.85 * marks * mix(vec3(1.0), vec3(1.0, 0.93, 0.82), streak);
+        pbr.material.diffuse_transmission *= (0.7 + 0.6 * patches) * (1.0 - 0.3 * old) * (1.0 - 0.2 * damp);
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
         let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
         pbr.N = normalize(pbr.N - 0.8 * (bend - pbr.N * dot(bend, pbr.N)));
@@ -265,11 +368,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);
 
+    // Corner shade only takes away light from the sky. Low sun is dimmed in corners too: whatever stands around them
+    // hides part of the glow around the sun, and small bumps shade each other.
+    if pbr.material.diffuse_transmission <= 0.0 {
+        let shaded = dot(pbr.diffuse_occlusion, vec3(0.3333));
+        color *= mix(1.0, shaded * shaded, CORNERS_IN_SUN);
+        // Gaps between planks are deep and full of tar. From far away they are thinner than a pixel and would break up
+        // into dots, so the edges beside them darken instead.
+        let gap = max(smoothstep(0.15, 0.6, corner), smoothstep(0.1, 0.7, edge) * smoothstep(0.006, 0.02, pixel));
+        color *= 1.0 - 0.6 * gap * f32(terms.grain.x + terms.grain.y > 0.0);
+    }
+
     pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
     out.color = main_pass_post_lighting_processing(pbr, out.color);
+    // Tells `gleam.wesl` how much of a mirror this is.
+    out.color.a += mirror;
     return out;
 }

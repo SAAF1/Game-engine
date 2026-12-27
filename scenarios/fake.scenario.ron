@@ -139,6 +139,18 @@
             float: None,
             model: "../assets/cooked/test_surface/plank",
         ),
+        // Far from everything, but in the middle of the spyglass: ground in the sea has shaders of its own.
+        (
+            name: "rock",
+            body: (
+                kind: Static, layer: World, shape: Box(half: (6.0, 4.0, 6.0)),
+                pose: (position: (250.0, -3.0, -250.0), rotation: (0.0, 0.0, 0.0, 1.0)),
+                motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+                mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false,
+            ),
+            float: None,
+            model: None,
+        ),
     ],
     characters: [(name: "sailor", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 4.64, 4.0)))],
     events: [

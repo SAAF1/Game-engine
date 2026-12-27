@@ -6,6 +6,7 @@ import bevy_pbr::render::{
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
     pbr_types::pbr_input_new,
 };
+import super::super::cinema::{air::Air, through_air::through_air};
 import super::swash::{between, climb_of, climbed, early, faces, noise_at, unpacked, Bed, RISING, ShoreTerm};
 
 struct Wet {
@@ -13,6 +14,7 @@ struct Wet {
     noise_origin: vec2<f32>,
     level: f32,
     waves: u32,
+    air: Air,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> wet: Wet;
@@ -102,5 +104,5 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let shine = left.soaked * mix(0.2, 0.8, left.shiny) * mix(1.0, 0.22, smoothstep(0.02, 0.1, pixel));
     let light = apply_pbr_lighting(pbr).rgb * max(shine, foam);
     let cover = max(max(0.64 * left.soaked, 0.28 * damp), foam);
-    return main_pass_post_lighting_processing(pbr, vec4(light, cover));
+    return through_air(wet.air, main_pass_post_lighting_processing(pbr, vec4(light, cover)), world);
 }

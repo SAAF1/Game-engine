@@ -28,6 +28,9 @@ pub struct SceneOptions {
     /// How wet everything is, from 0 (dry) to 1 (streaming).
     #[arg(long, default_value_t = 0.0)]
     pub wet: f32,
+    /// How hard it rains, from 0 (dry) through 0.2 (a light drizzle) to 1 (a heavy storm).
+    #[arg(long, default_value_t = 0.0)]
+    pub rain: f32,
     /// Mirror ships in the water.
     #[arg(long)]
     pub mirror: bool,

@@ -36,6 +36,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub wet: f32,
     #[serde(default)]
+    pub rain: f32,
+    #[serde(default)]
     pub mirror: bool,
     pub width: u32,
     pub height: u32,
@@ -68,6 +70,7 @@ impl Snapshot {
             light: Some(self.light),
             look: self.look.clone(),
             wet: self.wet,
+            rain: self.rain,
             mirror: self.mirror,
             share: None,
             sea_rays: false,
@@ -127,6 +130,7 @@ fn save(
         quality: look.quality,
         look: source.0.look.clone(),
         wet: source.0.wet,
+        rain: source.0.rain,
         mirror: source.0.mirror,
         width: window.physical_width(),
         height: window.physical_height(),

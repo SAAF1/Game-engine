@@ -1,5 +1,6 @@
 //! The text files a look is made of, and what makes them wrong.
 
+use super::RainDetail;
 use crate::look::Quality;
 use bevy::prelude::*;
 use eng_sim::Light;
@@ -36,9 +37,22 @@ pub struct SkyChoice {
     /// her blacks while the land behind her fades.
     #[serde(default)]
     pub clear_m: f32,
-    /// How thick the drizzle falls, from 0 to 1.
+    /// How much of the sunlight the haze sends on, from 0 to 1. It warms the haze before far hills in the evening.
     #[serde(default)]
-    pub drizzle: f32,
+    pub haze_glow: f32,
+    /// What the color of the haze is multiplied by. The sky at the horizon gives it, and a scanned one is often greyer than
+    /// an evening should be.
+    #[serde(default = "plain")]
+    pub haze_tint: Vec3,
+    /// Degrees above the horizon up to which the haze covers the sky too. Land then sinks into air and not into a clean sky.
+    #[serde(default = "thin_band")]
+    pub haze_band: f32,
+    /// How much drifting mist hangs over the land from some metres up, from 0 to 1. The lowest quality leaves it out.
+    #[serde(default)]
+    pub mist: f32,
+    /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
+    #[serde(default, alias = "drizzle")]
+    pub rain: f32,
     /// How wet everything is at least, from 0 to 1. `--wet` can only add to it.
     #[serde(default)]
     pub wetness: f32,
@@ -48,6 +62,15 @@ pub struct SkyChoice {
     pub turn: f32,
     /// In place of the film's own.
     pub grade: Option<Grade>,
+}
+
+fn plain() -> Vec3 {
+    Vec3::ONE
+}
+
+/// Just enough to hide the line where the sea ends.
+fn thin_band() -> f32 {
+    1.146
 }
 
 /// What a camera and its film add. 1 or 0 changes nothing, depending on the number.
@@ -116,11 +139,30 @@ pub struct Step {
     pub occlusion: Occlusion,
     pub shadows: Shadows,
     pub haze: bool,
+    /// Only counts while it rains. `Few` for `low` and `Full` for `medium` if left out.
+    #[serde(default)]
+    pub rain: Option<RainDetail>,
+    /// Whether wet floors mirror what stands on them. Only counts while something is wet. Only `medium` does if left out.
+    #[serde(default)]
+    pub wet_mirror: Option<bool>,
     /// How many samples a texture seen at a flat angle may take: 1, 2, 4, 8 or 16.
     pub texture_samples: u16,
     pub glare: bool,
     /// Grain, dark edges and sharpness. They share one pass.
     pub finish: bool,
+}
+
+impl Step {
+    pub fn rain(&self, quality: Quality) -> RainDetail {
+        self.rain.unwrap_or(match quality {
+            Quality::Low => RainDetail::Few,
+            Quality::Medium => RainDetail::Full,
+        })
+    }
+
+    pub fn wet_mirror(&self, quality: Quality) -> bool {
+        self.wet_mirror.unwrap_or(quality == Quality::Medium)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -206,7 +248,19 @@ impl LookFile {
             within("ev100", choice.ev100, 0.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
-            within("drizzle", choice.drizzle, 0.0, 1.0)?;
+            if choice.clear_m >= choice.visibility_km * 1000.0 {
+                return Err(format!(
+                    "clear_m is {}, but must be less than the visibility of {} km, or the haze would start as a wall",
+                    choice.clear_m, choice.visibility_km
+                ));
+            }
+            within("haze_glow", choice.haze_glow, 0.0, 1.0)?;
+            for part in choice.haze_tint.to_array() {
+                within("haze_tint", part, 0.2, 2.0)?;
+            }
+            within("haze_band", choice.haze_band, 0.5, 30.0)?;
+            within("mist", choice.mist, 0.0, 1.0)?;
+            within("rain", choice.rain, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
             if self.skies[..i].iter().any(|other| other.light == choice.light) {
@@ -323,6 +377,7 @@ mod tests {
             look.map_err(|e| e.to_string()).and_then(|l| l.check()).unwrap_err()
         };
         assert!(problem("light: Noon", "light: Sunset").contains("two skies"));
+        assert!(problem("visibility_km: 3)", "visibility_km: 3, clear_m: 3000)").contains("clear_m"));
         assert!(problem("tone:", "tune:").contains("tune"));
         assert!(problem("sharpness: ", "sharpness: 9").contains("sharpness"));
         assert!(problem("texture_samples: ", "texture_samples: 3").contains("texture_samples"));
