@@ -2,10 +2,12 @@
 //! the colours that the model offers. All of it follows from one number, so he looks the same from near and far and at
 //! any moment, and he is still drawn together with the others.
 
-use super::gaze::chance;
+use super::{gaze::chance, kinds};
 use bevy::{
     app::AnimationSystems,
+    camera::visibility::RenderLayers,
     ecs::{entity_disabling::Disabled, query::Allow},
+    gltf::GltfMaterialExtras,
     mesh::MeshTag,
     prelude::*,
     transform::TransformSystems,
@@ -56,6 +58,11 @@ impl Looks {
         Vec3::new(1.0 + WIDTH * self.off(10), 1.0 + tall * self.off(11), 1.0)
     }
 
+    /// Whether he is one of those who wear a thing, `from` and `to` being shares of all men, 0 to 1.
+    fn wears(self, [from, to]: [f32; 2]) -> bool {
+        (from..to).contains(&chance(self.number, 0, 12))
+    }
+
     /// Heads differ less than bodies.
     fn head(self) -> f32 {
         let size = self.size();
@@ -82,11 +89,32 @@ struct Leans {
     now: Option<Quat>,
 }
 
+/// A part of a model that this man goes without, such as a hat. No camera and no light sees it.
+#[derive(Component)]
+pub(crate) struct NotWorn;
+
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         PostUpdate,
-        (wear.before(AnimationSystems), lean.after(AnimationSystems).before(TransformSystems::Propagate)).chain(),
+        (
+            (put_away, wear).chain().before(AnimationSystems),
+            lean.after(AnimationSystems).before(TransformSystems::Propagate),
+        )
+            .chain(),
     );
+}
+
+/// What only some wear, nobody has on until [`wear`] knows better.
+#[allow(clippy::type_complexity)]
+fn put_away(
+    mut commands: Commands,
+    new: Query<(Entity, &GltfMaterialExtras), (Added<GltfMaterialExtras>, Allow<Disabled>)>,
+) {
+    for (part, extras) in &new {
+        if kinds::read_worn(&extras.value).is_some() {
+            commands.entity(part).insert((NotWorn, RenderLayers::none()));
+        }
+    }
 }
 
 /// Once for each man, and for parts that come later.
@@ -96,7 +124,7 @@ fn wear(
     men: Query<&Looks>,
     new: Query<Entity, Changed<Looks>>,
     new_parts: Query<Entity, (Or<(Added<Name>, Added<Mesh3d>)>, Allow<Disabled>)>,
-    parts: Query<(Option<&Name>, Has<Mesh3d>), Allow<Disabled>>,
+    parts: Query<(Option<&Name>, Has<Mesh3d>, Option<&GltfMaterialExtras>), Allow<Disabled>>,
     (above, below): (Query<&ChildOf, Allow<Disabled>>, Query<&Children, Allow<Disabled>>),
     mut places: Query<&mut Transform, Allow<Disabled>>,
 ) {
@@ -109,9 +137,12 @@ fn wear(
     let of_others =
         new_parts.iter().filter_map(|part| Some((part, above.iter_ancestors(part).find(|a| men.contains(*a))?)));
     for (part, man) in of_new_men.chain(of_others) {
-        let (Ok(looks), Ok((name, has_mesh))) = (men.get(man), parts.get(part)) else { continue };
+        let (Ok(looks), Ok((name, has_mesh, extras))) = (men.get(man), parts.get(part)) else { continue };
         if has_mesh {
             commands.entity(part).insert(MeshTag::new(looks.number));
+            if extras.and_then(|extras| kinds::read_worn(&extras.value)).is_some_and(|men| looks.wears(men)) {
+                commands.entity(part).remove::<(NotWorn, RenderLayers)>();
+            }
             continue;
         }
         let name = name.map_or("", |name| name.as_str());
@@ -161,6 +192,41 @@ mod tests {
         assert_eq!(man.size().y, 1.0);
         for (joint, (name, ..)) in LEANS.iter().enumerate() {
             assert_eq!(man.lean(joint) == Quat::IDENTITY, !matches!(*name, "neck_01" | "head"), "{name}");
+        }
+    }
+
+    #[test]
+    fn some_wear_hats_and_nobody_two() {
+        let men = || (1..=1000).map(Looks::new);
+        let hats = men().filter(|man| man.wears([0.0, 0.3])).count();
+        assert!((250..350).contains(&hats), "{hats}");
+        assert!(!men().any(|man| man.wears([0.0, 0.3]) && man.wears([0.3, 0.55])));
+
+        let hat = GltfMaterialExtras { value: r#"{"kind":"cloth","worn":[0.0,0.3]}"#.into() };
+        let shirt = GltfMaterialExtras { value: r#"{"kind":"cloth"}"#.into() };
+        let shows = |looks: Option<Looks>, extras: &GltfMaterialExtras, late: bool| {
+            let mut app = App::new();
+            app.add_plugins(plugin);
+            let man = app.world_mut().spawn_empty().id();
+            let part = app.world_mut().spawn((Mesh3d::default(), Disabled, extras.clone(), ChildOf(man))).id();
+            if late {
+                app.update();
+            }
+            app.world_mut().entity_mut(man).insert_if_new(Transform::default());
+            if let Some(looks) = looks {
+                app.world_mut().entity_mut(man).insert(looks);
+            }
+            app.update();
+            let part = app.world().entity(part);
+            assert_eq!(part.contains::<NotWorn>(), part.contains::<RenderLayers>());
+            !part.contains::<NotWorn>()
+        };
+        for late in [false, true] {
+            for man in men().take(20) {
+                assert_eq!(shows(Some(man), &hat, late), man.wears([0.0, 0.3]));
+                assert!(shows(Some(man), &shirt, late));
+            }
+            assert!(!shows(None, &hat, late) && shows(None, &shirt, late));
         }
     }
 

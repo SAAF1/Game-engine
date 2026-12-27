@@ -68,4 +68,4 @@ Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
 - **Work only where something is hit,** and only as finely as anyone can see. Dents and cuts first, pieces that come loose next, a few big ones as real bodies, splinters by formula. Untouched things cost nothing.
 - **What the damage does follows from it:** a hole below the waterline lets water in, a chopped mast falls, a hurt arm is weak.
 
-**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
+**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).

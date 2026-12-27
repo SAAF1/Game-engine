@@ -95,7 +95,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | Far men (458 triangles in one part, no pictures) for the two widest shadow maps and for men under 14 pixels | shadows' share of the ~20 ms that don't depend on pixels | crowd in the widest map: 2,755 → 458 triangles and 11 → 1 draws a man | 0.08 of 255 on average seen from above the deck, 0.004 from 250 m; nothing seen | kept |
 | Small men in one part with one material: 2,409 triangles below 0.2 of the picture's height, 782 below 0.08 | – | `battle` from outside the ship (`ship`): view 1,418,480 → 1,221,180 triangles, 135 → 125 draws; shadows the same, 428,646 in 138. From the deck: view 1,367,777 → 1,352,887, 175 → 176 draws; shadows 1,196,865 → 1,112,026, 257 → 247. Beside a man: view the same, shadows 962,773 → 929,424, 153 → 143 | hair a bit smoother; no pop seen in a moving film ([pictures](../../docs/pictures/2026-12-27-night/men/)) | kept, to be measured |
 | – what is left from the deck | – | – | all men together: 446,000 triangles in view and 707,000 in the shadow maps. Probably mostly those within a few metres (10,000 to 58,000 each), not counted one by one. `LessInShadows` is ready for the shadows, off | open |
-| Men who share a model look different (`character/looks.rs`), by numbers for each man and not by more models | – | `battle` from the deck: 221 draws before and after, 1,586,295 → 1,594,084 triangles | skin, hair, clothes, height, build and bearing differ; one face, hair cut and cut of clothes for all | kept, not timed on a real graphics card |
+| Men who share a model look different (`character/looks.rs`), by numbers for each man and not by more models | – | `battle` from the deck: 221 → 228 draws, 1,586,295 → 1,605,554 triangles | [the crew walking](../../docs/pictures/2026-12-27-night/men/8-everyone-at-his-own-pace.jpg), each at a pace of his own (`tools/battle.py`); light over dark clothes or dark over light, hats and caps, skin, hair, height, build and bearing differ; one face, hair cut and cut of clothes for all | kept, not timed on a real graphics card |
 | – draw the widest shadow maps in turn | – | – | shadows on a moving ship would jump by about 2 pixels, and with far men little is left in those maps | dropped |
 | – leave ships outside the picture out of the mirror | 72,604 triangles in 40 draws | – | – | dropped, too small |
 | – ropes that keep more or less of their width | – | – | ropes kept 63% (slow turn) to 68% (slow pan), against 68% now; more or less error by view | dropped |
@@ -392,13 +392,25 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - The other `golden` looks are unchanged: they belong to other reference pictures, and I haven't looked at them with these numbers.
 - Left: the target's far headland and its rocky slopes are shapes that our shore doesn't have.
 
-**The five weathers, where we stand.** No change to the sea. Pictures: [`weathers-out.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-out.jpg) (eye 4 m above the water, beside Gemini's `d/`), [`weathers-down.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-down.jpg) (the same place, looking down), [`weathers-deck.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-deck.jpg) (from the deck, and along the shore).
+**The five weathers, where we stand.** No change to the sea. Pictures of everything joined (acef9725), one sheet per weather with Gemini's beside ours: [`five-calm.jpg`](../../docs/pictures/2026-12-27-night/look/five-calm.jpg), [`five-breeze.jpg`](../../docs/pictures/2026-12-27-night/look/five-breeze.jpg), [`five-strong.jpg`](../../docs/pictures/2026-12-27-night/look/five-strong.jpg), [`five-storm.jpg`](../../docs/pictures/2026-12-27-night/look/five-storm.jpg), [`five-shore.jpg`](../../docs/pictures/2026-12-27-night/look/five-shore.jpg). A closer look by light, from this branch alone: [`weathers-out.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-out.jpg) (eye 4 m above the water, beside Gemini's `d/`), [`weathers-down.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-down.jpg) (the same place, looking down), [`weathers-deck.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-deck.jpg) (from the deck, and along the shore).
 - New: `scenarios/seas_calm`, `seas_breeze`, `seas_strong` and `seas_storm`, the same ship and cameras in four winds. The shore is `target.scenario.ron` with `--view=54,2.5,52,46,1.1,32,50`, `51.5,4.5,50.5,49.6,0,46.8,50` and `52.59,2.5,55.09,77.59,2.7,42.38,50`. All at 30 s, 640x360, look `golden-left`, `--wet 0.2`.
 - Fine detail under the overcast sky (spread of brightness after taking away a 2 pixel blur), Gemini's and ours, looking out: calm 4.7 and 3.6, breeze 12.3 and 5.5, strong 17.1 and 13.1, storm 19.8 and 14.3. Looking down: 7.2 and 2.7, 14.8 and 6.9, 18.1 and 8.3, 22.6 and 15.5.
 - What is worst, largest first: small waves are soft smudges instead of sharp faces, in every wind; a storm looks hardly higher than a strong wind; foam lies in even white patches without holes, threads and grey; the calm sea is choppy where it should be smooth with a soft mirror, and has a pale and a dark bar at the horizon; the low sun's glitter is a sheet far away; rain hangs in the sky as dark curtains.
+- Seen joined for the first time: from outside, the ship with her spray and wake in a low sun is the best of it, and the beach is close. Under an overcast sky near water shows soft grey blobs, worst in a strong wind. In the calm there are still white specks on the water away from the ship.
 - Looking down our water is half as bright as Gemini's (median 57 and 116 in a breeze).
 
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
+
+### Swell
+**A, the calm: done.** Picture: [`calm.jpg`](../../docs/pictures/2026-12-27-night/swell/calm.jpg) (before and after, 960x540, 30 s, `golden-left` without its drizzle, `--wet 0.2`).
+- **Cause of the bars:** not the mesh. With `--sea-rays` they were the same. Far away, `surface` in `water.wesl` darkens troughs and lights crests, and it measured crests against the sea's own steepness. So the calm's swell, which tilts by one degree, was shaded like a storm's waves, from 0.4 to 2.8 times the sky. Below a steepness of 0.25 (`HIDES`) the effect now shrinks with the waves. A breeze has 0.27. The extra light of far water (`FAR_LIGHT`) shrinks in the same way.
+- **Glassy patches:** ripples shorter than 2.2 m, and the roughness nobody sees, only rise where the gust is above 1.4 m/s, and fully from 2.6 (`LULL`). From about 7 m/s up no place is below that. In the calm they make up 84% of the measured slope variance, so its mean is now below Cox and Munk's. The tiles themselves are unchanged, and so are their tests.
+- **No whitecaps below 3.5 m/s.** The calm had some, from its swell.
+- `seas_calm.sea.ron` has a second swell, 0.45 m at 4 s from another side: at 2 m/s the wind itself raises nothing longer than a few metres.
+- **Cost:** no texture reads, no loops. Per pixel two `smoothstep` or `mix` and a few multiplications. Not timed on a real card.
+- **Other seas:** breeze and strong wind differ by at most 2 of 255 in any pixel, 0.004 on average.
+- **Checked:** 11 tests of `water::ripples`, `water::sea`, the light wind and the foam streaks pass, clippy is clean. The slow water tests have **not** been run.
+- **Left:** under the overcast sky the calm has little contrast, and its ruffled patches are soft smudges (the ripples' sharpness belongs to night/look). Gemini's calm has clearer lumps of 5 to 10 m.
 
 ### Shore
 **Step 1, no wall of water: done.**
@@ -479,3 +491,22 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Also looked at 5 and 10 m/s.
 - Left: no mist or drops above it. Seen close, a few steep spots still show short threads.
 - Tried without success: 900 spray cards that burst up along the landing line (flat beige patches, some floating in the air). A second thin sheet standing up there (a picket fence). The same with real holes (one sees brown beach through the wave).
+
+**Step 9, a white edge and clear gaps on the beach: done.** Pictures, the same moment and camera before and after: [`9-white-edge.jpg`](../../docs/pictures/2026-12-27-night/shore/9-white-edge.jpg), [`9-clear-gaps.jpg`](../../docs/pictures/2026-12-27-night/shore/9-clear-gaps.jpg).
+- The same thin foam lay over the whole beach, under a veil of fine bubbles, and looked like grey haze. Now it lies in patches that move with the water and shrink, and between them one sees the dark stones. The patches last three times as long.
+- Water climbs the beach behind a thick, round roll of foam. While it runs back only a thread is left, and between the stones it lies smooth and mirrors the sky.
+- `water.wesl` only, and only its part for the shore: Look's `foam` is unchanged, its veil is taken away afterwards near a beach.
+- Test: `foam_on_the_beach_has_a_white_edge_and_clear_gaps`. The whitest squares of the beach are 6.5 times as light as the clearest, before 3.4 times. The climbing edge is 2.8 times as light as before.
+- Cost: three more noise lookups for each pixel of water at a shore. Not timed on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- Also looked at 5 and 10 m/s.
+- Left: water between the patches looks a little milky further out. The wet ground above the water mirrored too little (step 10).
+
+**Step 10, a thin mirror running back: done.** Pictures, the same moment and camera before and after: [`10-running-back.jpg`](../../docs/pictures/2026-12-27-night/shore/10-running-back.jpg), [`10-mirror.jpg`](../../docs/pictures/2026-12-27-night/shore/10-mirror.jpg).
+- Where a wave has just left, a film still fills the gaps between the stones in patches. There the ground now lies smooth and mirrors the sky, with dark pebbles sticking out, and dries as before. It used to be one dull grey-brown.
+- The last film of water has the same patches (`filled_at` in `swash.wesl`), follows the slope of the ground, and wind no longer ripples it. So it passes into the wet ground without a step.
+- `swash.wesl`, `wet.wesl` and the shore part of `water.wesl`. Hooks outside my files: none.
+- Test: `ground_that_the_water_just_left_mirrors_the_sky_in_patches`. The brightest quarter beside the water is twice as light as before (0.020, was 0.010), and the darkest stays dark (0.002).
+- Cost: two more noise lookups for each pixel of wet ground and of thin water. Not timed on a real GPU. **Off:** at `Quality::Low` the ground doesn't follow single waves, so it doesn't mirror.
+- Also looked at 5 and 10 m/s.
+- Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
+- Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.

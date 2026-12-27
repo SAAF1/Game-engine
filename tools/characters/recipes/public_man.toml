@@ -131,8 +131,11 @@ clothes = [                      # pale over dark or dark over pale, which is wh
     { shirt = [76, 84, 64], trousers = [192, 184, 166] },
 ]
 kerchief = [[46, 56, 78], [32, 31, 32], [146, 114, 62], [62, 76, 58], [174, 165, 146]]
+hat = [[172, 146, 98], [34, 32, 31], [104, 86, 66], [146, 136, 116]]     # straw, tarred, felt, bare canvas
+cap = [[112, 40, 32], [42, 56, 80], [92, 76, 58], [120, 116, 106]]
+share = { hat = 0.3, cap = 0.25 }     # of the men; the others go bareheaded
 # How much lighter or darker one may be than another of the same colour.
-shade = { man = 0.08, clothes = 0.15, kerchief = 0.12 }
+shade = { man = 0.08, clothes = 0.15, kerchief = 0.12, hat = 0.15, cap = 0.15 }
 
 [shapes]
 blink_l = { eyeBlink_L = 1 }

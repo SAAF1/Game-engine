@@ -1,13 +1,5 @@
-job 28-does-the-crash-fix-hold
-commit 90353212653bba5bfda10759bfb395b390cbed47
-note Two questions. Does the viewer still quit with 'Failed to wait for GPU to come idle before reconfiguring the Surface'? This version waits for every upload before it sets the window up again. And how fast is the spyglass of 15 degrees (part 1, not measured in job 27)? Parts 3 to 10 are short on purpose: many starts, because the crash came at the start. Please give the exit code of every part. Known fault, no need to report: with a narrow lens held low over the water, some sea is missing.
-scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+job 32-shore-and-breeze
+commit 194f301542d36677bf19c411e0f53735df9995ae
+note What the new foam, wet ground and noise at the shore cost (target_storm was about 32 ms), and the breeze once more, because job 31's times jumped between 16 and 22 ms.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b

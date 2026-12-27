@@ -244,11 +244,14 @@ impl Plugin for RainPlugin {
             .add_systems(Update, remember_jumps.in_set(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
-                ((roofs::measure, roofs::follow).chain().run_if(roofs_matter), let_it_fall)
+                (
+                    // Light from above stops at roofs too, whether or not a camera sees rain.
+                    (roofs::measure, roofs::follow).chain().run_if(roofs_matter),
+                    let_it_fall.run_if(any_with_component::<Rainy>),
+                )
                     .chain()
                     .after(TransformSystems::Propagate)
-                    .after(CameraUpdateSystems)
-                    .run_if(any_with_component::<Rainy>),
+                    .after(CameraUpdateSystems),
             );
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };

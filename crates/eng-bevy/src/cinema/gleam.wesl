@@ -46,11 +46,11 @@ fn from_eye(pixel: vec2<i32>) -> vec3<f32> {
     return place.xyz / place.w - view.world_position;
 }
 
-/// The one of two steps to the sides that stays on the same surface.
+/// The one of two steps to the sides that stays on the same surface. At the edge of the picture there is only one: a step
+/// out of it would have no length, and what has none has no direction either.
 fn along(pixel: vec2<i32>, here: vec3<f32>, side: vec2<i32>) -> vec3<f32> {
     let forth = from_eye(pixel + side) - here;
     let back = here - from_eye(pixel - side);
-    // At the border of the picture there is only one of them.
     if any(clamped(pixel + side) != pixel + side) {
         return back;
     }

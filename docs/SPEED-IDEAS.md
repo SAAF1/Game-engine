@@ -541,6 +541,10 @@ So the shadow maps were the saving. One last step instead of several moves about
 
 **The spyglass is eight times as fast** ([job 27](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/27-spyglass-on-the-mesh)): storm through a lens of 5 degrees 38 ms, 304 before, and nothing hung. Without the sea 19. The sea's 19 are mostly working out and drawing its corners. The lens of 15 degrees wasn't measured: the viewer quit at the start.
 
+**Job 28, the spyglass of 15°:** 30.0 ms. Of it 11.6 ms are in the first mark ("choosing what to draw, shadows") and stay there without shadows and without the sea. The lens of 5° has the same 11.5 ms. Most likely the kept waves are worked out even when no sea is drawn, so "without the sea" has hidden that cost. In ordinary views that mark is 3.0 ms in a storm and 0.9 in a calm. Speed looks into it.
+
+**The crash at the start is fixed** (jobs 28 and 29): 34 starts out of 34 ended well, half of them in breeze and the wide spyglass, which had quit with "Failed to wait for GPU to come idle".
+
 **Spray off the crests costs nothing one can measure** ([job 26](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/26-spray-off-the-crests)): storm 19.6 ms (19.6 before), four ships 22.4 (22.3), breeze 16.9 (16.9).
 
 **Round 16 of Gemini** ([texts](https://github.com/SAAF1/Game-engine/tree/gemini/round-16/docs/research/round16)):
