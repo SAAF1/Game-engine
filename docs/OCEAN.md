@@ -20,4 +20,19 @@
 
 Our pictures of today, with which Gemini looks for gaps: [`docs/pictures/2026-12-27-photo-gaps`](pictures/2026-12-27-photo-gaps), [task](../collab/gemini/PHOTO-GAPS.md).
 
+## What the photos showed
+
+Found by Gemini on `gemini/photo-gaps` ([notes](https://github.com/SAAF1/Game-engine/tree/gemini/photo-gaps/docs/research/photo-gaps)): it had our pictures remade as photos, kept what differed every time, then changed one thing at a time to see what mattered. Painted pictures show what matters, not what our code can do.
+
+1. **Small sharp waves**, 1 cm to 1 m, near and far. We average them away: not the smoothing over frames, checked with a picture without it.
+2. **A bright, dense splash** at the bow with a frothy collar along the hull, and a dark wet hull below.
+3. **Sun glitter in points** over dark water instead of one sheet.
+4. **Dark hollows.** We light the far sea more than the sky can.
+5. **Whitecaps rare, ragged and crisp**, not soft ovals.
+6. At the shore: a torn, foaming lip and lace with holes, not a smooth ribbon and grey haze.
+
+The tint of the water made no difference.
+
+**Never asked for so far**, in the order of what it would give for its cost: shadows of clouds drifting over the sea, a rain squall or a fog bank one can see coming, moonlight and lanterns, a sky that changes, gulls.
+
 Later, if a game needs them: seas that cross (P9), river mouths (P12), ice (P13).
