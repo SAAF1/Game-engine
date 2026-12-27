@@ -1,8 +1,7 @@
 job 16-simpler-far-men
 commit c4ebf2837843197e0c6ea864c12b62c1933b1ad5
+scenarios/battle.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
 scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --mac-test h --size 2560x1440 --minutes 3
 scenarios/battle_four_ships_old_men.scenario.ron --quality medium --wet 1 --mirror --mac-test h --size 2560x1440 --minutes 3
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --mac-test h --size 2560x1440 --minutes 2
-scenarios/battle_old_men.scenario.ron --quality medium --mirror --mac-test h --size 2560x1440 --minutes 2
+scenarios/battle.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 3
 scenarios/breeze.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 2
-scenarios/battle.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 2
