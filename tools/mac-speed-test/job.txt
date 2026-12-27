@@ -1,6 +1,8 @@
-job 33-why-scenes-slow-down
-commit cfc47d78cf489600afa5df56c82aac5c457d5afc
-note Two scenes get slower while they run: breeze goes from 16.6 to 21.4 ms in 4 minutes, target_storm from 25 to 32. Which part grows? The later rounds are what matters. Also what the wet deck's new mirror costs. Please look at the window about 10 seconds after each part starts and again near its end, and write in your notes what the deck and sea look like then (turned another way? wetter? more foam or spray?).
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test q
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test q
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test n
+job 34-kept-waves-and-one-mirror-ray
+commit a320486adca07f2479ae5c03fc31b163a909d421
+note New: waves are kept through every spyglass and their store is larger, and the wet deck mirrors with one ray a pixel, not three. Part 1: does breeze still jump from 17 to 22 ms after about 2.5 minutes? Part 2 and 3: the spyglass was 37.9 and 29.8 ms. Part 4: the mirror cost 2.3 ms. Part 5: four ships were 22.4 to 22.9 ms.
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test j
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test n
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --wet 1 --mac-test n
