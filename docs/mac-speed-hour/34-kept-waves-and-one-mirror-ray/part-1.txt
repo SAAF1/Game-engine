@@ -1,0 +1,28 @@
+NOT FINISHED. Please run the benchmark again.
+
+Benchmark 3
+scene: breeze.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+  rays to the sea, no mesh: its slowest picture took the card 215 ms (choosing what to draw, shadows 7, depth and normals 137, sky light, reflections, corner shading 0, ships, things, sea and sky 65, glow, tones, smooth edges 5)
+  rays to the sea, never a second look: its slowest picture took the card 164 ms (choosing what to draw, shadows 2, depth and normals 106, sky light, reflections, corner shading 0, ships, things, sea and sky 51, glow, tones, smooth edges 5)
+
+part 1, exit code 137, run as ./eng-view, ended 18:46:18
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+vm.swapusage: total = 44032.00M  used = 43096.06M  free = 935.94M  (encrypted)
+System-wide memory free percentage: 79%
