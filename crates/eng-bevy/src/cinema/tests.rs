@@ -434,6 +434,28 @@ fn no_rain_falls_under_a_roof() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn roofs_keep_light_off_without_rain_too() {
+    // The eye is 50 m up. Under a deck, shadow maps take over from roofs.
+    let maps = |roof: f32| {
+        let (mut app, target) = under(
+            Light::Overcast,
+            |choice| (choice.wetness, choice.rain) = (0.0, 0.0),
+            Quality::Medium,
+            |app| {
+                app.insert_resource(Without { rain: true, ..default() });
+            },
+        );
+        roofs::put_up(app.world_mut(), roof, 20.0);
+        view(&mut app, &target, Vec3::NEG_Z);
+        let above = app.world().resource::<LitFromAbove>();
+        assert!(above.roofed);
+        above.maps
+    };
+    assert!(maps(52.0) && !maps(40.0));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_place_made_wet_is_dark_and_the_rest_stays_dry() {
     let (mut app, target) = under(
         Light::Overcast,
