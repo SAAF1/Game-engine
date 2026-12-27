@@ -13,8 +13,8 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `spray.rs` | Drops, and the sheet of foam at a moving bow. Drawn after everything see-through |
 | `splash.rs`, `drops.wesl`, `splash.wesl` | What falls into the sea: the drops it throws up, and the ring of foam and waves it leaves |
 | `blows.rs` | Where waves strike a hull, how hard, and when: ten places along each side and the stern. `splash.rs` throws up the water |
-| `wet.rs`, `wet.wesl` | How wet every place on a ship is after spray came on board, for any material to ask |
-| `wet_film.wesl` | A film of water on deck, until materials ask that themselves |
+| `aboard.rs`, `aboard.wesl` | How wet every place on a ship is after spray came on board, for any material to ask |
+| `aboard_film.wesl` | A film of water on deck, until materials ask that themselves |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks and wet ground, and what each bow throws up |
 | `shore.rs` | How deep the water is near land and when waves arrive there |
@@ -44,8 +44,8 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Foam** is decided in two steps: first how much of the water it covers here, then which spots. `lace.png` holds for each spot from how much foam on it is white, so the share stays right at any distance.
 - **The sheet at a bow is only foam.** It stands up to 1 m high at 4 m/s and 2.3 m at 8, but the water under it isn't raised, and nothing floats on it. Only things with an `interior_mask` have one.
 - **Splashes** come from the simulation (`Frame::splashes`): what met the water, where, how fast, how wide and with how much energy. The size of a splash is that at which lifting so much water costs that energy: 0.9 m for a crate dropped from 6 m, 2.7 m for a cannonball. Drops, foam and rings follow from that and the time since, with nothing kept between pictures. Only light and foam change, never the surface. At most 32 throw drops, waves that hit a hull (`blows.rs`) among them, and 12 leave foam at once, those that look largest first. `Low` throws 40% of the drops, and `NoSplashes(true)` leaves everything out. While nothing has fallen in, nothing is drawn.
-- **What thrown water reaches gets wet** (`wet.rs`). Each of the nearest 8 ships has a map of 8 by 32 squares, seen from above. It follows from the hits and splashes of the last half minute, so the same moment always has the same wet places. The deck is dry again after 34 s, and rooms below it stay dry. A material that wants to know binds `Wetted::buffer` as `#[storage(110, read_only)]` and calls `wetness_at(world)` from `wet.wesl`, which gives 0 to 1.
-- **Much water runs** (`Wash` in `wet.rs`): over the deck to the side that lay low since it landed, as the recorded trail says, and
+- **What thrown water reaches gets wet** (`aboard.rs`). Each of the nearest 8 ships has a map of 8 by 32 squares, seen from above. It follows from the hits and splashes of the last half minute, so the same moment always has the same wet places. The deck is dry again after 34 s, and rooms below it stay dry. A material that wants to know binds `Wetted::buffer` as `#[storage(110, read_only)]` and calls `wetness_at(world)` from `aboard.wesl`, which gives 0 to 1.
+- **Much water runs** (`Wash` in `aboard.rs`): over the deck to the side that lay low since it landed, as the recorded trail says, and
   out through the scuppers in 14 s. It moves only sheets of foam on the planks, and nothing in the simulation.
 - **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.

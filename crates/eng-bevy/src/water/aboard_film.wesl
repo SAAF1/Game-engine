@@ -1,5 +1,5 @@
 // A film of water on deck, drawn over whatever is there. It is only there until the materials ask `wetness_at`
-// themselves, see `wet.wesl`.
+// themselves, see `aboard.wesl`.
 import bevy_pbr::render::{
     forward_io::VertexOutput,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
@@ -7,7 +7,7 @@ import bevy_pbr::render::{
     pbr_types::pbr_input_new,
 };
 import super::film::noise;
-import super::wet::{running, water_at};
+import super::aboard::{running, water_at};
 
 struct WetFilm {
     ship_from_render: mat4x4<f32>,

@@ -15,7 +15,7 @@ mod spray;
 mod tests;
 mod view_grid;
 mod wake;
-mod wet;
+mod aboard;
 
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
@@ -473,7 +473,7 @@ fn spawn(
             None,
         ),
     });
-    commands.insert_resource(wet::FoamPattern(lace.clone()));
+    commands.insert_resource(aboard::FoamPattern(lace.clone()));
     let sea = materials.get(&material).expect("just added").sea.clone();
     commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));

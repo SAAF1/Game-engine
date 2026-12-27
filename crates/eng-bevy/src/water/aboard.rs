@@ -2,7 +2,7 @@
 //!
 //! For each of the nearest ships there is a small map in her own space, seen from above: how wet every square metre or
 //! so of deck is. It follows from the blows and splashes of the last half minute, so the same moment always has the
-//! same wet places. Any material can ask for "wetness at this place", see `wet.wesl`.
+//! same wet places. Any material can ask for "wetness at this place", see `aboard.wesl`.
 
 use super::{
     Prepared,
@@ -228,7 +228,7 @@ impl Material for WetFilm {
         "embedded://eng_bevy/surface/vertex.wesl".into()
     }
     fn fragment_shader() -> ShaderRef {
-        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("wet_film.wesl")).with_source("embedded"))
+        ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("aboard_film.wesl")).with_source("embedded"))
     }
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
@@ -257,13 +257,13 @@ const FROM_SURFACES: [(&str, &[u8]); 2] = [
 ];
 
 pub fn build(app: &mut App) {
-    embedded_asset!(app, "wet.wesl");
-    embedded_asset!(app, "wet_film.wesl");
+    embedded_asset!(app, "aboard.wesl");
+    embedded_asset!(app, "aboard_film.wesl");
     let registry = app.world_mut().resource_mut::<EmbeddedAssetRegistry>();
     for (name, bytes) in FROM_SURFACES {
         registry.insert_asset(name.into(), name.as_ref(), bytes);
     }
-    let wet = AssetPath::from_path_buf(embedded_path!("wet.wesl")).with_source("embedded");
+    let wet = AssetPath::from_path_buf(embedded_path!("aboard.wesl")).with_source("embedded");
     let thin = AssetPath::from(FROM_SURFACES[1].0).with_source("embedded");
     let assets = app.world().resource::<AssetServer>();
     let shared = [assets.load(wet), assets.load(thin)];
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn the_shader_reads_the_same_layout() {
-        let shader = include_str!("wet.wesl");
+        let shader = include_str!("aboard.wesl");
         assert!(
             shader.contains(&format!("ACROSS: u32 = {ACROSS}u")) && shader.contains(&format!("ALONG: u32 = {ALONG}u"))
         );

@@ -9,7 +9,7 @@ use super::{
     hulls::MAX_HULLS,
     splash::NoSplashes,
     spray::{BURSTS, Bow, Burst, FLIGHT},
-    wet::{self, WetFilm, Wetted},
+    aboard::{self, WetFilm, Wetted},
 };
 use crate::{
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
@@ -49,13 +49,13 @@ pub struct Soak;
 impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "film.wesl");
-        wet::build(app);
+        aboard::build(app);
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()
             .add_systems(
                 Update,
-                (dress, blows::feel, soak, wet::wet, wet::show)
+                (dress, blows::feel, soak, aboard::wet, aboard::show)
                     .chain()
                     .in_set(Soak)
                     .in_set(SceneSet::Draw)
@@ -174,16 +174,16 @@ fn near_water(
 fn dress(
     mut commands: Commands,
     prepared: Res<Prepared>,
-    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>, Without<wet::OnBoard>)>,
+    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>, Without<aboard::OnBoard>)>,
     above: Query<(Option<&Thing>, Option<&ChildOf>, Option<&Transform>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
     (mut wetted, mut wet_films, mut wet_materials, foam): (
         ResMut<Wetted>,
-        ResMut<wet::WetFilms>,
+        ResMut<aboard::WetFilms>,
         ResMut<Assets<WetFilm>>,
-        Res<wet::FoamPattern>,
+        Res<aboard::FoamPattern>,
     ),
 ) {
     for (mesh, shape) in &new {
@@ -214,7 +214,7 @@ fn dress(
             if let Some(part) = deck {
                 let material = wet_films.get_or_add(name, &mut wet_materials, &wetted, &foam);
                 commands.spawn((
-                    wet::OnBoard(name.clone()),
+                    aboard::OnBoard(name.clone()),
                     Mesh3d(meshes.add(part)),
                     MeshMaterial3d(material),
                     Visibility::Hidden,

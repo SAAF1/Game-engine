@@ -1,4 +1,4 @@
-// "How wet is this place?", for any material. Filled in by `wet.rs`.
+// "How wet is this place?", for any material. Filled in by `aboard.rs`.
 //
 // A material that wants to know binds the buffer `Wetted::buffer` as `#[storage(110, read_only)]` and calls
 // `wetness_at`. The rest, how wet wood or iron looks, is its own business.

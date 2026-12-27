@@ -7,7 +7,7 @@
 use super::{
     Prepared,
     film::{STATIONS, Sides},
-    wet::DRY,
+    aboard::DRY,
 };
 use crate::{
     play::{FASTEST, TRAIL_STEP, TrailPoint, Trails},
