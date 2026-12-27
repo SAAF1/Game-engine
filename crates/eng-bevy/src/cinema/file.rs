@@ -50,6 +50,10 @@ pub struct SkyChoice {
     /// How much drifting mist hangs over the land from some metres up, from 0 to 1. The lowest quality leaves it out.
     #[serde(default)]
     pub mist: f32,
+    /// How many small clouds hang low over the horizon, in front of the scanned sky, from 0 to 1. The lowest quality leaves
+    /// them out.
+    #[serde(default)]
+    pub low_clouds: f32,
     /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
     #[serde(default, alias = "drizzle")]
     pub rain: f32,
@@ -257,6 +261,7 @@ impl LookFile {
             }
             within("haze_band", choice.haze_band, 0.5, 30.0)?;
             within("mist", choice.mist, 0.0, 1.0)?;
+            within("low_clouds", choice.low_clouds, 0.0, 1.0)?;
             within("rain", choice.rain, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
