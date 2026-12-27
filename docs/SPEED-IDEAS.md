@@ -237,6 +237,34 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 - **Doubted:** a mesh with fixed triangles can curl over but not tear and join again, so the tearing has to come from holes in the shader, foam and drops. 1,200 corners may be too coarse near the camera. 200,000 drops of one to three pixels need a pass of their own, so only once they are measured against what we draw now.
 - **Its two tests are good and come first:** can one find the seam in a still picture, and can one spot twelve copies of a single recording?
 
+## Does each part of the sea pull its weight?
+`@saaf1` asked on 2026-12-27 for an audit of every part: looking good counts for more than being exact, and a change nobody notices is welcome if it saves much. **Measured** = on the Mac, two ships in a storm, seen from the deck, sea as a mesh ([part 1 of `1-open-sea`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/1-open-sea/part-1.txt)). *Guess* = counted or judged from the code, not timed.
+
+**In all:** 6.4 of the picture's 28 ms: waves 1.9, sea in the depth pass 2.0, sea in color 2.4 (measured, by leaving out). With rays it was about 120.
+
+| Part | Costs | Does a player notice? | Verdict |
+|---|---|---|---|
+| Finding the exact water for each pixel (rays) | 114 ms more than the mesh, measured | No. Pictures from the deck differ by 0.8 of 255 on average | **Drop**, also in views narrower than 45°, which still do it |
+| The sea in the depth pass, before the color | 2.0, measured | Only through what reads it: smoothing, haze, corner shading | **Test without**, or work the corners out once for both passes |
+| 112 waves, added up anew for every point and picture | 1.9, measured | Near by, yes. Far away, hardly | **Cheapen:** stop where haze hides the sea (now 40 km; *guess* 0.5 to 1), and work out far points every second picture |
+| Short waves in the shape beyond about 50 m, where nothing floats | the reason why the mesh isn't allowed yet | No | **Ask `@saaf1`** for a looser gate 5 there |
+| Color of the sea: foam, ripples, noise, wakes, light, shadow | 2.4 together, measured. Single parts unknown | Yes, this is what people call water | **Keep near by. Skip far away** what is smaller than a pixel: wake and hull tests, foam pattern, noise |
+| Search through the hull's triangles for each sea pixel | *guess* 0.1 to 0.5 | Only when it is missing | **Cheapen:** only pixels inside a ship's box, or a mask drawn by the ship |
+| Shadows on the sea | *guess* 0.1 to 0.3 | Beside the ship, yes | Only where a ship can cast one |
+| Ships mirrored in the sea | 0.4, near the noise, measured | In calm water a lot, in a storm no | Keep in calm, **leave out in a storm** |
+| Foam, spray, curling crests, wake, water on deck | no number yet | **Most of all.** Nearly all complaints were about these | **Spend here** what the rest saves |
+
+**Most of a picture's time doesn't follow the pixels.** Four ships and 400 men ([part 1 of `2b`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-1.txt)): 32.2 ms on the card at 2560×1440, and still 24.8 with a quarter of the pixels. Ships, men and sea in color only fall from 15.3 to 12.4. So triangles and draws are the likely cost there (*guess*), and cheaper shading of the sea alone will save little from the deck. It counts more where the sea fills the view. The 400 men cost 3.5 ms of the card and 4.8 of the frame.
+
+**Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
+
+## Eighth round: Gemini looks for what our sea lacks
+Judged from [ROUND8-SEA-STATES-AND-PHENOMENA.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND8-SEA-STATES-AND-PHENOMENA.md). This one is about looks, and it is good. It compares our shader with pictures of eight kinds of sea. All its times (0.45 ms together) are guesses.
+- **Take first:** dark troughs and light shining green through thin crests; foam of three kinds (fresh and thick, old and lacy, bubbles under the surface) with old foam in rows along the wind; heavy rain that flattens the ripples; a smooth dark strip behind a moving ship.
+- **Take later:** single glints of the sun, spray blown off crests, glowing water at night.
+- **Fits the audit:** in a hurricane the sea ends in spray at 100 to 200 m, so it also needs fewer waves.
+- **Not right:** our ripples aren't the same everywhere, `surface()` already makes gusty patches. Waves that come in sets need no extra factor: a sum of many waves makes them by itself, and one only in the picture would part it from the water ships float on.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
