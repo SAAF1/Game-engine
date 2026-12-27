@@ -122,15 +122,16 @@ fn roof_over(roof: mat4x4<f32>, i: i32, place: vec3<f32>) -> f32 {
 fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32) -> Streak {
     var out: Streak;
     out.position = vec4(0.0, 0.0, -1.0, 1.0);
-    // Larger boxes get more: one part of six, then two, then three.
-    let which = array(0u, 1u, 1u, 2u, 2u, 2u)[drop % 6u];
+    // Most are where they show best: across a deck or a yard.
+    let which = array(0u, 1u, 1u, 1u, 2u, 2u)[drop % 6u];
     let flock = (drop / 6u) % FLOCKS;
     let own = random(vec3(drop, 17u, 91u));
+    let kind = random(vec3(drop, 53u, 29u));
     let room = rain.boxes[which];
     let fall = rain.falls[flock];
     let inside = fract(own + rain.flocks[which * FLOCKS + flock].xyz);
     let away = room.xyz + (inside - 0.5) * room.w;
-    let end = away - (fall.xyz - rain.eye_speed) * rain.shutter;
+    let end = away - (fall.xyz - rain.eye_speed) * rain.shutter * (0.55 + 0.7 * kind.y);
     let ahead = -vec3(view.world_from_view[2].xyz);
     let near = min(dot(away, ahead), dot(end, ahead));
     if near < 0.25 {
@@ -152,12 +153,13 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     let along = path / max(length(path), 1e-3);
     // Pixels in a metre at that distance.
     let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / near;
-    let size = rain.drop_size * fall.w * (0.7 + 0.6 * own.x);
+    let size = rain.drop_size * fall.w * (0.55 + 1.3 * kind.x * kind.x * kind.x);
     // The camera is focused far away, so close to the lens a drop is a wide, faint streak.
     let blurred = size + 0.004 * (1.0 - smoothstep(0.5, 4.0, near));
-    let wide = max(blurred * metre, 1.1);
+    let wide = max(blurred * metre, 0.9);
     // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
-    let hidden = 0.6 * size * metre / wide;
+    // Few of them catch the light well: most are hardly there, and those few give the rain its depth.
+    let hidden = size * metre / wide * mix(0.22, 1.0, kind.z * kind.z);
     let side = f32((corner & 1u) * 2u) - 1.0;
     let front = select(-1.0, 1.0, corner == 2u || corner == 3u || corner == 4u);
     let spot = select(from_spot, to_spot, front > 0.0) + along * front * wide
@@ -204,8 +206,8 @@ struct Splash {
 /// Metres around the eye that splashes are drawn.
 const SPLASHES = 14.0;
 
-/// Each splash stands on one of the near roofs or decks, wherever the picture shows its floor at that height. They are placed
-/// in metres on the thing itself, so that they move with it.
+/// Each splash stands on the near roofs or decks, wherever the picture shows a floor at that height. They are placed in metres
+/// on the nearest one, so that they move with it.
 @vertex
 fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32) -> Splash {
     var out: Splash;
@@ -217,28 +219,26 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     if things == 0u {
         return out;
     }
-    let which = number % things;
     let beat = rain.splashed + random(vec3(number, 5u, 23u)).x;
     let age = fract(beat);
     let own = random(vec3(number, rain.splash + u32(beat), 41u));
 
-    // Around a place somewhat ahead of the eye.
+    // Around a place somewhat ahead of the eye, on whatever is highest there.
     let ahead = -view.world_from_view[2].xyz;
-    let middle = rain.roofs[which] * vec4(view.world_position + vec3(ahead.x, 0.0, ahead.z) * 0.4 * SPLASHES, 1.0);
-    let back = rain.on_roofs[which];
+    let middle = rain.roofs[0] * vec4(view.world_position + vec3(ahead.x, 0.0, ahead.z) * 0.4 * SPLASHES, 1.0);
+    let back = rain.on_roofs[0];
     let size = vec2(length(back[0].xyz), length(back[2].xyz));
     let around = middle.xz * size;
-    let spot = around + (fract(own.xy - around / SPLASHES + 0.5) - 0.5) * SPLASHES;
-    let part = spot / size;
-    if any(part <= vec2(0.0)) || any(part >= vec2(1.0)) {
+    let spot = (around + (fract(own.xy - around / SPLASHES + 0.5) - 0.5) * SPLASHES) / size;
+    var floor_at = (back * vec4(spot.x, middle.y, spot.y, 1.0)).xyz;
+    var up = -900.0;
+    for (var i = 0; i < i32(things); i++) {
+        up = max(up, roof_over(rain.roofs[i], i, floor_at));
+    }
+    if up <= -900.0 {
         return out;
     }
-    let layer = i32(round(rain.roofs[which][3][3])) - 1;
-    let height = textureLoad(roofs, vec2<i32>(part * vec2<f32>(textureDimensions(roofs))), layer, 0).r;
-    if height < -900.0 {
-        return out;
-    }
-    var floor_at = (back * vec4(part.x, height, part.y, 1.0)).xyz;
+    floor_at.y += up;
     var clip = view.unjittered_clip_from_world * vec4(floor_at, 1.0);
     if clip.w < 0.4 || any(abs(clip.xy) > vec2(clip.w)) {
         return out;
@@ -283,9 +283,10 @@ fn rain_splashes(in: Splash) -> @location(0) vec4<f32> {
         let aside = ((f32(i) + own.x) / 3.0 - 1.0) * 1.1;
         let up = (0.45 + 0.55 * own.y) * (1.0 - 0.4 * abs(aside));
         let drop = vec2(aside * age, up * 4.0 * age * (1.0 - age));
-        let real = 0.055 + 0.05 * own.y;
+        let real = 0.05 + 0.05 * own.y;
         let shown = max(real, 0.8 * pixel);
-        amount += real / shown * (1.0 - smoothstep(0.4, 1.0, distance(in.at, drop) / shown));
+        // Smaller than a pixel, it only brightens it.
+        amount += real * real / (shown * shown) * (1.0 - smoothstep(0.4, 1.0, distance(in.at, drop) / shown));
     }
     let open = 0.12 + 0.5 * age;
     let rim = 0.35 * sqrt(age) * (1.0 - age);

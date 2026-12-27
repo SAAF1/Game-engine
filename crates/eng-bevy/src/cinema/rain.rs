@@ -77,14 +77,14 @@ impl RainDetail {
     fn drops(self) -> u32 {
         match self {
             Self::Off => 0,
-            Self::Few => 12_000,
-            Self::Full => 36_000,
+            Self::Few => 32_000,
+            Self::Full => 96_000,
         }
     }
 
     /// Splashes at a time in the hardest rain.
     fn splashes(self) -> u32 {
-        self.drops() / 24
+        self.drops() / 20
     }
 }
 

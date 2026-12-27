@@ -25,6 +25,10 @@ use kinds::Kind;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;
+use crate::{
+    cinema::Rain,
+    surface::{Wetness, how_wet},
+};
 use surface::{Cloth, Eye, Hair, Skin, Strand};
 
 pub struct CharacterPlugin;
@@ -87,13 +91,22 @@ impl Plugin for CharacterPlugin {
             ))
             .add_plugins((gaze::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
-            .add_systems(Update, (dress, renew, retune, forget).chain());
+            .add_systems(Update, (get_wet, dress, renew, retune, forget).chain());
     }
 
     fn finish(&self, app: &mut App) {
         if app.is_plugin_added::<crate::shaders::DumpShaders>() {
             app.add_systems(Update, swatches::show);
         }
+    }
+}
+
+/// In steps, so that slowly rising wetness doesn't make all materials again for every picture.
+fn get_wet(wetness: Option<Res<Wetness>>, rain: Option<Res<Rain>>, mut look: ResMut<CharacterLook>) {
+    let Some(wetness) = wetness else { return };
+    let wet = (how_wet(*wetness, rain.as_deref().copied()) * 32.0).round() / 32.0;
+    if look.wet != wet {
+        look.wet = wet;
     }
 }
 
