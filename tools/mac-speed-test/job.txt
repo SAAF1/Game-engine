@@ -1,21 +1,23 @@
-job 20-four-ships-many-starts
-commit 537a352b5b1e19ab74e93781870d6575f1735578
-note Parts 1 to 16 only start the program and stop. Odd parts draw the first ten pictures the old way, even parts the new way. For the AI on the Mac: please count the GPU hangs in macOS's log for each part, for this job and job 19, and write them into notes.txt.
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 1 --mac-test w
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 3 --mac-test n
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --size 2560x1440 --minutes 3 --mac-test t
+job 21-new-shaders-every-start
+commit 30c303f8bf44d6dfcf79c020a6f0f2c345178597
+note Every part runs a copy of the program under a name never used before, so macOS should have none of its shaders ready. Odd parts draw the first ten pictures the old way, even parts the new way. For the AI on the Mac: please count the GPU hangs in macOS's log for each part, for job 20 and 21, and write them into notes.txt. The copies are called eng-view-<number>-<part>, so search for names that begin with eng-view.
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_four_ships_new_men.scenario.ron --wet 1 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh --rays-first
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
