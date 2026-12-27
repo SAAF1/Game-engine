@@ -268,6 +268,20 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 
 **More ships and men hardly cost more** ([part d](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/3-what-is-left/part-3.txt), seen from the deck). In ms a picture: 4 ships and 400 men 33.7, 200 men 33.3, 100 men 32.6, 1 man 29.5; one ship instead of four, no difference. So the first ship with its sea, shadows and full-screen end is nearly the whole cost, and the crowd rides along. **The target is this fixed part.** Counts limit us again only once it is gone.
 
+**Every kind of sea** ([job 4](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/4-every-kind-of-sea), one ship at Max, 2560 x 1440, 60 pictures a second need 16.7 ms):
+
+| Scene | Now | The sea as a mesh | Without the sea |
+|---|---|---|---|
+| Sunset, breeze, near land, from the deck | 18.7 | is one already | about 13 |
+| Shore | 18.1 | is one already | 11.6 |
+| Storm on open water | 129 | 23.3 | 20.0 |
+| Milestone 1's test sea, three plain waves | 27.9 | no change | 12.8 |
+
+- Rays make *any* wind's sea without land slow, not only a storm. The mesh ends that: a whole storm costs 3 ms.
+- Near land the sea costs twice that. It draws an older, coarser mesh with the ground below, worth moving to the new one.
+- The old test sea without wind costs 15 ms, all of it in shading. Games won't use it, but gates and benchmarks do. Job 5 takes it apart.
+- Without any sea, one ship still takes 12 to 20 ms. So the fixed part is the next target in every weather.
+
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
 
 ## Eighth round: Gemini looks for what our sea lacks
