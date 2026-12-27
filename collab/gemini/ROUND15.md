@@ -6,8 +6,8 @@
 
 | Real Mac, 2560×1440, best quality | This morning | Now |
 |---|---|---|
-| Four ships, 400 men, storm | 37.1 ms | **26.4** |
-| Two ships, 100 men, storm | 27.4 | 23.3 |
+| Four ships, 400 men, storm | 37.1 ms | **24.1** |
+| Two ships, 100 men, storm | 27.4 | 22.1 |
 | Breeze, one ship | 23.0 | 19.7 |
 | Calm, one ship | 21.9 | **15.5, reached** |
 | **Goal** | | **16.7** |
