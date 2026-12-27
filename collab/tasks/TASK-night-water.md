@@ -247,3 +247,10 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Cost:** one more height worked out for each corner that moves onto the edge, only on the squares near the camera. Not measured on a real GPU. **Off:** as for all curls, at `Quality::Low`.
 - **Pictures:** `6-clean-lip.jpg` (20 m/s, 39.2 s) and `6-landing.jpg` (10 m/s, 34.2 s, through a long lens). Also looked at 5 m/s.
 - **Left:** through a long lens the end of the edge still looks cut and not torn, and a faint glint where a curl begins.
+
+**Step 7, a torn lip: done.** Pictures, both the same moment and camera before and after: [`7-torn-lip.jpg`](../../docs/pictures/2026-12-27-night/shore/7-torn-lip.jpg), [`7-torn-lip-near.jpg`](../../docs/pictures/2026-12-27-night/shore/7-torn-lip-near.jpg).
+- The falling edge ends in fingers of foam instead of a straight hem, and its inside is dark up to the edge. The fingers close as it comes down.
+- No more pale wedge where a curl begins: the wall's end mirrored the bright horizon.
+- Cost: three noise lookups for pixels on a curl, none elsewhere. Not timed on a real GPU.
+- Left: the edge is torn only in the picture, not in its shape. Nothing splashes up where it lands. Yellow glints at the fold where a curl begins.
+- Tried without success: real gaps between the fingers. Their outline is the best of all, but from the beach one looks up through them into the empty inside of the wave and sees sky. Gaps that stay open until the edge lands: a black band on the bright beach.

@@ -1490,7 +1490,7 @@ fn falling(place: vec2<f32>, ground: Floor, here: Swash) -> Curl {
         return NO_CURL;
     }
     let c = topple(w.ahead / w.long, w.long / w.high, w.stage);
-    return Curl(c.moved * w.high * w.strength, c.lip * w.strength, c.hollow * w.strength, c.clear * w.strength,
+    return Curl(c.moved * w.high * w.strength, c.lip * w.strength, c.from_edge, c.landed, c.hollow * w.strength, c.clear * w.strength,
         c.heap * w.strength, c.longer * w.high * w.strength, c.stretch * w.strength);
 }
 
@@ -1910,9 +1910,20 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             // the wave keeps from it.
             let lengthwise = vec3(-ground.way.y, 0.0, ground.way.x);
             leaning -= 0.8 * lengthwise * dot(leaning, lengthwise);
+            // Fingers hang from the edge, not a straight hem. Between them one looks under the sheet, where it is dark.
+            // These gaps are only drawn: behind real ones there would be the empty inside of the wave. They close as
+            // the edge comes down, or a dark band would lie on the bright beach.
+            let place = vec2(dot(in.rest, lengthwise.xz), 0.7 * fall.from_edge);
+            let finger = 0.35 * noise(place, 1.2) + 0.45 * noise(place + 31.0, 4.0) + 0.2 * noise(place, 9.0);
+            let gap = mix(0.45, 0.08, fall.landed) * smoothstep(0.3, 0.7, finger) + fall.from_edge * sea.shore.height;
+            let under = smoothstep(-0.5 * pixel, 0.5 * pixel, gap) * smoothstep(0.1, 0.5, fall.lip) * fall.clear;
+            fall.lip *= 1.0 - under;
+            fall.hollow = max(fall.hollow, under);
             // The falling sheet is clear water. Only its edge is torn to foam.
             surf = mix(surf, max(0.3 * surf, smoothstep(0.55, 1.0, fall.lip + 0.25 * noise(in.rest, 1.0) - 0.12)), fall.clear);
             surf = max(surf, 0.95 * fall.heap * (0.75 + 0.25 * noise(in.rest + carried, 2.0)));
+            // Seen from inside, the sheet is a dark wall with a little foam, up to its very edge.
+            surf *= 1.0 - 0.7 * fall.hollow;
         }
         let top = smoothstep(0.1, 0.65, here.height / max(sea.shore.height, 0.1)) * smoothstep(0.15, 0.7, length(own));
         thinned = ground.share * max(top * (1.0 - fall.hollow), fall.lip);
@@ -1931,6 +1942,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     slope += fallen.slope;
     var normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) + leaning);
+    // The end of a curl's wall, which `leaning` turns away from us, would mirror the bright horizon.
+    let turned = 1.0 - smoothstep(-0.15, 0.1, dot(normal, to_eye));
+    fall.hollow = max(fall.hollow, 0.8 * turned * smoothstep(0.0, 0.2, fall.clear) * step(0.0, fall.from_edge));
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
     // break in a pattern that visibly repeats. Water also churns along a hull.

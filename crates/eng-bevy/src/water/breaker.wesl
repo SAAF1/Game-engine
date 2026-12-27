@@ -9,6 +9,10 @@ struct Curl {
     moved: vec2<f32>,
     /// 0 to 1, how close this is to the thin edge of the falling sheet.
     lip: f32,
+    /// How far it is from that edge, below zero on the outside of the sheet. About 1 for the sheet's own length.
+    from_edge: f32,
+    /// 0 to 1, how near the edge has come to the water in front.
+    landed: f32,
     /// 0 to 1, how deep inside the hollow under it.
     hollow: f32,
     /// 0 to 1, whether a clear sheet hangs here, and no heap of foam yet.
@@ -22,7 +26,7 @@ struct Curl {
     stretch: f32,
 }
 
-const NO_CURL: Curl = Curl(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+const NO_CURL: Curl = Curl(vec2(0.0), 0.0, -9.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 
 const KNOTS: f32 = 6.0;
 /// Where the sheet's edge is, as `ahead`.
@@ -92,8 +96,8 @@ fn topple(ahead: f32, long: f32, stage: f32) -> Curl {
     let moved = 0.5 * (2.0 * b + (c - a) * f + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f + (3.0 * b - a - 3.0 * c + d) * f * f * f);
     let shown = smoothstep(0.0, 0.12, stage) * (1.0 - smoothstep(1.7, 3.5, stage));
     let lip = shown * (1.0 - heap) * smoothstep(0.0, 0.3, fall) * (1.0 - smoothstep(0.0, 1.3, abs(at - 2.0)));
-    let hollow = shown * (1.0 - closed) * smoothstep(0.0, 0.4, fall) * smoothstep(2.0, 2.3, at) * (1.0 - smoothstep(4.2, 5.6, at));
+    let hollow = shown * (1.0 - closed) * smoothstep(0.0, 0.4, fall) * smoothstep(2.0, 2.03, at) * (1.0 - smoothstep(4.2, 5.6, at));
     let on_it = shown * smoothstep(-0.8, 0.4, at) * (1.0 - smoothstep(4.6, 5.8, at));
     let foam = max(heap, closed * smoothstep(1.3, 2.2, at));
-    return Curl(shown * moved, lip, hollow, on_it * (1.0 - foam), on_it * foam, shown * longer, shown * stretch);
+    return Curl(shown * moved, lip, at - 2.0, smoothstep(0.35, 0.85, stage), hollow, on_it * (1.0 - foam), on_it * foam, shown * longer, shown * stretch);
 }
