@@ -42,8 +42,8 @@
 
 ## Cost & What Didn't Work (Honest Disclosure)
 
-**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 Job 5 (`f/`: 13 procedural/fluid-sim engine assets & proofs)**:
-- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (0 API calls, 9 PNG assets + 4 JPEG proofs).
+**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 Job 5 (`f/`: 13 engine assets & proofs)** + **`$0.00` for Round 16 Job 4 (`g/`: 8 spray/mist assets & proofs)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
+- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (0 API calls, 9 PNG assets + 4 JPEG proofs) | **G:** `$0.00` (0 API calls, 5 PNG assets + 3 JPEG proofs).
 
 **What didn't work perfectly:**
 - **C1 tile seams:** `04-tarred-rope.png` has a diagonal twist phase jog on TB (`2.00x`) even after retry; `02-oak-wet` (`1.62x` LR) & `03-oak-split` (`1.98x` LR) have faint horizontal-grain edge breaks (still clean TB). `05-sailcloth` & `06-wet-sand` were losslessly palette-indexed (PSNR `> 46 dB`, zero seam edit) to stay under 2 MB.
@@ -51,10 +51,11 @@
 - **B chained background freeze:** Tight frame-to-frame `--input` locking froze distant background swells/clouds across multi-second spans (`01-gunsmoke`, `02-splash`, `04-deckwave`); a tiny bow stub disappeared between `01-gunsmoke-3s` and `10s`.
 - **D downward pitch & storm sky:** Top ~20% of `-down` views recedes ~10–20 m (~40–48° effective pitch vs strict 53°), and `04-storm-normal` darkened the nimbostratus sky (`181` vs `216–228`), depressing `> 215` pixel count vs `03-strong-normal` despite heavier foam.
 - **F engine-ready parts (all 4 PASS; honest caveats):** (1) `f/foam-4ages-rgba.png` (`R≥G≥B≥A` exact, 0 violations, LR/TB `0.71–1.07x`): in sparse `A` (`7.5%` cov) tiled 3×3, one slightly larger shred cluster repeats visibly at overview scale (hide with dual-octave/rotated UVs). (2) `f/smoke-64-*.png` (`96³` C99 Navier-Stokes, `border_max_alpha=0`): late frames `f50–63` thin gradually (`max alpha ~229`) rather than reaching 0 by `f64` (drive fade via particle lifetime curve) and round slightly inside the anti-clipping sphere. (3) `f/gunfire-16-*.png`: standard pyro packing (`RGB` = pure blackbody emissive fire, `A` = combined opacity), so `f9–15` have `RGB=0` and take smoke color from 6-way `light-pos`/`light-neg`. (4) `f/oak-dry.png` + `f/oak-wet.png` (`0.00 px` grain jump, `0.9862` grad corr, healed 2 px dark border on `c/01-oak-dry.png` → LR `0.91x`, TB `0.39x`): inherits `c/01-oak-dry`'s alternating wide/narrow plank cadence.
+- **G spray & mist parts (all 3 PASS after 3–4 visual iterations; honest caveats):** (1) `g/burst-64-{alpha,light-pos,light-neg}.png` (C99+OpenMP 3D Lagrangian-Eulerian hybrid: 8 Voronoi-tearing curved sheets, 68 branching Rayleigh-Plateau ropes, 9,600 velocity-streaked ballistic drops, 3,400 gossamer mist wisps, `112³` 6-way optical-depth grid, `2×` supersampled `512²→256²`, `border_max_alpha=0`): reads unmistakably as heavy liquid ropes/sheets snapping into falling droplets + fine mist rather than smoke, with strong 6-way directional relief (`f18`: `+X` L/R `74.6/115.6`, `-X` L/R `108.4/76.0`, `+Y` T/B `128.4/118.0`, `-Y` T/B `63.5/90.7`, `-Z` p10/p50/p90 `120/179/216`). Caveats: widest mid-late outer spray (`f28–48`) softens near the side anti-clipping margin, `f0` begins just after impact (`0.085s`) rather than empty, and `f63` keeps faint lingering falling mist/drops (`mean_a=1.5`, `max=170`; taper via shader lifetime curve). (2) `g/sheet-16-alpha.png` (`1024²` 4×4 RGBA, `border_max_alpha=0`): v1 failed as a solid white rectangle and v3 showed periodic stair-step bars on `f0–f2`; v4 replaced those with FBM-warped lacy crest ribbons + horizontal wind-streaked spindrift drops & mist. Caveats: single-sheet RGBA (no separate 6-way lightmap, so engine should tint with sky/sun color), and `f0–f2` crest ribbons remain slightly high-contrast before wind shear shreds them by `f3`. (3) `g/mist-16-alpha.png` (`1024²` 4×4 RGBA, `border_max_alpha=0`): v1 leaked a faint rectangular micro-droplet box on dark sea; v3 fixed that via envelope-gated curl-advected wisps (`peak alpha 114→48`, 45%→19%). Caveats: late frames `f11–f15` are intentionally very faint against bright glare skies (`luma > 215`) and work best stacked across multiple drifting world-space sprites.
 
 ---
 
-## Complete File Catalog (91 Kept Files: 78 `gemini-nano-banana-3` + 13 `f/` Engine Parts)
+## Complete File Catalog (99 Kept Files: 78 `gemini-nano-banana-3` + 13 `f/` + 8 `g/` Engine Parts)
 
 | File | T | Words Used to Make It |
 |---|---|---|
@@ -149,3 +150,12 @@
 | `f/oak-dry.png` | F | Python 2D periodic Poisson stitch of `c/01-oak-dry.png` (`1024²` RGB, LR `0.91x`/TB `0.39x`, `$0`) |
 | `f/oak-wet.png` | F | Linear Lekner-Dorf pore-saturated wet oak from `f/oak-dry.png` (`0.00 px` jump, `0.986` corr, `$0`) |
 | `f/proof-oak-3x3.jpg` | F | Proof: 3×3 dry oak, 3×3 wet oak, diagonal dry→wet wipe & 1:1 4-corner seam zooms |
+| `g/burst-64-alpha.png` | G | C99+OpenMP 3D hull-wave burst: Voronoi sheets, Rayleigh-Plateau ropes, drops & mist (`2048²` 8×8 RGBA, `$0`) |
+| `g/burst-64-light-pos.png` | G | C99 `112³` 6-way burst lightmap: Right `+X`→R, Above `+Y`→G, Front `+Z`→B (`2048²` 8×8 RGB, `$0`) |
+| `g/burst-64-light-neg.png` | G | C99 `112³` 6-way burst lightmap: Left `-X`→R, Below `-Y`→G, Behind `-Z`→B w/ Mie rim (`2048²` 8×8 RGB, `$0`) |
+| `g/sheet-16-alpha.png` | G | C99+OpenMP 16-step strong `+X` wind-sheared crest spindrift ribbons, drop streaks & mist (`1024²` 4×4 RGBA, `$0`) |
+| `g/mist-16-alpha.png` | G | C99+OpenMP 16-step thin curl-drifting post-breaker sea-mist veil, peak alpha `45%→19%` (`1024²` 4×4 RGBA, `$0`) |
+| `g/proof-burst-strip.jpg` | G | Proof: burst frames `f0, f4, f10, f18, f28, f40, f52, f60` 6-way relit on dark storm sea & backlit bright sky |
+| `g/proof-sheet-strip.jpg` | G | Proof: wind-sheet frames `f0, f2, f5, f8, f11, f14` composited from saved PNG on dark storm sea & bright sky |
+| `g/proof-mist-strip.jpg` | G | Proof: hanging mist frames `f0, f2, f5, f8, f11, f14` composited from saved PNG on dark storm sea & bright sky |
+
