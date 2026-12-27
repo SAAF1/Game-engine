@@ -137,6 +137,9 @@ pub enum Smoothing {
 pub enum Occlusion {
     Off,
     Low,
+    /// Another direction in each picture. Smoothing over [`Smoothing::Frames`] adds them up to `High`, with a third of
+    /// its work.
+    OverFrames,
     High,
     Ultra,
 }

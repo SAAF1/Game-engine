@@ -81,17 +81,24 @@ pub enum Upscaler {
 }
 
 /// Instead of every camera: one of them with everything on, and then without one thing at a time.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Costs {
     pub size: (u32, u32),
     /// Rounds go on until this time is over. There is always one.
     pub minutes: f32,
+    /// Words with commas between them: only the lines that hold one of them. Empty for all.
+    pub only: &'static str,
 }
 
 impl Costs {
+    /// How many lines there are, without the first.
+    pub fn count(self) -> usize {
+        extra::cost_count(self)
+    }
+
     /// `rounds` are the changes measured so far, 0 for none.
     fn done<T>(&self, rounds: &[(usize, T)], running: f32) -> bool {
-        let most = extra::cost_count(self.size);
+        let most = self.count();
         let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
         let whole = changes >= most && rounds.last().is_some_and(|(change, _)| *change == 0);
         whole && running >= self.minutes * 60.0

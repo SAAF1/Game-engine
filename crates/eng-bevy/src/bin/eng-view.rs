@@ -42,6 +42,9 @@ struct Args {
     /// How long `--costs` measures. It always finishes one round, which takes about three.
     #[arg(long, default_value_t = 5.0)]
     minutes: f32,
+    /// Only these lines of `--costs`, such as `mirror,glow`: more rounds in the same time.
+    #[arg(long, default_value = "", hide_default_value = true)]
+    only: String,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
     #[arg(long, conflicts_with = "benchmark")]
     around: bool,
@@ -57,7 +60,8 @@ fn size(text: &str) -> Result<(u32, u32), String> {
 }
 
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds, processor, upscaler, costs, size, minutes, around, tour } = Args::parse();
+    let Args { scene, benchmark, seconds, processor, upscaler, costs, size, minutes, only, around, tour } =
+        Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
@@ -65,7 +69,12 @@ fn main() -> AppExit {
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
     }
-    let costs = costs.then_some(Costs { size, minutes });
+    // It lives as long as the program anyway.
+    let costs = costs.then_some(Costs { size, minutes, only: only.leak() });
+    if costs.is_some_and(|costs| costs.count() == 0) {
+        eprintln!("no line of the list of costs holds one of the words of --only");
+        return AppExit::error();
+    }
     let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, costs, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {

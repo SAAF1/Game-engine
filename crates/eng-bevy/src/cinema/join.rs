@@ -58,6 +58,14 @@ pub struct DrawnShare(pub f32);
 impl DrawnShare {
     /// Less leaves too little to build a picture from.
     pub const LEAST: f32 = 0.4;
+    /// 44% of the pixels. In motion a little softer than all of them, which [`Self::sharpness`] mostly makes up for.
+    pub const BUILT_UP: Self = Self(2.0 / 3.0);
+
+    /// What the finished picture needs on top of its own sharpness. At two thirds, ropes and sea in motion then have
+    /// about as much contrast as with every pixel drawn.
+    pub(super) fn sharpness(self) -> f32 {
+        2.0 * (1.0 - self.0)
+    }
 }
 
 impl Default for DrawnShare {

@@ -25,7 +25,7 @@ pub const KEYS: [&str; 14] = [
     "Space       next stop of the tour (B: back)",
     "C           stay with her, or fly freely while she sails on",
     "L           light: sunset, morning, noon, grey day",
-    "P           picture: smooth, beautiful, max",
+    "P           picture: smooth, beautiful, max, every pixel",
     "X           leave out one effect, to see what it does",
     "T           wet or dry",
     "1 2 3 ...   views",
@@ -46,11 +46,13 @@ pub enum Level {
     Smooth,
     #[default]
     Beautiful,
-    /// Every pixel of the window, however slow that is.
+    /// As sharp as the window, however slow that is.
     Max,
+    /// The same without building the picture up from smaller ones, to compare.
+    EveryPixel,
 }
 
-const LEVELS: [Level; 3] = [Level::Smooth, Level::Beautiful, Level::Max];
+const LEVELS: [Level; 4] = [Level::Smooth, Level::Beautiful, Level::Max, Level::EveryPixel];
 
 /// One thing to do without.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -106,7 +108,8 @@ impl Shown {
         match self.level {
             Level::Smooth => "smooth (fastest)",
             Level::Beautiful => "beautiful",
-            Level::Max => "max (every pixel, slowest)",
+            Level::Max => "max",
+            Level::EveryPixel => "max with every pixel drawn (slowest)",
         }
     }
 
@@ -137,6 +140,15 @@ impl Shown {
             sky_light: out(LeftOut::SkyLight),
             ..default()
         }
+    }
+
+    fn share(&self) -> DrawnShare {
+        if self.level == Level::EveryPixel { DrawnShare::default() } else { DrawnShare::BUILT_UP }
+    }
+
+    /// At its full size, instead of as large as the machine can draw smoothly.
+    fn full_size(&self) -> bool {
+        matches!(self.level, Level::Max | Level::EveryPixel)
     }
 
     fn mirror(&self) -> bool {
@@ -217,7 +229,7 @@ fn choose(
     keys: Res<ButtonInput<KeyCode>>,
     (data, frame, tour): (Res<SceneData>, Res<CurrentFrame>, Res<Tour>),
     (mut look, mut without): (ResMut<Look>, ResMut<Without>),
-    mut mirror: ResMut<WaterMirror>,
+    (mut mirror, mut share): (ResMut<WaterMirror>, ResMut<DrawnShare>),
     (mut sharpness, window): (ResMut<Sharpness>, Single<&Window, With<PrimaryWindow>>),
     mut exit: MessageWriter<AppExit>,
     mut around: ResMut<Around>,
@@ -291,7 +303,8 @@ fn choose(
         without.set_if_neq(now.without());
         mirror.0 = now.mirror();
         if now.level != before.level {
-            sharpness.choose_again(now.level == Level::Max);
+            sharpness.choose_again(now.full_size());
+            share.set_if_neq(now.share());
         }
         showing.now = Some(now);
     }
@@ -444,7 +457,7 @@ mod tests {
             light = after(&LIGHTS, light);
         }
         assert_eq!(light, Light::Sunset);
-        assert_eq!(after(&LEVELS, Level::Max), Level::Smooth);
+        assert_eq!(after(&LEVELS, Level::EveryPixel), Level::Smooth);
         assert_eq!(after(&LEFT_OUT, LeftOut::Smoothing), LeftOut::Nothing);
     }
 
@@ -457,6 +470,17 @@ mod tests {
             assert_eq!(one.look(), all.look());
         }
         assert!(!Shown { level: Level::Smooth, ..all }.mirror());
+    }
+
+    #[test]
+    fn only_the_last_level_draws_every_pixel() {
+        let shown = |level| Shown { light: Light::Noon, level, left_out: LeftOut::Nothing, wet: false };
+        for level in LEVELS {
+            assert_eq!(shown(level).share().0 == 1.0, level == Level::EveryPixel, "{level:?}");
+        }
+        let [max, every] = [Level::Max, Level::EveryPixel].map(shown);
+        assert!(max.full_size() && every.full_size());
+        assert_eq!((max.look(), max.without()), (every.look(), every.without()));
     }
 
     #[test]

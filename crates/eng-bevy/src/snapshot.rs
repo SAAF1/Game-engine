@@ -69,7 +69,7 @@ impl Snapshot {
             look: self.look.clone(),
             wet: self.wet,
             mirror: self.mirror,
-            share: 1.0,
+            share: None,
         }
     }
 }

@@ -68,12 +68,16 @@ jobs:
           mkdir report
           system_profiler SPDisplaysDataType | tee report/mac.txt
           sed 1d .github/speed.txt | while read -r -a options; do
-            name=$(basename "${options[0]}" .scenario.ron)
+            name=$((++count))-$(basename "${options[0]}" .scenario.ron)
             target/release/eng-view "${options[@]}" --benchmark "report/$name.txt" < /dev/null 2>&1 | tee "report/$name.log" &
             sleep 100; screencapture -x "report/$name.png" || true
-            wait
-            grep "In the middle of" "report/$name.txt"
+            wait $! || true
+            if ! grep -q "In the middle of" "report/$name.txt"; then
+              echo "::error title=$name stopped early::$(tail -n 25 "report/$name.log" | cut -c1-600 | perl -0pe 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')"
+              touch report/failed
+            fi
           done
+          ! test -e report/failed
       - name: Show the table on the run's page
         if: always()
         shell: bash

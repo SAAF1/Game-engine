@@ -53,7 +53,7 @@ pub(super) enum Kind {
     Surfaces,
     People,
     /// What each effect costs, at this size. See [`super::Costs`].
-    Costs((u32, u32)),
+    Costs(Costs),
 }
 
 fn changes(kind: Kind) -> Vec<Change> {
@@ -71,8 +71,12 @@ fn changes(kind: Kind) -> Vec<Change> {
         mirror: None,
         without_sea: false,
     };
-    if let Kind::Costs(size) = kind {
-        return costs(size).into_iter().map(|part| part(change("", all))).collect();
+    if let Kind::Costs(Costs { size, only, .. }) = kind {
+        let mut lines: Vec<_> = costs(size).into_iter().map(|part| part(change("", all))).collect();
+        let first = lines.remove(0);
+        lines.retain(|line| only.split(',').any(|word| line.name.contains(word.trim())));
+        lines.insert(0, first);
+        return lines;
     }
     let first = change("1920 x 1080", all);
     let large = Change { size: (2560, 1600), ..change("2560 x 1600", all) };
@@ -103,8 +107,8 @@ fn changes(kind: Kind) -> Vec<Change> {
 }
 
 /// How many lines a list of costs has, without the first.
-pub(super) fn cost_count(size: (u32, u32)) -> usize {
-    changes(Kind::Costs(size)).len() - 1
+pub(super) fn cost_count(costs: Costs) -> usize {
+    changes(Kind::Costs(costs)).len() - 1
 }
 
 /// The first is what every other one is compared with.
@@ -212,7 +216,7 @@ impl Extra {
     }
 
     pub(super) fn costs(cameras: &[&str], costs: Costs) -> Self {
-        Self { costs: Some(costs), size: costs.size, ..Self::new(cameras, Kind::Costs(costs.size)) }
+        Self { costs: Some(costs), size: costs.size, ..Self::new(cameras, Kind::Costs(costs)) }
     }
 
     fn go(&mut self, step: Step) {
@@ -590,7 +594,7 @@ mod tests {
 
     #[test]
     fn a_cost_is_what_is_missing_beside_its_neighbours() {
-        let mut extra = Extra::costs(&["deck"], Costs { size: (1280, 720), minutes: 1.0 });
+        let mut extra = Extra::costs(&["deck"], Costs { size: (1280, 720), minutes: 1.0, only: "" });
         for (current, frame) in [(0, 50.0), (1, 40.0), (0, 54.0), (2, 53.0), (0, 58.0)] {
             extra.current = current;
             remember(&mut extra, Some((frame, Some(frame - 10.0))));
@@ -610,17 +614,33 @@ mod tests {
 
     #[test]
     fn costs_take_whole_rounds_until_the_time_is_over() {
-        let costs = Costs { size: (1280, 720), minutes: 2.0 };
+        let costs = Costs { size: (1280, 720), minutes: 2.0, only: "" };
         let round: Vec<_> =
-            (1..changes(Kind::Costs(costs.size)).len()).flat_map(|i| [(0, None::<Cost>), (i, None)]).collect();
+            (1..changes(Kind::Costs(costs)).len()).flat_map(|i| [(0, None::<Cost>), (i, None)]).collect();
         let whole: Vec<_> = round.iter().copied().chain([(0, None)]).collect();
         assert!(!costs.done(&whole[..0], 500.0) && !costs.done(&whole, 60.0), "there is time for another");
         assert!(costs.done(&whole, 121.0) && !costs.done(&round, 121.0), "the last one needs its neighbour");
     }
 
     #[test]
+    fn a_few_lines_can_be_picked() {
+        let picked = |only| Costs { size: (1280, 720), minutes: 1.0, only };
+        let names: Vec<_> = changes(Kind::Costs(picked("glow, mirror"))).iter().map(|change| change.name).collect();
+        assert_eq!(names, ["everything", "mirror", "glow"]);
+        assert_eq!(picked("no such thing").count(), 0);
+        assert!(picked("").count() > 10);
+    }
+
+    #[test]
     fn every_change_changes_one_thing() {
-        for changes in [Kind::Plain, Kind::Surfaces, Kind::People, Kind::Costs((2560, 1440))].map(changes) {
+        for changes in [
+            Kind::Plain,
+            Kind::Surfaces,
+            Kind::People,
+            Kind::Costs(Costs { size: (2560, 1440), minutes: 5.0, only: "" }),
+        ]
+        .map(changes)
+        {
             let (first, rest) = (&changes[0], &changes[1..]);
             for change in rest.iter().filter(|change| change.name != "like the first again") {
                 let Without { shadows, occlusion, smoothing, glow, sky_light, haze, finish } = change.without;

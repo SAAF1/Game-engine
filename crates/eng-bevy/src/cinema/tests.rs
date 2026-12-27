@@ -110,7 +110,8 @@ fn under(light: Light, change: impl Fn(&mut SkyChoice), quality: Quality, add: f
     // Measure light, not film: tone mapping makes the sun as bright as the sky around it.
     let world = app.world_mut();
     let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
-    world.entity_mut(camera).insert(Tonemapping::None).remove::<(ColorGrading, Bloom)>();
+    let finished = world.query_filtered::<Entity, With<join::Joined>>().iter(world).next();
+    world.entity_mut(finished.unwrap_or(camera)).insert(Tonemapping::None).remove::<(ColorGrading, Bloom)>();
     (app, target)
 }
 
@@ -284,6 +285,51 @@ fn smoothing_forgets_restless_water_sooner() {
     // The board itself has 0.2. Without the rule for water both are 0.032.
     assert!(still < 0.05, "smoothing doesn't smooth: {still}");
     assert!(restless > 1.5 * still, "{restless} on water, {still} elsewhere");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_picture_built_up_from_smaller_ones_is_the_same() {
+    let draw = |share: fn(&mut App)| {
+        let (mut app, target) = under(Light::Noon, |_| {}, Quality::Medium, share);
+        let world = app.world_mut();
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(0.25, 20.0, 0.01));
+        let look = StandardMaterial { base_color: Color::BLACK, unlit: true, ..default() };
+        let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+        for i in 0..5 {
+            // 2.8 pixels wide.
+            let at = Transform::from_xyz(2.0 * (i as f32 - 2.0), 50.0, -10.0)
+                .with_rotation(Quat::from_rotation_z(0.15 * i as f32));
+            world.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at));
+        }
+        view(&mut app, &target, Vec3::NEG_Z);
+        (0..60).for_each(|_| update(&mut app));
+        let light: Vec<f32> = view(&mut app, &target, Vec3::NEG_Z).iter().map(|pixel| pixel[1]).collect();
+        light
+    };
+    let every = draw(|_| {});
+    let built = draw(|app| {
+        app.insert_resource(DrawnShare::BUILT_UP);
+    });
+    let most = every.iter().copied().fold(0.0, f32::max);
+    let off = |x: i32, y: i32| {
+        let size = SIZE as i32;
+        let (mut sum, mut count) = (0.0, 0);
+        for row in 4..size - 4 {
+            for column in 4..size - 4 {
+                let other = every[((row + y) * size + column + x) as usize];
+                sum += (built[(row * size + column) as usize] - other).abs() / most;
+                count += 1;
+            }
+        }
+        sum / count as f32
+    };
+    let here = off(0, 0);
+    println!("{here} here, {:?} beside it", [off(1, 0), off(-1, 0), off(0, 1), off(0, -1)]);
+    assert!(here < 0.01, "it is off by {:.1}% of the brightest", here * 100.0);
+    for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        assert!(off(x, y) > here, "it is moved by about {x}, {y} pixels");
+    }
 }
 
 /// The number stands by hand in both shaders.

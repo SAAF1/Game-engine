@@ -350,6 +350,10 @@ fn dress_cameras(
         let occlusion = match step.occlusion {
             Occlusion::Off => None,
             Occlusion::Low => Some(ScreenSpaceAmbientOcclusionQualityLevel::Low),
+            // As many samples in each direction as `High`, but one direction instead of three.
+            Occlusion::OverFrames => {
+                Some(ScreenSpaceAmbientOcclusionQualityLevel::Custom { slice_count: 1, samples_per_slice_side: 3 })
+            }
             Occlusion::High => Some(ScreenSpaceAmbientOcclusionQualityLevel::High),
             Occlusion::Ultra => Some(ScreenSpaceAmbientOcclusionQualityLevel::Ultra),
         };
@@ -384,7 +388,8 @@ fn dress_cameras(
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
-            camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness: film.sharpness });
+            let sharpness = film.sharpness + if fewer { share.sharpness() } else { 0.0 };
+            camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness });
         }
     }
 }

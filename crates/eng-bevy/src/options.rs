@@ -32,8 +32,9 @@ pub struct SceneOptions {
     #[arg(long)]
     pub mirror: bool,
     /// Draw the scene this much smaller, 0.4 to 1 of the width and height, and build the full picture out of several.
-    #[arg(long, default_value_t = 1.0, value_parser = share)]
-    pub share: f32,
+    /// Usually 1, and two thirds with `--around`.
+    #[arg(long, value_parser = share)]
+    pub share: Option<f32>,
 }
 
 impl SceneOptions {
