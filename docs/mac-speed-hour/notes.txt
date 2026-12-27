@@ -182,3 +182,5 @@ MAC-LOOP, JOB 17-one-last-step (0d4929f7)
   frame -1.15. For four ships the rounds disagree (-0.56 to 1.13); in the other three they agree. Test s (part 4) shows the same: frame -1.37.
   The cause is not known. Worth a look before it stays the default.
 - No shadow maps under an overcast sky helps both: frame 4.96 ms with four ships, 2.64 battle_new_men, 1.71 breeze, 1.62 flat calm.
+- WHERE IT HANGS, job 6 to 17: battle 6 of 21 parts, battle_new_men 1 of 1, storm 2 of 2, battle_four_ships 1 of 5. Not once in the 21 parts of breeze,
+  breeze_from_above, flat_calm and live_sunset. So the rough sea scenes are the place to look. What they share that matters is not known.
