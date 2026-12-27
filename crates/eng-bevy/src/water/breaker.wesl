@@ -4,6 +4,8 @@
 //! front of the wave hangs on eight knots. Each has a place for every moment of the fall, and a smooth curve runs
 //! through them. Lengths count in heights of the wave, from trough to crest.
 
+import super::swash::noise_at;
+
 struct Curl {
     /// How far the water is moved, towards the beach and up.
     moved: vec2<f32>,
@@ -100,4 +102,24 @@ fn topple(ahead: f32, long: f32, stage: f32) -> Curl {
     let on_it = shown * smoothstep(-0.8, 0.4, at) * (1.0 - smoothstep(4.6, 5.8, at));
     let foam = max(heap, closed * smoothstep(1.3, 2.2, at));
     return Curl(shown * moved, lip, at - 2.0, smoothstep(0.35, 0.85, stage), hollow, on_it * (1.0 - foam), on_it * foam, shown * longer, shown * stretch);
+}
+
+/// Where the falling edge strikes, the water bursts up again in tumbling lumps. How far that moves it, towards the
+/// beach and up, in heights of the wave. `place` counts metres, first along the beach.
+fn boil(ahead: f32, stage: f32, place: vec2<f32>) -> vec2<f32> {
+    let at = ahead * KNOTS;
+    let here = smoothstep(0.4, 3.2, at) * (1.0 - smoothstep(3.4, 5.6, at));
+    if here <= 0.0 || stage <= 0.9 || stage >= 3.0 {
+        return vec2(0.0);
+    }
+    // Not everywhere at once, nor equally high. It bursts up fast and sinks slowly.
+    let late = stage - 0.9 - 0.5 * noise_at(place, 0.35);
+    let burst = smoothstep(0.0, 0.45, late) * (1.0 - smoothstep(0.5, 1.7, late));
+    let much = 0.25 + 0.75 * smoothstep(0.3, 0.7, noise_at(place + 5.0, 0.45));
+    // The lumps tumble over as the wave moves on.
+    let rolling = vec2(place.x, place.y + 37.0 + ahead * 7.0 - 1.5 * stage);
+    let big = noise_at(rolling, 0.9);
+    let small = noise_at(rolling + 11.0, 2.3);
+    let lump = smoothstep(0.2, 0.85, 0.6 * big + 0.4 * small);
+    return here * burst * much * vec2(0.9 * (small - 0.35), 0.05 + 0.75 * lump);
 }

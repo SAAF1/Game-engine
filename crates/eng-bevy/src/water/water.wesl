@@ -13,7 +13,7 @@ import bevy_pbr::render::{
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
 };
-import super::breaker::{topple, Curl, LIP, NO_CURL};
+import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
 import super::swash::{between, climb_of, climbed, early, faces, noise_at, random, size_of, unpacked, Bed, ShoreTerm};
 @if(PREPASS_PIPELINE)
 import bevy_pbr::prepass::io::Vertex;
@@ -1483,6 +1483,11 @@ fn front_at(place: vec2<f32>, ground: Floor, here: Swash) -> Front {
     return Front(wait * mean, long, stand.high, stage, strength);
 }
 
+/// A place on a line along the beach, the same all the way up it, and other for every wave.
+fn along_beach(place: vec2<f32>, number: f32) -> vec2<f32> {
+    return vec2(dot(place + sea.noise_origin, vec2(-sea.shore.travel.y, sea.shore.travel.x)), 37.0 * (number % 64.0));
+}
+
 /// How the wave falls over here.
 fn falling(place: vec2<f32>, ground: Floor, here: Swash) -> Curl {
     let w = front_at(place, ground, here);
@@ -1490,7 +1495,8 @@ fn falling(place: vec2<f32>, ground: Floor, here: Swash) -> Curl {
         return NO_CURL;
     }
     let c = topple(w.ahead / w.long, w.long / w.high, w.stage);
-    return Curl(c.moved * w.high * w.strength, c.lip * w.strength, c.from_edge, c.landed, c.hollow * w.strength, c.clear * w.strength,
+    let moved = c.moved + boil(w.ahead / w.long, w.stage, along_beach(place, here.number));
+    return Curl(moved * w.high * w.strength, c.lip * w.strength, c.from_edge, c.landed, c.hollow * w.strength, c.clear * w.strength,
         c.heap * w.strength, c.longer * w.high * w.strength, c.stretch * w.strength);
 }
 
@@ -1825,6 +1831,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         front = hit.above;
         picture.depth = traced_depth(hit.world);
     }
+    let across = dpdx(in.world) * finer;
+    let upward = dpdy(in.world) * finer;
     let ships = check_ships(in.world);
     if ships.inside || covered_by_patch(in) {
         @if(!KEEP_EVERY_PIXEL)
@@ -1913,15 +1921,19 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             // Fingers hang from the edge, not a straight hem. Between them one looks under the sheet, where it is dark.
             // These gaps are only drawn: behind real ones there would be the empty inside of the wave. They close as
             // the edge comes down, or a dark band would lie on the bright beach.
-            let place = vec2(dot(in.rest, lengthwise.xz), 0.7 * fall.from_edge);
-            let finger = 0.35 * noise(place, 1.2) + 0.45 * noise(place + 31.0, 4.0) + 0.2 * noise(place, 9.0);
+            let place = along_beach(in.rest, here.number) + vec2(0.0, 0.7 * fall.from_edge);
+            let finger = 0.35 * noise_at(place, 1.2) + 0.45 * noise_at(place + 31.0, 4.0) + 0.2 * noise_at(place, 9.0);
             let gap = mix(0.45, 0.08, fall.landed) * smoothstep(0.3, 0.7, finger) + fall.from_edge * sea.shore.height;
             let under = smoothstep(-0.5 * pixel, 0.5 * pixel, gap) * smoothstep(0.1, 0.5, fall.lip) * fall.clear;
             fall.lip *= 1.0 - under;
             fall.hollow = max(fall.hollow, under);
             // The falling sheet is clear water. Only its edge is torn to foam.
             surf = mix(surf, max(0.3 * surf, smoothstep(0.55, 1.0, fall.lip + 0.25 * noise(in.rest, 1.0) - 0.12)), fall.clear);
-            surf = max(surf, 0.95 * fall.heap * (0.75 + 0.25 * noise(in.rest + carried, 2.0)));
+            // White all through where it tumbles. Light gets around the lumps inside foam, so their dark sides are soft.
+            surf = max(surf, smoothstep(0.0, 0.7, fall.heap) * (0.86 + 0.14 * noise(in.rest + carried, 2.0)));
+            leaning *= 1.0 - 0.55 * fall.heap;
+            // Ripples would be drawn out into ribs there.
+            slope = mix(slope, own, smoothstep(0.0, 0.4, fall.heap));
             // Seen from inside, the sheet is a dark wall with a little foam, up to its very edge.
             surf *= 1.0 - 0.7 * fall.hollow;
         }
@@ -1933,7 +1945,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         // Broken water is lumpy.
         let lump = max(pixel, 0.04);
         let rough = surf * 0.8;
-        slope += rough * (vec2(lumps(in.rest + carried + vec2(lump, 0.0)), lumps(in.rest + carried + vec2(0.0, lump))) - lumps(in.rest + carried)) / lump;
+        let place = select(in.rest + carried, in.world.xz + ground.way * in.world.y, fall.heap > 0.1);
+        slope += rough * (vec2(lumps(place + vec2(lump, 0.0)), lumps(place + vec2(0.0, lump))) - lumps(place)) / lump;
     }
     // A thin film follows every pebble, as in `wet.wesl`.
     let film = ground.share * (1.0 - smoothstep(0.02, 0.1, depth)) * (1.0 - smoothstep(0.02, 0.1, pixel));
@@ -1967,7 +1980,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
-    let froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
+    var froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
+    if fall.heap > 0.0 {
+        // Lumps have no plain length along them, so there the foam's pattern is laid by where the water is.
+        let on_lumps = foam(in.world.xz + ground.way * in.world.y, surf, across.xz + ground.way * across.y, upward.xz + ground.way * upward.y);
+        let lumpy = smoothstep(0.0, 0.4, fall.heap);
+        froth = Foam(mix(froth.cover, on_lumps.cover, lumpy), mix(froth.thick, on_lumps.thick, lumpy), mix(froth.slope, on_lumps.slope, lumpy));
+    }
     // The last film of water at its very edge is too thin to carry foam.
     let bubbles = max(froth.cover, 0.7 * fallen.white) * mix(1.0, smoothstep(0.0, 0.03, depth), ground.share);
     // Its lumps have a bright and a dark side.
