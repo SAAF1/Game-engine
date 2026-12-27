@@ -1,0 +1,9 @@
+// A storm, for measuring what the worst weather costs.
+(wind: Some((
+    wind_speed_10m: 20.0,
+    heading_deg: 210.0,
+    fetch: 150000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 1.5, period: 10.0, heading_deg: 185.0)],
+)))

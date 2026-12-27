@@ -3,13 +3,17 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
+mod noise;
 mod sails;
 mod wet;
 
 pub use wet::MakeWet;
 pub(crate) use wet::{HowWet, WetPlaces};
 
-use crate::{cinema::Rain, models::SceneStatus};
+use crate::{
+    cinema::{Rain, Roofs, follow_roofs},
+    models::SceneStatus,
+};
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
@@ -42,9 +46,19 @@ fn how_wet(wetness: Wetness, rain: Option<Rain>) -> f32 {
     wetness.share().max(1.0 - dry * dry * dry.sqrt())
 }
 
-/// While true, every surface has the same middling wear everywhere. Only to measure what working out the noise costs.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ConstantNoise(pub bool);
+/// Where the lumps come from that wear, dirt and water follow. Anything but the default is only for measuring.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SurfaceNoise {
+    /// Read from small blocks that are filled once, see [`noise`]. One read gives lumps of four sizes.
+    #[default]
+    Stored,
+    /// A read for each size.
+    OneBySize,
+    /// The same lumps, worked out in every pixel.
+    WorkedOut,
+    /// None: every surface has the same middling wear everywhere.
+    Constant,
+}
 
 pub struct SurfacePlugin;
 
@@ -59,12 +73,17 @@ impl Plugin for SurfacePlugin {
             .init_resource::<WetPlaces>()
             .init_resource::<HowWet>()
             .add_message::<MakeWet>()
-            .init_resource::<ConstantNoise>()
+            .init_resource::<SurfaceNoise>()
+            .init_resource::<noise::Blocks>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
-            .add_systems(PostUpdate, (wet::soak, wet::remember).chain().after(TransformSystems::Propagate))
-            .add_systems(Update, (dress, change_noise.run_if(resource_changed::<ConstantNoise>)));
+            .add_systems(
+                PostUpdate,
+                (wet::soak, wet::remember).chain().after(TransformSystems::Propagate).after(follow_roofs),
+            )
+            .add_systems(PostUpdate, show_roofs.after(follow_roofs))
+            .add_systems(Update, (dress, change_noise.run_if(resource_changed::<SurfaceNoise>)));
     }
 }
 
@@ -111,25 +130,32 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 #[bind_group_data(SurfaceKey)]
 pub(crate) struct Surface {
-    /// See [`ConstantNoise`].
-    constant_noise: bool,
+    noise: SurfaceNoise,
     #[uniform(100)]
     terms: SurfaceTerms,
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    block: Handle<Image>,
+    #[texture(104, dimension = "3d")]
+    rough: Handle<Image>,
     /// Rain and how wet it is, see [`WetPlaces`]. All surfaces share it, so that none of them changes when it does.
     #[storage(103, read_only)]
     places: Handle<ShaderBuffer>,
+    /// How high the roofs are that keep light from above off, see [`Roofs`]. One layer for each.
+    #[texture(105, dimension = "2d_array", sample_type = "float", filterable = false)]
+    roofs: Option<Handle<Image>>,
 }
 
 /// Chooses the shader.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SurfaceKey {
-    constant_noise: bool,
+    noise: SurfaceNoise,
 }
 
 impl From<&Surface> for SurfaceKey {
     fn from(surface: &Surface) -> Self {
-        Self { constant_noise: surface.constant_noise }
+        Self { noise: surface.noise }
     }
 }
 
@@ -162,10 +188,13 @@ impl MaterialExtension for Surface {
         _: &MeshVertexBufferLayoutRef,
         key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        if key.bind_group_data.constant_noise
-            && let Some(fragment) = &mut descriptor.fragment
-        {
-            fragment.shader_defs.push("CONSTANT_NOISE".into());
+        if let Some(fragment) = &mut descriptor.fragment {
+            match key.bind_group_data.noise {
+                SurfaceNoise::Stored => {}
+                SurfaceNoise::OneBySize => fragment.shader_defs.push("NOISE_BY_SIZE".into()),
+                SurfaceNoise::WorkedOut => fragment.shader_defs.push("WORKED_OUT_NOISE".into()),
+                SurfaceNoise::Constant => fragment.shader_defs.push("CONSTANT_NOISE".into()),
+            }
         }
         Ok(())
     }
@@ -189,8 +218,8 @@ fn dress(
     parts: Query<NewPart, Added<GltfMaterialExtras>>,
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
-    mut made: ResMut<Made>,
-    (places, mut meshes): (Res<WetPlaces>, ResMut<Assets<Mesh>>),
+    (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
+    (noise, blocks, places, roofs): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -218,10 +247,10 @@ fn dress(
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            surfaces.add(ExtendedMaterial {
-                base,
-                extension: Surface { constant_noise: false, terms, places: places.buffer.clone() },
-            })
+            let (block, rough) = (blocks.lumps.clone(), blocks.rough.clone());
+            let (places, roofs) = (places.buffer.clone(), roofs.as_ref().map(|roofs| roofs.picture()));
+            let extension = Surface { noise: *noise, terms, block, rough, places, roofs };
+            surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
@@ -233,17 +262,29 @@ fn dress(
     sails::mark(cloth, &mut meshes);
 }
 
+/// The picture is another one after an object with a roof came or went.
+fn show_roofs(
+    roofs: Option<Res<Roofs>>,
+    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
+    mut shown: Local<Option<AssetId<Image>>>,
+) {
+    let Some(picture) = roofs.map(|roofs| roofs.picture()) else { return };
+    if shown.replace(picture.id()) != Some(picture.id()) {
+        surfaces.iter_mut().for_each(|(_, surface)| surface.extension.roofs = Some(picture.clone()));
+    }
+}
+
 /// Gives every surface a new material, because one that is already drawn keeps its shader.
 fn change_noise(
-    noise: Res<ConstantNoise>,
+    noise: Res<SurfaceNoise>,
     mut parts: Query<&mut MeshMaterial3d<SurfaceMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
 ) {
     let mut others = HashMap::new();
     for mut part in &mut parts {
         let other = others.entry(part.id()).or_insert_with(|| {
-            let mut other = surfaces.get(&part.0).filter(|now| now.extension.constant_noise != noise.0)?.clone();
-            other.extension.constant_noise = noise.0;
+            let mut other = surfaces.get(&part.0).filter(|now| now.extension.noise != *noise)?.clone();
+            other.extension.noise = *noise;
             Some(surfaces.add(other))
         });
         if let Some(other) = other {

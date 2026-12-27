@@ -110,8 +110,8 @@ mod tests {
     #[test]
     fn steep_ground_between_nodes_gets_its_squares() {
         let across = |x: f64, high: f64| [DVec3::new(x, high, -20.0), DVec3::new(x, high, 20.0)];
-        // Level at both ends, so the nodes are at whole metres from -24.
-        let rows = [across(-24.0, -9.0), across(-0.9, -9.0), across(-0.1, 6.0), across(20.0, 6.0)];
+        // The floor holds nothing above 4 m or below -9, and begins 2 m beside the slope: its nodes are at -2.9, -1.9, -0.9, 0.1.
+        let rows = [across(-24.0, -9.0), across(-0.9, -9.0), across(-0.1, 3.0), across(20.0, 3.0)];
         let quads = rows.windows(2).flat_map(|r| [[r[0][0], r[0][1], r[1][0]], [r[1][0], r[0][1], r[1][1]]]);
         let floor = Floor::from_triangles(&quads.collect::<Vec<_>>()).unwrap();
         let within = |height: f32| (-1.0..=0.6).contains(&height);

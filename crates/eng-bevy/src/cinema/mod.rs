@@ -6,6 +6,8 @@ mod file;
 mod finish;
 mod gleam;
 mod haze;
+mod join;
+mod last;
 mod rain;
 mod roofs;
 pub(crate) mod smooth;
@@ -17,13 +19,17 @@ pub use finish::Finish;
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
+pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
+pub(crate) use join::{Joining, Shifted};
+pub use last::OneLastStep;
 pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
+pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
 
 use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
     models::{CameraCut, SceneStatus, check_status},
-    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet},
+    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet, to_render},
     surface::Wetness,
 };
 use bevy::{
@@ -32,13 +38,13 @@ use bevy::{
         taa::TemporalAntiAliasing,
     },
     asset::AssetPath,
-    camera::{Exposure, Hdr, visibility::RenderLayers},
+    camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
     light::{
         CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, EnvironmentMapLight,
-        ShadowFilteringMethod, Skybox,
+        ShadowFilteringMethod, SimulationLightSystems, Skybox,
     },
     pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::bloom::Bloom,
@@ -61,9 +67,29 @@ pub struct Cinema {
     file: LookFile,
     choice: SkyChoice,
     sky: SkyFile,
+    /// Only to measure what more cost.
+    one_shadow_sample: bool,
+    /// Four corner shading samples in each pixel instead of six. Only to measure.
+    fewer_corner_samples: bool,
 }
 
 impl Cinema {
+    /// For measuring. Cameras that are there already keep what they have.
+    pub(crate) fn shade_corners(&mut self, occlusion: Occlusion, fewer_samples: bool) {
+        self.fewer_corner_samples = fewer_samples;
+        self.file.medium.occlusion = occlusion;
+    }
+
+    /// The same for shadows: how wide each map is, and one sample instead of eight. Returns whether the size changed.
+    pub(crate) fn shape_shadows(&mut self, size: usize, one_sample: bool) -> bool {
+        self.one_shadow_sample = one_sample;
+        std::mem::replace(&mut self.file.medium.shadows.size, size) != size
+    }
+
+    pub(crate) fn shadow_size(&self) -> usize {
+        self.file.medium.shadows.size
+    }
+
     pub fn load(path: &Path, light: Light) -> Result<Self, String> {
         let file = LookFile::load(path)?;
         let Some(choice) = file.skies.iter().find(|s| s.light == light).cloned() else {
@@ -80,7 +106,7 @@ impl Cinema {
                 ));
             }
         }
-        Ok(Self { path: path.to_owned(), file, choice, sky })
+        Ok(Self { path: path.to_owned(), file, choice, sky, one_shadow_sample: false, fewer_corner_samples: false })
     }
 
     /// The same look in another light.
@@ -104,25 +130,40 @@ impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
         smooth::replace(app);
-        app.add_plugins((finish::FinishPlugin, haze::HazePlugin, gleam::GleamPlugin, rain::RainPlugin))
-            .init_resource::<Without>()
-            .init_resource::<Wetness>()
-            // Before anything asks for a model.
-            .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
-            .add_systems(
-                PreUpdate,
-                (
-                    // The sky and the sun must always be those of the same light.
-                    (change_light, (load_sky, make_wet, make_rain).run_if(resource_exists_and_changed::<Cinema>))
-                        .chain(),
-                    light_the_world,
-                    dress_cameras,
-                    wait_for_sky.after(check_status),
-                )
-                    .chain()
-                    .run_if(on),
+        app.add_plugins((
+            finish::FinishPlugin,
+            haze::HazePlugin,
+            join::JoinPlugin,
+            last::LastPlugin,
+            gleam::GleamPlugin,
+            rain::RainPlugin,
+        ))
+        .init_resource::<Without>()
+        .init_resource::<OverheadLight>()
+        .init_resource::<LitFromAbove>()
+        .init_resource::<Wetness>()
+        // Before anything asks for a model.
+        .add_systems(PreStartup, (load_sky, filter_textures).run_if(on))
+        .add_systems(
+            PreUpdate,
+            (
+                // The sky and the sun must always be those of the same light.
+                (change_light, (load_sky, make_wet, make_rain).run_if(resource_exists_and_changed::<Cinema>)).chain(),
+                light_the_world,
+                dress_cameras,
+                wait_for_sky.after(check_status),
             )
-            .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
+                .chain()
+                .run_if(on),
+        )
+        .add_systems(
+            PostUpdate,
+            see_below_deck
+                .after(follow_roofs)
+                .before(SimulationLightSystems::UpdateDirectionalLightCascades)
+                .run_if(on),
+        )
+        .add_systems(Update, (forget_after_cuts, watch_for_close_ups).in_set(SceneSet::Draw).run_if(on));
     }
 }
 
@@ -205,14 +246,64 @@ fn filter_textures(cinema: Res<Cinema>, look: Res<Look>, sampler: Option<Res<Def
     }
 }
 
+/// What becomes of the light from straight above that a sky without a sun adds. Its shadows on deck are so soft that they
+/// can hardly be seen, but their maps cost as much as those of a sun.
+#[derive(Resource, clap::ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverheadLight {
+    Shadowed,
+    /// Whatever keeps rain off keeps it off too, see `roofs.rs`. Only for surfaces from the cooker. It shines through
+    /// everything else.
+    #[default]
+    Roofed,
+    /// It shines through everything.
+    Unshadowed,
+    /// Only the sky shines.
+    Off,
+}
+
+/// Whether such a light is there now and stops at roofs.
+#[derive(Resource, Default)]
+pub(crate) struct LitFromAbove {
+    roofed: bool,
+    /// The eye is below a deck, so the light has shadow maps after all.
+    maps: bool,
+}
+
+impl LitFromAbove {
+    /// Whether surfaces have to look for roofs themselves.
+    pub(crate) fn by_roofs(&self) -> bool {
+        self.roofed && !self.maps
+    }
+}
+
+/// Below a deck, nearly everything in the picture would be too bright, also people and whatever has a plain material. And
+/// little else is in the picture then, so the maps can be paid for. A top high up on a mast is no such roof.
+fn see_below_deck(
+    mut above: ResMut<LitFromAbove>,
+    (roofs, eye, origin): (Res<Roofs>, Res<Eye>, Res<Origin>),
+    mut lights: Query<&mut DirectionalLight, With<ScannedLight>>,
+) {
+    if !above.roofed {
+        return;
+    }
+    let up = roofs.over(to_render(eye.position, &origin));
+    // On the edge it doesn't go back and forth.
+    let maps = if above.maps { (0.1..5.0).contains(&up) } else { (0.3..4.0).contains(&up) };
+    if maps != above.maps {
+        above.maps = maps;
+        lights.iter_mut().for_each(|mut light| light.shadow_maps_enabled = maps);
+    }
+}
+
 fn light_the_world(
     mut commands: Commands,
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
+    (overhead, mut roofed): (Res<OverheadLight>, ResMut<LitFromAbove>),
     old: Query<Entity, With<ScannedLight>>,
 ) {
-    if !cinema.is_changed() && !look.is_changed() && !without.is_changed() {
+    if !cinema.is_changed() && !look.is_changed() && !without.is_changed() && !overhead.is_changed() {
         return;
     }
     old.iter().for_each(|light| commands.entity(light).despawn());
@@ -222,7 +313,10 @@ fn light_the_world(
         Some(sun) => (light_direction(look.light, &cinema.choice), sun.lux, sun.color),
         None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
     };
-    if lux == 0.0 {
+    let above = cinema.sky.sun.is_none();
+    let by_roofs = above && lux > 0.0 && *overhead == OverheadLight::Roofed && !without.shadows;
+    *roofed = LitFromAbove { roofed: by_roofs, maps: false };
+    if lux == 0.0 || above && *overhead == OverheadLight::Off {
         return;
     }
     // Strength belongs in `illuminance`, and a color above 1 would be cut off by some tools.
@@ -234,7 +328,7 @@ fn light_the_world(
         DirectionalLight {
             illuminance: lux * most,
             color: Color::linear_rgb(color.x / most, color.y / most, color.z / most),
-            shadow_maps_enabled: !without.shadows,
+            shadow_maps_enabled: !without.shadows && !(above && *overhead != OverheadLight::Shadowed),
             // See `look.rs`.
             shadow_depth_bias: 0.002,
             ..default()
@@ -278,9 +372,15 @@ fn watch_for_close_ups(
 
 /// Old frames don't fit after the camera jumps, or after everything moves with [`Origin`]. Shifting them along isn't
 /// possible from here: Bevy keeps the last positions of meshes on the graphics card.
-fn forget_after_cuts(cut: Res<CameraCut>, origin: Res<Origin>, mut cameras: Query<&mut TemporalAntiAliasing>) {
+fn forget_after_cuts(
+    cut: Res<CameraCut>,
+    origin: Res<Origin>,
+    mut cameras: Query<&mut TemporalAntiAliasing>,
+    mut joined: Query<&mut join::Joined>,
+) {
     if cut.0 || origin.is_changed() {
         cameras.iter_mut().for_each(|mut camera| camera.reset = true);
+        joined.iter_mut().for_each(|mut camera| camera.fresh = true);
     }
 }
 
@@ -299,14 +399,21 @@ fn dress_cameras(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
+    (share, skip, one): (Res<DrawnShare>, Res<SkipEmptyPass>, Res<OneLastStep>),
     sky: Res<Sky>,
-    cameras: Query<Entity, Added<SceneCamera>>,
+    cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
     let Cinema { file: LookFile { film, .. }, choice, sky: scan, .. } = &*cinema;
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;
+        if step.occlusion == Occlusion::OverFrames {
+            // Nothing adds the pictures up.
+            step.occlusion = Occlusion::High;
+        }
     }
+    step.haze &= !without.haze;
+    step.finish &= !without.finish;
     if without.occlusion {
         step.occlusion = Occlusion::Off;
     }
@@ -317,19 +424,20 @@ fn dress_cameras(
     };
     let grade = choice.grade.as_ref().unwrap_or(&film.grade);
     let exposure = Exposure { ev100: choice.ev100 };
-    for camera in &cameras {
-        let mut camera = commands.entity(camera);
+    for (scene, settings, target) in &cameras {
+        let fewer = step.smoothing == Smoothing::Frames && share.0 < 1.0;
+        // The camera of the finished picture, if it isn't the one that draws the scene.
+        let last = match fewer {
+            true => join::split(&mut commands, scene, target, settings.order, share.0, (*skip, *one)),
+            false => scene,
+        };
+        let mut camera = commands.entity(scene);
         camera.insert((
             Hdr,
             // Ambient occlusion and smoothing over frames can't be combined with multisampling.
             Msaa::Off,
             exposure,
             Skybox { image: Some(sky.background.clone()), brightness: scan.nits, rotation },
-            match film.tone {
-                Tone::Neutral => Tonemapping::TonyMcMapface,
-                Tone::Film => Tonemapping::AgX,
-            },
-            color(grade),
         ));
         if !without.sky_light {
             camera.insert(EnvironmentMapLight {
@@ -345,13 +453,24 @@ fn dress_cameras(
             Smoothing::Edges => {
                 camera.insert(Smaa { preset: SmaaPreset::Medium });
             }
+            Smoothing::Frames if fewer => {
+                camera.insert(ShadowFilteringMethod::Temporal);
+            }
             Smoothing::Frames => {
                 camera.insert((TemporalAntiAliasing::default(), ShadowFilteringMethod::Temporal));
             }
         }
+        if cinema.one_shadow_sample {
+            camera.insert(ShadowFilteringMethod::Hardware2x2);
+        }
         let occlusion = match step.occlusion {
             Occlusion::Off => None,
             Occlusion::Low => Some(ScreenSpaceAmbientOcclusionQualityLevel::Low),
+            // As many samples in each direction as `High`, but one direction instead of three.
+            Occlusion::OverFrames => Some(ScreenSpaceAmbientOcclusionQualityLevel::Custom {
+                slice_count: 1,
+                samples_per_slice_side: if cinema.fewer_corner_samples { 2 } else { 3 },
+            }),
             Occlusion::High => Some(ScreenSpaceAmbientOcclusionQualityLevel::High),
             Occlusion::Ultra => Some(ScreenSpaceAmbientOcclusionQualityLevel::Ultra),
         };
@@ -361,9 +480,6 @@ fn dress_cameras(
                 radius: cinema.file.corners.reach,
                 constant_object_thickness: cinema.file.corners.thickness,
             });
-        }
-        if step.glare && grade.glare > 0.0 {
-            camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });
         }
         if step.haze {
             camera.insert(Haze {
@@ -380,20 +496,35 @@ fn dress_cameras(
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
             });
         }
-        if step.rain(look.quality) != RainDetail::Off {
+        if !without.rain && step.rain(look.quality) != RainDetail::Off {
             let (sunlight, sun) = match scan.sun {
                 Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
                 None => (Vec3::NEG_Y, Vec3::ZERO),
             };
             let (sky, nits) = (sky.reflections.clone(), scan.nits);
-            camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail: step.rain(look.quality) });
+            let detail = step.rain(look.quality);
+            let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
+            camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
-        if step.wet_mirror(look.quality) {
+        if !without.wet_mirror && step.wet_mirror(look.quality) {
             camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });
+        }
+        let mut camera = commands.entity(last);
+        camera.insert((
+            Hdr,
+            match film.tone {
+                Tone::Neutral => Tonemapping::TonyMcMapface,
+                Tone::Film => Tonemapping::AgX,
+            },
+            color(grade),
+        ));
+        if step.glare && grade.glare > 0.0 {
+            camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
-            camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness: film.sharpness });
+            let sharpness = film.sharpness + if fewer { share.sharpness() } else { 0.0 };
+            camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness });
         }
     }
 }

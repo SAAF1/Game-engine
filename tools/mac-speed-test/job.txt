@@ -1,15 +1,10 @@
-job 23-new-way-first
-commit c11d93f5d5df6b0889a8a821eabe551e60fa2365
-note Your point about the order, thank you. Here the new way always comes first for a scene, and the shaders are changed since job 21. Hangs per part in notes.txt as before, please, for job 22 too.
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
-scenarios/crowd.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/crowd.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
-scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --fresh
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --rays-first --mac-test w --fresh
+job 24-everything-joined
+commit e58d8c4eb3a92040008176c8692d6bce9c265cb3
+note Everything of the last day in one version for the first time: speed work, men, splashes, wet deck, new sea colors, breaking waves. target_storm has a shore, which was never measured. Please look at one picture of each part for black, white or missing water, and count hangs per part.
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
+scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b

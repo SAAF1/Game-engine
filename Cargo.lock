@@ -2747,6 +2747,7 @@ dependencies = [
  "eng-sim",
  "font8x8",
  "half",
+ "objc2-metal 0.3.2",
  "oxijolt",
  "robust",
  "ron",

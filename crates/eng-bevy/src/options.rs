@@ -1,6 +1,9 @@
 //! Command-line options that the programs in `bin/` share.
 
-use crate::{cinema::Cinema, look::Quality};
+use crate::{
+    cinema::{Cinema, DrawnShare, OverheadLight},
+    look::Quality,
+};
 use clap::{Args, ValueEnum};
 use eng_sim::{Light, Scenario};
 use std::path::{Path, PathBuf};
@@ -31,6 +34,28 @@ pub struct SceneOptions {
     /// Mirror ships in the water.
     #[arg(long)]
     pub mirror: bool,
+    /// Draw the scene this much smaller, 0.4 to 1 of the width and height, and build the full picture out of several.
+    /// Usually 1, and two thirds with `--around`.
+    #[arg(long, value_parser = share)]
+    pub share: Option<f32>,
+    /// Follow a ray to the open sea for each pixel, as a spyglass does, instead of drawing a mesh. Slow, for comparing.
+    #[arg(long)]
+    pub sea_rays: bool,
+    /// Draw the sea with those rays in the first ten pictures, as it used to be. Only eng-view has it, to compare
+    #[arg(long)]
+    pub rays_first: bool,
+    /// Let every pixel search a list of skies for the light around it, as Bevy usually does, to measure what that costs
+    #[arg(long)]
+    pub many_skies: bool,
+    /// Sort lamps on the main processor. The graphics card then has fewer passes in every picture
+    #[arg(long)]
+    pub no_card_clusters: bool,
+    /// What a sky without a sun does with the light from straight above
+    #[arg(long, value_enum, default_value_t)]
+    pub overhead: OverheadLight,
+    /// Glow, tones and sharpness in one step over the whole picture, to compare
+    #[arg(long)]
+    pub one_last_step: bool,
 }
 
 impl SceneOptions {
@@ -48,6 +73,12 @@ pub(crate) fn cinema(
 ) -> Result<Option<Cinema>, String> {
     let own = scenario.look.as_ref().map(|look| Scenario::beside(path, look));
     asked.map(Path::to_owned).or(own).map(|look| Cinema::load(&look, light)).transpose()
+}
+
+fn share(text: &str) -> Result<f32, String> {
+    let share: f32 = text.parse().map_err(|_| "expected a number")?;
+    let fine = (DrawnShare::LEAST..=1.0).contains(&share);
+    fine.then_some(share).ok_or_else(|| format!("expected {} to 1", DrawnShare::LEAST))
 }
 
 impl ValueEnum for Quality {

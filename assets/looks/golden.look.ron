@@ -28,7 +28,7 @@
     ),
     medium: (
         smoothing: Frames,
-        occlusion: High,
+        occlusion: OverFrames,
         shadows: (size: 2048, maps: 3, first: 14, reach: 200),
         haze: true,
         texture_samples: 8,

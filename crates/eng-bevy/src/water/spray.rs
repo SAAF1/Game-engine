@@ -173,6 +173,7 @@ pub fn spray(
             clusters: CLUSTERS,
             crest_cards: CREST_CARDS,
         })),
+        super::Overlay::Spray,
         NoFrustumCulling,
         NotShadowCaster,
     )

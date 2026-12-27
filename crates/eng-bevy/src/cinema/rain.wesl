@@ -1,4 +1,5 @@
-// See rain.rs. Drawn after smoothing over frames, with the steady camera. The depth is still that of the shaken one.
+// See rain.rs. Drawn after smoothing over frames, with the steady camera. The depth is still that of the shaken one, and with
+// fewer pixels where the picture is built out of smaller ones: `view.viewport` is about the depth.
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
@@ -35,6 +36,8 @@ struct Rain {
     sea: f32,
     dripping: vec4<f32>,
     passing: array<vec4<f32>, 4>,
+    /// Pixels of the finished picture beside each other in one of the depth.
+    finer: vec2<f32>,
     time: f32,
 }
 
@@ -79,8 +82,9 @@ fn steady(spot: vec2<f32>) -> vec2<f32> {
     return 2.0 * spot - there.xy / there.w;
 }
 
+/// From pixels of the finished picture.
 fn on_picture(place: vec2<f32>) -> vec2<f32> {
-    return (place / view.viewport.zw) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+    return (place / (view.viewport.zw * rain.finer)) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
 }
 
 /// The nearest pixel of the picture counts for those outside it, which would be infinitely far away.
@@ -172,14 +176,14 @@ fn drawn(corner: u32, away: vec3<f32>, end: vec3<f32>, near: f32, size: f32, sho
     var out: Streak;
     let from_clip = view.unjittered_clip_from_world * vec4(view.world_position + end, 1.0);
     let to_clip = view.unjittered_clip_from_world * vec4(view.world_position + away, 1.0);
-    let half_picture = 0.5 * view.viewport.zw;
+    let half_picture = 0.5 * view.viewport.zw * rain.finer;
     let from_spot = from_clip.xy / from_clip.w * half_picture;
     let to_spot = to_clip.xy / to_clip.w * half_picture;
     let path = to_spot - from_spot;
     // One that hangs is round.
     let along = select(vec2(0.0, 1.0), path / max(length(path), 1e-6), length(path) > 1e-3);
     // Pixels in a metre at that distance.
-    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / near;
+    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w * rain.finer.y / near;
     // The camera is focused far away, so close to the lens a drop is a wide, faint streak.
     let blurred = size + 0.002 * (1.0 - smoothstep(0.5, 4.0, near));
     let wide = max(blurred * metre, 0.7);
@@ -328,7 +332,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     let kind = random(vec3(number, rain.splash + u32(beat), 67u));
     let tall = (0.022 + 0.055 * kind.x * kind.x) * (0.6 + 0.4 * rain.drop_size / 0.0024);
     // Pixels in a metre there.
-    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w / clip.w;
+    let metre = 0.5 * view.clip_from_view[1][1] * view.viewport.w * rain.finer.y / clip.w;
     let shown = (1.0 - smoothstep(0.65 * SPLASHES, 0.9 * SPLASHES, away)) * smoothstep(0.5, 1.2, away) * smoothstep(1.0, 4.0, tall * metre);
     if shown <= 0.0 {
         return out;
@@ -436,43 +440,58 @@ fn veiled(seen: f32, thick: vec3<f32>, hung: f32) -> vec2<f32> {
     return vec2(1.0 - through, part);
 }
 
-/// Blended over the picture: all drops too far away to see one by one.
-@fragment
-fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let still = steady(on_picture(in.position.xy));
+/// All drops too far away to see one by one: their light, and how much of it is before what else there is at `position`.
+/// `codes` are the depths around it: row by row, those of the pixel that it is in and of the eight beside that.
+fn veil_before(position: vec2<f32>, uv: vec2<f32>, codes: array<f32, 9>) -> vec4<f32> {
+    let still = steady(on_picture(position));
     let away = towards(still);
     let ray = normalize(away);
     var thick = vec3(1.0);
     var hung = 0.0;
     if rain.folded != 0u {
-        let fold = textureSampleLevel(folds, sky_sampler, in.uv, 0.0);
+        let fold = textureSampleLevel(folds, sky_sampler, uv, 0.0);
         thick = fold.xyz;
         hung = fold.w;
     }
     // Clouds hang at 900 m.
     let most = min(900.0 / max(ray.y, 0.01), 20000.0);
-    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
-    let middle = vec2<i32>(floor(place));
     let far = length(away) * 0.001;
-    var codes: array<f32, 9>;
-    var nearest = 0.0;
-    var farthest = 1.0;
-    for (var i = 0; i < 9; i++) {
-        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
-        nearest = max(nearest, codes[i]);
-        farthest = min(farthest, codes[i]);
-    }
+    let a = vec4(codes[0], codes[1], codes[2], codes[3]);
+    let b = vec4(codes[5], codes[6], codes[7], codes[8]);
+    let high = max(a, b);
+    let low = min(a, b);
+    let nearest = max(max(max(high.x, high.y), max(high.z, high.w)), codes[4]);
+    let farthest = min(min(min(low.x, low.y), min(low.z, low.w)), codes[4]);
     var veil = vec2(0.0);
     if nearest - farthest <= 0.03 * nearest {
         // No edge here, as nearly everywhere.
         veil = veiled(min(far / max(codes[4], 1e-9), most), thick, hung);
     } else {
+        let place = shown_at(still);
+        let middle = vec2<i32>(floor(place));
+        var each = codes;
         for (var i = 0; i < 9; i++) {
             let weight = counts(middle + vec2(i % 3 - 1, i / 3 - 1), place);
-            veil += weight * veiled(min(far / max(codes[i], 1e-9), most), thick, hung);
+            veil += weight * veiled(min(far / max(each[i], 1e-9), most), thick, hung);
         }
     }
     // The thicker it falls ahead, the less light comes through to the eye.
     let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.2 * (hung - 0.2) * veil.y);
     return vec4(light(ray, 2.5) * shade, veil.x);
+}
+
+/// In pixels of the depth.
+fn shown_at(still: vec2<f32>) -> vec2<f32> {
+    return (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
+}
+
+/// Blended over the picture. Where that is joined out of smaller ones, `join.wesl` does it.
+@fragment
+fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let middle = vec2<i32>(floor(shown_at(steady(on_picture(in.position.xy)))));
+    var codes: array<f32, 9>;
+    for (var i = 0; i < 9; i++) {
+        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+    }
+    return veil_before(in.position.xy, in.uv, codes);
 }

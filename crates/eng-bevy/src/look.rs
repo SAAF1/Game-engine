@@ -69,6 +69,19 @@ pub struct Without {
     pub glow: bool,
     /// The light that comes from the whole sky, which is worked out again for every picture. A clear sky stays visible.
     pub sky_light: bool,
+    pub haze: bool,
+    /// All that falls and drips.
+    pub rain: bool,
+    /// The grey of far rain and its folds.
+    pub rain_veil: bool,
+    /// Drops in the air, and where they splash.
+    pub rain_drops: bool,
+    /// Rings on the sea and on wet things.
+    pub rain_rings: bool,
+    /// What wet things mirror of the scene.
+    pub wet_mirror: bool,
+    /// Sharpness, dark corners and grain.
+    pub finish: bool,
 }
 
 /// The sun and the air, which are made again when [`Look`] changes.

@@ -6,6 +6,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `sea.rs` | Wave phases in `f64`, relative to the render origin. Adds distant waves and ripples that only tilt the light |
 | `ripples.rs` | The short waves of a wind's sea: three tiles of slopes, transformed on the CPU each frame |
 | `view_grid.rs`, `view_grid.wesl` | A wind's sea, worked out once per picture on the GPU for the pixels to read |
+| `kept.rs` | Which parts of that sea are kept from picture to picture, on the processor. It has no GPU code of its own |
 | `grid.rs` | The meshes: one sea of 112,112 triangles spread over what the camera sees, and a patch of 7,680 around each floating ship in view |
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
@@ -36,9 +37,14 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **To measure water:** insert `WaterChecks { show_depth: true, .. }` and read pixels with `water_depth`.
 - **A sea made by a wind** ([how](../../../eng-ocean/README.md#a-sea-made-by-a-wind)) needs no made-up waves. Its long waves are the simulation's, and `ripples.rs` adds the rest of the same spectrum.
 - **A wind's sea is worked out once per picture, not per pixel** (`view_grid.rs`). A compute step adds up the 112 long waves at up to 1.4 million points on spokes around the eye, inside the view only. Each pixel looks along one spoke, so it finds the first water it meets by halving a list, and reads the exact shape between the points. That passes gate 5 through every lens: at most 4 mm nearby and 0.80 pixels further out. A normal lens needs about 0.5 million points, so half as many wave sums as one for every pixel. A spyglass needs 1.2 million. Not measured on a real GPU.
+- **Its waves are added up only now and then** (`kept.rs`). Tiles of 9 × 9 nodes stay at their place in the world, 2 to 90 metres between nodes, and hold two moments each. The points on the spokes are curves through those nodes and a mix of the two moments, about 25 times less work. Lenses narrower than 26° still add up every wave, because the nodes aren't exact enough for them. Near a shore the mesh draws the sea, and its pixels read their slopes from the same points.
 - **Motion vectors** follow the real waves' surface, from the phases in the last picture. Ripples and foam are only shading
   that slides over it, so smoothing over several frames still softens them a little.
-- **Wakes** follow from a ship's recorded path, never from earlier pictures. They change light and foam only, not the surface.
+- **Wakes** follow from a ship's recorded path, never from earlier pictures. They change light and foam only, not the surface. A square of water looks only at the
+  pieces of the path that matter there; `SeaWork::whole_wakes` makes it look at all of them, to compare.
+- **On the open sea's mesh each pixel gets its color once** (`once.rs`): the mesh is drawn in the depth prepass only, and one triangle over the whole
+  picture colors what it left. Many of the mesh's triangles are about a pixel large, and pixels at their edges would be worked out several times.
+  `SeaWork::color_on_mesh` turns that off.
 - **Through a spyglass** (any lens below 45°) the mesh only finds the pixels. Each pixel then follows its own ray to the exact waves, so far water is right to 0.2 pixels, holds still, and ships need no patches. The step length comes from how sharply the surface can bend along that ray (`sharpest_bend`). Far away there is a least step, which can hide at most 0.6 pixels of a crest. A ray that runs out of its 4000 steps gets flat water. This is a separate version of the shader (`TRACED`), so a normal lens doesn't pay for it. The first ten pictures use it, so that it is ready before anyone zooms in. Tests and `cargo xtask shot` wait those out, or they would show exact water through every lens.
 - **Seas close to folding** keep the mesh through a spyglass, and a warning says so (`STEEPEST_TRACED`). There, and for steep seas just below that limit, the 0.2 pixels don't hold, see [`REQ-gate-5-water`](../../../../collab/requests/REQ-gate-5-water.md).
 - **What a spyglass costs:** on average 10 to 40 steps for each pixel, depending on the sea, worked out on a CPU. Each adds up the real waves twice. A few rays just below the horizon take thousands. Fine for a handful of waves, **far too dear for a sea of a hundred**.
@@ -56,3 +62,8 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Waves curl over within 26 m of the camera,** in the picture only. A sheet of heights can't hang over, so there the water is also moved towards the beach, on a finer mesh. Things that float take no part in it. Set `Quality::Low` to leave it out.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.
+
+## What each piece of a water pixel costs
+
+`SeaWork::without` leaves pieces of the water's light out, see `SeaPiece`. `--mac-test l` measures them one at a time, `--mac-test m` takes away
+one after another until the sea is a single color. `scenarios/breeze_from_above.scenario.ron` fills the picture with water.

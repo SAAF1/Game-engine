@@ -951,6 +951,7 @@ mod tests {
             masks: SHIPS.iter().map(|name| (named(name), box_mask(LOW, HIGH))).collect(),
             ocean: Box::new(eng_ocean::FlatWater::default()),
             past: Box::new(eng_ocean::FlatWater::default()),
+            straight: super::super::Straight::new(&eng_ocean::FlatWater::default()),
             floor: None,
             ground: Vec::new(),
         });
