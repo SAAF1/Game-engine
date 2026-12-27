@@ -1,0 +1,62 @@
+Benchmark 3
+scene: m1_stress.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+
+everything was drawn once before measuring: 19 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 22.9 ms, graphics card 29.39 ms
+  the sea as a mesh: 3.24 ms of the graphics card, -1.8 ms of the frame
+  without the sea: 15.79 ms of the graphics card, 15.1 ms of the frame
+  the sea as a mesh: -3.81 ms of the graphics card, 0.7 ms of the frame
+  without the sea: 13.47 ms of the graphics card, 15.5 ms of the frame
+  the sea as a mesh: 3.42 ms of the graphics card, -1.0 ms of the frame
+  without the sea: 14.86 ms of the graphics card, 15.6 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 28.22 ms (25.00 to 29.79)  frame 27.86 ms (22.89 to 30.32)
+  the sea as a mesh: graphics card 3.24 ms (-3.81 to 3.42)  frame -1.00 ms (-1.79 to 0.65)
+  without the sea: graphics card 14.86 ms (13.47 to 15.79)  frame 15.51 ms (15.15 to 15.61)
+
+Everything, first: 29.39 ms of the graphics card, 22.9 ms of the frame. Last: 26.10 ms of the graphics card, 30.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 27.86 | 1.47 | 27.33 | 28.22 | 4.38 | 1.35 | 0.12 | 20.04 | 1.25 | 2560 x 1440 | 3 men move
+  the sea as a mesh: 27.56 | 1.44 | 27.07 | 26.28 | 4.39 | 1.20 | 0.09 | 19.26 | 1.26 | 2560 x 1440 | 3 men move
+  without the sea: 12.76 | 1.48 | 12.24 | 13.08 | 4.22 | 0.56 | 0.06 | 6.91 | 1.20 | 2560 x 1440 | 3 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  the sea as a mesh: 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 49%
+  everything: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  without the sea: 112 pictures timed (114 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 51 pictures timed (53 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  the sea as a mesh: 48 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 58 pictures timed (60 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  without the sea: 113 pictures timed (115 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 52 pictures timed (54 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  the sea as a mesh: 57 pictures timed (59 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 51%
+  without the sea: 112 pictures timed (114 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+  everything: 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 543 MB of 12124 recommended, swap total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted), system-wide memory free percentage: 50%
+
+part 4, exit code 0, ended 10:32:07
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-27T15:32:07.286116Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(535467214720)
+vm.swapusage: total = 5120.00M  used = 3767.38M  free = 1352.62M  (encrypted)
+System-wide memory free percentage: 57%
