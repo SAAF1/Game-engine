@@ -184,3 +184,14 @@ MAC-LOOP, JOB 17-one-last-step (0d4929f7)
 - No shadow maps under an overcast sky helps both: frame 4.96 ms with four ships, 2.64 battle_new_men, 1.71 breeze, 1.62 flat calm.
 - WHERE IT HANGS, job 6 to 17: battle 6 of 21 parts, battle_new_men 1 of 1, storm 2 of 2, battle_four_ships 1 of 5. Not once in the 21 parts of breeze,
   breeze_from_above, flat_calm and live_sunset. So the rough sea scenes are the place to look. What they share that matters is not known.
+
+MAC-LOOP, JOB 18-sunset-storm-and-four-ships (0d4929f7)
+- PART 3 (battle_four_ships_new_men, test n) IS NOT VALID: three identical pictures, no graphics card times. The 11.52 ms is not a speed.
+  The Mac's log: hangs at 15:05:26.002 and 15:05:26.127, then only "SubmissionsIgnored", as in the two frozen runs before.
+- WHICH DRAWING HANGS: the part's own log now says it. "the card took 1.04 s, at picture 2 of "everything"" and "1.00 s, at picture 3 of
+  "everything"". So it is the first pictures of the deck camera with everything on, before any change is tried. The window still showed the camera
+  before it (the ship from outside). macOS seems to stop a picture that takes the card about 1 s, and shuts the program out after two in a row.
+  Why these first pictures take so long is not known. Things that are made or filled only once, at the first picture, are the place to look.
+- Part 1 and 2: three different pictures each, all have graphics card times, no hang. Looked at one of each: no black squares.
+- live_sunset, test s: 18.36 ms (17.68 to 19.21). storm, test s: 19.20 ms (18.03 to 20.13).
+- The one last step again: card less, frame more. Each step by itself: sunset card +0.72 ms, frame -1.39; storm card +0.70, frame -0.73.
