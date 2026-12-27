@@ -18,6 +18,19 @@ A line through the two sizes gives **about 31 ms that grow with the pixels and 2
 
 The parts overlap and come from different scenes, so they don't add up to 51.
 
+**The storm battle on a real M1 Pro, 2026-12-27** (`battle`, `Medium`, 2560×1440 with 44% of the pixels drawn, middle of 3 rounds; reports on the branch `mac/speed-results`):
+
+| ms | Every pixel follows a ray to the sea (part 4) | The sea is a mesh (part 7) |
+|---|---|---|
+| Whole picture | 141 | **26.8** |
+| Graphics card | 139 | 26.6 |
+| Depth and normals | 69 | 3.5 |
+| Ships, things, sea, sky | 51 | 12.0 |
+| Glow, tones, smooth edges | 7 | 7.0 |
+| Shadows | 5.3 | 4.4 |
+
+The mesh also shows none of the black squares. With it, leaving one thing out saves: the sea 4 to 6, shadows 4, people 3, haze and drizzle 2 to 3, surface noise 2 to 3, building up to full size about 5. The mirror, corner shading and ropes: nothing that can be told from noise. For 60 pictures a second 10 ms are left to find.
+
 ## The ten best
 Savings are for each idea **alone, on today's 51 ms**. Together they give less: see "What multiplies".
 
