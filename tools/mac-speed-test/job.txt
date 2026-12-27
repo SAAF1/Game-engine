@@ -1,5 +1,5 @@
-job 31-calmer-calm
-commit 462a7a9f06cf6deaf92b2f714fafa1e1a14fed52
-note What the new calm sea costs. Compare "everything" with earlier: flat_calm 14.91 ms, breeze 16.8 to 17.2 ms.
-scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
+job 32-shore-and-breeze
+commit 194f301542d36677bf19c411e0f53735df9995ae
+note What the new foam, wet ground and noise at the shore cost (target_storm was about 32 ms), and the breeze once more, because job 31's times jumped between 16 and 22 ms.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
 scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
