@@ -16,15 +16,17 @@ use bevy::{math::DVec2, prelude::*, render::render_resource::ShaderType};
 use eng_ocean::WaterSurface;
 use std::f32::consts::{PI, TAU};
 
-/// There is room for this many rings of corners. Half as many vectors are in the shader.
-const MOST_RINGS: usize = 1792;
-/// And for this many corners in a ring. A quarter as many vectors are in the shader.
+/// There is room for this many corners in a ring. A quarter as many vectors are in the shader.
 const MOST_SPOKES: usize = 1024;
 /// The rest of the room is for the water around ships.
-const MOST_RINGS_AT_SEA: f32 = 1280.0;
 const MOST_SPOKES_AT_SEA: f32 = 640.0;
-/// More than this many corners aren't worth it. Only narrow lenses, which see few spokes, need all of the rings.
+/// More than this many corners aren't worth it.
 const MOST_AT_SEA: f32 = 280_000.0;
+/// Except through a spyglass, where the limits of gate 5 are small and count far away. A ray for each pixel took 300 ms
+/// there in a storm on an M1 Pro, and its graphics card gave up once.
+const MOST_IN_A_SPYGLASS: f32 = 3_600_000.0;
+/// Ships may add this many rings, and this share of those at sea.
+const RINGS_AROUND_SHIPS: (usize, f32) = (512, 0.2);
 /// Close by and around ships, the straight edges may be off by this much more than the points, in metres. Together
 /// they stay within what gate 5 allows, 0.05.
 const NEAR_ERROR: f32 = 0.022;
@@ -86,8 +88,6 @@ impl Straight {
 /// Where the corners are for one view.
 #[derive(ShaderType, Clone, Copy, Debug)]
 pub struct CornerTerms {
-    /// For each ring, two to a vector: how far it is from the eye, and the last ring of points up to there.
-    places: [Vec4; MOST_RINGS / 2],
     /// Where the corners in each ring are, four to a vector, counted in spokes of points.
     turns: [Vec4; MOST_SPOKES / 4],
     pub rings: u32,
@@ -97,22 +97,25 @@ pub struct CornerTerms {
 
 impl Default for CornerTerms {
     fn default() -> Self {
-        Self { places: [Vec4::ZERO; MOST_RINGS / 2], turns: [Vec4::ZERO; MOST_SPOKES / 4], rings: 0, spokes: 0 }
+        Self { turns: [Vec4::ZERO; MOST_SPOKES / 4], rings: 0, spokes: 0 }
     }
 }
 
 impl CornerTerms {
+    /// Also returns for each ring how far it is from the eye, and the last ring of points up to there.
+    ///
     /// `floating` is where the shader adds up all waves.
-    pub fn new(grid: &GridTerms, view: &View, straight: &Straight, floating: &[Patch]) -> Self {
+    pub fn new(grid: &GridTerms, view: &View, straight: &Straight, floating: &[Patch]) -> (Self, Vec<Vec2>) {
         let radii: Vec<f32> = grid.radii().collect();
         let (Some(&first), Some(&last)) = (radii.first(), radii.last()) else { return default() };
         // Only the lens and the sea decide how far apart corners are. So they stay where they are while the camera
         // turns, and distant water doesn't twitch.
         let half = view.rays[0].angle_between(view.rays[4]) * 1.05;
+        let most = if view.spyglass() { MOST_IN_A_SPYGLASS } else { MOST_AT_SEA };
         let mut layout = Layout::new(straight, view.pixel, grid.step(), 1.0);
         let too_many = |layout: &Layout| {
             let (rings, spokes) = (layout.counts[SAMPLES] + 2.0, 2.0 * half / (grid.step() * layout.step) + 16.0);
-            rings > MOST_RINGS_AT_SEA || spokes > MOST_SPOKES_AT_SEA || rings * spokes > MOST_AT_SEA
+            spokes > MOST_SPOKES_AT_SEA || rings * spokes > most
         };
         while too_many(&layout) && layout.coarser < 1e4 {
             layout = Layout::new(straight, view.pixel, grid.step(), 1.1 * layout.coarser);
@@ -131,6 +134,8 @@ impl CornerTerms {
         // Closer together around what floats.
         let ships: Vec<Around> = floating.iter().filter_map(|patch| Around::new(patch, grid)).collect();
         let mut gap = straight.within(NEAR_ERROR);
+        let (more, share) = RINGS_AROUND_SHIPS;
+        let most_rings = rings.len() + more + (share * rings.len() as f32) as usize;
         let (rings, spokes) = loop {
             let finer_rings = finer(&rings, |a, b| {
                 let near = ships.iter().any(|ship| a < ship.away[1] && b > ship.away[0]);
@@ -140,7 +145,7 @@ impl CornerTerms {
                 let near = ships.iter().filter(|ship| a < ship.turn[1] && b > ship.turn[0]);
                 near.map(|ship| (b - a) * grid.step() * ship.away[1] / gap).fold(1.0, f32::max)
             });
-            if finer_rings.len() <= MOST_RINGS && finer_spokes.len() <= MOST_SPOKES {
+            if finer_rings.len() <= most_rings && finer_spokes.len() <= MOST_SPOKES {
                 break (finer_rings, finer_spokes);
             }
             gap *= 1.2;
@@ -148,17 +153,17 @@ impl CornerTerms {
 
         let mut terms = Self { rings: rings.len() as u32, spokes: spokes.len() as u32, ..default() };
         let mut ring = 0;
-        for (n, r) in rings.into_iter().enumerate() {
+        let place = |r: f32| {
             while ring + 2 < radii.len() && radii[ring + 1] <= r {
                 ring += 1;
             }
-            let at = 2 * (n % 2);
-            (terms.places[n / 2][at], terms.places[n / 2][at + 1]) = (r, ring as f32);
-        }
+            Vec2::new(r, ring as f32)
+        };
+        let places = rings.into_iter().map(place).collect();
         for (n, turn) in spokes.into_iter().enumerate() {
             terms.turns[n / 4][n % 4] = turn;
         }
-        terms
+        (terms, places)
     }
 }
 
@@ -227,7 +232,9 @@ impl Layout {
             let far = ((r - FAR[0]) / (FAR[1] - FAR[0])).clamp(0.0, 1.0);
             // Water close by only gives way if nothing else helps, as in a window that is all width.
             let near = pixels.clamp(SMALLEST, NEAR_ERROR) * (coarser / 20.0).max(1.0);
-            near + (coarser * pixels.max(NEAR_ERROR) - near) * far
+            // Only through a spyglass are pixels that small beyond the 150 m where they start to count.
+            let wanted = if r < 140.0 { pixels.max(NEAR_ERROR) } else { pixels };
+            near + (coarser * wanted - near) * far
         };
         // Half of the error is for the gaps between spokes.
         let samples = (1..=SAMPLES).map(distance);
@@ -290,6 +297,8 @@ mod tests {
                 (35.0, 3.0, 0.1),
                 (20.0, 18.0, 0.1),
                 (5.0, 18.0, 0.02),
+                (2.5, 3.0, 0.01),
+                (2.5, 70.0, 0.01),
             ] {
                 let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
                 let place = Transform::from_xyz(5.0, height, 7.0).looking_to(Vec3::new(0.4, -down, -1.0), Vec3::Y);
@@ -305,7 +314,7 @@ mod tests {
                 let ships = [30.0, 120.0, 300.0, 900.0].map(ship);
                 for ships in [&[][..], &ships[..]] {
                     let start = std::time::Instant::now();
-                    let c = CornerTerms::new(&grid, &view, &straight, ships);
+                    let (c, places) = CornerTerms::new(&grid, &view, &straight, ships);
                     println!(
                         "{name}, lens {fov}, {height} m up, {} ships: {} rings x {} = {} k, in {:?}",
                         ships.len(),
@@ -314,7 +323,7 @@ mod tests {
                         c.rings * c.spokes / 1000,
                         start.elapsed()
                     );
-                    let radii: Vec<f32> = c.places.iter().flat_map(|p| [p.x, p.z]).take(c.rings as usize).collect();
+                    let radii: Vec<f32> = places.iter().map(|place| place.x).collect();
                     assert!(radii.is_sorted() && radii.len() > 50, "{radii:?}");
                     let turns: Vec<f32> = c.turns.iter().flat_map(|t| t.to_array()).take(c.spokes as usize).collect();
                     assert!(turns.is_sorted() && turns.len() > 20, "{turns:?}");
@@ -341,10 +350,10 @@ mod tests {
                     let view = View::new(&place, &Projection::Perspective(lens), 0.0);
                     let grid = GridTerms::new(&view, &swell, &spacings, pixels);
                     let start = std::time::Instant::now();
-                    let c = CornerTerms::new(&grid, &view, &straight, &[]);
+                    let (c, places) = CornerTerms::new(&grid, &view, &straight, &[]);
                     let took = start.elapsed();
                     assert!(took.as_millis() < 200, "{took:?} for {aspect_ratio}, lens {fov}, {height} m up");
-                    let radii: Vec<f32> = c.places.iter().flat_map(|p| [p.x, p.z]).take(c.rings as usize).collect();
+                    let radii: Vec<f32> = places.iter().map(|place| place.x).collect();
                     assert!(radii.is_sorted() && radii.iter().all(|r| r.is_finite()), "{radii:?}");
                     let turns = || c.turns.iter().flat_map(|t| t.to_array()).take(c.spokes as usize);
                     assert!(turns().is_sorted() && turns().all(f32::is_finite), "{aspect_ratio}, lens {fov}");

@@ -183,7 +183,6 @@ struct Grid {
 
 /// See `corners.rs`.
 struct Corners {
-    places: array<vec4<f32>, 896>,
     turns: array<vec4<f32>, 256>,
     rings: u32,
     spokes: u32,
@@ -326,9 +325,8 @@ fn vertex(in: Vertex) -> Varyings {
 @if(CORNERS)
 fn corner(n: u32, spoke: u32) -> Hit {
     let ring = min(n, grid.corners.rings - 1u);
-    let place = grid.corners.places[ring / 2u];
-    let r = select(place.x, place.z, ring % 2u == 1u);
-    let before = u32(select(place.y, place.w, ring % 2u == 1u));
+    let r = climbs[ring].x;
+    let before = u32(climbs[ring].y);
     let s = min(spoke, grid.corners.spokes - 1u);
     let turn = min(grid.corners.turns[s / 4u][s % 4u], f32(grid.spokes) - 1.001);
     let angle = grid.first_angle + turn * grid.step;
@@ -925,11 +923,32 @@ fn trace_again(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
     return hit;
 }
 
-/// The water that the depth prepass put into this pixel. Finds what `trace` finds, as far as the mesh is right.
+/// The water that the depth prepass put into this pixel. Finds what `trace` finds, as far as the mesh is right. `turn`
+/// is the angle of a pixel.
 @if(FROM_DEPTH && DEPTH_PREPASS && !PREPASS_PIPELINE)
-fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
+fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>, turn: f32) -> Hit {
     let ahead = -(view.view_from_world * vec4(ray, 0.0)).z;
     let t = view.clip_from_view[3][2] / max(drawn_before(pixel, 0u), 1e-12) / ahead;
+    var water: Look;
+    let hit = water_at(eye, ray, t, &water);
+    // GPUs put a pixel far from a triangle that is seen edge-on, which shows at crests far away. From there the ray
+    // goes on to the water.
+    let off = hit.world.y - grid.level - water.height;
+    let closing = dot(water.slope, ray.xz) - ray.y;
+    if abs(off) < 2.0 * turn * t + 0.05 || abs(closing) < 0.001 {
+        return hit;
+    }
+    let better = water_at(eye, ray, max(t + off / closing, 0.0), &water);
+    let still_off = better.world.y - grid.level - water.height;
+    if abs(still_off) < abs(off) {
+        return better;
+    }
+    return hit;
+}
+
+/// The water above or below the place `t` metres along a ray.
+@if(FROM_DEPTH && DEPTH_PREPASS && !PREPASS_PIPELINE)
+fn water_at(eye: vec3<f32>, ray: vec3<f32>, t: f32, water: ptr<function, Look>) -> Hit {
     let flat_part = max(length(ray.xz), 1e-7);
     let place = t * flat_part;
     // The last ring before it.
@@ -947,8 +966,8 @@ fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>) -> Hit {
     let x = saturate((place - cell.r) / cell.size);
     let at = eye + t * ray;
     var drift = vec2(0.0);
-    let water = look(cell, eye, ray.xz / flat_part, x, t, &drift, 3);
-    return Hit(true, points[0].side >= 0.0, at, at.xz - water.moved - drift, water.slope, ring, x, cell.turn);
+    *water = look(cell, eye, ray.xz / flat_part, x, t, &drift, 3);
+    return Hit(true, points[0].side >= 0.0, at, at.xz - (*water).moved - drift, (*water).slope, ring, x, cell.turn);
 }
 
 /// Leaves out what lies behind something.
@@ -2083,7 +2102,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
     @if(FROM_DEPTH && DEPTH_PREPASS)
-    let hit = from_depth(view.world_position, ray, seen.position);
+    let hit = from_depth(view.world_position, ray, seen.position, length(turn_y));
     @if(TRACED && !(DEPTH_PREPASS && GRID && !TRACED_TWICE))
     let hit = trace(view.world_position, ray);
     @if(TRACED && DEPTH_PREPASS && GRID && !TRACED_TWICE)

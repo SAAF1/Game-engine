@@ -84,7 +84,7 @@ pub struct GridTerms {
     side: f32,
     /// Highest the chop can add to the water between the points.
     chop: f32,
-    /// Only the mesh reads these, so `view_grid.wesl` leaves them out.
+    /// Only the mesh reads these, so `view_grid.wesl` leaves them out. It finds their rings in `climbs`.
     pub corners: CornerTerms,
 }
 
@@ -444,6 +444,8 @@ pub struct ViewGrid {
     pub worked_out: bool,
     /// Whether rays are followed to the points. Otherwise nobody asks how steeply a line climbs to them.
     pub traced: bool,
+    /// The rings of [`super::corners`]. No picture needs both them and the climbs, so they take the same place.
+    pub corners: Arc<Vec<Vec2>>,
     /// What to do for the waves that are kept. Without it, all of them are added up for every point.
     pub plan: Option<Arc<Plan>>,
     nodes: Handle<ShaderBuffer>,
@@ -470,6 +472,7 @@ impl ViewGrid {
             motions,
             worked_out: false,
             traced: true,
+            corners: default(),
             plan: None,
             nodes,
             sums,
@@ -578,6 +581,10 @@ fn work_out(
     else {
         return;
     };
+    if !grid.traced {
+        let rings: Vec<u8> = grid.corners.iter().flat_map(|ring| ring.to_array()).flat_map(f32::to_ne_bytes).collect();
+        queue.write_buffer(&climbs.buffer, 0, &rings);
+    }
     let mut place = UniformBuffer::from(grid.place);
     place.write_buffer(context.render_device(), &queue);
     let mut waves = UniformBuffer::from(grid.waves);
