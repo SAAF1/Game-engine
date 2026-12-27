@@ -121,11 +121,18 @@ men = [                          # which skin goes with which hair
     { skin = [76, 49, 37], hair = [18, 15, 14] },
     { skin = [158, 110, 84], hair = [70, 47, 31] },
 ]
-shirt = [[200, 192, 174], [104, 114, 124], [116, 72, 58], [134, 116, 90], [62, 68, 80], [112, 104, 94]]
-trousers = [[156, 145, 124], [108, 90, 68], [70, 56, 45], [46, 49, 58], [98, 95, 89]]
+clothes = [                      # pale over dark or dark over pale, which is what tells men apart from afar
+    { shirt = [50, 57, 72], trousers = [186, 175, 152] },
+    { shirt = [206, 198, 180], trousers = [62, 48, 38] },
+    { shirt = [84, 46, 38], trousers = [170, 158, 134] },
+    { shirt = [176, 152, 114], trousers = [40, 43, 52] },
+    { shirt = [48, 45, 42], trousers = [140, 118, 88] },
+    { shirt = [142, 156, 168], trousers = [54, 50, 47] },
+    { shirt = [76, 84, 64], trousers = [192, 184, 166] },
+]
 kerchief = [[46, 56, 78], [32, 31, 32], [146, 114, 62], [62, 76, 58], [174, 165, 146]]
 # How much lighter or darker one may be than another of the same colour.
-shade = { man = 0.08, shirt = 0.12, trousers = 0.15, kerchief = 0.12 }
+shade = { man = 0.08, clothes = 0.15, kerchief = 0.12 }
 
 [shapes]
 blink_l = { eyeBlink_L = 1 }
