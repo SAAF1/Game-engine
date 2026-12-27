@@ -27,7 +27,7 @@ Try to break them in your head: camera under water or right at the surface, a sp
 **Only real finds:** file and line, the exact situation, what goes wrong on screen, how sure you are. Five true ones beat thirty maybes. "I found nothing in X" is a fine answer.
 
 ## 3. The five milliseconds at the end
-Joining small pictures into the full-size one, then glow, colors and sharpness, takes **5.2 ms in our storm battles at 2560×1440, 3.4 at 1920×1080 and 2.2 at 1280×720**. At sunset, without rain, it is 3.6. We just made the sums in the joining step much cheaper, and it saved **nothing**. Turning off glow, colors and sharpness saves nothing we can measure either. So it isn't the sums. Our guess: it is the moving of whole large pictures in and out of the chip.
+Joining small pictures into the full-size one, then glow, colors and sharpness, takes **5.2 ms in our storm battles at 2560×1440, 3.4 at 1920×1080 and 2.2 at 1280×720**. At sunset, without rain, it is 3.6. We just made the sums in the joining step much cheaper, and it saved **nothing**. Turning off one step at a time (glow, colors, sharpness) saves next to nothing, but **rain, haze, wet mirror, glow, colors and sharpness off all at once saves 4 to 6 ms**. So it isn't the sums. Our guess: it is the moving of whole large pictures in and out of the chip.
 
 Read `crates/eng-bevy/src/cinema/` on `night/speed` (`smooth.rs`, `join.rs`, `join.wesl`, `finish.rs`, `finish.wesl`, `rain.rs`). List every full-size picture that is read or written from the end of the main drawing to the screen, with its size in bytes for each pixel, and add them up. Which can shrink, go, or be joined into one step? What do Apple's own guides say for this chip? What is the least that could be moved and still look the same?
 
