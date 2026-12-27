@@ -1,7 +1,7 @@
 # eng-bevy
 Draws `Frame`s in Bevy 0.20.1. Reads the simulation and never changes it.
 
-**Before you change how people move, act, look or get hurt:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+**Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
 ```sh
 cargo xtask shot scenarios/fake.scenario.ron --fake   # pictures and shots.json in out/shot
@@ -25,6 +25,8 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
 
 `character` gives skin, eyes, hair and cloth their own materials. Load a man from `tools/characters` like any glTF scene: his materials say in their extras what they are, and are swapped as he is spawned. `CharacterDetail` picks high, low or Bevy's plain material. It reads the scene's lights, so nothing about him is set per light. What darkens a nostril is his own baked sheet, not the shading found in the picture, which would turn whole feet beside a deck dark red ([before and after](../../docs/pictures/2026-12-27-night/men/5-feet-before-after.jpg)).
+
+People of a scenario who share a model get `Looks`: height, build, bearing, step and the colours of skin, hair and clothes, all from the man's name, so he is the same man near, far and after a jump in time ([before and after](../../docs/pictures/2026-12-27-night/men/6-many-men-before-after.jpg), [the same five men at four levels](../../docs/pictures/2026-12-27-night/men/7-same-men-at-four-levels.jpg)). What there is to choose from stands in the model's materials (`add_dyes` in [`tools/characters`](../../tools/characters/README.md)). His number travels in the `MeshTag` of his meshes, so all share their materials and are drawn together. Whoever has a model of his own stays as it was made. Faces are still the same.
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does

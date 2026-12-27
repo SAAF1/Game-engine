@@ -1,10 +1,13 @@
-job 24-everything-joined
-commit e58d8c4eb3a92040008176c8692d6bce9c265cb3
-note Everything of the last day in one version for the first time: speed work, men, splashes, wet deck, new sea colors, breaking waves. target_storm has a shore, which was never measured. Please look at one picture of each part for black, white or missing water, and count hangs per part.
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
+job 28-does-the-crash-fix-hold
+commit 90353212653bba5bfda10759bfb395b390cbed47
+note Two questions. Does the viewer still quit with 'Failed to wait for GPU to come idle before reconfiguring the Surface'? This version waits for every upload before it sets the window up again. And how fast is the spyglass of 15 degrees (part 1, not measured in job 27)? Parts 3 to 10 are short on purpose: many starts, because the crash came at the start. Please give the exit code of every part. Known fault, no need to report: with a narrow lens held low over the water, some sea is missing.
+scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
 scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
-scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w

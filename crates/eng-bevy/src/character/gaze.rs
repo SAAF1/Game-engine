@@ -110,7 +110,7 @@ fn look(
 }
 
 /// 0 to 1, always the same for the same numbers.
-fn chance(seed: u32, step: i64, salt: u32) -> f32 {
+pub(super) fn chance(seed: u32, step: i64, salt: u32) -> f32 {
     let mut n =
         seed.wrapping_mul(0x9E37_79B9) ^ (step as u32).wrapping_mul(0x85EB_CA6B) ^ salt.wrapping_mul(0xC2B2_AE35);
     n = (n ^ (n >> 15)).wrapping_mul(0x2C1B_3C6D);

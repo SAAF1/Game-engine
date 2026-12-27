@@ -41,13 +41,14 @@ pub mod water;
 
 use bevy::{
     DefaultPlugins,
-    app::{PluginGroup, PluginGroupBuilder},
+    app::{App, Plugin, PluginGroup, PluginGroupBuilder},
     asset::{AssetPlugin, UnapprovedPathMode},
-    ecs::system::ResMut,
+    ecs::{schedule::IntoScheduleConfigs, system::ResMut},
     light::cluster::GlobalClusterSettings,
     render::{
-        RenderPlugin,
+        Render, RenderApp, RenderPlugin, RenderSystems,
         settings::{WgpuFeatures, WgpuSettings},
+        view::create_surfaces,
     },
 };
 
@@ -90,6 +91,7 @@ pub struct EnginePlugins;
 impl PluginGroup for EnginePlugins {
     fn build(self) -> PluginGroupBuilder {
         PluginGroupBuilder::start::<Self>()
+            .add(UploadsFirst)
             .add(scene::ScenePlugin)
             .add(look::LookPlugin)
             .add(cinema::CinemaPlugin)
@@ -99,5 +101,19 @@ impl PluginGroup for EnginePlugins {
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
             .add(character::CharacterPlugin)
+    }
+}
+
+/// Has pictures, buffers and meshes sent to the graphics card before Bevy sets up a window again, for a new size for example.
+/// Bevy lets both happen at once. The window then finds the card busy just after having waited for it, and Bevy quits
+/// with "Failed to wait for GPU to come idle before reconfiguring the Surface".
+struct UploadsFirst;
+
+impl Plugin for UploadsFirst {
+    fn build(&self, app: &mut App) {
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            // Bevy doesn't let its own systems be ordered from outside, so one that does nothing stands between them.
+            render.add_systems(Render, (|| ()).after(RenderSystems::PrepareAssets).before(create_surfaces));
+        }
     }
 }

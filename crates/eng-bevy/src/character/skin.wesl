@@ -7,11 +7,16 @@ import bevy_pbr::render::{
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::PbrInput,
 };
+import bevy_pbr::render::mesh_functions::get_tag;
+import super::dyes::{Dyes, choice, dyed, is_scalp};
 import super::common::{Lamp, lamp, lamps, slope_of, sun, way};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var pores: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var pores_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> dyes: Dyes;
+// Of the hair that is painted on his scalp, under the real one.
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> painted: Dyes;
 
 const PI: f32 = 3.14159265;
 // How far each colour creeps round a curve into the dark. Red goes farthest.
@@ -36,6 +41,11 @@ fn sunk(p: PbrInput, l: Lamp, plain: f32, thin: f32) -> vec3<f32> {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, is_front);
+    let man = get_tag(in.instance_index);
+    let bare = p.material.base_color.rgb;
+    let skin = dyed(bare, dyes.about, dyes.colors[choice(dyes.about, man)], man);
+    let scalp = dyed(bare, painted.about, painted.colors[choice(painted.about, man)], man);
+    p.material.base_color = vec4(mix(skin, scalp, is_scalp(bare, dyes.about)), 1.0);
     let thin = p.material.metallic;
     p.material.metallic = 0.0;
     let full = settings.z > 0.5;

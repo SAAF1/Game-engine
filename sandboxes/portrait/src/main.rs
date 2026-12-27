@@ -31,7 +31,7 @@ use bevy::{
 use clap::{Parser, ValueEnum};
 use eng_bevy::{
     EnginePlugins, bevy_plugins,
-    character::{CharacterDetail, CharacterLook, Gaze},
+    character::{CharacterDetail, CharacterLook, Gaze, Looks},
     models::{Model, SceneStatus},
     scene::{Eye, SceneCamera, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
@@ -58,6 +58,9 @@ struct Args {
     /// Which of his detail levels to draw, 0 being the finest.
     #[arg(long, default_value_t = 0)]
     level: usize,
+    /// Draw him as this one of the men who share his model: any number from 1. 0 is as his file has him.
+    #[arg(long, default_value_t = 0)]
+    like: u32,
     #[arg(long, value_enum, default_value = "noon")]
     light: Rig,
     /// Cameras, separated by commas: full, side, rear, bust, face, profile, eyes, hair, collar, cuff, hand, hem,
@@ -293,6 +296,9 @@ fn setup(
             Transform::from_rotation(Quat::from_rotation_y(man.turn)),
         ))
         .id();
+    if args.like > 0 {
+        commands.entity(studio.him).insert(Looks::new(args.like));
+    }
     println!("seconds: start-up {:.1}", lap(&mut studio.since));
 }
 

@@ -17,6 +17,7 @@
 *Systems track. 35 to 50 jobs. After Milestone 3.*
 
 - **Delivers:** wood, stone and masts that break where they are hit, splinters, smoke and fire. Gun flashes that light ship, sea and smoke, and smoke that is lit from inside. Ragdolls. People who find their way over decks, ladders and streets, and dozens of them at once.
+- **Smoke starts from** [this design](../SPEED-IDEAS.md), "Round 16 of Gemini", with its one change.
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
@@ -30,7 +31,7 @@
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
 
 ## Wishes that must stay possible
-Sailors who decide for themselves, people mixed from a library of parts, and bodies that are really hurt: [LATER.md](../LATER.md). **Read it before writing the full spec of any of these milestones,** and say there how the spec keeps to it.
+Sailors who decide for themselves, people mixed from a library of parts, bodies that are really hurt, and things that break the way they were hit: [LATER.md](../LATER.md). **Read it before writing the full spec of any of these milestones,** and say there how the spec keeps to it.
 
 ## Holes found
 From [Gemini's round 15](https://github.com/SAAF1/Game-engine/blob/gemini/round-15/docs/research/round15/1-forgot.md), 2026-12-27, the ones confirmed in the code or in no plan. None is work for now: each has to be settled when its milestone starts, because it gets dearer the later it comes.

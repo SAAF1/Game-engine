@@ -128,8 +128,8 @@ pub struct SeaWork {
     pub added_up: bool,
     /// On the mesh, every pixel adds up all waves for its light, instead of reading them from [`view_grid`].
     pub added_up_per_pixel: bool,
-    /// Every pixel of an open sea in a wind follows its ray to it, as through a spyglass, instead of only finding it on
-    /// the mesh. On an M1 Pro that took 120 ms of each picture.
+    /// Every pixel of an open sea in a wind follows its ray to it, instead of only finding it on the mesh. On an M1 Pro
+    /// that took 120 ms of each picture, and 250 ms through a spyglass in a storm.
     pub rays: bool,
     /// Where the prepass isn't right to a hair, rays aren't followed once more.
     pub without_second_look: bool,
@@ -852,9 +852,11 @@ fn update(
     let windy = prepared.swell.ripples.is_some();
     // The shore's waves are drawn on the mesh, which the points don't know about. Only the light reads them there.
     let open = windy && prepared.floor.is_none();
-    let traced = if open { work.rays || view.spyglass() } else { terms.pixel > 0.0 };
-    // The sky's light arrives after a few pictures and needs another version of the spyglass's shader.
-    let early = drawn.pictures < SPYGLASS_FIRST && (prepared.swell.traceable || open);
+    let traced = if open { work.rays } else { terms.pixel > 0.0 };
+    // The sky's light arrives after a few pictures and needs another version of the spyglass's shader. A wind's sea
+    // doesn't use that shader, except to compare.
+    let rays_wanted = prepared.swell.traceable || (open && (work.rays || rays_first.0));
+    let early = drawn.pictures < SPYGLASS_FIRST && rays_wanted;
     drawn.pictures += early as u32;
     let first = early && rays_first.0;
     terms.pixel = if traced || first { view.pixel } else { 0.0 };
@@ -883,12 +885,13 @@ fn update(
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
         if cornered {
-            view_grid.place.corners = CornerTerms::new(
+            let (corners, rings) = CornerTerms::new(
                 &view_grid.place,
                 &view,
                 &prepared.straight,
                 &terms.patches[..terms.patch_count as usize],
             );
+            (view_grid.place.corners, view_grid.corners) = (corners, Arc::new(rings));
         }
         let eye = view.eye.as_dvec3() + origin.0;
         let water = prepared.ocean.sample(eye.x, eye.z, frame.0.time).height;
