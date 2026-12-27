@@ -214,6 +214,10 @@ Judged from [ROUND6-SEA-4MS.md](https://github.com/SAAF1/Game-engine/blob/gemini
 - **Take, for the look:** water on deck that stays, sloshes and parts around the guns. A small height map per deck may do it better than Gemini's blobs, which can look like mercury.
 - **No:** columns of the screen from front to back (a rolling camera breaks it), a sea made of repeated 3D waves (seams, and ships would float wrong), a quarter of the sea per picture (smears, and we build pictures up over time already).
 
+**Real water in a box, for a tenth of the cost.** `@saaf1` found a clip by @mogmek on X: 8 million particles, drawn as a volume, "105 fps" on a machine that isn't named. It is a small tank, and its curl, white burst and falling threads are what our storm lacks. Two ways to get that look, cheapest first:
+1. **Work it out once, play it back.** Run such a tank slowly in the cloud, store a breaking crest, a bow burst and a wave over the rail as moving meshes with drops and foam, and place them where our own waves break or hit. In the game it costs what a small mesh and some spray cost. Several versions, turned, scaled and blended, so nobody sees a repeat.
+2. **A small live tank around the player's ship only,** with a few hundred thousand particles or fewer, for what a recording can't know: water that sloshes on this deck and parts around that gun. Only if the height map per deck isn't enough.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
