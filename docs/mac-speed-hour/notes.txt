@@ -57,3 +57,10 @@ MAC-LOOP, JOB 1-open-sea
 - Second try, 09:55. Part 1: 6 pictures of the ship window while it measured, all different, so it moves. In the one I looked at
   (first line "everything") the sea is there with waves and foam, and no black squares. There are graphics card times.
 - Part 2, 09:59: 3 pictures of the ship window in the first line "everything", all different, so it moves. There are graphics card times.
+
+MAC-LOOP, JOB 2-beside-the-picture: none of its parts measured anything, the surfaces were not found under jobs/mac-speed-test/out.
+MAC-LOOP, JOB 2b-beside-the-picture
+- This Mac still runs the first loop.sh, with the link source/out described above. The newer loop.sh (copying scenarios) is not in use.
+  For 2b that makes no difference: "scenarios/../out/.." leads to mac-speed-test/scenarios either way.
+- Part 1: while loading (10:02:40 to 10:02:49) six pictures were the same, with sea and sky but no ship yet. While measuring
+  (10:03:08) three pictures were all different, so it moves.
