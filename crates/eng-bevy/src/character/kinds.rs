@@ -47,6 +47,15 @@ impl Kind {
     }
 }
 
+/// Only some of the men who share a model wear this part: those between two shares of all men, 0 to 1.
+pub fn read_worn(extras: &str) -> Option<[f32; 2]> {
+    #[derive(Deserialize)]
+    struct Extras {
+        worn: [f32; 2],
+    }
+    serde_json::from_str::<Extras>(extras).ok().map(|extras| extras.worn)
+}
+
 /// How many colours there can be to choose from.
 const MOST: usize = 8;
 
@@ -125,6 +134,8 @@ mod tests {
         );
         assert_eq!(Kind::read(r#"{"kind":"hair"}"#), Some(Kind::Hair));
         assert_eq!(Kind::read(r#"{"kind":"strands"}"#), Some(Kind::Strands));
+        assert_eq!(read_worn(cloth), None);
+        assert_eq!(read_worn(r#"{"kind":"cloth","worn":[0.3,0.55]}"#), Some([0.3, 0.55]));
         let small = r#"{"kind":"small","sheen":0.35,"thin":0.15}"#;
         assert_eq!(Kind::read(small), Some(Kind::Small { sheen: 0.35, thin: 0.15 }));
     }
