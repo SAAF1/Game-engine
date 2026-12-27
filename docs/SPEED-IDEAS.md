@@ -411,16 +411,15 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 **Rules that keep it honest:** depth follows the distance to any player and what can touch what, **never where a camera looks**: turning round mustn't change a battle, and saves, replays and two players depend on it ([ADR-010](decisions/ADR-010-keep-multiplayer-possible.md)). Numbers carry over in both directions: three men lost far away are missing when one comes near. A ship close enough to be boarded or watched through a spyglass has her men back before one can see it.
 
-**What does follow the look** (`@saaf1`, the same day): everything that exists only for the picture. Look away and a man, a ship or a wave keeps only its place and what it is doing. Look back and it is there in the same picture, because a pose is a function of the clock: nothing has to catch up. This holds for every lens, so a spyglass drops all that lies outside it. Checked in the code of `night/men` (af46c9a9):
+**What does follow the look** (`@saaf1`, the same day): everything that exists only for the picture. Look away and a man, a ship or a wave keeps only its place and what it is doing. Look back and it is there in the same picture, because a pose is a function of the clock: nothing has to catch up. This holds for every lens, so a spyglass drops all that lies outside it. Checked in the code of `night/speed` (3def1d62):
 
 | | Outside the view |
 |---|---|
 | Meshes, and the points of the sea | Not drawn. The sea's points cover only the view |
-| **A man's bones** | **Still moved in every picture:** `keep_time` in `character/moves.rs` rests only men whom the game itself has hidden. To do |
-| Shadows into the view | Drawn, as they must be. Leaving out the ones that can't reach it exists, but saved nothing on the Mac |
-| The mirror on the water | Has its own view. A man out of sight can still be mirrored |
-
-So a man may rest only if the camera, the mirror and his shadow all do without him, with a margin for a fast turn. It saves the processor's time, not the graphics card's.
+| A man's bones | Rest, unless his shadow can fall into the view (`place_things` in `scene.rs`) |
+| **The same, with a lamp in the scene** | **All men are kept moving:** one lamp anywhere turns the rule off. To do before cannons flash |
+| Shadows into the view | Drawn, as they must be |
+| The mirror on the water | Has its own view. Whether a resting man is missing from it isn't checked |
 
 **What it gives:** drawing, at most what men cost now, 2 to 7 ms a picture, and more once smoke hides whole ships. Simulating runs beside the picture, so there it buys larger battles rather than a faster picture. Crew logic belongs to the game, the switch between depths to the engine. The hidden things come first, the crew's depths with the fighting.
 
