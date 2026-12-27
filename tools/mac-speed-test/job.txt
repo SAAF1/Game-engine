@@ -1,5 +1,23 @@
-job 18-sunset-storm-and-four-ships
-commit 0d4929f7793cf6612cc4a11ac453949ed24b49b3
-scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test s --size 2560x1440 --minutes 2
-scenarios/storm.scenario.ron --quality medium --mirror --mac-test s --size 2560x1440 --minutes 2
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --wet 1 --mirror --mac-test n --size 2560x1440 --minutes 3
+job 19-does-the-card-still-hang
+commit 537a352b5b1e19ab74e93781870d6575f1735578
+note Parts 1 to 18 only start the program and stop. Odd parts draw the first ten pictures the old way, even parts the new way. For the AI on the Mac: please count the GPU hangs in macOS's log for each part, and write them into notes.txt.
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w --rays-first
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test w
+scenarios/battle.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test t
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test t
