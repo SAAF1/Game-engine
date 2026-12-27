@@ -320,6 +320,8 @@ pub struct Frame {
     pub characters: Vec<Named<Pose>>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
+    /// What met the water in this step. See `Splash` in `eng-sim`.
+    pub splashes: Vec<Splash>,
 }
 
 #[derive(Debug, thiserror::Error)]
