@@ -117,6 +117,7 @@ struct Sea {
     rain: f32,
     steepest: f32,
     windy: u32,
+    foam_grid: vec4<f32>,
     wakes: array<WakeTerm, 8>,
     shore: ShoreTerm,
     bursts: array<Burst, 16>,
@@ -1102,7 +1103,7 @@ const FAR_LIGHT: f32 = 1.45;
 
 /// Share of the measured threshold at which crests turn white. Below 1 there are more white caps than were counted at
 /// sea, mostly in a breeze: a gale has plenty already.
-const CAPS: f32 = 0.8;
+const CAPS: f32 = 0.93;
 
 /// Tint of murky northern water.
 const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
@@ -1272,19 +1273,20 @@ fn foam(rest: vec2<f32>, amount: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     }
     let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 0.5 + vec2(0.13, 0.07) * sea.time;
     let at = rest + drift + sea.noise_origin;
-    // Also four times as large, and turned, so that no one sees the pattern repeat.
-    let wide = textureSampleGrad(lace, ripple_sampler, at.yx / (4.0 * LACE_TILE), dx.yx / (4.0 * LACE_TILE), dy.yx / (4.0 * LACE_TILE));
+    // Also larger and turned, so that no one sees the pattern repeat. A wind draws this one out into streaks.
+    let grid = mat2x2(sea.foam_grid.xz, sea.foam_grid.yw);
+    let wide = textureSampleGrad(lace, ripple_sampler, grid * at, grid * dx, grid * dy);
     let near = textureSampleGrad(lace, ripple_sampler, at / LACE_TILE, dx / LACE_TILE, dy / LACE_TILE);
     // It never closes quite.
     let much = 0.94 * saturate(amount);
-    let local = saturate(much + 2.6 * much * (1.0 - much) * (wide.x - 0.5));
+    let local = saturate(much + 3.6 * much * (1.0 - much) * (wide.x - 0.5));
     // Where a pixel holds many strands, how many of them are white.
-    let soft = 0.09 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
+    let soft = 0.15 + 1.7 * sqrt(max(near.y - near.x * near.x, 0.0));
     let over = near.x - (1.0 - local);
     // Fine bubbles drift off the strands, a thin veil that water shows through.
-    let veil = 0.3 * smoothstep(-0.4, 0.05, over);
+    let veil = 0.35 * smoothstep(-0.55, 0.1, over);
     let cover = max(smoothstep(-soft, soft, over), veil) * smoothstep(0.0, 0.05, local);
-    return Foam(cover, saturate(0.2 + over / 0.5) * (0.7 + 0.3 * wide.x), 2.0 * near.zw * cover);
+    return Foam(cover, saturate(0.1 + over / 0.7) * (0.6 + 0.4 * wide.x), 2.0 * near.zw * cover);
 }
 
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
@@ -1873,7 +1875,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         // Far away, where the parts are too small to see, show how much of them is above the threshold.
         let lost = 0.36 * water.unseen + 0.217 * max(streak.y - streak.x * streak.x, 0.0);
         // A narrow edge and a full middle, or caps would be gray smears. Holes stay in all of it.
-        let soft = 0.6 + sqrt(lost);
+        let soft = 1.2 + sqrt(lost);
         breaking = min(1.35 * smoothstep(-soft, soft, mixed - CAPS * sea.whitecaps), 0.72);
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The

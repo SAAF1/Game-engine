@@ -1453,3 +1453,20 @@ fn motion_vectors_follow_the_water() {
     let wind = wind::wind_sea(1);
     motion_is_true(&mut open(&wind), &wind, 50.0, DVec3::Y * 12.0, look);
 }
+
+/// The pattern must fit the noise's period, or foam jumps when a ship crosses into the next one.
+#[test]
+fn foam_streaks_follow_the_wind_and_repeat_with_the_noise() {
+    for degrees in [0.0, 33.0, 145.0, 290.0f64] {
+        let heading = degrees.to_radians();
+        let grid = super::foam_grid(Some(heading));
+        let turns = |x: f64, z: f64| {
+            let grid = grid.to_array().map(f64::from);
+            (grid[0] * x + grid[1] * z).hypot(grid[2] * x + grid[3] * z)
+        };
+        let (sin, cos) = heading.sin_cos();
+        let (along, across) = (turns(sin, -cos), turns(cos, sin));
+        assert!((across / along - 4.0).abs() < 0.2, "{degrees} degrees: {along} along the wind, {across} across it");
+        assert!(grid.to_array().iter().all(|v| (v * super::NOISE_PERIOD as f32).fract() == 0.0), "{grid}");
+    }
+}

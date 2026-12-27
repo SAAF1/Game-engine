@@ -173,8 +173,19 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Old grey wood is a little warmer, on decks and rails too.
 - Outside this job's files: all of it is in `surface/surface.wesl` (Rain's directory). It changes every dark wooden wall drawn with that material, on land too.
 - Cost: one more noise per pixel, only on dark wood. Not measured on a Mac. No switch of its own; surfaces with no `grain` don't pay for it.
-- Left: the target's hull is darker toward the water. The shader doesn't know where the water is.
 - Tried without success: stripping light planks too, which bleached the upper side and the red bulwark. Only darkening the tar, which changed nothing, since what one saw was the sun in it.
+
+**Step 6a, storm foam.** Picture: [`foam.jpg`](../../docs/pictures/2026-12-27-night/look/foam.jpg), without smoothing over time.
+- Patches thin out into lace instead of ending at an outline, strands have softer edges, and thin foam lets more water through.
+- The foam pattern's larger copy is drawn out four times along the wind (`foam_grid` in `water/mod.rs`), so foam tears into streaks. Without a wind it lies as before.
+- As much foam in all as before at 18 to 20 m/s. In a breeze up to a tenth less (worked out, not counted in pictures).
+- Cost: none expected. It reads the same pictures as often as before. Not measured on a Mac.
+- Left: foam far off to the right still lies in pale, flat stripes.
+
+**Step 6b, damp planks.** Picture: [`hull-damp.jpg`](../../docs/pictures/2026-12-27-night/look/hull-damp.jpg). It was taken with the band at 0.5; it is 0.65 now, a little darker.
+- Splash's film already knows how high the water has reached lately. Above that edge it now darkens the planks for another metre, less and less.
+- Outside this job's files: two lines in `water/film.wesl` (`damp`).
+- Cost: one `smoothstep` per pixel of film. It goes away with the film.
 
 ### Shore
 **Step 1, no wall of water: done.**
