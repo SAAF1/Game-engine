@@ -4,6 +4,10 @@
 //! objects. It gets the joined picture, and adds what belongs to the finished one: glare, tones, sharpness, grain.
 //! Bevy has `MainPassResolutionOverride` for this, but its ambient occlusion doesn't know about it.
 
+use super::{
+    last::OneLastStep,
+    rain::{RainInJoin, draw_rain},
+};
 use crate::scene::SceneCamera;
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
@@ -43,6 +47,8 @@ pub struct Joined {
     pub share: f32,
     /// See [`SkipEmptyPass`].
     skip: bool,
+    /// See [`OneLastStep`].
+    one_step: bool,
     /// Start again, because the last pictures have nothing to do with the next one.
     pub fresh: bool,
 }
@@ -52,6 +58,8 @@ pub struct Joined {
 pub struct Joining {
     pub(super) scene: Entity,
     skip: bool,
+    /// See [`OneLastStep`].
+    pub(super) one_step: bool,
     fresh: bool,
     work: JoinWork,
 }
@@ -102,7 +110,10 @@ pub struct Shifted(pub RenderTarget);
 
 /// The same in the render world.
 #[derive(Component, Clone, Copy)]
-pub struct Shifting;
+pub struct Shifting {
+    /// Whether rain falls while the picture is joined, and not in a step of its own.
+    pub(super) with_rain: bool,
+}
 
 impl SyncComponent<RenderApp> for Joined {
     type Target = (Joining, Histories);
@@ -148,9 +159,11 @@ pub fn split(
     target: Option<&RenderTarget>,
     order: isize,
     share: f32,
-    skip: bool,
+    (SkipEmptyPass(skip), OneLastStep(one_step)): (SkipEmptyPass, OneLastStep),
 ) -> Entity {
     let target = target.cloned().unwrap_or_default();
+    // Nothing would read what it writes.
+    let skip = skip || one_step;
     commands.entity(scene).insert((
         Shifted(target.clone()),
         // Its picture stays in the texture it was drawn in, where the second camera finds it. Without a target Bevy
@@ -172,7 +185,7 @@ pub fn split(
     ));
     commands
         .spawn((
-            Joined { scene, share, skip, fresh: true },
+            Joined { scene, share, skip, one_step, fresh: true },
             Camera2d,
             Camera {
                 order,
@@ -240,8 +253,14 @@ fn extract(
 ) {
     for (camera, joined) in &cameras {
         let Ok(scene) = scenes.get(joined.scene) else { continue };
-        commands.entity(camera).insert(Joining { scene, skip: joined.skip, fresh: joined.fresh, work: **work });
-        commands.entity(scene).insert(Shifting);
+        commands.entity(camera).insert(Joining {
+            scene,
+            skip: joined.skip,
+            one_step: joined.one_step,
+            fresh: joined.fresh,
+            work: **work,
+        });
+        commands.entity(scene).insert(Shifting { with_rain: joined.one_step });
     }
 }
 
@@ -383,10 +402,10 @@ fn prepare(
     }
 }
 
-const HDR: TextureFormat = TextureFormat::Rgba16Float;
+pub(super) const HDR: TextureFormat = TextureFormat::Rgba16Float;
 /// Two depths and nothing else, because this is as large as the finished picture. Half as many digits as a depth are enough
 /// to tell whether something was as far away to 4%: they run out tens of kilometres from the eye.
-const NEAREST: TextureFormat = TextureFormat::Rg16Float;
+pub(super) const NEAREST: TextureFormat = TextureFormat::Rg16Float;
 
 pub(super) fn join(
     view: ViewQuery<(&ViewTarget, &Joining, &Histories)>,
@@ -394,6 +413,7 @@ pub(super) fn join(
     pipeline: Option<Res<Pipeline>>,
     pipelines: Res<PipelineCache>,
     queue: Res<RenderQueue>,
+    rain: RainInJoin,
     mut ctx: RenderContext,
 ) {
     let (target, joining, histories) = view.into_inner();
@@ -430,6 +450,7 @@ pub(super) fn join(
     let attach = |view| {
         Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations::default() })
     };
+    let rain = joining.one_step.then(|| rain.ready(joining.scene, &mut ctx)).flatten();
     let picture = target.post_process_write();
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("join"),
@@ -443,4 +464,7 @@ pub(super) fn join(
     pass.set_pipeline(ready);
     pass.set_bind_group(0, &bindings, &[]);
     pass.draw(0..3, 0..1);
+    if let Some(rain) = &rain {
+        draw_rain(rain, &mut pass);
+    }
 }

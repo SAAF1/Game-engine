@@ -1,12 +1,13 @@
 //! The dearest camera again, in Medium, with one thing changed at a time. Each change is one line of the report.
 //! Whatever goes wrong with one of them only costs that line.
 
+use self::answers::{Answer, Answers};
 use super::{
     memory::{Memory, memory},
     *,
 };
 use crate::{
-    cinema::{Cinema, DrawnShare, JoinWork, Occlusion, SkipEmptyPass},
+    cinema::{Cinema, DrawnShare, JoinWork, Occlusion, OneLastStep, OverheadLight, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{Crowd, LeftOut, SceneCamera, Thing},
@@ -18,10 +19,11 @@ use crate::{
 use bevy::{
     core_pipeline::{Skybox, tonemapping::Tonemapping},
     ecs::{entity_disabling::Disabled, query::Allow},
-    render::renderer::RenderDevice,
+    render::renderer::{RenderDevice, RenderQueue},
 };
 use eng_physics::Layer;
 
+mod answers;
 mod parts;
 
 /// The one with the most work, in `benchmark.scenario.ron`. Other scenarios use their first.
@@ -77,6 +79,9 @@ struct Change {
     without_overlay: Option<Overlay>,
     without_sky: bool,
     without_tones: bool,
+    overhead: OverheadLight,
+    /// See [`OneLastStep`].
+    many_last_steps: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,6 +134,8 @@ fn changes(kind: Kind) -> Vec<Change> {
         without_overlay: None,
         without_sky: false,
         without_tones: false,
+        overhead: OverheadLight::default(),
+        many_last_steps: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -280,6 +287,7 @@ pub(super) struct Extra {
     renders: Vec<(usize, f32)>,
     /// Before a part of the test is measured, everything it will draw is drawn once, so that all shaders are there.
     warming: bool,
+    answers: Answers,
 }
 
 impl Extra {
@@ -308,6 +316,7 @@ impl Extra {
             render: Vec::new(),
             renders: Vec::new(),
             warming: false,
+            answers: Answers::default(),
         }
     }
 
@@ -368,9 +377,15 @@ fn switch(
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
+    (mut overhead, mut one_step): (ResMut<OverheadLight>, ResMut<OneLastStep>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
-    (mut less, mut skip, mut crowd, mut join): (ResMut<LessInShadows>, ResMut<SkipEmptyPass>, ResMut<Crowd>, ResMut<JoinWork>),
+    (mut less, mut skip, mut crowd, mut join): (
+        ResMut<LessInShadows>,
+        ResMut<SkipEmptyPass>,
+        ResMut<Crowd>,
+        ResMut<JoinWork>,
+    ),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
@@ -420,6 +435,8 @@ fn switch(
     limits.set_if_neq(OtherLimits(change.limits));
     less.set_if_neq(change.less_in_shadows);
     join.set_if_neq(change.join);
+    overhead.set_if_neq(change.overhead);
+    one_step.set_if_neq(OneLastStep(!change.many_last_steps));
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -469,12 +486,18 @@ fn switch(
     extra.go(Step::Settle);
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn measure(
     mut extra: ResMut<Extra>,
     mut bench: ResMut<Bench>,
     time: Res<Time<Real>>,
-    (gpu, main, render, device): (Res<GpuTimes>, Res<MainThread>, Res<RenderThread>, Res<RenderDevice>),
+    (gpu, main, render, device, queue): (
+        Res<GpuTimes>,
+        Res<MainThread>,
+        Res<RenderThread>,
+        Res<RenderDevice>,
+        Res<RenderQueue>,
+    ),
     people: Query<(&Thing, &Visibility)>,
     shown: Res<Shown>,
     mut occluded: MessageReader<WindowOccluded>,
@@ -486,10 +509,29 @@ fn measure(
     let frame = time.delta_secs().max(f32::EPSILON);
     bench.running += frame;
     let occluded = occluded.read().last().map(|now| now.occluded);
+    if extra.warming {
+        let what = extra.changes.get(extra.current).map_or("the end", |change| change.name);
+        match extra.answers.look(&queue, frame) {
+            Answer::Fine => {}
+            Answer::Late(seconds) => {
+                let picture = extra.pictures;
+                bench.add(&format!("  the card took {seconds:.2} s, at picture {picture} of \"{what}\"\n"));
+            }
+            Answer::Never => {
+                bench.add(&format!(
+                    "\nThe graphics card stopped answering while \"{what}\" was drawn. NOTHING MEASURED.\n"
+                ));
+                _ = bench.finish();
+                exit.write(AppExit::error());
+                return;
+            }
+        }
+    }
     let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded, frame);
     if extra.step == Step::Next {
         if extra.warming {
-            if extra.current < extra.changes.len() {
+            if let Some(change) = extra.changes.get(extra.current) {
+                println!("drawn once: {}", change.name);
                 extra.go(Step::Switch);
                 return;
             }

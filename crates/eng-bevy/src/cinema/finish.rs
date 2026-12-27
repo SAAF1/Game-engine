@@ -37,10 +37,10 @@ pub struct Finish {
 /// The same for the shader, plus which film frame it is. Film runs at 24 a second.
 #[derive(Component, ShaderType, Clone, Copy)]
 pub struct FinishTerms {
-    grain: f32,
-    corners: f32,
-    sharpness: f32,
-    frame: u32,
+    pub(super) grain: f32,
+    pub(super) corners: f32,
+    pub(super) sharpness: f32,
+    pub(super) frame: u32,
 }
 
 impl SyncComponent<RenderApp> for Finish {
