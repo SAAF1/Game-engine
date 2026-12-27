@@ -48,4 +48,8 @@ Otherwise show the owner the text of the files to paste into the other chat.
 After the last part, `git fetch origin claude/relaxed-mccarthy-flg182` and read "Which package" there again. If it names a newer run and the owner still has time, do steps 2 to 4 with it in a new folder. Otherwise tell the owner that the Mac is free again, and give the three most important numbers in plain words.
 
 ## Which package
-Not ready yet. This line will name the run and its checksum.
+- `RUN`: `52107484423`
+- `NAME`: `mac-speed-test`
+- `SUM`: `9cf697d97aca584edff8004af5215429faef0766c3835c72cf0ed9d8266cd081`
+
+`commit.txt` in it starts with `33fc8bfb`.
