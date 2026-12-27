@@ -1,6 +1,6 @@
 # REQ: Water that breaks, splashes and wets things
 
-- **Status:** OPEN, waits for `@saaf1` to say when
+- **Status:** IN PROGRESS: [`TASK-night-water.md`](../tasks/TASK-night-water.md)
 - **From:** `@saaf1`, looking at a storm on a Mac on 2026-12-27, build affb6b4a (branch `claude/relaxed-mccarthy-flg182`)
 - **Crate:** `eng-bevy` (`water/`, `surface/`), later the simulation too
 
