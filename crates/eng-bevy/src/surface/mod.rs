@@ -194,6 +194,7 @@ fn dress(
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
+    let mut cloth = Vec::new();
     for (entity, material, extras, mesh) in &parts {
         let look = match read(&extras.value) {
             Ok(Some(look)) => look,
@@ -225,14 +226,11 @@ fn dress(
         if look.translucent > 0.0 {
             // Without this, Bevy lets sunlight shine through from behind even where something stands in its way.
             commands.entity(entity).insert(TransmittedShadowReceiver);
-            if let Some(mut mesh) = mesh.and_then(|mesh| meshes.get_mut(&mesh.0))
-                && !mesh.contains_attribute(Mesh::ATTRIBUTE_COLOR)
-            {
-                sails::mark(&mut mesh);
-            }
+            cloth.extend(mesh.map(|mesh| mesh.id()));
         }
         commands.entity(entity).remove::<MeshMaterial3d<StandardMaterial>>().insert(MeshMaterial3d(handle.clone()));
     }
+    sails::mark(cloth, &mut meshes);
 }
 
 /// Gives every surface a new material, because one that is already drawn keeps its shader.

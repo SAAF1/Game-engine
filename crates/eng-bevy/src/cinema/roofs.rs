@@ -148,7 +148,8 @@ pub(super) fn measure(
         let Ok((thing, Thing::Object(_), at)) = things.get(above.parent()) else { continue };
         let Some(finest) = model.finest() else { continue };
         let into = at.affine().inverse();
-        let (mut triangles, mut edges) = (Vec::new(), Vec::new());
+        // A sail may be cut into several meshes, and the cut is no foot. So all cloth is looked at together.
+        let (mut triangles, mut sheets, mut edges) = (Vec::new(), Vec::new(), Vec::new());
         for (mesh, at, material, surface) in finest.filter_map(|part| parts.get(part).ok()) {
             let material = match (material, surface, &surfaces) {
                 (Some(material), ..) => plain.get(&material.0),
@@ -161,12 +162,13 @@ pub(super) fn measure(
             let Some(mesh) = meshes.get(&mesh.0).filter(|_| solid || cloth) else { continue };
             let all = all_triangles(mesh, into * at.affine());
             if cloth {
-                drips::feet(&all, &mut edges);
+                sheets.extend(all);
             } else {
                 drips::undersides(&all, &mut edges);
                 triangles.extend(all.into_iter().filter(level));
             }
         }
+        drips::feet(&sheets, &mut edges);
         commands.entity(thing).insert(Measured);
         if roofs.all.len() == MOST {
             warn_once!("more than {MOST} things could keep rain off, so it falls through the others");
