@@ -247,7 +247,7 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 | Finding the exact water for each pixel (rays) | 114 ms more than the mesh, measured | No. Pictures from the deck differ by 0.8 of 255 on average | **Drop**, also in views narrower than 45°, which still do it |
 | The sea in the depth pass, before the color | 2.0, measured | Only through what reads it: smoothing, haze, corner shading | **Test without**, or work the corners out once for both passes |
 | 112 waves, added up anew for every point and picture | 1.9, measured | Near by, yes. Far away, hardly | **Cheapen:** stop where haze hides the sea (now 40 km; *guess* 0.5 to 1), and work out far points every second picture |
-| Short waves in the shape beyond about 50 m, where nothing floats | the reason why the mesh isn't allowed yet | No | **Ask `@saaf1`** for a looser gate 5 there |
+| Short waves in the shape beyond about 50 m, where nothing floats | the reason why the mesh isn't allowed yet | No | **Cheapen:** `@saaf1` allowed it, see [gate 5](specs/SPEC-M1-sea-legs-and-iron.md#gate-5-water-agreement) |
 | Color of the sea: foam, ripples, noise, wakes, light, shadow | 2.4 together, measured. Single parts unknown | Yes, this is what people call water | **Keep near by. Skip far away** what is smaller than a pixel: wake and hull tests, foam pattern, noise |
 | Search through the hull's triangles for each sea pixel | *guess* 0.1 to 0.5 | Only when it is missing | **Cheapen:** only pixels inside a ship's box, or a mask drawn by the ship |
 | Shadows on the sea | *guess* 0.1 to 0.3 | Beside the ship, yes | Only where a ship can cast one |
@@ -257,6 +257,8 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 **Most of a picture's time doesn't follow the pixels.** Four ships and 400 men ([part 1 of `2b`](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-1.txt)): 32.2 ms on the card at 2560×1440, and still 24.8 with a quarter of the pixels. Ships, men and sea in color only fall from 15.3 to 12.4. So triangles and draws are the likely cost there (*guess*), and cheaper shading of the sea alone will save little from the deck. It counts more where the sea fills the view. The 400 men cost 3.5 ms of the card and 4.8 of the frame.
 
 **The simulation beside the picture** instead of in line with it takes the main thread from 22.7 to 10.2 ms in the same scene ([part 2](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-2.txt)). The picture is no faster yet (34.4 and 34.0 ms), because it waits for the card. At 60 pictures a second it would have waited for the processor.
+
+**Even fewer pixels** ([part 3](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-3.txt), two ships and 100 men, 27.0 ms a picture): drawing 25% of them, not 44%, saves 2 to 3 ms, and 33% saves 1 to 2. Fewer corner shading samples and no empty pass save nothing. Not taken: too little for a softer picture.
 
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
 
