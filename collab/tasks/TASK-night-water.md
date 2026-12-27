@@ -328,3 +328,12 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - Also looked at 5 and 10 m/s.
 - Left: no mist or drops above it. Seen close, a few steep spots still show short threads.
 - Tried without success: 900 spray cards that burst up along the landing line (flat beige patches, some floating in the air). A second thin sheet standing up there (a picket fence). The same with real holes (one sees brown beach through the wave).
+
+**Step 9, a white edge and clear gaps on the beach: done.** Pictures, the same moment and camera before and after: [`9-white-edge.jpg`](../../docs/pictures/2026-12-27-night/shore/9-white-edge.jpg), [`9-clear-gaps.jpg`](../../docs/pictures/2026-12-27-night/shore/9-clear-gaps.jpg).
+- The same thin foam lay over the whole beach, under a veil of fine bubbles, and looked like grey haze. Now it lies in patches that move with the water and shrink, and between them one sees the dark stones. The patches last three times as long.
+- Water climbs the beach behind a thick, round roll of foam. While it runs back only a thread is left, and between the stones it lies smooth and mirrors the sky.
+- `water.wesl` only, and only its part for the shore: Look's `foam` is unchanged, its veil is taken away afterwards near a beach.
+- Test: `foam_on_the_beach_has_a_white_edge_and_clear_gaps`. The whitest squares of the beach are 6.5 times as light as the clearest, before 3.4 times. The climbing edge is 2.8 times as light as before.
+- Cost: three more noise lookups for each pixel of water at a shore. Not timed on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- Also looked at 5 and 10 m/s.
+- Left: water between the patches looks a little milky further out. The wet ground above the water still mirrors too little.

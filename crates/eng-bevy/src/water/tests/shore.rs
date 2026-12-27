@@ -36,14 +36,18 @@ fn studio(sea: &SeaState) -> Studio {
 
 /// The beach is drawn too, all white.
 fn white_beach(sea: &SeaState) -> Studio {
+    painted_beach(sea, Color::WHITE)
+}
+
+fn painted_beach(sea: &SeaState, color: Color) -> Studio {
     let mut studio = studio(sea);
     let world = studio.app.world_mut();
     let pose = world.resource::<SceneData>().scenario.objects[0].body.pose;
     let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(160.0, 2.0, 160.0));
-    let white = StandardMaterial { base_color: Color::WHITE, unlit: true, ..default() };
-    let white = world.resource_mut::<Assets<StandardMaterial>>().add(white);
+    let paint = StandardMaterial { base_color: color, unlit: true, ..default() };
+    let paint = world.resource_mut::<Assets<StandardMaterial>>().add(paint);
     let place = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
-    world.spawn((crate::scene::Thing::Object("beach".into()), Mesh3d(mesh), MeshMaterial3d(white), place));
+    world.spawn((crate::scene::Thing::Object("beach".into()), Mesh3d(mesh), MeshMaterial3d(paint), place));
     studio
 }
 
@@ -241,4 +245,47 @@ fn a_rising_wave_is_light_and_green_at_its_top() {
     println!("green light and its share of blue: {top:?} at the top, {foot:?} at the foot");
     assert!(top.0 > 2.0 * foot.0, "a wave is as dark at its top as at its foot");
     assert!(top.1 > 1.03 * foot.1, "a wave is no greener at its top than at its foot");
+}
+
+/// Water runs up a dark beach with a thick white edge, and behind that foam lies in patches with clear water between
+/// them. It once was the same thin foam everywhere, which looked like haze.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn foam_on_the_beach_has_a_white_edge_and_clear_gaps() {
+    let _alone = alone();
+    let mut studio = painted_beach(&windy(20.0), Color::BLACK);
+    let wide = studio.size.x as usize;
+    // Light in each square metre behind the edge, and in the first pixels of water.
+    let (mut squares, mut edge) = (Vec::new(), Vec::new());
+    // While it climbs, and then while it runs back.
+    for time in [30.2, 30.4, 32.0, 32.7, 33.4] {
+        let climbing = time < 31.0;
+        studio.aim(DVec3::ZERO, DVec3::new(4.0, 14.0, 10.0), Vec3::new(0.0, -1.0, -0.7), 0.9, time);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        studio.shoot(WaterChecks::default());
+        let light: Vec<f32> = studio.photograph().into_iter().map(|(.., pixel)| pixel[1]).collect();
+        let mut sums = std::collections::BTreeMap::<_, (f32, u32)>::new();
+        for (at, place) in water.iter().enumerate() {
+            let Some(place) = place.filter(|p| beach(*p) > -0.3) else { continue };
+            // The beach rises to the right.
+            let first = at % wide + 10 < wide && water[at + 10].is_none();
+            if first && climbing {
+                edge.push(light[at]);
+            } else if !first && !climbing {
+                let sum = sums.entry((place.x.floor() as i32, place.z.floor() as i32)).or_default();
+                *sum = (sum.0 + light[at], sum.1 + 1);
+            }
+        }
+        squares.extend(sums.into_values().filter(|(_, n)| *n > 100).map(|(sum, n)| sum / n as f32));
+    }
+    assert!(squares.len() > 100 && edge.len() > 1000, "the picture shows too little water on the beach");
+    let part = |of: &mut Vec<f32>, part: f32| {
+        of.sort_by(f32::total_cmp);
+        of[(part * of.len() as f32) as usize]
+    };
+    let (clear, usual, white) = (part(&mut squares, 0.1), part(&mut squares, 0.5), part(&mut squares, 0.9));
+    let edge = part(&mut edge, 0.5);
+    println!("light in a square metre: {clear}, {usual}, {white}. At the edge: {edge}");
+    assert!(white > 5.0 * clear, "foam lies evenly over the beach");
+    assert!(edge > 2.0 * usual, "the water's edge is not white while it climbs");
 }
