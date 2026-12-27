@@ -200,3 +200,13 @@ MAC-LOOP, JOB 18-sunset-storm-and-four-ships (0d4929f7)
   1.00 s with no hang. So "macOS stops a picture that takes about 1 s" was a guess, and it does not fit. So many at almost exactly 1.00 s may be a
   wait running out rather than real work of the card. What stands: in job 18 part 3 both hangs came in the first pictures of the deck camera
   with everything on, before any change was tried.
+
+MAC-LOOP, JOB 19-does-the-card-still-hang (537a352b)
+- HANGS IN macOS's LOG, PER PART: none in any of the 20 parts. Old way (parts 1, 3, ... 17): 0 of 9. New way (parts 2, 4, ... 18): 0 of 9.
+  Part 19 and 20: 0. The same count, run over job 18, finds the two hangs of part 3.
+- SO THIS DOES NOT SHOW THAT THE NEW WAY CURES IT: the old way didn't hang either. The old way was really used: the logs of the odd parts name
+  the mesh sea only after the first pictures, and list a slow picture for "everything"; compare part 3 and part 4.
+- An idea, not tested: these parts start the same program with the same test again and again, so macOS may already have had the shaders ready.
+  The hangs came in parts with a new version or another test.
+- Part 19 and 20: three different pictures each, all have graphics card times. battle 19.24 ms (18.28 to 20.12), breeze 16.42 ms (15.80 to 16.95).
+- The new way does remove the slow first picture: every odd part lists one of 330 to 422 ms for "everything", no even part lists any.
