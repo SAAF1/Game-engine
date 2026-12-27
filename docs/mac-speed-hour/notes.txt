@@ -237,3 +237,16 @@ MAC-LOOP, JOB 21-new-shaders-every-start (30c303f8)
       A job with the even and odd parts swapped, right after a change to a shader, would be the fair test.
 - Every old start again lists a slowest first picture (313 to 435 ms), no new start does.
 - The owner lets the loop run until about 17:00. It was started again at 15:35, between jobs.
+
+MAC-LOOP, JOB 22-roofs-and-spyglass (c11d93f5)
+- HANGS IN macOS's LOG, PER PART: part 1 (battle): 0. Part 2 (storm through a spyglass): 1, at 15:49:03.814, about 1.5 minutes in, so while
+  measuring, not in the warm-up. The program was not shut out. Part 3 (four ships): 0. Job 21 by part is in its own notes above.
+- PART 2, storm_spyglass, IS VERY SLOW: 303.62 ms (179.33 to 367.39), about 3 pictures a second, 268.93 ms of it the card's. "depth and normals"
+  is 152.63 ms and the step with the sea 99.59 ms. The lines below "everything" vary by more than what they measure, so they say
+  nothing about rain. In the warm-up every change had a slowest picture of 263 to 340 ms.
+- Part 1 to 3: three different pictures each, all have graphics card times.
+- The one last step again (part 1 and 3), now as the change: frame 0.12 ms and 0.37 ms faster with it, with rounds on both sides of zero.
+  In job 17 it was slower in all four test r parts. So with this version there is no clear difference.
+- battle, test r: 19.06 ms (18.64 to 19.87). Four ships, test r: 21.23 ms (20.52 to 22.33), job 17 the same test 21.19 ms.
+- Looked at one picture of part 1 and 3 and two of part 2: no black squares. Through the spyglass the other ship's hull is hidden behind waves
+  in both pictures, only the stern shows in one.
