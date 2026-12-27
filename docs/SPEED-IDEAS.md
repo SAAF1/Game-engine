@@ -520,7 +520,23 @@ So with four ships **about 20 of the card's 29 ms have nothing to do with pixels
 
 **The end of the picture taken apart in the breeze** (job 16 part 5, c4ebf283, one round, so about ±0.5): everything 17.5 ms. Saved from the picture without: joining small pictures 2.3, rain 2.0, the wet mirror 1.8, glow 0.8, tones 0.7, the empty pass 0.4, haze 0.3; all of them 6.5; and nothing built up to full size 8.4. Joining first, then rain: they go into one pass.
 
-**The card gives no times** in the battle with this same test (job 15 part 3, job 16 part 4), from the first line on. The breeze with the same settings is fine, and so is the battle in test k. So it takes the battle and these settings together. Open, and nothing from `night/speed` is merged before it is explained.
+**The card gives no times** in the battle with this same test (job 15 part 3, job 16 part 4), from the first line on. Found by the AI on the Mac ([its notes](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/notes.txt)): the graphics card hangs twice within half a second, about a second after the first pictures, and then macOS ignores all further work. At least eight good runs had one such hang, so it is probably older than this branch and can freeze the viewer too. The cause is open, and nothing from `night/speed` is merged before it is found.
+
+**Overcast without shadow maps: four ships 24.1 → 21.2 ms, breeze 17.5 → 16.4** ([job 17](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/17-one-last-step), 0d4929f7, 2560×1440 at `Medium`, three rounds). Taking the savings back one at a time in the same run:
+| | Four ships, card / frame | Breeze, card / frame |
+|---|---|---|
+| Shadow maps for the light from above | +4.4 / **+5.0 ms** | +0.9 / **+1.7 ms** |
+| Glow, tones and sharpness each in a step of its own, as before | +0.4 / **-0.8** | +1.2 / **-0.5** |
+| No light from above at all | -0.6 / -1.0 | -0.5 / -0.6 |
+
+So the shadow maps were the saving. One last step instead of several moves about a quarter of the bytes and the card does a little less, but pictures don't come sooner: **bytes are not what limits the end of the picture**. Before it stays, it has to be clear why. Still to do for the light without shadows: closed rooms below deck.
+
+**Round 15 of Gemini** ([texts](https://github.com/SAAF1/Game-engine/tree/gemini/round-15/docs/research/round15), [parts](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures/f)), checked against the code:
+- **Bugs in the night branches:** of nine, one is wrong (the "certain" crash of an empty table: `encase` always writes one element) and one was fixed already. Real, and sent to the threads: looking up from under water uses the wrong side of the surface, a loop in `corners.rs` without an end for very odd windows, roughness counted twice where kept waves are missing, and at the shore a `smoothstep` of no width and light below zero.
+- **The end of the picture:** a careful count of bytes, promising 519 → 110 MB for each picture. Job 17 says bytes aren't the limit there, so not next.
+- **Four hundred men:** stored poses again, worth 1.3 ms at most (job 16), so not now. Its order of what tells men apart at 30 m is used: light and dark clothes first, then hats and height, then not moving in step.
+- **What was forgotten:** in [the outline of Milestones 4 to 6](specs/OUTLINE-M4-M6.md#holes-found).
+- **Parts:** smoke in 64 steps lit from six sides, gunfire in 16, foam in four ages that wear into each other, oak dry and wet. Smoke and gunfire are good enough to start the fighting with. All made by its own code, so free of rights.
 
 **Overcast, tried in pictures:** [with the overhead light above, without it below](pictures/2026-12-27-night/lead/overcast-overhead-light-above-without-below.jpg) (`m2_overcast`, `overhead_lux` 3500 and 0). On deck and from outside the two are nearly the same: without it the deck is a little darker and the soft shade under the shrouds and the man is gone. A closed deck below wasn't looked at. So the shadow maps can go in overcast, and little has to be put back.
 
