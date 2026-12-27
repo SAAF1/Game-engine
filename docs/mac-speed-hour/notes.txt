@@ -150,3 +150,24 @@ MAC-LOOP, JOB 15-cheaper-noise-joining-far-water (8c697dc5)
 - Part 1, 2 and 4: three pictures each, all different within each part, so they move. All have graphics card times. Looked at one of each:
   no black squares. Part 2's was taken while the ships were hidden: a smooth grey shape is left where the hull keeps the water out.
 - Same test, job 13 and then this job: four ships (test o) 30.78 to 26.41 ms, flat calm (test q) 17.62 to 15.51 ms.
+
+MAC-LOOP, JOB 16-simpler-far-men (c4ebf283)
+- PART 4 (battle, test n) IS NOT VALID, for the same reason as job 15 part 3: three identical pictures, no graphics card times. Its picture is
+  half drawn: grey and black blocks where the sea, the hull and a sail should be. The 13.59 ms is not a speed.
+- Part 1, 2, 3 and 5: three different pictures each, all have graphics card times. Looked at one of 2, 3 and 5: no black squares.
+- Part 2 against part 3, test h: new men 24.11 ms (23.38 to 25.08), old men 26.77 ms (25.75 to 27.48).
+- battle, valid in part 1 (test k): 22.08 ms (21.14 to 22.57).
+
+WHY THE PICTURE FREEZES: THE GRAPHICS CARD HANGS (read from the Mac's own system log)
+- Job 16 part 4: at 14:26:47.140 macOS reports "Caused GPU Hang Error (kIOGPUCommandBufferCallbackErrorHang)" for eng-view and restarts the card.
+  At 14:26:47.491 it hangs again. From 14:26:47.492 on, every command buffer comes back "SubmissionsIgnored": macOS no longer accepts work
+  from this program. eng-view does not notice, goes on, and measures pictures that are never drawn.
+- Job 15 part 3 is the same: hangs at 14:14:35.491 and 14:14:35.877, then only "SubmissionsIgnored".
+- One hang alone is survived. Eight or more earlier runs had one or a few and still gave times, e.g. at 09:56:57, 10:33:18, 11:44:55, 12:47:26,
+  13:23:21, 13:39:39, 13:41:47, 13:59:39. In both frozen runs two came within 0.4 s, and then the program was shut out.
+- In both frozen runs the hangs came 12 to 13 s after the part began, about 1 s after "Benchmark 3" is printed, so in the warm-up that draws
+  every change once, before anything is measured. The program's own log shows no error. Which drawing hangs is not known.
+- From this morning's first runs there are 25 macOS reports (09:00 to 09:29), the last with "firmware-detected lockup", guilty_dm 2.
+- Suggestions: (1) let eng-view stop with an error when a command buffer fails, so a frozen run can't look fast; (2) let the loop run such a
+  part once more; (3) print a line before each warm-up drawing, so the next hang names its drawing.
+- To see it on a Mac: log show --last 10m --predicate 'process == "eng-view" AND eventMessage CONTAINS "CommandBufferCallbackError"'
