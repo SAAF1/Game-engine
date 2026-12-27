@@ -440,7 +440,7 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 **With one sky and the cheaper rain** ([job 13, part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky/part-4.txt)): **30.8 ms** instead of 37.1. The sea takes 6 to 8 of them, with two ships about 3. Shading, holes for hulls and standing waves are not the reason: each saves 1 ms or nothing.
 
-**Likely the number of corners:** `CornerTerms::new` in `water/corners.rs` packs whole rings and whole spokes closer together for each ship. They cross all over the sea, not only at the ships, with room for up to 1.8 million corners. Wanted: fine water only on each ship's own patch. Not confirmed yet by counting them in this scene.
+**Was thought to be the number of corners:** `CornerTerms::new` in `water/corners.rs` packs whole rings and whole spokes closer together for each ship. They cross all over the sea, not only at the ships, with room for up to 1.8 million corners. Wanted: fine water only on each ship's own patch. Counted since: 330,000 here, 187,000 without ships, so the count alone is not it. See the [fourteenth round](#fourteenth-round-and-every-idea-read-again).
 
 **Measured again without the rock** ([job 11, part 1](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/11-four-ships-fast-sea/part-1.txt), wet decks, old rain): **37.1 ms, no better than the old sea.** Left out one at a time: men 7.3, the sea 6.9, shadows 5.8, rain 5.3, haze 1.6, surface noise 1.3. The sea costs 5.1 ms of the first pass here, against about 1.5 with two ships, so something in it grows with the ships. First suspect: cutting the sea out of every hull, for each pixel. The lines below are from the old sea.
 
@@ -498,7 +498,9 @@ No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 p
 | No shadows at all | 2.0 less | 4.3 less |
 | 1 ship drawn, not 4 | 1.4 less | 0.9 less |
 
-So with four ships **about 20 of the card's 29 ms have nothing to do with pixels** (6.5 is three quarters of what pixels cost, so all pixels cost about 9). They go to points and triangles: the sea's and the men's. Ideas that make a pixel cheaper can't win more than that 9. Leaving out three ships saves next to nothing; our guess is that the sea keeps its fine points around ships that aren't drawn.
+So with four ships **about 20 of the card's 29 ms have nothing to do with pixels** (6.5 is three quarters of what pixels cost, so all pixels cost about 9). They go to points and triangles, or to work done for each of them: the sea's and the men's. Ideas that make a pixel cheaper can't win more than that 9. Leaving out three ships saves next to nothing, because that line only hides them: the sea stays fine around all four.
+
+**Counted since:** this scene's sea has 330,000 corners, 187,000 without ships. So the limit of 1.83 million isn't reached, and the number of corners alone doesn't explain what ships add. Each corner near a far ship added up all waves six times; since 8c697dc5 once. Job 15 on the Mac shows whether that was it.
 
 **What deserves more than we gave it, best first.** "At most" is what we measured for that part; all of it is never won.
 
