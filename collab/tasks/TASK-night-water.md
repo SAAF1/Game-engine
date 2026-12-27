@@ -251,6 +251,16 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Left:** the threads fade out some 15 m away. The dull part of the rail still sparkles in single pixels.
 - **Checks of steps 10 and 11:** of the 258 tests of `eng-bevy` 251 pass, 6 are always left out unless asked for, and 1 fails: `no_crest_is_skipped_in_a_wind`, as on the shared branch; `night/speed` repairs it. `cargo xtask shaders` stopped at `rain.wesl … never used by this scene` before the merge, which Rain repairs; all 77 shaders load when checked by hand.
 
+**Step 12, done: the bow wave no longer covers its own spray.** Pictures: `splash/13-bow-before.jpg` and `13-bow-after.jpg`, the same moment.
+- A blue strip lay across the spray at the bow: the curl of the bow wave was drawn after the drops in front of it. Now the curl comes first, then spray, then splashes (`AFTER_WATER` in `water/spray.rs`). Costs nothing.
+- **Tried and taken back:** thicker mist blown off the crests far away. In low sun it grew tan patches, and at one crest a white lens floated free of the water.
+
+**Step 13, done: the wet mirror looks one way per pixel, not three.** Pictures: `splash/14-mirror-before.jpg` (three ways) and `14-mirror-after.jpg` (one), the same moment, joined over time.
+- Each picture looks another way and joining averages them. In this still the two can't be told apart: they differ by 0.3% on average. I haven't watched it in motion, where joining has less to average. A single picture, not joined, still looks three ways.
+- **Off switches:** `Without.one_mirror_ray` goes back to three, `Without.wet_mirror` leaves the mirror out. In the studio: `--off one_mirror_ray` and `--off wet_mirror`.
+- **The copy stays.** A shader can't read the picture it is writing, and the mirror reads it wherever it finds something on screen. The wet pixels could go to a second picture and be blended in, but that loads and stores the whole picture too, so I expect no gain. Dry pixels already stop after one read.
+- **For the Mac:** please time "three rays for that, not one" beside the wet mirror itself. Nothing here is measured on a graphics card.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
