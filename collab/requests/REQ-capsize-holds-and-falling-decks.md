@@ -18,10 +18,12 @@ The engine must allow ships to capsize, even where no scene does it yet. Never a
 Three more from [round 19](../../docs/research/round19/3-capsize.md), which also has a test in words for each of the eight, and the angles and times of a real brig:
 
 6. **Wind and rudder work as if she were upright.** `sim.rs`, `push_objects`: the push of the wind keeps its full strength at any heel, sails under water feel only air, and the rudder steers in the air. The lead read the code and agrees.
-7. **Water can't get in, so she can't sink.** `buoyancy.rs`: hulls are sealed. Hatches and gun ports under water should let it in, and the air out. Not a mistake but missing.
+7. **Water can't get in, so she can't sink.** `buoyancy.rs`: hulls are sealed. Hatches and gun ports under water should let it in, and the air out. Not a mistake but missing. Water that comes over the rail has no weight either and washes nobody away.
 8. **People stand on wet decks up to 50° of heel.** Boots on wet oak slip at about 22 to 32°.
 
 The other finding of round 17, other bits on other computers, is [REQ-same-bits-on-other-processors](./REQ-same-bits-on-other-processors.md).
+
+**A case to test with:** `target_storm` with 330 km of wind, run on to 180 s. She reaches the shallows at about 85 s, the waves throw her onto the shore, and from 130 s she lies on her side (118° at worst). In the same sea without the shore she heels 25° at most. More runs: "Swell" in [TASK-night-water](../tasks/TASK-night-water.md).
 
 ## Done when
 - [ ] A ship is rolled past 90° by the sea or by a push, floats bottom up, and can come back or sink, with nothing jumping or blowing up
