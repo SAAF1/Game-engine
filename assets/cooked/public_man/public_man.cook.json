@@ -14,6 +14,16 @@
   "ends": [
     "*"
   ],
+  "between": {
+    "2B": [
+      "shirt_LOD2",
+      "trousers_LOD2",
+      "tears_LOD3",
+      "mouth_LOD3",
+      "beard_LOD2",
+      "buttons_LOD3"
+    ]
+  },
   "maxTextureSize": 2048,
   "textures": {
     "hair": {
