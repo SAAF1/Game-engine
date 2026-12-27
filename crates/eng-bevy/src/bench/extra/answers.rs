@@ -7,8 +7,6 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
-/// Seconds. Slower than any picture, quicker than a Mac restarts its card.
-const LATE: f32 = 0.25;
 /// Seconds. Long enough for shaders that are still being made.
 const NEVER: f32 = 10.0;
 
@@ -27,8 +25,6 @@ pub(super) struct Answers {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Answer {
     Fine,
-    /// It answered after so many seconds.
-    Late(f32),
     Never,
 }
 
@@ -47,8 +43,8 @@ impl Answers {
         self.waited += frame.min(LONGEST);
         if answered != self.seen || self.asked == 0 {
             self.seen = answered;
-            let waited = std::mem::take(&mut self.waited);
-            return if waited > LATE && self.asked > 0 { Answer::Late(waited) } else { Answer::Fine };
+            self.waited = 0.0;
+            return Answer::Fine;
         }
         if self.waited > NEVER { Answer::Never } else { Answer::Fine }
     }
@@ -63,7 +59,7 @@ mod tests {
         let mut answers = Answers { asked: 1, ..Default::default() };
         assert_eq!(answers.judge(1, 0.02), Answer::Fine);
         assert_eq!(answers.judge(1, 0.3), Answer::Fine);
-        assert_eq!(answers.judge(2, 0.1), Answer::Late(0.4));
+        assert_eq!(answers.judge(2, 0.1), Answer::Fine);
         let after = (0..20).map(|_| answers.judge(2, NEVER)).position(|answer| answer == Answer::Never);
         assert_eq!(after, Some(10));
     }
