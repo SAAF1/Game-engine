@@ -539,6 +539,8 @@ So the shadow maps were the saving. One last step instead of several moves about
 
 **The breeze again, with crews that differ** ([job 25](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/25-new-crew-and-breeze-again), same settings): breeze 16.9 ms, breeze from above 20.8 (27 to 31 before), four ships 22.3 (21.8 in job 24, about the usual difference between runs). None of three starts of the breeze quit. **The storm by the shore starts at 24 ms and is at 32 to 34 after half a minute, for good.** Other scenes right after it were as quick as ever, so it's the scene and not heat. **Without rain the end of the picture takes 3.5 ms instead of 5.0,** in open water only. Job 26 shows what that is: the grey of far rain 0.5 to 0.9 ms and the falling drops 0.6 to 0.8, both drawn over the whole picture while it is joined. Not the mirror on wet decks, as first thought.
 
+**The spyglass is eight times as fast** ([job 27](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/27-spyglass-on-the-mesh)): storm through a lens of 5 degrees 38 ms, 304 before, and nothing hung. Without the sea 19. The sea's 19 are mostly working out and drawing its corners. The lens of 15 degrees wasn't measured: the viewer quit at the start.
+
 **Spray off the crests costs nothing one can measure** ([job 26](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/26-spray-off-the-crests)): storm 19.6 ms (19.6 before), four ships 22.4 (22.3), breeze 16.9 (16.9).
 
 **Round 16 of Gemini** ([texts](https://github.com/SAAF1/Game-engine/tree/gemini/round-16/docs/research/round16)):
