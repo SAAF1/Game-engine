@@ -269,6 +269,13 @@ Judged from [ROUND8-SEA-STATES-AND-PHENOMENA.md](https://github.com/SAAF1/Game-e
 - **Fits the audit:** in a hurricane the sea ends in spray at 100 to 200 m, so it also needs fewer waves.
 - **Not right:** our ripples aren't the same everywhere, `surface()` already makes gusty patches. Waves that come in sets need no extra factor: a sum of many waves makes them by itself, and one only in the picture would part it from the water ships float on.
 
+## Ninth round: Gemini on calm and unusual water
+Judged from [ROUND9-UNUSUAL-WATER-OPTICS.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND9-UNUSUAL-WATER-OPTICS.md). Also about looks, and its times are guesses too.
+- **Take, after the storm's troughs and foam:** sunlight thrown up by the waves, moving over the shaded side of the hull. One small repeating texture on wood near the water, strong in sun and calm water, nothing in a storm.
+- **Take the idea behind it:** one number for each place says how strong the small ripples are. Rain, the smooth strip behind a ship, gusts and calm patches all change that number, so they cost one read together.
+- **Later:** lanterns stretched over dark water with the night light, the view from under water, light patterns on a shallow bottom, muddy river mouths.
+- **Two swells that cross** belong in the simulation's list of waves, not in the picture alone, or ships would float on other water than one sees.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
