@@ -1,0 +1,10 @@
+// One of the four open seas of seas_storm.scenario.ron: only the strength of wind and swell differs between them,
+// and how far the wind has blown over water: a weak one stops raising waves sooner.
+(wind: Some((
+    wind_speed_10m: 20.0,
+    heading_deg: 210.0,
+    fetch: 150000.0,
+    seed: 1,
+    sharpness: 1.0,
+    swell: [(height: 2.0, period: 9.5, heading_deg: 185.0)],
+)))

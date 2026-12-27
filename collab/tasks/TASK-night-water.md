@@ -371,6 +371,17 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Left: at noon the sun's glitter is a dull, sandy patch instead of white sparks. Bevy's own curve does the same, so it is older than this night. The middle distance is still a bit darker than the target's.
 - Storm pictures with the ship crash the software graphics driver at medium quality, from the second picture on. The cause is in the light of `aboard_film.wesl` (Splash). These pictures were taken with that film switched off.
 
+**Step 6f, golden mist on the hills.** Picture: [`golden-mist.jpg`](../../docs/pictures/2026-12-27-night/look/golden-mist.jpg) (before, after, target, and the storm).
+- Only numbers in `golden-left` and `still-golden-left`: `visibility_km` 1.4, `mist` 1, `haze_glow` 0.8. Hills and horizon sink into warm air, the ship and the water beside her stay clear. No cost.
+- The other `golden` looks are unchanged: they belong to other reference pictures, and I haven't looked at them with these numbers.
+- Left: the target's far headland and its rocky slopes are shapes that our shore doesn't have.
+
+**The five weathers, where we stand.** No change to the sea. Pictures: [`weathers-out.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-out.jpg) (eye 4 m above the water, beside Gemini's `d/`), [`weathers-down.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-down.jpg) (the same place, looking down), [`weathers-deck.jpg`](../../docs/pictures/2026-12-27-night/look/weathers-deck.jpg) (from the deck, and along the shore).
+- New: `scenarios/seas_calm`, `seas_breeze`, `seas_strong` and `seas_storm`, the same ship and cameras in four winds. The shore is `target.scenario.ron` with `--view=54,2.5,52,46,1.1,32,50`, `51.5,4.5,50.5,49.6,0,46.8,50` and `52.59,2.5,55.09,77.59,2.7,42.38,50`. All at 30 s, 640x360, look `golden-left`, `--wet 0.2`.
+- Fine detail under the overcast sky (spread of brightness after taking away a 2 pixel blur), Gemini's and ours, looking out: calm 4.7 and 3.6, breeze 12.3 and 5.5, strong 17.1 and 13.1, storm 19.8 and 14.3. Looking down: 7.2 and 2.7, 14.8 and 6.9, 18.1 and 8.3, 22.6 and 15.5.
+- What is worst, largest first: small waves are soft smudges instead of sharp faces, in every wind; a storm looks hardly higher than a strong wind; foam lies in even white patches without holes, threads and grey; the calm sea is choppy where it should be smooth with a soft mirror, and has a pale and a dark bar at the horizon; the low sun's glitter is a sheet far away; rain hangs in the sky as dark curtains.
+- Looking down our water is half as bright as Gemini's (median 57 and 116 in a breeze).
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Shore
