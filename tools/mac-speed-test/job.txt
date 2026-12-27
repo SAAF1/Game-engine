@@ -1,5 +1,4 @@
-job 14-shadows-and-more-ships
+job 15-what-is-not-pixels
 commit 3def1d62d26c68a83c5e799b6b618ecbf7c3585f
-scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test c --size 2560x1440 --minutes 3
-scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test d --size 2560x1440 --minutes 3
-scenarios/live_sunset.scenario.ron --quality medium --mirror --one-sky --mac-test c --size 2560x1440 --minutes 3
+scenarios/flat_calm.scenario.ron --quality medium --mirror --one-sky --mac-test p --size 2560x1440 --minutes 3
+scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test p --size 2560x1440 --minutes 3
