@@ -164,7 +164,8 @@ fn mist_origin(origin: DVec3, now: f64) -> Vec3 {
 fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Haze)>>,
-    (now, origin): (Extract<Option<Res<CurrentFrame>>>, Extract<Option<Res<Origin>>>),
+    now: Extract<Option<Res<CurrentFrame>>>,
+    origin: Extract<Option<Res<Origin>>>,
 ) {
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
     let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), now);
