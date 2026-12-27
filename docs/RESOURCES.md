@@ -36,7 +36,7 @@ Project pages read on 2026-12-27, nothing was run. For [animation (G5)](./specs/
 - **[Motion Lab](https://patch.gg/blendi/motion-lab): not read,** our network blocks it. Said to be a dragon with 17 animations for Three.js.
 
 ## Jev and its open copies: models that only choose
-Model pages read on 2026-12-27, nothing was run. For [crews with minds of their own](./specs/OUTLINE-M4-M6.md#doors-to-keep-open-minds-and-people), Milestone 5.
+Model pages read on 2026-12-27, nothing was run. For [crews with minds of their own](./LATER.md#sailors-who-decide-for-themselves), Milestone 5.
 - **What:** give it a situation as text and a list of options. It returns how likely each option is, in one go, without writing anything.
 - **The original** isn't open: only through its maker's paid service.
 - **The one to try: [Jev-Style-0.8B-Decision-v3](https://huggingface.co/chaoliangUNSW/Jev-Style-0.8B-Decision-v3).** Apache-2.0, 0.5 to 1.5 GB. Its page gives 1.4 s for ten questions about one long text on an M1 Max, which has a larger graphics chip than the M1 Pro. So a few choices a second at best, on the chip that also draws the picture.

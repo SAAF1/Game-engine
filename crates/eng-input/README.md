@@ -3,6 +3,8 @@
 Commands, plain-name input mappings, delta-only RON recordings, and deterministic replay.
 No Bevy, no clock, no threads, no `unsafe`, and no game words.
 
+**Before you change how people move, act, look or get hurt:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
 ## Core types
 - `Command`: `step: u64`, `player: PlayerId(u32)`, `walk: [f64; 2]` (`[right, ahead]`, length `0..=1`), `look: Look { yaw, pitch }` (radians, absolute — never delta), `jump: bool` (one-step pulse), `height: Option<f64>` (held target height in m, `None` stands up), `climb: Option<f64>` (held climb speed in m/s, `Some(0.0)` holds still, `None` lets go), and `actions: BTreeMap<String, Action>` (`Hold(f64)` or one-step `Pulse(f64)`).
 - **Conventions:** right-handed `+Y` up; yaw `0` faces `-Z`; `+yaw` turns counter-clockwise from above (left); `+pitch` tilts up. Rightward look input turns `-yaw` unless `invert_yaw` is set. `Command::walk_world(max_speed)` converts look-relative walk to world `[x, 0.0, z]` m/s using `libm::sin`/`libm::cos` (no `std` trig).
