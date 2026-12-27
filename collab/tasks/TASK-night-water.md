@@ -85,7 +85,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
-- **Cost:** nothing when dry. With rain, one full-screen pass (the veil: 6 to 12 noise lookups made in the shader, the depth and the sky once) and up to 36,000 small streaks. I expect 0.5 to 1 ms at 2560×1440 on an M1 Pro. **Not measured**, there is no GPU here.
+- **Cost:** nothing when dry. With rain, one full-screen pass (the veil: 6 to 12 noise lookups made in the shader, nine reads of the depth, one of the sky) and up to 36,000 small streaks. I expect 0.5 to 1 ms at 2560×1440 on an M1 Pro. **Not measured**, there is no GPU here.
 - **Off switch:** `rain: Off`, `Few` or `Full` in each quality step of a look. Left out, `low` has `Few` (a third of the drops) and `medium` has `Full`.
 - **Hooks elsewhere:** `cinema/mod.rs` (`make_rain`, `Rainy` in `dress_cameras`), `cinema/file.rs`, `options.rs`, `view.rs`, `capture.rs`, `snapshot.rs`, `studio.rs`, `eng-shot.rs` and `xtask/src/visual/` for the options.
 - **Left:** slanting rain doesn't blow in through doors or under a deck's edge. Only looked at in still pictures, not in a film. The wind is that of the whole scene, without gusts.

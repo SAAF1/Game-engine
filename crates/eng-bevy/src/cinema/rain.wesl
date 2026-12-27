@@ -70,6 +70,17 @@ fn on_picture(place: vec2<f32>) -> vec2<f32> {
     return (place / view.viewport.zw) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
 }
 
+/// The nearest pixel of the picture counts for those outside it, which would be infinitely far away.
+fn depth_at(pixel: vec2<i32>) -> f32 {
+    return textureLoad(depth, clamp(pixel, vec2(0), vec2<i32>(textureDimensions(depth)) - 1), 0);
+}
+
+/// How much of `place` the shaken `pixel` shows. One pixel alone would make rain flicker at the edges of near things.
+fn counts(pixel: vec2<i32>, place: vec2<f32>) -> f32 {
+    let part = saturate(1.5 - abs(vec2<f32>(pixel) + 0.5 - place)) * 0.5;
+    return part.x * part.y;
+}
+
 struct Streak {
     @builtin(position) position: vec4<f32>,
     /// From -1 to 1 across, and the same along.
@@ -158,15 +169,13 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
 
 @fragment
 fn rain_drops(in: Streak) -> @location(0) vec4<f32> {
-    // One pixel of the depth alone would make drops flicker at the edges of near things.
     let still = steady(on_picture(in.position.xy));
     let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
     let middle = vec2<i32>(floor(place));
     var free = 0.0;
     for (var i = 0; i < 9; i++) {
         let at = middle + vec2(i % 3 - 1, i / 3 - 1);
-        let weight = saturate(1.5 - abs(vec2<f32>(at) + 0.5 - place)) * 0.5;
-        free += select(0.0, weight.x * weight.y, in.position.z > textureLoad(depth, at, 0));
+        free += select(0.0, counts(at, place), in.position.z > depth_at(at));
     }
     let across = 1.0 - smoothstep(0.1, 1.0, abs(in.at.x));
     let along = 1.0 - smoothstep(0.55, 1.0, abs(in.at.y));
@@ -215,18 +224,17 @@ fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     }
     // Clouds hang at 900 m.
     let most = min(900.0 / max(ray.y, 0.01), 20000.0);
-    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw - 0.5;
-    let first = vec2<i32>(floor(place));
-    let part = place - floor(place);
+    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
+    let middle = vec2<i32>(floor(place));
     var amount = 0.0;
-    for (var i = 0; i < 4; i++) {
-        let beside = vec2(i & 1, i >> 1u);
-        let weight = select(1.0 - part, part, beside == vec2(1));
-        let code = textureLoad(depth, first + beside, 0);
+    for (var i = 0; i < 9; i++) {
+        let at = middle + vec2(i % 3 - 1, i / 3 - 1);
+        let weight = counts(at, place);
+        let code = depth_at(at);
         let seen = min(length(away) * 0.001 / max(code, 1e-9), most);
         // Metres of it in each shell. The first begins where drops are streaks.
         let reach = clamp(vec3(seen) - vec3(12.0, 50.0, 180.0), vec3(0.0), vec3(38.0, 130.0, 20000.0));
-        amount += weight.x * weight.y * (1.0 - exp(-rain.density * dot(reach, thick)));
+        amount += weight * (1.0 - exp(-rain.density * dot(reach, thick)));
     }
     // The thicker it falls ahead, the less light comes through to the eye.
     let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)));
