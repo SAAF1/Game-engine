@@ -77,3 +77,7 @@ MAC-LOOP, JOB 4-every-kind-of-sea
   says "draw the colliders", so this scene may still need that. Part 1 was NOT run again: please ask for it in the next job.
 - Part 2 to 5: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
   All have graphics card times. I did not look at these pictures for black squares.
+
+MAC-LOOP, JOB 5-only-sea
+- Both parts: three pictures of the ship window each, taken as measuring began, all different, so they move.
+  Both have graphics card times. I did not look at these pictures for black squares.
