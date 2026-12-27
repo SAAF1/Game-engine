@@ -204,3 +204,41 @@ fn no_line_is_drawn_along_the_waters_edge() {
     assert!(steps.len() > 300, "the picture shows too little of the water's edge");
     assert!(middle < 0.12 && most < 0.3, "a line runs along the water's edge");
 }
+
+/// Near its top a wave is thin, so light comes through it from behind, and it is green there. It once was one dark
+/// wall from its foot to its crest.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_rising_wave_is_light_and_green_at_its_top() {
+    let _alone = alone();
+    let mut studio = studio(&windy(20.0));
+    let (mut top, mut foot) = (Vec::new(), Vec::new());
+    for time in [37.6, 38.0, 38.4] {
+        studio.aim(DVec3::ZERO, DVec3::new(1.0, 2.2, 0.0), Vec3::new(-1.0, -0.12, -0.3), 0.9, time);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        studio.shoot(WaterChecks::default());
+        let light = studio.photograph();
+        let near = water.iter().flatten().filter(|p| p.x > -30.0);
+        let highest = near.map(|p| p.y).fold(0.0, f64::max);
+        for (place, (.., [red, green, blue, _])) in water.iter().zip(light) {
+            // Foam is grey.
+            let Some(place) = place.filter(|p| p.x > -30.0 && green > 1.15 * red) else { continue };
+            if place.y > 0.6 * highest {
+                top.push((green, green / blue));
+            } else if place.y < 0.3 * highest && beach(place) < -0.8 {
+                foot.push((green, green / blue));
+            }
+        }
+    }
+    let middle = |of: &mut Vec<(f32, f32)>| {
+        assert!(of.len() > 300, "the picture shows too little of a wave");
+        of.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let light = of[of.len() / 2].0;
+        of.sort_by(|a, b| a.1.total_cmp(&b.1));
+        (light, of[of.len() / 2].1)
+    };
+    let (top, foot) = (middle(&mut top), middle(&mut foot));
+    println!("green light and its share of blue: {top:?} at the top, {foot:?} at the foot");
+    assert!(top.0 > 2.0 * foot.0, "a wave is as dark at its top as at its foot");
+    assert!(top.1 > 1.03 * foot.1, "a wave is no greener at its top than at its foot");
+}

@@ -128,3 +128,12 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **Pictures:** `4-running-up.jpg`, `4-running-back.jpg` (`--camera shore`, 20 m/s). Above step 3, below step 4. Also looked at 5 and 10 m/s.
 - **Tried without success:** fading the whole film of water out towards its edge. Its reflection went too, and a dull brown band ran along the edge.
 - **Left:** the lip of a curl ends in a thin needle for a moment, clearest at 5 and 10 m/s.
+
+**Step 5, a green crest, and no seam between two waves: done.**
+- **Causes:** the water's own colour was lit like a dull solid. A front turned away from the low sun got no light at all, and the ends of a curl, turned towards it, shone as yellow slivers. The seam: where a new wave takes over, the run-up of the last one stopped at once, so the height and the foam jumped.
+- **Fix** (`water.wesl` only): `spread_in` makes the light from within shore water depend mostly on how high the sun stands, and hardly on where the face is turned. Near the top of a steep wave the water turns lighter and green. The tilt along the crest at the ends of a curl is mostly left out of the light. `tongue_at` lets the last run-up and the next one overlap.
+- **Tests:** `a_rising_wave_is_light_and_green_at_its_top` (the top is 2.3 times as light as the foot and 5% greener. It was 1.6 times, and less green than the foot).
+- **Cost:** one more look into the shadow map for each pixel at the shore, and three more noise reads each time a height is worked out near where two waves meet. Not measured on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- **Pictures:** `5-green-crest.jpg` (20 m/s, 38.8 s) and `5-no-seam.jpg` (37.6 s, a part enlarged twice. Both halves have the new green). Also looked at 10 m/s.
+- **Tried without success:** a test for the seam that looks for steps in the depth picture. The mesh rounds the step off, so it passed with the seam too, and it is gone again. The seam was only checked by eye.
+- **Left:** the needle at the end of the lip, and a faint glint where a curl begins.

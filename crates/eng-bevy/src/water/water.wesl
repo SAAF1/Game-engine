@@ -1342,6 +1342,16 @@ fn standing(offshore: f32, depth: f32) -> Stand {
     return Stand(high, tall, mix(0.42, 0.16, smoothstep(0.4, 1.1, tall)));
 }
 
+/// How high the thin tongue of water stands that wave `number` throws up the beach. Before its wave comes, `part` is
+/// below zero.
+fn tongue_at(place: vec2<f32>, number: f32, part: f32, usual: f32, depth: f32) -> f32 {
+    let up = max(usual * climb_of(place + sea.noise_origin, number), 0.01);
+    let left = min(climbed(part) + depth / up, 1.5);
+    // Blunt on its way up, and drawn out thin on its way back.
+    let thick = select(left, 0.24 * pow(max(left, 0.0), mix(0.6, 1.7, smoothstep(0.1, 0.7, part))), left > 0.0);
+    return up * thick - depth;
+}
+
 /// The shore's own waves. Their crests lie where a wave takes equally long to the beach.
 fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     // Below zero on land.
@@ -1364,14 +1374,14 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
 
     // The beach throws the broken wave's water up as a thin tongue.
     let usual = sea.shore.run_up * faces(ground.coast, sea.shore.travel);
-    let up = max(usual * climb_of(place + sea.noise_origin, number), 0.01);
-    let reach = up * climbed(part);
-    let left = min((reach + depth) / up, 1.5);
-    // Blunt on its way up, and drawn out thin on its way back.
-    let thick = select(left, 0.24 * pow(max(left, 0.0), mix(0.6, 1.7, smoothstep(0.1, 0.7, part))), left > 0.0);
-    let tongue = up * thick - depth;
-    let round = 0.3 * up;
-    let height = smooth_max(wave, tongue, round);
+    var tongue = tongue_at(place, number, part, usual, depth);
+    // Where the next one starts, the last one is still running back: without it the water would jump there.
+    if part > 0.7 {
+        tongue = max(tongue, tongue_at(place, number + 1.0, part - 1.0, usual, depth));
+    } else if part < 0.3 {
+        tongue = max(tongue, tongue_at(place, number - 1.0, part + 1.0, usual, depth));
+    }
+    let height = smooth_max(wave, tongue, 0.3 * max(usual, 0.01));
     // The whole tongue slides as one, by the time at the water's edge, and without the smaller bends of the crest: they
     // would tear its foam into streaks.
     let edge = 256.0 + sea.shore.turns - sea.shore.rate * ago + ahead.x + 0.23;
@@ -1682,6 +1692,21 @@ fn shine_through(in: Varyings, normal: vec3<f32>, to_eye: vec3<f32>, thin: f32) 
     return sun.color.rgb * view.exposure * lit * glow * vec3(0.009, 0.034, 0.021);
 }
 
+/// What sunlight a wave at the shore gives back, beyond what a dull solid of its shape would. Light that enters
+/// water spreads in it, so how bright the water is hardly depends on where its face is turned.
+@if(!PREPASS_PIPELINE)
+fn spread_in(world: vec3<f32>, normal: vec3<f32>, at: vec4<f32>, body: vec3<f32>) -> vec3<f32> {
+    if lights.n_directional_lights == 0u {
+        return vec3(0.0);
+    }
+    let sun = lights.directional_lights[0];
+    let solid = saturate(dot(normal, sun.direction_to_light));
+    let water = mix(saturate(sun.direction_to_light.y), solid, 0.1);
+    let depth = (view.view_from_world * vec4(world, 1.0)).z;
+    let lit = fetch_directional_shadow(0u, vec4(world, 1.0), vec3(0.0, 1.0, 0.0), depth, at.xy);
+    return sun.color.rgb * view.exposure * lit * (water - solid) * body / 3.14159265;
+}
+
 // ---------------------------------------------------------------- Picture
 
 @if(!PREPASS_PIPELINE)
@@ -1781,6 +1806,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var leaning = vec3(0.0);
     // How much deeper the water is a little further along the line of sight: much, where a steep front is seen.
     var beyond = 0.0;
+    // How much light comes through a steep wave from behind: much, near its thin top.
+    var thinned = 0.0;
     if ground.share > 0.0 {
         let step = max(0.08, pixel);
         let here = swash(in.rest, ground, 0.0);
@@ -1795,7 +1822,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         beyond = ground.share * max(-dot(own, to_eye.xz), 0.0);
         slope = mix(slope, own + 0.6 * passed.slope + 0.35 * water.slope * smoothstep(0.0, 0.5, depth), ground.share);
         // White from where the front falls over, thinning out behind it until the next wave comes.
-        let front = smoothstep(0.86, 0.97, here.since);
+        let front = max(smoothstep(0.86, 0.97, here.since), 1.0 - smoothstep(0.0, 0.08, here.since));
         let trail = exp(-here.since * 4.5) * (0.35 + 0.9 * noise(in.rest, 0.25));
         let edge = (1.0 - smoothstep(0.02, 0.16, depth)) * (0.45 + 0.4 * (1.0 - smoothstep(0.1, 0.5, here.since)) + 0.4 * front);
         surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.24 + 0.6 * trail), 0.9 * edge);
@@ -1806,10 +1833,16 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             let to_south = shore_water(in.rest + vec2(0.0, step), floor_at(in.rest + vec2(0.0, step))) - at;
             // Instead of the plain wave's slope, which `slope` holds.
             leaning = normalize(cross(to_south, to_east)) - normalize(vec3(-own.x, 1.0, -own.y));
+            // Where a curl begins or ends its wall turns along the beach, and would catch a low sun that the rest of
+            // the wave keeps from it.
+            let lengthwise = vec3(-ground.way.y, 0.0, ground.way.x);
+            leaning -= 0.8 * lengthwise * dot(leaning, lengthwise);
             // The falling sheet is clear water. Only its edge is torn to foam.
             surf = mix(surf, max(0.3 * surf, smoothstep(0.55, 1.0, fall.lip + 0.25 * noise(in.rest, 1.0) - 0.12)), fall.clear);
             surf = max(surf, 0.95 * fall.heap * (0.75 + 0.25 * noise(in.rest + carried, 2.0)));
         }
+        let top = smoothstep(0.1, 0.65, here.height / max(sea.shore.height, 0.1)) * smoothstep(0.15, 0.7, length(own));
+        thinned = ground.share * max(top * (1.0 - fall.hollow), fall.lip);
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // The water carries its foam up the beach and back.
         carried = -ground.coast * ground.share * min(here.carried, 9.0);
@@ -1860,7 +1893,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Over pale ground more light comes back, and what is left of it is green.
     // Northern water is murky, so it is a dull green and not a bright one.
     let shoal = mix(clear, vec3(0.022, 0.06, 0.05), ground.share * exp(-0.25 * max(depth, 0.0)));
-    let body = mix(shoal, vec3(0.08, 0.15, 0.145), 0.75 * max(passed.milky, 0.5 * bubbles));
+    let backlit = mix(shoal, vec3(0.045, 0.13, 0.105), thinned);
+    let body = mix(backlit, vec3(0.08, 0.15, 0.145), 0.75 * max(passed.milky, 0.5 * bubbles));
 
     // How much the water hides of what lies under it. Light goes down to the ground at a steep angle, because
     // water bends it.
@@ -1902,6 +1936,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let share = F_AB(pbr.material.perceptual_roughness, max(dot(pbr.N, to_eye), 0.0001));
     light += vec4(ship.rgb * (0.02 * share.x + share.y), 0.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
+    if ground.share > 0.0 {
+        light += vec4(spread_in(in.world, pbr.N, in.position, body) * ground.share * hides * (1.0 - bubbles), 0.0);
+    }
     // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
     light = vec4(light.rgb * (1.0 - 0.75 * fall.hollow), light.a);
     if hides >= 0.995 {
