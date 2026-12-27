@@ -16,7 +16,7 @@ LEVEL = "_LOD2B"
 # the height has 1.2. Compared in pairs at 1440 lines: closer than this, the next level's hair looks spiky.
 FROM = (1.5, 0.85, 0.45)
 # Triangles of each part that is made simpler. `USED` comes from other levels as it is: a simpler shirt or simpler
-# trousers get dark spots at the collar and in the folds.
+# trousers get dark spots at the collar and in the folds. The same list is `between` in the recipe for tools/cooker.
 PARTS = dict(face=1900, neck=260, eye_r=160, eye_l=160, body=1300, kerchief=900, kerchief_back=100, shirt_back=160, trousers_back=140)
 # Clothes keep their edges, or gaps open where two pieces meet.
 BARE = ["face", "neck", "eye_r", "eye_l", "body"]
