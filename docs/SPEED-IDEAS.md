@@ -375,7 +375,7 @@ The first test of a large battle with the sea as a mesh: a storm, seen from a de
 | 1920×1080 | 4.3 less | 3.9 less |
 | 1280×720 | 8.8 less | 7.7 less |
 
-- **More ships and men cost little.** Two more ships and 300 more men add about 4 ms, so a larger battle is not what stands in the
+- **More ships and men cost little.** Two more ships and 300 more men add about 4 ms, so a larger battle is not what stands in the way.
 - **About 20 ms stay whatever is taken away.** On the chip: choosing and shadows 3.7, depth and normals 6.4, main pass 15.7, end 7.1. The main thread takes 9.8 beside that. This fixed part is now the target.
 
 ## What multiplies, what overlaps
