@@ -1,5 +1,8 @@
-job 12-where-the-rest-goes
-commit 2d36f6f3f4a170e173cca9f49bee3cbbfefb4969
+job 13-cheaper-rain-one-sky
+commit 3def1d62d26c68a83c5e799b6b618ecbf7c3585f
+scenarios/battle.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 3
 scenarios/breeze.scenario.ron --quality medium --mirror --one-sky --mac-test n --size 2560x1440 --minutes 2
 scenarios/flat_calm.scenario.ron --quality medium --mirror --one-sky --mac-test q --size 2560x1440 --minutes 3
+scenarios/battle_four_ships.scenario.ron --quality medium --wet 1 --mirror --one-sky --mac-test b --size 2560x1440 --minutes 3
+scenarios/battle.scenario.ron --quality medium --mirror --one-sky --no-card-clusters --mac-test k --size 2560x1440 --minutes 2
 scenarios/live_sunset.scenario.ron --quality medium --mirror --one-sky --mac-test k --size 2560x1440 --minutes 2
