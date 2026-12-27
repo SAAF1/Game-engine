@@ -1,0 +1,10 @@
+NOT FINISHED. Please run the benchmark again.
+
+part 2, exit code 1, ended 09:54:34
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+vm.swapusage: total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted)
+System-wide memory free percentage: 53%
