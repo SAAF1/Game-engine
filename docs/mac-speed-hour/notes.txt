@@ -142,3 +142,11 @@ MAC-LOOP, JOB 14-shadows-and-more-ships (3def1d62)
   All have graphics card times. I did not look at these pictures for black squares.
 - Part 3 (live_sunset): the last "everything" took 26.2 ms (26.81 ms of the card), the first 19.7 ms. The cause is not known. pmset showed
   no heat warning when read a minute later. Lines measured late in that part may be off.
+
+MAC-LOOP, JOB 15-cheaper-noise-joining-far-water (8c697dc5)
+- PART 3 (battle, test n) IS NOT VALID. Its three pictures of the ship window are byte for byte the same, so the window stood still, and the
+  card gave no times. The 13.47 ms is not a speed. Nine lines are NOT MEASURED. The same signs as in the first morning runs. Cause not known.
+  It needs another run.
+- Part 1, 2 and 4: three pictures each, all different within each part, so they move. All have graphics card times. Looked at one of each:
+  no black squares. Part 2's was taken while the ships were hidden: a smooth grey shape is left where the hull keeps the water out.
+- Same test, job 13 and then this job: four ships (test o) 30.78 to 26.41 ms, flat calm (test q) 17.62 to 15.51 ms.
