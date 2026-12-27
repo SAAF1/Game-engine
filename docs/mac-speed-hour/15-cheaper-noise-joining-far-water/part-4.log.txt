@@ -1,0 +1,108 @@
+[2m2026-12-27T19:16:29.864758Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-27T19:16:29.865050Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-27T19:16:29.921713Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-27T19:16:29.978876Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T19:16:29.978940Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T19:16:30.009714Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/flat_calm.scenario.ron (65v0)
+[2m2026-12-27T19:16:30.694224Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-27T19:16:35.680015Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: flat_calm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: 
+[2m2026-12-27T19:16:35.735876Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(960, 540), views: 1 }
+[2m2026-12-27T19:16:36.452395Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-27T19:16:36.452696Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(128, 72), views: 1 }
+[2m2026-12-27T19:16:37.163279Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T19:16:37.714209Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(128, 72), views: 1 }
+[2m2026-12-27T19:16:40.164817Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture
+[2m2026-12-27T19:16:41.249627Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 11 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 9.1 ms, graphics card 9.17 ms
+[2m2026-12-27T19:16:46.374199Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T19:16:51.057186Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(128, 72), views: 1 }
+  the usual size (below zero is what pixels cost): -6.36 ms of the graphics card, -6.4 ms of the frame
+  without ships: 1.32 ms of the graphics card, 1.7 ms of the frame
+  without men: 0.46 ms of the graphics card, 0.6 ms of the frame
+  without the sea: 0.20 ms of the graphics card, 0.3 ms of the frame
+  without ropes: 0.20 ms of the graphics card, 0.3 ms of the frame
+  small things and men as coarse as they get: -0.07 ms of the graphics card, -0.1 ms of the frame
+[2m2026-12-27T19:17:41.764431Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture
+[2m2026-12-27T19:17:46.382160Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+  without corner shading and its depth pass: 0.18 ms of the graphics card, 0.2 ms of the frame
+  without shadows: 1.15 ms of the graphics card, 1.3 ms of the frame
+[2m2026-12-27T19:18:00.231696Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+[2m2026-12-27T19:18:04.904161Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(128, 72), views: 1 }
+  the usual size (below zero is what pixels cost): -6.01 ms of the graphics card, -6.1 ms of the frame
+  without ships: 1.67 ms of the graphics card, 2.0 ms of the frame
+  without men: 0.80 ms of the graphics card, 0.9 ms of the frame
+  without the sea: -0.30 ms of the graphics card, 0.0 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything on a tiny picture, one ship: graphics card 9.27 ms (9.12 to 9.60)  frame 9.29 ms (9.11 to 9.52)
+  the usual size (below zero is what pixels cost): graphics card -6.01 ms (-6.36 to -6.01)  frame -6.10 ms (-6.36 to -6.10)
+  without ships: graphics card 1.67 ms (1.32 to 1.67)  frame 1.99 ms (1.73 to 1.99)
+  without men: graphics card 0.80 ms (0.46 to 0.80)  frame 0.87 ms (0.57 to 0.87)
+  without the sea: graphics card 0.20 ms (-0.30 to 0.20)  frame 0.32 ms (0.04 to 0.32)
+  without ropes: graphics card 0.20 ms (0.20 to 0.20)  frame 0.29 ms (0.29 to 0.29)
+  small things and men as coarse as they get: graphics card -0.07 ms (-0.07 to -0.07)  frame -0.06 ms (-0.06 to -0.06)
+  without corner shading and its depth pass: graphics card 0.18 ms (0.18 to 0.18)  frame 0.18 ms (0.18 to 0.18)
+  without shadows: graphics card 1.15 ms (1.15 to 1.15)  frame 1.34 ms (1.34 to 1.34)
+
+Everything, first: 9.17 ms of the graphics card, 9.1 ms of the frame. Last: 9.57 ms of the graphics card, 9.4 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything on a tiny picture, one ship: 9.29 | 5.41 | 8.59 | 9.27 | 2.08 | 0.74 | 0.02 | 1.15 | 5.16 | 2560 x 1440 | 1 men move
+  the usual size (below zero is what pixels cost): 15.47 | 4.87 | 14.89 | 15.50 | 2.03 | 1.12 | 0.02 | 7.45 | 5.04 | 2560 x 1440 | 1 men move
+  without ships: 7.42 | 5.50 | 6.73 | 7.86 | 1.05 | 0.82 | 0.02 | 0.99 | 4.96 | 2560 x 1440 | 1 men move
+  without men: 8.62 | 6.03 | 8.00 | 8.77 | 1.49 | 0.91 | 0.02 | 1.11 | 5.18 | 2560 x 1440 | 0 men move
+  without the sea: 9.41 | 5.79 | 8.70 | 9.85 | 3.08 | 0.46 | 0.02 | 0.96 | 5.18 | 2560 x 1440 | 1 men move
+  without ropes: 8.97 | 5.92 | 8.27 | 9.03 | 2.14 | 0.63 | 0.02 | 1.08 | 5.07 | 2560 x 1440 | 1 men move
+  small things and men as coarse as they get: 9.33 | 5.45 | 8.64 | 9.32 | 2.08 | 0.74 | 0.02 | 1.18 | 5.15 | 2560 x 1440 | 1 men move
+  without corner shading and its depth pass: 9.13 | 5.53 | 8.41 | 9.14 | 2.00 | 0.69 | 0.02 | 1.25 | 5.17 | 2560 x 1440 | 1 men move
+  without shadows: 7.99 | 5.59 | 7.43 | 8.25 | 0.81 | 1.13 | 0.02 | 1.03 | 5.21 | 2560 x 1440 | 1 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything on a tiny picture, one ship: 159 pictures timed (160 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 863 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 43%
+  the usual size (below zero is what pixels cost): 93 pictures timed (95 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 937 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 42%
+  everything on a tiny picture, one ship: 160 pictures timed (161 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 863 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 43%
+  without ships: 188 pictures timed (190 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 866 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 43%
+  everything on a tiny picture, one ship: 159 pictures timed (161 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 866 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 43%
+  without men: 167 pictures timed (169 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 866 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 44%
+  everything on a tiny picture, one ship: 148 pictures timed (150 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 866 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 44%
+  without the sea: 162 pictures timed (163 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 863 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 44%
+  everything on a tiny picture, one ship: 157 pictures timed (158 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 863 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 44%
+  without ropes: 162 pictures timed (163 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 864 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 44%
+  everything on a tiny picture, one ship: 157 pictures timed (158 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 864 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  small things and men as coarse as they get: 157 pictures timed (158 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 864 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  everything on a tiny picture, one ship: 158 pictures timed (159 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 864 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  without corner shading and its depth pass: 160 pictures timed (161 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 863 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  everything on a tiny picture, one ship: 156 pictures timed (157 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 864 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  without shadows: 177 pictures timed (179 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 835 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  everything on a tiny picture, one ship: 155 pictures timed (156 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 864 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  the usual size (below zero is what pixels cost): 95 pictures timed (97 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 938 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  everything on a tiny picture, one ship: 154 pictures timed (155 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 865 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 45%
+  without ships: 187 pictures timed (189 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 867 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 46%
+  everything on a tiny picture, one ship: 152 pictures timed (153 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 865 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 46%
+  without men: 166 pictures timed (168 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 868 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 46%
+  everything on a tiny picture, one ship: 153 pictures timed (154 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 865 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 47%
+  without the sea: 137 pictures timed (138 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 865 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 48%
+  everything on a tiny picture, one ship: 153 pictures timed (154 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 865 MB of 12124 recommended, swap total = 5120.00M  used = 3631.31M  free = 1488.69M  (encrypted), system-wide memory free percentage: 48%
+
+saved in results/part-4.txt
+[2m2026-12-27T19:18:37.136329Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(520795047808)
