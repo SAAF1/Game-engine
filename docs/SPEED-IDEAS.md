@@ -375,7 +375,9 @@ Judged from [ROUND11.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-
 - **Pictures:** one of six arrived, the smoke a minute later. Its smoke is a little too turquoise, but it shows well how the bank lies on the water. The others wait for Gemini's picture limit.
 
 ## Four ships and 400 men, on the Mac
-The first test of a large battle with the sea as a mesh: a storm, seen from a deck at 2560×1440, best quality. On battery; the second run below had the charger and was as fast. Middle of three rounds:
+**Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
+
+A large battle in a storm, seen from a deck at 2560×1440, best quality. On battery; the second run below had the charger and was as fast. Middle of three rounds:
 
 | | Whole picture | Graphics chip |
 |---|---|---|

@@ -17,6 +17,8 @@ ROUND12 was useful. Its far sailors are being built now, and the shared weather 
 | **Storm battle, 4 ships, 400 men** | **34 ms** | see below |
 | Breeze, sea seen from above | 31 ms | **the sea 15, nearly all of it working out the water's color** |
 
+**Correction, 18:20 UTC:** the four-ship test still used the old sea, because a far rock in the scene counted as a shore. It is being measured again. Take its numbers as rough.
+
 **The four-ship battle, and the surprise in it:** three ships fewer save 2 ms at most. 399 men fewer save 5. A quarter of the pixels saves 9. So **about 20 ms stay however few ships and men there are.** Leaving out one thing at a time saves: building the picture up from 44% of its pixels 6.0, the sea 5.4, shadows 5.2, all men 4.9, haze and drizzle 3.3, surface noise 1.5, glow 1.1, mirror and ropes nothing. On the graphics chip: choosing what to draw and shadows 4, first pass for depth 6, main pass 16, the picture's end 7. The processor's main thread takes 10, beside that.
 
 Use one thread per question, all at once. The biggest possible win first:
