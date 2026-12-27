@@ -3,6 +3,7 @@
 
 mod file;
 mod finish;
+mod gleam;
 mod haze;
 mod rain;
 mod roofs;
@@ -12,6 +13,7 @@ mod tests;
 
 pub use file::*;
 pub use finish::Finish;
+pub use gleam::Gleam;
 pub use haze::Haze;
 pub use rain::{Rain, RainDetail, Rainy};
 
@@ -96,7 +98,7 @@ impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
         smooth::replace(app);
-        app.add_plugins((finish::FinishPlugin, haze::HazePlugin, rain::RainPlugin))
+        app.add_plugins((finish::FinishPlugin, haze::HazePlugin, gleam::GleamPlugin, rain::RainPlugin))
             .init_resource::<Without>()
             .init_resource::<Wetness>()
             // Before anything asks for a model.
@@ -373,6 +375,9 @@ fn dress_cameras(
             };
             let (sky, nits) = (sky.reflections.clone(), scan.nits);
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail: step.rain(look.quality) });
+        }
+        if step.wet_mirror(look.quality) {
+            camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });
         }
         if step.finish {
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.

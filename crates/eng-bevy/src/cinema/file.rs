@@ -120,6 +120,9 @@ pub struct Step {
     /// Only counts while it rains. `Few` for `low` and `Full` for `medium` if left out.
     #[serde(default)]
     pub rain: Option<RainDetail>,
+    /// Whether wet floors mirror what stands on them. Only counts while something is wet. Only `medium` does if left out.
+    #[serde(default)]
+    pub wet_mirror: Option<bool>,
     /// How many samples a texture seen at a flat angle may take: 1, 2, 4, 8 or 16.
     pub texture_samples: u16,
     pub glare: bool,
@@ -133,6 +136,10 @@ impl Step {
             Quality::Low => RainDetail::Few,
             Quality::Medium => RainDetail::Full,
         })
+    }
+
+    pub fn wet_mirror(&self, quality: Quality) -> bool {
+        self.wet_mirror.unwrap_or(quality == Quality::Medium)
     }
 }
 

@@ -48,7 +48,9 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Roofs** (`cinema/roofs.rs`) keep drops out: a picture of each object's highest surfaces, taken once from its triangles. Only what is straight
   above counts, because nothing knows where walls are. Land and anything longer than 150 m is no roof, nor is what is narrower than 0.8 m. At most 4 objects count at a time, the nearest.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
-- **Order of effects:** solid things, haze, see-through things, smoothing over frames, rain, glare, tone mapping, then `finish` (sharpness, corners, grain).
+- **Wet floors mirror what stands on them** (`cinema/gleam.rs`), as far as the picture shows it. The surfaces themselves only
+  mirror the sky. It draws nothing while nothing is wet, or with `wet_mirror: false` in a quality step.
+- **Order of effects:** solid things, mirrors on wet floors, haze, see-through things, smoothing over frames, rain, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
 - **Smoothing over frames needs motion from everything that moves.** Bevy does that for ships and people. A material that

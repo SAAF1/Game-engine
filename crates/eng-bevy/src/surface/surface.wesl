@@ -125,7 +125,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var piece = 0.5;
     var edge = 0.0;
     var corner = 0.0;
+    var rope = 0.0;
 @if(VERTEX_UVS_B) {
+    rope = f32(in.uv_b.y > 1.0);
     piece = in.uv_b.x;
     // Above 1 it is the radius of a rope, see `thin.wesl`.
     let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
@@ -208,35 +210,55 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);
 
+    // Inside, everything counts as a corner. Nothing grows there in the dark, and no rain gets in.
+    let outside = max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
+
     // Patina: green on copper, rust on iron, green growth on wood, earth or sand on ground. It starts in corners and in the runs, on some pieces first.
     if terms.patina > 0.0 {
         let grown = terms.patina * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
-        // Nothing grows in the dark inside, where everything counts as a corner. On ground it is what lies underneath.
-        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
+        // On ground it is what lies underneath.
+        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * outside;
         color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
         rough = mix(rough, 0.85, patina);
         pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.6 * patina * ground));
         pbr.material.metallic *= 1.0 - patina;
     }
 
-    // Water: soaks in and darkens, leaves a film that shines, and stands in puddles on flat places.
-    if terms.wetness > 0.0 {
-        let film = saturate(terms.wetness * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5) * saturate(0.75 + 0.5 * up);
-        // Flat floors have shallow hollows a metre or two wide. Edges of planks stand out of the water first.
-        let hollow = rough_noise(at * vec3(0.8, 0.0, 0.55) + 11.0, pixel * 0.8) * 0.85 + patches * 0.15;
-        var puddle = smoothstep(0.93, 0.99, up) * smoothstep(0.0, 0.05, hollow - 0.8 + terms.wetness * 0.42 - edge * 0.03);
-        // Water runs away between pebbles and into earth.
-        puddle *= f32(terms.untile == 0u);
-        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.35)) * 0.24, film * terms.soak);
-        rough = mix(rough, mix(0.12, 0.35, terms.soak * (1.0 - terms.wetness)), film * 0.95);
-        rough = mix(rough, 0.04, puddle);
-        color *= 1.0 - 0.45 * puddle;
+    // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.
+    let wet = terms.wetness * outside;
+    var mirror = 0.0;
+    if wet > 0.0 {
+        let film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
+        // Wet wood keeps nearly half its light and more of its color. Any darker, and all one sees of it is gray sky.
+        color = mix(color, pow(max(color, vec3(0.0)), vec3(1.3)) * 0.5, film * terms.soak);
+        // Fibres hold no smooth film: wet cloth, rope and grass only gleam.
+        let fibres = max(rope, max(ground * terms.soak, f32(pbr.material.diffuse_transmission > 0.0)));
+        let gloss = mix(mix(0.12, 0.26, terms.soak), 0.5, fibres);
+        rough = mix(rough, min(rough, gloss + 0.12 * (patches - 0.5)), film);
         // Water reflects half as much as the varnish-like default when looked down on.
         pbr.material.reflectance = mix(pbr.material.reflectance, vec3(0.35), film * (1.0 - pbr.material.metallic));
-        pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.5 * film));
-        pbr.N = normalize(mix(pbr.N, normalize(place[1].xyz), puddle));
-        // Light that would hide in the scan's own dents bounces off the water above them.
-        pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
+        // No two boards lie quite level, so each shows another part of the sky.
+        let lean = 0.05 * tone * (1.0 - fibres) * normalize(place[0].xyz);
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal + lean, 0.6 * film * (1.0 - fibres)));
+
+        // Level floors have shallow hollows a metre or two wide. Water fills them from the seams, and high boards stand out
+        // of it longest. It runs away between pebbles and into earth.
+        let level = smoothstep(0.93, 0.99, up) * (1.0 - ground) * (1.0 - fibres);
+        mirror = 0.2 * film * level;
+        if level > 0.0 {
+            let hollow = rough_noise(at * vec3(0.8, 0.0, 0.4) + 11.0, pixel * 0.8) + 0.12 * (patches - 0.5) + 0.05 * corner
+                - 0.03 * edge - 0.08 * tone;
+            let depth = hollow - 0.84 + 0.3 * wet;
+            // Its rim is damp and dark before the mirror begins.
+            color *= 1.0 - 0.3 * level * smoothstep(-0.05, 0.02, depth) * terms.soak;
+            let puddle = level * smoothstep(0.0, 0.025, depth);
+            rough = mix(rough, 0.04, puddle);
+            mirror = mix(mirror, 0.4, puddle);
+            // Water lies level, however the ship does.
+            pbr.N = normalize(mix(pbr.N, vec3(0.0, 1.0, 0.0), puddle));
+            // Light that would hide in the scan's own dents bounces off the water above them.
+            pbr.specular_occlusion = mix(pbr.specular_occlusion, 1.0, puddle);
+        }
     }
 
     if pbr.material.diffuse_transmission > 0.0 && terms.untile == 0u {
@@ -261,5 +283,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
     out.color = main_pass_post_lighting_processing(pbr, out.color);
+    // Tells `gleam.wesl` how much of a mirror this is.
+    out.color.a += mirror;
     return out;
 }

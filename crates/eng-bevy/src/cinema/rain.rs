@@ -14,7 +14,6 @@ use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
         FullscreenShader,
-        prepass::{DepthPrepass, ViewPrepassTextures},
         schedule::{Core3d, Core3dSystems},
     },
     prelude::*,
@@ -30,7 +29,7 @@ use bevy::{
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
         texture::GpuImage,
-        view::{ExtractedView, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
+        view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
 };
 use eng_core::DVec3;
@@ -84,7 +83,6 @@ impl RainDetail {
 
 /// On an HDR camera without multisampling. Draws nothing while [`Rain`] is 0.
 #[derive(Component, Clone, Debug)]
-#[require(DepthPrepass)]
 pub struct Rainy {
     /// A cubemap whose higher levels are ever more blurred.
     pub sky: Handle<Image>,
@@ -170,6 +168,7 @@ impl Plugin for RainPlugin {
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
             .add_plugins((SyncComponentPlugin::<Rainy>::default(), UniformComponentPlugin::<RainTerms>::default()))
+            .add_systems(PostUpdate, share_depth)
             .add_systems(
                 PostUpdate,
                 (roofs::measure, roofs::follow, let_it_fall)
@@ -183,6 +182,15 @@ impl Plugin for RainPlugin {
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
             .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
+    }
+}
+
+/// The prepass leaves out shallow water, so rain looks at the depth of the finished picture. Bevy keeps that to itself unless asked.
+fn share_depth(mut cameras: Query<&mut Camera3d, With<Rainy>>) {
+    for mut camera in &mut cameras {
+        if !TextureUsages::from(camera.depth_texture_usages).contains(TextureUsages::TEXTURE_BINDING) {
+            camera.depth_texture_usages.0 |= TextureUsages::TEXTURE_BINDING.bits();
+        }
     }
 }
 
@@ -390,7 +398,7 @@ fn prepare(
 
 type RainView = (
     &'static ViewTarget,
-    &'static ViewPrepassTextures,
+    &'static ViewDepthStencilTexture,
     &'static RainPipeline,
     &'static RainPictures,
     &'static ViewUniformOffset,
@@ -406,13 +414,12 @@ fn draw(
     images: Res<RenderAssets<GpuImage>>,
     mut ctx: RenderContext,
 ) {
-    let (target, prepass, rain, pictures, view, index, terms) = view.into_inner();
-    let (Some(veil), Some(drops), Some(views), Some(uniforms), Some(depth), Some(sky), Some(roofs)) = (
+    let (target, depth, rain, pictures, view, index, terms) = view.into_inner();
+    let (Some(veil), Some(drops), Some(views), Some(uniforms), Some(sky), Some(roofs)) = (
         pipelines.get_render_pipeline(rain.veil),
         pipelines.get_render_pipeline(rain.drops),
         views.uniforms.binding(),
         uniforms.binding(),
-        &prepass.depth,
         images.get(pictures.sky),
         images.get(pictures.roofs),
     ) else {
@@ -424,7 +431,7 @@ fn draw(
         &BindGroupEntries::sequential((
             views,
             uniforms,
-            &depth.texture.default_view,
+            &depth.texture().create_view(&default()),
             &sky.texture_view,
             &sky.sampler,
             &roofs.texture_view,

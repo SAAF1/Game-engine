@@ -3,7 +3,7 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
-use crate::models::SceneStatus;
+use crate::{cinema::Rain, models::SceneStatus};
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
     gltf::GltfMaterialExtras,
@@ -25,6 +25,12 @@ impl Wetness {
     fn share(self) -> f32 {
         if self.0.is_finite() { self.0.clamp(0.0, 1.0) } else { 0.0 }
     }
+}
+
+/// Rain makes everything at least this wet, a drizzle too if it only lasts.
+pub(crate) fn how_wet(wetness: Wetness, rain: Option<Rain>) -> f32 {
+    let dry = 1.0 - rain.unwrap_or_default().share();
+    wetness.share().max(1.0 - dry * dry * dry.sqrt())
 }
 
 /// While true, every surface has the same middling wear everywhere. Only to measure what working out the noise costs.
@@ -167,7 +173,7 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     mut made: ResMut<Made>,
-    wetness: Res<Wetness>,
+    (wetness, rain): (Res<Wetness>, Option<Res<Rain>>),
     mut status: ResMut<SceneStatus>,
     mut commands: Commands,
 ) {
@@ -188,7 +194,7 @@ fn dress(
                 variation: look.variation,
                 grime: look.grime,
                 soak: look.soak,
-                wetness: wetness.share(),
+                wetness: how_wet(*wetness, rain.as_deref().copied()),
                 patina_color: look.patina_color.into(),
                 patina: look.patina,
                 untile: look.untile.into(),
@@ -224,10 +230,17 @@ fn change_noise(
     }
 }
 
-fn soak(wetness: Res<Wetness>, mut surfaces: ResMut<Assets<SurfaceMaterial>>) {
-    if wetness.is_changed() {
+fn soak(
+    wetness: Res<Wetness>,
+    rain: Option<Res<Rain>>,
+    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
+    mut last: Local<Option<f32>>,
+) {
+    let wet = how_wet(*wetness, rain.as_deref().copied());
+    if *last != Some(wet) {
+        *last = Some(wet);
         for (_, material) in surfaces.iter_mut() {
-            material.extension.terms.wetness = wetness.share();
+            material.extension.terms.wetness = wet;
         }
     }
 }
@@ -238,7 +251,14 @@ mod tests {
 
     #[test]
     fn wetness_stays_within_its_range() {
-        assert_eq!([-1.0, 0.4, 7.0, f32::NAN].map(|w| Wetness(w).share()), [0.0, 0.4, 1.0, 0.0]);
+        assert_eq!([-1.0, 0.4, 7.0, f32::NAN].map(|w| how_wet(Wetness(w), None)), [0.0, 0.4, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn rain_makes_wet_but_never_dries() {
+        let wet = |wetness: f32, rain: f32| how_wet(Wetness(wetness), Some(Rain(rain)));
+        assert_eq!([wet(0.0, 0.0), wet(0.0, 1.0), wet(0.9, 0.1)], [0.0, 1.0, 0.9]);
+        assert!(wet(0.0, 0.2) > 0.4 && wet(0.0, 0.2) < wet(0.0, 0.5));
     }
 
     #[test]

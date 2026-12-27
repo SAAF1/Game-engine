@@ -1,11 +1,12 @@
 //! Looks at rendered pixels. Needs a GPU or Lavapipe.
 
 use super::*;
-use crate::{bevy_plugins, look::Quality, models::ModelPlugin, scene::ScenePlugin, shaders::*};
+use crate::{bevy_plugins, look::Quality, models::ModelPlugin, scene::ScenePlugin, shaders::*, surface::SurfacePlugin};
 use bevy::{
     app::ScheduleRunnerPlugin,
     asset::{AssetPath, embedded_asset, embedded_path},
     camera::RenderTarget,
+    gltf::GltfMaterialExtras,
     log::LogPlugin,
     render::{
         RenderPlugin,
@@ -240,6 +241,38 @@ fn rain_stands_still_with_the_time() {
     // Smoothing's shake moves the edges of thin things nearby. Drops may fade a little there, but not come and go.
     let (_, greatest) = changes(16);
     assert!(greatest < 0.5, "beside ropes a pixel changed by {greatest:.2} of a drop");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_wet_floor_mirrors_what_stands_on_it() {
+    // How much more red than blue there is on the floor, in front of a red wall.
+    let red = |wet: f32, quality: Quality| {
+        let (mut app, target) = under(
+            Light::Overcast,
+            |choice| (choice.wetness, choice.rain) = (wet, 0.0),
+            quality,
+            |app| {
+                app.add_plugins(SurfacePlugin);
+            },
+        );
+        card(&mut app, 6.0, 6.0, Color::linear_rgb(1.0, 0.0, 0.0), AlphaMode::Opaque);
+        let world = app.world_mut();
+        let floor = Plane3d::default().mesh().size(12.0, 12.0).build().with_generated_tangents().unwrap();
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(floor);
+        let look = StandardMaterial { base_color: Color::linear_rgb(0.05, 0.05, 0.05), ..default() };
+        let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+        let extras = r#"{"surface":{"variation":0,"wear":0,"wearColor":[0,0,0],"grime":0,"soak":1,"patina":0,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1],"untile":false}}"#;
+        let flat = Transform::from_xyz(0.0, 48.5, 0.0);
+        world.spawn((Mesh3d(mesh), MeshMaterial3d(material), flat, GltfMaterialExtras { value: extras.into() }));
+        let picture = view(&mut app, &target, Vec3::NEG_Z);
+        // The wall ends in the floor 14° below the middle. This row is a little nearer.
+        let row = &picture[(SIZE * 13 / 16 * SIZE) as usize..][..SIZE as usize];
+        row.iter().map(|pixel| pixel[0] - pixel[2]).sum::<f32>() / SIZE as f32
+    };
+    let (dry, wet, plain) = (red(0.0, Quality::Medium), red(1.0, Quality::Medium), red(1.0, Quality::Low));
+    assert!(dry.abs() < 0.02 && plain.abs() < 0.02, "red without a mirror: dry {dry}, low quality {plain}");
+    assert!(wet > 0.02, "the floor doesn't mirror the wall: {wet}");
 }
 
 /// See `flicker.wesl`.
