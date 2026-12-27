@@ -18,4 +18,6 @@
 | Shallow and clear | Not there | The bottom, moving light on it | P10 | Not measured |
 | From under water | Not there | Everything | P16 | Not measured |
 
+Our pictures of today, with which Gemini looks for gaps: [`docs/pictures/2026-12-27-photo-gaps`](pictures/2026-12-27-photo-gaps), [task](../collab/gemini/PHOTO-GAPS.md).
+
 Later, if a game needs them: seas that cross (P9), river mouths (P12), ice (P13).
