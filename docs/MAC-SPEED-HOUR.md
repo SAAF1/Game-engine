@@ -26,7 +26,7 @@ tar -xzf mac-speed-test.tar.gz && cd mac-speed-test && cat commit.txt parts.txt
 **If the check doesn't say `OK`, don't run it.** Tell the owner.
 
 ## 3. Run it
-It takes about 25 minutes, one window after the other. Start it in the background, because your terminal may have a time limit:
+It has six parts and takes about 35 minutes, one window after the other. If the owner has less time, the first parts matter most. Start it in the background, because your terminal may have a time limit:
 ```sh
 nohup ./test.sh > all.log 2>&1 < /dev/null &
 ```
@@ -44,12 +44,14 @@ git add docs/mac-speed-hour && git commit -m "Speed results from a real M1 Pro" 
 ```
 Otherwise show the owner the text of the files to paste into the other chat.
 
+**Black squares in the picture:** if you see any, note the part, the seconds since its start and the line it was measuring. If you can, also save a picture of the ship window alone, never of the rest of the screen, as `docs/mac-speed-hour/squares-N.png`.
+
 ## 5. Look for a second package
 After the last part, `git fetch origin claude/relaxed-mccarthy-flg182` and read "Which package" there again. If it names a newer run and the owner still has time, do steps 2 to 4 with it in a new folder. Otherwise tell the owner that the Mac is free again, and give the three most important numbers in plain words.
 
 ## Which package
-- `RUN`: `52107484423`
-- `NAME`: `mac-speed-test`
-- `SUM`: `9cf697d97aca584edff8004af5215429faef0766c3835c72cf0ed9d8266cd081`
+- `RUN`: `52114272470`
+- `NAME`: `mac-speed-test-macos-15`
+- `SUM`: `e3d78af43712002d1c3425a85f092e5d10c20702bb256478a1576f0c9651e626`
 
-`commit.txt` in it starts with `33fc8bfb`.
+`commit.txt` in it starts with `c01bfa01`. Part 1 ran to its end on one of GitHub's Macs.
