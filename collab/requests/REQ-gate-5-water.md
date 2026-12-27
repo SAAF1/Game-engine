@@ -5,6 +5,8 @@
 - **Engine revision:** `main` at 0ec8a89
 - **Crate:** `eng-bevy`, `src/water/`
 
+**The gate was loosened on 2026-12-27**, see its text. What follows was measured against the stricter one.
+
 ## Problem
 [Gate 5](../../docs/specs/SPEC-M1-sea-legs-and-iron.md) allows 5 cm up to 150 m from the camera and within 5 m of every hull, and one pixel at 1080 lines elsewhere, also through a spyglass.
 
