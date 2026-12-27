@@ -93,7 +93,8 @@ impl Blow {
     /// so the harder it was hit. No two waves are the same shape when they strike.
     pub fn fastest(&self) -> f64 {
         let luck = 0.75 + 0.6 * (self.seed * 0.618_034).fract();
-        (4.2 * luck * self.force.powf(1.3)).min(13.0)
+        // A bow that falls onto a wave shuts it in on both sides, and it bursts out.
+        (4.2 * luck * self.force.powf(1.3) * (1.0 + 0.3 * self.slams)).min(13.0 + 2.5 * self.slams)
     }
 
     /// How far up the planks it has been `ago` seconds later, from the water.

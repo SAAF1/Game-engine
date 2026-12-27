@@ -3,8 +3,8 @@
 // A material that wants to know binds the buffer `Wetted::buffer` as `#[storage(110, read_only)]` and calls
 // `wetness_at`. The rest, how wet wood or iron looks, is its own business.
 
-const ACROSS: u32 = 8u;
-const ALONG: u32 = 32u;
+const ACROSS: u32 = 16u;
+const ALONG: u32 = 64u;
 
 struct WetShip {
     ship_from_render: mat4x4<f32>,
@@ -12,24 +12,46 @@ struct WetShip {
     in_use: f32,
     high: vec3<f32>,
     wettest: f32,
-    /// How fast water runs down the deck as it lies now, across and along, m/s.
-    runs: vec2<f32>,
+    /// Of the simulation, seconds.
     time: f32,
-    spare: f32,
-    /// How wet from 0 to 1, how high the deck is there, and how much water runs over it.
-    squares: array<vec4<f32>, 256>,
+    spare_a: f32,
+    spare_b: f32,
+    spare_c: f32,
+    /// How wet it is and how much of the water is foam in one number, how high the deck is there, how deep water stands on
+    /// it, metres, and how fast that runs across and along, in one number again. See `pack` in `aboard.rs`.
+    squares: array<vec4<f32>, 1024>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(110) var<storage, read> wet_ships: array<WetShip, 8>;
 
-/// From 0, dry, to 1, dripping, at `world`, a place in Bevy's space. Smooth: add your own ragged edge.
-fn wetness_at(world: vec3<f32>) -> f32 {
-    return water_at(world).x;
+/// What a sea that came aboard left at some place.
+struct Water {
+    /// From 0, dry, to 1, dripping.
+    wet: f32,
+    /// How deep water stands on the deck there, metres, and how much of it is foam, from 0 to 1.
+    depth: f32,
+    foam: f32,
+    /// How far the place is above the planks, metres.
+    above: f32,
+    /// How fast the water runs, across and along the ship, m/s.
+    speed: vec2<f32>,
+    time: f32,
 }
 
-/// How wet, as above, and how deep water of a sea that came aboard runs over the deck there, from 0 to 1.
-fn water_at(world: vec3<f32>) -> vec2<f32> {
-    var wet = vec2(0.0);
+/// From 0, dry, to 1, dripping, at `world`, a place in Bevy's space. Smooth: add your own ragged edge.
+fn wetness_at(world: vec3<f32>) -> f32 {
+    return water_at(world).wet;
+}
+
+/// Two parts from 0 to 1 that were put into one number.
+fn unpack(both: f32) -> vec2<f32> {
+    let high = floor(both / 4096.0);
+    return vec2(both - 4096.0 * high, high) / 4095.0;
+}
+
+/// How wet, as above, and the water that stands or runs there.
+fn water_at(world: vec3<f32>) -> Water {
+    var found = Water(0.0, 0.0, 0.0, 0.0, vec2(0.0), 0.0);
     for (var i = 0u; i < 8u; i++) {
         // The ships in use come first.
         if wet_ships[i].in_use == 0.0 {
@@ -49,35 +71,30 @@ fn water_at(world: vec3<f32>) -> vec2<f32> {
         let b = wet_ships[i].squares[k + 1u];
         let c = wet_ships[i].squares[k + ACROSS];
         let d = wet_ships[i].squares[k + ACROSS + 1u];
+        let shares = vec4((1.0 - part.x) * (1.0 - part.y), part.x * (1.0 - part.y), (1.0 - part.x) * part.y, part.x * part.y);
         // Rooms below deck stay dry.
+        let floors = vec4(a.y, b.y, c.y, d.y);
         let deck = min(min(a.y, b.y), min(c.y, d.y));
-        let here = mix(mix(a.xz, b.xz, part.x), mix(c.xz, d.xz, part.x), part.y);
+        let wet_foam = mat4x2(unpack(a.x), unpack(b.x), unpack(c.x), unpack(d.x)) * shares;
+        let wet = wet_foam.x * smoothstep(-0.4, -0.2, p.y - deck);
+        if wet <= found.wet {
+            continue;
+        }
         // Where there is no deck, its neighbor's height will do.
-        let heights = select(vec4(deck), vec4(a.y, b.y, c.y, d.y), vec4(a.y, b.y, c.y, d.y) < vec4(1e8));
-        let floor_here = mix(mix(heights.x, heights.y, part.x), mix(heights.z, heights.w, part.x), part.y);
-        // Running water doesn't climb on what stands there.
-        let runs = here.y * (1.0 - smoothstep(0.2, 0.4, p.y - floor_here));
-        wet = max(wet, vec2(here.x, runs) * smoothstep(-0.4, -0.2, p.y - deck));
+        let floor_here = dot(select(vec4(deck), floors, floors < vec4(1e8)), shares);
+        let speed = (mat4x2(unpack(a.w), unpack(b.w), unpack(c.w), unpack(d.w)) * shares - 0.5) * 8.0;
+        let depth = dot(vec4(a.z, b.z, c.z, d.z), shares) * step(-0.4, p.y - deck);
+        found = Water(wet, depth, wet_foam.y, p.y - floor_here, speed, wet_ships[i].time);
     }
-    return wet;
+    return found;
 }
 
 /// How far water has run in the last second or so, two patterns that take turns: metres across and along for each, and
-/// how much of the second one shows. Without turns, a pattern would be pulled out ever longer as the ship rolls.
-fn running(world: vec3<f32>) -> array<vec3<f32>, 2> {
-    var ship = 0u;
-    for (var i = 0u; i < 8u; i++) {
-        if wet_ships[i].in_use == 0.0 {
-            break;
-        }
-        let p = (wet_ships[i].ship_from_render * vec4(world, 1.0)).xyz;
-        if all(p.xz > wet_ships[i].low.xz) && all(p.xz < wet_ships[i].high.xz) {
-            ship = i;
-        }
-    }
-    let turn = wet_ships[ship].time / 1.6;
+/// how much of the second one shows. Without turns, a pattern would be pulled out ever longer.
+fn running(water: Water) -> array<vec3<f32>, 2> {
+    let turn = water.time / 0.9;
     let first = fract(turn);
     let second = fract(turn + 0.5);
-    let runs = wet_ships[ship].runs * 1.6;
+    let runs = water.speed * 0.9;
     return array(vec3(runs * (first - 0.5), abs(2.0 * first - 1.0)), vec3(runs * (second - 0.5), abs(2.0 * second - 1.0)));
 }

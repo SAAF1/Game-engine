@@ -1,17 +1,18 @@
 //! What thrown water wets on a ship, and how it dries again.
 //!
-//! For each of the nearest ships there is a small map in her own space, seen from above: how wet every square metre or
-//! so of deck is. It follows from the blows and splashes of the last half minute, so the same moment always has the
-//! same wet places. Any material can ask for "wetness at this place", see `aboard.wesl`.
+//! For each of the nearest ships there is a small map in her own space, seen from above: how wet each part of her deck
+//! is. It follows from the blows and splashes of the last half minute, so the same moment always has the
+//! same wet places. What runs over her deck is worked out in `pools.rs`. Any material can ask for "wetness at this place", see `aboard.wesl`.
 //!
 //! Ships with [`crate::surface`] materials show by themselves that they are wet, for longer. They are told with
 //! [`MakeWet`] where water came down, and the film here only draws the water that runs over them.
 
 use super::{
     Prepared,
-    blows::{Blow, Blows},
+    blows::{Blow, Blows, Moments},
     film::order,
     hulls::MAX_HULLS,
+    pools::{Basin, DRAG, Pools, Pour, Runs},
     splash::{NoSplashes, thrown_height},
     spouts::{self, Hole, Spouts},
 };
@@ -38,20 +39,15 @@ use eng_assets::MaskMesh;
 use eng_core::{DVec3, GRAVITY, Pose};
 
 /// Squares of a map across a ship and along her. The same numbers are in the shader.
-pub const ACROSS: usize = 8;
-pub const ALONG: usize = 32;
-const SQUARES: usize = ACROSS * ALONG;
+pub const ACROSS: usize = 16;
+pub const ALONG: usize = 64;
+pub const SQUARES: usize = ACROSS * ALONG;
 /// Seconds until the wettest plank is dry. Blows are remembered as long.
 pub const DRY: f64 = 34.0;
 /// Seconds in which falling water spreads and soaks in.
 const SOAKS: f64 = 0.4;
 /// How much of the wind's speed drops take on while they fly.
 const CARRIED: f64 = 0.5;
-/// Seconds after which a sea that came aboard has run out through the scuppers.
-const DRAINS: f64 = 14.0;
-/// How soon planks and what stands on them slow running water down, for each second.
-const DRAG: f64 = 1.3;
-
 /// The map of one ship as the shader reads it. All zero if there is none.
 type Rows = [[f32; 4]; 7 + SQUARES];
 
@@ -61,12 +57,22 @@ struct WetShip {
     high: Vec3,
     /// Of the wettest square.
     wettest: f32,
-    /// How fast water runs down her deck as she lies now, across and along, m/s.
-    runs: Vec2,
     /// Of the simulation, seconds.
     time: f32,
-    /// How wet from 0 to 1, how high the deck is there (what is under it stays dry), and how much water runs over it.
-    squares: [[f32; 3]; SQUARES],
+    /// How wet it is and how much of the water is foam, how high the deck is there (what is under it stays dry), how deep
+    /// water stands on it, metres, and how fast that runs across and along.
+    squares: Box<[[f32; 4]; SQUARES]>,
+}
+
+/// Two parts from 0 to 1 in one number that has room for both exactly. The shader takes them apart.
+fn pack(a: f32, b: f32) -> f32 {
+    let steps = |part: f32| (part.clamp(0.0, 1.0) * 4095.0).round();
+    steps(a) + 4096.0 * steps(b)
+}
+
+/// The same for a speed. The shader knows the largest, m/s.
+fn pack_speed(speed: Vec2) -> f32 {
+    pack(speed.x / 8.0 + 0.5, speed.y / 8.0 + 0.5)
 }
 
 impl WetShip {
@@ -77,11 +83,8 @@ impl WetShip {
             // Not zero: this one is in use.
             4 => self.low.extend(1.0).into(),
             5 => self.high.extend(self.wettest).into(),
-            6 => [self.runs.x, self.runs.y, self.time, 0.0],
-            _ => {
-                let [wet, deck, runs] = self.squares[i - 7];
-                [wet, deck, runs, 0.0]
-            }
+            6 => [self.time, 0.0, 0.0, 0.0],
+            _ => self.squares[i - 7],
         })
     }
 }
@@ -99,8 +102,10 @@ pub struct Wetted {
     pub buffer: Handle<ShaderBuffer>,
     /// How high the deck is, by the ship's name.
     floors: HashMap<String, Box<Floor>>,
-    /// Where water runs out of them again, by the same names.
-    holes: HashMap<String, Vec<Hole>>,
+    /// What stands on deck, by the same names: how long upright things are in every square at each height above water.
+    walls: HashMap<String, Vec<[f32; SLICES]>>,
+    /// What water runs over, and where it runs out again. Found when it is first needed.
+    decks: HashMap<String, (Basin, Vec<Hole>)>,
     /// The ships with something wet on them, and whether water still runs there.
     wet: Vec<(String, bool)>,
 }
@@ -108,7 +113,10 @@ pub struct Wetted {
 /// In each square the deck is looked for at a few places, or a gun or a gap between planks would count as the deck.
 const PROBES: [[f32; 2]; 5] = [[0.5, 0.5], [0.2, 0.25], [0.8, 0.3], [0.25, 0.8], [0.75, 0.75]];
 /// Higher than anything, where no deck was found.
-const NO_FLOOR: f32 = 1.0e9;
+pub const NO_FLOOR: f32 = 1.0e9;
+/// Things that stand on deck are looked for at so many heights, each so far above the last, metres.
+const SLICES: usize = 40;
+const SLICE: f32 = 0.2;
 type Floor = [[f32; PROBES.len()]; SQUARES];
 
 impl Wetted {
@@ -130,6 +138,7 @@ impl Wetted {
         }
         let deck = self.floors.entry(name.to_owned()).or_insert_with(|| Box::new([[f32::MIN; PROBES.len()]; SQUARES]));
         let square = Vec2::new((high.x - low.x) / ACROSS as f32, (high.z - low.z) / ALONG as f32);
+        let walls = self.walls.entry(name.to_owned()).or_insert_with(|| vec![[0.0; SLICES]; SQUARES]);
         let mut wanted = Vec::new();
         for t in order(mesh, corners.len()).chunks_exact(3) {
             let at = [0, 1, 2].map(|i| place.transform_point(corners[t[i]].into()));
@@ -143,6 +152,9 @@ impl Wetted {
             }
             wanted.extend_from_slice(t);
             let flat = (at[1] - at[0]).cross(at[2] - at[0]);
+            if front.y.abs() < 0.5 {
+                wall(walls, at, water, low, square);
+            }
             if front.y < 0.7 || flat.y == 0.0 {
                 continue;
             }
@@ -167,7 +179,7 @@ impl Wetted {
             return None;
         }
         // This may have been more of the deck.
-        self.holes.remove(name);
+        self.decks.remove(name);
         let pick = |all: &[[f32; 3]]| wanted.iter().map(|i| all[*i]).collect::<Vec<_>>();
         let mut part = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pick(corners))
@@ -177,6 +189,18 @@ impl Wetted {
             part.insert_attribute(Mesh::ATTRIBUTE_UV_1, wanted.iter().map(|i| thin[*i]).collect::<Vec<_>>());
         }
         Some(part)
+    }
+
+    /// `sides` are the corners of the ship, `water` is how high it stands beside her, all in her own space.
+    fn found(&self, name: &str, mask: &MaskMesh, water: f64, sides: [Vec3; 2]) -> (Basin, Vec<Hole>) {
+        let [low, high] = sides;
+        let holes = spouts::holes(mask, low, high, water, |z, side| self.edge(name, z, side, sides));
+        let floors: Vec<f32> = (0..SQUARES).map(|i| self.deck(name, i)).collect();
+        let slice = |floor: f32| ((floor + 0.3 - water as f32) / SLICE).clamp(0.0, SLICES as f32 - 1.0) as usize;
+        let walls = self.walls.get(name);
+        let walls: Vec<f32> = (0..SQUARES).map(|i| walls.map_or(0.0, |walls| walls[i][slice(floors[i])])).collect();
+        let size = (high - low).xz() / Vec2::new(ACROSS as f32, ALONG as f32);
+        (Basin::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides))), holes)
     }
 
     fn deck(&self, name: &str, square: usize) -> f32 {
@@ -201,21 +225,39 @@ impl Wetted {
         let row = row.clamp(0.0, ALONG as f64 - 1.0) as usize;
         let from_edge = (0..ACROSS).map(|x| if side > 0.0 { ACROSS - 1 - x } else { x });
         let decks = from_edge.map(|x| self.deck(name, row * ACROSS + x)).filter(|y| *y < NO_FLOOR);
-        decks.take(2).reduce(f32::min).map(f64::from)
+        decks.take(ACROSS / 4).reduce(f32::min).map(f64::from)
     }
+}
 
-    /// From where to where there is a deck, across the ship at `z`, both in her own space.
-    fn width(&self, name: &str, z: f64, [low, high]: [Vec3; 2]) -> [f64; 2] {
-        let (low, high) = (low.as_dvec3(), high.as_dvec3());
-        let row = ((z - low.z) / (high.z - low.z) * ALONG as f64).clamp(0.0, ALONG as f64 - 1.0) as usize;
-        let mut there = (0..ACROSS).filter(|x| self.deck(name, row * ACROSS + x) < NO_FLOOR);
-        let edge = |x: usize| low.x + x as f64 / ACROSS as f64 * (high.x - low.x);
-        match (there.next(), there.next_back()) {
-            (Some(first), last) => [edge(first), edge(last.unwrap_or(first) + 1)],
-            // Unknown: it may run as far as she is wide.
-            _ => [low.x, high.x],
+/// Adds up how long a triangle is in each square at every height.
+fn wall(walls: &mut [[f32; SLICES]], at: [Vec3; 3], water: f32, low: Vec3, square: Vec2) {
+    let (least, most) = (at[0].min(at[1]).min(at[2]).y, at[0].max(at[1]).max(at[2]).y);
+    let first = ((least - water) / SLICE).ceil().max(0.0) as usize;
+    for (slice, y) in (first..SLICES).map(|slice| (slice, water + slice as f32 * SLICE)) {
+        if y >= most {
+            break;
+        }
+        let cuts = [[at[0], at[1]], [at[1], at[2]], [at[2], at[0]]]
+            .map(|[a, b]| ((a.y > y) != (b.y > y)).then(|| a.xz().lerp(b.xz(), (y - a.y) / (b.y - a.y))));
+        let mut cuts = cuts.iter().flatten();
+        let (Some(a), Some(b)) = (cuts.next(), cuts.next()) else { continue };
+        let long = a.distance(*b);
+        let parts = (long / 0.1).ceil().clamp(1.0, 1000.0) as usize;
+        for part in 0..parts {
+            let p = (a.lerp(*b, (part as f32 + 0.5) / parts as f32) - low.xz()) / square;
+            if p.min_element() >= 0.0 && p.x < ACROSS as f32 && p.y < ALONG as f32 {
+                walls[p.y as usize * ACROSS + p.x as usize][slice] += long / parts as f32;
+            }
         }
     }
+}
+
+/// The square on deck just inside of a hole.
+fn inside(hole: &Hole, [low, high]: [Vec3; 2]) -> [usize; 2] {
+    let at = Vec2::new((hole.at.x - 0.4 * hole.side) as f32, hole.at.z as f32);
+    let square = (at - low.xz()) / (high - low).xz() * Vec2::new(ACROSS as f32, ALONG as f32);
+    let square = square.clamp(Vec2::ZERO, Vec2::new(ACROSS as f32, ALONG as f32) - 1.0).as_uvec2();
+    [square.x as usize, square.y as usize]
 }
 
 /// The film of water over one mesh on a ship's deck. Materials that ask `wetness_at` themselves don't need it.
@@ -354,7 +396,13 @@ fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
 impl FromWorld for Wetted {
     fn from_world(world: &mut World) -> Self {
         let buffer = world.resource_mut::<Assets<ShaderBuffer>>().add(buffer(std::iter::empty()));
-        Self { buffer, floors: HashMap::default(), holes: HashMap::default(), wet: Vec::new() }
+        Self {
+            buffer,
+            floors: HashMap::default(),
+            walls: HashMap::default(),
+            decks: HashMap::default(),
+            wet: Vec::new(),
+        }
     }
 }
 
@@ -442,18 +490,6 @@ fn from_splash(at: &Splashed, trail: &[TrailPoint], wind: DVec2, rail: f64, now:
     })
 }
 
-/// Water of a sea that came aboard, running over the deck of a ship. In her own space, seen from above.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Wash {
-    middle: DVec2,
-    half: DVec2,
-    /// How much is there, from 0 to 1.
-    much: f64,
-    /// The planks it has run over, from corner to corner.
-    been: [DVec2; 2],
-    ago: f64,
-}
-
 /// Where water runs to on a deck that lies like this, and how fast in the end, m/s.
 fn downhill(pose: &Pose) -> DVec2 {
     let up = pose.rotation.inverse() * DVec3::Y;
@@ -473,89 +509,34 @@ fn moves(trail: &[TrailPoint], pose: &Pose, now: f64) -> [DVec3; 2] {
     [speed, turned.to_scaled_axis() / seconds]
 }
 
-impl Wash {
-    /// `trail` says how she rolled since. `width` says from where to where the deck goes at some place along her.
-    fn from_blow(
-        blow: &Blow,
-        wind: DVec2,
-        trail: &[TrailPoint],
-        width: impl Fn(f64) -> [f64; 2],
-        now: f64,
-    ) -> Option<Self> {
-        // It has to fall on board first.
-        let (start, landed, thrown_in, deep) = if blow.over > 0.0 {
-            (blow.time + SOAKS, blow.at - blow.faces * 1.2, 2.5, (0.6 + blow.over).min(1.4))
-        } else {
-            // Spray that only just gets over wets the planks. It takes more of it to run.
-            let patch = from_blow(blow, wind, now)?;
-            let inwards = 2.0 * (blow.at - patch.middle).dot(blow.faces);
-            let deep =
-                ((blow.height() - blow.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inwards - 0.5) / 2.0).clamp(0.0, 1.0);
-            let falls = (2.0 * blow.height() / GRAVITY).sqrt();
-            (blow.time + 2.0 * falls, patch.middle, 1.0, deep)
-        };
-        let ago = now - start;
-        if deep < 0.1 || !(0.0..DRAINS).contains(&ago) {
-            return None;
-        }
-        let spreads = 1.0 - (-ago / 2.0).exp();
-        let first = DVec2::new(1.2, 1.2) + blow.faces.yx().abs() * blow.half * 0.6;
-        let half = first + DVec2::new(0.8, 2.2) * spreads;
-        let mut middle = landed;
-        let mut speed = -blow.faces * thrown_in;
-        let mut been = [middle, middle];
-        // Each step uses the pose at its beginning, so what has happened never changes when a new point is there.
-        let first_used = trail.iter().rposition(|point| point.time <= start).unwrap_or(0);
-        let points: Vec<&TrailPoint> = trail[first_used..].iter().filter(|point| point.time <= now).collect();
-        for (i, point) in points.iter().enumerate() {
-            let (from, to) = (point.time.max(start), points.get(i + 1).map_or(now, |next| next.time));
-            let (seconds, target) = (to - from, downhill(&point.pose));
-            let left = (-DRAG * seconds).exp();
-            let wanted = middle + target * seconds + (speed - target) * (1.0 - left) / DRAG;
-            speed = target + (speed - target) * left;
-            let [low, high] = width(wanted.y);
-            // Against the rail it stands higher, and stays within it.
-            let inside = 0.4f64.min((high - low) / 2.0);
-            middle = DVec2::new(wanted.x.clamp(low + inside, high - inside), wanted.y);
-            if middle.x != wanted.x {
-                speed.x = 0.0;
-            }
-            been = [been[0].min(middle), been[1].max(middle)];
-        }
-        let left = 1.0 - ago / DRAINS;
-        let thin = first.x * first.y / (half.x * half.y);
-        Some(Self {
-            middle,
-            half,
-            much: deep * thin.sqrt() * left * left * (ago / 0.3).min(1.0),
-            been: [been[0] - half * 0.7, been[1] + half * 0.7],
-            ago,
-        })
-    }
-
-    fn at(&self, place: DVec2) -> f64 {
-        let here = 1.0 - ((place - self.middle) / self.half).length().min(1.0);
-        self.much * here * (2.0 - here)
-    }
-
-    /// The planks it leaves wet.
-    fn leaves(&self) -> Patch {
-        let [low, high] = self.been;
-        Patch { middle: (low + high) / 2.0, half: (high - low) / 2.0, much: 0.8, ago: self.ago }
-    }
+/// What of a wave that hit her runs over the deck. `middle` is that of the ship, seen from above.
+fn pour(blow: &Blow, wind: DVec2, middle: DVec2) -> Option<Pour> {
+    // It has to fall on board first.
+    let (time, landed, thrown_in, deep) = if blow.over > 0.0 {
+        (blow.time + SOAKS, blow.at - blow.faces * 1.2, 2.5, 0.3 * (0.6 + blow.over).min(1.4))
+    } else {
+        // Spray that only just gets over wets the planks. It takes more of it to run.
+        let patch = from_blow(blow, wind, blow.time)?;
+        let inwards = 2.0 * (blow.at - patch.middle).dot(blow.faces);
+        let deep = ((blow.height() - blow.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inwards - 0.5) / 2.0).clamp(0.0, 1.0);
+        (blow.time + 2.0 * (2.0 * blow.height() / GRAVITY).sqrt(), patch.middle, 1.5, 0.2 * deep)
+    };
+    let half = DVec2::splat(1.2) + blow.faces.yx().abs() * blow.half * 0.6;
+    let speed = -blow.faces * thrown_in;
+    (deep > 0.01).then(|| Pour { time, middle: landed - middle, half, deep, speed, seed: blow.seed })
 }
 
 /// Seconds after which water that still runs wets what it has reached since.
 const AGAIN: f64 = 3.0;
+/// Surfaces are told at most this. Any more leaves puddles, even on a rail. Water that stands is drawn here.
+const SOAKED: f64 = 0.55;
 /// Metres from the eye beyond which nobody sees how wet a deck is.
 const SEEN: f32 = 150.0;
 
-/// The round places that cover what came down after `since`, each with its radius and how wet it is. `every` is how often
-/// a patch that goes on growing counts again.
-fn places(patch: &Patch, now: f64, since: f64, every: f64) -> impl Iterator<Item = (DVec2, f64, f64)> + use<> {
+/// The round places that cover what came down after `since`, each with its radius and how wet it is.
+fn places(patch: &Patch, now: f64, since: f64) -> impl Iterator<Item = (DVec2, f64, f64)> + use<> {
     let landed = now - patch.ago + SOAKS;
-    let count = |time: f64| if time < landed { -1.0 } else { ((time - landed) / every).floor() };
-    let lands = patch.much > 0.15 && count(now) > count(since);
+    let lands = patch.much > 0.15 && since < landed && landed <= now;
     let (long, wide) = (patch.half.max_element(), patch.half.min_element().max(0.5));
     let many = if lands { (long / wide).round().clamp(1.0, 3.0) as usize } else { 0 };
     let along = if patch.half.x > patch.half.y { DVec2::X } else { DVec2::Y };
@@ -574,13 +555,32 @@ fn square(i: usize, low: Vec3, high: Vec3) -> DVec2 {
     DVec2::new(low.x, low.z) + part * DVec2::new(high.x - low.x, high.z - low.z)
 }
 
+/// The planks under running water now, as if it had come down at the last of the moments at which that counts.
+fn under(pools: &Pools, deck: &Basin, middle: DVec2, now: f64) -> Option<Patch> {
+    let [at, half] = pools.most(deck)?;
+    Some(Patch {
+        middle: middle + at,
+        half: half.max(DVec2::splat(0.7)),
+        much: 0.8,
+        ago: now.rem_euclid(AGAIN) + SOAKS,
+    })
+}
+
 /// How wet every square is.
 fn map(patches: &[Patch], low: Vec3, high: Vec3) -> [f32; SQUARES] {
     // Two half wet patches make a wetter one, but never more than wet.
     let mut dry = [1.0; SQUARES];
     for (patch, left) in patches.iter().map(|patch| (patch, patch.left())).filter(|(_, left)| *left > 0.0) {
-        for (i, dry) in dry.iter_mut().enumerate() {
-            *dry *= 1.0 - left * patch.covers(square(i, low, high));
+        // Most patches are far smaller than the ship.
+        let (first, last) = (square(0, low, high), square(SQUARES - 1, low, high));
+        let parts = DVec2::new(ACROSS as f64, ALONG as f64) - 1.0;
+        let to = |at: DVec2| ((at - first) / (last - first) * parts).clamp(DVec2::ZERO, parts);
+        let (from, to) =
+            (to(patch.middle - 1.3 * patch.half).as_uvec2(), to(patch.middle + 1.3 * patch.half).ceil().as_uvec2());
+        for z in from.y..=to.y {
+            for i in (from.x..=to.x).map(|x| (z * ACROSS as u32 + x) as usize) {
+                dry[i] *= 1.0 - left * patch.covers(square(i, low, high));
+            }
         }
     }
     dry.map(|dry| (1.0 - dry) as f32)
@@ -591,11 +591,12 @@ pub fn wet(
     prepared: Res<Prepared>,
     data: Res<SceneData>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    (blows, off, mut spouts, look): (Res<Blows>, Res<NoSplashes>, ResMut<Spouts>, Option<Res<Look>>),
+    (blows, moments, off): (Res<Blows>, Res<Moments>, Res<NoSplashes>),
+    (mut spouts, look): (ResMut<Spouts>, Option<Res<Look>>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut had: Local<bool>,
+    (mut had, mut all_runs): (Local<bool>, Local<HashMap<String, Runs>>),
     things: Query<(Entity, &Thing)>,
     (tells, mut last): (Option<ResMut<Messages<MakeWet>>>, Local<Option<f64>>),
 ) {
@@ -618,7 +619,9 @@ pub fn wet(
         .collect();
     nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
     nearest.truncate(MAX_HULLS);
+    all_runs.retain(|name, _| nearest.iter().any(|(_, near, ..)| *near == name));
     // Nothing is drawn on deck then. Surfaces that show by themselves that they are wet cost the same anyway.
+    let steps = moments.0.saturating_mul(100);
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
     for (far, name, [low, high], pose) in nearest {
         let trail: Vec<TrailPoint> = trails.0.get(name).map(|t| t.iter().copied().collect()).unwrap_or_default();
@@ -630,50 +633,57 @@ pub fn wet(
         let rail = prepared.sides.get(name).map_or(1.0, |sides| f64::from(high.y) - sides[0].y) * 0.8;
         let mut patches: Vec<Patch> = struck.filter_map(|blow| from_blow(blow, wind, now)).collect();
         patches.extend(beside.filter_map(|at| from_splash(at, &trail, wind, rail, now)));
-        let width = |z: f64| wetted.width(name, z, [*low, *high]);
-        let struck = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
-        let washes: Vec<Wash> = struck.filter_map(|blow| Wash::from_blow(blow, wind, &trail, width, now)).collect();
-        let landed = patches.len();
-        patches.extend(washes.iter().map(Wash::leaves));
         let near = far < SEEN;
+        let middle = ((*low + *high) / 2.0).xz().as_dvec2();
+        let struck = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
+        let pours: Vec<Pour> = struck.filter(|_| near).filter_map(|blow| pour(blow, wind, middle)).collect();
+        let mut pools = None;
+        if !pours.is_empty() {
+            if !wetted.decks.contains_key(name) {
+                let water = prepared.sides.get(name).map_or(0.0, |sides| sides[0].y);
+                let found = wetted.found(name, &prepared.masks[name], water, [*low, *high]);
+                wetted.decks.insert(name.clone(), found);
+                // What ran over the deck as it was known before.
+                all_runs.remove(name);
+            }
+            let runs = all_runs.entry(name.clone()).or_insert_with(|| Runs::new(name));
+            pools = runs.at(&wetted.decks[name].0, pours, &trail, now, steps);
+        } else {
+            all_runs.remove(name);
+        }
+        let running = pools.as_ref().and_then(|pools| under(pools, &wetted.decks[name].0, middle, now));
         let ship = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(on) if on == name));
         if let (Some((on, _)), true, true) = (ship, near, tells.is_some()) {
-            for (i, patch) in patches.iter().enumerate() {
-                let every = if i < landed { f64::INFINITY } else { AGAIN };
-                for (at, radius, amount) in places(patch, now, since, every) {
-                    let Some(deck) = wetted.near(name, at, [*low, *high]) else { continue };
-                    let at = to_render(pose.point_to_world(DVec3::new(at.x, deck, at.y)), &origin);
-                    news.push(MakeWet { on, at, radius: radius as f32, amount: amount as f32 });
-                }
+            for (at, radius, amount) in patches.iter().chain(&running).flat_map(|patch| places(patch, now, since)) {
+                let Some(deck) = wetted.near(name, at, [*low, *high]) else { continue };
+                let at = to_render(pose.point_to_world(DVec3::new(at.x, deck, at.y)), &origin);
+                news.push(MakeWet { on, at, radius: radius as f32, amount: amount.min(SOAKED) as f32 });
             }
         }
         patches.retain(|patch| (0.0..DRY).contains(&patch.ago));
-        if patches.is_empty() {
+        if patches.is_empty() && pools.is_none() {
             continue;
         }
-        if !washes.is_empty() {
-            let corners = [*low, *high];
-            if !wetted.holes.contains_key(name) {
-                let water = prepared.sides.get(name).map_or(0.0, |sides| sides[0].y);
-                let floor = |z, side| wetted.edge(name, z, side, corners);
-                let holes = spouts::holes(&prepared.masks[name], *low, *high, water, floor);
-                wetted.holes.insert(name.clone(), holes);
-            }
+        if let Some(pools) = &pools {
             let moves = moves(&trail, &pose, now);
-            runs_out.extend(wetted.holes[name].iter().filter_map(|hole| {
-                let beside = DVec2::new(hole.at.x - 0.6 * hole.side, hole.at.z);
-                let stands = (1.8 * washes.iter().map(|wash| wash.at(beside)).sum::<f64>()).min(1.0);
+            let (deck, holes) = &wetted.decks[name];
+            runs_out.extend(holes.iter().filter_map(|hole| {
+                let stands = (f64::from(pools.beside(deck, inside(hole, [*low, *high]))) / 0.05).min(1.0);
                 spouts::spout(hole, &pose, moves, stands, downhill(&pose), &*prepared.ocean, now)
             }));
         }
         if low_quality {
             continue;
         }
-        let wetness = map(&patches, *low, *high);
+        let mut wetness = map(&patches, *low, *high);
+        if let Some(pools) = &pools {
+            wetness.iter_mut().zip(&pools.wet).for_each(|(wet, more)| *wet = 1.0 - (1.0 - *wet) * (1.0 - more));
+        }
         let wettest = wetness.iter().copied().fold(0.0, f32::max);
         if wettest <= 0.004 {
             continue;
         }
+        let floors = pools.as_ref().map(|pools| (pools, &wetted.decks[name].0.floor));
         ships.push((
             name,
             WetShip {
@@ -681,14 +691,13 @@ pub fn wet(
                 low: *low,
                 high: *high,
                 wettest,
-                runs: downhill(&pose).as_vec2(),
                 time: now.rem_euclid(3600.0) as f32,
-                squares: std::array::from_fn(|i| {
-                    let place = square(i, *low, *high);
-                    // Two seas that meet stand higher, but there is an end to it.
-                    let runs = washes.iter().map(|wash| wash.at(place)).sum::<f64>().min(1.0);
-                    [wetness[i], wetted.deck(name, i), runs as f32]
-                }),
+                squares: Box::new(std::array::from_fn(|i| {
+                    let Some((pools, floors)) = floors else {
+                        return [pack(wetness[i], 0.0), wetted.deck(name, i), 0.0, pack_speed(Vec2::ZERO)];
+                    };
+                    [pack(wetness[i], pools.foam[i]), floors[i], pools.depth[i], pack_speed(pools.speed[i])]
+                })),
             },
         ));
     }
@@ -706,7 +715,7 @@ pub fn wet(
         *maps = buffer(ships.iter().map(|(_, ship)| ship.rows()));
     }
     *had = any;
-    let runs = |ship: &WetShip| ship.squares.iter().any(|[.., runs]| *runs > 0.004);
+    let runs = |ship: &WetShip| ship.squares.iter().any(|[_, _, depth, _]| *depth > 0.004);
     let wet: Vec<_> = ships.iter().map(|(name, ship)| ((*name).to_owned(), runs(ship))).collect();
     if wetted.wet != wet {
         wetted.wet = wet;
@@ -716,8 +725,7 @@ pub fn wet(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_core::DQuat;
-    use eng_sim::{Lost, Splash};
+    use eng_sim::{Lost, Named, SimApi, Splash, fake::FakeSim};
 
     const LOW: Vec3 = Vec3::new(-3.0, -2.0, -12.0);
     const HIGH: Vec3 = Vec3::new(3.0, 2.0, 12.0);
@@ -775,57 +783,54 @@ mod tests {
     }
 
     #[test]
-    fn a_sea_that_came_aboard_runs_to_the_low_side_and_drains() {
-        // She leans to starboard, or to port. Water comes over the starboard rail.
-        let wash = |lean: f64, now: f64| {
-            let pose = Pose { rotation: DQuat::from_rotation_z(-lean), ..Pose::IDENTITY };
-            let trail: Vec<_> =
-                (0..80).map(|i| TrailPoint { time: 8.0 + 0.5 * f64::from(i), pose, sailed: 0.0 }).collect();
-            Wash::from_blow(&Blow { over: 0.5, ..blow(2.0) }, DVec2::ZERO, &trail, |_| [-3.0, 3.0], now)
-        };
-        assert_eq!((wash(0.2, 10.1), wash(0.2, 30.0)), (None, None), "still falling, and gone");
-        let (starboard, port) = (wash(0.2, 14.0).unwrap(), wash(-0.2, 14.0).unwrap());
-        assert!(starboard.middle.x > 2.0 && port.middle.x < -2.0, "{starboard:?} {port:?}");
-        assert!([starboard, port].iter().all(|wash| wash.middle.x.abs() < 3.0), "the rail holds it");
-        assert_eq!(starboard.middle.y, -4.0);
-        assert!(port.leaves().left() * port.leaves().covers(DVec2::new(0.0, -4.0)) > 0.3, "it ran over the middle");
-        // It never jumps, at new trail points either.
-        let all: Vec<Wash> = (0..1200).filter_map(|i| wash(-0.2, 10.41 + 0.01 * f64::from(i))).collect();
-        assert!(all.windows(2).all(|two| two[0].middle.distance(two[1].middle) < 0.04));
-        assert!(all.last().unwrap().much < 0.1);
-    }
-
-    #[test]
     fn much_spray_runs_over_the_deck_and_a_little_only_wets_it() {
-        let trail = [TrailPoint { time: 9.9, pose: Pose::IDENTITY, sailed: 0.0 }];
         let onto_her = DVec2::new(0.0, -15.0);
-        let wash = |force: f64, wind: DVec2| Wash::from_blow(&blow(force), wind, &trail, |_| [-3.0, 3.0], 13.0);
+        let deep = |force: f64, wind: DVec2| pour(&blow(force), wind, DVec2::ZERO).map(|pour| pour.deep);
         // Thrown 5 m high, of which the rail takes 1.5 m.
         let hard = 2.4;
         assert!((4.5..5.5).contains(&blow(hard).height()));
-        assert!(wash(hard, onto_her).unwrap().much > 0.1);
-        assert_eq!(wash(1.0, onto_her), None);
-        assert_eq!(wash(hard, -onto_her), None, "the wind took it away");
+        assert!(deep(hard, onto_her).unwrap() > 0.03);
+        assert_eq!(deep(1.0, onto_her), None);
+        assert_eq!(deep(hard, -onto_her), None, "the wind took it away");
+        // Far more if the sea itself comes over the rail. It lands inside of it and goes on.
+        let sea = pour(&Blow { over: 0.5, ..blow(2.0) }, DVec2::ZERO, DVec2::new(0.0, 1.0)).unwrap();
+        assert!(sea.deep > 0.3 && sea.speed.x < -2.0 && sea.middle == DVec2::new(1.8, -5.0), "{sea:?}");
     }
 
     #[test]
-    fn each_patch_tells_the_surfaces_once_and_running_water_again() {
-        let told = |every: f64, steps: usize| {
-            let patch = Patch { middle: DVec2::new(1.0, -4.0), half: DVec2::new(1.0, 2.2), much: 0.8, ago: 0.0 };
+    fn each_patch_tells_the_surfaces_once() {
+        let told = |steps: usize, much: f64| {
+            let patch = Patch { middle: DVec2::new(1.0, -4.0), half: DVec2::new(1.0, 2.2), much, ago: 0.0 };
             let passed = 10.0 / steps as f64;
             let all = (1..=steps).flat_map(|i| {
                 let ago = i as f64 * passed;
-                places(&Patch { ago, ..patch }, 50.0 + ago, 50.0 + ago - passed, every).collect::<Vec<_>>()
+                places(&Patch { ago, ..patch }, 50.0 + ago, 50.0 + ago - passed).collect::<Vec<_>>()
             });
             all.collect::<Vec<_>>()
         };
-        let once = told(f64::INFINITY, 600);
+        let once = told(600, 0.8);
         assert_eq!(once.len(), 2, "two round places cover a long one");
         assert!(once.iter().all(|(at, radius, _)| at.x == 1.0 && at.distance(DVec2::new(1.0, -4.0)) < *radius));
-        assert_eq!(told(f64::INFINITY, 1), once, "a jump in time tells the same");
-        assert_eq!(told(AGAIN, 600).len(), 2 * 4);
-        let little = Patch { middle: DVec2::ZERO, half: DVec2::ONE, much: 0.1, ago: 1.0 };
-        assert_eq!(places(&little, 50.0, 40.0, AGAIN).count(), 0);
+        assert_eq!(told(1, 0.8), once, "a jump in time tells the same");
+        assert!(told(600, 0.1).is_empty());
+    }
+
+    #[test]
+    fn a_mast_is_found_on_deck_and_a_rope_is_not() {
+        let post = |x: f32, wide: f32| {
+            let corner = move |i: usize| [[-wide, -wide], [wide, -wide], [wide, wide], [-wide, wide]][i % 4];
+            (0..4).flat_map(move |i| {
+                let at = |i: usize, y: f32| Vec3::new(x + corner(i)[0], y, 0.1 + corner(i)[1]);
+                [[at(i, 0.0), at(i + 1, 0.0), at(i, 5.0)], [at(i + 1, 0.0), at(i + 1, 5.0), at(i, 5.0)]]
+            })
+        };
+        let square = (HIGH - LOW).xz() / Vec2::new(ACROSS as f32, ALONG as f32);
+        let long = |wide: f32| {
+            let mut walls = vec![[0.0; SLICES]; SQUARES];
+            post(0.1, wide).for_each(|at| wall(&mut walls, at, 0.0, LOW, square));
+            walls.iter().map(|wall| wall[5]).sum::<f32>()
+        };
+        assert!((long(0.25) - 2.0).abs() < 0.01 && (long(0.02) - 0.16).abs() < 0.01, "{} {}", long(0.25), long(0.02));
     }
 
     #[test]
@@ -863,7 +868,8 @@ mod tests {
         let mut wetted = Wetted {
             buffer: Handle::default(),
             floors: HashMap::default(),
-            holes: HashMap::default(),
+            walls: HashMap::default(),
+            decks: HashMap::default(),
             wet: Vec::new(),
         };
         assert!(wetted.board("ship", &mesh, &Transform::IDENTITY, &mask, -1.5, [LOW, HIGH]).is_some());
@@ -886,14 +892,93 @@ mod tests {
         );
         assert!(shader.contains(&format!("array<vec4<f32>, {SQUARES}>")));
         assert!(shader.contains(&format!("array<WetShip, {MAX_HULLS}>")));
-        let squares = std::array::from_fn(|i| [i as f32, -(i as f32), 0.5]);
-        let (runs, time) = (Vec2::new(1.0, 2.0), 3.0);
-        let ship =
-            WetShip { ship_from_render: Mat4::IDENTITY, low: LOW, high: HIGH, wettest: 0.5, runs, time, squares };
+        let squares = Box::new(std::array::from_fn(|i| [i as f32, -(i as f32), 0.5, 0.25]));
+        let ship = WetShip { ship_from_render: Mat4::IDENTITY, low: LOW, high: HIGH, wettest: 0.5, time: 3.0, squares };
         let rows = ship.rows();
         assert_eq!(rows[4], [-3.0, -2.0, -12.0, 1.0]);
         assert_eq!(rows[5], [3.0, 2.0, 12.0, 0.5]);
-        assert_eq!((rows[6], rows[7]), ([1.0, 2.0, 3.0, 0.0], [0.0, 0.0, 0.5, 0.0]));
-        assert_eq!(rows[262], [255.0, -255.0, 0.5, 0.0]);
+        assert_eq!((rows[6], rows[7]), ([3.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.5, 0.25]));
+        assert_eq!(rows[6 + SQUARES], [1023.0, -1023.0, 0.5, 0.25]);
+        // As the shader takes them apart. Nothing is lost on the way through a number for the graphics card.
+        let both = pack(0.25, 1.0);
+        assert!(((both % 4096.0) / 4095.0 - 0.25).abs() < 2e-4 && (both / 4096.0).floor() == 4095.0);
+    }
+
+    /// Prints how long `wet` takes on average and at worst: `cargo test --release --features dev -- --ignored four_wet`.
+    #[test]
+    #[ignore = "measures time"]
+    fn four_wet_ships_cost_little() {
+        const SHIPS: [&str; 4] = ["a", "b", "c", "d"];
+        let corners = [0, 1, 2, 3, 4, 5, 6, 7]
+            .map(|i| Vec3::new([LOW.x, HIGH.x][i & 1], [LOW.y, HIGH.y][i >> 1 & 1], [LOW.z, HIGH.z][i >> 2]));
+        let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let box_mask = MaskMesh {
+            vertices: corners.to_vec(),
+            triangles: faces.iter().flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]).collect(),
+        };
+        let swell = super::super::Swell::new(&default());
+        let named = |name: &&str| (*name).to_owned();
+        let mut world = World::new();
+        world.insert_resource(Prepared {
+            radii: super::super::grid::radii(&swell),
+            spacings: super::super::Spacings::new(&swell),
+            swell,
+            hulls: default(),
+            floating: SHIPS.iter().map(|name| (named(name), [LOW, HIGH])).collect(),
+            sides: default(),
+            masks: SHIPS.iter().map(|name| (named(name), box_mask.clone())).collect(),
+            ocean: Box::new(eng_ocean::FlatWater::default()),
+            past: Box::new(eng_ocean::FlatWater::default()),
+            straight: super::super::Straight::new(&eng_ocean::FlatWater::default()),
+            floor: None,
+            ground: Vec::new(),
+        });
+        let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/fake.scenario.ron");
+        let sim = FakeSim::load(std::path::Path::new(scenario)).unwrap();
+        world.insert_resource(SceneData::new(&sim, std::path::Path::new(scenario), true).unwrap());
+        world.insert_resource(Assets::<ShaderBuffer>::default());
+        world.init_resource::<Wetted>();
+        let floor = || Box::new([[1.0; PROBES.len()]; SQUARES]);
+        world.resource_mut::<Wetted>().floors = SHIPS.iter().map(|name| (named(name), floor())).collect();
+        let pose = |ship: usize, time: f64| Pose {
+            position: DVec3::X * 20.0 * ship as f64,
+            rotation: eng_core::DQuat::from_rotation_z(0.2 * (time + ship as f64).sin()),
+        };
+        let mut trails = Trails::default();
+        for (i, name) in SHIPS.iter().enumerate() {
+            let point = |time: f64| TrailPoint { time, pose: pose(i, time), sailed: 0.0 };
+            trails.0.insert(named(name), (0..200).map(|n| point(f64::from(n) * TRAIL_STEP)).collect());
+        }
+        world.insert_resource(trails);
+        world.insert_resource(NoSplashes(false));
+        world.init_resource::<Moments>();
+        world.init_resource::<Origin>();
+        world.init_resource::<Spouts>();
+        world.init_resource::<Blows>();
+        world.spawn((SceneCamera, Transform::default()));
+        let mut frame = sim.frame().clone();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(wet);
+        let mut took = Vec::new();
+        for i in 0..2400 {
+            let now = 40.0 + f64::from(i) / 60.0;
+            frame.time = now;
+            frame.objects =
+                (SHIPS.iter().enumerate()).map(|(i, name)| Named { name: named(name), value: pose(i, now) }).collect();
+            world.insert_resource(CurrentFrame(frame.clone()));
+            // Each is hit every two seconds, all in the same picture.
+            let hits = (0..60).map(|n| 2.0 * f64::from(n)).filter(|time| (0.3..DRY).contains(&(now - time)));
+            let hits: Vec<Blow> = hits.map(|time| Blow { time, over: 0.6, seed: time, ..blow(2.0) }).collect();
+            world.insert_resource(Blows(SHIPS.iter().map(|name| (named(name), hits.clone())).collect()));
+            let start = std::time::Instant::now();
+            schedule.run(&mut world);
+            took.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        assert_eq!(world.resource::<Wetted>().wet.iter().filter(|(_, runs)| *runs).count(), 4);
+        // The first ones catch up.
+        let mut took = took.split_off(120);
+        took.sort_by(f64::total_cmp);
+        let mean = took.iter().sum::<f64>() / took.len() as f64;
+        println!("mean {mean:.3} ms, 99% {:.3} ms, worst {:.3} ms", took[took.len() * 99 / 100], took[took.len() - 1]);
     }
 }

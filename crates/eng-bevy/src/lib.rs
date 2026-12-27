@@ -43,6 +43,8 @@ use bevy::{
     DefaultPlugins,
     app::{PluginGroup, PluginGroupBuilder},
     asset::{AssetPlugin, UnapprovedPathMode},
+    ecs::system::ResMut,
+    light::cluster::GlobalClusterSettings,
     render::{
         RenderPlugin,
         settings::{WgpuFeatures, WgpuSettings},
@@ -63,6 +65,16 @@ pub fn one_sky(only: bool) -> RenderPlugin {
     RenderPlugin {
         render_creation: WgpuSettings { disabled_features, ..Default::default() }.into(),
         ..Default::default()
+    }
+}
+
+/// Which lamps reach which part of the picture is worked out on the graphics card, unless `on_card` is false. That takes
+/// passes of its own in every picture, also in a scene without a single lamp.
+pub fn sort_lamps(on_card: bool) -> impl Fn(ResMut<GlobalClusterSettings>) {
+    move |mut settings| {
+        if !on_card {
+            settings.gpu_clustering = None;
+        }
     }
 }
 

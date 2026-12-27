@@ -120,12 +120,16 @@ pub struct Rainy {
     pub sunlight: Vec3,
     pub sun: Vec3,
     pub detail: RainDetail,
+    /// What of it is drawn, to measure each by itself.
+    pub veil: bool,
+    pub drops: bool,
+    pub rings: bool,
 }
 
 /// How hard it rains for the rings on water and on wet things. They cost something in every pixel nearby, so only the full
 /// rain has them.
 pub(crate) fn rings(rain: Option<&Rain>, cameras: &Query<&Rainy>) -> f32 {
-    let shown = cameras.iter().any(|rainy| rainy.detail == RainDetail::Full);
+    let shown = cameras.iter().any(|rainy| rainy.rings && rainy.detail == RainDetail::Full);
     rain.filter(|_| shown).map_or(0.0, |rain| rain.share())
 }
 
@@ -212,6 +216,7 @@ pub struct RainPictures {
     roofs: AssetId<Image>,
     drips: AssetId<ShaderBuffer>,
     dripping: Vec<Range<u32>>,
+    veil: bool,
 }
 
 /// What the camera has on it for the moment being drawn.
@@ -452,9 +457,9 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         shutter: SHUTTER,
         eye_speed: Vec3::ZERO,
         folded: u32::from(rainy.detail == RainDetail::Full),
-        drops: (rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
+        drops: (f32::from(rainy.drops) * rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
         gloom: 0.4 * rain.share(),
-        splashes: (rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
+        splashes: (f32::from(rainy.drops) * rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
         splash: (fallen.time / SPLASH).rem_euclid(65_536.0) as u32,
         splashed: (fallen.time / SPLASH).rem_euclid(1.0) as f32,
         sea: 0.0,
@@ -471,7 +476,8 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy,
         match falling {
             Some(Falling(terms, roofs, drips, dripping)) => {
                 let (sky, roofs, drips) = (rainy.sky.id(), roofs.id(), drips.id());
-                entity.insert((*terms, RainPictures { sky, roofs, drips, dripping: dripping.clone() }));
+                entity
+                    .insert((*terms, RainPictures { sky, roofs, drips, dripping: dripping.clone(), veil: rainy.veil }));
             }
             None => {
                 entity.remove::<(RainTerms, RainPictures)>();
@@ -662,7 +668,7 @@ fn draw_on(
         return;
     };
     let offsets = [view.offset, index.index()];
-    if terms.density > 0.0 && terms.folded != 0 {
+    if terms.density > 0.0 && terms.folded != 0 && pictures.veil {
         let bindings = ctx.render_device().create_bind_group(
             "rain_folds",
             &pipelines.get_bind_group_layout(&rain.folds_layout),
@@ -703,8 +709,10 @@ fn draw_on(
     });
     pass.set_bind_group(0, &bindings, &offsets);
     if terms.density > 0.0 {
-        pass.set_pipeline(veil);
-        pass.draw(0..3, 0..1);
+        if pictures.veil {
+            pass.set_pipeline(veil);
+            pass.draw(0..3, 0..1);
+        }
         pass.set_pipeline(drops);
         pass.draw(0..6, 0..terms.drops);
         pass.set_pipeline(splashes);
@@ -728,6 +736,9 @@ mod tests {
             sunlight: Vec3::ZERO,
             sun: Vec3::ZERO,
             detail: RainDetail::Full,
+            veil: true,
+            drops: true,
+            rings: true,
         }
     }
 

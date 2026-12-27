@@ -11,6 +11,7 @@ use crate::{
     play::{Player, Trails},
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
+    sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
     water::{SeaWork, WaterMirror},
@@ -63,6 +64,8 @@ pub struct CaptureSettings {
     pub sea_rays: bool,
     /// See [`crate::one_sky`].
     pub one_sky: bool,
+    /// See [`crate::sort_lamps`].
+    pub no_card_clusters: bool,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -91,6 +94,7 @@ impl Default for CaptureSettings {
             share: 1.0,
             sea_rays: false,
             one_sky: false,
+            no_card_clusters: false,
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -307,7 +311,8 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
         engine_plugins(&data),
         WatchShaders,
-    ));
+    ))
+    .add_systems(PreStartup, sort_lamps(!settings.no_card_clusters));
     if let Some(folder) = &settings.dump_shaders {
         app.add_plugins(DumpShaders(folder.clone()));
     }

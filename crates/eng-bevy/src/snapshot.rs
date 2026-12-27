@@ -75,6 +75,7 @@ impl Snapshot {
             share: None,
             sea_rays: false,
             one_sky: false,
+            no_card_clusters: false,
         }
     }
 }

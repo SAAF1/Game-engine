@@ -435,7 +435,9 @@ fn dress_cameras(
                 None => (Vec3::NEG_Y, Vec3::ZERO),
             };
             let (sky, nits) = (sky.reflections.clone(), scan.nits);
-            camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail: step.rain(look.quality) });
+            let detail = step.rain(look.quality);
+            let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
+            camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
         if !without.wet_mirror && step.wet_mirror(look.quality) {
             camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });

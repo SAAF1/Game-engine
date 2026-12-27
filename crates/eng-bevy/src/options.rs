@@ -44,6 +44,9 @@ pub struct SceneOptions {
     /// See [`crate::one_sky`].
     #[arg(long)]
     pub one_sky: bool,
+    /// See [`crate::sort_lamps`].
+    #[arg(long)]
+    pub no_card_clusters: bool,
 }
 
 impl SceneOptions {

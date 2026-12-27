@@ -12,6 +12,7 @@ use crate::{
     shaders::{ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
     surface::Made,
+    water::SeaDrawn,
 };
 use bevy::{
     camera::visibility::{NoFrustumCulling, RenderLayers},
@@ -408,7 +409,7 @@ fn measure(
     diagnostics: Res<DiagnosticsStore>,
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
-    textures: Option<Res<CompressedImageFormatSupport>>,
+    (textures, drawn_sea): (Option<Res<CompressedImageFormatSupport>>, Option<Res<SeaDrawn>>),
     window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
     (sea, surfaces, shaders): (Query<Entity, Sea>, Res<Made>, Res<ShaderProblems>),
@@ -496,6 +497,7 @@ fn measure(
         if let Some(textures) = textures {
             text += &format!("small textures: {}\n", texture_formats(textures.0));
         }
+        text += &format!("sea: {}\n", drawn_sea.map_or("none", |sea| sea.0));
         if bench.rate.is_none() {
             text += "The screen's rate is unknown, so nobody can tell whether it holds the machine back.\n";
         }

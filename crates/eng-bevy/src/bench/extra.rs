@@ -208,6 +208,9 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         }),
         line("haze", |change| change.without.haze = true),
         line("rain", |change| change.without.rain = true),
+        line("the grey of far rain", |change| change.without.rain_veil = true),
+        line("drops in the air and their splashes", |change| change.without.rain_drops = true),
+        line("rings of drops on the sea and on wet things", |change| change.without.rain_rings = true),
         line("what wet things mirror", |change| change.without.wet_mirror = true),
         line("smoothing", |change| change.without.smoothing = true),
         line("shadows", |change| change.without.shadows = true),
@@ -942,8 +945,20 @@ mod tests {
         {
             let (first, rest) = (&changes[0], &changes[1..]);
             for change in rest.iter().filter(|change| change.name != "like the first again") {
-                let Without { shadows, occlusion, smoothing, glow, sky_light, haze, rain, wet_mirror, finish } =
-                    change.without;
+                let Without {
+                    shadows,
+                    occlusion,
+                    smoothing,
+                    glow,
+                    sky_light,
+                    haze,
+                    rain,
+                    rain_veil,
+                    rain_drops,
+                    rain_rings,
+                    wet_mirror,
+                    finish,
+                } = change.without;
                 let switches = [
                     shadows,
                     occlusion,
@@ -954,6 +969,9 @@ mod tests {
                     change.surface_noise != first.surface_noise,
                     haze,
                     rain,
+                    rain_veil,
+                    rain_drops,
+                    rain_rings,
                     wet_mirror,
                     finish,
                     change.people.is_some(),

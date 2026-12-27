@@ -14,6 +14,7 @@ use crate::{
     play::{PlayAgain, PlayPlugin},
     scene::*,
     show::{self, Tour},
+    sort_lamps,
     surface::Wetness,
     water::{Moments, SeaWork, WaterMirror},
 };
@@ -66,6 +67,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(scene.one_sky)),
         engine_plugins(&data),
     ))
+    .add_systems(PreStartup, sort_lamps(!scene.no_card_clusters))
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
     .insert_resource(Rain(scene.rain))

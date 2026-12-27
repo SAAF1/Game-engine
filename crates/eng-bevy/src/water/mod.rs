@@ -11,6 +11,7 @@ mod hulls;
 mod kept;
 pub mod mirror;
 mod once;
+mod pools;
 mod ripples;
 mod sea;
 mod shore;
@@ -567,6 +568,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterChecks>()
             .init_resource::<KeepEveryPixel>()
             .init_resource::<SeaWork>()
+            .init_resource::<SeaDrawn>()
             .init_resource::<EyeInWater>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
@@ -762,6 +764,10 @@ const NOISE_PERIOD: f64 = 1024.0;
 /// How many pictures use the spyglass's shader at the start, whatever the lens.
 pub(crate) const SPYGLASS_FIRST: u32 = 10;
 
+/// How the latest picture's sea is drawn, in words. Speeds only compare between seas that are drawn alike.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SeaDrawn(pub &'static str);
+
 /// What [`update`] remembers from one picture to the next.
 #[derive(Default)]
 struct Drawn {
@@ -787,7 +793,7 @@ fn update(
     (mut materials, mut small_waves): (ResMut<Assets<WaterMaterial>>, ResMut<SmallWaves>),
     (mut view_grid, mut kept, mut sprays): (ResMut<ViewGrid>, ResMut<Kept>, ResMut<Assets<SprayMaterial>>),
     (bursts, marks, air): (Res<film::Bursts>, Res<splash::Marks>, Res<Air>),
-    (mut sea_meshes, mut meshes): (ResMut<SeaMeshes>, ResMut<Assets<Mesh>>),
+    (mut sea_meshes, mut meshes, mut told): (ResMut<SeaMeshes>, ResMut<Assets<Mesh>>, ResMut<SeaDrawn>),
     mut last: Local<Option<f64>>,
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
@@ -815,6 +821,18 @@ fn update(
         knows_water && *msaa == Msaa::Off && !work.color_on_mesh && work.without & SeaPiece::Depth.bit() == 0;
     // Also in the first pictures, so that its shader is ready when it is needed.
     let from_depth = once_each && open && !work.added_up_per_pixel && !work.rays && (cornered || first);
+    let kind = match () {
+        _ if first => told.0,
+        _ if terms.pixel > 0.0 => "a ray for each pixel",
+        _ if from_depth => "a mesh of points worked out for each picture, colored once for each pixel",
+        _ if cornered => "a mesh of points worked out for each picture",
+        _ if prepared.floor.is_some() => "the coarse mesh, because something fixed stands in it and makes a shore",
+        _ => "the coarse mesh",
+    };
+    if told.0 != kind {
+        info!("the sea is drawn as: {kind}");
+        told.0 = kind;
+    }
     view_grid.traced = terms.pixel > 0.0;
     view_grid.worked_out = !windy || (work.frozen && view_grid.place.exists()) || (work.added_up_per_pixel && meshed);
     if !view_grid.worked_out {

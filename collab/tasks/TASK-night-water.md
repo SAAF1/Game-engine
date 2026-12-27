@@ -105,9 +105,10 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | – 59% of the pixels (0.77 of each side) | 8–14 ms | 41% of the pixels | error 3.89 against 4.27 at 44% and 3.11 at all pixels | dropped, too little for its price |
 | – a quarter of the pixels (half of each side) | 18–28 ms | 75% of the pixels | 36% of the thin rope pixels break up, against 23% at 44% of the pixels and 14% at all of them | dropped until the rigging is widened to a drawn pixel |
 | **The open sea is a mesh, not a ray followed for each pixel** | – | the reason why the four-ship storm draws in 34 ms at all; the sea is now 5.7 of 33 ms on the card | none found: within gate 5's limits, which @saaf1 loosened for far water | kept, default. `--sea-rays` brings rays back. Below 20° rays stay |
-| – each pixel of the water gets its color once (`water/once.rs`) | part of 18 ms in the breeze seen from above | to be timed | same contrast as with rays (16.50 against 16.49 of 255) | kept, `color_on_mesh` brings the old way back |
+| – each pixel of the water gets its color once (`water/once.rs`) | part of 18 ms in the breeze seen from above | **4.4 ms of 29.3** (24.7–25.8 left) | same contrast as with rays (16.50 against 16.49 of 255) | kept, `color_on_mesh` brings the old way back |
 | – pixels look only at the pieces of a wake that matter there | – | to be timed | none | kept, `whole_wakes` |
 | – mesh left out of the depth pass, nothing past 1.5 km, no holes, one shadow sample | 1–2 ms | nothing certain | – | dropped |
+| No sorting of lamps on the card (`--no-card-clusters`) | its passes run in every picture, also without a lamp | to be timed | none expected; scenes with lanterns need it | a switch until timed |
 | One sky instead of a searched array of them (`--one-sky`) | 3 ms: sky light costs 3.2–3.8 ms | to be timed | none | a switch until timed |
 | Simulation beside the picture, hulls side by side | – | the frame no longer waits for it; ~10 ms remain on the main thread | input is felt up to 6 steps later in a view that plays by itself | kept, `--in-line` |
 | Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
@@ -185,6 +186,15 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - `NoSplashes` now also stops the search for hits and wet places. `Low` keeps 8 patches of foam and draws no water on deck.
 - Streams from scuppers reach the sea from up to 15 m instead of 4 m.
 - **Hooks in files of others:** one line in `view.rs` for `Moments`.
+
+**Step 7, done: water on deck has depth, and spray is whiter and finer.** Pictures: `splash/9-deck-before.jpg` and `9-deck-after.jpg`, `9-bow-before.jpg` and `9-bow-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- Water on deck is now worked out on a small height map per ship (16 by 64 squares, `pools.rs`). It pools behind the bulwark, sloshes as she rolls, parts around masts, hatches and guns, and leaves through the scuppers.
+- It is clear, so the wet planks show through. Foam is torn and thins out, and stays a second or two where the water lies still.
+- A bow that falls onto a wave now throws its water up to 30% faster, so over the rail and onto the deck, and the burst starts as one dense white mass. Drops are finer and there are more of them, with froth low along the planks and large pieces only in the first moment. Dense water is white from the side too, not only against the sun.
+- **For Rain:** `MakeWet` with an amount near 1 leaves puddles on the narrow top of a rail, which look like snow or a mirror with a hard edge. Splash now asks for 0.55 at most.
+- **Hooks in files of others:** none. **Off switch:** `NoSplashes`; `Low` draws no water on deck. **Cost:** four ships that are all hit every two seconds take 0.37 ms of processor time a picture together, 99% of the pictures stay under 0.62 ms and the worst took 0.96 ms, in a release build on the shared cloud machine (`four_wet_ships_cost_little` prints it). Not measured on a Mac. The film reads the foam pattern six times instead of four. Not measured on a graphics card.
+- **After the review:** a hit is remembered for as long as its water shows, the picture no longer mixes with a dry deck while water is still being worked out, runs that aren't shown wait their turn, and small boats hold less water so it stays calm. The divisions in `drops.wesl` can't be by zero any more.
+- **Left:** drops within a few metres of the camera still look like small balls, and a few flakes stay at the rail. The water doesn't mirror sails and masts. The stream from a scupper is drops, not clear strands.
 
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
