@@ -327,3 +327,14 @@ MAC-LOOP, JOB 28, WRITTEN WHILE IT RUNS
   b's warm-up, "the 44% alone, nothing built up to full size, simpler corner shading". Test w never draws that one; its last is
   "without sharpness and grain". Only part 1 and 2 of this job (test b) go through it. For many tries at the crash, a short test with
   that change in it would be better.
+
+MAC-LOOP, JOB 28-does-the-crash-fix-hold (90353212)
+- EXIT CODES: part 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0. No log has "Failed to wait for GPU".
+- WHAT THAT PROVES: little yet. Only part 1 and 2 draw the change the crash came after. Before this fix it was 2 of 16 parts with test b, so two
+  good ones would come about 3 times in 4 without any fix. About 20 runs through that change would show it.
+- HANGS IN macOS's LOG, PER PART: none in any of the 10 parts.
+- THE SPYGLASS OF 15 DEGREES (part 1): 29.84 ms (28.89 to 29.95). The line in the middle has 11.61 ms in "choosing what to draw, shadows", which was 1.49 ms
+  with the lens of 5 degrees in job 27, and 5.52 ms in "depth and normals", which was 23.89 ms there. Without the sea 10.51 ms less. Without corner
+  shading 5.93 ms MORE, as with the narrow lens (11.35 ms more). That happens only through a spyglass; breeze shows 0.05 ms.
+- breeze 17.19 ms (16.61 to 18.42).
+- Pictures of part 1: ten in a row, looked at two: no missing water, no squares.
