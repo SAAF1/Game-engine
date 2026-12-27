@@ -260,6 +260,8 @@ Gemini's answer to the same clip is [round 7](https://github.com/SAAF1/Game-engi
 
 **Even fewer pixels** ([part 3](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-3.txt), two ships and 100 men, 27.0 ms a picture): drawing 25% of them, not 44%, saves 2 to 3 ms, and 33% saves 1 to 2. Fewer corner shading samples and no empty pass save nothing. Not taken: too little for a softer picture.
 
+**Leaving things out of the shadow maps saves nothing** ([part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/2b-beside-the-picture/part-4.txt), two ships): not what can't be seen casting, not lighter men, not small things, not all three. Without any shadows a picture is 3.5 ms faster. So the cost must sit in the maps themselves or in reading them, which part c takes apart.
+
 **Next:** one part of the benchmark that leaves these out one at a time, once from the deck and once with the sea filling the view.
 
 ## Eighth round: Gemini looks for what our sea lacks
