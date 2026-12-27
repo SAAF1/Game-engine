@@ -307,14 +307,17 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         // Seams break it, and no two boards shine alike.
         mirror = 0.2 * film * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3));
         if level > 0.0 {
-            let hollow = rough_noise(at * vec3(0.8, 0.0, 0.4) + 11.0, pixel * 0.8) + 0.12 * (patches - 0.5) + 0.12 * corner
-                - 0.03 * edge - 0.03 * tone;
+            // Smooth lumps, longer along the boards, so pools are round. Only what the boards do breaks their outline.
+            let ground_plan = at * vec3(1.0, 0.0, 0.5) + 11.0;
+            let hollow = 0.72 * noise(ground_plan) + 0.28 * noise(ground_plan * 2.3 + 5.0) + 0.03 * (patches - 0.5)
+                + 0.06 * corner - 0.03 * edge - 0.05 * tone;
             // Even in a downpour it covers only about a tenth.
-            let depth = hollow - 0.94 + 0.3 * wet;
+            let depth = hollow - 0.93 + 0.3 * wet;
             // Its rim is damp and dark before the mirror begins.
-            color *= 1.0 - 0.3 * level * smoothstep(-0.05, 0.02, depth) * terms.soak;
-            let puddle = level * smoothstep(0.0, 0.025, depth);
-            rough = mix(rough, 0.04, puddle);
+            color *= 1.0 - 0.3 * level * smoothstep(-0.1, 0.05, depth) * terms.soak;
+            // It gets deeper over a hand's width, and only then a mirror.
+            let puddle = level * smoothstep(0.0, 0.11, depth);
+            rough = mix(rough, 0.06, puddle);
             mirror = mix(mirror, 0.4, puddle);
             // Water lies level, however the ship does.
             pbr.N = normalize(mix(pbr.N, vec3(0.0, 1.0, 0.0), puddle));
