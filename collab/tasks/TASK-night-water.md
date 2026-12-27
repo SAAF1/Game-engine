@@ -113,7 +113,11 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - In `water.wesl` the cards of the old crest spray have softer edges when they are small and far away. In the one pair I compared, I couldn't see a difference.
 - **Hooks in files of others:** the length of `marks` in `struct Sea` of `water.wesl`, 24 instead of 12. **Off switch:** `NoSplashes`. **Cost:** the loop over the foam marks can be twice as long for each water pixel, but it skips marks that are out of reach. Not measured on a graphics card.
 
-**Step 5, done: seas come over the rail.** Pictures: `splash/6-over-before.jpg` and `6-over-after.jpg`, looking to the bow in 14 m/s of wind as it goes under.
-- Where the sea stands above the rail, the top of the wave tips over it, tears, and falls as far as the planks inside. The deeper the sea stood there, the more water. Step 3 already made those planks wet.
-- **Hooks in files of others:** none. **Off switch:** `NoSplashes`. **Cost:** the same cards as before, at a place that drew none until now, so nothing new to measure in principle. Close to the camera they cover more of the picture than spray outside.
-- **Left:** once down, the water is gone in a moment and only the wet planks stay. It should run across the deck. The water is taken to fall 1.1 m from the rail to the planks on every ship.
+**Step 5, done: water that comes aboard runs over the deck and drains.** Pictures: `splash/6-aboard-before.jpg` and `6-aboard-after.jpg`, looking to the bow in 21 m/s of wind, half a second after a hard hit there.
+- Where the sea stands above the rail, or a hit throws more than a metre of water over it, a sheet of water with foam lands on the planks. It runs to whichever side is low, as she really rolled since, stops at the rail, thins out, and is gone after 14 s. What it ran over stays wet and dries like the rest. It uses the sea's own foam pattern.
+- The top of a sea that stands above the rail also tips over it in the air. That adds little: with this ship the sea stands at most 0.4 m above the rail, only at the bow, and the thrown water of step 2 hides most of it.
+- `wetness_at` for Rain is unchanged. `water_at` in the same file also says how much water runs there.
+- **Also repaired from step 3:** water without `SurfacePlugin` couldn't load the film's vertex shader. Four tests found it.
+- **Hooks in files of others:** one line in `water/mod.rs`, which hands on the foam pattern. **Off switch:** `NoSplashes`. **Cost:** nothing on dry ships. The map is 34 KB for all ships, sent only while something is wet, and planks under running water take four more texture reads. Not measured on a graphics card.
+- **Left:** the water has no thickness, so it doesn't stand against the rail or part around the mast, hatches and guns. Nothing pours out of the scuppers outside. The deck counts as flat apart from how she lies.
+- **Tried without success:** foam made from noise (looked woven, like bricks), and foam that covers most of the water (looked like snow).

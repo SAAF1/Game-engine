@@ -7,7 +7,7 @@ import bevy_pbr::render::{
     pbr_types::pbr_input_new,
 };
 import super::film::noise;
-import super::wet::wetness_at;
+import super::wet::{running, water_at};
 
 struct WetFilm {
     ship_from_render: mat4x4<f32>,
@@ -15,14 +15,20 @@ struct WetFilm {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> deck: WetFilm;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var foam: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var foam_sampler: sampler;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let wetness = wetness_at(in.world_position.xyz);
+    let water = water_at(in.world_position.xyz);
+    let wetness = water.x;
     if wetness < 0.02 {
         discard;
     }
     let p = (deck.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
     let pixel = length(fwidth(p));
+    let dx = dpdx(p.xz);
+    let dy = dpdy(p.xz);
     let world_normal = normalize(select(-in.world_normal, in.world_normal, front));
     let up = (deck.ship_from_render * vec4(world_normal, 0.0)).y;
     if up < -0.3 {
@@ -37,19 +43,44 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let damp = smoothstep(0.0, 0.3, 1.5 * wetness - ragged * 0.9);
     // Water runs off soon. What is left stands in shallow pools, and the rest is only dark.
     let pools = 0.6 * noise(p * vec3(0.9, 0.9, 0.35) + 11.0) + 0.25 * spots + 0.15 * fine;
-    let film = smoothstep(0.0, 0.1, 0.9 * wetness - pools - 0.36);
+    var film = smoothstep(0.0, 0.1, 0.9 * wetness - pools - 0.36);
+    // A sea that came aboard: white where it is deep and at its edge, and streaked by where it runs.
+    var white = 0.0;
+    var waves = vec2(0.0);
+    let deep = water.y * smoothstep(0.5, 0.8, up);
+    if deep > 0.01 {
+        let runs = running(in.world_position.xyz);
+        // Its edge has fingers a hand or two wide.
+        let edge = deep - 0.3 * noise(p * 2.3 + 5.0) - 0.15 * noise(vec3(p.x + 0.6 * p.z, 2.0, p.z - 0.6 * p.x) * 5.0);
+        let body = smoothstep(0.0, 0.1, edge);
+        film = max(film, body);
+        for (var i = 0; i < 2; i++) {
+            let q = p.xz - runs[i].xy + f32(i) * 0.77;
+            // Large holes and small bubbles, turned against each other. The pattern says how much foam it takes to
+            // turn a spot white.
+            let large = textureSampleGrad(foam, foam_sampler, q * 0.31, dx * 0.31, dy * 0.31);
+            let turned = vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8);
+            let small = textureSampleGrad(foam, foam_sampler, turned * 1.1, dx * 1.1, dy * 1.1);
+            let takes = 0.65 * large.x + 0.35 * small.x;
+            let much = mix(0.12, 0.62, smoothstep(0.0, 0.8, edge));
+            white += (1.0 - runs[i].z) * body * smoothstep(takes - 0.13, takes + 0.13, much);
+            waves += (1.0 - runs[i].z) * body * (large.zw + small.zw);
+        }
+        // Water full of small bubbles is milky between the foam too.
+        white = max(white, 0.3 * body * smoothstep(0.0, 0.5, edge));
+    }
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
     pbr.world_position = in.world_position;
     pbr.V = calculate_view(in.world_position, false);
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     pbr.world_normal = world_normal;
-    pbr.N = normalize(world_normal + (vec3(broad, spots, fine) - 0.5) * 0.06);
-    pbr.material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
-    pbr.material.perceptual_roughness = mix(0.5, 0.13, film);
+    pbr.N = normalize(world_normal + (vec3(broad, spots, fine) - 0.5) * 0.06 + vec3(waves.x, 0.0, waves.y) * 0.35);
+    pbr.material.base_color = vec4(vec3(0.75 * white), 1.0);
+    pbr.material.perceptual_roughness = mix(mix(0.5, 0.13, film), 0.7, white);
     pbr.material.reflectance = vec3(0.354);
     // Rails, sails and masts hide much of the sky from the deck.
     pbr.specular_occlusion = 0.4;
-    let light = apply_pbr_lighting(pbr).rgb * max(0.18 * damp, film);
-    return main_pass_post_lighting_processing(pbr, vec4(light, 0.42 * damp));
+    let light = apply_pbr_lighting(pbr).rgb * max(max(0.18 * damp, film), white);
+    return main_pass_post_lighting_processing(pbr, vec4(light, mix(0.42 * damp, 0.92, white)));
 }

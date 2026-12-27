@@ -179,7 +179,12 @@ fn dress(
     mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
-    (mut wetted, mut wet_films, mut wet_materials): (ResMut<Wetted>, ResMut<wet::WetFilms>, ResMut<Assets<WetFilm>>),
+    (mut wetted, mut wet_films, mut wet_materials, foam): (
+        ResMut<Wetted>,
+        ResMut<wet::WetFilms>,
+        ResMut<Assets<WetFilm>>,
+        Res<wet::FoamPattern>,
+    ),
 ) {
     for (mesh, shape) in &new {
         let mut entity = mesh;
@@ -207,7 +212,7 @@ fn dress(
                 .get(&shape.0)
                 .and_then(|mesh| wetted.board(name, mesh, &place, mask, sides[0].y as f32, [low, high]));
             if let Some(part) = deck {
-                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted);
+                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted, &foam);
                 commands.spawn((
                     wet::OnBoard(name.clone()),
                     Mesh3d(meshes.add(part)),

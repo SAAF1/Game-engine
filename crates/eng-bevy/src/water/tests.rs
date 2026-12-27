@@ -108,7 +108,9 @@ impl Studio {
         // Until then the water is exact through every lens, and a test of the mesh would prove nothing.
         (0..=super::SPYGLASS_FIRST).for_each(|_| app.update());
         while with_ships && *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
-            assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the ship can't be drawn");
+            if let SceneStatus::Failed(why) = app.world().resource() {
+                panic!("the ship can't be drawn: {why}");
+            }
             app.update();
         }
         Self { app, target, size }

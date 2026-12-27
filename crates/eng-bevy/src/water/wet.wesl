@@ -12,15 +12,24 @@ struct WetShip {
     in_use: f32,
     high: vec3<f32>,
     wettest: f32,
-    /// How wet from 0 to 1, and how high the deck is there.
-    squares: array<vec2<f32>, 256>,
+    /// How fast water runs down the deck as it lies now, across and along, m/s.
+    runs: vec2<f32>,
+    time: f32,
+    spare: f32,
+    /// How wet from 0 to 1, how high the deck is there, and how much water runs over it.
+    squares: array<vec4<f32>, 256>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(110) var<storage, read> wet_ships: array<WetShip, 8>;
 
 /// From 0, dry, to 1, dripping, at `world`, a place in Bevy's space. Smooth: add your own ragged edge.
 fn wetness_at(world: vec3<f32>) -> f32 {
-    var wet = 0.0;
+    return water_at(world).x;
+}
+
+/// How wet, as above, and how deep water of a sea that came aboard runs over the deck there, from 0 to 1.
+fn water_at(world: vec3<f32>) -> vec2<f32> {
+    var wet = vec2(0.0);
     for (var i = 0u; i < 8u; i++) {
         // The ships in use come first.
         if wet_ships[i].in_use == 0.0 {
@@ -42,7 +51,33 @@ fn wetness_at(world: vec3<f32>) -> f32 {
         let d = wet_ships[i].squares[k + ACROSS + 1u];
         // Rooms below deck stay dry.
         let deck = min(min(a.y, b.y), min(c.y, d.y));
-        wet = max(wet, mix(mix(a.x, b.x, part.x), mix(c.x, d.x, part.x), part.y) * smoothstep(-0.4, -0.2, p.y - deck));
+        let here = mix(mix(a.xz, b.xz, part.x), mix(c.xz, d.xz, part.x), part.y);
+        // Where there is no deck, its neighbor's height will do.
+        let heights = select(vec4(deck), vec4(a.y, b.y, c.y, d.y), vec4(a.y, b.y, c.y, d.y) < vec4(1e8));
+        let floor_here = mix(mix(heights.x, heights.y, part.x), mix(heights.z, heights.w, part.x), part.y);
+        // Running water doesn't climb on what stands there.
+        let runs = here.y * (1.0 - smoothstep(0.2, 0.4, p.y - floor_here));
+        wet = max(wet, vec2(here.x, runs) * smoothstep(-0.4, -0.2, p.y - deck));
     }
     return wet;
+}
+
+/// How far water has run in the last second or so, two patterns that take turns: metres across and along for each, and
+/// how much of the second one shows. Without turns, a pattern would be pulled out ever longer as the ship rolls.
+fn running(world: vec3<f32>) -> array<vec3<f32>, 2> {
+    var ship = 0u;
+    for (var i = 0u; i < 8u; i++) {
+        if wet_ships[i].in_use == 0.0 {
+            break;
+        }
+        let p = (wet_ships[i].ship_from_render * vec4(world, 1.0)).xyz;
+        if all(p.xz > wet_ships[i].low.xz) && all(p.xz < wet_ships[i].high.xz) {
+            ship = i;
+        }
+    }
+    let turn = wet_ships[ship].time / 1.6;
+    let first = fract(turn);
+    let second = fract(turn + 0.5);
+    let runs = wet_ships[ship].runs * 1.6;
+    return array(vec3(runs * (first - 0.5), abs(2.0 * first - 1.0)), vec3(runs * (second - 0.5), abs(2.0 * second - 1.0)));
 }

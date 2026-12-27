@@ -352,9 +352,9 @@ fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Ma
     let height = blow.height();
     let size = 0.4 + 0.35 * height.min(3.0);
     let (ago, life) = (now - blow.time, 3.0 + 4.0 * size);
-    // The gentlest only wet the planks.
+    // The gentlest only wet the planks: foam that thin can't be seen, and there is room for few marks.
     let much = ((height - 0.15) / 0.8).clamp(0.0, 1.0);
-    if blow.over > 0.0 || much == 0.0 || !(0.0..life).contains(&ago) {
+    if blow.over > 0.0 || much < 0.05 || !(0.0..life).contains(&ago) {
         return None;
     }
     let place = to_render(blow.place, origin);
