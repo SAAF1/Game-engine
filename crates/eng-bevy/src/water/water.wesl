@@ -1494,9 +1494,14 @@ struct Front {
 }
 
 fn front_at(place: vec2<f32>, ground: Floor, here: Swash) -> Front {
+    let nothing = Front(0.0, 1.0, 1.0, 0.0, 0.0);
+    // Where nothing curls the step below would have no width, and be no number on some cards.
+    if sea.shore.curls <= 0.0 || ground.share <= 0.0 {
+        return nothing;
+    }
     let near = smoothstep(0.0, 0.35 * sea.shore.curls, sea.shore.curls - distance(place, sea.eye.xz));
-    if near <= 0.0 || ground.share <= 0.0 {
-        return Front(0.0, 1.0, 1.0, 0.0, 0.0);
+    if near <= 0.0 {
+        return nothing;
     }
     // Everything along the front follows its crest. Seconds until that gets here, below zero once it has passed.
     let wait = (here.since - step(0.45, here.since)) / -sea.shore.rate;
@@ -1965,7 +1970,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             let place = along_beach(in.rest, here.number) + vec2(0.0, 0.7 * fall.from_edge);
             let finger = 0.35 * noise_at(place, 1.2) + 0.45 * noise_at(place + 31.0, 4.0) + 0.2 * noise_at(place, 9.0);
             let gap = mix(0.45, 0.08, fall.landed) * smoothstep(0.3, 0.7, finger) + fall.from_edge * sea.shore.height;
-            let under = smoothstep(-0.5 * pixel, 0.5 * pixel, gap) * smoothstep(0.1, 0.5, fall.lip) * fall.clear;
+            // Where corners were moved together a pixel can have no width.
+            let soft = max(0.5 * pixel, 1e-4);
+            let under = smoothstep(-soft, soft, gap) * smoothstep(0.1, 0.5, fall.lip) * fall.clear;
             fall.lip *= 1.0 - under;
             fall.hollow = max(fall.hollow, under);
             // The falling sheet is clear water. Only its edge is torn to foam.
@@ -2092,10 +2099,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var light = apply_pbr_lighting(pbr);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * share * water.open, 0.0);
-    light *= vec4(mix(SLATE, vec3(1.0), bubbles) * mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance)), 1.0);
+    let beside_hull = mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance));
+    light *= vec4(mix(SLATE, vec3(1.0), bubbles) * beside_hull, 1.0);
     light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
     if ground.share > 0.0 {
-        light += vec4(spread_in(in.world, pbr.N, in.position, body) * ground.share * hides * (1.0 - bubbles), 0.0);
+        // It also takes light away, never more than there is, and beside a hull it is as dim as the rest.
+        let spread = spread_in(in.world, pbr.N, in.position, body) * ground.share * hides * (1.0 - bubbles);
+        light = vec4(max(light.rgb + spread * beside_hull, vec3(0.0)), light.a);
     }
     // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
     light = vec4(light.rgb * (1.0 - 0.75 * fall.hollow), light.a);
