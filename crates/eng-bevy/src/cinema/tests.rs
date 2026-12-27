@@ -417,6 +417,41 @@ fn floor(app: &mut App, light: f32) -> Entity {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn far_rain_is_as_bright_as_the_sky_and_hides_more_with_distance() {
+    // Light in squares of 16 pixels, so that single clouds and drops don't count.
+    let squares = |rain: f32, way: Vec3, wall: Option<f32>| {
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = rain, Quality::Medium, |_| {});
+        if let Some(ahead) = wall {
+            card(&mut app, ahead, 4.0 * ahead, Color::BLACK, AlphaMode::Opaque);
+        }
+        let picture = view(&mut app, &target, way);
+        let mut squares = [0.0; (SIZE / 16 * SIZE / 16) as usize];
+        for (i, pixel) in picture.iter().enumerate() {
+            let (x, y) = (i as u32 % SIZE / 16, i as u32 / SIZE / 16);
+            squares[(y * SIZE / 16 + x) as usize] += pixel[1] / 256.0;
+        }
+        squares
+    };
+    for way in [Vec3::NEG_Z, Vec3::X, Vec3::new(-1.0, 0.0, 1.0)] {
+        // Only the sky, above the middle of the picture. Hard rain blurs its clouds.
+        let (dry, wet) = (squares(0.0, way, None), squares(1.0, way, None));
+        let sky = ..(SIZE / 16 * SIZE / 32) as usize;
+        let changed = wet[sky].iter().sum::<f32>() / dry[sky].iter().sum::<f32>();
+        assert!((0.8..1.25).contains(&changed), "{way}: {changed:.2} of the sky's light");
+        for row in wet[sky].chunks((SIZE / 16) as usize) {
+            for pair in row.windows(2) {
+                let step = pair[0].max(pair[1]) / pair[0].min(pair[1]);
+                assert!(step < 1.25, "{way}: a dark band in the rain, {step:.2} times as bright beside it: {row:.2?}");
+            }
+        }
+    }
+    let middle = |ahead: f32| squares(1.0, Vec3::NEG_Z, Some(ahead))[(SIZE / 16 * SIZE / 32 + SIZE / 32) as usize];
+    let light = [40.0, 150.0, 600.0].map(middle);
+    assert!(light.windows(2).all(|pair| pair[1] > 1.5 * pair[0]), "{light:?}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn no_rain_falls_under_a_roof() {
     // The brightest drop before something dark that stands nearer than the veils.
     let brightest = |roof: Option<f32>| {

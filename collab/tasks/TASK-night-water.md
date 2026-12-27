@@ -278,10 +278,19 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 
 **Step 5, softer puddles and curtains of rain.** Pictures, both the same camera before and after: [`5-puddles.jpg`](../../docs/pictures/2026-12-27-night/rain/5-puddles.jpg), [`5-curtains.jpg`](../../docs/pictures/2026-12-27-night/rain/5-curtains.jpg).
 - **Puddles** are round pools, longer along the boards, and get deeper over about a hand's width. Reflections grow with that depth, are blurred, and fade with the distance to what they mirror, so a red bulwark no longer looks like spilled blood.
-- **Curtains** of heavy showers hang about a kilometre off (`curtain` in `cinema/rain.wesl`). They slant and drift with the rain. Drizzle has hardly any.
-- **Cost:** in puddles the mirror now looks along three ways with 28 steps instead of one, up to 84 reads of the depth, on about a tenth of a level floor. The curtains are two smooth noises for each pixel of the veil. **Not measured.**
-- **Off switch:** as before, `wet_mirror: false`, and `rain: Few` has no curtains.
+- **Curtains** of heavy showers a kilometre off: taken out again in step 6.
+- **Cost:** in puddles the mirror now looks along three ways with 28 steps instead of one, up to 84 reads of the depth, on about a tenth of a level floor. **Not measured.**
+- **Off switch:** as before, `wet_mirror: false`.
 - **Left:** puddles don't know the deck's camber, only that a place is level. The blur of a reflection is always the same, it doesn't follow single rings.
+
+**Step 6, far rain is an even, pale veil.** `@saaf1`: "Rain hangs in the sky like dark curtains." Pictures, before on the left: [`6-calm.jpg`](../../docs/pictures/2026-12-27-night/rain/6-calm.jpg) (rain 1, then drizzle), [`6-elsewhere.jpg`](../../docs/pictures/2026-12-27-night/rain/6-elsewhere.jpg) (storm, shore, low sun, deck).
+- **Gone:** the curtains, the long streaks in the veils, and the shade that made far rain darker than the sky.
+- **Now** far rain has exactly the light of the blurred sky behind it, hides more with every metre, and is at most 30% thicker or thinner over a few hundred metres (`UNEVEN` and `SHOWERS` in `cinema/rain.rs`).
+- **Cheaper far rain:** its light and thickness are worked out in a picture of 144 lines. A full-size pixel reads that once and works out how much of it is before its depth. Before, each pixel also looked up the sky, the glow of the sun and three matrices.
+- **Cheaper drops:** four corners each instead of six, those beside the picture stop before they look for a roof or the sky, and a pixel of a streak reads no depths where it is too faint to see. Tried and taken back: four depths instead of nine made drops flicker beside ropes.
+- **Test:** `far_rain_is_as_bright_as_the_sky_and_hides_more_with_distance` fails with the old curtains.
+- **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
+- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The bright band below the horizon of the calm sea is the water's own, and rain only softens it.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
