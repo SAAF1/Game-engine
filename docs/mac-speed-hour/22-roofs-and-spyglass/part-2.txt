@@ -1,0 +1,73 @@
+Benchmark 3
+scene: storm_spyglass.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a ray for each pixel
+  everything: its slowest picture took the card 314 ms (choosing what to draw, shadows 15, depth and normals 206, sky light, reflections, corner shading 0, ships, things, sea and sky 91, glow, tones, smooth edges 2)
+  without rain: its slowest picture took the card 322 ms (choosing what to draw, shadows 16, depth and normals 216, sky light, reflections, corner shading 0, ships, things, sea and sky 87, glow, tones, smooth edges 3)
+  without the grey of far rain: its slowest picture took the card 340 ms (choosing what to draw, shadows 14, depth and normals 220, sky light, reflections, corner shading 0, ships, things, sea and sky 102, glow, tones, smooth edges 4)
+  without drops in the air and their splashes: its slowest picture took the card 263 ms (choosing what to draw, shadows 2, depth and normals 164, sky light, reflections, corner shading 1, ships, things, sea and sky 92, glow, tones, smooth edges 4)
+  small pictures stretched, not joined: its slowest picture took the card 274 ms (choosing what to draw, shadows 14, depth and normals 142, sky light, reflections, corner shading 1, ships, things, sea and sky 116, glow, tones, smooth edges 2)
+
+everything was drawn once before measuring: 22 s
+
+camera spyglass, everything on, 2560 x 1440. What each part costs:
+  everything: frame 303.6 ms, graphics card 268.93 ms
+  without rain: -19.16 ms of the graphics card, -59.1 ms of the frame
+  without the grey of far rain: 133.75 ms of the graphics card, 149.8 ms of the frame
+  without drops in the air and their splashes: -209.19 ms of the graphics card, -133.8 ms of the frame
+  small pictures stretched, not joined: 30.93 ms of the graphics card, 60.0 ms of the frame
+  without rain: 99.77 ms of the graphics card, 89.3 ms of the frame
+  without the grey of far rain: 60.55 ms of the graphics card, -27.1 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything: graphics card 268.93 ms (215.17 to 394.30)  frame 303.62 ms (179.33 to 367.39)
+  without rain: graphics card 99.77 ms (-19.16 to 99.77)  frame 89.31 ms (-59.07 to 89.31)
+  without the grey of far rain: graphics card 133.75 ms (60.55 to 133.75)  frame 149.78 ms (-27.07 to 149.78)
+  without drops in the air and their splashes: graphics card -209.19 ms (-209.19 to -209.19)  frame -133.80 ms (-133.80 to -133.80)
+  small pictures stretched, not joined: graphics card 30.93 ms (30.93 to 30.93)  frame 60.05 ms (60.05 to 60.05)
+
+Everything, first: 268.93 ms of the graphics card, 303.6 ms of the frame. Last: 231.67 ms of the graphics card, 179.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 303.62 | 6.35 | 303.08 | 268.93 | 14.18 | 152.63 | 0.12 | 99.59 | 4.66 | 2560 x 1440 | 0 men move
+  without rain: 385.45 | 6.50 | 384.89 | 312.08 | 14.20 | 188.64 | 0.61 | 105.54 | 3.52 | 2560 x 1440 | 0 men move
+  without the grey of far rain: 300.43 | 6.46 | 299.88 | 252.44 | 14.22 | 139.64 | 0.06 | 98.07 | 3.84 | 2560 x 1440 | 0 men move
+  without drops in the air and their splashes: 384.47 | 6.31 | 383.85 | 450.44 | 14.53 | 229.48 | 0.05 | 201.33 | 4.50 | 2560 x 1440 | 0 men move
+  small pictures stretched, not joined: 217.45 | 6.29 | 216.86 | 219.79 | 1.58 | 146.12 | 0.61 | 82.83 | 2.02 | 2560 x 1440 | 0 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4554.38M  free = 565.62M  (encrypted), system-wide memory free percentage: 55%
+  without rain: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 725 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  everything: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  without the grey of far rain: 8 pictures timed (10 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  everything: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  without drops in the air and their splashes: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  everything: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  small pictures stretched, not joined: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  everything: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 55%
+  without rain: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 725 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 56%
+  everything: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 56%
+  without the grey of far rain: 5 pictures timed (7 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 56%
+  everything: 6 pictures timed (8 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 726 MB of 12124 recommended, swap total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted), system-wide memory free percentage: 56%
+
+part 2, exit code 0, run as ./eng-view, ended 15:49:43
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-27T20:49:42.355231Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(522078193536)
+   1 [2m2026-12-27T20:47:26.798480Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 5120.00M  used = 4546.38M  free = 573.62M  (encrypted)
+System-wide memory free percentage: 62%
