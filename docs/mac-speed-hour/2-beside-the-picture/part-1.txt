@@ -1,0 +1,30 @@
+NOT FINISHED. Please run the benchmark again.
+
+part 1, exit code 1, ended 10:01:40
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-27T15:01:39.155252Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(527509571456)
+   1 [2m2026-12-27T15:01:30.923703Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/tarred_orm.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923699Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/tarred_normal.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923696Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/tarred_color.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923692Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_normal.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923688Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/spar_orm.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923684Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/spar_color.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923680Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/spar_normal.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923676Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/rope_orm.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923672Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/rope_normal.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923667Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/rope_color.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923653Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/painted_orm.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923647Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/painted_normal.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923642Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_orm.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923636Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/painted_color.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923630Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/iron_color.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923625Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/deck_orm.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923620Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/deck_normal.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923615Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/deck_color.bc7.ktx2
+   1 [2m2026-12-27T15:01:30.923610Z[0m [31mERROR[0m [2mbevy_asset::server[0m[2m:[0m Path not found: ~/ship-speed-hour/jobs/mac-speed-test/out/surfaces/copper_orm.bc7.ktx2
+vm.swapusage: total = 5120.00M  used = 3775.38M  free = 1344.62M  (encrypted)
+System-wide memory free percentage: 55%
