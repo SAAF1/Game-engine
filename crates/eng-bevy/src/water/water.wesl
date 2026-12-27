@@ -133,7 +133,7 @@ struct Sea {
     chop_ends: vec2<f32>,
     mark_count: u32,
     since: f32,
-    marks: array<Mark, 12>,
+    marks: array<Mark, 24>,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
 }
@@ -2084,6 +2084,8 @@ fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 fn fragment(in: Card) -> @location(0) vec4<f32> {
     let dx = dpdx(in.sheet);
     let dy = dpdy(in.sheet);
+    // How much of the pattern one pixel covers.
+    let pixel = 2.0 * length(fwidth(in.corner));
     // Ships stay dry inside, also from spray.
     if check_ships(in.world).inside {
         discard;
@@ -2099,10 +2101,12 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     // Torn water first, then drops, then mist.
     let at = in.corner * 2.0 + in.seed;
     let clumps = noise(at, 1.0) * 0.6 + noise(at, 4.0) * 0.4;
-    let drops = smoothstep(0.62, 0.8, noise(at + 11.0, 8.0));
+    let drops = mix(smoothstep(0.62, 0.8, noise(at + 11.0, 8.0)), 0.15, smoothstep(0.06, 0.2, pixel));
     // It breaks up into ever fewer pieces. Turning see-through would look like smoke.
     let least = 0.45 + 0.45 * in.state.y;
-    let body = smoothstep(least, least + 0.16, clumps + 0.45 * (1.0 - from_middle));
+    // Far away a hard edge would make squares of single pixels.
+    let blur = 0.35 * min(pixel, 1.0);
+    let body = smoothstep(least - blur, least + 0.16 + blur, clumps + 0.45 * (1.0 - from_middle));
     let falls_off = (1.0 - smoothstep(0.5, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
     let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y);
     let alpha = saturate(in.state.x * fades * falls_off * (0.95 * body + (0.15 + 0.35 * in.state.y) * drops));

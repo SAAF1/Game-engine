@@ -34,7 +34,7 @@ use eng_core::*;
 
 /// How many can throw drops at the same time, and how many leave foam. The same numbers are in the shaders.
 const STRIKES: usize = 32;
-pub const MARKS: usize = 12;
+pub const MARKS: usize = 24;
 /// Clusters of drops in the largest splash.
 const CARDS: u32 = 1600;
 /// Seconds for which a wave that hit a hull goes on throwing water up. The same number is in the shader.
@@ -82,6 +82,12 @@ pub struct Mark {
     life: f32,
     reach: f32,
     seed: f32,
+    /// Away from the hull that a wave hit, as (x, z).
+    outward: Vec2,
+    /// Half the length of what was hit, and 0 for something that fell in.
+    half: f32,
+    /// How much foam there is, from 0 to 1.
+    much: f32,
 }
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
@@ -307,6 +313,33 @@ fn mark(at: &Splashed, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark>
         life: life as f32,
         reach: (at.splash.radius + size * (4.0 + 2.0 * ago)).min(at.splash.radius + 22.0 * size) as f32,
         seed: seed_of(at) % 251.0,
+        much: 1.0,
+        ..default()
+    })
+}
+
+/// The water that a hull threw up comes down beside it and stays white for a while.
+fn slap_mark(blow: &Blow, now: f64, swell: &Swell, origin: &Origin) -> Option<Mark> {
+    let height = blow.height();
+    let size = 0.4 + 0.35 * height.min(3.0);
+    let (ago, life) = (now - blow.time, 3.0 + 4.0 * size);
+    // The gentlest only wet the planks.
+    let much = ((height - 0.15) / 0.8).clamp(0.0, 1.0);
+    if blow.over > 0.0 || much == 0.0 || !(0.0..life).contains(&ago) {
+        return None;
+    }
+    let place = to_render(blow.place, origin);
+    Some(Mark {
+        place: at_rest(swell, origin.0, blow.time, Vec2::new(place.x, place.z)),
+        size: size as f32,
+        radius: 0.0,
+        ago: ago as f32,
+        life: life as f32,
+        reach: (blow.half + 4.0 * size + 0.5) as f32,
+        seed: blow.seed.rem_euclid(251.0) as f32,
+        outward: blow.outward.as_vec2(),
+        half: blow.half as f32,
+        much: much as f32,
     })
 }
 
@@ -354,10 +387,14 @@ fn throw(
             material.air.strikes = std::array::from_fn(|i| thrown.get(i).copied().unwrap_or_default());
         }
     }
-    let mut left: Vec<Mark> = recent().filter_map(|at| mark(at, now, &prepared.swell, &origin)).collect();
+    let struck = blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0);
+    let mut left: Vec<Mark> = recent()
+        .filter_map(|at| mark(at, now, &prepared.swell, &origin))
+        .chain(struck.filter_map(|blow| slap_mark(blow, now, &prepared.swell, &origin)))
+        .collect();
     let plain = |m: &Mark| {
         let place = Vec3::new(m.place.x, to_render(DVec3::ZERO, &origin).y, m.place.y);
-        looks(m.size * (1.0 - m.ago / m.life), place)
+        looks(m.size * m.much * (1.0 - m.ago / m.life), place)
     };
     left.sort_by(|a, b| plain(b).total_cmp(&plain(a)));
     left.truncate(MARKS);
@@ -493,6 +530,35 @@ mod tests {
         assert!((0.6..3.0).contains(&crate_.height), "{crate_:?}");
         assert!(strike(&hit(0.1, 0.02), 5.5, Vec3::ZERO, &origin).is_none(), "a pebble's splash is too small to see");
         assert!(strike(&hit(4e5, 0.08), 30.0, Vec3::ZERO, &origin).is_none(), "all drops have fallen");
+    }
+
+    #[test]
+    fn hull_hits_leave_foam_by_how_hard_they_were() {
+        let sea = include_str!("water.wesl");
+        assert!(sea.contains(&format!("marks: array<Mark, {MARKS}>")));
+        let left = |force: f64, now: f64| {
+            let blow = Blow {
+                time: 10.0,
+                place: DVec3::new(3.0, 0.2, -4.0),
+                outward: DVec2::X,
+                half: 1.0,
+                force,
+                velocity: DVec3::ZERO,
+                rail: 1.5,
+                seed: 0.0,
+                at: DVec2::new(3.0, -4.0),
+                faces: DVec2::X,
+                stood: 0.0,
+                over: 0.0,
+            };
+            let calm = Swell::new(&eng_ocean::SeaState::default());
+            slap_mark(&blow, now, &calm, &Origin(DVec3::ZERO))
+        };
+        assert_eq!(left(0.6, 11.0), None, "it only laps");
+        let (weak, hard) = (left(1.0, 11.0).unwrap(), left(2.0, 11.0).unwrap());
+        assert!(hard.much > weak.much && hard.size > weak.size && hard.life > weak.life, "{weak:?} {hard:?}");
+        assert_eq!(hard.place, Vec2::new(3.0, -4.0));
+        assert_eq!((left(2.0, 9.9), left(2.0, 40.0)), (None, None));
     }
 
     #[test]

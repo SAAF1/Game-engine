@@ -12,6 +12,11 @@ struct Mark {
     /// Nothing is left further out than this.
     reach: f32,
     seed: f32,
+    /// Away from the hull that a wave hit.
+    outward: vec2<f32>,
+    /// Half the length of what was hit, and 0 for something that fell in.
+    half: f32,
+    much: f32,
 }
 
 struct Left {
@@ -37,6 +42,23 @@ fn smooth_noise(at: vec2<f32>) -> f32 {
     );
 }
 
+/// White water beside a hull: long, ragged, thrown outward at first and then only thinning out.
+fn left_by_hull(m: Mark, d: vec2<f32>) -> Left {
+    var left = Left(0.0, 0.0, vec2(0.0));
+    let t = m.ago;
+    let old = t / m.life;
+    let out = dot(d, m.outward);
+    let along = dot(d, vec2(-m.outward.y, m.outward.x));
+    let spread = m.size * (0.5 + 1.5 * (1.0 - exp(-t / 0.9)) + 0.3 * log(1.0 + t));
+    let coarse = smooth_noise(d * 1.3 / m.size + m.seed);
+    let fine = smooth_noise(d * 4.0 / m.size + m.seed + 9.0);
+    let off = length(vec2(out - 0.35 * spread, along) / vec2(0.75 * spread, m.half + 0.4 * spread)) + 0.7 * (coarse - 0.5) + 0.25 * (fine - 0.5);
+    let there = m.much * smoothstep(1.0, 0.35, off) * smoothstep(0.0, 0.5, t);
+    left.foam = there * (0.75 * exp(-old * 5.0) + 0.45 * (1.0 - old) * (0.4 + 0.6 * fine)) * smoothstep(1.0, 0.7, old);
+    left.milky = there * exp(-t / 1.8);
+    return left;
+}
+
 /// `pixel` is how much water one of them covers.
 fn left_by(m: Mark, rest: vec2<f32>, pixel: f32) -> Left {
     var left = Left(0.0, 0.0, vec2(0.0));
@@ -44,6 +66,9 @@ fn left_by(m: Mark, rest: vec2<f32>, pixel: f32) -> Left {
     let r = length(d);
     if r > m.reach {
         return left;
+    }
+    if m.half > 0.0 {
+        return left_by_hull(m, d);
     }
     let beat = sqrt(m.size / 9.81);
     let t = m.ago;
