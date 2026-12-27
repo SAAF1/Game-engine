@@ -6,7 +6,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
 2. Read the [build plan](./docs/specs/M1-BUILD-PLAN.md) and the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
 3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach.
-4. Follow the four rules for [saving usage](./collab/PROTOCOL.md#saving-usage).
+4. Follow the rules for [saving usage](./collab/PROTOCOL.md#saving-usage).
 
 ## Rules
 1. **Bevy is pinned to exactly 0.20.1.** Bevy changes often, so read the pinned source, not your memory.
