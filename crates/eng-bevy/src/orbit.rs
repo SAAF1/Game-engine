@@ -140,7 +140,7 @@ pub(crate) struct Sharpness {
     chosen: bool,
     seconds: f32,
     frames: u32,
-    last_fps: f32,
+    pub(crate) last_fps: f32,
 }
 
 const DULLEST: f32 = 0.35;
@@ -381,11 +381,7 @@ fn other_keys(
     mut again: ResMut<PlayAgain>,
     mut cut: ResMut<CameraCut>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
-    mut exit: MessageWriter<AppExit>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) {
-        exit.write(AppExit::Success);
-    }
     if keys.just_pressed(KeyCode::KeyR) {
         again.now = true;
         cut.0 = true;

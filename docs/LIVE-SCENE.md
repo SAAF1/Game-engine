@@ -5,6 +5,7 @@ You are an AI with a terminal on a Mac. Its owner wants to look around in our sh
 Time: about 5 minutes with 2A or 2B. About 45 minutes with 2C.
 
 ## Rules
+- This is the second version. Leave the folder of the first one, `~/ship-at-sunset`, as it is: there may be own scenes in it. The keys below don't work there.
 - Work only in the new folder from step 1. Change nothing else on the Mac: no settings, no other files.
 - **Ask** before you install anything. Don't use `sudo`, and never ask for the owner's password.
 - Don't push, commit, open issues or upload anything. The program sends nothing over the network.
@@ -12,7 +13,7 @@ Time: about 5 minutes with 2A or 2B. About 45 minutes with 2C.
 
 ## 1. Look at the Mac
 ```sh
-mkdir -p ~/ship-at-sunset && cd ~/ship-at-sunset
+mkdir -p ~/ship-at-sunset-2 && cd ~/ship-at-sunset-2
 uname -m; pmset -g batt | head -1; df -h . | tail -1; command -v gh git cargo node cmake python3; gh auth status
 ```
 `uname -m` must say `arm64`. With `x86_64`, stop and tell the owner. It needs 2 GB free, or 20 GB with 2C. The charger should be in.
@@ -22,25 +23,25 @@ Use the first way that works.
 
 ### 2A. With the `gh` program, if it is signed in to GitHub
 ```sh
-cd ~/ship-at-sunset
-gh run download 52043161565 -R SAAF1/Game-engine -n live-scene-macos -D .
+cd ~/ship-at-sunset-2
+gh run download RUN_ID -R SAAF1/Game-engine -n live-scene-macos -D .
 ```
 
 ### 2B. With the browser, if it is signed in to GitHub
-**Ask** the owner to open <https://github.com/SAAF1/Game-engine/actions/runs/52043161565>, scroll down to **Artifacts**, click **live-scene-macos** and tell you when it has downloaded. It is about 190 MB. Any GitHub account works, but without signing in there is no download. Then move `live-scene-macos.tar.gz` into `~/ship-at-sunset`. It may still be inside `live-scene-macos.zip`: unzip that first.
+**Ask** the owner to open <https://github.com/SAAF1/Game-engine/actions/runs/RUN_ID>, scroll down to **Artifacts**, click **live-scene-macos** and tell you when it has downloaded. It is about 190 MB. Any GitHub account works, but without signing in there is no download. Then move `live-scene-macos.tar.gz` into `~/ship-at-sunset-2`. It may still be inside `live-scene-macos.zip`: unzip that first.
 
 ### After 2A or 2B: check it, then unpack
 ```sh
-cd ~/ship-at-sunset
-echo "eaa253a494b22678064c4cf6d33461a1ca2a65273771fce3a6cb050679d1ee89  live-scene-macos.tar.gz" | shasum -a 256 -c -
+cd ~/ship-at-sunset-2
+echo "CHECKSUM  live-scene-macos.tar.gz" | shasum -a 256 -c -
 tar -xzf live-scene-macos.tar.gz && cd live-scene-macos && ls
 ```
-**If the check doesn't say `OK`, don't run the file.** Tell the owner and use 2C. GitHub's own Mac built this file from commit `affb6b4a` of this repo and started it. It can be downloaded until 27 March 2027.
+**If the check doesn't say `OK`, don't run the file.** Tell the owner and use 2C. GitHub's own Mac built this file from commit `COMMIT` of this repo and started it. It can be downloaded until 27 March 2027.
 
 ### 2C. Build it here
 Needs Apple's command line tools (`xcode-select -p` prints a path if they are there), `git`, `cargo` from [rustup](https://rustup.rs), [Node](https://nodejs.org) 22.15 or newer, [CMake](https://cmake.org) and Python 3.10 or newer. **Ask** once, with a list of what is missing, before installing.
 ```sh
-cd ~/ship-at-sunset
+cd ~/ship-at-sunset-2
 git clone --branch claude/relaxed-mccarthy-flg182 https://github.com/SAAF1/Game-engine.git source && cd source
 npm ci --prefix tools/cooker
 npm run detailed-ship --prefix tools/cooker
@@ -75,11 +76,12 @@ The other keys, if the owner asks:
 | Mouse | Drag to turn, scroll or pinch to go closer, drag with two fingers pressed down to look around |
 | W A S D, Q E | Move, down and up. Shift is faster |
 | - and = | Faster or sharper picture |
-| R, F, Escape | Start again, full screen, quit |
+| R, F | Start again, full screen |
+| Escape twice | Quit |
 
-The first time a light or a picture setting is used, the window can stand still for some seconds. After that, switching is quick. The top of the window says how many pictures a second the Mac draws. The picture adjusts its sharpness to stay smooth, except with "max" or after `-` or `=`. For the fastest version from the start, run `./sail-smooth.command` the same way.
+The first time a light or a picture setting is used, the window can stand still for some seconds. After that, switching is quick. The top of the window says how many pictures a second the Mac draws, and in full screen the bottom left corner does. The picture adjusts its sharpness to stay smooth, except with "max" or after `-` or `=`. For the fastest version from the start, run `./sail-smooth.command` the same way.
 
-Next time, the owner can double-click `sail-beautiful` in the folder `ship-at-sunset/live-scene-macos` in their home folder.
+Next time, the owner can double-click `sail-beautiful` in the folder `ship-at-sunset-2/live-scene-macos` in their home folder.
 
 ## 4. Ask the owner
 "What do you like, and what looks wrong?" Then tell them to paste their words into the Engine chat, together with the numbers from the top of the window. A screenshot helps too.
@@ -92,4 +94,4 @@ Next time, the owner can double-click `sail-beautiful` in the folder `ship-at-su
 | The window closes by itself, or stays dark for 5 minutes | Show the owner the last 20 lines of `run.log`, without names. Then try `./sail-smooth.command` |
 | It still fails after two tries | Stop. Report the error text. That is useful too |
 
-To clean up, **ask** first, then delete `~/ship-at-sunset` and nothing else.
+To clean up, **ask** first, then delete `~/ship-at-sunset-2` and nothing else.
