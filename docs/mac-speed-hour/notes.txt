@@ -66,3 +66,7 @@ MAC-LOOP, JOB 2b-beside-the-picture
   (10:03:08) three pictures were all different, so it moves.
 - Part 2 to 4: three pictures of the ship window in each, taken as measuring began, all different within each part, so they move.
   All parts have graphics card times. I did not look at these pictures for black squares.
+
+MAC-LOOP, JOB 3-what-is-left
+- All three parts: three pictures of the ship window each, taken as measuring began, all different within each part, so they move.
+  All have graphics card times. I did not look at these pictures for black squares.
