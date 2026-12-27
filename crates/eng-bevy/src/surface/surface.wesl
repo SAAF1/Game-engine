@@ -294,7 +294,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
             let hollow = 0.72 * noise(ground_plan) + 0.28 * noise(ground_plan * 2.3 + 5.0) + 0.03 * (patches - 0.5)
                 + 0.06 * corner - 0.03 * edge - 0.05 * tone;
             // Even in a downpour it covers only about a tenth.
-            let depth = hollow - 0.98 + 0.3 * wet;
+            let depth = hollow - 0.93 + 0.3 * wet;
             // Its rim is damp and dark before the mirror begins.
             color *= 1.0 - 0.3 * level * smoothstep(-0.1, 0.05, depth) * terms.soak;
             // It gets deeper over a hand's width, and only then a mirror.
