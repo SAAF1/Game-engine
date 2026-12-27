@@ -321,3 +321,9 @@ MAC-LOOP, JOB 27-spyglass-on-the-mesh (52ec8231)
 - A FLAW: SMOOTH PALE STRIPS. Along some near crests there is a flat, even, pale strip without waves or foam, up to about 400 points long, with
   a sharp upper edge. See job27-spyglass-close-up.png: top and bottom, and small ones in the middle. It is just where one looks along the
   back of a crest. Seen in both parts.
+
+MAC-LOOP, JOB 28, WRITTEN WHILE IT RUNS
+- The short parts (test w) may not be able to show the crash. In job 24 and 27 it did not come at the program's start but after the last change of test
+  b's warm-up, "the 44% alone, nothing built up to full size, simpler corner shading". Test w never draws that one; its last is
+  "without sharpness and grain". Only part 1 and 2 of this job (test b) go through it. For many tries at the crash, a short test with
+  that change in it would be better.
