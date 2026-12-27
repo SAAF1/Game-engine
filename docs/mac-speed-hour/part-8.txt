@@ -1,0 +1,72 @@
+Benchmark 3
+scene: four_rock.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+
+everything was drawn once before measuring: 18 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 46.4 ms, graphics card 36.64 ms
+  1920 x 1080: 6.36 ms of the graphics card, -0.3 ms of the frame
+  1280 x 720: 8.18 ms of the graphics card, 0.1 ms of the frame
+  1 man: 8.46 ms of the graphics card, 11.1 ms of the frame
+  100 men: 4.12 ms of the graphics card, 9.4 ms of the frame
+  200 men: 2.93 ms of the graphics card, 8.4 ms of the frame
+  1 ship: 0.59 ms of the graphics card, -1.1 ms of the frame
+  2 ships: -0.28 ms of the graphics card, -0.1 ms of the frame
+  2 ships and 100 men: 4.72 ms of the graphics card, 10.9 ms of the frame
+  1920 x 1080: 5.10 ms of the graphics card, -0.6 ms of the frame
+  1280 x 720: 7.84 ms of the graphics card, 0.7 ms of the frame
+  1 man: 7.18 ms of the graphics card, 14.6 ms of the frame
+  100 men: 3.86 ms of the graphics card, 11.5 ms of the frame
+  200 men: 2.24 ms of the graphics card, 5.8 ms of the frame
+  1 ship: 0.69 ms of the graphics card, 0.4 ms of the frame
+  2 ships: 2.66 ms of the graphics card, 1.5 ms of the frame
+  2 ships and 100 men: 2.50 ms of the graphics card, 10.5 ms of the frame
+  1920 x 1080: 5.96 ms of the graphics card, -0.5 ms of the frame
+  1280 x 720: 7.80 ms of the graphics card, 0.5 ms of the frame
+  1 man: 6.43 ms of the graphics card, 12.4 ms of the frame
+  100 men: 4.44 ms of the graphics card, 10.7 ms of the frame
+  200 men: 3.87 ms of the graphics card, -6.7 ms of the frame
+  1 ship: 2.90 ms of the graphics card, 0.7 ms of the frame
+  2 ships: 1.72 ms of the graphics card, -0.1 ms of the frame
+  2 ships and 100 men: 4.26 ms of the graphics card, 10.8 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 37.41 ms (35.84 to 40.55)  frame 47.60 ms (46.36 to 49.15)
+  1920 x 1080: graphics card 5.96 ms (5.10 to 6.36)  frame -0.53 ms (-0.62 to -0.26)
+  1280 x 720: graphics card 7.84 ms (7.80 to 8.18)  frame 0.50 ms (0.13 to 0.70)
+  1 man: graphics card 7.18 ms (6.43 to 8.46)  frame 12.37 ms (11.10 to 14.62)
+  100 men: graphics card 4.12 ms (3.86 to 4.44)  frame 10.74 ms (9.39 to 11.54)
+  200 men: graphics card 2.93 ms (2.24 to 3.87)  frame 5.77 ms (-6.69 to 8.36)
+  1 ship: graphics card 0.69 ms (0.59 to 2.90)  frame 0.42 ms (-1.12 to 0.69)
+  2 ships: graphics card 1.72 ms (-0.28 to 2.66)  frame -0.06 ms (-0.11 to 1.54)
+  2 ships and 100 men: graphics card 4.26 ms (2.50 to 4.72)  frame 10.79 ms (10.54 to 10.90)
+
+Everything, first: 36.64 ms of the graphics card, 46.4 ms of the frame. Last: 37.56 ms of the graphics card, 48.2 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 47.60 | 37.41 | 8.37 | 6.15 | 0.02 | 15.97 | 7.02 | 2560 x 1440
+  1920 x 1080: 47.47 | 30.72 | 8.09 | 5.95 | 0.02 | 12.62 | 4.20 | 1920 x 1080
+  1280 x 720: 47.16 | 29.10 | 8.23 | 5.64 | 0.02 | 13.21 | 2.33 | 1280 x 720
+  1 man: 34.40 | 29.86 | 8.37 | 4.45 | 0.02 | 11.57 | 7.10 | 2560 x 1440
+  100 men: 36.89 | 33.44 | 7.34 | 5.15 | 0.02 | 14.12 | 7.10 | 2560 x 1440
+  200 men: 41.81 | 34.88 | 7.51 | 5.42 | 0.02 | 14.67 | 7.10 | 2560 x 1440
+  1 ship: 46.87 | 36.63 | 8.27 | 5.77 | 0.02 | 15.68 | 7.02 | 2560 x 1440
+  2 ships: 47.67 | 36.95 | 8.15 | 6.14 | 0.02 | 14.94 | 7.02 | 2560 x 1440
+  2 ships and 100 men: 37.55 | 33.63 | 7.10 | 4.72 | 0.02 | 15.45 | 7.10 | 2560 x 1440
+
+part 8, exit code 0, ended 09:41:39
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded

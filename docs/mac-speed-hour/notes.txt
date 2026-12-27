@@ -1,7 +1,7 @@
 Notes from the AI that ran the test on the Mac (2026-12-27)
 
 ORDER AND CONDITIONS
-- Part 2 to 6 first, then part 7, then part 1 again, then part 2 again. The first try of part 1 was spoiled: its window was on another
+- Part 2 to 6 first, then part 7 and 8, then part 1 again, then part 2 again. The first try of part 1 was spoiled: its window was on another
   desktop, so nearly every line was "SKIPPED, because the window stayed hidden". It had measured "everything"
   at 16.2 ms before that. Its log is here as part-1-first-try.log.txt.
 - Other load: macOS's file sync service (fileproviderd) was seen using about 1 to 1.5 processor cores during that first
@@ -32,3 +32,6 @@ PART 7, LOOKED AT ON THE SCREEN (six pictures of the ship window alone, 09:31:54
 - No black squares in those four pictures.
 - The picture moves: ship, sea and men change from picture to picture. Single pictures can't show whether it is smooth.
 - Taking the pictures may have disturbed the first lines (everything, without shadows, without the sea, without people) a little.
+
+PART 8, LOOKED AT ON THE SCREEN (one picture, first line "everything")
+- The sea is there with waves and foam, two other ships in view, no black squares.
