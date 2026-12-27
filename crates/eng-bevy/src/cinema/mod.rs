@@ -39,7 +39,7 @@ use bevy::{
     },
     asset::AssetPath,
     camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
     light::{
@@ -525,6 +525,10 @@ fn dress_cameras(
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
             let sharpness = film.sharpness + if fewer { share.sharpness() } else { 0.0 };
             camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness });
+            if !one.0 {
+                // The grain hides steps between dark tones too, and this costs 6 powers a pixel.
+                camera.insert(DebandDither::Disabled);
+            }
         }
     }
 }
