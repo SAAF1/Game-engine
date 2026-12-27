@@ -105,6 +105,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// What only some wear, nobody has on until [`wear`] knows better.
+#[allow(clippy::type_complexity)]
 fn put_away(
     mut commands: Commands,
     new: Query<(Entity, &GltfMaterialExtras), (Added<GltfMaterialExtras>, Allow<Disabled>)>,

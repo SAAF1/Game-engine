@@ -1,10 +1,5 @@
-job 24-everything-joined
-commit e58d8c4eb3a92040008176c8692d6bce9c265cb3
-note Everything of the last day in one version for the first time: speed work, men, splashes, wet deck, new sea colors, breaking waves. target_storm has a shore, which was never measured. Please look at one picture of each part for black, white or missing water, and count hangs per part.
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --wet 1 --mac-test b
-scenarios/flat_calm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+job 30-the-crew-in-hats
+commit 7ed133fb672cb919cbab6c9fae5d63a3f76a2d83
+note What the new hats, clothes and builds cost. Compare "everything" and "without the people" with job 26, part 1 (four ships 22.4 ms).
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
+scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b

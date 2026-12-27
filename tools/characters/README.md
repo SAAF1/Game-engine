@@ -1,7 +1,7 @@
 # Character workshop
 Builds a man from a text recipe: head, body, skin, hair, clothes, joints and up to five detail levels, as standard glTF. Why it exists: [ADR-008](../../docs/decisions/ADR-008-character-workshop.md).
 
-**Before you change how people move, act, look or get hurt:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+**Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
 ```sh
 tools/characters/setup.sh                                  # once: Blender as a Python module, public data

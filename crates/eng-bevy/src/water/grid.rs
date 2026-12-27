@@ -118,7 +118,7 @@ impl View {
         self.narrower_than(45.0)
     }
 
-    /// Whether the lens is so narrow that not even the finer mesh for a windy sea can be right to a pixel.
+    /// Whether the lens is so narrow that a windy sea needs a finer mesh, for limits that count in pixels.
     pub fn spyglass(&self) -> bool {
         self.narrower_than(20.0)
     }
