@@ -1,9 +1,10 @@
-//! Spray at the bow and off breaking crests: soft cards, placed by the shader.
+//! Spray at the bow and off breaking crests: cards placed by the shader. Each shows a
+//! cluster of drops or mist from the picture that splashes use too.
 //!
 //! Nothing is remembered between pictures. Each card's path follows from a random number, the simulated time and the
 //! moment that threw it up, so any picture can be drawn on its own.
 
-use super::{SeaTerms, shader};
+use super::{SeaTerms, shader, splash::CLUSTERS};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -21,7 +22,7 @@ use bevy::{
 /// The same numbers are in the shader.
 pub const BURSTS: usize = 16;
 const CARDS_PER_BURST: u32 = 220;
-const CREST_CARDS: u32 = 144 * 10;
+const CREST_CARDS: u32 = 2 * 144 * 12;
 /// Quads of the curl at each side of a bow, along the hull and across.
 const CURL: UVec2 = UVec2::new(120, 12);
 /// No card flies for longer than this, in seconds.
@@ -70,6 +71,8 @@ pub struct SprayMaterial {
     #[texture(17)]
     #[sampler(5)]
     pub lace: Handle<Image>,
+    #[texture(18)]
+    pub clusters: Handle<Image>,
 }
 
 impl Material for SprayMaterial {
@@ -147,7 +150,7 @@ pub fn spray(
         .with_inserted_indices(Indices::U32(indices));
     (
         Mesh3d(mesh.add(cards)),
-        MeshMaterial3d(materials.add(SprayMaterial { sea, interiors, lace })),
+        MeshMaterial3d(materials.add(SprayMaterial { sea, interiors, lace, clusters: CLUSTERS })),
         NoFrustumCulling,
         NotShadowCaster,
     )

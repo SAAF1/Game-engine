@@ -18,7 +18,7 @@ use crate::{
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render},
 };
 use bevy::{
-    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path, uuid_handle},
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
@@ -204,7 +204,8 @@ fn spawn(
         return;
     }
     let thrown = Thrown { wind: wind_over(&data), cards: CARDS as f32, ..default() };
-    let material = materials.add(DropsMaterial { thrown, clusters: images.add(clusters()) });
+    images.insert(&CLUSTERS, clusters()).expect("no other picture has this number");
+    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
@@ -527,6 +528,8 @@ fn throw(
         Marks(std::array::from_fn(|i| left.get(i).map_or_else(Mark::default, |(mark, _)| *mark)), left.len() as u32);
 }
 
+/// The picture of clusters, also for the spray in `spray.rs`.
+pub const CLUSTERS: Handle<Image> = uuid_handle!("5b0b6f0e-3d1c-4a57-9c39-0a7f4d1be2c6");
 /// Points along a side of the picture of clusters, which has 4 by 4 of them.
 const PICTURE: usize = 1024;
 
