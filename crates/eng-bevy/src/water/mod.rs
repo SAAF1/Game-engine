@@ -15,6 +15,7 @@ mod spray;
 mod tests;
 mod view_grid;
 mod wake;
+mod wet;
 
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};

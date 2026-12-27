@@ -7,6 +7,7 @@
 use super::{
     Prepared,
     blows::{self, Blow, Blows},
+    film,
     sea::Swell,
 };
 use crate::{
@@ -153,12 +154,11 @@ impl Plugin for SplashPlugin {
         app.insert_resource(Shared(shared))
             .add_plugins(MaterialPlugin::<DropsMaterial>::default())
             .init_resource::<Marks>()
-            .init_resource::<Blows>()
             .init_resource::<NoSplashes>()
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
-                (blows::feel, throw).chain().in_set(Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
+                throw.after(film::Soak).in_set(Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
             );
     }
 }
@@ -234,13 +234,22 @@ fn seed_of(at: &Splashed) -> f32 {
     mixed.rem_euclid(4093.0) as f32
 }
 
+/// What is fast and small digs a deep, narrow pit: 1. Something wide makes a round one: 0.
+fn slenderness(splash: &eng_sim::Splash) -> f64 {
+    (((size_of(splash.energy) / splash.radius.max(1e-3)) - 1.0) / 9.0).clamp(0.0, 1.0).sqrt()
+}
+
+/// How high its water flies, metres.
+pub fn thrown_height(splash: &eng_sim::Splash) -> f64 {
+    size_of(splash.energy) * (2.1 + 1.5 * slenderness(splash))
+}
+
 fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strike> {
     let splash = &at.splash;
     let size = size_of(splash.energy);
     let ago = now - at.time;
-    // What is fast and small digs a deep, narrow pit.
-    let slender = (((size / splash.radius.max(1e-3)) - 1.0) / 9.0).clamp(0.0, 1.0).sqrt();
-    let height = size * (2.1 + 1.5 * slender);
+    let slender = slenderness(splash);
+    let height = thrown_height(splash);
     let fastest = (2.0 * GRAVITY * height).sqrt();
     if size < SMALLEST || ago < 0.0 || ago > 4.0 * (size / GRAVITY).sqrt() + 1.7 * 2.0 * fastest / GRAVITY {
         return None;
@@ -264,12 +273,8 @@ fn strike(at: &Splashed, now: f64, water: Vec3, origin: &Origin) -> Option<Strik
 /// A wave that hit a hull is thrown up along it.
 fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
     let ago = now - blow.time;
-    // Water caught between wave and hull leaves faster than it came, the more so the harder it was hit. No two waves
-    // are the same shape when they strike.
-    let luck = 0.75 + 0.6 * (blow.seed * 0.618_034).fract();
-    let fastest = (5.0 * luck * blow.force.powf(1.4)).min(12.0);
-    let height = fastest * fastest / (2.0 * GRAVITY);
-    if ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
+    let (fastest, height) = (blow.fastest(), blow.height());
+    if blow.over > 0.0 || ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
         return None;
     }
     Some(Strike {
@@ -323,7 +328,9 @@ fn throw(
             let water = prepared.ocean.sample(at.splash.point.x, at.splash.point.z, at.time).velocity;
             strike(at, now, water.as_vec3(), &origin)
         })
-        .chain(blows.0.iter().filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)))
+        .chain(
+            blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)),
+        )
         .collect();
     let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
     thrown.sort_by(|a, b| looks(b.size, b.place).total_cmp(&looks(a.size, a.place)));

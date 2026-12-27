@@ -7,6 +7,7 @@
 use super::{
     Prepared,
     film::{STATIONS, Sides},
+    wet::DRY,
 };
 use crate::{
     play::{FASTEST, TRAIL_STEP, TrailPoint, Trails},
@@ -15,7 +16,7 @@ use crate::{
 use bevy::math::DVec2;
 use bevy::{platform::collections::HashMap, prelude::*};
 use eng_assets::MaskMesh;
-use eng_core::{DQuat, DVec3};
+use eng_core::{DQuat, DVec3, GRAVITY};
 use eng_ocean::WaterSurface;
 
 /// Pieces of each side that are struck as one.
@@ -60,6 +61,33 @@ pub struct Blow {
     /// Height of the rail above `place`.
     pub rail: f64,
     pub seed: f64,
+    /// `place` from above, and `outward`, both in the ship's own space.
+    pub at: DVec2,
+    pub faces: DVec2,
+    /// Height of the water there, in the ship's own space too.
+    pub stood: f64,
+    /// How far the sea stood over the rail, metres. Nothing is thrown up then.
+    pub over: f64,
+}
+
+impl Blow {
+    /// How fast the first water leaves, m/s. Water caught between wave and hull leaves faster than it came, the more
+    /// so the harder it was hit. No two waves are the same shape when they strike.
+    pub fn fastest(&self) -> f64 {
+        let luck = 0.75 + 0.6 * (self.seed * 0.618_034).fract();
+        (5.0 * luck * self.force.powf(1.4)).min(12.0)
+    }
+
+    /// How far up the planks it has been `ago` seconds later, from the water.
+    pub fn climbed(&self, ago: f64) -> f64 {
+        let ago = ago.clamp(0.0, self.fastest() / GRAVITY);
+        (self.fastest() * ago - GRAVITY * ago * ago / 2.0).min(self.rail)
+    }
+
+    /// How high that gets above the water, metres.
+    pub fn height(&self) -> f64 {
+        self.fastest().powi(2) / (2.0 * GRAVITY)
+    }
 }
 
 /// How high the hull reaches near `z`, at `side` of its middle (1 for starboard).
@@ -125,7 +153,7 @@ fn blows(ocean: &dyn WaterSurface, pieces: &[Piece], before: &TrailPoint, point:
             let rises = (sea.velocity.y - velocity.y).max(0.0);
             let above = sea.height - place.y;
             // Crests strike. In a trough the water flows back toward the other side, but there is nothing behind it.
-            // And water over the rail has nothing left to strike.
+            // And water over the rail has nothing left to strike: it comes on board.
             let stands = if above < piece.rail { ((above + 0.15) / 0.4).clamp(0.0, 1.0) } else { 0.0 };
             Blow {
                 time,
@@ -136,6 +164,10 @@ fn blows(ocean: &dyn WaterSurface, pieces: &[Piece], before: &TrailPoint, point:
                 velocity,
                 rail: piece.rail - above,
                 seed: (time * 10.0).round() * 31.0 + i as f64 * 7.0,
+                at: DVec2::new(piece.middle.x, piece.middle.z),
+                faces: DVec2::new(piece.outward.x, piece.outward.z),
+                stood: piece.middle.y + above,
+                over: (above - piece.rail).max(0.0),
             }
         };
         pieces.iter().enumerate().map(look).collect()
@@ -143,15 +175,17 @@ fn blows(ocean: &dyn WaterSurface, pieces: &[Piece], before: &TrailPoint, point:
     let mut found = Vec::new();
     for i in (0..pieces.len()).filter(|i| pieces[*i].half > 0.05) {
         found.extend((1..LOOKS - 1).map(|n| (looks[n - 1][i].force, looks[n][i], looks[n + 1][i].force)).filter_map(
-            |(before, blow, after)| (blow.force > GENTLE && blow.force > before && blow.force >= after).then_some(blow),
+            |(before, blow, after)| {
+                (blow.over > 0.0 || blow.force > GENTLE && blow.force > before && blow.force >= after).then_some(blow)
+            },
         ));
     }
     found
 }
 
-/// The blows of each ship that spray may still be in the air from.
+/// The blows of each ship by her name, back to those whose water has just dried.
 #[derive(Resource, Clone, Default)]
-pub struct Blows(pub Vec<Blow>);
+pub struct Blows(pub Vec<(String, Vec<Blow>)>);
 
 pub type Learnt = Vec<([TrailPoint; 2], Vec<Blow>)>;
 
@@ -165,7 +199,7 @@ fn learn(
 ) -> Vec<Blow> {
     let mut old = std::mem::take(known);
     let pairs =
-        trail.clone().zip(trail.skip(1)).filter(|(_, point)| (0.0..FLIGHT + TRAIL_STEP).contains(&(now - point.time)));
+        trail.clone().zip(trail.skip(1)).filter(|(_, point)| (0.0..DRY + TRAIL_STEP).contains(&(now - point.time)));
     for (before, point) in pairs {
         let pair = [before, point];
         let at = old.iter().position(|(known, _)| *known == pair);
@@ -192,7 +226,7 @@ pub fn feel(
             continue;
         }
         let (pieces, known) = hulls.entry(name.clone()).or_insert_with(|| (pieces(sides, mask), Learnt::new()));
-        found.0.extend(learn(&*prepared.ocean, pieces, trail.iter().copied(), now, known));
+        found.0.push((name.clone(), learn(&*prepared.ocean, pieces, trail.iter().copied(), now, known)));
     }
 }
 
