@@ -83,7 +83,7 @@ An optimization counts only with a time before and after from the same machine a
 Each job adds its own part here when it ends a step: done, left, tried without success.
 
 ### Speed
-**No time below comes from a graphics card yet.** Two runs got no Mac from GitHub and one stopped early, so "saved" says what was counted. The command that measures all of it is in the first row.
+**Times are from the owner's M1 Pro** (`docs/mac-speed-hour/` on `mac/speed-results`), at 2560×1440 and `Max`, unless a row says that something was only counted. `eng-view <scenario> --mac-test <letter>` measures one group of parts, `--benchmark file --costs` one line per part.
 
 | Idea | Could save (guess, of ~51 ms at 1440p) | Did save | Costs in looks | State |
 |---|---|---|---|---|
@@ -104,6 +104,12 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | `Max` draws 44% of the pixels, built up over time and sharpened | 12–21 ms | 56% of the pixels | small ties and finest foam a bit softer at 2×; 68% of ropes kept against 75% (slow pan); no trails seen | kept, off with "every pixel" |
 | – 59% of the pixels (0.77 of each side) | 8–14 ms | 41% of the pixels | error 3.89 against 4.27 at 44% and 3.11 at all pixels | dropped, too little for its price |
 | – a quarter of the pixels (half of each side) | 18–28 ms | 75% of the pixels | 36% of the thin rope pixels break up, against 23% at 44% of the pixels and 14% at all of them | dropped until the rigging is widened to a drawn pixel |
+| **The open sea is a mesh, not a ray followed for each pixel** | – | the reason why the four-ship storm draws in 34 ms at all; the sea is now 5.7 of 33 ms on the card | none found: within gate 5's limits, which @saaf1 loosened for far water | kept, default. `--sea-rays` brings rays back. Below 20° rays stay |
+| – each pixel of the water gets its color once (`water/once.rs`) | part of 18 ms in the breeze seen from above | to be timed | same contrast as with rays (16.50 against 16.49 of 255) | kept, `color_on_mesh` brings the old way back |
+| – pixels look only at the pieces of a wake that matter there | – | to be timed | none | kept, `whole_wakes` |
+| – mesh left out of the depth pass, nothing past 1.5 km, no holes, one shadow sample | 1–2 ms | nothing certain | – | dropped |
+| One sky instead of a searched array of them (`--one-sky`) | 3 ms: sky light costs 3.2–3.8 ms | to be timed | none | a switch until timed |
+| Simulation beside the picture, hulls side by side | – | the frame no longer waits for it; ~10 ms remain on the main thread | input is felt up to 6 steps later in a view that plays by itself | kept, `--in-line` |
 | Corner shading: one direction per picture, 6 samples and not 18 | 2–4 ms | two thirds of the samples | 0.6 of 255 on average, equally bright, 4% more change between pictures | kept |
 | – 4 samples (`Low`) | 3–5 ms | – | lighter by 0.9 of 255 and coarser | dropped |
 
@@ -123,6 +129,62 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 **In files of others:** `water.wesl` (following the ray, start of `fragment`), the drizzle hook, `noise()` in `surface.wesl` with bindings 101 and 102, one word (`occlusion: OverFrames`) in `golden.look.ron`, `cinema/` (join, sharpness, corner shading), the levels in `show.rs`.
 
 **Left:** Mac times; men in the middle distance (about half of all triangles on deck are their single hairs); fewer tile stores; drawing size that follows the time; MetalFX.
+### Splash
+**Step 1, done: things that fall into the sea splash.** Pictures: [`splash/`](../../docs/pictures/2026-12-27-night/splash/), from `scenarios/splash.scenario.ron`.
+- The simulation reports what meets the water (`Frame::splashes`: where, how fast, how wide, how much energy the water took), and a test holds that it does so the same every time. `Trails` keeps the last 40 s, and everything drawn follows from that and the time.
+- A splash is as large as the water that energy can lift: a 130 kg crate from 6 m makes about 0.9 m, a cannonball at 400 m/s about 2.7 m with a jet 9 m high.
+- `water/splash.rs`, `drops.wesl`: a torn crown, then beads, then the jet from the middle. `splash.wesl`: the foam ring that spreads and fades, milky water, and rings of waves in the slopes only. No height changes.
+- **Hooks in files of others:** in `water.wesl` one import, two fields at the end of `struct Sea` and one loop after `wakes(...)` in `fragment`. In `play.rs` the memory of splashes.
+- **Off switch:** the resource `NoSplashes`. `Low` draws 40% of the cards. **Cost:** nothing in the scene, nothing drawn. The largest splash is 1,600 small cards, the foam one loop over at most 12 marks for each water pixel. I expect 0.2 to 0.4 ms at 2560×1440 on an M1 Pro with a splash near the camera, but nobody measured it on a graphics card. Lavapipe shows no difference.
+- **Left:** drops don't show in the mirror. Things thrown from a deck have only been tried from a raft.
+- **Tried without success:** visible mist (looked like brown smoke at sunset, so only a trace is left), one picture for sheets and drops (looked like torn paper: drops now change over into round beads), light per corner (the lights can't be read there in Bevy 0.20).
+
+**Step 2, done: waves that hit the hull throw water up along it.** Pictures: `splash/3-side-before.jpg` and `3-side-after.jpg`, the same moment of the live ship sailing into the waves.
+- `water/blows.rs` asks the simulation's sea and the recorded trail, ten times a second, how fast water and planks meet at ten places along each side and at the stern. Only water that stands above its calm level counts, so the weather side is struck and the lee side hardly at all. Tests hold that, that a calm sea gives nothing, and that the same moment always gives the same blows.
+- What it throws up uses the drops of step 1: a sheet that climbs the planks, torn along its top. Nothing flies through the planks, and above the rail the wind carries it across the deck. The hardest hits in a fresh wind go 2 to 3 m up, most only half a metre.
+- **Hooks in files of others:** none. **Off switch:** `NoSplashes`, as before. **Cost:** at most 32 splashes at once instead of 16, hidden when unused. For the processor, the sea is worked out at 7 more moments every half second for each ship. Neither was measured on a real machine.
+- **Left:** a hit doesn't leave foam of its own on the water. In a following sea there is little to see at the stern. The old spray from breaking crests (`spray.rs`) can look like small upright squares in the distance.
+- **Tried without success:** counting every meeting of water and hull (the lee side got as much spray as the weather side), one brightness for a whole sheet (a flat, tan patch at the bow).
+
+**Step 3, done: what the drops reach gets wet, and dries again.** Pictures: `splash/4-deck-before.jpg` and `4-deck-after.jpg`, the live ship in 14 m/s of wind.
+- `water/aboard.rs` keeps a map of 8 by 32 squares for each of the nearest 8 ships, seen from above. Hits on the hull, seas over the rail and splashes beside her wet the squares their drops come down on, with the wind. After 34 s they are dry again. Everything follows from the hits and the time, so the same moment is always equally wet. Rooms below the deck stay dry.
+- Splashes also raise the wet edge of the planks outside, which `film.rs` already drew.
+- **Joined with Rain's surfaces** (`splash/8-wet-deck.jpg`): wherever water comes down on a ship within 150 m, `aboard.rs` writes one `MakeWet` for each patch, and more while water runs on. So her own planks turn dark and glossy and dry in Rain's four minutes. On such ships `aboard_film.wesl` draws only running water. On models without those surfaces it still draws the wetness too, and there `wetness_at` works as before.
+- Rain remembers 32 places for all ships together. In a long storm with several ships close by, the driest are forgotten.
+- **Hooks in files of others:** `scenarios/fake.scenario.ron` drops its second ball beside the ship, so `cargo xtask shaders` also draws the wet deck. **Off switch:** `NoSplashes`. **Cost:** dry ships draw nothing. A wet one draws her deck a second time without depth or shadow passes: I expect 0.3 to 0.5 ms at 2560×1440 on an M1 Pro when the deck fills the picture. Not measured there.
+- **When merging:** the files on wet decks are called `aboard.*`, because the shore has `wet.*`. The rock in `fake.scenario.ron` is the same change as on `night/rain`: without it `cargo xtask shaders` fails on the shore's `wet.wesl`. But ground anywhere in a scene puts the whole sea on the coarser mesh (`ViewGrid` is off), and two tests in `tests/wind.rs` then fail by up to 29 cm. So `Studio` in `water/tests.rs` leaves the rock out: take that change along with the rock.
+- **Left:** in a strong wind the wet places run together and the whole deck is dark. Sails and masts don't show in the pools.
+- **Tried without success:** the same film everywhere (a blue deck, not a wet one), and water that lands as far in as its highest drops (the lee half got the wettest).
+
+**Step 4, done: waves that hit the hull leave foam beside it.** Pictures: `splash/5-foam-before.jpg` and `5-foam-after.jpg`, the lee side of a ship lying still in 14 m/s of wind.
+- The harder the hit, the wider the band of foam along the planks. It drifts outward and fades like the ring of a splash. Under sail it adds little, because the wake is already there.
+- In `water.wesl` the cards of the old crest spray have softer edges when they are small and far away. In the one pair I compared, I couldn't see a difference.
+- **Hooks in files of others:** the length of `marks` in `struct Sea` of `water.wesl`, 24 instead of 12. **Off switch:** `NoSplashes`. **Cost:** the loop over the foam marks can be twice as long for each water pixel, but it skips marks that are out of reach. Not measured on a graphics card.
+
+**Step 5, done: water that comes aboard runs over the deck and drains.** Pictures: `splash/6-aboard-before.jpg` and `6-aboard-after.jpg`, looking to the bow in 21 m/s of wind, half a second after a hard hit there.
+- Where the sea stands above the rail, or a hit throws more than a metre of water over it, a sheet of water with foam lands on the planks. It runs to whichever side is low, as she really rolled since, stops at the rail, thins out, and is gone after 14 s. What it ran over stays wet and dries like the rest. It uses the sea's own foam pattern.
+- The top of a sea that stands above the rail also tips over it in the air. That adds little: with this ship the sea stands at most 0.4 m above the rail, only at the bow, and the thrown water of step 2 hides most of it.
+- `wetness_at` for Rain is unchanged. `water_at` in the same file also says how much water runs there.
+- **Also repaired from step 3:** water without `SurfacePlugin` couldn't load the film's vertex shader. Four tests found it.
+- **Hooks in files of others:** one line in `water/mod.rs`, which hands on the foam pattern. **Off switch:** `NoSplashes`. **Cost:** nothing on dry ships. The map is 34 KB for all ships, sent only while something is wet, and planks under running water take four more texture reads. Not measured on a graphics card.
+- **Left:** the water has no thickness, so it doesn't stand against the rail or part around the mast, hatches and guns. The deck counts as flat apart from how she lies.
+- **Tried without success:** foam made from noise (looked woven, like bricks), and foam that covers most of the water (looked like snow).
+
+**Step 6, done: harder bow hits, and water pours out of the scuppers.** Pictures: `splash/7-bow-before.jpg` and `7-bow-after.jpg`, `7-scupper-before.jpg` and `7-scupper-after.jpg`, the same moments of a ship in 21 m/s of wind.
+- A bow that falls onto a wave throws more water than a wave that only passes along the side: how fast the bow itself comes down now counts. The torn sheet and the drops are finer.
+- What runs over the deck leaves through the scuppers on the low side, as streams down the planks, as long as water stands there.
+- Water on the deck is clearer: you see dark planks through it, with broken foam on top. The furry white fringe at the waterline of the hull is gone.
+- When more splashes are remembered than fit, the faintest goes, not the oldest, and it has faded out before. Many small ones no longer push out a large one.
+- **Hooks in files of others:** in `play.rs`, which splash is forgotten. **Off switch:** `NoSplashes`; `Low` draws 40% of the cards. **Cost:** far splashes use fewer cards (an eighth at the least), so I expect less than before. Not measured on a graphics card.
+- **Left:** spray reaches the rail but rarely flies high over it. Some sheets still look like smooth tan tongues in low sun. Water on the deck still doesn't part around masts and guns.
+**Repairs after the review.** They change what it costs, not how it looks.
+- A ship whose rail stays under water used to find a new hit at every look, about 8,000 in all. Now the sea comes aboard while it rises over the rail, where it stands highest and when it goes down again. More than 2 m under counts as swamped, and nothing comes aboard. In a test over 40 s a ship held 0.3 m under counts 821 at 21 places, 1 m under 702, 3 m under none. The map of wet squares works out what is the same for all squares once.
+- Mist that nobody can see is no longer drawn. A splash without a hull had some that hid 0.7% of what is behind it at most: it is gone. Mist at a hull goes as soon as it hides less than 0.4%.
+- A window works out 3 moments of the sea per picture at most, the newest first (`Moments`), so a cut to another ship doesn't stop it. Stills still get everything at once.
+- Only the 24 patches of foam that are kept are traced back to calm water.
+- `NoSplashes` now also stops the search for hits and wet places. `Low` keeps 8 patches of foam and draws no water on deck.
+- Streams from scuppers reach the sea from up to 15 m instead of 4 m.
+- **Hooks in files of others:** one line in `view.rs` for `Moments`.
 
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.

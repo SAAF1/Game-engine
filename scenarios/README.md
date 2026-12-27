@@ -6,6 +6,7 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `m1.sea.ron`, `calm.sea.ron` | The test sea and calm water. Most gates use a rougher version of the first, in `sandboxes/naval/scenarios/` |
 | `m1_gentle.sea.ron` | `m1.sea.ron` with lower waves, for the brigs |
 | `raft.scenario.ron` | The small example from the interfaces |
+| `splash.scenario.ron` | Crates and cannonballs that fall into a fresh wind's sea, for splashes |
 | `land.scenario.ron` | The smallest scene without a sea: a field, two crates and someone who walks |
 | `benchmark.scenario.ron` | What the speed benchmark measures: two cooked ships in the gates' sea. Changing it makes older reports useless |
 | `storm.scenario.ron`, `storm.sea.ron` | The live scene's ship on the open sea in a storm, to measure what the worst weather costs. Needs the live scene's models in `out/` |

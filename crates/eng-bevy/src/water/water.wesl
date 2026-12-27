@@ -13,6 +13,7 @@ import bevy_pbr::render::{
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
     view_transformations::position_world_to_clip,
 };
+import super::splash::{left_by, Left, Mark};
 import super::breaker::{topple, Curl, LIP, NO_CURL};
 import super::swash::{between, climb_of, climbed, early, faces, noise_at, random, size_of, unpacked, Bed, ShoreTerm};
 @if(PREPASS_PIPELINE)
@@ -137,7 +138,9 @@ struct Sea {
     pixel: f32,
     bunching: f32,
     chop_ends: vec2<f32>,
+    mark_count: u32,
     since: f32,
+    marks: array<Mark, 24>,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
     /// For the spray. The haze pass covers the sea itself.
@@ -2118,11 +2121,16 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
-    let fallen = drops(in.rest + sea.noise_origin, dx, dy, sea.time, sea.rain);
     @if(!SEA_NO_WAKES)
-    let passed = wakes(in.world.xz, ships.distance, dx, dy);
+    var passed = wakes(in.world.xz, ships.distance, dx, dy);
     @if(SEA_NO_WAKES)
-    let passed = Wake(0.0, 0.0, vec2(0.0));
+    var passed = Wake(0.0, 0.0, vec2(0.0));
+    // Where something fell in, see `splash.wesl`.
+    for (var i = 0u; i < sea.mark_count; i++) {
+        let fell = left_by(sea.marks[i], in.rest, pixel);
+        passed = Wake(max(passed.foam, fell.foam), max(passed.milky, fell.milky), passed.slope + fell.slope);
+    }
+    let fallen = drops(in.rest + sea.noise_origin, dx, dy, sea.time, sea.rain);
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
     @if(TRACED || FROM_DEPTH)
@@ -2624,6 +2632,8 @@ fn shade_curl(in: Card, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 fn fragment(in: Card) -> @location(0) vec4<f32> {
     let dx = dpdx(in.sheet);
     let dy = dpdy(in.sheet);
+    // How much of the pattern one pixel covers.
+    let pixel = 2.0 * length(fwidth(in.corner));
     // Ships stay dry inside, also from spray.
     if check_ships(in.world).inside {
         discard;
@@ -2639,13 +2649,19 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     // Torn water first, then drops, then mist.
     let at = in.corner * 2.0 + in.seed;
     let clumps = noise(at, 1.0) * 0.6 + noise(at, 4.0) * 0.4;
-    let drops = smoothstep(0.62, 0.8, noise(at + 11.0, 8.0));
+    let drops = mix(smoothstep(0.62, 0.8, noise(at + 11.0, 8.0)), 0.15, smoothstep(0.06, 0.2, pixel));
     // It breaks up into ever fewer pieces. Turning see-through would look like smoke.
     let least = 0.45 + 0.45 * in.state.y;
-    let body = smoothstep(least, least + 0.16, clumps + 0.45 * (1.0 - from_middle));
+    // Far away a hard edge would make squares of single pixels.
+    let blur = 0.35 * min(pixel, 1.0);
+    let crumbs = mix(noise(at + 5.0, 8.0) - 0.5, 0.0, smoothstep(0.06, 0.2, pixel));
+    let over = clumps + 0.45 * (1.0 - from_middle) + 0.35 * crumbs - least;
+    let body = smoothstep(-blur, 0.16 + blur, over);
+    // Only the middle of a throw is white. Around it water is thin and lets light through.
+    let core = smoothstep(0.05, 0.4, over) * (1.0 - 0.6 * in.state.y);
     let falls_off = (1.0 - smoothstep(0.5, 1.0, from_middle)) * (1.0 - smoothstep(0.7, 1.0, length(in.corner)));
     let fades = smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y);
-    let alpha = saturate(in.state.x * fades * falls_off * (0.95 * body + (0.15 + 0.35 * in.state.y) * drops));
+    let alpha = saturate(in.state.x * fades * falls_off * (mix(0.38, 0.95, core) * body + (0.15 + 0.35 * in.state.y) * drops));
     if alpha < 0.004 {
         discard;
     }
@@ -2666,7 +2682,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         // Against the sun they light up.
         let sun = lights.directional_lights[0];
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
-        light += sun.color.rgb * view.exposure * 0.22 * pow(toward, 6.0);
+        light += sun.color.rgb * view.exposure * mix(0.5, 0.18, core) * pow(toward, 6.0);
     }
     return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }

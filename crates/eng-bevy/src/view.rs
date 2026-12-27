@@ -15,7 +15,7 @@ use crate::{
     scene::*,
     show::{self, Tour},
     surface::Wetness,
-    water::{SeaWork, WaterMirror},
+    water::{Moments, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -76,6 +76,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         None if around => DrawnShare::BUILT_UP,
         None => DrawnShare::default(),
     })
+    .insert_resource(Moments(3))
     .insert_resource(data);
     if around {
         if let Some(tour) = tour {

@@ -31,16 +31,16 @@ use bevy::{
         render_asset::RenderAssets,
         render_resource::{
             binding_types::{
-                sampler, storage_buffer_read_only_sized, texture_2d_array, texture_cube, texture_depth_2d,
+                sampler, storage_buffer_read_only_sized, texture_2d, texture_2d_array, texture_cube, texture_depth_2d,
                 uniform_buffer,
             },
             *,
         },
-        renderer::{RenderContext, ViewQuery},
+        renderer::{RenderContext, RenderDevice, ViewQuery},
         storage::{GpuShaderBuffer, ShaderBuffer},
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
-        texture::GpuImage,
+        texture::{CachedTexture, GpuImage, TextureCache},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
 };
@@ -145,6 +145,8 @@ const CURTAINS: [f64; 2] = [1000.0, 330.0];
 const REPEAT: f64 = 256.0;
 /// A wisp is this many times longer than wide.
 const WISP: f64 = 30.0;
+/// Lines of the small picture that shows how thick the veils are. Even the thinnest wisp is then a few pixels wide in it.
+const FOLDS: u32 = 288;
 /// Seconds that a splash takes.
 const SPLASH: f64 = 0.2;
 
@@ -217,7 +219,7 @@ pub struct RainPictures {
 struct Falling(RainTerms, Handle<Image>, Handle<ShaderBuffer>, Vec<Range<u32>>);
 
 impl SyncComponent<RenderApp> for Rainy {
-    type Target = (RainTerms, RainPictures, RainPipeline);
+    type Target = (RainTerms, RainPictures, RainPipeline, RainFolds);
 }
 
 pub struct RainPlugin;
@@ -243,7 +245,7 @@ impl Plugin for RainPlugin {
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .add_systems(ExtractSchedule, extract)
-            .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
+            .add_systems(Render, (prepare, prepare_folds).in_set(RenderSystems::Prepare))
             .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess))
             .add_systems(Core2d, draw_on_joined.after(join).in_set(Core2dSystems::EarlyPostProcess));
     }
@@ -480,12 +482,42 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy,
 
 #[derive(Component)]
 pub struct RainPipeline {
+    folds: CachedRenderPipelineId,
     veil: CachedRenderPipelineId,
     drops: CachedRenderPipelineId,
     splashes: CachedRenderPipelineId,
     drips: CachedRenderPipelineId,
     format: TextureFormat,
     layout: BindGroupLayoutDescriptor,
+    folds_layout: BindGroupLayoutDescriptor,
+}
+
+/// How thick the veils are in every direction the camera sees.
+#[derive(Component)]
+pub struct RainFolds(CachedTexture);
+
+fn prepare_folds(
+    mut commands: Commands,
+    device: Res<RenderDevice>,
+    mut textures: ResMut<TextureCache>,
+    cameras: Query<(Entity, &ExtractedView), With<RainTerms>>,
+) {
+    for (camera, view) in &cameras {
+        let (width, height) = (view.viewport.z.max(1), view.viewport.w.max(1));
+        let lines = height.min(FOLDS);
+        let size = Extent3d { width: (width * lines / height).max(1), height: lines, depth_or_array_layers: 1 };
+        let picture = TextureDescriptor {
+            label: Some("rain_folds"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba16Float,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        };
+        commands.entity(camera).insert(RainFolds(textures.get(&device, picture)));
+    }
 }
 
 /// The shader is only loaded once it rains.
@@ -513,7 +545,15 @@ fn prepare(
                     sampler(SamplerBindingType::Filtering),
                     texture_2d_array(TextureSampleType::Float { filterable: false }),
                     storage_buffer_read_only_sized(false, None),
+                    texture_2d(TextureSampleType::Float { filterable: true }),
                 ),
+            ),
+        );
+        let folds_layout = BindGroupLayoutDescriptor::new(
+            "rain_folds",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::FRAGMENT,
+                (uniform_buffer::<ViewUniform>(true), uniform_buffer::<RainTerms>(true)),
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "rain.wesl");
@@ -533,16 +573,30 @@ fn prepare(
             }),
             ..default()
         };
+        let folds = RenderPipelineDescriptor {
+            label: Some("rain_folds".into()),
+            layout: vec![folds_layout.clone()],
+            vertex: whole_picture.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: shader.clone(),
+                entry_point: Some("rain_folds".into()),
+                targets: vec![Some(TextureFormat::Rgba16Float.into())],
+                ..default()
+            }),
+            ..default()
+        };
         let streak = VertexState { shader: shader.clone(), entry_point: Some("streak".into()), ..default() };
         let drip = VertexState { shader: shader.clone(), entry_point: Some("drip".into()), ..default() };
         let splash = VertexState { shader: shader.clone(), entry_point: Some("splash".into()), ..default() };
         commands.entity(camera).insert(RainPipeline {
+            folds: pipelines.queue_render_pipeline(folds),
             veil: pipelines.queue_render_pipeline(pipeline("rain_veil", whole_picture.to_vertex_state())),
             drops: pipelines.queue_render_pipeline(pipeline("rain_drops", streak)),
             splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
             drips: pipelines.queue_render_pipeline(pipeline("rain_drops", drip)),
             format,
             layout,
+            folds_layout,
         });
     }
 }
@@ -552,6 +606,7 @@ type RainView = (
     &'static ViewDepthStencilTexture,
     &'static RainPipeline,
     &'static RainPictures,
+    &'static RainFolds,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<RainTerms>,
     &'static RainTerms,
@@ -584,11 +639,12 @@ fn draw_on_joined(
 }
 
 fn draw_on(
-    (target, depth, rain, pictures, view, index, terms): <RainView as QueryData>::Item<'_, '_>,
+    (target, depth, rain, pictures, folded, view, index, terms): <RainView as QueryData>::Item<'_, '_>,
     (pipelines, views, uniforms, images, buffers): Shared,
     mut ctx: RenderContext,
 ) {
-    let (Some(veil), Some(drops), Some(splashes), Some(drips)) = (
+    let (Some(folds), Some(veil), Some(drops), Some(splashes), Some(drips)) = (
+        pipelines.get_render_pipeline(rain.folds),
         pipelines.get_render_pipeline(rain.veil),
         pipelines.get_render_pipeline(rain.drops),
         pipelines.get_render_pipeline(rain.splashes),
@@ -605,6 +661,27 @@ fn draw_on(
     ) else {
         return;
     };
+    let offsets = [view.offset, index.index()];
+    if terms.density > 0.0 && terms.folded != 0 {
+        let bindings = ctx.render_device().create_bind_group(
+            "rain_folds",
+            &pipelines.get_bind_group_layout(&rain.folds_layout),
+            &BindGroupEntries::sequential((views.clone(), uniforms.clone())),
+        );
+        let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+            label: Some("rain_folds"),
+            color_attachments: &[Some(RenderPassColorAttachment {
+                view: &folded.0.default_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations { load: LoadOp::Clear(default()), store: StoreOp::Store },
+            })],
+            ..default()
+        });
+        pass.set_pipeline(folds);
+        pass.set_bind_group(0, &bindings, &offsets);
+        pass.draw(0..3, 0..1);
+    }
     let bindings = ctx.render_device().create_bind_group(
         "rain",
         &pipelines.get_bind_group_layout(&rain.layout),
@@ -616,6 +693,7 @@ fn draw_on(
             &sky.sampler,
             &roofs.texture_view,
             places.buffer.as_entire_binding(),
+            &folded.0.default_view,
         )),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
@@ -623,7 +701,7 @@ fn draw_on(
         color_attachments: &[Some(target.get_unsampled_color_attachment())],
         ..default()
     });
-    pass.set_bind_group(0, &bindings, &[view.offset, index.index()]);
+    pass.set_bind_group(0, &bindings, &offsets);
     if terms.density > 0.0 {
         pass.set_pipeline(veil);
         pass.draw(0..3, 0..1);

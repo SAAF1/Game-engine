@@ -5,7 +5,8 @@ use crate::*;
 use std::collections::BTreeMap;
 
 /// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides
-/// the first hull stiffly, characters walk, and launched balls fly. Nothing collides.
+/// the first hull stiffly, characters walk, and launched balls fly. Nothing collides, but balls splash where calm water
+/// would be.
 pub struct FakeSim {
     path: PathBuf,
     scenario: Scenario,
@@ -15,7 +16,8 @@ pub struct FakeSim {
     walked: Vec<DVec3>,
     facings: Vec<Facing>,
     strides: Vec<StrideCounter>,
-    shots: Vec<(Projectile, DVec3)>,
+    /// Each with its velocity and mass.
+    shots: Vec<(Projectile, DVec3, f64)>,
     frame: Frame,
 }
 
@@ -83,10 +85,9 @@ impl FakeSim {
                 Named { name: c.name.clone(), value: pose }
             })
             .collect();
-        let projectiles = self.shots.iter().map(|(p, _)| *p).collect();
+        let projectiles = self.shots.iter().map(|(p, ..)| *p).collect();
         let strides = self.strides.iter().map(|counter| counter.stride).collect();
-        self.frame =
-            Frame { time: t, objects, characters, strides, projectiles, impacts: Vec::new(), lost: Vec::new() };
+        self.frame = Frame { time: t, objects, characters, strides, projectiles, ..Frame::default() };
     }
 }
 
@@ -129,9 +130,21 @@ impl SimApi for FakeSim {
     }
 
     fn step(&mut self) -> Result<(), SimError> {
-        for (position, velocity) in self.shots.iter_mut().map(|(p, v)| (&mut p.position, v)) {
+        let mut splashes = Vec::new();
+        for (Projectile { id, position, radius }, velocity, mass) in &mut self.shots {
+            let above = position.y > 0.0;
             velocity.y -= GRAVITY * DT;
             *position += *velocity * DT;
+            if self.sea.is_some() && above && position.y <= 0.0 {
+                splashes.push(Splash {
+                    what: Lost::Projectile(*id),
+                    point: DVec3::new(position.x, 0.0, position.z),
+                    velocity: *velocity,
+                    water: DVec3::ZERO,
+                    radius: *radius,
+                    energy: 0.5 * *mass * velocity.length_squared(),
+                });
+            }
         }
         let hull = self.floor();
         for (i, character) in self.scenario.characters.iter().enumerate() {
@@ -150,10 +163,12 @@ impl SimApi for FakeSim {
         }
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for (number, event) in self.scenario.events.iter().enumerate() {
-            let (at, from, offset, speed, radius) = match event {
+            let (at, from, offset, speed, radius, mass) = match event {
                 Event::Walk { .. } => continue,
-                Event::Launch { at, from, offset, speed, radius, .. }
-                | Event::LaunchAt { at, from, offset, speed, radius, .. } => (at, from, offset, speed, radius),
+                Event::Launch { at, from, offset, speed, radius, mass, .. }
+                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
+                    (at, from, offset, speed, radius, mass)
+                }
             };
             if (at / DT).round() as u64 == self.ticks
                 && let Some(source) = place(from)
@@ -172,11 +187,12 @@ impl SimApi for FakeSim {
                 })?;
                 let velocity = direction * *speed;
                 let id = self.shots.len() as u64;
-                self.shots.push((Projectile { id, position, radius: *radius }, velocity));
+                self.shots.push((Projectile { id, position, radius: *radius }, velocity, *mass));
             }
         }
         self.ticks += 1;
         self.build_frame();
+        self.frame.splashes = splashes;
         Ok(())
     }
 
@@ -197,15 +213,18 @@ mod tests {
     fn fake_scene_has_every_kind_of_thing_and_moves() {
         let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
         let start = sim.frame().clone();
+        let mut splashes = Vec::new();
         for _ in 0..180 {
             sim.step().unwrap();
+            splashes.extend(sim.frame().splashes.iter().map(|splash| splash.point));
         }
         let now = sim.frame();
         assert!((now.time - 3.0).abs() < 1e-9);
-        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (13, 1, 1));
+        assert_eq!((now.objects.len(), now.characters.len(), now.projectiles.len()), (13, 1, 2));
         assert_ne!(now.objects[0].value, start.objects[0].value);
         assert!(now.characters[0].value.position.z < start.characters[0].value.position.z - 2.0);
-        assert!(now.projectiles[0].position.x > 300.0);
+        assert!(now.projectiles.iter().any(|ball| ball.position.x > 300.0));
+        assert_eq!(splashes.len(), 1, "{splashes:?}");
         assert!(sim.model("hull").unwrap().interior_mask.is_some());
     }
 
@@ -214,6 +233,7 @@ mod tests {
         for tenth in 0..50 {
             let mut sim = FakeSim::load(&scenario("fake.scenario.ron")).unwrap();
             sim.scenario.events.retain(|e| matches!(e, Event::Launch { .. }));
+            sim.scenario.events.truncate(1);
             let Event::Launch { at, .. } = &mut sim.scenario.events[0] else { unreachable!() };
             *at = tenth as f64 / 10.0;
             (0..310).for_each(|_| sim.step().unwrap());

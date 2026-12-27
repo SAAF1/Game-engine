@@ -77,7 +77,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let broad = noise(p * vec3(0.7, 0.3, 0.7));
     let streaks = mix(noise(p * vec3(7.0, 0.9, 7.0) + 5.0), 0.5, smoothstep(0.05, 0.14, pixel));
     let drips = mix(noise(p * vec3(26.0, 2.2, 26.0) + 9.0), 0.5, smoothstep(0.014, 0.04, pixel));
-    let ragged = 0.55 * (broad - 0.35) + 0.5 * (streaks - 0.5) + 0.22 * (drips - 0.5);
+    let ragged = 0.65 * (broad - 0.35) + 0.22 * (streaks - 0.5) + 0.12 * (drips - 0.5);
     let to_soaked = p.y - (lines.x + piled) - 0.15 - 0.6 * ragged;
     let to_dripping = p.y - (lines.y + piled) - 0.08 - 0.5 * ragged;
     // Dark wood right above the water, then a long stretch that is drying from the top.
@@ -85,9 +85,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let film_of_water = 1.0 - smoothstep(-0.35, 0.1, to_dripping);
 
     // Foam is left behind when a wave falls, and slides down in threads.
-    let above = max(p.y - lines.z - (0.6 * streaks + 0.3 * drips + 0.8 * noise(p * vec3(1.7, 0.5, 1.7) + 3.0) - 0.85) * 0.25, 0.0);
+    let above = max(p.y - lines.z - (0.3 * streaks + 0.15 * drips + 1.25 * noise(p * vec3(1.7, 0.5, 1.7) + 3.0) - 0.85) * 0.25, 0.0);
     let sliding = p + vec3(0.0, 0.35 * film.time, 0.0);
-    let threads = noise(sliding * vec3(9.0, 1.1, 9.0)) * 0.6 + noise(sliding * vec3(31.0, 5.0, 31.0)) * 0.4;
+    // From afar threads side by side would look like fur.
+    let wide = mix(noise(sliding * vec3(9.0, 1.1, 9.0)), 0.5, smoothstep(0.03, 0.1, pixel));
+    let narrow = mix(noise(sliding * vec3(31.0, 5.0, 31.0)), 0.5, smoothstep(0.012, 0.035, pixel));
+    let threads = 0.6 * wide + 0.4 * narrow;
     let left_behind = 1.0 - smoothstep(0.0, max(lines.y - lines.z, 0.05) + 0.25, above);
     // White belongs into the water and the bow wave. On the planks only a ragged seam and thin threads of it stay.
     let lapping = exp(-above / 0.05);

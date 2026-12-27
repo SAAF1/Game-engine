@@ -113,7 +113,9 @@ impl Studio {
         // Until then the water is exact through every lens, and a test of the mesh would prove nothing.
         (0..=super::SPYGLASS_FIRST).for_each(|_| app.update());
         while with_ships && *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
-            assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the ship can't be drawn");
+            if let SceneStatus::Failed(why) = app.world().resource() {
+                panic!("the ship can't be drawn: {why}");
+            }
             app.update();
         }
         Self { app, target, size }
@@ -228,6 +230,7 @@ fn ships_in_view_come_first() {
         sides: default(),
         masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
+        past: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
     };
@@ -264,6 +267,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         sides: default(),
         masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
+        past: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
     };
@@ -274,7 +278,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         pose: Pose { position: place(time), ..Pose::IDENTITY },
         sailed: 0.0,
     });
-    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect());
+    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect(), default());
     let mut frame = Frame { time: 34.5, ..default() };
     frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
     let lens = Projection::default();
@@ -1017,7 +1021,10 @@ fn a_bow_wave_stays_outside() {
         let start = TrailPoint { time: 0.0, pose: pose(0.0), sailed: 0.0 };
         let points =
             std::iter::successors(Some(start), |p| Some(p.then(p.time + TRAIL_STEP, pose(p.time + TRAIL_STEP))));
-        Trails([("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect())
+        Trails(
+            [("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect(),
+            default(),
+        )
     };
     let ship = Pose { position: DVec3::Y * 4.64, ..Pose::IDENTITY };
     let mut frame = sim.frame().clone();
@@ -1054,7 +1061,7 @@ fn a_bow_wave_stays_outside() {
     let inside = |p: &Option<DVec3>| {
         p.is_some_and(|p| {
             let deeper = p + (p - eye) * (1.5 / (eye.y - p.y));
-            [p, deeper].iter().all(|p| super::hulls::is_inside(&mask, ship.point_to_local(*p).as_vec3()))
+            [p, deeper].iter().all(|p| mask.contains(ship.point_to_local(*p).as_vec3()))
         })
     };
     let looked_at = water.iter().filter(|p| inside(p)).count();
@@ -1405,6 +1412,7 @@ fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
             sides: default(),
             masks: default(),
             ocean: Box::new(eng_ocean::FlatWater::default()),
+            past: Box::new(eng_ocean::FlatWater::default()),
             floor: None,
             ground: Vec::new(),
         };

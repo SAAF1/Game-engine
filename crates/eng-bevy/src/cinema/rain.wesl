@@ -49,6 +49,8 @@ struct Rain {
 @group(0) @binding(5) var roofs: texture_2d_array<f32>;
 /// Where water drips from in the box of a roof, and which roof.
 @group(0) @binding(6) var<storage, read> drips: array<vec4<f32>>;
+/// What `rain_folds` drew.
+@group(0) @binding(7) var folds: texture_2d<f32>;
 
 /// Three random numbers for three whole ones.
 fn random(seed: vec3<u32>) -> vec3<f32> {
@@ -415,39 +417,66 @@ fn curtain(ray: vec3<f32>) -> f32 {
     return smoothstep(0.4, 0.78, thick) * (1.0 - smoothstep(0.08, 0.5, ray.y));
 }
 
+/// To a place that far off, seen by a steady camera.
+fn towards(still: vec2<f32>) -> vec3<f32> {
+    let far = view.world_from_clip * vec4(still, 0.001, 1.0);
+    return far.xyz / far.w - view.world_position;
+}
+
+/// How thick the rain is in each shell, and the curtains. All of it is soft, so a small picture of it is enough.
+@fragment
+fn rain_folds(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let ray = normalize(towards(steady(in.uv * vec2(2.0, -2.0) + vec2(-1.0, 1.0))));
+    return vec4(thickness(0, ray), thickness(1, ray), thickness(2, ray), curtain(ray));
+}
+
+/// The part of the light that the rain takes away before something `seen` metres off, and how much of it is behind curtains.
+fn veiled(seen: f32, thick: vec3<f32>, hung: f32) -> vec2<f32> {
+    // Metres of it in each shell. The first begins where drops are streaks.
+    let reach = clamp(vec3(seen) - vec3(12.0, 50.0, 180.0), vec3(0.0), vec3(38.0, 130.0, 20000.0));
+    // They thicken slowly, or a hill in front of them would shine.
+    let part = 1.0 - exp(-max(seen - 0.1 * rain.curtains.z, 0.0) / (0.3 * rain.curtains.z));
+    let through = exp(-rain.density * dot(reach, thick)) * (1.0 - min(3.0 * rain.gloom, 0.95) * hung * part);
+    return vec2(1.0 - through, part);
+}
+
 /// Blended over the picture: all drops too far away to see one by one.
 @fragment
 fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let still = steady(on_picture(in.position.xy));
-    let far = view.world_from_clip * vec4(still, 0.001, 1.0);
-    let away = far.xyz / far.w - view.world_position;
+    let away = towards(still);
     let ray = normalize(away);
     var thick = vec3(1.0);
     var hung = 0.0;
     if rain.folded != 0u {
-        thick = vec3(thickness(0, ray), thickness(1, ray), thickness(2, ray));
-        hung = curtain(ray);
+        let fold = textureSampleLevel(folds, sky_sampler, in.uv, 0.0);
+        thick = fold.xyz;
+        hung = fold.w;
     }
     // Clouds hang at 900 m.
     let most = min(900.0 / max(ray.y, 0.01), 20000.0);
     let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
     let middle = vec2<i32>(floor(place));
-    var amount = 0.0;
-    var beyond = 0.0;
+    let far = length(away) * 0.001;
+    var codes: array<f32, 9>;
+    var nearest = 0.0;
+    var farthest = 1.0;
     for (var i = 0; i < 9; i++) {
-        let at = middle + vec2(i % 3 - 1, i / 3 - 1);
-        let weight = counts(at, place);
-        let code = depth_at(at);
-        let seen = min(length(away) * 0.001 / max(code, 1e-9), most);
-        // Metres of it in each shell. The first begins where drops are streaks.
-        let reach = clamp(vec3(seen) - vec3(12.0, 50.0, 180.0), vec3(0.0), vec3(38.0, 130.0, 20000.0));
-        // They thicken slowly, or a hill in front of them would shine.
-        let part = 1.0 - exp(-max(seen - 0.1 * rain.curtains.z, 0.0) / (0.3 * rain.curtains.z));
-        let through = exp(-rain.density * dot(reach, thick)) * (1.0 - min(3.0 * rain.gloom, 0.95) * hung * part);
-        amount += weight * (1.0 - through);
-        beyond += weight * part;
+        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+        nearest = max(nearest, codes[i]);
+        farthest = min(farthest, codes[i]);
+    }
+    var veil = vec2(0.0);
+    if nearest - farthest <= 0.03 * nearest {
+        // No edge here, as nearly everywhere.
+        veil = veiled(min(far / max(codes[4], 1e-9), most), thick, hung);
+    } else {
+        for (var i = 0; i < 9; i++) {
+            let weight = counts(middle + vec2(i % 3 - 1, i / 3 - 1), place);
+            veil += weight * veiled(min(far / max(codes[i], 1e-9), most), thick, hung);
+        }
     }
     // The thicker it falls ahead, the less light comes through to the eye.
-    let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.2 * (hung - 0.2) * beyond);
-    return vec4(light(ray, 2.5) * shade, amount);
+    let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.2 * (hung - 0.2) * veil.y);
+    return vec4(light(ray, 2.5) * shade, veil.x);
 }
