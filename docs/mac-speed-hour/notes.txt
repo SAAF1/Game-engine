@@ -35,3 +35,11 @@ PART 7, LOOKED AT ON THE SCREEN (six pictures of the ship window alone, 09:31:54
 
 PART 8, LOOKED AT ON THE SCREEN (one picture, first line "everything")
 - The sea is there with waves and foam, two other ships in view, no black squares.
+
+PART 1 (SECOND TRY): THE PICTURE STOOD STILL, SO DON'T TRUST ITS TIMES
+- 3 pictures of the ship window, taken over about 3 s until 09:42:03, in the first line "everything": all
+  three are exactly the same file. They show the ship from outside, while the report says "camera deck".
+  One of them is here as frozen-part-1.png. So the window did not show what was being measured.
+- I looked only at that moment, not during the rest of part 1.
+- Part 1 has no graphics card times, like part 2, and says 17.6 ms. The parts that do have those times (3 to 8) moved
+  whenever I looked at them: part 7 and 8. I did not test part 3 to 6 for movement.

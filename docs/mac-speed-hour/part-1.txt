@@ -1,0 +1,60 @@
+Benchmark 3
+scene: battle.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+
+everything was drawn once before measuring: 12 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 18.0 ms
+  all as before tonight: 1.2 ms of the frame
+  every pixel drawn, not 44%: 0.2 ms of the frame
+  without light men and far men, also in shadows: 0.2 ms of the frame
+  without far men, also in shadows: 1.1 ms of the frame
+  without the men for the middle distance: 0.2 ms of the frame
+  surface noise worked out, not stored: -1.0 ms of the frame
+  corner shading in three directions, not one: -0.5 ms of the frame
+  rays followed to the sea twice, not once: -0.6 ms of the frame
+  waves added up in each picture, not kept: -0.1 ms of the frame
+  all as before tonight: 0.6 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything: frame 17.64 ms (16.14 to 18.14)
+  all as before tonight: frame 1.25 ms (0.64 to 1.25)
+  every pixel drawn, not 44%: frame 0.21 ms (0.21 to 0.21)
+  without light men and far men, also in shadows: frame 0.18 ms (0.18 to 0.18)
+  without far men, also in shadows: frame 1.08 ms (1.08 to 1.08)
+  without the men for the middle distance: frame 0.18 ms (0.18 to 0.18)
+  surface noise worked out, not stored: frame -0.95 ms (-0.95 to -0.95)
+  corner shading in three directions, not one: frame -0.55 ms (-0.55 to -0.55)
+  rays followed to the sea twice, not once: frame -0.56 ms (-0.56 to -0.56)
+  waves added up in each picture, not kept: frame -0.08 ms (-0.08 to -0.08)
+
+Everything, first: 18.0 ms of the frame. Last: 17.6 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 17.64 | - | - | - | - | - | - | 2560 x 1440
+  all as before tonight: 16.85 | - | - | - | - | - | - | 2560 x 1440
+  every pixel drawn, not 44%: 17.59 | - | - | - | - | - | - | 2560 x 1440
+  without light men and far men, also in shadows: 17.73 | - | - | - | - | - | - | 2560 x 1440
+  without far men, also in shadows: 16.91 | - | - | - | - | - | - | 2560 x 1440
+  without the men for the middle distance: 17.43 | - | - | - | - | - | - | 2560 x 1440
+  surface noise worked out, not stored: 18.12 | - | - | - | - | - | - | 2560 x 1440
+  corner shading in three directions, not one: 17.76 | - | - | - | - | - | - | 2560 x 1440
+  rays followed to the sea twice, not once: 17.37 | - | - | - | - | - | - | 2560 x 1440
+  waves added up in each picture, not kept: 16.82 | - | - | - | - | - | - | 2560 x 1440
+
+part 1, exit code 0, ended 09:48:18
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
