@@ -53,6 +53,8 @@ run_job() {
   cp -R "$source/scenarios" "$folder/scenarios"; ln -s "$source/assets" "$folder/assets"
   ln -s "$base/mac-speed-test/out" "$folder/out"
   cp "$base/target/release/eng-view" "$source/tools/mac-speed-test/test.sh" "$folder/"
+  # So that job.txt can name the scenarios of the first package as scenarios/../../mac-speed-test/scenarios/…
+  [ -e "$base/jobs/mac-speed-test" ] || ln -s "$base/mac-speed-test" "$base/jobs/mac-speed-test"
   echo "$commit" > "$folder/commit.txt"
   echo "$text" | grep '^scenarios/' > "$folder/parts.txt"
   count=$(grep -c . "$folder/parts.txt")
