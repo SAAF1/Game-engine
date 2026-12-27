@@ -34,6 +34,19 @@ fn studio(sea: &SeaState) -> Studio {
     })
 }
 
+/// The beach is drawn too, all white.
+fn white_beach(sea: &SeaState) -> Studio {
+    let mut studio = studio(sea);
+    let world = studio.app.world_mut();
+    let pose = world.resource::<SceneData>().scenario.objects[0].body.pose;
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(160.0, 2.0, 160.0));
+    let white = StandardMaterial { base_color: Color::WHITE, unlit: true, ..default() };
+    let white = world.resource_mut::<Assets<StandardMaterial>>().add(white);
+    let place = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
+    world.spawn((crate::scene::Thing::Object("beach".into()), Mesh3d(mesh), MeshMaterial3d(white), place));
+    studio
+}
+
 /// A wave can't stand much higher than the water under it is deep, however hard it blows: it falls over. What is
 /// left runs up the beach as a thin sheet. It once stood on the dry beach as a wall.
 #[test]
@@ -124,14 +137,7 @@ fn waves_curl_over_near_the_camera_without_holes() {
 fn the_beach_is_wet_as_far_as_the_waves_came() {
     let _alone = alone();
     let sea = windy(20.0);
-    let mut studio = studio(&sea);
-    let world = studio.app.world_mut();
-    let pose = world.resource::<SceneData>().scenario.objects[0].body.pose;
-    let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(160.0, 2.0, 160.0));
-    let white = StandardMaterial { base_color: Color::WHITE, unlit: true, ..default() };
-    let white = world.resource_mut::<Assets<StandardMaterial>>().add(white);
-    let place = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
-    world.spawn((crate::scene::Thing::Object("beach".into()), Mesh3d(mesh), MeshMaterial3d(white), place));
+    let mut studio = white_beach(&sea);
 
     let mut shoot = |quality, time| {
         studio.app.insert_resource(crate::look::Look { quality, ..default() });
@@ -162,4 +168,39 @@ fn the_beach_is_wet_as_far_as_the_waves_came() {
     assert!(wet > 0.97, "stones are dry where water has just been");
     assert!(higher < 0.6, "the whole beach is wet");
     assert!(dark(Quality::Low).0.1 < 0.01, "low quality still follows each wave");
+}
+
+/// Seen in light alone, the last film of water must be as dark as the wet stones beside it. The water once hid the
+/// wet ground under it and drew a bright, jagged line along its edge.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_line_is_drawn_along_the_waters_edge() {
+    let _alone = alone();
+    let mut studio = white_beach(&windy(20.0));
+    let wide = studio.size.x as usize;
+    // While the water runs back, so the ground beside it is wet.
+    let mut steps = Vec::new();
+    for time in [35.5, 36.2, 36.9] {
+        studio.aim(DVec3::ZERO, DVec3::new(4.0, 14.0, 10.0), Vec3::new(0.0, -1.0, -0.7), 0.9, time);
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+        studio.shoot(WaterChecks::default());
+        let light: Vec<f32> = studio.photograph().into_iter().map(|(.., pixel)| pixel[1]).collect();
+        for y in 0..water.len() / wide {
+            // Three pixels to each side, because smoothing spreads a line.
+            for x in 3..wide - 4 {
+                let at = y * wide + x;
+                if water[at].is_some() != water[at + 1].is_some() {
+                    steps.push((light[at - 2] - light[at + 3]).abs());
+                }
+            }
+        }
+    }
+    steps.sort_by(f32::total_cmp);
+    let [middle, most] = [0.5, 0.9].map(|part| steps[(part * steps.len() as f32) as usize]);
+    println!(
+        "{} places at the edge, light differs by {middle} at half of them, and by {most} at one in ten",
+        steps.len()
+    );
+    assert!(steps.len() > 300, "the picture shows too little of the water's edge");
+    assert!(middle < 0.12 && most < 0.3, "a line runs along the water's edge");
 }

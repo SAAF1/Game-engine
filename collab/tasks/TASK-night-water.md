@@ -118,4 +118,13 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 - **When merging with the look branch:** its haze on `wet_ground` in `film.wesl` must move to the last line of `wet.wesl`, or wet stones far away stay clear in fog.
 - **Tried without success:** smoothing the way up the beach over ground that nobody measured. The missing ground counted as open sea and turned the waves along the land's edge. Now only known ground counts. Thick last foam painted whole stones white, now it is thin threads.
 - **Pictures:** `3-running-up.jpg` and `3-running-back.jpg` (`--camera shore`), `3-lace.jpg` (view as in step 2), at 20 m/s without smoothing over time. Above before, below after.
-- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares. Spray still looks like flat pale blobs (Splash's). Only looked at in detail at 20 m/s.
+- **Left:** the water's edge is hard, and in places it follows the straight sides of the water's squares (step 4). Spray still looks like flat pale blobs (Splash's).
+
+**Step 4, a soft water's edge: done.**
+- **Causes:** the water covers the film that makes the ground wet, so stones under thin water looked dry beside wet ones. The water's coarse mesh cut its edge out of the ground. Foam at the edge was pure white up to the last pixel.
+- **Fix** (`water.wesl` only): ground under shore water is as dark as `wet.wesl` makes it. The mesh lies up to 5 cm higher where the water is thin, and each pixel finds the edge from the wave's own formula. Thin water follows the pebbles like the wet film, and foam fades out in the last 3 cm of depth.
+- **Tests:** `no_line_is_drawn_along_the_waters_edge` (brightness jumped by 0.5 across the edge, now 0.06). Pictures of depth leave out what lies past the edge.
+- **Cost:** two more noise reads for each pixel of water under 10 cm deep, and a strip of discarded pixels past the edge. Not measured on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- **Pictures:** `4-running-up.jpg`, `4-running-back.jpg` (`--camera shore`, 20 m/s). Above step 3, below step 4. Also looked at 5 and 10 m/s.
+- **Tried without success:** fading the whole film of water out towards its edge. Its reflection went too, and a dull brown band ran along the edge.
+- **Left:** the lip of a curl ends in a thin needle for a moment, clearest at 5 and 10 m/s.

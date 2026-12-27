@@ -1464,7 +1464,21 @@ fn ashore(world: vec3<f32>, rest: vec2<f32>) -> vec3<f32> {
     if ground.share <= 0.0 {
         return world;
     }
-    return mix(world, shore_water(rest, ground), ground.share);
+    let water = shore_water(rest, ground);
+    let above = above_beach(water.y - ground.height);
+    return mix(world, water + vec3(0.0, above, 0.0), ground.share);
+}
+
+/// How deep the water is, given how far the mesh lies above the ground. Zero or less past the water's edge.
+fn depth_ashore(above_ground: f32, ground: Floor, here: Swash) -> f32 {
+    let thin = sea.level + here.height - ground.height;
+    return mix(above_ground, mix(thin, above_ground, smoothstep(0.1, 0.15, thin)), ground.share);
+}
+
+/// How far the mesh lies above water that is `thin` metres deep. Its cells would cut a jagged waterline out of the
+/// ground, so near the edge it stays above the ground, and each pixel finds the edge by itself.
+fn above_beach(thin: f32) -> f32 {
+    return 0.05 * (1.0 - smoothstep(0.0, 0.15, thin));
 }
 
 // ---------------------------------------------------------------- Bow wave and wake
@@ -1725,6 +1739,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
     if sea.show_depth != 0u {
+        let below = floor_at(in.rest);
+        if below.share > 0.0 && depth_ashore(in.world.y - below.height, below, swash(in.rest, below, 0.0)) <= 0.0 {
+            @if(!KEEP_EVERY_PIXEL)
+            discard;
+        }
         // `water_depth` in `mod.rs` puts these together again.
         let depth = -(view.view_from_world * vec4(in.world, 1.0)).z / 32.0;
         let part = fract(depth) * 32.0;
@@ -1753,7 +1772,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         slope -= unseen_tilt(0.5 * (sea.roughness + water.hidden), to_eye);
     }
     let ground = floor_at(in.rest);
-    let depth = in.world.y - ground.height;
+    var depth = in.world.y - ground.height;
     var surf = 0.0;
     var crest = water.crest;
     var carried = vec2(0.0);
@@ -1765,6 +1784,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if ground.share > 0.0 {
         let step = max(0.08, pixel);
         let here = swash(in.rest, ground, 0.0);
+        depth = depth_ashore(depth, ground, here);
+        if depth <= 0.0 {
+            @if(!KEEP_EVERY_PIXEL)
+            discard;
+        }
         let east = swash(in.rest + vec2(step, 0.0), floor_at(in.rest + vec2(step, 0.0)), 0.0);
         let south = swash(in.rest + vec2(0.0, step), floor_at(in.rest + vec2(0.0, step)), 0.0);
         let own = vec2(east.height - here.height, south.height - here.height) / step;
@@ -1794,6 +1818,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let rough = surf * 0.8;
         slope += rough * (vec2(lumps(in.rest + carried + vec2(lump, 0.0)), lumps(in.rest + carried + vec2(0.0, lump))) - lumps(in.rest + carried)) / lump;
     }
+    // A thin film follows every pebble, as in `wet.wesl`.
+    let film = ground.share * (1.0 - smoothstep(0.02, 0.1, depth)) * (1.0 - smoothstep(0.02, 0.1, pixel));
+    if film > 0.0 {
+        slope = mix(slope, 0.6 * (vec2(noise(in.rest, 16.0), noise(in.rest + 9.0, 16.0)) - 0.5), film);
+    }
     var normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) + leaning);
 
     // Crests break where the big waves pile up, but only here and there: three waves alone would
@@ -1817,7 +1846,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
     let froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
-    let bubbles = froth.cover;
+    // The last film of water at its very edge is too thin to carry foam.
+    let bubbles = froth.cover * mix(1.0, smoothstep(0.0, 0.03, depth), ground.share);
     // Its lumps have a bright and a dark side.
     normal = normalize(normal - vec3(froth.slope.x, 0.0, froth.slope.y));
 
@@ -1882,9 +1912,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     // What is reflected can't come up from the ground.
     let shown = (1.0 - hides) * (1.0 - 0.02 - 0.98 * edge);
-    // The last film of water at its very edge is too thin to see.
-    let thick = smoothstep(0.0, 0.02, depth);
-    picture.color = main_pass_post_lighting_processing(pbr, vec4(light.rgb, 1.0 - shown) * thick);
+    // Ground under water is as dark as `wet.wesl` makes it beside the water. That film lies hidden below.
+    let through = shown * mix(1.0, 0.36, ground.share);
+    picture.color = main_pass_post_lighting_processing(pbr, vec4(light.rgb, 1.0 - through));
     return picture;
 }
 
