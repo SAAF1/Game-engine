@@ -7,6 +7,7 @@ use crate::{
     models::{CameraCut, SceneStatus},
     play::PlayAgain,
     scene::*,
+    show::ShowPlugin,
 };
 use bevy::{
     camera::{RenderTarget, ScalingMode, visibility::RenderLayers},
@@ -26,10 +27,6 @@ use bevy::{
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::{GerstnerOcean, WaterSurface};
 use eng_sim::{Camera as View, Follow, Frame};
-
-pub const CONTROLS: &str = "Drag: turn around the ship.  Scroll or pinch: closer and further.  Right drag: look around.
-W A S D, Q E: move, down and up.  1 2 3 ...: other views.  R: start again.  F: full screen.
-- and =: faster or sharper picture.  Escape: quit.";
 
 /// Metres above the water that the camera stays.
 const ABOVE_WATER: f64 = 0.45;
@@ -56,6 +53,15 @@ fn heading(rotation: DQuat) -> f64 {
 }
 
 impl Orbit {
+    /// The same view, but from now on moving along with something else.
+    fn moving_with(&self, follow: Follow, frame: &Frame) -> Self {
+        let mut other = Self { follow, ..self.clone() };
+        let (from, to) = (self.base(frame), other.base(frame));
+        other.focus = to.point_to_local(from.point_to_world(self.focus));
+        other.yaw += heading(from.rotation) - heading(to.rotation);
+        other
+    }
+
     fn from(view: &View, time: f64) -> Self {
         let now = view.view(time);
         let away = now.position - now.look_at;
@@ -126,7 +132,7 @@ impl Orbit {
 
 /// How many of the window's pixels to draw, along each side.
 #[derive(Resource, Debug)]
-struct Sharpness {
+pub(crate) struct Sharpness {
     now: f32,
     /// What turned out to be too much for this machine.
     too_much: f32,
@@ -146,6 +152,11 @@ impl Default for Sharpness {
 }
 
 impl Sharpness {
+    /// Every pixel, or as many as the machine can draw smoothly.
+    pub(crate) fn choose_again(&mut self, every: bool) {
+        *self = Self { now: if every { 1.0 } else { 0.0 }, chosen: every, ..default() };
+    }
+
     /// Counts one picture. Every two seconds it chooses again, for at least `goal` pictures a second.
     fn count(&mut self, seconds: f32, goal: f32) {
         // Something else happened, such as a covered window.
@@ -197,17 +208,57 @@ struct Picture(Handle<Image>);
 struct Sea(Option<GerstnerOcean>);
 
 #[derive(Resource, Default)]
-struct Around {
+pub(crate) struct Around {
     wanted: Option<Orbit>,
     shown: Option<Orbit>,
-    camera: usize,
+    pub(crate) camera: usize,
+    /// Views stay in their place in the world, instead of moving along.
+    pub(crate) free: bool,
+}
+
+/// Metres from what it follows, beyond which the camera returns to a view instead of moving along from afar.
+const LEFT_BEHIND: f64 = 80.0;
+
+impl Around {
+    pub(crate) fn see(&mut self, camera: usize, cameras: &[View], frame: &Frame) {
+        let Some(view) = cameras.get(camera) else { return };
+        let mut orbit = Orbit::from(view, frame.time);
+        if self.free {
+            orbit = orbit.moving_with(Follow::World, frame);
+        }
+        (self.wanted, self.shown, self.camera) = (Some(orbit.clone()), Some(orbit), camera);
+    }
+
+    pub(crate) fn following(&self) -> Follow {
+        self.wanted.as_ref().map_or(Follow::World, |orbit| orbit.follow.clone())
+    }
+
+    /// Changes between flying freely and moving along. True if the view jumped.
+    pub(crate) fn let_go_or_follow(&mut self, cameras: &[View], frame: &Frame) -> bool {
+        let (Some(wanted), Some(shown)) = (&self.wanted, &self.shown) else { return false };
+        self.free = wanted.follow != Follow::World;
+        let last = cameras.get(self.camera).filter(|view| view.follow != Follow::World);
+        let follow = match last.or(cameras.iter().find(|view| view.follow != Follow::World)) {
+            _ if self.free => Follow::World,
+            Some(view) => view.follow.clone(),
+            None => return false,
+        };
+        let (wanted, shown) = (wanted.moving_with(follow.clone(), frame), shown.moving_with(follow, frame));
+        if !self.free && wanted.focus.length() > LEFT_BEHIND {
+            let camera = cameras.iter().position(|view| view.follow == wanted.follow).unwrap_or(0);
+            self.see(camera, cameras, frame);
+            return true;
+        }
+        (self.wanted, self.shown) = (Some(wanted), Some(shown));
+        false
+    }
 }
 
 pub struct OrbitPlugin;
 
 impl Plugin for OrbitPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(ExtractComponentPlugin::<ShowsPicture>::default())
+        app.add_plugins((ExtractComponentPlugin::<ShowsPicture>::default(), ShowPlugin))
             .init_resource::<Around>()
             .init_resource::<Sharpness>()
             .add_systems(Startup, setup)
@@ -215,7 +266,11 @@ impl Plugin for OrbitPlugin {
     }
 }
 
-const SCREEN: usize = 7;
+pub(crate) const SCREEN: usize = 7;
+
+pub(crate) fn scene_camera(target: RenderTarget) -> impl Bundle {
+    (SceneCamera, Camera3d::default(), target)
+}
 
 fn setup(
     mut commands: Commands,
@@ -225,7 +280,7 @@ fn setup(
     data: Res<SceneData>,
 ) {
     let picture = images.add(picture(UVec2::new(64, 64)));
-    commands.spawn((SceneCamera, Camera3d::default(), RenderTarget::Image(picture.clone().into())));
+    commands.spawn(scene_camera(RenderTarget::Image(picture.clone().into())));
     // Shows the picture, enlarged to the window. Nothing lights or changes it on the way.
     commands.spawn((
         ShowsPicture,
@@ -263,6 +318,14 @@ fn picture(size: UVec2) -> Image {
     image
 }
 
+/// Needed after every change of size, or the window keeps showing the old picture. Only writing to a material tells the
+/// graphics card. Asking for it doesn't.
+fn show(materials: &mut Assets<StandardMaterial>, screen: &Handle<StandardMaterial>, picture: &Handle<Image>) {
+    if let Some(mut material) = materials.get_mut(screen) {
+        material.base_color_texture = Some(picture.clone());
+    }
+}
+
 /// Keeps the picture as large as the window and the machine allow.
 #[allow(clippy::too_many_arguments)]
 fn fit(
@@ -291,8 +354,7 @@ fn fit(
     let size = (full.as_vec2() * sharpness.now).round().as_uvec2().max(UVec2::splat(16));
     if images.get(&picture_now.0).is_none_or(|image| image.size() != size) {
         let _ = images.insert(&picture_now.0, picture(size));
-        // Or the material keeps showing the old one.
-        let _ = materials.get_mut(&screen.0);
+        show(&mut materials, &screen.0, &picture_now.0);
     }
     *said += time.delta_secs();
     if *said > 0.5 {
@@ -300,8 +362,8 @@ fn fit(
         window.title = if ready {
             let fps = sharpness.last_fps;
             format!(
-                "{fps:.0} pictures a second, {} x {}  |  Drag: turn  Scroll: zoom  1-9: views  R: again",
-                size.x, size.y
+                "{fps:.0} pictures a second, {} x {} of {} x {}  |  Space: tour  H: all keys",
+                size.x, size.y, full.x, full.y
             )
         } else {
             "Loading. The first time takes a minute or two...".into()
@@ -341,6 +403,18 @@ fn other_keys(
         }
     }
     let cameras = &data.scenario.cameras;
+    let mut chosen = view_key(&keys, around.camera, cameras.len());
+    if around.wanted.is_none() {
+        chosen = Some(0);
+    }
+    if let Some(index) = chosen.filter(|index| *index < cameras.len()) {
+        around.see(index, cameras, &frame.0);
+        cut.0 = true;
+    }
+}
+
+/// The view that a number key or Tab asks for.
+pub(crate) fn view_key(keys: &ButtonInput<KeyCode>, now: usize, views: usize) -> Option<usize> {
     let digits = [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -352,18 +426,8 @@ fn other_keys(
         KeyCode::Digit8,
         KeyCode::Digit9,
     ];
-    let mut chosen = digits.iter().position(|key| keys.just_pressed(*key));
-    if keys.just_pressed(KeyCode::Tab) {
-        chosen = Some((around.camera + 1) % cameras.len().max(1));
-    }
-    if around.wanted.is_none() {
-        chosen = Some(0);
-    }
-    if let Some((index, view)) = chosen.and_then(|index| Some((index, cameras.get(index)?))) {
-        let orbit = Orbit::from(view, frame.0.time);
-        *around = Around { wanted: Some(orbit.clone()), shown: Some(orbit), camera: index };
-        cut.0 = true;
-    }
+    let next = || keys.just_pressed(KeyCode::Tab).then(|| (now + 1) % views.max(1));
+    digits.iter().position(|key| keys.just_pressed(*key)).or_else(next).filter(|view| *view < views)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -406,7 +470,8 @@ fn turn(
         axis(KeyCode::KeyS, KeyCode::KeyW),
     );
     // Slowly close by and fast from afar.
-    let speed = (wanted.distance * 0.5).clamp(1.5, 60.0) * seconds as f64;
+    let faster = if keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) { 4.0 } else { 1.0 };
+    let speed = (wanted.distance * 0.5).clamp(1.5, 60.0) * faster * seconds as f64;
     wanted.walk(walk.normalize_or_zero().as_dvec3() * speed, &frame.0);
 
     shown.towards(wanted, 1.0 - (-14.0 * seconds as f64).exp());
@@ -464,6 +529,61 @@ mod tests {
         let way = orbit.eye(&frame).position - before.position;
         let ahead = (before.rotation * DVec3::NEG_Z).with_y(0.0).normalize();
         assert!((way - ahead).length() < 1e-9, "{way}");
+    }
+
+    #[test]
+    fn letting_go_doesnt_move_it() {
+        let frame = frame();
+        for follow in [Follow::FollowPosition("ship".into()), Follow::FollowPose("ship".into())] {
+            let along = orbit(follow.clone());
+            let free = along.moving_with(Follow::World, &frame);
+            let back = free.moving_with(follow, &frame);
+            for other in [free, back] {
+                let (before, after) = (along.eye(&frame), other.eye(&frame));
+                assert!(before.position.distance(after.position) < 1e-9);
+                assert!(before.rotation.angle_between(after.rotation) < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn it_returns_to_a_view_from_far_away() {
+        let view = |name: &str, follow| View {
+            name: name.into(),
+            follow,
+            position: DVec3::new(9.0, 3.0, 0.0),
+            look_at: DVec3::ZERO,
+            fov_deg: 50.0,
+            path: Vec::new(),
+        };
+        let cameras = [view("near", Follow::FollowPose("ship".into())), view("land", Follow::World)];
+        let mut frame = frame();
+        let mut around = Around::default();
+        around.see(0, &cameras, &frame);
+        assert!(!around.let_go_or_follow(&cameras, &frame) && around.free);
+        frame.objects[0].value.position.x += 20.0;
+        assert!(!around.let_go_or_follow(&cameras, &frame) && !around.free);
+        around.let_go_or_follow(&cameras, &frame);
+        frame.objects[0].value.position.x += 200.0;
+        assert!(around.let_go_or_follow(&cameras, &frame), "too far to move along from there");
+        assert_eq!(around.following(), cameras[0].follow);
+        // From a view of the land, it goes to one that moves along.
+        around.see(1, &cameras, &frame);
+        around.let_go_or_follow(&cameras, &frame);
+        assert_eq!(around.following(), cameras[0].follow);
+    }
+
+    #[test]
+    fn a_new_size_reaches_the_window() {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default())).init_asset::<StandardMaterial>();
+        let screen = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        app.update();
+        app.world_mut().resource_mut::<Messages<AssetEvent<StandardMaterial>>>().clear();
+        show(&mut app.world_mut().resource_mut(), &screen, &Handle::default());
+        app.update();
+        let told = app.world().resource::<Messages<AssetEvent<StandardMaterial>>>();
+        assert!(told.iter_current_update_messages().any(|event| event.is_modified(&screen)));
     }
 
     #[test]

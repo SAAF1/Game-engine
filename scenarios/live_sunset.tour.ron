@@ -1,0 +1,18 @@
+// Stops for `live_sunset.scenario.ron`: `eng-view ... --around --tour scenarios/live_sunset.tour.ron`. Space goes on to the next one.
+[
+    (say: "Sunset. Sails, hull, sea and wake", camera: "ship", light: Sunset),
+    (say: "On deck. Wood, ropes and long shadows", camera: "deck", light: Sunset),
+    (say: "The sailor. Skin, hair and cloth", camera: "man", light: Sunset),
+    (say: "The shore. Sand, rocks and shallow water", camera: "shore", light: Sunset),
+    (say: "The camera stands still and she sails on", camera: "ship", free: true, light: Sunset),
+    (say: "Morning", camera: "ship", light: Morning),
+    (say: "Noon", camera: "ship", light: Noon),
+    (say: "Grey day with haze and drizzle", camera: "ship", light: Overcast),
+    (say: "The deck, wet from rain", camera: "deck", light: Overcast, wet: true),
+    (say: "The deck at noon, all effects on", camera: "deck", light: Noon),
+    (say: "The same without shadows from the sun", camera: "deck", light: Noon, left_out: Shadows),
+    (say: "The same without soft shade in corners", camera: "deck", light: Noon, left_out: CornerShade),
+    (say: "The same without light from the sky", camera: "deck", light: Noon, left_out: SkyLight),
+    (say: "Smooth: fewer details, more pictures a second", camera: "ship", light: Sunset, level: Smooth),
+    (say: "Max: every pixel. The sharpest, but slow", camera: "ship", light: Sunset, level: Max),
+]

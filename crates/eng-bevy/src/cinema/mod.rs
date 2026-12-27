@@ -150,6 +150,17 @@ fn load_sky(mut commands: Commands, cinema: Res<Cinema>, assets: Res<AssetServer
     });
 }
 
+/// Keeps the skies of all lights, so that another light is there at once.
+#[derive(Resource)]
+struct AllSkies(#[allow(dead_code)] Vec<Handle<Image>>);
+
+/// For programs in which people change the light. A sky that can't be read says so when it is asked for.
+pub(crate) fn load_all_skies(mut commands: Commands, cinema: Res<Cinema>, assets: Res<AssetServer>) {
+    let skies = cinema.file.skies.iter().filter_map(|choice| SkyFile::load(&beside(&cinema.path, &choice.sky)).ok());
+    let files = skies.flat_map(|sky| [sky.background, sky.reflections, sky.diffuse]);
+    commands.insert_resource(AllSkies(files.map(|file| assets.load(AssetPath::from_path_buf(file))).collect()));
+}
+
 fn wait_for_sky(sky: Res<Sky>, assets: Res<AssetServer>, images: Res<Assets<Image>>, mut status: ResMut<SceneStatus>) {
     let parts = [&sky.background, &sky.reflections, &sky.diffuse];
     // Anything but six square faces would stop the graphics card.

@@ -44,8 +44,9 @@ pub struct Args {
 }
 
 /// What goes along to look around in, and the folders of `out/` with its models.
-const LIVE_FILES: [&str; 7] = [
+const LIVE_FILES: [&str; 8] = [
     "scenarios/live_sunset.scenario.ron",
+    "scenarios/live_sunset.tour.ron",
     "scenarios/m2_fresh_wind.sea.ron",
     "assets/looks/golden.look.ron",
     "assets/skies/*",
@@ -151,7 +152,14 @@ pub fn run(args: Args) -> Outcome {
         live_models(&root, &folder)?;
         std::fs::write(folder.join("README.txt"), format!("{LIVE}\nBuilt from commit {commit}\n")).map_err(io)?;
         for (name, options) in [("sail-beautiful", "--quality medium --mirror"), ("sail-smooth", "--quality low")] {
-            script(&folder, name, &program, &format!("{LIVE_SCENE} --around {options}"), None, None)?;
+            script(
+                &folder,
+                name,
+                &program,
+                &format!("{LIVE_SCENE} --around --tour {LIVE_TOUR} {options}"),
+                None,
+                None,
+            )?;
         }
     } else {
         let more = if args.speed_test { "" } else { PLAY };
@@ -319,14 +327,15 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
 const REPORT: &str = "benchmark.txt";
 
 const LIVE_SCENE: &str = "scenarios/live_sunset.scenario.ron";
+const LIVE_TOUR: &str = "scenarios/live_sunset.tour.ron";
 const LIVE: &str = "\
 THE SHIP AT SUNSET
 
 Double-click \"sail-beautiful\". If it stutters, close it and try \"sail-smooth\".
 
-Drag: turn around the ship. Scroll or pinch: closer and further. Drag with the right button (two fingers): look around.
-1: the ship, 2: on deck, 3: the sailor, 4: from the shore.
-W A S D, Q and E: move, down and up. R: start again. F: full screen. - and =: faster or sharper picture. Escape: quit.
+Space goes to the next stop of a tour that shows what the engine can do. B goes back. H shows all the other keys.
+C: stay with the ship, or fly freely while she sails on. L: the light. P: smooth, beautiful or max. X: leave out one
+effect to see what it does. T: wet or dry. Drag, scroll and W A S D move you around. Escape: quit.
 ";
 
 const PLAY: &str = "\n\

@@ -6,9 +6,10 @@ use crate::{
     look::Look,
     models::CameraCut,
     options::{SceneOptions, cinema},
-    orbit::{self, OrbitPlugin},
+    orbit::OrbitPlugin,
     play::{PlayAgain, PlayPlugin},
     scene::*,
+    show::{self, Tour},
     surface::Wetness,
     water::WaterMirror,
 };
@@ -20,6 +21,7 @@ use bevy::{
 };
 use eng_core::{DQuat, DVec3};
 use eng_sim::SimApi;
+use std::path::PathBuf;
 
 pub const CONTROLS: &str = "Tab: next camera of the scenario. Or fly: W A S D, Q E for down and up,
 Shift for faster, scroll to change speed, hold the right mouse button to look around. Escape: quit.";
@@ -29,13 +31,15 @@ pub struct ViewSettings {
     /// Start at this time and place, instead of at the first camera.
     pub start: Option<(f64, Eye)>,
     pub benchmark: Option<Benchmark>,
-    /// Look around with the mouse, see [`orbit`].
+    /// Look around with the mouse, see [`crate::orbit`].
     pub around: bool,
+    /// A `*.tour.ron` for it, see [`crate::show`].
+    pub tour: Option<PathBuf>,
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, benchmark, around } = settings;
+    let ViewSettings { scene, start, benchmark, around, tour } = settings;
     let path = &scene.scenario;
     let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     data.report_stand_ins();
@@ -61,6 +65,9 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(WaterMirror(scene.mirror))
     .insert_resource(data);
     if around {
+        if let Some(tour) = tour {
+            app.insert_resource(Tour::load(&tour, &sim.scenario().cameras)?);
+        }
         app.insert_resource(PlayAgain { scenario: path.clone(), now: false }).add_plugins(OrbitPlugin);
     } else {
         app.add_systems(Startup, |mut commands: Commands| {
@@ -85,7 +92,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
             benchmark.scene = format!("{name}, {motion}");
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
-        None if around => println!("{}", orbit::CONTROLS),
+        None if around => println!("{}", show::KEYS.join("\n")),
         None => {
             println!("{CONTROLS}");
             app.add_systems(Update, (next_camera, fly).chain().before(SceneSet::Camera));
