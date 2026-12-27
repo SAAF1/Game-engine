@@ -25,7 +25,7 @@ use kinds::Kind;
 pub use moves::Moves;
 pub use person::Person;
 pub use surface::CharacterLook;
-use surface::{Cloth, Eye, Hair, Skin, Strand};
+use surface::{Cloth, Eye, Hair, Skin, Small, Strand};
 
 pub struct CharacterPlugin;
 
@@ -53,6 +53,7 @@ struct Made {
     hair: HashMap<AssetId<StandardMaterial>, Swapped<Hair>>,
     strand: HashMap<AssetId<StandardMaterial>, Swapped<Strand>>,
     cloth: HashMap<AssetId<StandardMaterial>, Swapped<Cloth>>,
+    small: HashMap<AssetId<StandardMaterial>, Swapped<Small>>,
     pores: Option<Handle<Image>>,
     /// Pictures that need smaller copies, and whether they are cut out.
     pictures: HashMap<AssetId<Image>, bool>,
@@ -75,6 +76,7 @@ impl Plugin for CharacterPlugin {
         embedded_asset!(app, "hair.wesl");
         embedded_asset!(app, "hair_depth.wesl");
         embedded_asset!(app, "cloth.wesl");
+        embedded_asset!(app, "small.wesl");
         app.init_resource::<CharacterDetail>()
             .init_resource::<CharacterLook>()
             .init_resource::<Made>()
@@ -84,6 +86,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Hair>>::default(),
                 MaterialPlugin::<Extended<Strand>>::default(),
                 MaterialPlugin::<Extended<Cloth>>::default(),
+                MaterialPlugin::<Extended<Small>>::default(),
             ))
             .add_plugins((gaze::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
@@ -111,6 +114,7 @@ fn dress(
     mut hairs: ResMut<Assets<Extended<Hair>>>,
     mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
+    mut smalls: ResMut<Assets<Extended<Small>>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
@@ -172,11 +176,10 @@ fn dress(
                 }
                 continue;
             }
-            Kind::Small => {
-                if let Some(mut small) = standard.get_mut(id) {
-                    surface::small(&mut small);
-                }
-                continue;
+            Kind::Small { .. } => {
+                let (_, new) =
+                    made.small.entry(id).or_insert_with(|| (kind, smalls.add(small(kind, base, &look, high))));
+                on.insert(MeshMaterial3d(new.clone()));
             }
             Kind::Mouth => continue,
         }
@@ -253,6 +256,11 @@ fn cloth(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -
     surface::cloth(base, sheen, sheet_cm * threads_per_cm, thin, look, high)
 }
 
+fn small(kind: Kind, base: StandardMaterial, look: &CharacterLook, high: bool) -> Extended<Small> {
+    let Kind::Small { sheen, thin } = kind else { unreachable!("kept with its own kind") };
+    surface::small(base, sheen, thin, look, high)
+}
+
 /// Makes every material again when [`CharacterLook`] or [`CharacterDetail`] changes.
 #[allow(clippy::too_many_arguments)]
 fn retune(
@@ -265,6 +273,7 @@ fn retune(
     mut hairs: ResMut<Assets<Extended<Hair>>>,
     mut threads: ResMut<Assets<Extended<Strand>>>,
     mut cloths: ResMut<Assets<Extended<Cloth>>>,
+    mut smalls: ResMut<Assets<Extended<Small>>>,
 ) {
     if !(look.is_changed() || detail.is_changed()) || *detail == CharacterDetail::Plain {
         return;
@@ -289,6 +298,7 @@ fn retune(
     again(&made.hair, &standard, &mut hairs, |_, base| surface::hair(base, &look, high));
     again(&made.strand, &standard, &mut threads, |_, base| surface::strand(base, &look, high));
     again(&made.cloth, &standard, &mut cloths, |kind, base| cloth(kind, base, &look, high));
+    again(&made.small, &standard, &mut smalls, |kind, base| small(kind, base, &look, high));
 }
 
 /// Lets go of materials when the model they came from is unloaded.
@@ -316,6 +326,7 @@ fn forget(
             made.hair.remove(id);
             made.strand.remove(id);
             made.cloth.remove(id);
+            made.small.remove(id);
         }
     }
 }

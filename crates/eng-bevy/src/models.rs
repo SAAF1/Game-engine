@@ -47,6 +47,8 @@ struct Parts {
     radius: f32,
     /// What the camera sees.
     level: Option<usize>,
+    /// The level that was wanted a picture ago, and is up to date since then.
+    ready: Option<usize>,
     /// A bit for each level that the camera or a shadow map draws.
     drawn: u8,
 }
@@ -325,7 +327,7 @@ fn find_parts(
         boxes.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), &corner| (low.min(corner), high.max(corner)));
     let (center, radius) =
         if boxes.is_empty() { (Vec3::ZERO, 1.0) } else { ((low + high) / 2.0, (high - low).length() / 2.0) };
-    model.parts = Some(Parts { meshes, center, radius, level: None, drawn: 0 });
+    model.parts = Some(Parts { meshes, center, radius, level: None, ready: None, drawn: 0 });
 }
 
 /// A person has about ninety meshes for all his detail levels, and Bevy keeps every one of them up to date in every
@@ -376,15 +378,19 @@ fn choose_levels(
             limits.iter_mut().zip(other.0).for_each(|(limit, other)| *limit = *other);
             limits.truncate(limits.len().saturating_sub(without.0).max(1));
         }
-        let level = choose(&limits, height, parts.level.filter(|_| !cut));
+        let now = parts.level.filter(|_| !cut);
+        let wanted = choose(&limits, height, now);
+        let level = change(now, parts.ready.replace(wanted), wanted);
         let last = limits.len().saturating_sub(1);
         // The coarsest level has no limit of its own. It starts where the one before ends.
         let speck = last > 0 && limits[last - 1] < SPECK;
-        let shadows = suns
-            .iter()
-            .flat_map(|maps| &maps.bounds)
-            .map(|&reach| shadow_level(quality, reach, (small, speck, less.light_people), level, last));
-        let drawn = shadows.fold(1 << level, |drawn, level| drawn | 1 << level);
+        let drawn = [level, wanted].into_iter().fold(0, |drawn, seen| {
+            let shadows = suns
+                .iter()
+                .flat_map(|maps| &maps.bounds)
+                .map(|&reach| shadow_level(quality, reach, (small, speck, less.light_people), seen, last));
+            shadows.fold(drawn | 1 << seen, |drawn, level| drawn | 1 << level)
+        });
         if parts.level != Some(level) || parts.drawn != drawn {
             commands.entity(entity).insert(Visibility::Inherited);
             (parts.level, parts.drawn) = (Some(level), drawn);
@@ -466,6 +472,13 @@ fn screen_height(radius: f32, distance: f32, fov: f32) -> f32 {
     if distance <= radius { f32::INFINITY } else { radius / (distance * (fov / 2.0).tan()) }
 }
 
+/// The level to draw now. A new one waits for one picture in which it is only kept up to date: where a moving person's
+/// mesh was before, Bevy knows from the second picture on. In the first it takes the bones of any other mesh for his,
+/// and smoothing over frames then leaves dark lines round him. After a cut there is nothing to smooth.
+fn change(now: Option<usize>, ready: Option<usize>, wanted: usize) -> usize {
+    now.filter(|_| ready != Some(wanted)).unwrap_or(wanted)
+}
+
 /// The first level whose limit is met, or the last one. A level is kept until the size is 10% past
 /// its limit, so that a ship bobbing at the edge doesn't flicker.
 fn choose(limits: &[f32], height: f32, current: Option<usize>) -> usize {
@@ -487,6 +500,16 @@ mod tests {
         assert_eq!((choose(&limits, 0.48, Some(0)), choose(&limits, 0.48, Some(1))), (0, 1));
         assert_eq!((choose(&limits, 0.44, Some(0)), choose(&limits, 0.56, Some(1))), (1, 0));
         assert_eq!(choose(&[], 0.3, None), 0);
+    }
+
+    #[test]
+    fn a_new_level_is_up_to_date_for_a_picture_before_it_is_drawn() {
+        assert_eq!(change(Some(1), Some(1), 1), 1);
+        assert_eq!(change(Some(1), Some(1), 2), 1);
+        assert_eq!(change(Some(1), Some(2), 2), 2);
+        // The first picture, or one after a cut.
+        assert_eq!(change(None, None, 2), 2);
+        assert_eq!(change(None, Some(1), 2), 2);
     }
 
     #[test]

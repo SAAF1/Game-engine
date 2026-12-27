@@ -75,6 +75,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Shadows of small things**, such as a nose, need a fine shadow map more than a small bias. On Medium, one more map
   therefore covers the nearest 2 m while the camera is within 3 m of one of the scenario's characters. The others don't
   change, and it depends on the distance alone, so a view looks the same whatever was drawn before.
+- **A new detail level waits for one picture.** In the first picture of a person's mesh Bevy takes another mesh's bones for its
+  last ones, and smoothing over frames then leaves dark lines round him. So `change` in `models.rs` first only keeps it up to date.
 - **Shadow maps draw simpler models than the camera.** For ships, the map for close-ups uses the finest detail level, those up to
   100 m the second (25 m on Low), and further ones the third, but never a finer one than the camera sees. A model needs
   detail levels for this. People use the second level in the map for close-ups and the coarsest in all others, or the one

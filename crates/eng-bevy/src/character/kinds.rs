@@ -29,8 +29,15 @@ pub enum Kind {
     },
     Tears,
     Mouth,
-    /// All of a man who is small in the picture. Bevy's own material does: nobody sees more there.
-    Small,
+    /// All of a man who is small in the picture. What he is made of where, `small.wesl` reads from the corners.
+    Small {
+        /// Fuzz at the edges of all his cloth.
+        #[serde(default)]
+        sheen: f32,
+        /// Share of light that comes through his thin cloth.
+        #[serde(default)]
+        thin: f32,
+    },
 }
 
 impl Kind {
@@ -52,7 +59,8 @@ mod tests {
         );
         assert_eq!(Kind::read(r#"{"kind":"hair"}"#), Some(Kind::Hair));
         assert_eq!(Kind::read(r#"{"kind":"strands"}"#), Some(Kind::Strands));
-        assert_eq!(Kind::read(r#"{"kind":"small"}"#), Some(Kind::Small));
+        let small = r#"{"kind":"small","sheen":0.35,"thin":0.15}"#;
+        assert_eq!(Kind::read(small), Some(Kind::Small { sheen: 0.35, thin: 0.15 }));
     }
 
     #[test]

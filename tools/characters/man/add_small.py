@@ -24,6 +24,8 @@ LEVELS = {
     "_LOD4": (0.2, dict(face=(2, 380), neck=(2, 60), eye_r=(3, 12), eye_l=(3, 12), body=(2, 420), kerchief=(2, 120), shirt=(3, 720), trousers=(1, 360), hair=(3, 330))),
     "_LOD5": (0.08, dict(face=(2, 110), neck=(2, 20), eye_r=(3, 4), eye_l=(3, 4), body=(2, 160), kerchief=(2, 40), shirt=(3, 230), trousers=(1, 130), hair=(3, 90))),
 }
+# What each corner is made of, as the engine's `small.wesl` reads it from its alpha: 0 hair, 1/3 skin or eye.
+CLOTH, THIN_CLOTH = 2 / 3, 1
 # Hair that stands further off the skin than this, in metres, becomes a shape. Shorter hair is painted on.
 PAINTED = 0.005
 CELL = 0.005
@@ -249,10 +251,12 @@ def add_level(model, sheet, level, budgets, solid, material):
                 continue
             pos, tri, color, head = solid
             near = cKDTree(head.pos).query(pos)[1]
+            made_of = 0
             values = dict(pos=pos, normal=normals(pos, tri), uv=np.zeros((len(pos), 2)), joints=head.joints[near], weights=head.weights[near], color=color)
         else:
             part = Part(model, name, source)
-            tri = part.tri
+            tri, said = part.tri, part.material["extras"]
+            made_of = 1 / 3 if said["kind"] != "cloth" else THIN_CLOTH if said.get("thin") else CLOTH
             values = {k: getattr(part, k) for k in ("pos", "normal", "uv", "joints", "weights", "color")}
         before = len(tri)
         tri, off = simplify(tri, values["pos"], values["normal"], values["uv"], wanted)
@@ -264,7 +268,7 @@ def add_level(model, sheet, level, budgets, solid, material):
             TEXCOORD_0=np.round(np.clip(sheet.place(name, made["uv"]), 0, 1) * 65535).astype(np.uint16),
             JOINTS_0=still[made["joints"]].astype(np.uint8),
             WEIGHTS_0=made["weights"],
-            COLOR_0=np.round(np.c_[made["color"], np.ones(len(use))] * 65535).astype(np.uint16),
+            COLOR_0=np.round(np.c_[made["color"], np.full(len(use), made_of)] * 65535).astype(np.uint16),
             indices=inverse.reshape(-1, 1).astype(np.uint16) + np.uint16(corners),
         )
         for k, v in made.items():
@@ -319,7 +323,9 @@ def add(data):
             setattr(head, k, np.concatenate([getattr(head, k), getattr(neck, k)]))
         solid = (*solid_hair(pos, area, color, skins), head)
     color, surface = add_picture(model, seen(sheet.color), "small_color"), add_picture(model, sheet.surface, "small_surface")
-    model.g["materials"].append(dict(name="small", pbrMetallicRoughness=dict(metallicFactor=1.0, roughnessFactor=1.0, baseColorTexture=color, metallicRoughnessTexture=surface), occlusionTexture=surface, doubleSided=True, extras=dict(kind="small")))
+    cloths = [said for said in (material.get("extras", {}) for material in model.g["materials"]) if said.get("kind") == "cloth"]
+    worn = dict(kind="small", sheen=round(float(np.mean([said["sheen"] for said in cloths])), 2), thin=max(said.get("thin", 0) for said in cloths))
+    model.g["materials"].append(dict(name="small", pbrMetallicRoughness=dict(metallicFactor=1.0, roughnessFactor=1.0, baseColorTexture=color, metallicRoughnessTexture=surface), occlusionTexture=surface, doubleSided=True, extras=worn))
     for level, (_, budgets) in LEVELS.items():
         add_level(model, sheet, level, budgets, solid, len(model.g["materials"]) - 1)
     return model.bytes(), ["man" + level for level in LEVELS]
