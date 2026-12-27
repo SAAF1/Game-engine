@@ -475,3 +475,22 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Also looked at 5 and 10 m/s.
 - Left: no mist or drops above it. Seen close, a few steep spots still show short threads.
 - Tried without success: 900 spray cards that burst up along the landing line (flat beige patches, some floating in the air). A second thin sheet standing up there (a picket fence). The same with real holes (one sees brown beach through the wave).
+
+**Step 9, a white edge and clear gaps on the beach: done.** Pictures, the same moment and camera before and after: [`9-white-edge.jpg`](../../docs/pictures/2026-12-27-night/shore/9-white-edge.jpg), [`9-clear-gaps.jpg`](../../docs/pictures/2026-12-27-night/shore/9-clear-gaps.jpg).
+- The same thin foam lay over the whole beach, under a veil of fine bubbles, and looked like grey haze. Now it lies in patches that move with the water and shrink, and between them one sees the dark stones. The patches last three times as long.
+- Water climbs the beach behind a thick, round roll of foam. While it runs back only a thread is left, and between the stones it lies smooth and mirrors the sky.
+- `water.wesl` only, and only its part for the shore: Look's `foam` is unchanged, its veil is taken away afterwards near a beach.
+- Test: `foam_on_the_beach_has_a_white_edge_and_clear_gaps`. The whitest squares of the beach are 6.5 times as light as the clearest, before 3.4 times. The climbing edge is 2.8 times as light as before.
+- Cost: three more noise lookups for each pixel of water at a shore. Not timed on a real GPU. No switch of its own: it only corrects how the shore is drawn, and costs nothing without one.
+- Also looked at 5 and 10 m/s.
+- Left: water between the patches looks a little milky further out. The wet ground above the water mirrored too little (step 10).
+
+**Step 10, a thin mirror running back: done.** Pictures, the same moment and camera before and after: [`10-running-back.jpg`](../../docs/pictures/2026-12-27-night/shore/10-running-back.jpg), [`10-mirror.jpg`](../../docs/pictures/2026-12-27-night/shore/10-mirror.jpg).
+- Where a wave has just left, a film still fills the gaps between the stones in patches. There the ground now lies smooth and mirrors the sky, with dark pebbles sticking out, and dries as before. It used to be one dull grey-brown.
+- The last film of water has the same patches (`filled_at` in `swash.wesl`), follows the slope of the ground, and wind no longer ripples it. So it passes into the wet ground without a step.
+- `swash.wesl`, `wet.wesl` and the shore part of `water.wesl`. Hooks outside my files: none.
+- Test: `ground_that_the_water_just_left_mirrors_the_sky_in_patches`. The brightest quarter beside the water is twice as light as before (0.020, was 0.010), and the darkest stays dark (0.002).
+- Cost: two more noise lookups for each pixel of wet ground and of thin water. Not timed on a real GPU. **Off:** at `Quality::Low` the ground doesn't follow single waves, so it doesn't mirror.
+- Also looked at 5 and 10 m/s.
+- Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
+- Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
