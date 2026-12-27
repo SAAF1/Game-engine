@@ -2051,7 +2051,7 @@ fn fragment(in: Varyings) {
 
 const CARDS_PER_BURST: u32 = 220u;
 const BURST_CARDS: u32 = 16u * CARDS_PER_BURST;
-const CARDS_PER_CELL: u32 = 12u;
+const CARDS_PER_CELL: u32 = 18u;
 const CELLS: u32 = 12u;
 /// Metres. Around these cells lie as many three times as large, with fewer and larger clouds of spray.
 const CELL: f32 = 10.0;
@@ -2068,7 +2068,8 @@ struct Card {
     @location(2) state: vec3<f32>,
     /// Of the curl. On a card, the way it flies.
     @location(3) normal: vec3<f32>,
-    /// On the curl: metres along the hull, and up and over the sheet. On a card: where in the picture of clusters.
+    /// On the curl: metres along the hull, and up and over the sheet. On a card: where in the picture of clusters, and metres
+    /// along the card for the holes in mist.
     @location(4) sheet: vec4<f32>,
 }
 
@@ -2292,7 +2293,7 @@ fn vertex(in: Vertex) -> Card {
             velocity = vec3(way.x * speed + strays.x, 0.0, way.y * speed + strays.y) + thrown_speed(v, age);
             water = top.y;
             life = 0.6 + 0.85 * up;
-            size = larger * select(0.18 + 0.3 * age, 0.5 + 0.9 * age, mist) * (0.6 + 0.9 * chance(card, seed, 4u));
+            size = larger * select(0.18 + 0.3 * age, 0.4 + 0.8 * age, mist) * (0.5 + 0.9 * chance(card, seed, 4u));
             place.y += 0.4 * size;
             dense = most * (1.0 - wide * wide * wide * wide) * shown;
         }
@@ -2316,18 +2317,21 @@ fn vertex(in: Vertex) -> Card {
     let any = level * cos(turn) + cross(to_eye, level) * sin(turn);
     let on = normalize(mix(any, across / max(fast, 1e-3), smoothstep(0.2, 1.5, fast)));
     let side = cross(on, to_eye) * select(-1.0, 1.0, chance(card, seed, 8u) < 0.5);
-    let long = drawn * (1.0 + select(min(0.03 * fast, 0.3), min(0.12 * fast, 2.0), mist));
+    let long = drawn * (1.0 + select(min(0.03 * fast, 0.3), min(0.12 * fast, 2.0) * fast / max(length(velocity), 1e-3), mist));
     out.world = place + side * in.position.x * drawn + on * in.position.y * long;
     out.position = position_world_to_clip(out.world);
     // The tiles of the picture: see `clusters` in `splash.rs`.
     let four = u32(3.99 * chance(card, seed, 6u));
-    let streaks = select(8u + four % 2u, 6u + four % 2u + 4u * (four / 2u), fast > 1.5);
+    let streaks = select(8u + four % 2u, 6u + four % 2u + 4u * (four / 2u), fast > 1.5 && card < BURST_CARDS);
     let tile = select(select(four + four / 3u, streaks, part > 0.15), 12u + four, mist);
     let shrunk = in.position.xy * 0.49;
-    out.sheet = vec4((vec2(f32(tile % 4u), f32(tile / 4u)) + 0.5 + shrunk) / 4.0, (vec2(3.0, 2.0) + 2.0 * shrunk) / 4.0);
+    let torn = vec2(in.position.x * drawn, in.position.y * long * 0.5) + 64.0 * vec2(chance(card, seed, 7u), chance(card, seed, 9u));
+    out.sheet = vec4((vec2(f32(tile % 4u), f32(tile / 4u)) + 0.5 + shrunk) / 4.0, torn);
     out.normal = on;
     out.corner = vec2((out.world.y - water) / drawn, 0.0);
-    out.state = vec3(dense * (size / drawn) * (size / drawn), part, f32(mist));
+    // Right in front of the camera mist is only a blur.
+    let clear = select(1.0, smoothstep(4.0, 16.0, away), mist);
+    out.state = vec3(dense * clear * (size / drawn) * (size / drawn), part, f32(mist));
     return out;
 }
 
@@ -2376,7 +2380,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     let dx = dpdx(in.sheet.xy);
     let dy = dpdy(in.sheet.xy);
     let drops = textureSample(clusters, ripple_sampler, in.sheet.xy);
-    let fine = textureSample(clusters, ripple_sampler, in.sheet.zw);
+    let pixel = length(fwidth(in.sheet.zw));
     // Ships stay dry inside, also from spray.
     if check_ships(in.world).inside {
         discard;
@@ -2392,10 +2396,12 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     let least = mix(0.12, 0.55, in.state.y);
     var alpha = smoothstep(least - soft, least + soft, water.b) * smoothstep(0.0, 0.06, water.b);
     if mist {
-        // A veil full of drops too small to see one by one. Close up they would look like snowballs.
-        let blurs = 0.08 + 1.2 * sqrt(max(fine.a - fine.b * fine.b, 0.0));
-        let grains = smoothstep(0.3 - blurs, 0.3 + blurs, fine.b) * smoothstep(0.0, 0.06, fine.b);
-        alpha = 0.8 * water.b * (0.4 + 1.4 * grains) * (1.0 - in.state.y);
+        // The wind tears it to ever smaller wisps. Where a pixel holds many it is even.
+        let p = in.sheet.zw + 16.0;
+        let coarse = noise_at(p, 2.0) * 0.55 + noise_at(p + 5.0, 4.0) * 0.45;
+        let finer = mix(noise_at(p + 9.0, 16.0) * 0.6 + noise_at(p + 3.0, 32.0) * 0.4, 0.5, smoothstep(0.02, 0.08, pixel));
+        let wisps = smoothstep(0.3, 0.75, coarse + 0.5 * (finer - 0.5) - 0.2 * in.state.y);
+        alpha = 0.9 * water.b * wisps * (1.0 - in.state.y);
     }
     // Where it meets the water there is no edge.
     alpha = saturate(alpha * in.state.x * smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y))
@@ -2415,7 +2421,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     var normal = cross(in.normal, to_eye) * bump.x + in.normal * bump.y + to_eye + vec3(0.0, 0.6, 0.0);
     if lights.n_directional_lights > 0u {
         // In dense water light goes from drop to drop and comes out on all sides.
-        normal += 1.4 * thick * lights.directional_lights[0].direction_to_light;
+        normal += 0.9 * thick * lights.directional_lights[0].direction_to_light;
     }
     normal = normalize(normal);
     pbr.world_normal = normal;
@@ -2424,6 +2430,10 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     pbr.material.perceptual_roughness = 1.0;
     pbr.material.reflectance = vec3(0.0);
     var light = apply_pbr_lighting(pbr).rgb;
+    if mist {
+        // Light that went in at one side comes out at the other.
+        light *= 2.2;
+    }
     if lights.n_directional_lights > 0u {
         // Against the sun they light up.
         let sun = lights.directional_lights[0];
