@@ -180,6 +180,17 @@ Judged from [ROUND5-UNBOUNDED.md](https://github.com/SAAF1/Game-engine/blob/gemi
 - **Last resort:** in-between pictures (idea 10). They add delay and look wrong around rigging, and they need a steady 30 first.
 - **On our list already:** slower clocks for slow things, waves as formulas, changing the size with the load.
 
+## Sixth round: Gemini starts from nothing
+Judged from [ROUND6-PARADIGM-SHIFT.md](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND6-PARADIGM-SHIFT.md). Most of it is about later milestones, and nearly all of its factors are marked as guesses.
+
+- **Take, soon:** a number per man that sets his height, build, cloth colors, dirt, hat and scars, on one shared body drawn in one go. Our hundred men look alike today, and this fits the stored poses.
+- **Take, cheap:** swap detail levels and clear wreckage while a cannon flash, lightning or a fast turn hides it.
+- **Take, with the fighting:** a hit feels heavy through sound, a very short stop, dust and a small jolt of the camera, not through more physics.
+- **Later:** a list per room of what can be seen from it, for below decks and towns. Sails bent by a few stored shapes in place of full cloth.
+- **Test first:** one rough distance field per hull for smoke, spray and water inside. Not in place of Jolt, the meshes and the shadows, as Gemini wants: too coarse for deck, stairs and guns.
+- **Doubtful:** work for the Neural Engine. It shares its memory traffic with the graphics chip, wgpu can't reach it, and nothing slow today is of that kind.
+- **Known already:** shadows drawn again only where something moved (third round), and a machine that searches for faster shaders. That one now needs a Mac that is often free.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
