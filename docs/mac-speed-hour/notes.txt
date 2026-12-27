@@ -222,3 +222,18 @@ MAC-LOOP, JOB 20-four-ships-many-starts (537a352b)
 - eng-view now names the lost pictures itself, in part 7: "pictures the card lost". That works.
 - Part 17 (test n, froze in job 18) went through: 21.58 ms (20.96 to 23.52). Part 18 (test t): 21.53 ms (20.78 to 22.49). Three different
   pictures each.
+
+MAC-LOOP, JOB 21-new-shaders-every-start (30c303f8)
+- HANGS IN macOS's LOG, PER PART (searched for every name that begins with eng-view):
+  old way: part 1 (four ships): 1 (15:36:30.011), part 3 (battle_new_men): 1 (15:37:31.560), part 5, 7, 9, 11, 13, 15, 17, 19: 0.
+  new way: part 2, 4, 6, 8, 10, 12, 14, 16, 18, 20: 0. Nothing was shut out, no picture is listed as lost.
+- Job 20 by part is in its own notes above: old way part 5: 1, part 7: 2, all others 0.
+- Job 19, 20 and 21 together: old way 4 of 27 starts with a hang, new way 0 of 27 starts and 0 of 4 longer parts. If both ways were equally bad, all four
+  would fall on the old way about 1 time in 20.
+- TWO WEAK POINTS OF JOB 21:
+  (1) The new name doesn't seem to make all shaders new. The first start of four ships needed 38 s to draw everything once, the later ones
+      23 to 24 s. battle_new_men 16 s, then 14 to 15 s.
+  (2) The old way always comes first for each scene. Both hangs came in a scene's first start in this job, and the new way never had such a start.
+      A job with the even and odd parts swapped, right after a change to a shader, would be the fair test.
+- Every old start again lists a slowest first picture (313 to 435 ms), no new start does.
+- The owner lets the loop run until about 17:00. It was started again at 15:35, between jobs.
