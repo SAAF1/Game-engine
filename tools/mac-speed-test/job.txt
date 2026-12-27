@@ -1,6 +1,8 @@
-job 6-sea-piece-by-piece
-commit 07055ad815d0f062a6bd77eafc177d4b8f69cdff
-scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
-scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test m --size 2560x1440 --minutes 5
-scenarios/storm.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
-scenarios/live_sunset.scenario.ron --quality medium --mirror --mac-test l --size 2560x1440 --minutes 5
+job 7-fast-sea
+commit 01a870a45e3915332f9f77e4fcef46afbf3bc103
+scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+scenarios/breeze_from_above.scenario.ron --quality medium --mirror --mac-test k --size 2560x1440 --minutes 2
+scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test n --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test p --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test o --size 2560x1440 --minutes 3
+scenarios/../out/../scenarios/battle.scenario.ron --quality medium --mirror --mac-test q --size 2560x1440 --minutes 3
