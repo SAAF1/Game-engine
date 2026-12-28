@@ -643,11 +643,22 @@ Films from the deck before and after differ less than two films of the same prog
 | Men below deck on other ships need more than a few dots or a shadow to count as seen | `x` | See below |
 
 **Built but off,** because each needs a number first. Above zero in `x` is what it would save:
-- **Men's coarser levels from 1.4 times the size.** From the deck at 540 lines it is hard to see. At 1440 it must be looked at again.
 - **Glow of half the height.** No visible difference under clouds. Glints in the sun could flicker, not tried.
 - **Beads at a third of the size** was there already (`i`).
 
 [Before on the left, now on the right](pictures/2026-12-27-night/speed/batch-28-before-left-after-right.jpg): single dots of sea and froth differ, nothing else.
+
+**After it** (job 87, milliseconds, frame / main thread / card, 2560×1440, 44% of the dots drawn):
+
+| Scene | Before | After |
+|---|---|---|
+| Four ordinary ships, 400 men | 19.4 / – / 19.1 | 17.8 / 11.7 / 17.8 |
+| Four 57 m ships, 3,200 men | 35.3 / – / 26.8 | 30.4 / 27.0 / 23.2 |
+
+- **Men's coarser levels from 1.4 times the size** saved another 3.0 / – / 2.3 on the large ships. At 1440 lines nothing can be told apart at real size from `man`, and from `deck` only a small sleeve fold on one man, so it is on now ([before left, after right](pictures/2026-12-27-night/speed/men-coarser-before-left-after-right.jpg)). Way back: `x`.
+- **Glow of half the height** saves the card 0.9 and the frame nothing, so it stays off. Shadows cost the frame nothing.
+- **The windows of jobs 87 and 88 drew every dot,** because their lines had no `--share`. With 44% a window is as fast as the test: 17.8 (job 89). A window for people and `--pace` now take 44% by themselves, and the line `picture:` in each report says how many dots the cameras really draw.
+- **Full screen, 3456×2168:** 25.4 with 44%, against 17.8 in the window (job 89). So a window for people now draws no more dots than 2560×1440 has, and a Mac's screen stretches the picture (`cinema/most_dots.rs`, in a benchmark `--capped`). **Not run on a Mac yet.** On other systems only the scene gets fewer dots.
 
 **Tried and taken out:** men are kept moving a little outside the view. A narrower margin, and none for shadows that are too far to be drawn, changed nothing (803 and 782 men moved).
 

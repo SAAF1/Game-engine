@@ -237,8 +237,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
             ("joints of men nobody sees in Bevy's way, as before", |change| change.crowd = Crowd::JointsInTheWay),
             ("men of whom a few dots show through a port, as before", |change| change.crowd = Crowd::ThroughAnyGap),
+            ("men's coarser levels at the size in their files, as before", |change| change.coarser_men = 1.0),
             // Not the normal way: above zero is what each would save.
-            ("men's coarser levels from 1.4 times the size", |change| change.coarser_men = 1.4),
             ("glow of half the height", |change| change.half_glow = true),
             ("without shadows", |change| change.without.shadows = true),
             ("without the people", |change| change.people = Some(0)),

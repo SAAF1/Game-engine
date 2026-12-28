@@ -30,14 +30,14 @@ impl Pace {
     }
 
     /// `frames` are milliseconds, sorted. `rate` is how many pictures the screen shows per second.
-    pub(super) fn describe(self, frames: &[f32], (wide, high): (u32, u32), rate: Option<f32>) -> String {
+    pub(super) fn describe(self, frames: &[f32], picture: &str, rate: Option<f32>) -> String {
         if frames.is_empty() {
             return String::new();
         }
         let waits = if self.waits { "waiting for the screen" } else { "not waiting" };
         let place = if self.full { "full screen" } else { "window" };
         let mut text = format!(
-            "pace, {waits}, {place}, {wide} x {high}: middle {:.1} ms, slowest 1 % from {:.1} ms; ",
+            "pace, {waits}, {place}, {picture}: middle {:.1} ms, slowest 1 % from {:.1} ms; ",
             share(frames, 0.5),
             share(frames, 0.99),
         );
@@ -78,10 +78,10 @@ mod tests {
     #[test]
     fn a_line_says_how_it_was_measured() {
         let pace = Pace { waits: true, full: true, size: (64, 64) };
-        let text = pace.describe(&[16.7, 16.7, 25.0], (3456, 2234), Some(120.0));
+        let text = pace.describe(&[16.7, 16.7, 25.0], "3456 x 2234", Some(120.0));
         assert!(text.contains("waiting for the screen, full screen, 3456 x 2234: middle 16.7 ms"), "{text}");
         assert!(text.contains("of 3 pictures 0 took 1 step of 8.33 ms, 2 took 2, 1 took 3"), "{text}");
-        assert!(pace.describe(&[16.7], (64, 64), None).contains("steps unknown"));
-        assert!(pace.describe(&[], (64, 64), None).is_empty());
+        assert!(pace.describe(&[16.7], "64 x 64", None).contains("steps unknown"));
+        assert!(pace.describe(&[], "64 x 64", None).is_empty());
     }
 }
