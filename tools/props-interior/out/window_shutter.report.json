@@ -1,0 +1,66 @@
+{
+  "name": "window_shutter",
+  "source": {
+    "file": "window_shutter.glb",
+    "bytes": 120008,
+    "unzippedBytes": 120008,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 2320,
+    "triangles": 1952,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "window_shutter.glb": {
+      "bytes": 120076,
+      "sha256": "47470816b7ab06f7428c3cf2a03296dc7ac1520f0e5c46d34d5021ab4e1a2cad"
+    },
+    "window_shutter.astc.glb": {
+      "bytes": 120088,
+      "sha256": "b6138e54f1fd9126efacc80a53cc2f9dfc4c51763e8fe4f299523b8774275d3b"
+    },
+    "window_shutter.model.ron": {
+      "bytes": 693,
+      "sha256": "92e26c61bed49dfd6b2dceaeeb9336cf9503260202fe59727fcd13c168901137"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "painted",
+    "spar"
+  ],
+  "warnings": []
+}

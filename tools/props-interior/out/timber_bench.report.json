@@ -1,0 +1,64 @@
+{
+  "name": "timber_bench",
+  "source": {
+    "file": "timber_bench.glb",
+    "bytes": 54552,
+    "unzippedBytes": 54552,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1072,
+    "triangles": 884,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "timber_bench.glb": {
+      "bytes": 54596,
+      "sha256": "9618bb6e132323e79fe801e5a85ff79ddc592f868fec86d91664e176ab8b40a9"
+    },
+    "timber_bench.astc.glb": {
+      "bytes": 54600,
+      "sha256": "d1e5e68a4b42da100bc138a4c0ac05a3898c4dc549590d7dc055653960bf9209"
+    },
+    "timber_bench.model.ron": {
+      "bytes": 519,
+      "sha256": "9abfccf7efebdd9e051984ad127715163bfb445b1be4871199a58e6fbd4ea37a"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "spar"
+  ],
+  "warnings": []
+}

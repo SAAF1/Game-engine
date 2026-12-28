@@ -1,0 +1,65 @@
+{
+  "name": "door_plank",
+  "source": {
+    "file": "door_plank.glb",
+    "bytes": 101924,
+    "unzippedBytes": 101924,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 2014,
+    "triangles": 1996,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "door_plank.glb": {
+      "bytes": 102028,
+      "sha256": "05f755ee9958075dc0ab9a8c02ecf7dd4e98fe358d9f011b0cc506ee800cdc32"
+    },
+    "door_plank.astc.glb": {
+      "bytes": 102036,
+      "sha256": "d850a7637d3e308798943cf754469d0c4a2cb0377e790f0aa69e5117e26b8d89"
+    },
+    "door_plank.model.ron": {
+      "bytes": 556,
+      "sha256": "5242b397d410d73bb526aff59e8e3ced348d399fb76ed9c16c42613232ca8fed"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}
