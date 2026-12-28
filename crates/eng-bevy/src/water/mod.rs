@@ -75,7 +75,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
-pub use held::Loose;
+pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};
 
@@ -771,7 +771,6 @@ fn spawn(
             None,
         ),
     });
-    commands.insert_resource(aboard::FoamPattern(lace.clone()));
     let sea = materials.get(&material).expect("just added").sea.clone();
     commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));

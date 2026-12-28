@@ -8,7 +8,7 @@
 
 use super::{
     Prepared,
-    aboard::{DRY, Wetted},
+    aboard::{ACROSS, ALONG, DRY, SQUARES, Wetted},
     blows::{Blow, Blows, Known, Moments, Struck},
     floors::Shape,
     pools::{Pour, Poured},
@@ -35,19 +35,58 @@ const STEPS: usize = 6;
 /// What a jolt adds at most, m/s². A real one is over before any water has moved.
 const JOLT: f64 = 40.0;
 /// Seconds for which a wave presses on the side that it struck, and so throws up more and more slowly.
-const PRESSES: f64 = 0.6;
+const PRESSES: f64 = 0.9;
+/// How far below calm water the part of a wave reaches that is thrown up with its top, metres.
+const BELOW: f64 = 0.4;
 /// What part of the sea that comes in is white.
 const WHITE: f64 = 0.55;
+/// What planks take up and what goes through their seams, m/s. A layer as thin as a hand's skin is gone in seconds, and
+/// no hair-thin rest stays on the floor.
+const SEEPS: f64 = 3e-4;
+/// Water deeper than this wets the floor, metres. How wet it is, is looked at every so many steps.
+const WETS: f32 = 0.002;
+const SOAKS: u32 = 6;
+/// Seconds in which a stream out of a hole comes and goes.
+const RUNS: f64 = 0.15;
 
 /// The water in each hull, by its name. No entry, or one of no volume, means dry.
 #[derive(Resource, Clone, Default)]
 pub struct Loose(pub HashMap<String, Held>);
+
+/// A stairway or an open hatch that loose water runs down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Down {
+    /// Its middle, in the hull's own space, as high as the floor around it.
+    pub at: Vec3,
+    /// How much runs down it now, m³/s, and how much has since the hull was looked after, m³.
+    pub flow: f64,
+    pub volume: f64,
+}
+
+/// What ran below in each hull, by its name: one for each way down, always in the same order.
+#[derive(Resource, Clone, Default)]
+pub struct Below(pub HashMap<String, Vec<Down>>);
+
+/// Where loose water has been in one hull, and what leaves it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Ran {
+    /// For each square of the map in `aboard.rs`: 1 under water, and less and less down to 0 once it has gone.
+    pub wet: Vec<f32>,
+    /// What runs out of each hole of the shape, m³/s.
+    pub out: Vec<f64>,
+}
+
+/// The same for each hull, by its name. No entry means dry.
+#[derive(Resource, Clone, Default)]
+pub(super) struct Damp(pub HashMap<String, Ran>);
 
 /// The water of one hull and all that is needed to go on.
 pub(super) struct Hull {
     shape: Shape,
     /// For each opening the two pieces of the hull beside which the sea was looked at, and how much the second counts.
     beside: Vec<([usize; 2], f64)>,
+    /// For each square of the basin the one that it lies in on the map in `aboard.rs`.
+    coarse: Vec<usize>,
     now: State,
     kept: VecDeque<State>,
 }
@@ -56,13 +95,51 @@ pub(super) struct Hull {
 struct State {
     basin: Basin,
     held: Held,
+    below: Vec<Down>,
+    ran: Ran,
     /// When its last step was, or `None` if it has to begin.
     time: Option<f64>,
     steps: u32,
 }
 
+impl State {
+    fn dry(shape: &Shape) -> Self {
+        let mut basin = Basin::new(shape.squares, &shape.floor, shape.openings.clone());
+        basin.soaks = SEEPS;
+        Self {
+            basin,
+            held: Held::dry(shape.squares, shape.floor.clone(), 0.0),
+            below: shape.hatches.iter().map(|at| Down { at: *at, flow: 0.0, volume: 0.0 }).collect(),
+            ran: Ran { wet: vec![0.0; SQUARES], out: vec![0.0; shape.holes.len()] },
+            time: None,
+            steps: 0,
+        }
+    }
+
+    /// What the last step wetted, and what ran out in it.
+    fn soak(&mut self, shape: &Shape, coarse: &[usize]) {
+        let news = (1.0 - DT / RUNS).clamp(0.0, 1.0);
+        self.ran.out.iter_mut().for_each(|out| *out = if *out > 1e-4 { *out * news } else { 0.0 });
+        for (flow, hole) in self.basin.flows().iter().zip(&shape.hole) {
+            if let Some(hole) = hole {
+                self.ran.out[*hole] += (-flow).max(0.0) * (1.0 - news);
+            }
+        }
+        if !self.steps.is_multiple_of(SOAKS) {
+            return;
+        }
+        let dries = (f64::from(SOAKS) * DT / DRY) as f32;
+        self.ran.wet.iter_mut().for_each(|wet| *wet = (*wet - dries).max(0.0));
+        for (square, coarse) in self.held.steps[1].iter().zip(coarse) {
+            if square.depth > WETS {
+                self.ran.wet[*coarse] = 1.0;
+            }
+        }
+    }
+}
+
 impl Hull {
-    fn new(shape: Shape, known: &Known) -> Self {
+    fn new(shape: Shape, known: &Known, [low, high]: [Vec3; 2]) -> Self {
         let beside = shape.openings.iter().map(|opening| {
             let [x, z] =
                 shape.squares.middle(opening.square % shape.squares.count[0], opening.square / shape.squares.count[0]);
@@ -85,19 +162,19 @@ impl Hull {
             }
         });
         let beside = beside.collect();
-        let basin = Basin::new(shape.squares, &shape.floor, shape.openings.clone());
-        let held = Held::dry(shape.squares, shape.floor.clone(), 0.0);
-        let now = State { basin, held, time: None, steps: 0 };
-        Self { shape, beside, now, kept: VecDeque::new() }
+        let all = shape.squares.count;
+        let coarse = (0..shape.squares.len()).map(|i| {
+            let [x, z] = shape.squares.middle(i % all[0], i / all[0]);
+            let part = [(x - low.x) / (high.x - low.x) * ACROSS as f32, (z - low.z) / (high.z - low.z) * ALONG as f32];
+            (part[1].max(0.0) as usize).min(ALONG - 1) * ACROSS + (part[0].max(0.0) as usize).min(ACROSS - 1)
+        });
+        let coarse = coarse.collect();
+        let now = State::dry(&shape);
+        Self { shape, beside, coarse, now, kept: VecDeque::new() }
     }
 
     fn empty(&mut self) {
-        self.now = State {
-            basin: Basin::new(self.shape.squares, &self.shape.floor, self.shape.openings.clone()),
-            held: Held::dry(self.shape.squares, self.shape.floor.clone(), 0.0),
-            time: None,
-            steps: 0,
-        };
+        self.now = State::dry(&self.shape);
         self.kept.clear();
     }
 
@@ -162,8 +239,11 @@ impl Hull {
                 Vec::new()
             } else {
                 let upright = (after.rotation * DVec3::Y).y.max(0.3);
-                let openings = self.shape.openings.iter().zip(&self.beside);
-                let outside = openings.map(|(opening, ([a, b], part))| {
+                let openings = self.shape.openings.iter().zip(&self.shape.down).zip(&self.beside);
+                let outside = openings.map(|((opening, down), ([a, b], part))| {
+                    if down.is_some() {
+                        return Outside::DRY;
+                    }
                     let [x, z] = self.shape.squares.middle(
                         opening.square % self.shape.squares.count[0],
                         opening.square / self.shape.squares.count[0],
@@ -185,8 +265,16 @@ impl Hull {
             };
             state.basin.step(&felt, &outside, DT);
             state.basin.show(&mut state.held, time);
+            state.below.iter_mut().for_each(|down| down.flow = 0.0);
+            for (flow, down) in state.basin.flows().iter().zip(&self.shape.down) {
+                if let Some(down) = down {
+                    state.below[*down].flow -= flow;
+                }
+            }
+            state.below.iter_mut().for_each(|down| down.volume += down.flow * DT);
             state.time = Some(time);
             state.steps += 1;
+            state.soak(&self.shape, &self.coarse);
             if state.steps.is_multiple_of(KEEP) {
                 self.kept.push_back(state.clone());
                 if self.kept.len() > KEPT {
@@ -246,11 +334,10 @@ fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
     // What struck each metre of the side: as high as the sea stood there, as fast as they met, for as long as it presses.
     // It is thrown up more and more slowly, so this part is still fast enough for the rail.
     let rail = (2.0 * GRAVITY * blow.rail.max(0.0)).sqrt();
-    let struck = blow.force * blow.high.clamp(0.3, 2.5) * PRESSES;
+    let struck = blow.force * (blow.high + BELOW).min(2.5) * PRESSES;
     let clears = (1.0 - rail / blow.fastest()).clamp(0.0, 1.0);
     // The rest falls back outside.
-    let inward = (comes.inward / 3.0).clamp(0.0, 0.8);
-    let volume = struck * clears * inward * 2.0 * blow.half;
+    let volume = struck * clears * comes.much.min(1.0) * 2.0 * comes.half;
     let half = blow.faces.abs() * WIDE + blow.faces.yx().abs() * comes.half;
     Some(Pour {
         time: blow.time + comes.after + comes.flight,
@@ -276,7 +363,7 @@ pub(super) fn carry(
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut hulls: Local<HashMap<String, Hull>>,
-    mut loose: ResMut<Loose>,
+    (mut loose, mut below, mut damp): (ResMut<Loose>, ResMut<Below>, ResMut<Damp>),
 ) {
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
@@ -296,6 +383,8 @@ pub(super) fn carry(
     near.truncate(HULLS);
     hulls.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     loose.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
+    below.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
+    damp.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     let most = moments.0.saturating_mul(STEPS);
     for (_, name) in near {
         let known = &struck.0[name];
@@ -307,7 +396,7 @@ pub(super) fn carry(
         wetted.shapes(name, &prepared.masks[name], sides[0].y, corners);
         let Some(shape) = wetted.shape(name) else { continue };
         if hulls.get(name).is_none_or(|hull| hull.shape != *shape) {
-            hulls.insert(name.clone(), Hull::new(shape.clone(), known));
+            hulls.insert(name.clone(), Hull::new(shape.clone(), known, corners));
         }
         let hull = hulls.get_mut(name).expect("just added");
         let own = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
@@ -316,9 +405,96 @@ pub(super) fn carry(
         if hull.play(name, &trails.2.0, known, &pours, now, most) {
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
                 loose.0.insert(name.clone(), hull.now.held.clone());
+                below.0.insert(name.clone(), hull.now.below.clone());
+            }
+            if hull.now.ran.wet.iter().any(|wet| *wet > 0.0) {
+                damp.0.insert(name.clone(), hull.now.ran.clone());
+            } else {
+                damp.0.remove(name);
             }
         } else {
             loose.0.remove(name);
+            damp.0.remove(name);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        super::{blows::Piece, floors::tests::holder},
+        *,
+    };
+    use eng_core::DQuat;
+    use eng_sim::Named;
+
+    const HIGH: Vec3 = Vec3::new(3.0, 3.0, 5.0);
+    const LOW: Vec3 = Vec3::new(-3.0, 0.0, -5.0);
+
+    fn hull() -> (Hull, Known) {
+        let piece = |x: f64| Piece::at(DVec3::X * 3.0 * x, DVec3::X * x);
+        let mut known = Known::default();
+        known.pieces = vec![piece(1.0), piece(-1.0), piece(1.0)];
+        (Hull::new(holder(), &known, [LOW, HIGH]), known)
+    }
+
+    /// It rolls to one side and then the other in calm air.
+    fn path(seconds: f64) -> VecDeque<Arc<Passed>> {
+        let step = |i: usize| {
+            let time = i as f64 * DT;
+            let rotation = DQuat::from_rotation_z(0.2 * (time * 0.9).sin());
+            let value = Pose { position: DVec3::Y * 20.0, rotation };
+            Arc::new(Passed { time, poses: vec![Named { name: "a".into(), value }] })
+        };
+        (0..(seconds / DT) as usize).map(step).collect()
+    }
+
+    /// 2 m³ onto the middle of the side.
+    fn pour(time: f64) -> Pour {
+        let half = DVec2::new(1.0, 2.0);
+        let deep = 2.0 / (std::f64::consts::PI / 2.0 * half.x * half.y);
+        let (middle, speed) = (DVec2::new(-1.7, -1.0), DVec2::X);
+        Pour { time, lasts: 0.8, middle, moves: DVec2::ZERO, half, deep, speed, seed: 3.0 }
+    }
+
+    #[test]
+    fn what_anyone_pours_in_runs_about_goes_out_at_the_holes_and_is_gone() {
+        let (mut hull, known) = hull();
+        let (path, pours) = (path(110.0), [pour(2.0)]);
+        let (mut most, mut wet, mut out) = (0.0_f64, 0, 0.0);
+        for picture in 0..109 * 60 {
+            let now = f64::from(picture) / 60.0;
+            assert!(hull.play("a", &path, &known, &pours, now, 10), "it keeps up");
+            most = most.max(hull.now.held.volume);
+            wet = wet.max(hull.now.ran.wet.iter().filter(|wet| **wet == 1.0).count());
+            out += hull.now.ran.out.iter().sum::<f64>() * DT;
+        }
+        let book = hull.now.basin.book();
+        assert!((1.98..2.02).contains(&book.came) && most > 1.5, "{book:?} {most}");
+        assert!(wet > SQUARES / 3, "{wet} squares");
+        let below: f64 = hull.now.below.iter().map(|down| down.volume).sum();
+        // Nobody has to guess where it went.
+        assert!(out > 0.3 && below > 0.1 && book.soaked < out + below, "{out} out, {below} below, {book:?}");
+        assert!((below + out + book.soaked - book.came).abs() < 0.1, "{out} out, {below} below, {book:?}");
+        assert_eq!((hull.now.held.volume, hull.now.ran.wet.iter().copied().fold(0.0, f32::max)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_moment_is_the_same_however_one_got_there() {
+        let (path, pours) = (path(20.0), [pour(4.0), pour(6.0)]);
+        let (mut played, known) = hull();
+        for picture in 0..=9 * 60 {
+            played.play("a", &path, &known, &pours, f64::from(picture) / 60.0, 10);
+        }
+        let there = |hull: &Hull| (hull.now.held.clone(), hull.now.ran.clone(), hull.now.below.clone());
+        let first = there(&played);
+        assert!(first.0.volume > 1.0);
+        let (mut jumped, _) = hull();
+        while !jumped.play("a", &path, &known, &pours, 9.0, 100) {}
+        assert_eq!(there(&jumped), first, "after a jump");
+        played.play("a", &path, &known, &pours, 10.0, 1000);
+        assert!(there(&played) != first);
+        played.play("a", &path, &known, &pours, 9.0, 1000);
+        assert_eq!(there(&played), first, "a little back in time");
     }
 }

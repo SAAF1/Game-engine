@@ -30,6 +30,9 @@ const LOOK: f64 = 0.1;
 /// Looks at each place for one trail point, the first at its own time. Blows are found at those between the first and
 /// the last, which is where the next point takes over.
 const LOOKS: usize = 7;
+/// How much higher a crest gets where a hull stops it: this part of its height above calm water. A long smooth wall that
+/// no water gets round would double it.
+const PILES: f64 = 0.8;
 /// Water that meets a hull more gently than this only laps at it, m/s.
 const GENTLE: f64 = 0.6;
 /// Seconds that spray stays in the air at most.
@@ -60,6 +63,13 @@ pub struct Piece {
     /// Height of the rail above `middle`, and how much further out it is.
     rail: f64,
     flares: f64,
+}
+
+#[cfg(test)]
+impl Piece {
+    pub fn at(middle: DVec3, outward: DVec3) -> Self {
+        Self { middle, outward, half: 1.0, rail: 1.0, flares: 0.0 }
+    }
 }
 
 /// A wave hit a hull.
@@ -93,7 +103,7 @@ pub struct Blow {
     pub high: f64,
 }
 
-/// The sea beside one piece of a hull at one moment: its height, and how fast its water moves, in the world.
+/// The sea beside one piece of a hull at one moment: its height with what piles up against the hull, and how fast its water moves, in the world.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Beside {
     pub height: f64,
@@ -127,6 +137,11 @@ pub const BULWARK: f64 = 1.1;
 /// How much of the wind's speed thrown water takes on while it flies.
 pub const CARRIED: f64 = 0.5;
 
+/// The same for the body of a wave, which is far too heavy to be blown away like drops.
+const PUSHED: f64 = 0.15;
+/// What part of the speed at which wave and hull met the water keeps when it has been thrown up along the side.
+const RUNS_ON: f64 = 0.3;
+
 /// How the body of a wave comes over an edge: the top of one that stands higher, or what runs up the side of one that hit
 /// hard. The drops in the air, the sheet they tear from and the water on deck all follow this one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,9 +172,10 @@ impl Comes {
 }
 
 impl Blow {
-    /// Nothing if the sea stayed below the rail and too little was thrown over it, or the wind blew it back.
+    /// Nothing if the sea stayed below the rail and too little was thrown over it, or the hull moved away from under it.
     pub fn comes(&self, wind: DVec2) -> Option<Comes> {
-        let inward = (DVec2::new(self.velocity.x, self.velocity.z) - wind * CARRIED).dot(self.outward);
+        let meets = (DVec2::new(self.velocity.x, self.velocity.z) - wind * PUSHED).dot(self.outward);
+        let inward = meets + RUNS_ON * self.force;
         let over = self.over.min(1.5);
         let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
         let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
@@ -295,7 +311,10 @@ impl Course {
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
                 high: above.max(0.0),
             };
-            (blow, Beside { height: sea.height, speed: sea.velocity.as_vec3() })
+            // A crest that can't go on is thrown back and stands higher than it did, and what runs into the hull climbs
+            // it until it has lost its speed.
+            let piles = PILES * above.max(0.0) + blow.force * blow.force / (2.0 * GRAVITY);
+            (blow, Beside { height: sea.height + piles, speed: sea.velocity.as_vec3() })
         };
         pieces.iter().enumerate().map(look).unzip()
     }
@@ -548,7 +567,8 @@ mod tests {
             let fell = comes.upward * comes.flight - GRAVITY * comes.flight.powi(2) / 2.0;
             assert!((fell + comes.falls).abs() < 1e-9 && comes.lands() > 0.5, "{comes:?}");
         }
-        assert!(hit(0.0, 3.5).comes(DVec2::X * 20.0).is_none(), "the wind takes it away from her");
+        let leaves = Blow { velocity: DVec3::NEG_X * 2.0, ..hit(0.0, 3.5) };
+        assert!(leaves.comes(calm).is_none(), "she has moved away from under it");
     }
 
     /// Drops without a way to go would have no place in the picture either.

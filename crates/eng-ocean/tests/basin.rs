@@ -345,6 +345,33 @@ fn it_comes_in_over_the_edge_and_leaves_the_same_way() {
 }
 
 #[test]
+fn a_wall_with_openings_that_is_a_square_thick_keeps_nothing() {
+    let run = |thick: usize| {
+        let squares = squares(20 + thick, 5);
+        let mut floor = vec![0.0; squares.len()];
+        (0..5).for_each(|z| (20..20 + thick).for_each(|x| floor[squares.index(x, z)] = SOLID));
+        let edge =
+            |z: usize| Opening { square: squares.index(19, z), out: [1, 0], sill: 0.2, lid: f32::INFINITY, share: 1.0 };
+        let mut basin = Basin::new(squares, &floor, (0..5).map(edge).collect());
+        let mut all = Vec::new();
+        for step in 0..900 {
+            // First it comes in, then it runs out again.
+            let level = if step < 200 { 0.6 } else { -1.0 };
+            basin.step(&Felt::still(DQuat::IDENTITY), &[Outside { level, speed: [-1.0, 0.0], foam: 0.5 }; 5], DT);
+            let book = basin.book();
+            assert!((book.came - book.left - basin.volume()).abs() < 1e-9, "{book:?} {}", basin.volume());
+            all.push(basin.volume());
+        }
+        let held = shown(&basin, &floor);
+        assert!((0..squares.len()).all(|i| floor[i] < SOLID || held.steps[1][i].depth == 0.0));
+        all
+    };
+    let (thin, thick) = (run(0), run(1));
+    assert!(thin[199] > 1.0 && thin[899] < 0.8 * thin[199]);
+    assert!(thin.iter().zip(&thick).all(|(a, b)| (a - b).abs() < 1e-3), "the same with a wall as with the rim");
+}
+
+#[test]
 fn small_holes_drain_it_unless_the_water_outside_stands_as_high() {
     let still = Felt::still(DQuat::IDENTITY);
     let left = |level: f64| {
@@ -382,16 +409,25 @@ fn saved_and_loaded_it_goes_on_the_same() {
 #[test]
 #[ignore = "prints how long it takes"]
 fn how_long_it_takes() {
-    let squares = squares(35, 125);
-    let floor = rough(squares);
-    let mut basin = Basin::new(squares, &floor, Vec::new());
-    fill(&mut basin, |_| 0.15);
-    let mut slowest = 0.0_f64;
-    let begin = std::time::Instant::now();
-    for step in 0..1200 {
-        let one = std::time::Instant::now();
-        basin.step(&felt(step as f64 * DT), &[], DT);
-        slowest = slowest.max(one.elapsed().as_secs_f64());
+    for much in [1.0, 5.0, 15.0, 30.0] {
+        let squares = squares(35, 125);
+        let floor = rough(squares);
+        let mut basin = Basin::new(squares, &floor, Vec::new());
+        basin.soaks = 2e-5;
+        fill(&mut basin, |_| 0.1);
+        let each = much / basin.volume() * 0.1;
+        let mut basin = Basin::new(squares, &floor, Vec::new());
+        basin.soaks = 2e-5;
+        fill(&mut basin, |_| each);
+        let mut times = Vec::new();
+        for step in 0..1200 {
+            let felt = felt(step as f64 * DT);
+            let one = std::time::Instant::now();
+            basin.step(&felt, &[], DT);
+            times.push(one.elapsed().as_secs_f64() * 1e3);
+        }
+        let mean = times.iter().sum::<f64>() / 1200.0;
+        times.sort_by(f64::total_cmp);
+        println!("{much} m³: {mean:.3} ms a step, half below {:.3}, 1 in 100 above {:.3}", times[600], times[1188]);
     }
-    println!("{:.3} ms a step, slowest {:.3} ms", begin.elapsed().as_secs_f64() / 1.2, slowest * 1e3);
 }

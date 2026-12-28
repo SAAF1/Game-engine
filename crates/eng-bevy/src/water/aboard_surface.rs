@@ -50,15 +50,9 @@ const FINE: f32 = 35.0;
 /// It is drawn after the wet film on the deck and before spray.
 const AFTER_FILMS: f32 = 1.0e4;
 
-/// Ships whose water is drawn here now. The film on their decks shows wet wood only.
+/// Ships whose water is drawn here now.
 #[derive(Resource, Default)]
 pub struct Surfaces(HashMap<String, Drawn>);
-
-impl Surfaces {
-    pub fn shows(&self, name: &str) -> bool {
-        self.0.get(name).is_some_and(|drawn| drawn.shown)
-    }
-}
 
 struct Drawn {
     entity: Entity,
@@ -319,7 +313,7 @@ fn mesh(held: &Held, finer: u32) -> Mesh {
         .with_inserted_indices(Indices::U32(indices.collect()))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn lay(
     mut commands: Commands,
     prepared: Res<Prepared>,
