@@ -280,7 +280,7 @@ pub struct WaterMirror(pub bool);
 
 /// The mirror's picture, half as wide and high as the camera's, or tiny while there is no mirror.
 #[derive(Resource)]
-struct MirrorImage(Handle<Image>);
+pub(crate) struct MirrorImage(pub(crate) Handle<Image>);
 
 fn mirror_image(size: UVec2) -> Image {
     let half = (size / 2).max(UVec2::ONE);
