@@ -42,8 +42,8 @@
 
 ## Cost & What Didn't Work (Honest Disclosure)
 
-**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 (`f/`: 13), Round 16 (`g/`: 8), Round 18 (`h/`: 10, `i/`: 7, `j/`: 4), Round 19 (`k/`: 8), and Round 20 (`l/`: 12 + `l/NOTES.md` via built-in free `generate_image`)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
-- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (9 PNG + 4 JPG) | **G:** `$0.00` (5 PNG + 3 JPG) | **H:** `$0.00` (10 JPG) | **I:** `$0.00` (7 JPG) | **J:** `$0.00` (4 JPG) | **K:** `$0.00` (8 JPG) | **L:** `$0.00` (12 JPG + `l/NOTES.md` via free `generate_image`).
+**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 (`f/`: 13), Round 16 (`g/`: 8), Round 18 (`h/`: 10, `i/`: 7, `j/`: 4), Round 19 (`k/`: 8), Round 20 (`l/`: 12 + `l/NOTES.md`), and Round 21 (`m/`: 11 via built-in free `generate_image`)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
+- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (9 PNG + 4 JPG) | **G:** `$0.00` (5 PNG + 3 JPG) | **H:** `$0.00` (10 JPG) | **I:** `$0.00` (7 JPG) | **J:** `$0.00` (4 JPG) | **K:** `$0.00` (8 JPG) | **L:** `$0.00` (12 JPG + `l/NOTES.md`) | **M:** `$0.00` (11 JPG via free `generate_image`).
 
 **What didn't work perfectly:**
 - **C1 tile seams:** `04-tarred-rope.png` has a diagonal twist phase jog on TB (`2.00x`) even after retry; `02-oak-wet` (`1.62x` LR) & `03-oak-split` (`1.98x` LR) have faint horizontal-grain edge breaks (still clean TB). `05-sailcloth` & `06-wet-sand` were losslessly palette-indexed (PSNR `> 46 dB`, zero seam edit) to stay under 2 MB.
@@ -57,10 +57,11 @@
 - **J wood & sky targets (all 4 PASS, `$0.00`):** `j/01..04` lock camera/framing/lighting to `03-deck-at-sunset`, `12-deck-in-rain`, `01-noon-breeze`, and `clouds` (`after` panel expanded cleanly to 16:9); HUD/people removed; because `clouds.jpg` is a 3-panel strip (`1100×248` middle strip) vs 16:9 `j/04`, cloud measurements used matched feature crops.
 - **K capsize sequence & own-deck heel (all 8 PASS, `$0.00`, 2 free retries on `02`/`08`):** `k/01`–`k/06` hold tight foreground-rail camera lock across `broadside → 45–50° → 90° flat → 135° → 180° bottom-up → stern-down plunge` (caveats: chained clouds/far-right crest stay nearly static, and the inverted hull in `04`–`06` reads slightly larger/closer in frame than `01`–`03`); `k/07`–`k/08` hold exact own-deck continuity (caveat: `k/08` reads closer to `~50–55°` with rail awash rather than a full wall-like `70°` submerged rail).
 - **L deck wave coming aboard (`12` PASS + [`l/NOTES.md`](./l/NOTES.md), `$0.00`, 1 free retry on `l/10`):** `l/01`–`l/08` stay pixel-locked to `12-deck-after.jpg` across `-0.5 s → +8 s` (caveats: distant clouds/far-right crest stay static across `05–08` and deck heel stays fixed; port cannons occluded in `12-deck-after` appear cleanly); `l/10` v1 rejected for outward waterfall look, v2 floods inward cleanly with a secondary aft hull spill; `l/12` uses an open waist freeing port beside the gun carriage for clear `2 m` drainage readability.
+- **M night lighting targets (all 11 PASS, `$0.00`, 4 free retries on `01`/`03`/`08`/`10`):** `m/01`–`m/10` lock geometry/camera/waves to `12-deck-after.jpg` and `15-ship-after.jpg` across 5 night conditions plus `m/11` `2.5 m` lantern close-up; caveats: `m/08` & `m/10` upper sails stay at `Y 34–43` (flagged in `1-night.md` as playable dark-adapted ceiling rather than zero-lux black), and `m/03`'s low moon sits tucked behind the starboard sail edge.
 
 ---
 
-## Complete File Catalog (140 Kept Images + `l/NOTES.md`: 78 API + 13 `f/` + 8 `g/` + 10 `h/` + 7 `i/` + 4 `j/` + 8 `k/` + 12 `l/`)
+## Complete File Catalog (151 Kept Images + `l/NOTES.md`: 78 API + 13 `f/` + 8 `g/` + 10 `h/` + 7 `i/` + 4 `j/` + 8 `k/` + 12 `l/` + 11 `m/`)
 
 | File | T | Words Used to Make It |
 |---|---|---|
@@ -205,4 +206,15 @@
 | `l/11-close-front-2m.jpg` | L | `2 m` low close-up of `6–15 cm` advancing surge: thin clear glassy leading tongue w/ scalloped rim ahead of tumbling white-jade roller (`$0`) |
 | `l/12-close-bulwark-2m.jpg` | L | `2 m` close-up of `20–35 cm` starboard bulwark pileup: vertical clear/white splash sheet up red planks & frothy gush out waist opening (`$0`) |
 | `l/NOTES.md` | L | Per-image `[seen]` visual breakdown (wave origin, white vs clear, thickness, foam tearing) + shader takeaways for `l/01..12` |
+| `m/01-deck-full-high.jpg` | M | Locked to `12-deck-after`: clear starry night, high full moon (~55–65°); desaturated cool silver-slate sails/mast, crisp wet-plank reflections, near-black bulwark shade (`$0`) |
+| `m/02-ship-full-high.jpg` | M | Locked to `15-ship-after`: clear starry night, high full moon; pale silver-grey lit sails, dark near-black hull flank, crisp lunar glints on black-navy swells (`$0`) |
+| `m/03-deck-full-low.jpg` | M | Locked to `12-deck-after`: full moon low ahead behind bow/sail; dark backlit sail w/ silver rim, blazing narrow silver glitter path on sea & grazing wet-deck glare (`$0`) |
+| `m/04-ship-full-low.jpg` | M | Locked to `15-ship-after`: full moon low (~8–12°) behind ship near horizon; dark hull silhouette, razor silver rim on yards/sails/spray, blazing silver water corridor (`$0`) |
+| `m/05-deck-half-cloud.jpg` | M | Locked to `12-deck-after`: half moon veiled by drifting silver-rimmed night clouds; dimmer softer slate-grey light, patchy subdued wet-plank sheen & muted glints (`$0`) |
+| `m/06-ship-half-cloud.jpg` | M | Locked to `15-ship-after`: half moon & broken dark clouds; softer lower-contrast pale-grey sails, dark moody sea w/ muted scattered glints under cloud breaks (`$0`) |
+| `m/07-deck-nomoon-lanterns.jpg` | M | Locked to `12-deck-after`: pitch-black moonless starry sky + Milky Way; two warm `2200 K` oil lanterns (mast & stbd gun) casting `2–5 m` amber pools & spray glow (`$0`) |
+| `m/08-ship-nomoon-lanterns.jpg` | M | Locked to `15-ship-after`: moonless starry night & faint horizon; dark ship silhouette lit only by two warm stern/waist lanterns spilling tight amber shimmer onto water (`$0`) |
+| `m/09-deck-storm-lanterns.jpg` | M | Locked to `12-deck-after`: moonless overcast night storm (zero stars) + driving rain; two warm amber deck lanterns lighting glistening planks & swirling port spray (`$0`) |
+| `m/10-ship-storm-lanterns.jpg` | M | Locked to `15-ship-after`: moonless overcast storm night + rain/mist; dark ship silhouette w/ two misty golden-amber lanterns catching nearby wet hull, mist & foam (`$0`) |
+| `m/11-close-lantern-deck.jpg` | M | `2.5 m` deck close-up (matched timber/gun/mast style) of hanging brass oil lantern on moonless night: hot core, `1–3 m` amber wet-oak pool, fast `1/r²` falloff to black past `5–6 m` (`$0`) |
 
