@@ -98,3 +98,26 @@ scenario(
     people + more,
     keep,
 )
+
+# The same with guns, which six ports on each side of every ship have. Every gun fires again after 30 seconds, one after
+# the other along a side, and no two ships at the same moment. For measuring what smoke costs.
+ports = [(3.55, 1.94, -8.57), (3.96, 1.91, -5.51), (3.97, 1.91, -2.5), (3.97, 1.91, 1.5), (3.95, 1.93, 4.51), (3.79, 1.95, 7.53)]
+shots = []
+for turn in range(8):
+    for i, ship in enumerate(re.search(r'name: "([^"]*)"', line).group(1) for line in objects):
+        for side in (-1.0, 1.0):
+            for j, (x, y, z) in enumerate(ports):
+                at = 2.0 + turn * 30.0 + i * 7.0 + (side + 1.0) * 1.7 + j * 0.45
+                shots.append((at, ship, (side * x, y, z), side))
+fired = [
+    f'        Smoke(at: {at:.2f}, from: "{ship}", offset: {offset}, direction: ({side}, 0.0, 0.0), '
+    "smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),"
+    for at, ship, offset, side in sorted(shots)
+]
+scenario(
+    "battle_guns.scenario.ron",
+    "// Four ships in a storm with a hundred men on each and twelve guns that fire twice a minute, to measure smoke.\n",
+    objects,
+    people + more,
+    keep + fired,
+)

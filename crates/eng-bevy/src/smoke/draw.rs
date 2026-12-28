@@ -1,7 +1,7 @@
 //! Draws the puffs into a picture of half the size, and lays that over the scene.
 
 use super::{
-    NoSmoke, Puff, Puffs, STEPS, Smokes, add_flashes,
+    Puff, Puffs, STEPS, SmokeWork, Smokes, add_flashes,
     flashes::{List, send},
     gather, spread,
 };
@@ -60,7 +60,8 @@ pub struct SmokeTerms {
     nits: f32,
     /// Lux.
     sun: Vec3,
-    puffs: u32,
+    /// How many keep light off each other. All or none.
+    shading: u32,
     flashes: List,
 }
 
@@ -73,7 +74,7 @@ impl SyncComponent<RenderApp> for Smoky {
 
 /// Points along the side of a stored step.
 const SIDE: usize = 256;
-/// The two halves of the stored pictures, see `make.py`.
+/// The two halves of the stored pictures, see `docs/research/round26/puffs/`.
 const AHEAD: Handle<Image> = uuid_handle!("0d6a1d0c-52c5-4a53-8f0f-6a1a6f7a3e01");
 const BEHIND: Handle<Image> = uuid_handle!("0d6a1d0c-52c5-4a53-8f0f-6a1a6f7a3e02");
 
@@ -128,11 +129,7 @@ fn load(smokes: Res<Smokes>, mut images: ResMut<Assets<Image>>, mut done: Local<
     }
     *done = true;
     for (handle, file) in [(AHEAD, &include_bytes!("ahead.webp")[..]), (BEHIND, include_bytes!("behind.webp"))] {
-        // TRY: while the recordings change
-        let own = std::env::var("SMOKE_TRY").ok().and_then(|at| {
-            std::fs::read(format!("{at}/{}.webp", if handle == AHEAD { "ahead" } else { "behind" })).ok()
-        });
-        match layers(own.as_deref().unwrap_or(file)) {
+        match layers(file) {
             Some(image) => images.insert(&handle, image).expect("no other picture has this number"),
             None => error!("the stored steps of smoke can't be read, so there is no smoke"),
         }
@@ -147,7 +144,7 @@ impl Plugin for SmokePlugin {
         add_air(app);
         add_flashes(app);
         app.init_resource::<Smokes>()
-            .init_resource::<NoSmoke>()
+            .init_resource::<SmokeWork>()
             .init_resource::<Puffs>()
             .add_plugins((SyncComponentPlugin::<Smoky>::default(), UniformComponentPlugin::<SmokeTerms>::default()))
             .add_systems(
@@ -158,6 +155,7 @@ impl Plugin for SmokePlugin {
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .init_resource::<PuffBuffer>()
+            .init_resource::<Corners>()
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
             // Over glass and spray too: most of both is behind it.
@@ -168,10 +166,30 @@ impl Plugin for SmokePlugin {
 #[derive(Resource, Default)]
 struct PuffBuffer(StorageBuffer<Vec<Puff>>);
 
+/// The corners of a card's triangles: four by four squares between five by five points, so that the shadow of other puffs
+/// can fall on a part of it. Its points are worked out once each.
+#[derive(Resource)]
+struct Corners(Buffer);
+
+impl FromWorld for Corners {
+    fn from_world(world: &mut World) -> Self {
+        let square = |i: u16| {
+            let first = i / 4 * 5 + i % 4;
+            [first, first + 1, first + 5, first + 5, first + 1, first + 6]
+        };
+        let all: Vec<u8> = (0..16).flat_map(square).flat_map(u16::to_le_bytes).collect();
+        Self(world.resource::<RenderDevice>().create_buffer_with_data(&BufferInitDescriptor {
+            label: Some("smoke_corners"),
+            contents: &all,
+            usage: BufferUsages::INDEX,
+        }))
+    }
+}
+
 fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Smoky, Option<&Haze>)>>,
-    puffs: Extract<Res<Puffs>>,
+    (puffs, work): (Extract<Res<Puffs>>, Extract<Res<SmokeWork>>),
     mut buffer: ResMut<PuffBuffer>,
 ) {
     let some = !puffs.puffs.is_empty();
@@ -190,7 +208,7 @@ fn extract(
             to_sun: -smoky.sunlight.normalize_or(Vec3::NEG_Y),
             nits: smoky.nits,
             sun: smoky.sun,
-            puffs: puffs.puffs.len() as u32,
+            shading: if work.no_shadows { 0 } else { puffs.puffs.len() as u32 },
             flashes,
         };
         commands.entity(entity).insert((terms, SmokeSky(smoky.sky.id())));
@@ -320,17 +338,17 @@ type SmokeView = (
     &'static Small,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<SmokeTerms>,
-    &'static SmokeTerms,
 );
 
 fn draw(
     view: ViewQuery<SmokeView>,
     pipelines: Res<PipelineCache>,
     (views, uniforms): (Res<ViewUniforms>, Res<ComponentUniforms<SmokeTerms>>),
-    (images, buffer): (Res<RenderAssets<GpuImage>>, Res<PuffBuffer>),
+    (images, buffer, corners): (Res<RenderAssets<GpuImage>>, Res<PuffBuffer>, Res<Corners>),
     mut ctx: RenderContext,
 ) {
-    let (target, depth, own, sky, small, view, index, terms) = view.into_inner();
+    let (target, depth, own, sky, small, view, index) = view.into_inner();
+    let count = buffer.0.get().len() as u32;
     let (Some(puffs), Some(join)) = (pipelines.get_render_pipeline(own.puffs), pipelines.get_render_pipeline(own.join))
     else {
         return;
@@ -378,8 +396,8 @@ fn draw(
     });
     pass.set_pipeline(puffs);
     pass.set_bind_group(0, &bindings, &[view.offset, index.index()]);
-    // Four by four squares, so that the shadow of other puffs can fall on a part of it.
-    pass.draw(0..96, 0..terms.puffs);
+    pass.set_index_buffer(*corners.0.slice(..), IndexFormat::Uint16);
+    pass.draw_indexed(0..96, 0, 0..count);
     drop(pass);
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("smoke_join"),

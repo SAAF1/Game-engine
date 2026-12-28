@@ -157,6 +157,8 @@ pub enum Part {
     /// No scene and no window: 10,000 and 15,000 pieces of water drawn as beads joined to one skin, each pass by
     /// itself. See [`crate::water::beads::timing`].
     Z,
+    /// What smoke costs, in a scenario that has some.
+    Smoke,
 }
 
 /// Rounds of a [`Part`].

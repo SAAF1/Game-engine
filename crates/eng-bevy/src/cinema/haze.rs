@@ -159,6 +159,7 @@ fn fill_the_air(cameras: Query<&Haze, With<EnvironmentMapLight>>, mut air: ResMu
 type ReadsDepth = Or<(With<Haze>, With<Rainy>, With<Gleam>, With<Smoky>)>;
 
 /// The passes read how far everything is. At once, or the first picture of a new camera would ask for a depth it can't read.
+#[allow(clippy::type_complexity)]
 fn let_read_depth(
     new: On<Insert<(Haze, Rainy, Gleam, Smoky, Camera3d)>>,
     mut cameras: Query<&mut Camera3d, ReadsDepth>,

@@ -289,6 +289,11 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the sea", |change| change.without_sea = true),
             // The old guess is measured by a run of its own at the same moments.
         ],
+        Part::Smoke => vec![
+            ("without smoke", |change| change.smoke.none = true),
+            ("as many puffs far away and later on as near and at first", |change| change.smoke.every_puff = true),
+            ("smoke that keeps no light off itself", |change| change.smoke.no_shadows = true),
+        ],
         // Never drawn with a scene.
         Part::Y | Part::Z => vec![],
         Part::L => vec![

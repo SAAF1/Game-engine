@@ -30,9 +30,15 @@ impl Smokes {
     pub const LASTS: f64 = 100.0;
 }
 
-/// Leaves smoke out, to measure what it costs.
+/// What of the smoke is drawn, to measure what it costs.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NoSmoke(pub bool);
+pub struct SmokeWork {
+    pub none: bool,
+    /// As many puffs far away and later on as near the eye and at first.
+    pub every_puff: bool,
+    /// Puffs keep no light off each other.
+    pub no_shadows: bool,
+}
 
 /// One puff, as the shader has it.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
@@ -64,8 +70,11 @@ struct Puffs {
     flashes: Vec<Flash>,
 }
 
-/// Puffs of smoke that one source gets.
+/// Puffs of smoke that one source gets, and how many are left of them far away or late.
 const PUFFS: u32 = 40;
+const FEWEST: f64 = 7.0;
+/// Metres from the eye up to which all of them are there.
+const NEAR: f64 = 30.0;
 /// Different recordings of a puff, and the steps of each.
 const KINDS: [f32; 2] = [4.0, 16.0];
 /// Steps of a puff, and of fire that turns into one, in the stored pictures.
@@ -104,17 +113,8 @@ fn drift(velocity: DVec3, wind: DVec3, age: f64) -> DVec3 {
     velocity * own + wind * (age - own)
 }
 
-/// TRY: a number of SMOKE_TUNE, while looking for the right ones.
-fn tune(i: usize, usual: f64) -> f64 {
-    static ALL: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
-    let all = ALL.get_or_init(|| {
-        std::env::var("SMOKE_TUNE").map_or(vec![], |t| t.split(',').map(|x| x.parse().unwrap_or(f64::NAN)).collect())
-    });
-    all.get(i).copied().filter(|x| !x.is_nan()).unwrap_or(usual)
-}
-
 /// All puffs of one source, `now`.
-fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<Puff>) {
+fn puffs(blown: &Blown, wind: DVec3, now: f64, eye: Option<Vec3>, origin: &Origin, into: &mut Vec<Puff>) {
     let since = now - blown.time;
     if !(0.0..Smokes::LASTS).contains(&since) {
         return;
@@ -123,7 +123,7 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
     let seed = seed(blown);
     // The side of a cube that holds all of it.
     let whole = smoke.amount.cbrt();
-    let reach = tune(9, 1.4) * whole;
+    let reach = 1.4 * whole;
     let color = Vec3::from(smoke.color);
     let (side, over) = blown.direction.any_orthonormal_pair();
     // At first one card shows the fire and what it turns into. The round puffs take over from it bit by bit.
@@ -150,25 +150,31 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
             fire: (16_000.0 * smoke.heat) as f32,
         });
     }
+    // Far away and later on fewer and larger puffs stand for the same smoke. They go one by one and slowly.
+    let middle = blown.place + blown.direction * 0.7 * reach + drift(blown.velocity, wind, since);
+    let far = eye.map_or(0.0, |eye| f64::from(to_render(middle, origin).distance(eye)));
+    let share = (NEAR / far.max(NEAR)).sqrt() * (0.35 + 0.65 * (-since / 10.0).exp());
+    let wanted = if eye.is_some() { (f64::from(PUFFS) * share).max(FEWEST) } else { f64::from(PUFFS) };
+    let larger = (f64::from(PUFFS) / wanted).cbrt();
     let appears = if fiery { 0.12 } else { 0.05 };
-    let count = tune(0, f64::from(PUFFS)) as u32;
-    for i in 0..count {
+    for i in 0..PUFFS {
         let own = |which| random(seed, i, which);
         let age = since - smoke.lasts * own(0);
-        if age <= 0.0 {
+        let there = (wanted - f64::from(i * 17 % PUFFS)).clamp(0.0, 1.0);
+        if age <= 0.0 || there == 0.0 {
             continue;
         }
         // Most of it piles up at the front, because the front is slowed down first. The rest is the tail behind it.
-        let part = ((f64::from(i) + own(7)) / f64::from(count)).powf(tune(1, 0.62));
+        let part = ((f64::from(i) + own(7)) / f64::from(PUFFS)).powf(0.62);
         let far = reach * (0.06 + 0.94 * part) * (1.0 + 0.45 * age / (age + 2.0));
         let passed = smoke.speed * age / far;
         let gone = passed / (1.0 + passed);
         // A jet widens by about a quarter of its way, and rolls up into a ball at its end.
         let end = smooth(0.45, 0.8, part) * (1.0 - 0.5 * smooth(0.9, 1.0, part));
         let (angle, out) = (own(1) * f64::from(TAU), own(2).sqrt());
-        let wide = 0.5 * smoke.width + (tune(2, 0.1) * far + tune(3, 0.25) * whole * end) * gone;
+        let wide = 0.5 * smoke.width + (0.1 * far + 0.25 * whole * end) * gone;
         let aside = (side * angle.cos() + over * angle.sin()) * out * wide;
-        let full = whole * tune(4, 0.15) * (1.0 + 0.9 * own(3)) * (0.55 + 0.45 * smooth(0.0, 0.5, part));
+        let full = whole * 0.15 * (1.0 + 0.9 * own(3)) * (0.55 + 0.45 * smooth(0.0, 0.5, part));
         let slowed = 0.3 * smoke.width + full * gone;
         let radius = (slowed * slowed + 0.8 * MIXES * age).sqrt();
         let (up, around) = (own(4) * 2.0 - 1.0, own(5) * f64::from(TAU));
@@ -182,10 +188,9 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
         let mut place = blown.place + blown.direction * far * gone + aside + wander + DVec3::Y * rises;
         place += drift(blown.velocity, wind, age);
         let kind = (own(8) * f64::from(KINDS[0])).floor() as f32 * KINDS[1];
-        let step = f64::from(KINDS[1] - 1.0) * (tune(6, 0.25) * own(9) + (1.0 - tune(6, 0.25)) * age / (age + tune(7, 4.0)));
+        let step = f64::from(KINDS[1] - 1.0) * (0.25 * own(9) + 0.75 * age / (age + 4.0));
         // The same smoke, spread over more air.
-        let thick = tune(5, 0.7)
-            * (0.5 + 0.5 * smooth(0.1, 0.6, part))
+        let thick = (0.5 + 0.5 * smooth(0.1, 0.6, part))
             * (full / radius).powi(2)
             * smooth(0.0, appears, age)
             * (-age / 45.0).exp()
@@ -193,11 +198,11 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
         into.push(Puff {
             place: to_render(place, origin),
             // The recordings leave room around the puff.
-            radius: (radius * tune(8, 1.5)) as f32,
+            radius: (radius * larger * 1.5) as f32,
             along: Vec3::ZERO,
             turn: (own(11) * f64::from(TAU) + (own(12) - 0.5) * 0.8 * age.sqrt()) as f32,
             color,
-            thick: thick as f32,
+            thick: (thick * larger * there) as f32,
             step: kind + step as f32,
             last: kind + KINDS[1] - 1.0,
             mirror: if own(10) < 0.5 { -1.0 } else { 1.0 },
@@ -242,13 +247,13 @@ fn gather(trails: Res<Trails>, mut smokes: ResMut<Smokes>) {
 }
 
 fn spread(
-    (smokes, without): (Res<Smokes>, Res<NoSmoke>),
+    (smokes, work): (Res<Smokes>, Res<SmokeWork>),
     (frame, eye, origin): (Res<CurrentFrame>, Res<Eye>, Res<Origin>),
     data: Option<Res<SceneData>>,
     lamps: Query<(&PointLight, &GlobalTransform)>,
     mut all: ResMut<Puffs>,
 ) {
-    if smokes.0.values().all(Vec::is_empty) || without.0 {
+    if smokes.0.values().all(Vec::is_empty) || work.none {
         if !all.puffs.is_empty() || !all.flashes.is_empty() {
             *all = default();
         }
@@ -260,14 +265,15 @@ fn spread(
     all.clear();
     flashes.clear();
     for blown in smokes.0.values().flatten() {
-        puffs(blown, wind, now, &origin, all);
+        puffs(blown, wind, now, (!work.every_puff).then_some(eye), &origin, all);
         flashes.extend(flash(blown, now, &origin));
     }
     // Whatever burns lights smoke too. Everything else already has the light of these.
     flashes.extend(lamps.iter().map(|(lamp, at)| Flash {
         place: at.translation(),
         size: lamp.radius.max(0.05),
-        candelas: Vec3::from(lamp.color.to_linear().to_f32_array_no_alpha()) * lamp.intensity / (4.0 * std::f32::consts::PI),
+        candelas: Vec3::from(lamp.color.to_linear().to_f32_array_no_alpha()) * lamp.intensity
+            / (4.0 * std::f32::consts::PI),
         spare: 1.0,
     }));
     all.retain(|puff| puff.thick > 1e-3);
@@ -291,7 +297,7 @@ mod tests {
     fn world(all: Vec<Blown>) -> World {
         let mut world = World::new();
         world.insert_resource(Smokes([("test".into(), all)].into_iter().collect()));
-        world.init_resource::<NoSmoke>();
+        world.init_resource::<SmokeWork>();
         world.init_resource::<CurrentFrame>();
         world.init_resource::<Eye>();
         world.init_resource::<Origin>();
@@ -327,7 +333,7 @@ mod tests {
         let most = |puffs: &[Puff]| puffs.iter().map(|puff| puff.thick).fold(0.0, f32::max);
         assert!(most(&late) > 0.0 && most(&late) < 0.1 * most(&early), "{} {}", most(&early), most(&late));
         assert!(at(&mut world, 1.0 + Smokes::LASTS).puffs.is_empty());
-        world.resource_mut::<NoSmoke>().0 = true;
+        world.resource_mut::<SmokeWork>().none = true;
         assert!(at(&mut world, 4.0).puffs.is_empty());
     }
 

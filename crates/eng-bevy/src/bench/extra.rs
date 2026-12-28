@@ -16,6 +16,7 @@ use crate::{
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
     skins::Bones,
+    smoke::SmokeWork,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror, WholeCards},
@@ -71,6 +72,7 @@ struct Change {
     without_splashes: bool,
     /// Splashes on cards that are drawn whole, as they were at first.
     whole_cards: bool,
+    smoke: SmokeWork,
     /// How many ships are drawn. All of them if `None`.
     ships: Option<usize>,
     without_ropes: bool,
@@ -139,6 +141,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         loose: None,
         without_splashes: false,
         whole_cards: false,
+        smoke: SmokeWork { none: false, every_puff: false, no_shadows: false },
         ships: None,
         without_ropes: false,
         limits: &[],
@@ -451,13 +454,14 @@ fn switch(
         ResMut<PlacesSeen>,
         ResMut<TriangleOrder>,
     ),
-    (mut share, mut mirror, mut coarsest, mut loose, mut calm, mut whole): (
+    (mut share, mut mirror, mut coarsest, mut loose, mut calm, mut whole, mut smoke): (
         ResMut<DrawnShare>,
         ResMut<WaterMirror>,
         ResMut<WithoutCoarsest>,
         ResMut<LooseWater>,
         ResMut<NoSplashes>,
         ResMut<WholeCards>,
+        ResMut<SmokeWork>,
     ),
     (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow): (
         ResMut<OtherLimits>,
@@ -500,6 +504,7 @@ fn switch(
     }
     calm.set_if_neq(NoSplashes(change.without_splashes));
     whole.set_if_neq(WholeCards(change.whole_cards));
+    smoke.set_if_neq(change.smoke);
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -1284,6 +1289,7 @@ mod tests {
                     change.loose != first.loose,
                     change.without_splashes,
                     change.whole_cards,
+                    change.smoke != first.smoke,
                     change.sea != first.sea,
                     change.ships.is_some(),
                     change.without_ropes,

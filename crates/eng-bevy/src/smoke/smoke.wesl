@@ -12,7 +12,7 @@ struct Smoke {
     to_sun: vec3<f32>,
     nits: f32,
     sun: vec3<f32>,
-    puffs: u32,
+    shading: u32,
     flashes: Flashes,
 }
 
@@ -79,7 +79,7 @@ fn horizon(away: vec3<f32>) -> vec3<f32> {
 /// How much smoke light goes through from `place` to the sun, and up to the sky.
 fn smoke_over(place: vec3<f32>, own: u32) -> vec2<f32> {
     var sum = vec2(0.0);
-    for (var i = 0u; i < terms.puffs; i++) {
+    for (var i = 0u; i < terms.shading; i++) {
         let other = puffs[i];
         let way = other.place - place;
         let far = dot(way, way);
@@ -95,7 +95,7 @@ fn smoke_over(place: vec3<f32>, own: u32) -> vec2<f32> {
 /// How much smoke there is between `place` and a thing that shines, which is `away` metres off to `toward`.
 fn smoke_between(place: vec3<f32>, toward: vec3<f32>, away: f32, own: u32) -> f32 {
     var sum = 0.0;
-    for (var i = 0u; i < terms.puffs; i++) {
+    for (var i = 0u; i < terms.shading; i++) {
         let other = puffs[i];
         let way = other.place - place;
         let on = dot(way, toward);
@@ -110,10 +110,7 @@ fn smoke_between(place: vec3<f32>, toward: vec3<f32>, away: f32, own: u32) -> f3
 @vertex
 fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32) -> Card {
     let puff = puffs[which];
-    let square = corner / 6u;
-    let part = (0x32u >> (corner % 6u)) & 1u;
-    let other = (0x2cu >> (corner % 6u)) & 1u;
-    let at = vec2(f32(square % 4u + part), f32(square / 4u + other)) * 0.5 - 1.0;
+    let at = vec2(f32(corner % 5u), f32(corner / 5u)) * 0.5 - 1.0;
     let to_eye = view.world_position - puff.place;
     let front = normalize(to_eye + vec3(0.0, 1e-4, 0.0));
     let camera_up = view.world_from_view[1].xyz;
