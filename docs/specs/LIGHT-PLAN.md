@@ -20,7 +20,7 @@ All at noon, below deck. **1:** the engine alone. A closed room is as bright as 
 ## What the best do
 | Who | How | Cost they give | For us |
 |---|---|---|---|
-| [DOOM: The Dark Ages](https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf) (read) | Bounced light live, 60 pictures a second on every console | 1.4 to 1.7 ms on Xbox Series X and S, 1.55 on PS5 | Uses ray tracing chips. Only 0.08 ms of it goes to the points; most goes to work for every dot, which we leave out. We take its way to dim reflections |
+| [DOOM: The Dark Ages](https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf) (read) | Bounced light live, 60 pictures a second on every console | 1.4 to 1.7 ms on Xbox Series X and S, 1.55 on PS5 | Uses ray tracing chips. About a third of the work feeds the points; the rest is for every dot, which we leave out. We take its way to dim reflections |
 | Enshrouded | Everything breaks and builds, nothing prepared, own rays through a map of distances, no special chip | None found | **Nearest to us**, and shipped |
 | [007 First Light](https://advances.realtimerendering.com/s2026/content/AlexanderMueller_Smolder_Siggraph26.pdf) (read in part) | Points 60 cm apart in three boxes round the camera. Aims at 60, no special chip | None for this. "A high sampling cost": 8 points for each box | Same family. We avoid that cost |
 | Teardown | No bounced light at all, only good darkness and soft shadows | None found | Shows how far darkness alone goes |
@@ -29,7 +29,7 @@ All at noon, below deck. **1:** the engine alone. A closed room is as bright as 
 | [Flax engine](https://docs.flaxengine.com/manual/graphics/lighting/gi/realtime.html) | **Grid of points, rays through a coarse map, no special chip** | 0.5 to 1 ms on an RTX 2080 Ti, perhaps only the extra for having no chip | Same family |
 | [Research on the same](https://ar5iv.labs.arxiv.org/html/2007.14394) | Same | Under 1 ms on an RTX 2080 Ti, under 5 ms on a GTX 970M laptop at its lowest quality | About 2.5 ms for us at its lowest quality, so **rays in every picture are too dear** |
 | [Assassin's Creed 4, air](https://bartwronski.com/wp-content/uploads/2014/03/ac4_gdc.pdf) | Beams and fog in a coarse box of air | 1.1 ms on an Xbox One | Affordable |
-| [Far Cry 3](https://media.gdcvault.com/gdc2012/slides/Programming%20Track/Stefanov_Nikolay_DeferredRadianceTransfer.pdf) (read) | **Points that remember shares, not light.** Sun and sky multiplied in live | Under 0.5 ms and 1 MB, on an Xbox 360 and a PS3 | **Our step 1, on far weaker machines.** Leaked indoors too, until artists placed a box in each building by hand |
+| [Far Cry 3](https://media.gdcvault.com/gdc2012/slides/Programming%20Track/Stefanov_Nikolay_DeferredRadianceTransfer.pdf) (read) | **Points that remember shares, not light.** Sun and sky multiplied in live | Under 0.5 ms and 1 MB, on consoles of 2012 such as the PS3 | **Our step 1, on far weaker machines.** Leaked indoors too, until artists placed a box in each building by hand |
 | [Frostbite](https://ea.com/frostbite/news/approximating-translucency-for-a-fast-cheap-and-convincing-subsurface-scattering-look) | Light through thin things, faked | None given | Nearly free |
 | [Bevy's Solari](https://bevy.org/news/bevy-0-20/) | Full ray tracing, runs on macOS | None given | No: without ray tracing chips it can't be fast, and it has no noise filter on macOS |
 
