@@ -1770,3 +1770,7 @@ FAULTS I SEE from port, last six pictures (rise-1-planks-bend.jpg, 1-film_00006 
 1. Round the hatch the deck seems to bend upward: a strip of planks and the grating rise as a wooden slope, and the white water ends at its upper edge. It looks as if the water beside the hatch has no foam or color and shows the planks behind it, or as if a piece of deck is drawn over the water. The strip follows the hatch edge, about as wide as the grating.
 2. Drops near the camera are round white balls, like cotton or foam beads, mostly over the hatch and at the rail.
 3. In the last picture a clump of grey see-through bubbles hangs in front of the mast.
+
+fall-1: 36 pictures, 8 lines, all exit code 0, no errors.
+The dry flash of wet-1 is not in line 1: eight pictures from second 79.5 on, the planks beside the hatch stay dark in all of them. A soft light patch remains right of the hatch.
+From port the sheet is now clearly green-blue and looks like deep water, much better than wet-1's grey. "Without edges" (line 3) is grey again; so of the four, edges makes the visible difference. Without falls, rests or smooth I see hardly any difference at one picture a second.
