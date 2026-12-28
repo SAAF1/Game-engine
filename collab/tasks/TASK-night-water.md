@@ -724,6 +724,7 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 
   - 39 m³ came in, 32 ran out again through ports and scuppers, 1.5 lie on deck.
   - **The hold fills, about 3 m³ a minute,** through the open hatches, and nothing pumps it out. **Lower:** by 4 cm, worked out from the 2.6 cm that 5 m³ sink her in calm water; in these waves it can't be measured. **Heel:** no steady one. Over the two minutes it is 0.1 degrees with the water and 0.2 without.
+  - **Time,** the whole simulation of the first 90 s on a server, ms a step: 2.1 without the water, 4.9 with it, at worst 14.4, with 2,000 pieces and at most 4,700. So few pieces alone take well under 1 ms: most of the rest must be asking the sea for its height around her, not looked into yet. For the Mac: `eng-view scenarios/seas_storm.scenario.ron --mac-test y`.
   - Near the shore breakers come over the rail: `target_storm` has 20 m³ on deck and 14 in the hold after 105 to 120 s, when she gets there. At open sea the same waves leave 6 in the hold.
 - **What today's water aboard does that the pieces don't yet**, before the old files can go:
   - the floor is the drawn planks; the pieces' floor is up to 10 cm off
