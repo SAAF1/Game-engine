@@ -492,6 +492,27 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - To make such pictures: `cargo xtask snap` with a studio on `scenarios/seas_<calm|breeze|strong|storm>.scenario.ron` and `assets/looks/golden-left.look.ron`, `--camera <out|down|deck|ship> --light <overcast|noon|sunset> --at 30 --size 1280x720 --rain 0 --wet 0.2`.
 - Left: `FAR_GLITTER` was chosen by eye to go on from Bevy's light, not worked out.
 
+**Step 9, clean low clouds.** Picture: [`clouds-clean.jpg`](../../docs/pictures/2026-12-27-night/look/clouds-clean.jpg) (breeze under an overcast sky with `golden`, and the target scene at sunset; left before, right after).
+- Under a closed grey sky the low clouds had yellow heads and purple bellies, like stickers: their colors were fixed numbers made for the evening. Now only sunlight in the air (`glow`) gives warm heads. Without it they are grey rags, a little darker than the sky behind.
+- In the evening the bellies were the warm horizon times a dark blue, so pink-brown. Now they take only its brightness and are cool. The lit heads are as before, a little less yellow.
+- `low_clouds()` in `haze.wesl` only: no change to the tone, the exposure or the sky. Test: `low_clouds_are_only_warm_when_the_sun_is_out`. The clouds were 1.34 times as warm as the overcast sky, now 0.99.
+- Cost: none, no new lookups. **Off:** as before, `low_clouds: 0` in a look, or `Quality::Low`.
+- Tried without success: weaker heads (1.95, 1.72, 1.45) made the evening's clouds pale.
+
+**Step 10, dry overcast in light winds.** Picture: [`dry-breeze.jpg`](../../docs/pictures/2026-12-27-night/look/dry-breeze.jpg) (deck of `breeze`, left with the drizzle, right without).
+- `flat_calm`, `breeze` and `breeze_from_above` now use the new `golden-dry.look.ron`: `golden.look.ron` without its `drizzle: 0.35`. The sky gets its shape back, and the deck and sails their colors. All else, such as the slight damp, is the same.
+- Storm, battles and `m2_overcast` keep the rain, and so do all other looks. Why a second file: rain belongs to a look, not to a scene, and eleven storm scenes share `golden`.
+- **These scenes are for measuring**, so their times no longer compare with older ones: the rain was about 1.5 ms on the Mac by the lead's numbers. For the old scene: `--look assets/looks/golden.look.ron`.
+- `cargo xtask snap --rain 0` replaces a look's rain, so the sheets of the four seas were dry all along.
+
+**Step 11, no hard dots in the light's path.** Picture: [`path-no-dots.jpg`](../../docs/pictures/2026-12-27-night/look/path-no-dots.jpg) (`seas_storm`, deck, 30 s, moon and sunset; the last pair is out of a film at 640 pixels of width, stretched).
+- Cause: step 8 let 85% of the unseen ripples lean alike in every pixel, also where a pixel holds many square metres of sea, so one pixel was up to seven times as bright as the average. In a storm the path is wide, and its thin edge became dots over the whole sea. They were as hard at 1920x1080.
+- Now that share falls with the water a pixel holds: 85% for a speck, about half at 15 cm, 12% far away (`GLINTS_FAR`, `HOLDS_MANY`). The rest widens the path. It also falls to nothing away from the middle of the path (`GLINTS_END`, 8 before, now 3). The average brightness is the same. It works for light 0, sun or moon.
+- Motion, moon, 3 s at 44% of 960x540, smoothed, jumps from picture to picture before and after: at the horizon 13.8 and 8.8, below it 15.4 and 11.4, in the middle 13.5 and 12.9, near 12.3 and 13.0.
+- Cost: no new lookups, and fewer pixels make the three of step 8. **Off:** as in step 8.
+- Left: at so few pixels a film still has some grain near the ship. The far path in a strong wind is closer to a solid sheet again than after step 8, but still has grain. Not looked at: calm and breeze by moonlight (Rain checks all four seas).
+- **Not started:** calm from above is blurry, breeze's glints from above look like scratches, green light through crests at sunset, crests that shade the trough behind them.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Swell

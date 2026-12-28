@@ -347,6 +347,30 @@ fn low_clouds_hang_over_the_horizon_only() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn low_clouds_are_only_warm_when_the_sun_is_out() {
+    // Red over blue where there are clouds, compared with the same sky without them.
+    let warmth = |light: Light, glow: f32| {
+        let [without, with] = [0.0, 1.0].map(|low_clouds| {
+            let change = |choice: &mut SkyChoice| {
+                (choice.visibility_km, choice.low_clouds, choice.haze_glow) = (50.0, low_clouds, glow);
+                choice.rain = 0.0;
+            };
+            let (mut app, target) = under(light, change, Quality::Medium, |app| {
+                app.insert_resource(Without { smoothing: true, ..default() });
+            });
+            view(&mut app, &target, Quat::from_rotation_x(5f32.to_radians()) * Vec3::NEG_Z)
+        });
+        let clouds = without.iter().zip(&with).filter(|(a, b)| (a[1] - b[1]).abs() > 0.05 * a[1]);
+        let sums = clouds.fold([0.0; 4], |s, (a, b)| [s[0] + a[0], s[1] + a[2], s[2] + b[0], s[3] + b[2]]);
+        (sums[2] / sums[3]) / (sums[0] / sums[1])
+    };
+    let (sunny, sunless) = (warmth(Light::Noon, 0.5), warmth(Light::Overcast, 0.0));
+    println!("{sunny} times as warm as the sky with a sun, {sunless} without");
+    assert!(sunny > 1.2 && (0.9..1.1).contains(&sunless), "{sunny} with a sun, {sunless} without");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn mist_stays_in_place_when_the_origin_moves() {
     // The same wall seen from the same place in the world. The eye is close enough to each origin to leave it there.
     let [here, moved] = [DVec3::ZERO, DVec3::new(500.0, 0.0, -300.0)].map(|origin| {
