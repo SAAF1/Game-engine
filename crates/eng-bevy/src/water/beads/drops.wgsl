@@ -23,7 +23,7 @@ struct Corner {
 }
 
 // The eye sees a drop on its whole way in this time, seconds.
-const SMEARS: f32 = 0.012;
+const SMEARS: f32 = 0.02;
 
 @vertex
 fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) -> Corner {
