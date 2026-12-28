@@ -181,7 +181,7 @@ impl SimApi for FakeSim {
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for (number, event) in self.scenario.events.iter().enumerate() {
             let (at, from, offset, speed, radius, mass) = match event {
-                Event::Walk { .. } | Event::Smoke { .. } => continue,
+                Event::Walk { .. } | Event::Smoke { .. } | Event::Steer { .. } | Event::Drive { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, mass, .. }
                 | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     (at, from, offset, speed, radius, mass)
@@ -196,7 +196,7 @@ impl SimApi for FakeSim {
                     Event::LaunchAt { target, point, .. } => {
                         place(target).unwrap_or_default().point_to_world(*point) - position
                     }
-                    Event::Walk { .. } | Event::Smoke { .. } => continue,
+                    _ => continue,
                 };
                 let direction = aim.try_normalize().ok_or_else(|| match event {
                     Event::LaunchAt { target, .. } => load::no_aim(&self.path, number, *at, target),

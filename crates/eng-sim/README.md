@@ -7,6 +7,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - `play` runs a scenario and returns a `Report`: every number gates 4, 6, 7 and 8 need, explained in [`metrics.rs`](./src/metrics.rs). `cargo xtask sim <scenario>` prints it.
 - The limits, scenes and hulls of Milestone 1's gates live in [`sandboxes/naval`](../../sandboxes/naval/README.md). `cargo test -p naval` tests them. Nothing in here knows about ships.
 - `Launch` and `LaunchAt` send off a ball: a shot, a throw, a kick. Old files may still say `Fire` and `FireAt`.
+- `Steer` gives an object with a `helm` a new course, and `Drive` sets the share of its `push` that works, from 0 to 1. `Runner::order` takes any event while the scene runs: a launch, smoke, a course. Whoever decides, a player or a rule, uses the same door. Orders that are written into the scene's `events` give the same run again ([`skirmish`](../../sandboxes/skirmish/README.md) does so).
 - Without a `sea` a scene is on land, and nothing can float.
 - `Frame::splashes` lists what met the water in this step: where, how fast, and how much energy the water took from it. It only looks and pushes nothing. What floats and bobs makes none.
 - `Frame::lost` names what fell out of the world: 50 m below the lowest fixed thing. The game decides what happens then.

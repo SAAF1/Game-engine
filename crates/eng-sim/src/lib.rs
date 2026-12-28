@@ -269,6 +269,38 @@ pub enum Event {
         direction: DVec3,
         smoke: Smoke,
     },
+    /// Gives an object with a [`Helm`] a new course, world x and z of each point.
+    Steer {
+        at: f64,
+        object: String,
+        course: Vec<(f64, f64)>,
+    },
+    /// From now on [`Push::force`] is this many times what the scenario says: 0 lets it drift, 1 is as before. The helm
+    /// keeps its strength.
+    Drive {
+        at: f64,
+        object: String,
+        share: f64,
+    },
+}
+
+impl Event {
+    /// Seconds from the start.
+    pub fn at(&self) -> f64 {
+        match self {
+            Event::Walk { at, .. }
+            | Event::Launch { at, .. }
+            | Event::LaunchAt { at, .. }
+            | Event::Smoke { at, .. }
+            | Event::Steer { at, .. }
+            | Event::Drive { at, .. } => *at,
+        }
+    }
+
+    /// The step in which it happens.
+    pub fn step(&self) -> u64 {
+        (self.at() / DT).round() as u64
+    }
 }
 
 /// How smoke comes out of something, whatever that is.

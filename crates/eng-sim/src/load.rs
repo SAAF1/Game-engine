@@ -99,81 +99,9 @@ impl Scenario {
             let fine = (0.0..=self.duration).contains(&at);
             (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
         };
-        // An event happens in the step that starts at its time, and no step starts at the very end.
-        let last = (self.duration / DT).round() - 1.0;
-        let has_step = |at: f64| {
-            let fine = at >= 0.0 && (at / DT).round() <= last;
-            (!fine).then(|| {
-                format!("`at` must be at least 0 and before the end (`duration` is {}), not {at}", self.duration)
-            })
-        };
         for (i, event) in self.events.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("events", i), field, message);
-            match event {
-                Event::Walk { at, character, input } => {
-                    has_step(*at).into_iter().for_each(|m| say("at", m));
-                    if !characters.contains(&character.as_str()) {
-                        say("character", missing("character", character, &characters));
-                    }
-                    if !input.walk.is_finite() {
-                        say("walk", "`walk` must be finite numbers".into());
-                    }
-                }
-                Event::Launch { at, from, offset, speed, radius, mass, .. }
-                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
-                    has_step(*at).into_iter().for_each(|m| say("at", m));
-                    if !objects.contains(&from.as_str()) {
-                        say("from", missing("object", from, &objects));
-                    }
-                    if !offset.is_finite() {
-                        say("offset", "`offset` must be finite numbers".into());
-                    }
-                    for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
-                        if !positive(number) {
-                            say(field, format!("`{field}` must be more than 0, not {number}"));
-                        }
-                    }
-                }
-                Event::Smoke { at, from, offset, smoke, .. } => {
-                    has_step(*at).into_iter().for_each(|m| say("at", m));
-                    if !objects.contains(&from.as_str()) {
-                        say("from", missing("object", from, &objects));
-                    }
-                    if !offset.is_finite() {
-                        say("offset", "`offset` must be finite numbers".into());
-                    }
-                    for (field, number) in [("amount", smoke.amount), ("speed", smoke.speed), ("width", smoke.width)] {
-                        if !positive(number) {
-                            say(field, format!("`{field}` must be more than 0, not {number}"));
-                        }
-                    }
-                    for (field, number) in [("heat", smoke.heat), ("lasts", smoke.lasts)] {
-                        if !(number >= 0.0 && number.is_finite()) {
-                            say(field, format!("`{field}` must be at least 0, not {number}"));
-                        }
-                    }
-                    if !smoke.color.iter().all(|part| (0.0..=1.0).contains(part)) {
-                        say("color", format!("`color` must be shares from 0 to 1, not {:?}", smoke.color));
-                    }
-                }
-            }
-            match event {
-                Event::Launch { direction, .. } | Event::Smoke { direction, .. }
-                    if direction.try_normalize().is_none() =>
-                {
-                    say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
-                }
-                Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
-                    say("target", missing("object", target, &objects));
-                }
-                Event::LaunchAt { from, target, .. } if from == target => {
-                    say("target", format!("`{from}` can't launch at itself"));
-                }
-                Event::LaunchAt { point, .. } if !point.is_finite() => {
-                    say("point", "`point` must be finite numbers".into());
-                }
-                _ => {}
-            }
+            self.check_event(event, &mut say);
         }
 
         for (i, camera) in self.cameras.iter().enumerate() {
@@ -215,6 +143,107 @@ impl Scenario {
             if !cameras.contains(&shot.camera.as_str()) {
                 say("camera", missing("camera", &shot.camera, &cameras));
             }
+        }
+    }
+
+    /// What is wrong with an event, also with one that isn't in the scenario.
+    pub(crate) fn check_event(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
+        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
+        let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
+        // An event happens in the step that starts at its time, and no step starts at the very end.
+        let last = (self.duration / DT).round() - 1.0;
+        let has_step = |at: f64| {
+            let fine = at >= 0.0 && (at / DT).round() <= last;
+            (!fine).then(|| {
+                format!("`at` must be at least 0 and before the end (`duration` is {}), not {at}", self.duration)
+            })
+        };
+        match event {
+            Event::Walk { at, character, input } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !characters.contains(&character.as_str()) {
+                    say("character", missing("character", character, &characters));
+                }
+                if !input.walk.is_finite() {
+                    say("walk", "`walk` must be finite numbers".into());
+                }
+            }
+            Event::Launch { at, from, offset, speed, radius, mass, .. }
+            | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !objects.contains(&from.as_str()) {
+                    say("from", missing("object", from, &objects));
+                }
+                if !offset.is_finite() {
+                    say("offset", "`offset` must be finite numbers".into());
+                }
+                for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
+                    if !positive(number) {
+                        say(field, format!("`{field}` must be more than 0, not {number}"));
+                    }
+                }
+            }
+            Event::Smoke { at, from, offset, smoke, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !objects.contains(&from.as_str()) {
+                    say("from", missing("object", from, &objects));
+                }
+                if !offset.is_finite() {
+                    say("offset", "`offset` must be finite numbers".into());
+                }
+                for (field, number) in [("amount", smoke.amount), ("speed", smoke.speed), ("width", smoke.width)] {
+                    if !positive(number) {
+                        say(field, format!("`{field}` must be more than 0, not {number}"));
+                    }
+                }
+                for (field, number) in [("heat", smoke.heat), ("lasts", smoke.lasts)] {
+                    if !(number >= 0.0 && number.is_finite()) {
+                        say(field, format!("`{field}` must be at least 0, not {number}"));
+                    }
+                }
+                if !smoke.color.iter().all(|part| (0.0..=1.0).contains(part)) {
+                    say("color", format!("`color` must be shares from 0 to 1, not {:?}", smoke.color));
+                }
+            }
+            Event::Steer { at, object, course } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                let steered = self.objects.iter().find(|o| o.name == *object);
+                if steered.is_none() {
+                    say("object", missing("object", object, &objects));
+                } else if steered.is_some_and(|o| o.push.as_ref().is_none_or(|push| push.helm.is_none())) {
+                    say("object", format!("`{object}` has no `helm` in its `push`, so it can't steer"));
+                }
+                if course.is_empty() || !course.iter().all(|(x, z)| x.is_finite() && z.is_finite()) {
+                    say("course", "`course` needs at least one point, in finite numbers".into());
+                }
+            }
+            Event::Drive { at, object, share } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                let driven = self.objects.iter().find(|o| o.name == *object);
+                if driven.is_none() {
+                    say("object", missing("object", object, &objects));
+                } else if driven.is_some_and(|o| o.push.is_none()) {
+                    say("object", format!("`{object}` has no `push`"));
+                }
+                if !share.is_finite() {
+                    say("share", format!("`share` must be a number, not {share}"));
+                }
+            }
+        }
+        match event {
+            Event::Launch { direction, .. } | Event::Smoke { direction, .. } if direction.try_normalize().is_none() => {
+                say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
+            }
+            Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
+                say("target", missing("object", target, &objects));
+            }
+            Event::LaunchAt { from, target, .. } if from == target => {
+                say("target", format!("`{from}` can't launch at itself"));
+            }
+            Event::LaunchAt { point, .. } if !point.is_finite() => {
+                say("point", "`point` must be finite numbers".into());
+            }
+            _ => {}
         }
     }
 }

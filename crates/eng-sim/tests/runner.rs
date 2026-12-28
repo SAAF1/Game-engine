@@ -128,6 +128,74 @@ fn a_helm_steers_from_point_to_point() {
     assert!(reached >= 5, "it only reached {reached} points");
 }
 
+/// The raft in calm water with a push and a helm, and `events` instead of its own.
+fn steered(events: &[Event]) -> PathBuf {
+    let path = edited(&[(
+        "model: None,",
+        "model: None, push: (force: (0.0, 0.0, -40000.0), at: (0.0, 0.0, 0.0), helm: (at: (0.0, 0.0, 7.0), \
+         force: 60000.0, foresight: 1.0, most: 30000.0, reach: 10.0, course: [(0.0, -1000.0)])),",
+    )]);
+    let mut scene = Sim::load(&path).unwrap().scenario().clone();
+    scene.events = events.to_vec();
+    scene.duration = 60.0;
+    std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
+    path
+}
+
+/// A game that decides as it goes along gives orders. Written down as events, they give the same run again.
+#[test]
+fn orders_steer_stop_and_launch_and_can_be_played_again() {
+    let mut sim = Sim::load(&steered(&[])).unwrap();
+    let mut given = Vec::new();
+    let mut run = Vec::new();
+    for step in 0..40 * 60 {
+        let (at, object) = (sim.time(), "raft".to_string());
+        let orders = match step {
+            60 => vec![Event::Steer { at, object, course: vec![(-1000.0, 0.0)] }],
+            1500 => vec![
+                Event::Launch {
+                    at,
+                    from: object.clone(),
+                    offset: DVec3::Y * 9.0,
+                    direction: DVec3::X,
+                    speed: 100.0,
+                    radius: 0.1,
+                    mass: 5.0,
+                },
+                Event::Drive { at, object, share: 0.0 },
+            ],
+            _ => Vec::new(),
+        };
+        for order in orders {
+            sim.order(order.clone()).unwrap();
+            given.push(order);
+        }
+        sim.step().unwrap();
+        run.push((sim.frame().objects[0].value, sim.frame().projectiles.clone()));
+    }
+    let way = |step: usize| (run[step].0.position - run[step - 60].0.position).with_y(0.0);
+    assert!(way(1500).normalize().dot(DVec3::NEG_X) > 0.95, "{}", way(1500));
+    assert!(way(2399).length() < way(1500).length() * 0.7, "{} {}", way(1500), way(2399));
+    assert!(!run[1510].1.is_empty());
+
+    let mut again = Sim::load(&steered(&given)).unwrap();
+    for (step, (pose, balls)) in run.iter().enumerate() {
+        again.step().unwrap();
+        assert_eq!((&again.frame().objects[0].value, &again.frame().projectiles), (pose, balls), "step {step}");
+    }
+}
+
+#[test]
+fn an_order_that_makes_no_sense_is_refused() {
+    let mut sim = Sim::load(&steered(&[])).unwrap();
+    let steer = |at, object: &str| Event::Steer { at, object: object.into(), course: vec![(0.0, 0.0)] };
+    let late = sim.order(steer(1.0, "raft")).unwrap_err().to_string();
+    assert!(late.contains("step 60 can't be given in step 0"), "{late}");
+    let unknown = sim.order(steer(0.0, "boat")).unwrap_err().to_string();
+    assert!(unknown.contains("boat"), "{unknown}");
+    sim.order(steer(0.0, "raft")).unwrap();
+}
+
 #[test]
 fn people_walk_when_told() {
     let mut sim = Runner::<FakeWorld>::load(&scenario("fake.scenario.ron")).unwrap();

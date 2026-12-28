@@ -5391,6 +5391,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
+name = "skirmish"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "eng-core",
+ "eng-physics",
+ "eng-sim",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "skrifa"
 version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,42 @@
+// How ships fight. Lengths in metres, times in seconds.
+(
+    // The muzzles on the right side, in the ship's own space. The left side is the same, mirrored.
+    ports: [
+        (3.55, 1.94, -8.57),
+        (3.96, 1.91, -5.51),
+        (3.97, 1.91, -2.5),
+        (3.97, 1.91, 1.5),
+        (3.95, 1.93, 4.51),
+        (3.79, 1.95, 7.53),
+    ],
+    gun: (
+        // A six-pounder's ball. It leaves at about 400 m/s; slower can be seen flying.
+        mass: 2.7,
+        radius: 0.045,
+        speed: 300.0,
+        reload: 25.0,
+        // Between two guns of one side.
+        gap: (0.25, 0.9),
+        // How far the gunner's aim is off, to the side and up or down. Two shots in three are better than that.
+        error_deg: 1.1,
+        // How far a gun can turn to either side, and tilt up and down.
+        turn_deg: 22.0,
+        tilt_deg: 9.0,
+        reach: 230.0,
+        // They aim this far up her side, in her own space, and anywhere up to this far from her middle.
+        aim: (1.1, 10.0),
+        smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0),
+    ),
+    // They try to fight from this far.
+    range: 85.0,
+    // Hits after which a ship gives up.
+    strength: 20,
+    // The share of her sails that a ship has lost by then.
+    slowed: 0.6,
+    // How often a hit beside a gun ends it.
+    gun_lost: 0.6,
+    // Dust where a ball strikes.
+    dust: (amount: 2.5, speed: 14.0, width: 0.4, color: (0.55, 0.47, 0.38)),
+    // What comes off a beaten ship, again and again.
+    burning: (every: 1.5, at: (0.0, 2.6, 3.0), smoke: (amount: 55.0, speed: 6.0, width: 1.4, heat: 0.5, lasts: 1.5, color: (0.3, 0.28, 0.27))),
+)
