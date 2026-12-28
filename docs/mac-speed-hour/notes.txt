@@ -1360,3 +1360,23 @@ CORRECTIONS
   The times in the notes of job 62 come from the program itself and stand. That "without it, bare seabed is drawn" stands too.
 - Job 67: the picture has been replaced. The first one had "without the sea" in third place. It now shows three with
   everything on, one from each round, and one with all water of one color. The slit is in all four.
+
+Job 68-new-water-aboard-real-ship (2560x1440, Medium, plugged in, heat level 0, no swap, no hangs, no refused shader)
+Middle of 3 rounds, each option at one moment only:
+  everything                            card 16.87 (15.50 to 17.13), frame 16.56, main thread 6.40, real speed (28 s in 28.1 s)
+  the old guess              at 9 s     card 0.56 dearer, frame 0.23 cheaper. Only 0.04 m3 aboard, so it says little
+  its skin everywhere        at 19 s    card 0.19 dearer, frame 0.29 dearer
+  its beads at a third       at 28 s    card 3.76 dearer (3.56 to 4.33), frame 0.58 cheaper. "Ships, things, sea and sky" reads
+                                        10.45 against 6.59 and 6.90 beside it. But about 6 m3 came aboard right then, against 1.1
+                                        and 4.1 beside it, so this may be the wave and not the option
+PICTURES, from a replay of the same program and options with one picture a second, 04:00 to 04:02, with the loop idle:
+- The water lies on the planks, runs along the walls and around the hatch, foams at its edges and drains off. When a wave comes
+  aboard it stands up as a thick body of water, with spray. No squares, no holes in it, and none in a wrong place that I can see.
+- IT BLINKS. In 2 of about 20 pictures of the second round that should hold water, all of it was gone, about 58 and 67 s after
+  the start, and back a second later. In rounds one and three water lies there at the same moments of the ride. How long a
+  blink lasts I can't tell from one picture a second. I will look faster in job 69.
+- Where the thick wave meets the hatch it stops along the hatch's edge, and the hole behind stays dark and dry. I see no water
+  falling in. A white rim shows inside the hatch's near edge.
+- The spray's nearest drops are large soft white blobs, more like cotton than water.
+Picture job68-new-water-aboard.jpg: a wave coming aboard, one second apart. I can't say for sure which option was on, probably
+"its beads at a third of the size".
