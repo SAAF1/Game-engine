@@ -596,6 +596,7 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 |---|---|---|
 | Beside a ship | 799 | 132 |
 | On deck, a hatch in view | 2,847 | 806 |
+| From a man's eyes, last of six pictures | 1,735 | 438 |
 
 - [The pictures are the same](pictures/2026-12-27-night/speed/men-behind-planks.jpg) (left before, right now) but for a few hundred dots of sea and rain, no more than differ anyway. The men seen down the hatch are there in both.
 - **What it can miss:** in 18,000 looks from outside at men below deck, 499 truly showed some part of a man. 4 of those were missed: a sliver of him, through a small opening far from him.
