@@ -1584,3 +1584,26 @@ WHAT THE FILMS SHOW:
   a patch laps over its edge. At 6.2 s there are small square holes at the patch's edge.
 Picture job76-film-stills.jpg: left new, right today's, at 6.2 s and 9.5 s of the films.
 I looked at stills from the films (about 50), not at them running, so please judge the motion yourselves.
+
+Job 77-the-film-again-without-the-green-sheet (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+THE GREEN SHEET IS GONE. film-new.mp4 is replaced: same recorder, same options, same 15 s (23 MB, 1920x1080). I looked at every second picture
+from 3.7 to 5.3 s, larger ones of the rail, and two a second over the rest. In its place there is spray and falling white water.
+STILL AT THE RAIL, much smaller: beside the second gun, from about 3.95 to 4.3 s, some flat whitish panes lie on the bulwark. They have hard
+edges, are faintly green in one picture, and change shape every few pictures. A dashed black line runs through them. In a still they
+are easy to find, but the spray hides much of them. They may be the water lying against the wall rather than what flies.
+Not changed: dotted lines at the foot of the bulwark and along planks, only drops into the hatch, the foggy deep water.
+Left of the first gun the bulwark is now bare where the sheet was, so the wave ends rather suddenly there. It doesn't look wrong to me.
+Pictures a second in the film: 39 before the wave, 26 to 31 while it falls, 30 to 35 after. The same as in job 76, longest gap 55 ms.
+
+THE TEST, now in the big wave (2 rounds, the second one short: the first line of each is measured at 70 s):
+  scene s   loose pieces of water   card (my sum of the groups)   ships, things, sea and sky
+  70        5038                    22.0, 21.9                    11.8, 11.6
+  79        2638                    20.6, 20.6                    10.6, 10.5
+  89        2090                    19.7                          9.6
+- Everything, middle: card 20.69 ms (19.83 to 22.25), frame 19.78 (17.63 to 20.91), main thread 9.84. The scene ran at 0.94 to 0.97 of real speed.
+- So the wave itself costs the card about 2.3 ms more than 19 s later, and about 3 more than at 24 s in job 75 (18.8).
+- Its skin also where there is none, at 75 s: card 1.15 cheaper (1.07 to 1.15), but frame 1.12 dearer. Again the two disagree, this time
+  the other way round. The water falls off quickly there, so the neighbours aren't fair.
+- Beads at a third of the size, at 84 s, one round only: card 2.02 cheaper, frame 0.43. At 19 s it was 0.70. It matters more with much water.
+- For your 8.3 ms steps: here it takes about 4 ms less to reach 60 a second (16.7) during the wave.
+Picture job77-green-sheet-gone.jpg: left job 76, right now, at 4.30 and 4.72 s of the films.
