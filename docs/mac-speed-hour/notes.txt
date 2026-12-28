@@ -1259,3 +1259,19 @@ covers about half of the sea in view, so where it ends and the open water takes 
 That last part is my reading of the pictures, not measured.
 Picture job62-water-at-the-beach.jpg, in order of time: the third and the sixth were taken during "all water of one
 color", the others are from earlier in the ride.
+
+Job 63-loose-water-cheaper (no window, plugged in, no swap, no errors)
+The whole simulation of seas_storm, 5400 steps, ms a step:
+                        job 60                             job 63
+  without loose water   1.72 (1 % 1.95, worst 3.40)        1.73 (1 % 1.88, worst 2.01)
+  with it               3.51 (1 % 4.30, worst 4.84)        2.68 (1 % 4.24, worst 4.80)
+  loose water adds      1.79                               0.95, so 47 % less
+  pieces                2032 at the end, at most 4731      2181 at the end, at most 6350
+- The usual step is much cheaper. The slowest 1 % and the worst step are hardly better, though there were up to a third
+  more pieces at the most, so they may still be cheaper for each piece. I can't tell from this run.
+- The water moved differently from job 60 (check number 3f1fff36313e8c64, was d768b5d426e32aa5), so the two runs don't
+  carry the same water at every moment.
+- The tests in a tray and in a closed room are as before, with the same check numbers. The ten minutes in a small room
+  give the same number as on a server. One single step of 16.31 ms in the closed room (0.2 m, 30000 pieces; 5.76 in
+  job 60) is a stray: 1 % take 5.24, and it was one step in one run.
+- My own memory guard for eng-view wasn't running, a mistake in how I started it. The general one was. No swap was used.
