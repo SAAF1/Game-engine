@@ -268,6 +268,14 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **The copy stays.** A shader can't read the picture it is writing, and the mirror reads it wherever it finds something on screen. The wet pixels could go to a second picture and be blended in, but that loads and stores the whole picture too, so I expect no gain. Dry pixels already stop after one read.
 - **For the Mac:** please time "three rays for that, not one" beside the wet mirror itself. Nothing here is measured on a graphics card.
 
+**Step 14, done: the color of the wood.** Pictures: `splash/15-deck-before.jpg` and `15-deck-after.jpg`, `15-ship-before.jpg` and `15-ship-after.jpg`, the same moments at noon. Chosen by eye beside Gemini's `j/01` to `j/03`, at noon, at sunset and in rain.
+- **To see it, make the ship again:** `npm run detailed-ship` in `tools/cooker`, about two minutes. The boathouse and beach use the same spar wood: `npm run shore`. I haven't looked at those.
+- Masts, yards, rail and hatch were orange and shiny; now they are gray-brown and dull. The band along the hull is oak, no longer honey. Tarred ropes are nearly black. Spars darken more when wet.
+- Old wood went peach where it should go gray. It now grays plank by plank and in streaks along the grain, planks differ more in color and in gloss, and black tar lies in the seams of deck, bulwark and hull.
+- Gemini's numbers made masts and rail pink, and my second try made them green. What is in the files lies between.
+- **Where:** `spar` and `deck` in `assets/surfaces/`, the tints in `tools/cooker/src/detail.mjs`, the wood lines in `surface/surface.wesl`. Tone, contrast, exposure and clouds are untouched. No texture read more than before, so I expect no cost. No off switch: it is the color of the material.
+- **Left:** in low sun the red bulwark still glows orange; most of that is the light. A mast close by is smoother than a real one, without cracks. Worn paths wait, as agreed.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
