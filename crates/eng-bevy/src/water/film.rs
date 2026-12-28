@@ -56,6 +56,7 @@ impl Plugin for FilmPlugin {
         add_flats(app);
         embedded_asset!(app, "film.wesl");
         aboard::build(app);
+        super::close_up::build(app);
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()

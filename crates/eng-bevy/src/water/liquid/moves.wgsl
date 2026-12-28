@@ -35,6 +35,7 @@ struct Piece {
     /// How full the water around it is. 1 at rest.
     full: f32,
     speed: vec3<f32>,
+    /// How much of it is air, which is only carried along. Below 0 it is nowhere.
     air: f32,
     /// How the speed changes around it: columns along x, y and z.
     along_x: vec4<f32>,
@@ -87,6 +88,7 @@ fn clear_cells(@builtin(global_invocation_id) id: vec3<u32>) {
 fn give(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= rules.pieces { return; }
     let piece = pieces[id.x];
+    if piece.air < 0.0 { return; }
     let at = piece.place / rules.cell;
     let middle = floor(at);
     let share = shares(at - middle - 0.5);
@@ -181,6 +183,8 @@ fn from_wall(place: vec3<f32>) -> vec4<f32> {
 fn take(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= rules.pieces { return; }
     var place = pieces[id.x].place;
+    let air = pieces[id.x].air;
+    if air < 0.0 { return; }
     let at = place / rules.cell;
     let middle = floor(at);
     let share = shares(at - middle - 0.5);
@@ -214,5 +218,5 @@ fn take(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     // The cells round a piece must exist, whatever the walls say.
     place = clamp(place, vec3(1.01 * rules.cell), (vec3<f32>(rules.cells) - 1.01) * rules.cell);
-    pieces[id.x] = Piece(place, full, speed, 0.0, vec4(change[0], 0.0), vec4(change[1], 0.0), vec4(change[2], 0.0));
+    pieces[id.x] = Piece(place, full, speed, air, vec4(change[0], 0.0), vec4(change[1], 0.0), vec4(change[2], 0.0));
 }

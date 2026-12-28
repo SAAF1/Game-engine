@@ -1,7 +1,7 @@
-job 51-bigger-ships
-commit 5fa88682d50219918ce96e17983721e92b911ed9
-note What ships of Victory's size with their own files and 800 men each cost. First today's battle, to compare. In the last part, please also note whether the men move in slow motion.
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+job 53-climb-and-larger-ships
+commit 8057ae9c3745e36a4d77c00d5051485f51613ad7
+note Part 1: does the picture get slower in light wind because of the water on deck? The switch "without water on deck" hides all of it now. Please write down how many m3 lie on deck with each time. Parts 2 to 4 are job 51 again: a missing ASTC file no longer stops them. In the last part, please compare the scene's clock with real time, as you offered: do the men move in slow motion, and by how much?
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
 scenarios/battle_four_ships.scenario.ron --own-models --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
 scenarios/battle_four_ships.scenario.ron --stretch 1.78 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
 scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h

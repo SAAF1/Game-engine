@@ -1,6 +1,7 @@
 //! The fixed benchmark: every camera of a scenario for a few seconds, then one of them again with some things
 //! changed, see [`extra`]. Ends with a text report to paste in chat.
 
+pub mod bigger;
 mod extra;
 pub mod loose;
 mod memory;
@@ -147,6 +148,9 @@ pub enum Part {
     X,
     /// No scene, no window and no graphics card: loose water on the processor, see [`loose`].
     Y,
+    /// No scene and no window: 10,000 and 15,000 pieces of water drawn as beads joined to one skin, each pass by
+    /// itself. See [`crate::water::beads::timing`].
+    Z,
 }
 
 /// Rounds of a [`Part`].

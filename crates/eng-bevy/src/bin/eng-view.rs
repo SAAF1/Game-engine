@@ -3,11 +3,11 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Costs, Part, Upscaler, begin, finished, loose},
+    bench::{Benchmark, Costs, Part, Upscaler, begin, bigger::Bigger, finished, loose},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
-    water::liquid,
+    water::{beads, liquid},
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::{
@@ -47,9 +47,11 @@ struct Args {
     #[arg(long, default_value = "", hide_default_value = true)]
     only: String,
     /// Instead, one part of the test for a real graphics card, at `--size` and at most `--minutes` long: `a` what the
-    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x` and `y` need no window.
+    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x`, `y` and `z` need no window.
     #[arg(long, value_enum, requires = "benchmark", conflicts_with_all = ["costs", "processor", "only"])]
     mac_test: Option<Part>,
+    #[command(flatten)]
+    bigger: Bigger,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
     #[arg(long, conflicts_with = "benchmark")]
     around: bool,
@@ -69,7 +71,7 @@ fn size(text: &str) -> Result<(u32, u32), String> {
 
 fn main() -> AppExit {
     let Args {
-        scene,
+        mut scene,
         benchmark,
         seconds,
         processor,
@@ -79,6 +81,7 @@ fn main() -> AppExit {
         minutes,
         only,
         mac_test,
+        bigger,
         around,
         tour,
         in_line,
@@ -86,6 +89,13 @@ fn main() -> AppExit {
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
+    }
+    match bigger.write(&scene.scenario) {
+        Ok(scenario) => scene.scenario = scenario,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
     }
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
@@ -98,6 +108,9 @@ fn main() -> AppExit {
             loose::measure(minutes, line);
             Ok(())
         });
+    }
+    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Z)) {
+        return without_window(report, |line| beads::timing::measure(size, minutes, line));
     }
     // It lives as long as the program anyway.
     let part = mac_test;
