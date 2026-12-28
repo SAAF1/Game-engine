@@ -1,0 +1,1 @@
+shot 1, exit code 0, 15 s: scenarios/gun_show_storm.scenario.ron --loose --fps 15 --share 0.667 --film rail --start 21.8 --seconds 8.5 --quality medium --mirror --width 1280 --height 720
