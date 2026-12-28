@@ -42,7 +42,9 @@ pub struct Stage {
     corners: u32,
     color: RenderPipeline,
     lit: TextureView,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the pictures of the tests need it"))]
     develop: (RenderPipeline, BindGroup),
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the pictures of the tests need it"))]
     pub picture: Texture,
 }
 
@@ -142,6 +144,7 @@ impl Stage {
         drawer.draw_drops(encoder, &self.lit);
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the pictures of the tests need it"))]
     pub fn develop(&self, encoder: &mut CommandEncoder) {
         let view = self.picture.create_view(&Default::default());
         run(encoder, &self.develop.0, &self.develop.1, &[&view]);

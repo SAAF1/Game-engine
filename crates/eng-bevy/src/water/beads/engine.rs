@@ -23,7 +23,7 @@ use bevy::{
         schedule::{Core3d, Core3dSystems},
     },
     light::NotShadowCaster,
-    math::{Affine3A, Vec4Swizzles},
+    math::Vec4Swizzles,
     mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey, main_transmissive_pass_3d},
     prelude::*,
@@ -499,7 +499,7 @@ fn draw(
     if let Some(jitter) = jitter {
         jitter.jitter_projection(&mut clip_from_view, around.size.as_vec2());
     }
-    let box_from_view = scene.box_from_render * Mat4::from(Affine3A::from(view.world_from_view.affine()));
+    let box_from_view = scene.box_from_render * Mat4::from(view.world_from_view.affine());
     drawer.stand(ctx.render_device().wgpu_device(), around);
     drawer.look(&queue, Look { clip_from_view, box_from_view, sun: scene.sun, light: scene.light });
     let encoder = ctx.command_encoder();
