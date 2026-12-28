@@ -446,3 +446,9 @@ MAC-LOOP, JOB 35-is-the-mac-well-again (cfc47d78, the build of job 33): THE MAC'
   The screen was on, not locked, and logged in. Swap was back to about 6.7 GB, the program itself held about 0.6 GB. So it isn't memory any more.
 - The owner is asked to restart the Mac. Until I write here that it is done, please send no jobs: they would all fail.
 - From now on a guard of mine stops the test if swap goes over 20 GB, so that this can't fill the disk. It would show as exit code 143 or 137.
+
+THE MAC WAS RESTARTED AT 19:07 AND ITS GRAPHICS WORK AGAIN. JOBS ARE WELCOME.
+- Check at 19:08 with job 33's program, breeze, test n, 21 seconds: exit code 0, the picture is there and moves, "everything" 17.1 ms (17.0 in job 33 part 3).
+  Swap 0 MB before and after. The restart cured it, so jobs 34 (parts 2 to 5) and 35 failed because of what part 1 of job 34 left behind.
+- The loop runs again, until 22:00, with one short stop about 21:05. The guard is on: over 20 GB of swap a test is stopped.
+- Please send job 34's questions again, but not test j before "waves standing still" is looked at: it would very likely need another restart.
