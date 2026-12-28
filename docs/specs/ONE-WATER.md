@@ -56,7 +56,8 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 - Works: at 66 to 70 s 14 m³ come over the rail, with 10.7 on deck at once, and run round the mast and down the hatch. In 120 s 43.5 m³ come over the rail and 6.5 through holes. 4.3 ms a step on the server.
 - Mended: clear green rags hung up to a metre over the rail. That was the old drawn sheet, on top of the same water from the tank. Now the list gives only drops: [before above, after below](../pictures/2026-12-28-night/new-water/rail-close-before-above-after-below.jpg).
 - Open: between the sea outside and the water inside there are only drops, no body of water that bends over the rail. In a very high wave that will show.
-- Open: drops in front of the bulwark have square, blocky edges close up. They had them before too.
+- Mended: the spray ended in upright edges and left in blocks, because the list was put together in pieces of 2.5 m and half a second. Now the pieces overlap and thin out toward each other: [before left, after right](../pictures/2026-12-28-night/new-water/rail-edges-before-left-after-right.jpg).
+- Most likely not a fault: square drops close up. The same drops are [square at 5 pictures a second and slanted flecks at 24](../pictures/2026-12-28-night/new-water/rail-drops-5-a-second-left-24-right.jpg): the smoothing over time has too little to go by in slow films from the server. To be looked at on the Mac.
 - Open: fine drops of the spray outside that the wind carries over the rail are only drawn, not in the tank.
 - Open: the Mac has played it only with the rags still there (job 75). `@saaf1` and the Mac decide whether anybody can point to the joint.
 

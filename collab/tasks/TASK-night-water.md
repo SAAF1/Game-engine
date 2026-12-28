@@ -734,6 +734,8 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
   - `seas_storm`, 60 s: 6.3 m³ on deck at most, 2.4 in the hold. The tables above are older.
   - Looked at with `--loose` on a server: 7.25 to 9, 27.25 to 29 (no burst any more) and [68.3 to 70 s](../../docs/pictures/2026-12-28-night/new-water/over-the-rail-one-truth.jpg). Not yet seen moving, nor on the Mac.
   - Clear green rags hung over the rail at 68 to 70 s: the old drawn sheet over the tank's own water. For what the simulation lists only the drops are drawn now. Test 4 as it stands is in [ONE-WATER](../../docs/specs/ONE-WATER.md).
+  - Upright edges in the spray at the rail, and spray leaving in blocks: the list was put together in stretches of 2.5 m and 0.5 s, each evenly full. Now each entry is shared between the two nearest middles (3.5 m and 0.8 s apart), and each splash thins out to the next one's middle. A test checks that the shares are exactly the simulation's litres. As before, splashes under 5 litres throw no drops.
+  - Found with it: 47 to 49 splashes were there at once with room for 32, so 20 to 30 % of the drops were faded away, before this change too. With the larger pieces it is 7 to 11 %.
   - The spray up her side outside stays as it was. Fine drops of it that the wind carries over the rail are only drawn, not in the tank.
 - **What today's water aboard does that the pieces don't yet**, before the old files can go:
   - the floor is the drawn planks; the pieces' floor is up to 10 cm off
