@@ -1,0 +1,56 @@
+NOT FINISHED. Please run the benchmark again.
+
+Benchmark 3
+scene: storm_loose.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 14 s
+
+camera port, everything on, 2560 x 1440. What each part costs:
+  everything: frame 18.6 ms, graphics card 29.85 ms
+  its skin also where there is none: 0.08 ms of the graphics card, 0.2 ms of the frame
+  its beads at a third of the size: 0.43 ms of the graphics card, 0.3 ms of the frame
+  without its drops: -0.15 ms of the graphics card, 0.1 ms of the frame
+  and without its color: 1.03 ms of the graphics card, 0.3 ms of the frame
+  and without evening it out: 3.23 ms of the graphics card, 1.6 ms of the frame
+  and without the beads added up: 3.61 ms of the graphics card, 1.6 ms of the frame
+  and without its front and the copy of the scene: 4.17 ms of the graphics card, 1.7 ms of the frame
+  and without moving its beads: 3.53 ms of the graphics card, 2.0 ms of the frame
+  without splashes and spray of waves: 9.97 ms of the graphics card, 1.6 ms of the frame
+  without the sea: 8.01 ms of the graphics card, 4.5 ms of the frame
+  without the sea: 8.01 ms of the graphics card, 4.5 ms of the frame
+  its skin also where there is none: -0.94 ms of the graphics card, 1.5 ms of the frame
+  its beads at a third of the size: 0.64 ms of the graphics card, 0.3 ms of the frame
+  without its drops: 0.27 ms of the graphics card, -0.0 ms of the frame
+  and without its color: 1.21 ms of the graphics card, 0.2 ms of the frame
+  and without evening it out: 3.26 ms of the graphics card, 1.6 ms of the frame
+  and without the beads added up: 3.70 ms of the graphics card, 1.7 ms of the frame
+  and without its front and the copy of the scene: 3.42 ms of the graphics card, 1.7 ms of the frame
+  and without moving its beads: 3.81 ms of the graphics card, 1.8 ms of the frame
+  without splashes and spray of waves: 9.98 ms of the graphics card, 1.5 ms of the frame
+  without the sea: 7.96 ms of the graphics card, 4.5 ms of the frame
+  without the sea: 7.96 ms of the graphics card, 4.5 ms of the frame
+  its skin also where there is none: 0.73 ms of the graphics card, 0.3 ms of the frame
+
+part 1, exit code 143, run as ./eng-view, ended 07:00:31
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T11:50:58.733089Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+   1 [2m2026-12-28T11:50:41.784057Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 73%

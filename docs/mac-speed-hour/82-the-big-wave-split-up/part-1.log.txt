@@ -1,0 +1,74 @@
+[2m2026-12-28T11:50:33.015810Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T11:50:33.016440Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-28T11:50:33.082768Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-28T11:50:41.405138Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-28T11:50:41.405222Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-28T11:50:41.586421Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/storm_loose.scenario.ron (65v0)
+[2m2026-12-28T11:50:41.784057Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-28T11:50:41.851321Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T11:50:46.482426Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 1: port
+[2m2026-12-28T11:50:56.156399Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T11:50:56.173116Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(960, 540), views: 1 }
+Benchmark 3
+scene: storm_loose.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+drawn once: everything
+[2m2026-12-28T11:50:58.733089Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+[2m2026-12-28T11:50:58.780492Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+drawn once: its skin also where there is none
+drawn once: its beads at a third of the size
+drawn once: without its drops
+drawn once: and without its color
+drawn once: and without evening it out
+drawn once: and without the beads added up
+drawn once: and without its front and the copy of the scene
+drawn once: and without moving its beads
+drawn once: without splashes and spray of waves
+drawn once: without the sea
+
+everything was drawn once before measuring: 14 s
+
+camera port, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-28T11:51:14.600039Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T11:51:14.622527Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+  everything: frame 18.6 ms, graphics card 29.85 ms
+  its skin also where there is none: 0.08 ms of the graphics card, 0.2 ms of the frame
+  its beads at a third of the size: 0.43 ms of the graphics card, 0.3 ms of the frame
+  without its drops: -0.15 ms of the graphics card, 0.1 ms of the frame
+  and without its color: 1.03 ms of the graphics card, 0.3 ms of the frame
+  and without evening it out: 3.23 ms of the graphics card, 1.6 ms of the frame
+  and without the beads added up: 3.61 ms of the graphics card, 1.6 ms of the frame
+  and without its front and the copy of the scene: 4.17 ms of the graphics card, 1.7 ms of the frame
+  and without moving its beads: 3.53 ms of the graphics card, 2.0 ms of the frame
+  without splashes and spray of waves: 9.97 ms of the graphics card, 1.6 ms of the frame
+[2m2026-12-28T11:55:21.272521Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T11:55:21.298142Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+  without the sea: 8.01 ms of the graphics card, 4.5 ms of the frame
+  without the sea: 8.01 ms of the graphics card, 4.5 ms of the frame
+  its skin also where there is none: -0.94 ms of the graphics card, 1.5 ms of the frame
+  its beads at a third of the size: 0.64 ms of the graphics card, 0.3 ms of the frame
+  without its drops: 0.27 ms of the graphics card, -0.0 ms of the frame
+  and without its color: 1.21 ms of the graphics card, 0.2 ms of the frame
+  and without evening it out: 3.26 ms of the graphics card, 1.6 ms of the frame
+  and without the beads added up: 3.70 ms of the graphics card, 1.7 ms of the frame
+  and without its front and the copy of the scene: 3.42 ms of the graphics card, 1.7 ms of the frame
+  and without moving its beads: 3.81 ms of the graphics card, 1.8 ms of the frame
+  without splashes and spray of waves: 9.98 ms of the graphics card, 1.5 ms of the frame
+[2m2026-12-28T11:59:40.549435Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T11:59:40.572122Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 36302, draws: 20, size: UVec2(853, 480), views: 1 }
+  without the sea: 7.96 ms of the graphics card, 4.5 ms of the frame
+  without the sea: 7.96 ms of the graphics card, 4.5 ms of the frame
+  its skin also where there is none: 0.73 ms of the graphics card, 0.3 ms of the frame
