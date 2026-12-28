@@ -1529,3 +1529,33 @@ Each saving switched off, middle of 3 rounds, each at one moment of the ride onl
 (The first version of this note had the signs of these five lines the wrong way round. This is the right one.)
 - The beach still costs: "ships, things, sea and sky" goes from 11.5 at 5 s to 17.4 at 33 s.
 - The main thread is at 5.9 ms, so here the card sets the pace. The scene ran at real speed (47 s in 47.6 s).
+
+Job 75-the-big-wave-in-the-new-water (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+The test itself, middle of 3 rounds: card 18.39 ms (17.07 to 18.82), frame 17.58, main thread 8.22, real speed. Its rounds end at 24 s.
+- Everything, card, my sums of the groups: 17.07 at 5 s, 18.35 at 14 s, 18.8 at 24 s. Job 71 had 17.34, 18.96, 20.49.
+- Its skin also where there is none, at 10 s: card 0.84 dearer, but frame 1.06 cheaper. As in job 71 the two disagree.
+- Beads at a third of the size, at 19 s: card 0.70 cheaper (0.63 to 0.76), frame 0.17.
+
+THE RIDE BY ITSELF, 05:16 to 05:18, loop idle, scenario with --loose --quality medium --mirror and no benchmark. The hatch camera was
+already the first one, so I pressed nothing. 195 pictures from 58 to 90 s after the window opened, about 6 a second. I count from the
+window; the wave shows at the rail at about 74 s there, so I take that for your 66 s and the difference for the time to load.
+Without the benchmark the program says nothing about speed or m3, so I have neither for this wave.
+
+DOES IT LOOK LIKE ONE BODY OF WATER? Mostly yes, and far better than job 71:
+- It comes over the rail along a long stretch as a white, falling wall with spray, first at the bow, then towards us.
+- It lands and runs over the deck as one sheet with a foaming front, round the mast (with a small collar of foam), past the hatch on
+  both sides, back and forth as the ship rolls. For several seconds it stands visibly deeper beside the mast, with waves on it.
+- It goes over the hatch's edge, falls, foams on the floor below and lies there.
+- After about 8 s it has broken up into puddles with foam. Later waves bring some more.
+WHAT DOESN'T LOOK RIGHT, worst first:
+1. A SMOOTH GREEN SHEET JUMPS AT THE RAIL. For about 0.6 s, while the wave falls, large glassy green pieces hang before the bulwark, with
+   hard, straight or scalloped edges and small round holes. From one picture to the next (0.15 s) they change completely: there, then only
+   white streaks, a large one, another shape, streaks again. Everything else moves smoothly. Picture job75-green-sheet.jpg: four in a row.
+2. DOTTED LINES: still there. Saw-toothed black lines along the gaps between planks under water, and a dotted one along the foot of the
+   bulwark by the first gun. They come and go with the water.
+3. INTO THE HATCH ONLY DROPS FALL. Streaks and a few white tufts, though a deep sheet runs up to the edge. I'd expect a curtain there.
+4. The deep water looks more like fog than water: grey, soft, without a clear shine, and the plank gaps show through sharp and black.
+5. Rings of foam that look alike, once the water is thin.
+FLICKER: none. No picture lacks the water while its neighbours have it; that was counted by bright pixels over all 195, and I looked at
+about 80. I can't see faster flicker than about 6 pictures a second.
+Picture job75-big-wave.jpg: upper left the best moment, upper right the worst (the green sheet), below the water about 1.5 and 3.5 s later.
