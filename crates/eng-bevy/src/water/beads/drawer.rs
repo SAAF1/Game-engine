@@ -93,6 +93,8 @@ pub struct Spares {
     pub wet: bool,
     /// How many pixels wide one of the picture is that the beads are drawn to.
     pub coarse: u32,
+    /// Water that lies level isn't evened out.
+    pub level: bool,
 }
 
 impl Spares {
@@ -108,7 +110,7 @@ impl Spares {
 
 impl Default for Spares {
     fn default() -> Self {
-        Self { wet: true, coarse: 2 }
+        Self { wet: true, coarse: 2, level: true }
     }
 }
 
@@ -412,8 +414,8 @@ impl Drawer {
             copy: make.filter(&skin, "copy", &[HALF]),
             tell: make.filter(&skin, if spares.wet { "tell" } else { "tell_all" }, &[TILES]),
             join: make.wet(&skin, "join", &[FAR]),
-            across: make.wet(&skin, "even_across", &[FAR]),
-            down: make.wet(&skin, "even_down", &[FAR]),
+            across: make.wet(&skin, if spares.level { "even_across" } else { "even_across_all" }, &[FAR]),
+            down: make.wet(&skin, if spares.level { "even_down" } else { "even_down_all" }, &[FAR]),
             shape: make.wet(&skin, "shape", &[HALF, HALF]),
         };
 

@@ -617,6 +617,48 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 
 Films from the deck before and after differ less than two films of the same program do. `--mac-test h` has a line for it, **not run on the Mac yet**.
 
+### Where the time still goes, and one batch of savings (28 December)
+**On the Mac before this batch** (job 83, `Max` at 2560×1440, milliseconds, frame / card):
+
+| Scene | Everything | 100 men | No men |
+|---|---|---|---|
+| Four 57 m ships, 3,200 men (62 before) | 35.3 / 26.8 | 26.6 / 22.2 | 25.5 / 20.2 |
+| Four ordinary ships, 400 men | 19.4 / 19.1 | 19.0 / 17.3 | 18.6 / 17.3 |
+| The same, drawn tiny | 14.8 / 14.8 | – | 11.6 / 11.4 |
+
+- **Bones:** keeping only those used saves 3.5 of the frame on the large ships, 0.4 on the ordinary ones.
+- **Shown on the screen,** one ship: 77% of pictures come after one step of 16.7 ms and 23% after two. Not waiting for the screen: 18.2 in the middle, the slowest 1% from 27.6.
+- **Don't trust the split of the tiny picture:** the card starts "depth and normals" while still in "choosing, shadows", so time moves between the two. Added up, men take about 1.1 there, not 2.7, and the sea 1.2, not 2.8. Men take another 2.1 in the main pass.
+- **Coarsest men** save only 1.4 of the 3.4 that men cost the card, so more than half of it isn't triangles.
+
+**What makes the large ships slow without any men:** the render thread prepares for 17 ms, against 4 to 5.5 on ordinary ships. In a trace here most of that was Bevy preparing for the card to put meshes into groups. It does so once for each surface, in each pass and each shadow map, and each large ship has surfaces of its own.
+
+| Change | Way back | What is known so far |
+|---|---|---|
+| The processor groups what is drawn (`draws.rs`) | `--mac-test x` | Large ships **here**: preparing takes 12 ms, not 24 to 41. The card's share isn't known |
+| The sea's points beyond 54 m may be 0.95 pixels off in a wide view, not 0.65 (`view_grid.rs`). Spyglasses stay as they were | `x` | Only the Mac can say |
+| Loose water that lies level isn't evened out | `i` | Only the Mac can say |
+| Froth on deck has only the largest ripples and mirrors no sails | `i` | Only the Mac can say |
+
+**Built but off,** because each needs a number first. Above zero in `x` is what it would save:
+- **Men's coarser levels from 1.4 times the size.** From the deck at 540 lines it is hard to see. At 1440 it must be looked at again.
+- **Glow of half the height.** No visible difference under clouds. Glints in the sun could flicker, not tried.
+- **Beads at a third of the size** was there already (`i`).
+
+[Before on the left, now on the right](pictures/2026-12-27-night/speed/batch-28-before-left-after-right.jpg): single dots of sea and froth differ, nothing else.
+
+**Tried and taken out:** men are kept moving a little outside the view. A narrower margin, and none for shadows that are too far to be drawn, changed nothing (803 and 782 men moved). So nearly all of the 888 seem to be truly in view: from a deck with 800 men one sees many of them, and those of the other ships.
+
+**Left out, each more than an hour:** far men as one mesh with few bones, drawn together; `aboard_film.wesl` inside the ships' own shader; the large ships' surfaces shared among ships.
+
+**Not measured on a real card yet.** Lines for the Mac:
+
+```
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
+scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
+```
+
 ## Pictures of 17 to 22 ms on a 120 Hz screen
 A proposal. Only the switch to measure it is built. The question: the hatch in `storm_loose` takes 17.5 ms a picture in the benchmark, which doesn't wait for the screen, but the filmed game showed 39.
 

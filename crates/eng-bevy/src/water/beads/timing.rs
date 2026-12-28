@@ -41,9 +41,9 @@ const PASSES: [(&str, &[Pass]); 6] = [
 ];
 
 const WAYS: [(&str, Spares); 3] = [
-    ("skin everywhere", Spares { wet: false, coarse: 2 }),
-    ("where water is", Spares { wet: true, coarse: 2 }),
-    ("third of size", Spares { wet: true, coarse: 3 }),
+    ("skin everywhere", Spares { wet: false, coarse: 2, level: true }),
+    ("where water is", Spares { wet: true, coarse: 2, level: true }),
+    ("third of size", Spares { wet: true, coarse: 3, level: true }),
 ];
 
 struct Trial<'a> {

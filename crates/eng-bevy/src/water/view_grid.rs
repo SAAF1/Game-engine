@@ -52,6 +52,10 @@ pub const EDGE: f32 = 40_000.0;
 const NEAR_ERROR: f32 = 0.027;
 /// Far away, by this many pixels. Gate 5 allows 3.
 const FAR_ERROR: f32 = 0.65;
+/// The same in a wide view, where crests move by less than through a spyglass. Gate 5 asks for 3.
+const FAR_ERROR_WIDE: f32 = 0.95;
+/// Of the height of the picture, for a lens of 35 degrees.
+const WIDE: f32 = 0.63 / 1080.0;
 /// From here on, in metres. Gate 5 changes from one to the other at 50 m.
 const FAR: f32 = 54.0;
 /// And from here on also through a spyglass. Gate 5 counts in pixels beyond 150 m.
@@ -186,6 +190,8 @@ const SAMPLES: usize = 256;
 struct Layout<'a> {
     spacings: &'a Spacings,
     pixel: f32,
+    /// How far off points may be beyond [`FAR`], in pixels.
+    far: f32,
     coarser: f32,
     step: f32,
     /// How many rings it takes to reach each distance.
@@ -197,8 +203,8 @@ impl<'a> Layout<'a> {
         EDGE * ((sample as f32 / SAMPLES as f32 * 9.0).exp() - 1.0) / (9f32.exp() - 1.0)
     }
 
-    fn new(spacings: &'a Spacings, pixel: f32, furthest: f32, coarser: f32) -> Self {
-        let mut layout = Self { spacings, pixel, coarser, step: 0.0, counts: [0.0; SAMPLES + 1] };
+    fn new(spacings: &'a Spacings, (pixel, far): (f32, f32), furthest: f32, coarser: f32) -> Self {
+        let mut layout = Self { spacings, pixel, far, coarser, step: 0.0, counts: [0.0; SAMPLES + 1] };
         // The furthest rings need the most spokes. There, half of the error is for the gaps between spokes.
         let samples = (1..=SAMPLES).map(Self::distance).filter(|r| *r < furthest);
         let across = samples.map(|r| spacings.within(0.5 * layout.error(r)) / r).fold(0.1, f32::min);
@@ -212,7 +218,7 @@ impl<'a> Layout<'a> {
     }
 
     fn error(&self, r: f32) -> f32 {
-        let far = self.coarser * FAR_ERROR * self.pixel * r;
+        let far = self.coarser * self.far * self.pixel * r;
         // Through a spyglass a pixel is still less than that there.
         match r {
             ..FAR => NEAR_ERROR,
@@ -274,8 +280,9 @@ const WHOLE: f32 = (1 << HALVINGS) as f32;
 
 impl GridTerms {
     /// `lines` is the height of the picture in pixels.
-    pub fn new(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> Self {
-        Self::and_coarser(view, swell, spacings, lines).0
+    pub fn new(view: &View, swell: &Swell, spacings: &Spacings, lines: f32, fine: bool) -> Self {
+        let far = if view.pixel > WIDE && !fine { FAR_ERROR_WIDE } else { FAR_ERROR };
+        Self::and_coarser(view, swell, spacings, lines, far).0
     }
 
     /// How many times coarser than wanted the points are through a strong spyglass, for lack of room. Seas up to
@@ -283,11 +290,11 @@ impl GridTerms {
     pub fn too_rough(swell: &Swell, spacings: &Spacings) -> f32 {
         let lens = PerspectiveProjection { fov: 2.5f32.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
         let view = View::new(&Transform::from_xyz(0.0, 18.0, 0.0), &Projection::Perspective(lens), 0.0);
-        Self::and_coarser(&view, swell, spacings, 1080.0).1
+        Self::and_coarser(&view, swell, spacings, 1080.0, FAR_ERROR).1
     }
 
     /// Also returns how much coarser it is than wanted, because there is only so much room.
-    fn and_coarser(view: &View, swell: &Swell, spacings: &Spacings, lines: f32) -> (Self, f32) {
+    fn and_coarser(view: &View, swell: &Swell, spacings: &Spacings, lines: f32, far: f32) -> (Self, f32) {
         // What is in view: from the steepest ray to the flattest.
         let up = view.eye.y - view.sea_level;
         let chop = swell.chop.as_ref().map_or(0.0, |chop| 5.0 * chop.variances()[0].sqrt() as f32);
@@ -318,7 +325,7 @@ impl GridTerms {
         };
         // Coarser until there is room, in steps and not smoothly, so that the points stay where they are while the
         // camera only turns.
-        let layout = |i: i32| Layout::new(spacings, view.pixel, furthest, 1.1f32.powi(i));
+        let layout = |i: i32| Layout::new(spacings, (view.pixel, far), furthest, 1.1f32.powi(i));
         let fits = |layout: &Layout| {
             let (first, last) = layout.between(nearest, furthest);
             let rings = last - first + 1;
@@ -656,7 +663,7 @@ mod tests {
                 let place = Transform::from_xyz(5.0, height, 7.0).looking_to(Vec3::new(0.4, tilt, -1.0), Vec3::Y);
                 let view = View::new(&place, &Projection::Perspective(lens), 0.0);
                 LOOKED_UP.set(0);
-                let grid = GridTerms::new(&view, &swell, &spacings, 1080.0);
+                let grid = GridTerms::new(&view, &swell, &spacings, 1080.0, false);
                 // A search that laid out every ring took hundreds of thousands, and 19 ms for each picture.
                 let work = LOOKED_UP.get();
                 assert!(work < 20_000, "{work} look-ups for {fov} degrees, {height} m up");

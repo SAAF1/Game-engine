@@ -52,6 +52,10 @@ pub struct LooseWater {
     pub everywhere: bool,
     /// Beads are drawn at a third of the picture's size, not at half. Only to measure.
     pub coarser: bool,
+    /// Also evens out water that lies level, as it was until 28 December 2026. Only to measure.
+    pub level_too: bool,
+    /// Frothy water has every ripple and mirrors sails, as it did until 28 December 2026. Only to measure.
+    pub froth_in_full: bool,
     /// How many of its passes are left out, the last one first, see [`Pass`]. Only to measure.
     pub passes_less: u8,
 }
@@ -66,7 +70,7 @@ impl LooseWater {
     }
 
     fn spares(self) -> Spares {
-        Spares { wet: !self.everywhere, coarse: Spares::default().coarse + self.coarser as u32 }
+        Spares { wet: !self.everywhere, coarse: Spares::default().coarse + self.coarser as u32, level: !self.level_too }
     }
 }
 
@@ -149,6 +153,8 @@ struct SkinTerms {
     /// See `Spares`.
     coarse: f32,
     large: FlatsNear,
+    /// 1 if froth has every ripple and mirrors sails.
+    in_full: u32,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -365,6 +371,7 @@ fn show(
         size: held.room.cells.as_vec3() * held.room.cell,
         coarse: spares.coarse as f32,
         large: large.map_or_else(FlatsNear::default, |large| *large),
+        in_full: on.froth_in_full as u32,
     };
     let pictures = match shown {
         Some(mut shown) => {

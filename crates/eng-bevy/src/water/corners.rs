@@ -307,7 +307,7 @@ mod tests {
                 let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
                 let place = Transform::from_xyz(5.0, height, 7.0).looking_to(Vec3::new(0.4, -down, -1.0), Vec3::Y);
                 let view = View::new(&place, &Projection::Perspective(lens), 0.0);
-                let grid = GridTerms::new(&view, &swell, &spacings, 1080.0);
+                let grid = GridTerms::new(&view, &swell, &spacings, 1080.0, false);
                 let ahead = Vec2::new(0.4, -1.0).normalize();
                 let ship = |away: f32| Patch {
                     center: Vec2::new(5.0, 7.0) + away * ahead,
@@ -352,7 +352,7 @@ mod tests {
                     let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio, ..default() };
                     let place = Transform::from_xyz(5.0, height, 7.0).looking_to(Vec3::new(0.4, -down, -1.0), Vec3::Y);
                     let view = View::new(&place, &Projection::Perspective(lens), 0.0);
-                    let grid = GridTerms::new(&view, &swell, &spacings, pixels);
+                    let grid = GridTerms::new(&view, &swell, &spacings, pixels, false);
                     let start = std::time::Instant::now();
                     let (c, places) = CornerTerms::new(&grid, &view, &straight, &[]);
                     let took = start.elapsed();
