@@ -1,8 +1,9 @@
-job 89-with-fewer-dots
-commit 8b96ef1263f8f836b906f08aecf66355b5dfdcdb
-note Same build as job 88, nothing to compile. The windows of jobs 87 and 88 drew every dot, because their lines lacked --share; the tests drew 44%. These are the same windows with 44%, 20 to 30 seconds each. The last two find out what the heaviest storm costs. Please say whether the windows of job 88 opened on the built-in screen by themselves.
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
-scenarios/seas_storm.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 20 --pace --full-screen
-scenarios/target_storm.scenario.ron --camera side --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
+job 90-smoke-and-stutter
+commit 97ce11866961a32a5fe462d235898056019630ab
+note One build, two kinds of parts, please run them in one go. Part 1 is the most important one: what smoke costs in a battle of four ships with 48 guns, limit 1.5 ms. Part 2 shows the same battle in a window, to be watched: does the smoke look like smoke from the deck, does anything pop, flicker or jump? Parts 3 to 6 are the battle without guns: as is, huge, full screen, and full screen with the frame rate capped. The owner has said that windows may open by themselves.
+scenarios/battle_guns.scenario.ron --from 62 --camera deck --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test smoke
+scenarios/battle_guns.scenario.ron --from 40 --camera deck --quality medium --mirror --size 2560x1440 --seconds 40 --pace
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace --full-screen
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace --full-screen --capped

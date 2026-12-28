@@ -29,6 +29,7 @@
         (name: "deck", follow: FollowPosition("ship"), position: (3.0, 3.3, -5.3), look_at: (5.5, 2.6, 8.4), fov_deg: 65.0),
         (name: "inside", follow: FollowPosition("ship"), position: (11.3, 2.5, 4.1), look_at: (0.0, 4.0, 8.0), fov_deg: 65.0),
         (name: "wide", follow: FollowPosition("ship"), position: (45.0, 5.0, 45.0), look_at: (0.0, 7.0, 0.0), fov_deg: 50.0),
+        (name: "film", follow: FollowPosition("ship"), position: (30.0, 4.0, 35.0), look_at: (3.0, 7.0, 3.0), fov_deg: 55.0),
         // They stay where they are: the wind takes the smoke past them.
         (name: "later", follow: World, position: (160.0, 5.0, 80.0), look_at: (35.0, 12.0, 22.0), fov_deg: 50.0),
         (name: "last", follow: World, position: (10.0, 5.0, 365.0), look_at: (-125.0, 14.0, 295.0), fov_deg: 60.0),
