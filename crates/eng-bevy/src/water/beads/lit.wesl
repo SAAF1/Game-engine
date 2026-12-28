@@ -150,11 +150,19 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let own = normalize(transpose(turn) * smooth_world);
 
     var through = max(water.thick, 0.002);
+    var cover = water.cover;
     @if(DEPTH_PREPASS) {
         let wall = view.clip_from_view[3][2] / max(prepass_depth(position, 0u), 1e-6);
-        through = min(through, max(wall - water.away, 0.0) * length(long) + 0.02);
+        let free = max(wall - water.away, 0.0) * length(long);
+        // Water can't lie where there is no floor: the cells are coarser than what one sees.
+        cover *= 1.0 - water.lies * smoothstep(0.08, 0.16, (free - through) * abs(dot(to_eye, smooth_world)));
+        through = min(through, free + 0.02);
+    }
+    if cover <= 0.004 {
+        discard;
     }
     let fast = length(water.speed);
+    let deep = through * mix(1.0, max(abs(dot(to_eye, smooth_world)), 0.15), water.lies);
 
     // Foam rides on the water. The slope is the same everywhere, or the pattern would break up on every little bump.
     let ship = place + skin.corner;
@@ -163,7 +171,11 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let wide = finer * water.away * 2.0 / (view.clip_from_view[1][1] * view.viewport.w);
     let dx = vec2(wide, 0.0);
     let dy = vec2(0.0, wide / max(abs(dot(smooth_world, to_eye)), 0.25));
-    let amount = saturate(1.15 * smoothstep(0.15, 0.85, water.air));
+    // A thin sheet carries only threads.
+    let threads = mix(1.0, mix(0.36, 1.0, smoothstep(0.03, 0.25, deep)), water.lies);
+    // Foam gathers at the edge of water that runs.
+    let edge = water.lies * (1.0 - smoothstep(0.004, 0.016, deep)) * smoothstep(0.2, 1.5, fast);
+    let amount = saturate(max(1.15 * smoothstep(0.15, 0.85, water.air) * threads, 0.6 * edge));
     let runs = carried(water.speed);
     var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
     var ripples = vec4(0.0);
@@ -174,9 +186,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         froth = Foam(froth.cover + share * spot.cover, froth.thick + share * spot.thick, froth.slope + share * spot.slope, froth.lump + share * spot.lump);
         ripples += share * (tile(1u, at, dx, dy) + 1.2 * tile(2u, at, dx, dy) + tile(3u, at, dx, dy));
     }
-    // A thin sheet holds few bubbles: one sees through it.
-    let bubbles = saturate(froth.cover) * (1.0 - exp(-14.0 * through));
-    let stirred = mix(0.6, smoothstep(0.0, 0.12, through) * (0.45 + 0.55 * smoothstep(0.1, 1.5, fast)), water.lies);
+    let bubbles = saturate(froth.cover) * mix(1.0 - exp(-14.0 * through), smoothstep(0.0, 0.006, deep), water.lies);
+    // Even a film has waves while it runs, else it lies as still as the planks.
+    let film = 0.7 * smoothstep(0.2, 1.5, fast) * smoothstep(0.0, 0.008, deep);
+    let stirred = mix(0.6, max(smoothstep(0.0, 0.12, deep) * (0.45 + 0.55 * smoothstep(0.1, 1.5, fast)), film), water.lies);
     let hidden = stirred * stirred * max(ripples.z - dot(ripples.xy, ripples.xy), 0.0);
     let bump = -stirred * ripples.xy - froth.slope;
     let sideways = normalize(cross(own, vec3(0.0, 0.0, 1.0) + 0.001));
@@ -187,7 +200,7 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
 
     // Light that went into the water and came out again. Full of air it is pale and green.
     let airy = saturate(0.7 * water.air + 0.35 * bubbles);
-    let cloudy = airy * smoothstep(0.03, 0.25, through);
+    let cloudy = airy * smoothstep(0.03, 0.25, deep);
     let clear = mix(vec3(0.004, 0.015, 0.016), vec3(0.012, 0.048, 0.044), mix(0.7, 0.35, water.lies));
     let color = mix(clear, vec3(0.08, 0.15, 0.145), 0.6 * cloudy);
     let murk = 1.0 - exp(-(0.9 + 6.0 * cloudy) * through);
@@ -251,7 +264,7 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let bent = smoothstep(0.7, 3.0, length(bends));
     let below = behind(position.xy + bends) * exp(-vec3(1.2, 0.35, 0.3) * through);
     let hidden_back = 1.0 - shown * (1.0 - bent);
-    let ownly = water.cover * (1.0 - shown);
-    let shaded = through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * water.cover, ownly)), world);
-    return Drawn(vec4(shaded.rgb + water.cover * shown * bent * below, water.cover * hidden_back), depth);
+    let ownly = cover * (1.0 - shown);
+    let shaded = through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * cover, ownly)), world);
+    return Drawn(vec4(shaded.rgb + cover * shown * bent * below, cover * hidden_back), depth);
 }

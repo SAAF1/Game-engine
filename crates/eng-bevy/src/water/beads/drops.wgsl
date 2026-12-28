@@ -23,7 +23,7 @@ struct Corner {
 }
 
 // The eye sees a drop on its whole way in this time, seconds.
-const SMEARS: f32 = 0.012;
+const SMEARS: f32 = 0.02;
 
 @vertex
 fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) -> Corner {
@@ -59,7 +59,8 @@ fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) ->
     out.shows = vec3f(pow(bead.drop / size, 2.0) / sqrt(longer), unpack4x8snorm(bead.kinds).x, longer);
     out.lies = vec4f(share * vec2f(textureDimensions(scene_depth)), on);
     let open = textureSampleLevel(opens, smoothly, bead.place / eye.room.xyz, 0.0).w;
-    out.white = 0.85 * open * textureSampleLevel(sky, smoothly, vec3f(0.0, 1.0, 0.0), 0.0).rgb * eye.now.w;
+    // Somewhere in it the brightest of the sky shows.
+    out.white = 0.85 * min(1.8 * open, 1.0) * textureSampleLevel(sky, smoothly, vec3f(0.0, 1.0, 0.0), 0.0).rgb * eye.now.w;
     return out;
 }
 
@@ -82,7 +83,7 @@ fn drop(corner: Corner) -> @location(0) vec4f {
     let to_sun = at - 0.5 * light;
     color += 2.0 * corner.white * (1.0 - smoothstep(0.02, 0.1, dot(to_sun, to_sun))) * sharp;
     // The whole sky lights it a little from above, also what is smeared.
-    color += 0.15 * corner.white * (1.0 - r);
+    color += 0.3 * corner.white * (1.0 - r);
     color = mix(color, corner.white, corner.shows.y * 0.35);
     return vec4f(color, 1.0) * inside * mix(0.6, 0.9, sharp);
 }

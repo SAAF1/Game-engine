@@ -313,6 +313,6 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     out.normal = pack4x8snorm(vec4f(select(normal, bead.speed / FASTEST, out.radii == 0u), select(0.0, 1.0, joins > 0.85 && froth > 0.5)));
     out.kinds = pack4x8snorm(vec4f(froth, lie, own.x * fast, own.z * fast));
     out.depth = found.y;
-    out.drop = clamp(side * 0.25, 0.003, 0.0085) * (0.35 + 0.9 * more * more * more) * (1.0 - joins) * (1.0 - lie) * grown;
+    out.drop = clamp(side * 0.25, 0.003, 0.006) * (0.35 + 0.9 * more * more * more) * (1.0 - joins) * (1.0 - lie) * grown;
     drawn[i] = out;
 }
