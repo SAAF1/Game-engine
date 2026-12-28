@@ -617,4 +617,12 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Left: flat pale blobs beyond 26 m, where waves don't curl (Splash's cards). The hollow under the edge is nearly black.
 - Tried without success: cards all over the sea near the shore, each at a random moment. They looked like balls of cotton wool. Now each has its own moment of every fall and starts on the line where waves begin to break.
 
-**What the ground decides** (`@saaf1` asked). Where and when a wave breaks, how high it then is, and which way it runs come from the real ground, worked out once at load. The kind of break and the run-up don't: every beach gets the same curl. Next step: let the slope choose between waves that crumble, curl and surge. A full water simulation would cost GPU time each frame and still couldn't curl over.
+**Step 12, the beach decides how waves break: done** (`@saaf1` asked). Pictures, the same moment and camera before and after: [`12-gentle.jpg`](../../docs/pictures/2026-12-27-night/shore/12-gentle.jpg), [`12-steep.jpg`](../../docs/pictures/2026-12-27-night/shore/12-steep.jpg).
+- `shore.rs` measures once, at load, how steep each stretch of beach is. From that and the waves' own steepness comes the kind of wave (`kind_of` in `swash.wesl`): foam tumbles down its front on a gentle beach, it curls on a usual one, and on a steep one it breaks less and surges up. The steeper, the further waves run up: from 0.24 to 1.1 of their height, at most 2.3 m on average. The live beach looks as it did.
+- Also gone: a dark dashed line along the beach, where the sea and the squares of `breaker.rs` both drew clear water.
+- Tests: `the_beach_decides_how_waves_break`, `the_floor_knows_how_steep_each_beach_is`, `waves_run_up_a_steep_beach_further`.
+- Cost: no new buffer and no new reads. The slope shares a number with the height, plus a few operations for each place. Not timed on a real GPU. **Off:** the curls and the foam that tumbles as before, at `Quality::Low`. The run-up follows the slope at every quality.
+- Left: waves don't run back off steep ground and out to sea. A beach's shape is averaged over about 12 m, so a small ledge changes nothing.
+- Tried without success: a narrower seam between sea and squares, 2 cm and then 3 mm. The line became dots. Now they share nothing where the water is under 0.3 m deep.
+
+**What the ground decides.** Where, when and how a wave breaks, how high it then is, which way it runs and how far up. All of it is worked out once at load. A full water simulation would cost GPU time each frame and still couldn't curl over.

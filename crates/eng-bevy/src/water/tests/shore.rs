@@ -422,7 +422,7 @@ fn the_beach_decides_how_waves_break() {
     let _alone = alone();
     let (wide, high) = (WIDTH as usize, HEIGHT as usize);
     // Pixels where a curl hides what is behind it, and the highest ground with water on it.
-    let mut look = |slope: f64| {
+    let look = |slope: f64| {
         let mut studio = sloping_studio(&windy(20.0), slope);
         studio.app.insert_resource(crate::look::Look { quality: Quality::Medium, ..default() });
         // Where the water is about as deep as the waves are high.
