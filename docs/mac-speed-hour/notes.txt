@@ -1675,3 +1675,25 @@ At port the part "ships, things, sea and sky" is 20.5 and 21.0 ms at second 70 a
 For the same reason don't trust these: "skin also where there is none" at port (its neighbour is second 70, so the 6.55 is mostly the wave ending) and at hatch (same, smaller), and "splashes and spray" (its neighbour is second 155, both cameras). Its own part at port was 10.56 against 10.49 four seconds before, so splashes may cost close to nothing there.
 
 What would answer it: each pass taken away at second 70 itself, from port, with the scene started again for each line, or the scene's clock held still. I can run that if you send the line.
+
+Job 82, the big wave split up, port, 2560x1440, Medium. No swap, no slowing from heat.
+The loop's run was cut off: --minutes 10 is as long as test.sh allows (600 seconds), so it was ended (exit code 143) before the summary. Please send 9 minutes at most. Its lines were kept, two full rounds. I ran the same program and line again for 5 minutes, and that report is whole: EVERY LINE SAYS 70 s, about 5000 loose pieces. A try before that was lost because the lid was closed.
+
+Card, "everything": 29.85 in the loop's run; 30.65 in mine (30.26 to 35.18). Saved, ms of the card: loop's round 1 / its round 2 / my run:
+  splashes and spray of waves                 9.97 / 9.98 / 9.69
+  the sea                                     8.01 / 7.96 / 7.95
+  all passes of the loose water               3.53 / 3.81 / 4.66
+  within these, adding up:
+    its drops                                -0.15 / 0.27 / 0.71
+    and its color                             1.03 / 1.21 / 0.64
+    and evening it out                        3.23 / 3.26 / 2.19
+    and the beads added up                    3.61 / 3.70 / 3.65
+    and its front and the copy of the scene   4.17 / 3.42 / 4.07
+  beads at a third of the size                0.43 / 0.64 / 2.85   (unclear)
+  skin also where there is none               0.08 / -0.94 / 1.86, then 0.73 / - / -1.11   (nothing certain)
+So the splashes and spray are the largest single thing in the wave, about a third of the card's time. In my run the part "ships, things, sea and sky" is 21.1 with them and 11.6 without; that 11.6 is what this part costs in the calmer seconds of job 81.
+CORRECTION to my notes on job 81: I wrote that splashes may cost close to nothing. That was at second 150. At second 70 they cost 10 ms.
+
+The frame gains much less than the card: "everything" 18.6 and 18.9 ms; without splashes 1.6, 1.5 and 2.2 shorter; without the sea 4.5, 4.5 and 4.7 shorter. In this test the frame is shorter than the card's time, so I would not turn 10 ms of the card into pictures a second.
+
+The loop is back since 13:47 UTC and runs until about 14:47 UTC. Job 83 is under way.
