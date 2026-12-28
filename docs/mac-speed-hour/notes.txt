@@ -1380,3 +1380,29 @@ PICTURES, from a replay of the same program and options with one picture a secon
 - The spray's nearest drops are large soft white blobs, more like cotton than water.
 Picture job68-new-water-aboard.jpg: a wave coming aboard, one second apart. I can't say for sure which option was on, probably
 "its beads at a third of the size".
+
+Jobs 68 and 69: THE NEW WATER WAS NOT DRAWN. Please don't use their numbers to compare new with old.
+- The scenario line has no --loose. view.rs only plays the simulation in line, and so only hands the loose water over, when
+  in_line or scene.loose is set. The test's own switch turns LooseWater on, but there is nothing to draw, so the old guess stays.
+- Seen, not only read: at the same second of the ride, 68's "beads at a third" and 69's "old guess" give the same picture, and
+  they cost the same (sum of the card's groups at 28 s: 20.40 to 21.13 and 20.79 to 21.04). So what I praised and
+  criticized in the notes of job 68 is the OLD water. The 3.76 more in job 68 and the 4.06 in job 69 are the wave.
+- Job 69 for the record: everything card 16.89, frame 16.51, no errors, heat 0, no swap.
+
+I then ran job 69's program and line once more with --loose added, 04:13 to 04:15, loop idle. My pictures (6 a second) load the Mac a
+bit, so take the times as rough. Main thread also carries the simulation there.
+THE NEW WATER, first round, before the switch to the old guess:
+- It lies thin on the planks as many small puddles and foam rings, runs along the wall, and lies DOWN IN THE HATCH, which the
+  old one never did. No squares, no holes. It did not blink once in about 110 pictures, over 18 s.
+- In places thin dotted lines show along its edges, like a seam. Its foam rings look rather alike and round.
+- Card, my sum of the groups, first round only, one reading each, new against old from job 69 (first round):
+    5 s 17.39 against 15.57    14 s 18.95 against 15.65    23 to 24 s 20.53 against 16.91
+  So about 1.8 to 3.6 ms more, nearly all in "ships, things, sea and sky" (24 s: 10.28 against 6.59).
+A FAULT IN THE SWITCH: after "the old guess" was on once, its wave stays on the deck, frozen, while the new water moves under it, for the
+rest of the run. "m3 on deck" then stands still at about 6.2 too. So all of rounds 2 and 3, and "everything" at 33 s, count both waters.
+The middle values of such a run are not usable. The old one would have to be emptied or hidden when the new one comes on.
+THE OLD WATER BLINKS: in the replay of job 69 without --loose, 14 of about 330 pictures lack it, or nearly, with it there 0.16 s before and
+after. Often about 0.5 s apart: 30.5, 31.0, 31.5, 32.0 s after the start, 90.5, 91.0, 91.5, 92.0. Even the thick wave goes. "m3 on deck"
+also reads 0.00 now and then between full readings, in jobs 57, 58, 62, 64, 66 and 70 as well (job 70: 29 and 52 s). So it is
+probably an older fault, in the battle too. My guess: some pictures get an empty list of the water.
+Picture job69-new-water-really-drawn.jpg: four of the new water, then two with the old wave frozen over it.
