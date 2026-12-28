@@ -385,6 +385,7 @@ fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
         half: (blow.half * (1.0 + 0.6 * blow.slams)) as f32,
         outward: blow.outward.as_vec2(),
         rail: blow.rail as f32,
+        radius: blow.flares.max(0.0) as f32,
         much: 1.0,
         grows: 1.0,
         ..default()
@@ -416,11 +417,15 @@ fn toss(toss: &Toss, now: f64, origin: &Origin) -> Option<Strike> {
     })
 }
 
+/// Seconds for which the sea is seen to heap up outside a rail before it comes over. The same as in `drops.wesl`.
+const HEAPS: f64 = 0.3;
+
 /// The body of a wave comes over the rail. It stays with the ship from there on, wherever she is by then.
 fn pour(blow: &Blow, wind: DVec2, ship: &Pose, now: f64, origin: &Origin) -> Option<Strike> {
     let comes = blow.comes(wind)?;
-    let ago = now - blow.time - comes.after;
-    if !(-comes.after..comes.lasts + 1.6 * comes.flight).contains(&ago) {
+    let after = comes.after.max(HEAPS);
+    let ago = now - blow.time - after;
+    if !(-after..comes.lasts + 1.6 * comes.flight).contains(&ago) {
         return None;
     }
     let (edge, much) = (blow.edge(), comes.much);

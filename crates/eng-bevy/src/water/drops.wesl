@@ -30,6 +30,7 @@ struct Strike {
     rail: f32,
     /// Above 0 if the sea came over that rail: how deep it then falls. Below 0 if water runs out of a hole in the side:
     /// how deep it falls, times -1. Then `slender` is how much, and `radius` how far the hull bulges out below the hole.
+    /// For a wave against a hull, `radius` is how much farther out the rail is than where it struck.
     /// Above 0, `radius` is how fast that comes in over the rail, `rail` how many seconds it falls, and `slender` for how
     /// many it goes on. `ago` counts from when it is over the rail, and `push.x` is how many seconds it climbed before. See `Comes` in `blows.rs`: the water on deck follows the same.
     pours: f32,
@@ -106,14 +107,25 @@ fn fly(v: vec3<f32>, age: f32, slows: f32) -> Flight {
 
 /// Where the top of a wave is `age` seconds after it came over a rail: how far in, and how high above where it was. Before
 /// that it is still outside, on the wave's back or on its way up the side. Some of it is faster than the rest, by `fast`.
-fn tips(s: Strike, age: f32, fast: f32) -> vec2<f32> {
-    let up = sqrt(2.0 * G * s.height);
+fn tips(s: Strike, age: f32, fast: f32, leaps: f32) -> vec2<f32> {
+    let up = leaps * sqrt(2.0 * G * s.height);
     let flies = age > 0.0 || s.push.x > 0.0;
     return vec2(s.radius * fast * age, select(0.25 * up * age, (up - 0.5 * G * age) * age, flies));
 }
 
+/// A wave is no straight wall: how much faster than all of it the piece `metres` along the rail is that comes over it
+/// `born` seconds after the first, inward and upward, and how many seconds later this place gets any. `part` is -1 and 1
+/// at its ends. The middle of the hit is ahead of them.
+fn its_part(s: Strike, metres: f32, part: f32, born: f32) -> vec3<f32> {
+    let broad = noise(vec3(metres * 0.8, born * 1.7, s.seed * 1.37));
+    let when = noise(vec3(metres * 0.9, s.seed * 0.37, 5.0));
+    return vec3((1.0 - 0.45 * part * part) * (0.45 + 1.1 * broad), 0.72 + 0.5 * broad, 0.3 * s.slender * part * part + 0.5 * when);
+}
+
 /// Metres behind the rail at which the wave's back turns into the sheet that falls over it.
 const BACK: f32 = 1.1;
+/// Seconds for which it heaps up outside before any of it is over. The same as in `splash.rs`.
+const HEAPS: f32 = 0.3;
 
 /// The top of a wave on its way over a rail, one body from the sea outside down to the planks. `at.x` runs along the rail,
 /// `at.y` around it: below, from what came first to what comes last, and back above.
@@ -121,46 +133,66 @@ fn over_rail(at: vec2<f32>, s: Strike) -> Drop {
     var out: Drop;
     out.position = vec4(2.0, 2.0, 2.0, 1.0);
     let lasts = s.slender;
-    let oldest = min(s.ago, s.rail);
-    let youngest = max(s.ago - lasts, -select(BACK / s.radius, s.push.x + 0.05, s.push.x > 0.0));
-    if youngest >= oldest || s.much <= 0.0 {
+    let part = 2.0 * at.x - 1.0;
+    let metres = part * s.half * 1.35;
+    let outside = select(BACK / s.radius, s.push.x + 0.05, s.push.x > 0.0);
+    if s.much <= 0.0 || s.ago - lasts >= s.rail {
         return out;
     }
+    // Where nothing is yet, or no longer, it has no thickness.
+    let youngest = clamp(s.ago - lasts, -outside, s.rail);
+    let oldest = clamp(s.ago - its_part(s, metres, part, 0.0).z, youngest, s.rail);
+    let any = smoothstep(0.0, 0.12, oldest - youngest);
     let way_back = 1.0 - abs(2.0 * at.y - 1.0);
     let above = select(-1.0, 1.0, at.y > 0.5);
     let age = mix(oldest, youngest, way_back);
     let born = s.ago - age;
     let away = vec3(s.outward.x, 0.0, s.outward.y);
     let along = vec3(-s.outward.y, 0.0, s.outward.x);
-    let part = 2.0 * at.x - 1.0;
-    let metres = part * s.half * 1.35;
-    // It comes in tongues. The middle is ahead of the ends.
-    let broad = noise(vec3(metres * 0.8, born * 1.7, s.seed * 1.37));
+    // It comes in tongues, and those in fingers.
+    let its = its_part(s, metres, part, born);
+    let broad = (its.y - 0.72) / 0.5;
     let narrow = noise(vec3(metres * 3.1, born * 5.0, s.seed * 0.71));
-    let ahead = 1.0 - 0.35 * part * part;
-    let fast = ahead * (0.7 + 0.6 * broad + 0.25 * (narrow - 0.5));
+    let fast = its.x + 0.3 * (narrow - 0.5);
     // Some of it flies higher than the rest.
     let up = sqrt(2.0 * G * s.height);
-    var way = tips(s, age, fast) + vec2(0.0, up * max(age, 0.0) * 0.35 * (narrow - 0.6));
+    var way = tips(s, age, fast, its.y) + vec2(0.0, up * max(age, 0.0) * 0.35 * (narrow - 0.6));
     let flow = normalize(vec3(0.0, up - G * max(age, 0.0), 0.0) - away * s.radius);
     // Thick in the middle, and it thins out as it falls.
-    let thick = 0.55 * s.size * sqrt(saturate(4.0 * way_back * (1.0 - 0.6 * way_back))) * sqrt(saturate(1.05 - part * part))
-        * mix(1.0, 0.35, smoothstep(0.3, 1.0, age / s.rail)) * (0.5 + 0.5 * broad + 0.7 * (narrow - 0.4) * step(0.0, above));
+    let thick = 0.55 * s.size * sqrt(saturate(4.0 * way_back * (1.0 - 0.6 * way_back))) * saturate(1.05 - part * part) * 1.3
+        * mix(1.0, 0.35, smoothstep(0.3, 1.0, age / s.rail)) * (0.4 + 0.8 * broad + 0.7 * (narrow - 0.4) * step(0.0, above));
     // It lies on the planks, not in them.
     way.y = max(way.y + 0.12 * (narrow - 0.5) * smoothstep(0.0, 0.3, age), 0.05 - s.pours);
+    // The sea heaps up before the edge, and this heap is what comes over it: thick, highest in the middle, and its back
+    // goes down into the sea outside.
+    let stands = smoothstep(-HEAPS, 0.1, s.ago - 0.4 * its_part(s, metres, part, 0.0).z) * (1.0 - smoothstep(0.6 * lasts, lasts + 0.2, s.ago));
+    let inside = max(way.x, 0.0) / 0.9;
+    way.y += 0.6 * s.size * stands * saturate(1.05 - part * part) * (0.35 + 0.9 * broad) * exp(-inside * inside) * mix(0.25, 1.0, step(0.0, above));
+    let behind = min(way.x, 0.0);
+    way.y -= 0.9 * behind * behind;
     // Toward its ends the wave is lower.
     way.y -= 0.35 * s.height * part * part * (1.0 - smoothstep(0.0, 0.3, age));
     let place = s.place + s.water * s.ago + along * metres * (1.0 + 0.12 * max(age, 0.0)) - away * way.x + vec3(0.0, way.y, 0.0)
-        + cross(along, flow) * sign(cross(along, flow).y) * max(above * 0.5 * thick, -0.15);
+        + cross(along, flow) * sign(cross(along, flow).y) * max(above * 0.5 * thick, -0.15) * any;
     out.world = place;
     out.position = position_world_to_clip(place);
     out.uv = vec4(metres, born * s.radius * 1.6, at.x, born / lasts);
-    out.state = vec3(age / s.rail, s.much * smoothstep(0.0, 0.12, s.ago + s.push.x), 3.0);
+    out.state = vec3(age / s.rail, s.much * any * smoothstep(0.0, 0.15, s.ago + max(s.push.x, HEAPS)), 3.0);
     out.out_of = vec4(-away, 0.0);
     // The seconds of its fall, to know where outside it begins.
     out.right = vec3(s.rail / max(s.push.x, BACK / s.radius), 0.0, s.seed);
     out.up = flow;
     return out;
+}
+
+/// How far out from where a wave met a hull water has to stay that is `up` metres above that, so that it doesn't come
+/// through the planks: a hull gets wider toward its rail. Above that the way in is free.
+fn planks(s: Strike, up: f32, beside: f32) -> f32 {
+    if s.rail <= 0.0 {
+        return -100.0;
+    }
+    let wide = s.radius * smoothstep(-0.3 * s.rail, 0.9 * s.rail, up) + beside;
+    return mix(wide, -100.0, smoothstep(s.rail + 0.1, s.rail + 40.0, up));
 }
 
 /// Before water breaks into drops it is one sheet. `at.x` runs around the pit or along the hull, `at.y` from what left
@@ -210,10 +242,7 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
     place += s.place + s.water * born + thrown.way;
     if wall {
         let base = s.place + s.water * s.ago;
-        let clear = dot(place - base, away);
-        if clear < 0.08 && place.y - base.y < s.rail {
-            place += away * (0.08 - clear);
-        }
+        place += away * max(planks(s, place.y - base.y, 0.08) - dot(place - base, away), 0.0);
     }
     out.world = place;
     out.position = position_world_to_clip(place);
@@ -303,9 +332,10 @@ fn vertex(in: Vertex) -> Drop {
         let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
         let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
         let metres = part * s.half * 1.25;
-        let leaves_at = s.slender * one;
-        let ahead = 1.0 - 0.35 * part * part;
-        let fast = ahead * (0.7 + 0.6 * noise(vec3(metres * 0.8, leaves_at * 1.7, s.seed * 1.37)));
+        let late = its_part(s, metres, part, 0.0).z;
+        let leaves_at = late + max(s.slender - late, 0.0) * one;
+        let its_way = its_part(s, metres, part, leaves_at);
+        let fast = its_way.x;
         starts = along_hull * metres;
         radial = -away_from_hull;
         slows = 4.0;
@@ -313,7 +343,7 @@ fn vertex(in: Vertex) -> Drop {
         size = s.size * mix(0.07, 0.26, pow(chance(card, seed, 5u), 2.0));
         if kind < 9u {
             // Most stay close to it, some are thrown high above it.
-            let up = fastest * mix(0.9, 1.7, two * two);
+            let up = its_way.y * fastest * mix(0.9, 1.8, two * two);
             born = leaves_at;
             leads = -away_from_hull * s.radius * fast * mix(0.7, 1.45, three) + vec3(0.0, up, 0.0) + along_hull * 0.7 * (part + chance(card, seed, 10u) - 0.5);
             // The first of it is torn from the start.
@@ -421,9 +451,9 @@ fn vertex(in: Vertex) -> Drop {
         // Nothing flies through the planks. Only above the rail does the wind carry it across the deck.
         let base = s.place + s.water * s.ago;
         let clear = dot(place - base, away_from_hull);
-        let least = 0.06 + 0.35 * three * s.size;
-        if clear < least && place.y - base.y < s.rail {
-            if velocity.y < 0.0 && clear < -0.3 {
+        let least = planks(s, place.y - base.y, 0.06 + 0.35 * three * s.size);
+        if clear < least {
+            if velocity.y < 0.0 && clear < least - 0.4 && place.y - base.y < s.rail {
                 return out;
             }
             place += away_from_hull * (least - clear);
@@ -591,9 +621,11 @@ fn poured(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel
     let outside = 1.0 - smoothstep(-1.1, -0.7, age * in.right.x);
     let tears = -0.05 + 0.42 * smoothstep(0.1, 1.0, age) + 0.6 * ends + 0.45 * first + 0.6 * last + 0.7 * outside;
     // Fine drops along the edges, so they end softly.
-    let whole = smoothstep(tears - 0.1, tears + 0.3, water + 0.25 * (here.z - 0.5)) * in.state.y;
-    let beaten = smoothstep(0.35, 0.9, smoothstep(-0.2, 0.5, age) + 0.8 * (high - 0.3) + 0.4 * first);
-    let white = max(beaten, 0.8 * (1.0 - smoothstep(0.1, 0.45, water - tears)) * smoothstep(-0.4, 0.1, age));
+    // What has reached the planks belongs to the water there.
+    let whole = smoothstep(tears - 0.12, tears + 0.42, water + 0.25 * (here.z - 0.5)) * in.state.y * (1.0 - 0.85 * smoothstep(0.7, 1.0, age));
+    // Only where it is torn it is white. The rest stays the sea's own water to the end.
+    let beaten = smoothstep(0.5, 1.0, 0.45 * smoothstep(0.1, 1.0, age) + 0.9 * (high - 0.3) + 0.35 * first + 0.3 * last);
+    let white = max(beaten, 0.85 * (1.0 - smoothstep(0.03, 0.26, water - tears)) * smoothstep(-0.4, 0.1, age));
 
     // The slope of its lumps, along its way and across it.
     let skin = cross(across, down);
@@ -609,7 +641,7 @@ fn poured(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel
     var out: Skin;
     out.normal = normalize(normal + white * vec3(0.0, 0.35, 0.0));
     // Light goes in and out of beaten water many times: bright on its lumps, blue-green and dark between them.
-    out.color = mix(vec3(0.03, 0.1, 0.09), mix(vec3(0.2, 0.29, 0.3), vec3(0.8, 0.83, 0.84), smoothstep(0.15, 0.75, water)), white);
+    out.color = mix(vec3(0.05, 0.13, 0.115), mix(vec3(0.2, 0.29, 0.3), vec3(0.66, 0.7, 0.71), smoothstep(0.15, 0.75, water)), white);
     out.rough = mix(0.08, 0.6, white);
     out.hides = whole * mix(deep, 0.94, white);
     out.shows = whole * mix(max(deep, 0.7), 0.97, white);
