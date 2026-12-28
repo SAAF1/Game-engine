@@ -1304,3 +1304,26 @@ savings didn't bring it; I overlooked it in job 62. It lies along a wave, seawar
 green. My guess, not tried: the seam where the water at the beach meets the open sea, which may pull apart in high waves.
 I found no slit in the two pictures of job 58 that I looked at, but those show other moments, so I can't say when it began.
 Picture job64-two-savings-at-the-beach.jpg: this job, the same closer, and job 62 closer.
+
+Job 65-four-large-ships-800-men-each: the build failed (bigger.rs:155, missing field `pump`), so nothing was measured.
+
+Job 66-four-large-ships-800-men-each (2560x1440, Medium, plugged in, no swap, no errors, no hangs; heat not watched)
+PICTURES: all ships in view stand upright with their masts up, and our own deck is level with its crew standing on it. More
+men stand below, seen through the hatch. In one picture three other ships can be seen at once. The crews of the others are
+too small or hidden to judge, but for one early picture with a row of men behind another ship's side.
+I missed the job itself, because my helper was still waiting for job 65. So the pictures are from a second run of the same
+program and options, 03:51 to 03:53, with the loop idle. It gave nearly the same times (frame 85.75, card 32.98).
+Middle of 2 rounds, ms:
+                              frame    main thread   card     men that move
+  everything                  85.31    60.07         31.88    2841 of 3200
+  every man kept up to date   124.92   85.52         37.73    3200
+  100 men                     37.91    29.98         22.06    81
+  without men                 36.21    28.48         21.94    0
+  1280 x 720                  87.78    62.01         29.42    2574
+- That is about 12 pictures a second. Job 53 had 351 ms, main thread 333, card 41, but with the older ship file, and the men
+  weren't placed only where they have room. So not all of the gain has to come from the men's savings.
+- Not keeping every man up to date saves 38.68 ms of the frame (38.68 to 44.27).
+- The men cost 46.95 ms of the frame. The main thread is the limit, not the card: fewer pixels change nothing (0.35).
+- Without men the main thread still takes 28.48, against 9.57 for four ships of normal size in job 61.
+- Water on deck reached 26 m3 and then fell again.
+- I didn't measure how fast the scene ran against real time.
