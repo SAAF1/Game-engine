@@ -143,6 +143,8 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 
 The others with one last step, which is off since. So 60 pictures a second (16.7 ms) hold in the calm and the breeze, not yet in a battle.
 
+**Mac job 34 hung the owner's Mac.** Part `j` lets the waves stand still right after rays. Rays leave no corners behind, so the mesh's list of corners ran to 4 billion entries (103 GB asked for at once, seen here too). Only the measuring program can let waves stand still. Fixed, with a test. The program now also ends itself above 8 GB of memory, when the Mac has to put 4 GB more away than at the start, or when a picture takes over 30 seconds, and it waits while no window shows its pictures.
+
 **A budget for the full battle:** 14 ms on the card at 2560×1440, `Max`. A plan, not a measurement; the last column says what makes the part fit.
 
 | Part | ms | What makes it fit |
