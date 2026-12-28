@@ -1200,3 +1200,26 @@ The ways are one saving after the other, each with those above it. Beads there a
   third of size  rail-near       2   15047   26048   0.14 ±0.00   0.19 ±0.00   0.53 ±0.01   0.25 ±0.00   1.23 ±0.01   2.31 ±0.00   1.33
   third of size   rail-far       2   15047   49024   0.22 ±0.00   0.20 ±0.00   0.66 ±0.00   0.22 ±0.00   1.15 ±0.01   2.50 ±0.01   1.34
 
+
+Job 61-resting-men (2560x1440, Medium, plugged in, heat level 0, no swap, no errors)
+PART 1 IS NOT A FAIR TEST: the larger ships turn over. Do not compare its numbers with job 53.
+- The first picture shows the men standing upright on our deck, but another ship already lies on its side. About 20 s
+  later our own deck is under walls of water. Later pictures show men hanging upside down from the deck. "Water on
+  deck" reads 11,417 to 31,672 m3.
+- For the record: frame 324.31 ms (122.27 to 410.00), card 33.82, main thread 322.29, 0.31 of real speed (22 s in
+  69.9 s). Job 53: 351 / 41 / 333 / 0.29. All 3200 men count as moving, so none rest. I guess that is because of the
+  turning over. Without any men the main thread still takes 280.78 ms.
+- Likely cause, from reading the code only, not tried: bench/bigger.rs copy() enlarges center_of_mass, float.columns,
+  interior_mask, sockets and colliders. The ship file in use since job 57 also has float.slices (bow -14.999, stern
+  14.999, count 24) and holes, and copy() does not enlarge those. The slices would then still be for a 30 m ship under
+  a 57 m hull. Job 53 used the older file, without slices, and stayed upright.
+PART 2, four ships, 400 men in all, is fair:
+- Frame 19.45 ms (19.03 to 19.92), card 18.72, main thread 14.12, real speed (38 s in 38.0 s).
+  Job 59: frame 19.56, main thread 14.10. So no gain from resting that I can measure.
+- 379 men move with everything on, so few rest here. At 1280x720 it is 263.
+- Changes to the frame: every man kept up to date +1.96 (main thread 16.32), without men -1.67 (main thread 9.57),
+  100 men -1.00, 1280x720 -2.55.
+- The men stand upright on the deck and look normal. From still pictures 0.2 s apart I can't judge their walking or
+  swaying. The pale patches on their necks are still there.
+Picture job61-resting-men.jpg. Top row: larger ships early on, then about 20 s later. Next two rows: part 2, 0.2 s
+apart. Below: more pictures from both parts, among them the men hanging upside down.
