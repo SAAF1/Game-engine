@@ -8,6 +8,7 @@ import bevy_pbr::render::{
     pbr_types::PbrInput,
 };
 import bevy_pbr::render::mesh_functions::get_tag;
+import super::super::smoke::flashes::lit_by_flashes;
 import super::dyes::{Dyes, choice, dyed, is_scalp};
 import super::common::{Lamp, lamp, lamps, slope_of, sun, way};
 
@@ -77,7 +78,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // What bounces about in a crease comes out red.
     p.diffuse_occlusion *= pow(vec3(max(deep, 0.01)), vec3(-0.25, 0.05, 0.1));
 
-    var color = apply_pbr_lighting(p);
+    var color = apply_pbr_lighting(p) + vec4(lit_by_flashes(p), 0.0);
 
     if full && settings.w > 0.0 {
         var more = vec3(0.0);

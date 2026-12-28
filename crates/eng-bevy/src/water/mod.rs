@@ -34,6 +34,7 @@ use crate::cinema::{Air, Rain, Rainy, falls_or_drips, rings};
 use crate::look::Look;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
+use crate::smoke::{FLASHES, add_flashes};
 use crate::surface::HowWet;
 
 use bevy::{
@@ -327,6 +328,9 @@ struct WaterMaterial {
     climbs: Handle<ShaderBuffer>,
     #[storage(16, read_only)]
     motions: Handle<ShaderBuffer>,
+    /// See [`FLASHES`].
+    #[storage(120, read_only)]
+    flashes: Handle<ShaderBuffer>,
 }
 
 /// Whether the water reflects ships. Off by default; `--mirror` of `cargo xtask shot` and `view` turns it on.
@@ -669,6 +673,7 @@ impl Plugin for WaterPlugin {
         crate::character::load_lamps(app);
         embedded_asset!(app, "water.wesl");
         crate::drops::add(app);
+        add_flashes(app);
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))
             .init_resource::<film::Bursts>()
             .init_resource::<WaterChecks>()
@@ -803,6 +808,7 @@ fn spawn(
         points: view_grid.points.clone(),
         climbs: view_grid.climbs.clone(),
         motions: view_grid.motions.clone(),
+        flashes: FLASHES,
         keep_every_pixel: false,
         traced_twice: false,
         without_second_look: false,

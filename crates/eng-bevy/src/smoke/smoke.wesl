@@ -1,16 +1,10 @@
 // See mod.rs and draw.rs. Every puff is a card that shows a stored picture, lit from six sides.
+import super::flashes::Flashes;
 import super::super::cinema::air::{Air, light_left, sunlit};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
 const PI = 3.14159265;
-
-struct Flash {
-    place: vec3<f32>,
-    size: f32,
-    candelas: vec3<f32>,
-    spare: f32,
-}
 
 struct Smoke {
     air: Air,
@@ -19,8 +13,7 @@ struct Smoke {
     nits: f32,
     sun: vec3<f32>,
     puffs: u32,
-    flashes: array<Flash, 16>,
-    lit: u32,
+    flashes: Flashes,
 }
 
 struct Puff {
@@ -143,11 +136,12 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
 
     var sum = vec3(0.0);
     var sides = vec3(0.0);
-    for (var i = 0u; i < terms.lit; i++) {
-        let flash = terms.flashes[i];
+    for (var i = 0u; i < terms.flashes.count; i++) {
+        let flash = terms.flashes.list[i];
         let way = flash.place - inside;
         let far = dot(way, way) + flash.size * flash.size;
-        let light = flash.candelas * (exp(-0.12 * sqrt(far)) / far);
+        // Most of it is lost in the smoke right around the fire.
+        let light = flash.candelas * (0.3 * exp(-0.12 * sqrt(far)) / far);
         sum += light;
         sides += light.r * way / sqrt(far);
     }
@@ -215,19 +209,25 @@ fn puff(in: Card) -> @location(0) vec4<f32> {
     let thick = puff.thick * cover * shown * smoothstep(0.2, 1.2, middle);
     let covered = 1.0 - exp(-thick);
 
-    let plus = stored.ahead.rgb / max(cover, 0.02);
-    let minus = stored.behind.rgb / max(cover, 0.02);
+    // Squared, or the billows hardly show: the stored light has been scattered too often.
+    let from_ahead = stored.ahead.rgb / max(cover, 0.02);
+    let from_behind = stored.behind.rgb / max(cover, 0.02);
+    // The light from in front was stored without any billows. Where little light gets in from the sides is a crease.
+    let sides = 0.25 * (from_ahead.x + from_ahead.y + from_behind.x + from_behind.y);
+    let open = min(1.35 * sides, 1.0);
+    let plus = 0.72 * vec3(from_ahead.xy * from_ahead.xy, open * open * sqrt(open));
+    let minus = 0.72 * from_behind * from_behind;
     let all = dot(plus + minus, vec3(1.0 / 6.0));
     let turned = (plus - minus) / 6.0;
     var light = in.sun.rgb * from_way(in.to_sun, plus, minus);
     let sky = in.sky * all + in.sky_up * dot(turned, in.up) + in.sky_level * dot(turned, in.level);
-    light += max(sky, vec3(0.0)) * 1.25 * in.sun.a;
+    light += max(sky, vec3(0.0)) * 1.2 * in.sun.a;
     let one_side = dot(in.to_flash, in.to_flash);
     light += in.flash * (from_way(in.to_flash, plus, minus) + (1.0 - min(one_side, 1.0)) * all);
     var color = light * puff.color * covered;
     // Fire shines whether or not it covers anything.
     let hot = stored.behind.a;
-    color += puff.fire * view.exposure * shown * hot * hot * vec3(1.0, 0.2 + 0.55 * hot, 0.02 + 0.5 * hot * hot);
+    color += puff.fire * view.exposure * shown * hot * hot * vec3(1.0, 0.12 + 0.4 * hot, 0.01 + 0.12 * hot * hot);
     return vec4(color * in.haze.a + in.haze.rgb * (1.0 - in.haze.a) * covered, covered);
 }
 

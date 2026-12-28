@@ -1,8 +1,12 @@
 //! Draws the puffs into a picture of half the size, and lays that over the scene.
 
-use super::{FLASHES, Flash, NoSmoke, Puff, Puffs, STEPS, Smokes, gather, spread};
+use super::{
+    NoSmoke, Puff, Puffs, STEPS, Smokes, add_flashes,
+    flashes::{List, send},
+    gather, spread,
+};
 use crate::{
-    cinema::{Air, Haze},
+    cinema::{Air, Haze, add_air},
     play::Trails,
     scene::SceneSet,
 };
@@ -57,8 +61,7 @@ pub struct SmokeTerms {
     /// Lux.
     sun: Vec3,
     puffs: u32,
-    flashes: [Flash; FLASHES],
-    lit: u32,
+    flashes: List,
 }
 
 #[derive(Component)]
@@ -137,13 +140,15 @@ pub(crate) struct SmokePlugin;
 impl Plugin for SmokePlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "smoke.wesl");
+        add_air(app);
+        add_flashes(app);
         app.init_resource::<Smokes>()
             .init_resource::<NoSmoke>()
             .init_resource::<Puffs>()
             .add_plugins((SyncComponentPlugin::<Smoky>::default(), UniformComponentPlugin::<SmokeTerms>::default()))
             .add_systems(
                 Update,
-                (gather.run_if(resource_exists::<Trails>), load, spread).chain().in_set(SceneSet::Draw),
+                (gather.run_if(resource_exists::<Trails>), load, spread, send).chain().in_set(SceneSet::Draw),
             );
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -169,8 +174,7 @@ fn extract(
     if some {
         buffer.0.set(puffs.puffs.clone());
     }
-    let mut flashes = [Flash::default(); FLASHES];
-    flashes[..puffs.flashes.len()].copy_from_slice(&puffs.flashes);
+    let flashes = List::from(&puffs.flashes[..]);
     for (entity, smoky, haze) in &cameras {
         if !some {
             commands.entity(entity).remove::<(SmokeTerms, SmokeSky)>();
@@ -184,7 +188,6 @@ fn extract(
             sun: smoky.sun,
             puffs: puffs.puffs.len() as u32,
             flashes,
-            lit: puffs.flashes.len() as u32,
         };
         commands.entity(entity).insert((terms, SmokeSky(smoky.sky.id())));
     }

@@ -18,6 +18,8 @@ import super::splash::{left_by, Left, Mark};
 import super::rise::{Rises, RISE_REACH, STATIONS, behind_edge, rise_at, rise_station, unevenness};
 @if(!PREPASS_PIPELINE)
 import super::lamplight::lamp_glints;
+@if(!PREPASS_PIPELINE)
+import super::super::smoke::flashes::lit_by_flashes;
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
 import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, random, size_of, unpacked, Bed, RISING, ShoreTerm};
 @if(PREPASS_PIPELINE)
@@ -3194,6 +3196,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
     @if(!SEA_NO_LIGHT)
     light += vec4(lamp_glints(pbr) * (view.exposure * (1.0 - bubbles) * open), 0.0);
+    light += vec4(lit_by_flashes(pbr) * open, 0.0);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * share * water.open, 0.0);
     @if(!SEA_NO_GLINTS)

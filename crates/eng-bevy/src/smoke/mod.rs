@@ -4,9 +4,11 @@
 //! of every puff follow from that, the wind and the time. So a moment looks the same however one got there.
 
 mod draw;
+mod flashes;
 
 pub(crate) use draw::SmokePlugin;
 pub use draw::Smoky;
+pub(crate) use flashes::{FLASHES, Flash, add_flashes};
 
 use crate::{
     play::Trails,
@@ -55,20 +57,6 @@ struct Puff {
     fire: f32,
 }
 
-/// A moment's light that fire throws on everything around it.
-#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Flash {
-    /// In Bevy's space.
-    place: Vec3,
-    /// Metres. Light doesn't get stronger nearer than this.
-    size: f32,
-    candelas: Vec3,
-    spare: f32,
-}
-
-/// Flashes that light things at the same time.
-pub(crate) const FLASHES: usize = 16;
-
 /// The puffs in the picture, the farthest first, and the flashes, the strongest first.
 #[derive(Resource, Default, Clone)]
 struct Puffs {
@@ -85,7 +73,7 @@ const GLOWS: f64 = 0.3;
 /// Seconds after which air has taken smoke along.
 const TAKEN: f64 = 0.8;
 /// How fast smoke mixes with the air around it, m²/s.
-const MIXES: f64 = 0.35;
+const MIXES: f64 = 0.8;
 
 /// From 0 to 1, always the same for the same numbers.
 fn random(seed: u64, i: u32, which: u32) -> f64 {
@@ -124,29 +112,34 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
     let seed = seed(blown);
     // The side of a cube that holds all of it.
     let whole = smoke.amount.cbrt();
-    let reach = 2.6 * whole;
+    let reach = 1.4 * whole;
     let color = Vec3::from(smoke.color);
     let (side, over) = blown.direction.any_orthonormal_pair();
-    if smoke.heat > GLOWS && since < 0.8 {
+    // At first one card shows the fire and what it turns into. The round puffs take over from it bit by bit.
+    let fiery = smoke.heat > GLOWS;
+    if fiery && since < 3.0 {
         // The stored picture begins 8% from its left side.
-        let half = 0.75 * whole;
-        let step = f64::from(STEPS[1] - 1.0) * (since / 0.45).min(1.0);
+        let half = whole * (0.9 + 0.65 * since / (since + 0.5));
+        // The tongue shoots out far, and what is left of it is round.
+        let long = 1.0 + 0.7 * (-since / 0.12).exp();
+        let step = f64::from(STEPS[1] - 1.0) * since / (since + 0.5);
         into.push(Puff {
             place: to_render(
-                blown.place + blown.direction * (0.84 * half) + drift(blown.velocity, wind, since),
+                blown.place + blown.direction * (0.84 * half * long) + drift(blown.velocity, wind, since),
                 origin,
             ),
             radius: half as f32,
-            along: blown.direction.as_vec3(),
+            along: (blown.direction * long).as_vec3(),
             turn: 0.0,
             color,
-            thick: (4.0 * (1.0 - smooth(0.3, 0.8, since))) as f32,
+            thick: (4.0 * (1.0 - smooth(0.9, 3.0, since))) as f32,
             step: STEPS[0] + step as f32,
             last: STEPS[0] + STEPS[1] - 1.0,
             mirror: if random(seed, 99, 0) < 0.5 { -1.0 } else { 1.0 },
-            fire: (90_000.0 * smoke.heat) as f32,
+            fire: (16_000.0 * smoke.heat) as f32,
         });
     }
+    let appears = if fiery { (0.5, 1.5) } else { (0.0, 0.12) };
     for i in 0..PUFFS {
         let own = |which| random(seed, i, which);
         let age = since - smoke.lasts * own(0);
@@ -155,7 +148,9 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
         }
         // The front of it gets farthest. Air slows it down, the more the farther it is.
         let part = (f64::from(i) + 0.5) / f64::from(PUFFS);
-        let far = reach * (0.08 + 0.92 * part);
+        let shows = smooth(appears.0, appears.1, age);
+        // They come out of what the first card shows.
+        let far = reach * (0.5 + 0.5 * shows) * (0.08 + 0.92 * part) * (1.0 + 0.5 * age / (age + 2.0));
         let passed = smoke.speed * age / far;
         let gone = passed / (1.0 + passed);
         let (angle, out) = (own(1) * f64::from(TAU), own(2).sqrt());
@@ -173,20 +168,22 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
         let wind = wind * (0.72 + 0.12 * (height / 10.0).ln() + 0.08 * own(7));
         let mut place = blown.place + blown.direction * far * gone + aside + wander + DVec3::Y * rises;
         place += drift(blown.velocity, wind, age);
+        let step = 14.0 + 49.0 * age / (age + 9.0);
+        // In the later steps the puff fills more of its card.
+        let fills = 0.42 + 0.36 * smooth(10.0, 50.0, step);
         let thick = 3.5
             * (full / radius).powi(2)
-            * smooth(0.0, 0.12, age)
+            * shows
             * (-age / 45.0).exp()
             * (1.0 - smooth(0.6 * Smokes::LASTS, 0.98 * Smokes::LASTS, since));
         into.push(Puff {
             place: to_render(place, origin),
-            // The stored picture leaves room around the puff.
-            radius: (1.35 * radius) as f32,
+            radius: (radius / fills) as f32,
             along: Vec3::ZERO,
             turn: (own(8) * f64::from(TAU) + (own(9) - 0.5) * 1.2 * age.sqrt()) as f32,
             color,
             thick: thick as f32,
-            step: (3.0 + 59.0 * age / (age + 7.0)) as f32,
+            step: step as f32,
             last: STEPS[0] - 1.0,
             mirror: if own(10) < 0.5 { -1.0 } else { 1.0 },
             fire: 0.0,
@@ -203,11 +200,11 @@ fn flash(blown: &Blown, now: f64, origin: &Origin) -> Option<Flash> {
     }
     let whole = blown.smoke.amount.cbrt();
     let now = smooth(0.0, 0.015, since) * (-since / 0.09).exp() * (1.0 - smooth(0.3, 0.6, since));
-    let candelas = 3.0e4 * heat * whole * whole * now;
+    let candelas = 3e4 * heat * whole * whole * now;
     Some(Flash {
         place: to_render(blown.place + blown.direction * 0.35 * whole, origin),
         size: (0.2 * whole) as f32,
-        candelas: Vec3::new(1.0, 0.5, 0.17) * candelas as f32,
+        candelas: Vec3::new(1.0, 0.38, 0.08) * candelas as f32,
         spare: 0.0,
     })
 }
@@ -254,5 +251,5 @@ fn spread(
     all.sort_by(|a, b| b.place.distance_squared(eye).total_cmp(&a.place.distance_squared(eye)));
     let shows = |flash: &Flash| flash.candelas.x / (flash.place.distance_squared(eye) + 100.0);
     flashes.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
-    flashes.truncate(FLASHES);
+    flashes.truncate(flashes::MOST);
 }
