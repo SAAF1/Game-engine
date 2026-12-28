@@ -8,7 +8,7 @@
 | Water over the rail | New pieces, but drawn as almost nothing until they lie: under a quarter full, a bead leaves the skin and becomes a drop of 3 to 6 mm (`move.wgsl`, `joins`) | **Main fault** |
 | Spray at the rail | Old cards (`splash.rs`, `drops.wesl`). When and how much comes from the new water (`blows.rs`), the look doesn't | **Old. The curtain** |
 | How wet the ship is | Old: at most 32 round marks on deck, from splashes. The new water keeps count of what sticks to each wall (`Tank::wet`), and nothing reads it | **Not connected.** In work |
-| The sea beside the rail | Doesn't rise. The simulation lifts it by a number (`loose.rs`, `piles_up`) that nobody sees | **Missing**, so water seems to come from nowhere |
+| The sea beside the rail | Rises where a wave meets the side (`water/rise.rs`), only with loose water switched on | Built, then paused with it |
 | Hull | Pushed by the new water | Good |
 | Men, ropes, sails, sound | Don't know of it | Missing |
 

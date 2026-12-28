@@ -1,6 +1,6 @@
 # TASK: water, rain and air that look real
 
-- **Status:** Running since 2026-12-27. `@saaf1` asked to keep iterating on these overnight.
+- **Status:** The water is closed, 2026-12-28: `@saaf1` calls it good enough and moves on to [smoke and fire](TASK-smoke-and-fire.md). Water aboard is [paused](../../docs/specs/ONE-WATER.md). Only the job "Speed" still runs. Left for later: spray could be better, and glints in calm light distract a little.
 - **Lead:** the planning session, on `claude/relaxed-mccarthy-flg182`. It merges the jobs there, since they stand on the live sunset scene, and builds the version for the Mac. What goes into `main`, and how, comes after.
 - **Everything else stays paused**, except the job "Faster checks" below.
 

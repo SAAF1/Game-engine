@@ -1,10 +1,22 @@
 # One water: the trial
 
-**State:** second plan, 2026-12-28. The first (six forms, see this file's history) was itself a pile of systems. Nothing here replaces [WATER-ABOARD](./WATER-ABOARD.md) until it is measured on the Mac, seen in motion and accepted by `@saaf1`.
+**State: paused by `@saaf1` on 2026-12-28.** They watched it live on the Mac: good enough to stop, not good enough to replace anything. The sea outside is done. Decks keep [today's water](./WATER-ABOARD.md); this one stays switched off (`--loose`) and costs nothing then.
 
 `@saaf1`: "make this real water particles in a single not hodge podge system ... we don't want to end up back where we are with unreal water and hodge podge of systems duct taped together". Also: "looks like a curtain, not like liquid, especially around the hatch".
 
 Two searches that didn't know of each other came to the same answer: [ours](../research/deep-water/DESIGN.md), with a small prototype and [pictures](../pictures/2026-12-28-one-water), and [Gemini's](../research/round24/1-answer.md).
+
+## Why it was paused, for whoever takes it up again
+What `@saaf1` saw: water that clumps and slides about as white puddles, a straight dry edge beside the hatch, water that appears from nowhere on deck, none that spreads, thins out and leaves wet wood behind. The cause is the choice of method, not its tuning:
+- **A piece of 2 litres can't become thin water.** It is a ball of 16 cm, and a puddle of 5 mm would need thousands of far smaller ones. Everything tried in the drawing only hid that.
+- **The cells of 20 cm are coarser than the wood.** On narrow floors, such as the strip beside a hatch, lying water is left out of the picture (`beads/field.rs`), and that shows as a dry strip.
+- **It is born a little inside the edge.** A repair (`from_edge`) is on branch `night/liquid`, commit `1c929100`, not merged: it changes the same lines as the wave that climbs the side. Not looked at in motion.
+
+Speed was not the reason: moving and drawing it cost 3.5 ms of the card and 1.9 ms of the frame on the Mac (job 87, part 8).
+
+**Try next time:** one thin layer on deck that runs downhill, thins out, drains and leaves the wood wet (`eng_ocean::basin` solves those equations already, on squares of 20 cm; it needs about 10 cm and a new drawing), and pieces only in the air, with one exact handover between the two. Say first to `@saaf1` that this is two kinds of water and not one.
+
+**Worth keeping as it is:** the sea that climbs a side (`water/rise.rs`, only with loose water so far), wet wood that dries (`beads/damp.rs`), and the exact book. The last drawing work, thin water that keeps together and `--no-splashes` to compare, is on the same branch.
 
 ## The idea
 **All loose water is one kind of thing: pieces of a few litres. The processor moves them, and they are the only truth. The card only draws them.** A millilitre is in exactly one of three forms:
