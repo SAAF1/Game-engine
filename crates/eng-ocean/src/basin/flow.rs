@@ -137,7 +137,9 @@ struct Door {
     foam: f64,
 }
 
-/// One line of squares, along x or along z, while water runs along it.
+/// One line of squares, along x or along z, while water runs along it. What it holds is kept in full; how much crosses
+/// each edge is worked out in half the digits, several edges at once. What one square loses the other gets, so nothing is
+/// lost by that.
 #[derive(Clone, Default)]
 struct Line {
     depth: Vec<f64>,
@@ -146,62 +148,97 @@ struct Line {
     side: Vec<f64>,
     foam: Vec<f64>,
     floor: Vec<f64>,
-    speed: Vec<f64>,
-    /// How much depth, surface and speed change within each square.
-    slopes: Vec<[f64; 3]>,
-    /// Depth and speed half a go later.
-    later: Vec<[f64; 2]>,
+    /// With a wall added at either end: depth, floor, speed, and 1 where water can be.
+    deep: Vec<f32>,
+    ground: Vec<f32>,
+    speed: Vec<f32>,
+    open: Vec<f32>,
+    /// At each edge: how much the floor seems to rise to the next square, and how hard water is pressed on it.
+    rises: Vec<f32>,
+    press: Vec<f32>,
+    /// How much the surface rises within each square.
+    higher: Vec<f32>,
+    /// What stands on either side of each edge, half a go later.
+    before: Sides,
+    after: Sides,
     /// What crosses the edge before each square and the one after the last: water, and the push on either side.
-    edges: Vec<[f64; 3]>,
+    water: Vec<f32>,
+    push_before: Vec<f32>,
+    push_after: Vec<f32>,
+    /// Depth of each square half a go later.
+    later: Vec<f32>,
     doors: Vec<Door>,
     /// What comes in with the water at each edge: its speed to the side and its foam.
     brings: Vec<[f64; 2]>,
 }
 
-/// One side of an edge: depth, speed across the edge and height of the floor.
+/// One side of every edge: depth, speed across the edge and height of the floor.
+#[derive(Clone, Default)]
+struct Sides {
+    depth: Vec<f32>,
+    speed: Vec<f32>,
+    floor: Vec<f32>,
+}
+
+impl Sides {
+    fn clear(&mut self, count: usize) {
+        for list in [&mut self.depth, &mut self.speed, &mut self.floor] {
+            list.clear();
+            list.resize(count, 0.0);
+        }
+    }
+}
+
+/// One side of an edge.
 #[derive(Clone, Copy)]
 struct Side {
-    depth: f64,
-    speed: f64,
-    floor: f64,
+    depth: f32,
+    speed: f32,
+    floor: f32,
+}
+
+// Without what the standard ones do about numbers that aren't any, which costs more than all the rest.
+#[inline(always)]
+fn least(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+#[inline(always)]
+fn most(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
 }
 
 /// How much something changes within a square, from how much it differs from the one before and to the one after. Never
 /// makes a new high or low (van Leer 1977).
 #[inline(always)]
-fn slope(before: f64, after: f64) -> f64 {
-    if before * after <= 0.0 {
-        return 0.0;
-    }
-    let most = 2.0 * before.abs().min(after.abs());
-    (0.5 * (before + after).abs()).min(most) * before.signum()
+fn slope(before: f32, after: f32) -> f32 {
+    let steepest = 2.0 * least(before.abs(), after.abs());
+    let slope = least(0.5 * (before + after).abs(), steepest).copysign(before);
+    if before * after > 0.0 { slope } else { 0.0 }
 }
 
 /// What crosses an edge in a second, and how it pushes the water before it and after it. `press` is how hard water is
 /// pressed on the floor, m/s².
 #[inline(always)]
-fn cross(press: f64, a: Side, b: Side) -> [f64; 3] {
+fn cross(press: f32, a: Side, b: Side) -> [f32; 3] {
+    const FILM: f32 = THIN as f32;
     let tops = [a.floor + a.depth, b.floor + b.depth];
     // The height of the threshold between them.
-    let sill = a.floor.max(b.floor).min(tops[0].min(tops[1]));
-    let deep = [(tops[0] - sill).min(a.depth), (tops[1] - sill).min(b.depth)];
+    let sill = least(most(a.floor, b.floor), least(tops[0], tops[1]));
+    let deep = [least(tops[0] - sill, a.depth), least(tops[1] - sill, b.depth)];
     let wave = [(press * deep[0]).sqrt(), (press * deep[1]).sqrt()];
     // The fastest news to either side. Into the dry a front runs twice as fast as a wave.
-    let dry = [deep[0] <= THIN, deep[1] <= THIN];
-    let first = if dry[0] { b.speed - 2.0 * wave[1] } else { (a.speed - wave[0]).min(b.speed - wave[1]) }.min(0.0);
-    let last = if dry[1] { a.speed + 2.0 * wave[0] } else { (a.speed + wave[0]).max(b.speed + wave[1]) }.max(0.0);
+    let first = least(a.speed - wave[0], b.speed - wave[1]);
+    let first = least(if deep[0] <= FILM { b.speed - 2.0 * wave[1] } else { first }, 0.0);
+    let last = most(a.speed + wave[0], b.speed + wave[1]);
+    let last = most(if deep[1] <= FILM { a.speed + 2.0 * wave[0] } else { last }, 0.0);
     let runs = [deep[0] * a.speed, deep[1] * b.speed];
     let half = 0.5 * press;
     let push = [runs[0] * a.speed + half * deep[0] * deep[0], runs[1] * b.speed + half * deep[1] * deep[1]];
-    let wide = last - first;
-    let (water, push) = if wide > 1e-12 {
-        (
-            (last * runs[0] - first * runs[1] + first * last * (deep[1] - deep[0])) / wide,
-            (last * push[0] - first * push[1] + first * last * (runs[1] - runs[0])) / wide,
-        )
-    } else {
-        (0.0, 0.0)
-    };
+    // Never nothing, so that it can be divided by. Where it would be, so is all that is divided.
+    let wide = most(last - first, 1e-9);
+    let water = (last * runs[0] - first * runs[1] + first * last * (deep[1] - deep[0])) / wide;
+    let push = (last * push[0] - first * push[1] + first * last * (runs[1] - runs[0])) / wide;
     // Less what holds level water still.
     let before = half * (a.depth * a.depth - (a.depth + deep[0]) * (sill - a.floor)) - push;
     let after = push - half * (b.depth * b.depth - (b.depth + deep[1]) * (sill - b.floor));
@@ -214,124 +251,9 @@ impl Line {
     /// `flows`, times `weight`. Returns what came in and what left, as depths of a square.
     fn go(&mut self, ends: [[f64; 2]; 2], size: f64, part: f64, flows: &mut [f64], weight: f64) -> [f64; 2] {
         let count = self.depth.len();
-        let solid = f64::from(SOLID);
-        let felt = |edge: usize| {
-            let share = edge as f64 / count as f64;
-            let [pull, press] = [0, 1].map(|k| ends[0][k] + (ends[1][k] - ends[0][k]) * share);
-            // How much the floor seems to rise from one square to the next, and the press.
-            (-pull / press * size, press)
-        };
-        self.speed.clear();
-        self.speed.extend(self.depth.iter().zip(&self.run).map(|(d, run)| if *d > THIN { run / d } else { 0.0 }));
-        let (depth, speed, floor) = (&self.depth, &self.speed, &self.floor);
-
-        // Second order: how water changes within each square. Not beside a wall or the dry.
-        self.slopes.clear();
-        self.slopes.resize(count, [0.0; 3]);
-        self.later.clear();
-        self.later.extend(depth.iter().zip(speed).map(|(depth, speed)| [*depth, *speed]));
-        for i in 1..count.max(1) - 1 {
-            let near = [i - 1, i, i + 1];
-            if near.iter().any(|i| depth[*i] <= THIN || floor[*i] >= solid) {
-                continue;
-            }
-            let ((before, press), (after, _)) = (felt(i), felt(i + 1));
-            let tops = near.map(|i| floor[i] + depth[i]);
-            self.slopes[i] = [
-                slope(depth[i] - depth[i - 1], depth[i + 1] - depth[i]),
-                slope(tops[1] - tops[0] + before, tops[2] - tops[1] + after),
-                slope(speed[i] - speed[i - 1], speed[i + 1] - speed[i]),
-            ];
-            let [deeper, higher, faster] = self.slopes[i];
-            let (d, v) = (depth[i], speed[i]);
-            let thinner = d - 0.5 * part * (v * deeper + d * faster);
-            if thinner > 0.5 * deeper.abs() {
-                self.later[i] = [thinner, v - 0.5 * part * (v * faster + press * higher)];
-            } else {
-                self.slopes[i] = [0.0; 3];
-            }
-        }
-
-        self.edges.clear();
-        for edge in 0..=count {
-            let (rises, press) = felt(edge);
-            // Either side of the edge, half a go later, seen from the floor in the middle of the square before it.
-            let side = |i: usize, way: f64, lifted: f64| {
-                let [deeper, higher, faster] = self.slopes[i];
-                let [depth, speed] = self.later[i];
-                let (depth, speed) = (depth + way * 0.5 * deeper, speed + way * 0.5 * faster);
-                Side { depth, speed, floor: lifted + way * 0.5 * (higher - deeper) }
-            };
-            let wet = |i: usize| depth[i] > 0.0;
-            let mirrored = |side: Side| Side { speed: -side.speed, ..side };
-            let walls = [edge == 0 || floor[edge - 1] >= solid, edge == count || floor[edge] >= solid];
-            self.edges.push(match walls {
-                [true, true] => [0.0; 3],
-                // A wall is the same water coming the other way.
-                [true, false] if wet(edge) => {
-                    let b = side(edge, -1.0, 0.0);
-                    [0.0, 0.0, cross(press, mirrored(b), b)[2]]
-                }
-                [false, true] if wet(edge - 1) => {
-                    let a = side(edge - 1, 1.0, 0.0);
-                    [0.0, cross(press, a, mirrored(a))[1], 0.0]
-                }
-                [false, false] if wet(edge - 1) || wet(edge) => {
-                    let lifted = floor[edge] - floor[edge - 1] + rises;
-                    cross(press, side(edge - 1, 1.0, 0.0), side(edge, -1.0, lifted))
-                }
-                _ => [0.0; 3],
-            });
-        }
-
-        self.brings.clear();
-        self.brings.resize(count + 1, [0.0; 2]);
-        for door in &self.doors {
-            let edge = door.edge;
-            let i = if door.after { edge - 1 } else { edge };
-            let press = felt(edge).1;
-            // As if the way out were always ahead.
-            let way = if door.after { 1.0 } else { -1.0 };
-            let inside = Side { depth: depth[i], speed: way * speed[i], floor: floor[i] };
-            let level = door.level.max(door.sill);
-            let outside = Side { depth: level - door.sill, speed: way * door.speed[0], floor: door.sill };
-            let top = inside.floor + inside.depth;
-            if top <= door.sill && outside.depth <= 0.0 {
-                continue;
-            }
-            let [water, push, _] = cross(press, inside, outside);
-            let [_, wall, _] = cross(press, inside, Side { speed: -inside.speed, ..inside });
-            // Through a hole that is all under water it is pressed (Torricelli).
-            let most = 0.6 * (door.lid - door.sill) * (2.0 * press * (top.max(door.sill) - level).abs()).sqrt();
-            // Over an edge, with all the water behind it that it needs, it runs as over a weir.
-            let from = if water > 0.0 { inside } else { outside };
-            let high = from.floor + from.depth - door.sill + from.speed * from.speed / (2.0 * press);
-            let most = most.min(0.544 * press.sqrt() * high.max(0.0).powi(3).sqrt());
-            let share = door.share * if water.abs() > most { most / water.abs() } else { 1.0 };
-            let water = water * share;
-            let edge = &mut self.edges[edge];
-            edge[0] += way * water;
-            edge[if door.after { 1 } else { 2 }] += way * (push - wall) * share;
-            if water < 0.0 {
-                self.brings[door.edge][0] += -water * door.speed[1];
-                self.brings[door.edge][1] += -water * door.foam;
-            }
-            flows[door.number] -= water * weight;
-        }
-
-        // No square gives more than it has.
-        for i in 0..count {
-            let gives = (self.edges[i + 1][0].max(0.0) + (-self.edges[i][0]).max(0.0)) * part;
-            if gives > self.depth[i] {
-                let most = self.depth[i] / gives;
-                if self.edges[i + 1][0] > 0.0 {
-                    self.edges[i + 1][0] *= most;
-                }
-                if self.edges[i][0] < 0.0 {
-                    self.edges[i][0] *= most;
-                }
-            }
-        }
+        self.edges(ends, size as f32, part as f32);
+        self.through(flows, weight);
+        self.no_more_than_there_is(part);
 
         // By now it is known how much really passes.
         let mut book = [0.0; 2];
@@ -339,36 +261,196 @@ impl Line {
             if self.doors[..n].iter().any(|other| other.edge == door.edge) {
                 continue;
             }
-            let out = self.edges[door.edge][0] * if door.after { part } else { -part };
+            let out = f64::from(self.water[door.edge]) * if door.after { part } else { -part };
             book[usize::from(out > 0.0)] += out.abs();
         }
 
         let mut came = [0.0; 2];
         for i in 0..count {
-            if self.floor[i] >= solid {
+            if self.open[i + 1] == 0.0 {
                 came = [0.0; 2];
                 continue;
             }
-            if self.edges[i][0] > 0.0 && self.brings[i] != [0.0; 2] {
+            let [comes, goes] = [self.water[i], self.water[i + 1]].map(f64::from);
+            if comes > 0.0 && self.brings[i] != [0.0; 2] {
                 came = self.brings[i];
             }
-            let water = self.edges[i + 1][0];
             // What it carries. `i + 1` still has what it had.
-            let from = if water > 0.0 { i } else { (i + 1).min(count - 1) };
-            let each = if water != 0.0 && self.depth[from] > 0.0 { water / self.depth[from] } else { 0.0 };
-            let mut goes = [self.side[from] * each, self.foam[from] * each];
-            if water < 0.0 && self.brings[i + 1] != [0.0; 2] {
-                goes = self.brings[i + 1].map(|brings| -brings);
+            let from = if goes > 0.0 { i } else { (i + 1).min(count - 1) };
+            let each = if goes != 0.0 && self.depth[from] > 0.0 { goes / self.depth[from] } else { 0.0 };
+            let mut carries = [self.side[from] * each, self.foam[from] * each];
+            if goes < 0.0 && self.brings[i + 1] != [0.0; 2] {
+                carries = self.brings[i + 1].map(|brings| -brings);
             }
-            let press = 0.5 * (felt(i).1 + felt(i + 1).1);
-            let [_, higher, _] = self.slopes[i];
-            self.run[i] += (self.edges[i][2] + self.edges[i + 1][1] - press * self.later[i][0] * higher) * part;
-            self.depth[i] = (self.depth[i] + (self.edges[i][0] - water) * part).max(0.0);
-            self.side[i] += (came[0] - goes[0]) * part;
-            self.foam[i] += (came[1] - goes[1]) * part;
-            came = goes;
+            let press = 0.5 * (self.press[i] + self.press[i + 1]);
+            let pushed = self.push_after[i] + self.push_before[i + 1] - press * self.later[i] * self.higher[i];
+            self.run[i] += f64::from(pushed) * part;
+            self.depth[i] = (self.depth[i] + (comes - goes) * part).max(0.0);
+            self.side[i] += (came[0] - carries[0]) * part;
+            self.foam[i] += (came[1] - carries[1]) * part;
+            came = carries;
         }
         book
+    }
+
+    /// What crosses each edge. All loops here are plain enough for the compiler to do several squares at once.
+    fn edges(&mut self, ends: [[f64; 2]; 2], size: f32, part: f32) {
+        const FILM: f32 = THIN as f32;
+        let count = self.depth.len();
+        let (squares, edges) = (count + 2, count + 1);
+        let from = ends[0].map(|end| end as f32);
+        let steps = [0, 1].map(|k| ((ends[1][k] - ends[0][k]) / count as f64) as f32);
+        for list in [&mut self.deep, &mut self.ground, &mut self.speed, &mut self.open] {
+            list.clear();
+            list.resize(squares, 0.0);
+        }
+        for list in [&mut self.rises, &mut self.press, &mut self.water, &mut self.push_before, &mut self.push_after] {
+            list.clear();
+            list.resize(edges, 0.0);
+        }
+        for list in [&mut self.higher, &mut self.later] {
+            list.clear();
+            list.resize(count, 0.0);
+        }
+        self.before.clear(edges);
+        self.after.clear(edges);
+
+        for (edge, (rises, press)) in self.rises.iter_mut().zip(&mut self.press).enumerate() {
+            let [pull, presses] = [from[0] + steps[0] * edge as f32, from[1] + steps[1] * edge as f32];
+            (*rises, *press) = (-pull / presses * size, presses);
+        }
+        {
+            let (depth, run, floor) = (&self.depth[..count], &self.run[..count], &self.floor[..count]);
+            let (deep, ground) = (&mut self.deep[1..][..count], &mut self.ground[1..][..count]);
+            let (speed, open) = (&mut self.speed[1..][..count], &mut self.open[1..][..count]);
+            for i in 0..count {
+                let (d, r) = (depth[i] as f32, run[i] as f32);
+                (deep[i], ground[i]) = (d, floor[i] as f32);
+                speed[i] = if d > FILM { r / most(d, FILM) } else { 0.0 };
+                open[i] = if ground[i] < SOLID { 1.0 } else { 0.0 };
+            }
+        }
+
+        // Second order: how water changes within each square. Not beside a wall or the dry.
+        {
+            let [d0, d1, d2] = [0, 1, 2].map(|at| &self.deep[at..][..count]);
+            let [f0, f1, f2] = [0, 1, 2].map(|at| &self.ground[at..][..count]);
+            let [v0, v1, v2] = [0, 1, 2].map(|at| &self.speed[at..][..count]);
+            let [o0, o1, o2] = [0, 1, 2].map(|at| &self.open[at..][..count]);
+            let [rise, next] = [0, 1].map(|at| &self.rises[at..][..count]);
+            let [press, press_next] = [0, 1].map(|at| &self.press[at..][..count]);
+            // Seen from an edge, the square before it lies on its left.
+            let left = &mut self.before;
+            let (left_d, left_v, left_f) =
+                (&mut left.depth[1..][..count], &mut left.speed[1..][..count], &mut left.floor[1..][..count]);
+            let right = &mut self.after;
+            let (right_d, right_v, right_f) =
+                (&mut right.depth[..count], &mut right.speed[..count], &mut right.floor[..count]);
+            let (higher, later) = (&mut self.higher[..count], &mut self.later[..count]);
+            for i in 0..count {
+                let wet = least(least(d0[i], d1[i]), d2[i]) > FILM;
+                let all = o0[i] * o1[i] * o2[i] > 0.0;
+                let (d, v) = (d1[i], v1[i]);
+                let tops = [f0[i] + d0[i], f1[i] + d, f2[i] + d2[i]];
+                let deeper = slope(d - d0[i], d2[i] - d);
+                let rises = slope(tops[1] - tops[0] + rise[i], tops[2] - tops[1] + next[i]);
+                let faster = slope(v - v0[i], v2[i] - v);
+                let thinner = d - 0.5 * part * (v * deeper + d * faster);
+                let smooth = if wet & all & (thinner > 0.5 * deeper.abs()) { 1.0 } else { 0.0 };
+                let (deeper, rises, faster) = (deeper * smooth, rises * smooth, faster * smooth);
+                let depth = d - 0.5 * part * (v * deeper + d * faster);
+                let speed = v - 0.5 * part * (v * faster + 0.5 * (press[i] + press_next[i]) * rises);
+                (higher[i], later[i]) = (rises, depth);
+                (left_d[i], left_v[i]) = (depth + 0.5 * deeper, speed + 0.5 * faster);
+                (right_d[i], right_v[i]) = (depth - 0.5 * deeper, speed - 0.5 * faster);
+                // Seen from the floor in the middle of the square before the edge.
+                left_f[i] = 0.5 * (rises - deeper);
+                right_f[i] = f1[i] - f0[i] + rise[i] - 0.5 * (rises - deeper);
+            }
+        }
+
+        let (a, b) = (&self.before, &self.after);
+        let (ad, av, af) = (&a.depth[..edges], &a.speed[..edges], &a.floor[..edges]);
+        let (bd, bv, bf) = (&b.depth[..edges], &b.speed[..edges], &b.floor[..edges]);
+        let [o0, o1] = [0, 1].map(|at| &self.open[at..][..edges]);
+        let press = &self.press[..edges];
+        let (water, push_before, push_after) =
+            (&mut self.water[..edges], &mut self.push_before[..edges], &mut self.push_after[..edges]);
+        for i in 0..edges {
+            // A wall is the same water coming the other way.
+            let (left, right) = (o0[i] > 0.0, o1[i] > 0.0);
+            let a = Side {
+                depth: if left { ad[i] } else { bd[i] },
+                speed: if left { av[i] } else { -bv[i] },
+                floor: if left { af[i] } else { bf[i] },
+            };
+            let b = Side {
+                depth: if right { bd[i] } else { ad[i] },
+                speed: if right { bv[i] } else { -av[i] },
+                floor: if right { bf[i] } else { af[i] },
+            };
+            let [passes, before, after] = cross(press[i], a, b);
+            water[i] = passes * o0[i] * o1[i];
+            push_before[i] = before * o0[i];
+            push_after[i] = after * o1[i];
+        }
+    }
+
+    /// Adds what passes through the openings.
+    fn through(&mut self, flows: &mut [f64], weight: f64) {
+        self.brings.clear();
+        self.brings.resize(self.water.len(), [0.0; 2]);
+        for door in &self.doors {
+            let edge = door.edge;
+            let i = if door.after { edge - 1 } else { edge };
+            let press = self.press[edge];
+            // As if the way out were always ahead.
+            let way = if door.after { 1.0 } else { -1.0 };
+            let inside =
+                Side { depth: self.depth[i] as f32, speed: way * self.speed[i + 1], floor: self.floor[i] as f32 };
+            let sill = door.sill as f32;
+            let level = door.level.max(door.sill) as f32;
+            let outside = Side { depth: level - sill, speed: way * door.speed[0] as f32, floor: sill };
+            let top = inside.floor + inside.depth;
+            if top <= sill && outside.depth <= 0.0 {
+                continue;
+            }
+            let [water, push, _] = cross(press, inside, outside);
+            let [_, wall, _] = cross(press, inside, Side { speed: -inside.speed, ..inside });
+            // Through a hole that is all under water it is pressed (Torricelli).
+            let most = 0.6 * (door.lid as f32 - sill) * (2.0 * press * (top.max(sill) - level).abs()).sqrt();
+            // Over an edge, with all the water behind it that it needs, it runs as over a weir.
+            let from = if water > 0.0 { inside } else { outside };
+            let high = from.floor + from.depth - sill + from.speed * from.speed / (2.0 * press);
+            let most = most.min(0.544 * press.sqrt() * high.max(0.0).powi(3).sqrt());
+            let share = door.share as f32 * if water.abs() > most { most / water.abs() } else { 1.0 };
+            let water = water * share;
+            self.water[edge] += way * water;
+            let pushes = if door.after { &mut self.push_before } else { &mut self.push_after };
+            pushes[edge] += way * (push - wall) * share;
+            let water = f64::from(water);
+            if water < 0.0 {
+                self.brings[edge][0] += -water * door.speed[1];
+                self.brings[edge][1] += -water * door.foam;
+            }
+            flows[door.number] -= water * weight;
+        }
+    }
+
+    /// No square gives more than it has.
+    fn no_more_than_there_is(&mut self, part: f64) {
+        for (i, depth) in self.depth.iter().enumerate() {
+            let gives = f64::from(self.water[i + 1].max(0.0) + (-self.water[i]).max(0.0)) * part;
+            if gives > *depth {
+                let most = (*depth / gives) as f32 * (1.0 - 2.0 * f32::EPSILON);
+                if self.water[i + 1] > 0.0 {
+                    self.water[i + 1] *= most;
+                }
+                if self.water[i] < 0.0 {
+                    self.water[i] *= most;
+                }
+            }
+        }
     }
 }
 
@@ -524,26 +606,41 @@ impl Basin {
     fn sweep(&mut self, felt: &Felt, outside: &[Outside], [dt, weight]: [f64; 2], along: bool, line: &mut Line) {
         let [across, rows] = self.squares.count;
         let part = dt / f64::from(self.squares.size);
+        let (runs, sides) = if along { (1, 0) } else { (0, 1) };
         // It can spread by one row to either side.
         let wide = [self.rows[0].saturating_sub(1), (self.rows[1] + 1).min(rows)];
-        // Two rows more, so that every edge that matters is within.
-        let (lines, first, step, count) = if along {
-            let from = wide[0].saturating_sub(1);
-            (0..across, from * across, across, (wide[1] + 1).min(rows) - from)
-        } else {
-            (self.rows[0]..self.rows[1], 0, 1, across)
-        };
+        let (lines, step) = if along { (0..across, across) } else { (self.rows[0]..self.rows[1], 1) };
+        let ahead = if along { self.rows } else { [0, across] };
         for number in lines {
-            let first = if along { first + number } else { number * across };
+            let start = if along { number } else { number * across };
+            // From the first wet square to the last.
+            let wet = |k: &usize| self.depth[start + k * step] > 0.0;
+            let mut wets = match (ahead[0]..ahead[1]).find(wet) {
+                Some(from) => [from, (from..ahead[1]).rev().find(wet).unwrap_or(from) + 1],
+                None => [usize::MAX, 0],
+            };
+            let doors = &self.doors[runs][number];
+            for number in doors {
+                let opening = self.openings[*number];
+                if outside.get(*number).is_some_and(|outside| outside.level > f64::from(opening.sill)) {
+                    let square = [opening.square % across, opening.square / across][runs];
+                    wets = [wets[0].min(square), wets[1].max(square + 1)];
+                }
+            }
+            if wets[1] == 0 {
+                continue;
+            }
+            // Two more on either side: it can spread by one, and every edge that matters is within.
+            let from = wets[0].saturating_sub(2);
+            let count = (wets[1] + 2).min(if along { rows } else { across }) - from;
+            let first = start + from * step;
             let squares = (0..count).map(|k| first + k * step);
-            let (runs, sides) = if along { (1, 0) } else { (0, 1) };
             line.doors.clear();
-            for number in &self.doors[runs][number] {
+            for number in doors {
                 let (opening, outside) = (self.openings[*number], outside.get(*number).unwrap_or(&Outside::DRY));
                 let square = [opening.square % across, opening.square / across][runs];
-                let from = if along { first / across } else { 0 };
-                // Those further along are out of reach of any water, or this row would be among those looked at.
                 let after = opening.out[runs] > 0;
+                // The others are out of reach of any water.
                 if square < from || square >= from + count {
                     continue;
                 }
@@ -559,10 +656,6 @@ impl Basin {
                     foam: outside.foam,
                 });
             }
-            let waits = line.doors.iter().any(|door| door.level > door.sill);
-            if !waits && squares.clone().all(|i| self.depth[i] == 0.0) {
-                continue;
-            }
             for (list, all) in [
                 (&mut line.depth, &self.depth),
                 (&mut line.run, &self.run[runs]),
@@ -575,7 +668,8 @@ impl Basin {
             }
             // What is felt at the first and the last edge. It changes evenly between them.
             let ends = [-0.5, count as f64 - 0.5].map(|k| {
-                let (x, z) = if along { (number as f64, (first / across) as f64 + k) } else { (k, number as f64) };
+                let k = from as f64 + k;
+                let (x, z) = if along { (number as f64, k) } else { (k, number as f64) };
                 let felt = self.press(felt, x, z);
                 [felt[if along { 2 } else { 0 }], felt[1]]
             });

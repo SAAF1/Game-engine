@@ -30,6 +30,9 @@ const LOOK: f64 = 0.1;
 /// Looks at each place for one trail point, the first at its own time. Blows are found at those between the first and
 /// the last, which is where the next point takes over.
 const LOOKS: usize = 7;
+/// How much higher a crest gets where a hull stops it: this part of its height above calm water. A long smooth wall that
+/// no water gets round would double it.
+const PILES: f64 = 0.8;
 /// Water that meets a hull more gently than this only laps at it, m/s.
 const GENTLE: f64 = 0.6;
 /// Seconds that spray stays in the air at most.
@@ -93,7 +96,7 @@ pub struct Blow {
     pub high: f64,
 }
 
-/// The sea beside one piece of a hull at one moment: its height, and how fast its water moves, in the world.
+/// The sea beside one piece of a hull at one moment: its height with what piles up against the hull, and how fast its water moves, in the world.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Beside {
     pub height: f64,
@@ -295,7 +298,10 @@ impl Course {
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
                 high: above.max(0.0),
             };
-            (blow, Beside { height: sea.height, speed: sea.velocity.as_vec3() })
+            // A crest that can't go on is thrown back and stands higher than it did, and what runs into the hull climbs
+            // it until it has lost its speed.
+            let piles = PILES * above.max(0.0) + blow.force * blow.force / (2.0 * GRAVITY);
+            (blow, Beside { height: sea.height + piles, speed: sea.velocity.as_vec3() })
         };
         pieces.iter().enumerate().map(look).unzip()
     }

@@ -382,16 +382,25 @@ fn saved_and_loaded_it_goes_on_the_same() {
 #[test]
 #[ignore = "prints how long it takes"]
 fn how_long_it_takes() {
-    let squares = squares(35, 125);
-    let floor = rough(squares);
-    let mut basin = Basin::new(squares, &floor, Vec::new());
-    fill(&mut basin, |_| 0.15);
-    let mut slowest = 0.0_f64;
-    let begin = std::time::Instant::now();
-    for step in 0..1200 {
-        let one = std::time::Instant::now();
-        basin.step(&felt(step as f64 * DT), &[], DT);
-        slowest = slowest.max(one.elapsed().as_secs_f64());
+    for much in [1.0, 5.0, 15.0, 30.0] {
+        let squares = squares(35, 125);
+        let floor = rough(squares);
+        let mut basin = Basin::new(squares, &floor, Vec::new());
+        basin.soaks = 2e-5;
+        fill(&mut basin, |_| 0.1);
+        let each = much / basin.volume() * 0.1;
+        let mut basin = Basin::new(squares, &floor, Vec::new());
+        basin.soaks = 2e-5;
+        fill(&mut basin, |_| each);
+        let mut times = Vec::new();
+        for step in 0..1200 {
+            let felt = felt(step as f64 * DT);
+            let one = std::time::Instant::now();
+            basin.step(&felt, &[], DT);
+            times.push(one.elapsed().as_secs_f64() * 1e3);
+        }
+        let mean = times.iter().sum::<f64>() / 1200.0;
+        times.sort_by(f64::total_cmp);
+        println!("{much} m³: {mean:.3} ms a step, half below {:.3}, 1 in 100 above {:.3}", times[600], times[1188]);
     }
-    println!("{:.3} ms a step, slowest {:.3} ms", begin.elapsed().as_secs_f64() / 1.2, slowest * 1e3);
 }
