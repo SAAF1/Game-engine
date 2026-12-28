@@ -25,7 +25,7 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | | Choice | Why |
 |---|---|---|
 | Cells and pieces | 20 cm and 2 l to start, both plain settings. Try 25 cm and 4 l | The first is tried, the second is half as dear |
-| Pressure | "No cell fuller than full, never pull", as in the prototype, then a second round for crowding | It ran 216 s and 215 m³ with the book balanced |
+| Pressure | "No cell fuller than full, never pull", as in the prototype, then a second round for crowding | The book balanced over 150 s and 72 m³; a longer run (216 s) didn't blow up, but its book was not checked |
 | Merging pieces | Only in flooded holds, 8 l, by place, never by camera. Later | Gemini tried it for the whole ship and dropped it: a deck wave has no deep water |
 | Beads | Set on the water level read from the cells where water lies; carried by the cells' speed where it flies | The first turned pebbles into water in our pictures. The second is Gemini's cure for upright streaks |
 | Tearing | From where the pieces are. **No cut-out pattern** over a finished sheet until everything else has failed | A pattern of holes is the old fault again: paint instead of water |
