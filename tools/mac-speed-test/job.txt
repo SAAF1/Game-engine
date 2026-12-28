@@ -1,4 +1,4 @@
-job 68-new-water-aboard-real-ship
-commit e9e619b1d5c302f807c87d22826554df79a6e1a1
-note For the first time the new water aboard is DRAWN on the real ship on the Mac. What does it cost against the old guess, and are there refused shaders? Please look at the pictures: does the water lie on the deck, or is something wrong with it (squares, holes, flicker, wrong place)?
+job 69-new-water-against-old-with-much-aboard
+commit 5d52eb42e94941ce3103a6e9449fe1174d7c274e
+note Job 68 compared the new water with the old guess at 9 s, with only 0.04 m3 aboard. Here the old guess comes at 28 s, with about 6 m3. Please also look at the pictures of job 68 or this one: does the new water lie on the deck and fall down the hatch, and is anything wrong with it (squares, holes, flicker, water in a wrong place)? A picture of each at about the same moment would help most.
 scenarios/storm_loose.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
