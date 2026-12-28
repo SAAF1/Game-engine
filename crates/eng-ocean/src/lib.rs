@@ -1,5 +1,6 @@
 //! Waves and buoyancy as pure math. Knows nothing about physics engines or rendering.
 
+pub mod basin;
 mod buoyancy;
 mod chop;
 mod gerstner;
