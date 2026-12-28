@@ -7,7 +7,7 @@ import bevy_pbr::render::{
     pbr_types::pbr_input_new,
 };
 import super::super::cinema::{air::Air, through_air::through_air};
-import super::film::noise;
+import super::super::lumps::noise;
 import super::aboard::{running, water_at};
 
 struct WetFilm {

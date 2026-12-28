@@ -9,7 +9,7 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::super::cinema::{air::Air, through_air::through_air};
-import super::film::noise;
+import super::super::lumps::{endless_noise, noise};
 
 struct Strike {
     place: vec3<f32>,
@@ -133,8 +133,8 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
         metres = angle * (s.radius + 0.3 * s.size);
     }
     // The rim has broad tongues and narrow fingers.
-    let broad = noise(place / (0.55 * s.size) + s.seed * 1.37);
-    let narrow = noise(place / (select(0.2, 0.13, wall) * s.size) + s.seed * 0.71);
+    let broad = endless_noise(place / (0.55 * s.size) + s.seed * 1.37);
+    let narrow = endless_noise(place / (select(0.2, 0.13, wall) * s.size) + s.seed * 0.71);
     var strong = 0.45 + 0.4 * broad + 0.4 * (narrow - 0.6) * pow(1.0 - at.y, 3.0);
     var radial = vec3(cos(angle), 0.0, sin(angle));
     var tilt = mix(0.62, 0.2, s.slender) * (0.8 + 0.4 * broad);

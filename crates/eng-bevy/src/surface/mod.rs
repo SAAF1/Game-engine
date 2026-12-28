@@ -3,7 +3,7 @@
 //! The cooker marks a material with `extras.surface`. Here it gets a shader that varies every piece,
 //! wears its edges, darkens its corners and wets it. Other materials stay as Bevy made them.
 
-mod noise;
+pub(crate) mod noise;
 mod sails;
 mod wet;
 
@@ -74,7 +74,6 @@ impl Plugin for SurfacePlugin {
             .init_resource::<HowWet>()
             .add_message::<MakeWet>()
             .init_resource::<SurfaceNoise>()
-            .init_resource::<noise::Blocks>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
@@ -247,7 +246,7 @@ fn dress(
                 grain: look.grain.into(),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
-            let (block, rough) = (blocks.lumps.clone(), blocks.rough.clone());
+            let (block, rough) = (noise::LUMPS, blocks.rough.clone());
             let (places, roofs) = (places.buffer.clone(), roofs.as_ref().map(|roofs| roofs.picture()));
             let extension = Surface { noise: *noise, terms, block, rough, places, roofs };
             surfaces.add(ExtendedMaterial { base, extension })
