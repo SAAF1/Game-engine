@@ -82,6 +82,10 @@ pub struct Without {
     pub wet_mirror: bool,
     /// Saving rays in that mirror: without this, each pixel looks three ways in every picture and not only in single ones.
     pub one_mirror_ray: bool,
+    /// Leaving corner shading out where only sea or sky is, which don't show it.
+    pub dry_corners: bool,
+    /// Leaving haze out where there is too little of it to see.
+    pub sparing_haze: bool,
     /// Sharpness, dark corners and grain.
     pub finish: bool,
 }

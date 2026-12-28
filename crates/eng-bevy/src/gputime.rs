@@ -4,10 +4,13 @@
 //! edges of a pass. So this adds tiny compute passes between Bevy's, and takes the time when each ends. Each one
 //! reads the textures the passes before it wrote, so the card has to finish those first.
 //!
+//! Whatever a mark doesn't read may still be running when it ends, and its time then lands in the next column. The waves
+//! worked out before each picture are left out like that: they count as shadows or as depth.
+//!
 //! That stops the card from working on two parts at once, which makes pictures slower. So it only runs while
 //! [`GpuTimes::measure`] is on, never while whole frames are timed.
 
-use crate::cinema::Joining;
+use crate::{cinema::Joining, water::MirrorImage};
 use bevy::{
     core_pipeline::{
         Core3d, Core3dSystems,
@@ -17,11 +20,13 @@ use bevy::{
             node::{early_prepass, late_prepass},
         },
     },
-    pbr::{ViewShadowBindings, per_view_shadow_pass},
+    pbr::{ScreenSpaceAmbientOcclusionResources, ViewShadowBindings, per_view_shadow_pass},
     prelude::*,
     render::{
-        RenderApp,
+        Extract, RenderApp,
+        render_asset::RenderAssets,
         renderer::{RenderContext, RenderDevice, RenderGraph, RenderGraphSystems, RenderQueue},
+        texture::GpuImage,
         view::ViewTarget,
     },
 };
@@ -138,6 +143,8 @@ impl Plugin for GpuTimePlugin {
         render
             .insert_resource(marker)
             .insert_resource(times)
+            .init_resource::<Mirror>()
+            .add_systems(ExtractSchedule, find_mirror)
             .add_systems(
                 RenderGraph,
                 (start.in_set(RenderGraphSystems::Begin), finish.after(RenderGraphSystems::Submit)),
@@ -161,9 +168,12 @@ const SHADER: &str = "
 @group(0) @binding(1) var depth: texture_depth_2d;
 @group(0) @binding(2) var shadows: texture_depth_2d_array;
 @group(0) @binding(3) var<storage, read_write> sum: f32;
+@group(0) @binding(4) var corners: texture_2d<f32>;
+@group(0) @binding(5) var mirror: texture_2d<f32>;
 @compute @workgroup_size(1) fn main() {
     let at = vec2(0, 0);
     sum += textureLoad(color, at, 0).x + textureLoad(depth, at, 0) + textureLoad(shadows, at, 0, 0);
+    sum += textureLoad(corners, at, 0).x + textureLoad(mirror, at, 0).x;
 }";
 
 #[derive(Resource)]
@@ -173,13 +183,41 @@ struct Marker {
     sum: wgpu::Buffer,
     /// For pictures without a depth of their own to read, which are those without corner shading.
     no_depth: wgpu::TextureView,
+    /// The same for corner shading and what the sea mirrors.
+    no_color: wgpu::TextureView,
     queries: Vec<wgpu::QuerySet>,
     frame: usize,
     /// Set at the start of a picture, so that one is always marked completely or not at all.
     active: Option<u32>,
 }
 
-type View<'a> = (&'a ViewTarget, Option<&'a ViewPrepassTextures>, &'a ViewShadowBindings);
+type View<'a> = (
+    &'a ViewTarget,
+    Option<&'a ViewPrepassTextures>,
+    &'a ViewShadowBindings,
+    Option<&'a ScreenSpaceAmbientOcclusionResources>,
+);
+
+/// What the sea mirrors. It is drawn beside the corner shading, and no other texture tells when it is done.
+#[derive(Resource, Default)]
+struct Mirror(Option<AssetId<Image>>);
+
+fn find_mirror(image: Extract<Option<Res<MirrorImage>>>, mut mirror: ResMut<Mirror>) {
+    mirror.0 = image.as_ref().map(|image| image.0.id());
+}
+
+/// The mirror's picture, if there is one.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Mirrored<'w> {
+    mirror: Res<'w, Mirror>,
+    images: Res<'w, RenderAssets<GpuImage>>,
+}
+
+impl Mirrored<'_> {
+    fn view(&self) -> Option<&wgpu::TextureView> {
+        self.mirror.0.and_then(|image| self.images.get(image)).map(|image| &*image.texture_view)
+    }
+}
 
 impl Marker {
     fn new(device: &wgpu::Device) -> Self {
@@ -206,8 +244,24 @@ impl Marker {
                     },
                     count: None,
                 },
+                texture(4, wgpu::TextureSampleType::Float { filterable: false }, flat),
+                texture(5, wgpu::TextureSampleType::Float { filterable: false }, flat),
             ],
         });
+        let empty = |format| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("gpu time"),
+                    size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&default())
+        };
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpu time"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
@@ -233,18 +287,8 @@ impl Marker {
                 usage: wgpu::BufferUsages::STORAGE,
                 mapped_at_creation: false,
             }),
-            no_depth: device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some("gpu time"),
-                    size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Depth32Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
-                    view_formats: &[],
-                })
-                .create_view(&default()),
+            no_depth: empty(wgpu::TextureFormat::Depth32Float),
+            no_color: empty(wgpu::TextureFormat::Rgba8Unorm),
             queries: (0..RING)
                 .map(|_| {
                     device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -259,8 +303,16 @@ impl Marker {
         }
     }
 
-    fn mark(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, index: usize, view: View) {
-        let (target, prepass, shadows) = view;
+    fn mark(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        index: usize,
+        view: View,
+        mirror: Option<&wgpu::TextureView>,
+    ) {
+        let (target, prepass, shadows, corners) = view;
+        let corners = corners.map(|made| &*made.screen_space_ambient_occlusion_texture.default_view);
         let depth: &wgpu::TextureView = match prepass.and_then(|prepass| prepass.depth_only_view()) {
             Some(depth) => depth,
             None => &self.no_depth,
@@ -275,6 +327,8 @@ impl Marker {
                 entry(1, depth),
                 entry(2, &shadows.directional_light_depth_texture_view),
                 wgpu::BindGroupEntry { binding: 3, resource: self.sum.as_entire_binding() },
+                entry(4, corners.unwrap_or(&self.no_color)),
+                entry(5, mirror.unwrap_or(&self.no_color)),
             ],
         });
         let first = index as u32 * 2;
@@ -298,6 +352,7 @@ fn start(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
     views: Query<View>,
+    mirrored: Mirrored,
 ) {
     marker.active = None;
     // Not locked any longer than this: `submit` hands out older results, which takes the lock too.
@@ -311,14 +366,14 @@ fn start(
     marker.active = Some(stretch);
     marker.frame += 1;
     let mut encoder = device.wgpu_device().create_command_encoder(&default());
-    marker.mark(device.wgpu_device(), &mut encoder, 0, view);
+    marker.mark(device.wgpu_device(), &mut encoder, 0, view, mirrored.view());
     queue.submit([encoder.finish()]);
 }
 
-fn mark<const INDEX: usize>(marker: Res<Marker>, view: Query<View>, mut context: RenderContext) {
+fn mark<const INDEX: usize>(marker: Res<Marker>, view: Query<View>, mirrored: Mirrored, mut context: RenderContext) {
     if let (Some(_), Ok(view)) = (marker.active, view.single()) {
         let device = context.render_device().wgpu_device().clone();
-        marker.mark(&device, context.command_encoder(), INDEX, view);
+        marker.mark(&device, context.command_encoder(), INDEX, view, mirrored.view());
     }
 }
 
@@ -331,6 +386,7 @@ fn finish(
     queue: Res<RenderQueue>,
     view: Query<View>,
     joined: Query<&ViewTarget, With<Joining>>,
+    mirrored: Mirrored,
 ) {
     let (Some(stretch), Ok(mut view)) = (marker.active, view.single()) else { return };
     // The last picture may be another camera's, built out of what this one drew.
@@ -350,7 +406,7 @@ fn finish(
     let resolved = buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
     let read = buffer(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ);
     let mut encoder = device.create_command_encoder(&default());
-    marker.mark(device, &mut encoder, MARKS - 1, view);
+    marker.mark(device, &mut encoder, MARKS - 1, view, mirrored.view());
     encoder.resolve_query_set(&marker.queries[marker.frame % RING], 0..MARKS as u32 * 2, &resolved, 0);
     encoder.copy_buffer_to_buffer(&resolved, 0, &read, 0, size);
     queue.submit([encoder.finish()]);
