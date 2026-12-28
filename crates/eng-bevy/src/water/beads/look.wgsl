@@ -41,9 +41,9 @@ fn nearness(eye: Eye, depth: f32) -> f32 {
     return depth / eye.ahead.w;
 }
 
-// The foam's pattern lies in the water's own space like this, and goes along with it.
+// The foam's pattern lies in the water's own space like this, and goes along with it. On what falls it is drawn long.
 fn pattern(place: vec3f) -> vec2f {
-    return place.xz + vec2f(0.6, 0.35) * place.y;
+    return place.xz + vec2f(0.28, 0.16) * place.y;
 }
 
 struct Sums {
@@ -62,6 +62,20 @@ fn near_the_front(behind: f32) -> f32 {
 // Along the way it looks this is 1 long, so that a number of these is a distance in front of the eye.
 fn way(eye: Eye, at: vec2f) -> vec3f {
     return eye.ahead.xyz + eye.right.xyz * (at.x + eye.now.y) * eye.right.w + eye.up.xyz * (at.y + eye.now.z) * eye.up.w;
+}
+
+// Pixels of the smaller picture along the side of a tile. Tiles without water cost nothing.
+const TILE: u32 = 16u;
+
+// A corner of a tile, or nowhere if there is no water on it. `size` is that of the smaller picture.
+fn on_tile(tiles: texture_2d<f32>, size: vec2u, corner: u32, i: u32) -> vec4f {
+    let row = textureDimensions(tiles).x;
+    let tile = vec2u(i % row, i / row);
+    if textureLoad(tiles, tile, 0).x <= 0.0 {
+        return vec4f(0.0, 0.0, -1.0, 1.0);
+    }
+    let share = vec2f((tile + vec2u(corner & 1u, corner >> 1u)) * TILE) / vec2f(size);
+    return vec4f((share * 2.0 - 1.0) * vec2f(1.0, -1.0), 0.0, 1.0);
 }
 
 @vertex

@@ -7,6 +7,13 @@
 // Speed times how full it is, and that.
 @group(0) @binding(4) var flow: texture_3d<f32>;
 @group(0) @binding(5) var smoothly: sampler;
+// 0 where there is no water.
+@group(0) @binding(6) var tiles: texture_2d<f32>;
+
+@vertex
+fn wet(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) -> @builtin(position) vec4f {
+    return on_tile(tiles, textureDimensions(one), corner, i);
+}
 
 // The farthest of those it stands for, so that nothing seen is lost.
 @fragment
@@ -32,6 +39,24 @@ fn copy(@builtin(position) at: vec4f) -> @location(0) vec4f {
         sum += min(textureLoad(one, min(low + vec2u(i & 1u, i >> 1u), last), 0).rgb, vec3f(60.0));
     }
     return vec4f(sum / 4.0, 1.0);
+}
+
+// Whether there is water on a tile or right beside it. Each time it takes four pixels at once.
+@fragment
+fn tell(@builtin(position) at: vec4f) -> @location(0) f32 {
+    let size = vec2f(textureDimensions(one));
+    let low = floor(at.xy) * f32(TILE);
+    let across = TILE / 2u + 1u;
+    var sum = 0.0;
+    for (var i = 0u; i < across * across; i++) {
+        sum += textureSampleLevel(one, smoothly, (low + 2.0 * vec2f(f32(i % across), f32(i / across))) / size, 0.0).x;
+    }
+    return select(0.0, 1.0, sum > 0.005);
+}
+
+@fragment
+fn tell_all() -> @location(0) f32 {
+    return 1.0;
 }
 
 // 0 where there is no water.

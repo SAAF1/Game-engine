@@ -365,7 +365,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(CloseUp(settings.close_up))
-        .insert_resource(LooseWater(settings.loose))
+        .insert_resource(LooseWater::drawn(settings.loose))
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
         .insert_resource(settings.last_steps)

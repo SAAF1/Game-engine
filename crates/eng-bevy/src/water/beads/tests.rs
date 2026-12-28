@@ -3,7 +3,7 @@
 use super::{
     drawer::{Drawer, Spares},
     field::Room,
-    handfuls::{Asks, Without},
+    handfuls::Asks,
     stage::{Stage, View},
     tray::{Tray, VIEWS, boxes},
 };
@@ -48,9 +48,7 @@ fn pictures() {
     let room = Room::of(&water.tank);
     let wanted = |name: &str| names.is_empty() || names.split(',').any(|part| name.contains(part));
     let most = setting("MOST", 100_000);
-    let level = setting("LEVEL", true);
-    let spares = Spares { plates: setting("PLATES", true), level, coarse: setting("COARSE", 2) };
-    let without = Without { lying: level, hidden: true };
+    let spares = Spares { wet: setting("WET", true), coarse: setting("COARSE", 2) };
     let mut drawers: Vec<_> = VIEWS
         .into_iter()
         .filter(|(name, ..)| wanted(name))
@@ -63,7 +61,7 @@ fn pictures() {
             drawer.tuning.rides = setting("RIDES", drawer.tuning.rides);
             let view = View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 };
             drawer.look(&queue, view.look(size));
-            let asks = Asks { eye: view.eye, ahead: view.ahead(), without, wishes: 1.0, room: most };
+            let asks = Asks { eye: view.eye, ahead: view.ahead(), wishes: 1.0, room: most };
             (name, asks, drawer, stage)
         })
         .collect();

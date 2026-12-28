@@ -1,10 +1,11 @@
 //! Wood, a plain sky and a stand-in for the sea's light, to see the water in without an engine. Only for trials.
 
-use super::drawer::{Around, DEPTH, Drawer, FAR, HALF, Look, Maker, Spares, onto, run};
+use super::drawer::{Around, DEPTH, Drawer, FAR, HALF, Look, Maker, Spares, TILES, onto, run, run_wet};
 use crate::water::liquid::{buffer, bytes};
 use bevy::math::{Mat4, UVec2, UVec3, Vec3, proj};
 use wgpu::*;
 
+#[cfg(test)]
 const COLORS: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 const NEAR: f32 = 0.05;
 
@@ -41,10 +42,12 @@ pub struct Stage {
     boxes: Buffer,
     corners: u32,
     color: RenderPipeline,
+    lay: (RenderPipeline, BindGroup),
+    tiles: UVec2,
     lit: TextureView,
-    #[cfg_attr(not(test), expect(dead_code, reason = "only the pictures of the tests need it"))]
+    #[cfg(test)]
     develop: (RenderPipeline, BindGroup),
-    #[cfg_attr(not(test), expect(dead_code, reason = "only the pictures of the tests need it"))]
+    #[cfg(test)]
     pub picture: Texture,
 }
 
@@ -82,6 +85,7 @@ impl Stage {
             copy: make.target(HALF, small),
             far: make.target(FAR, small),
             shapes: [(); 2].map(|()| make.target(HALF, small)),
+            tiles: make.target(TILES, spares.tiles(size)),
             opens,
         };
         let attributes = [0, 1].map(|i| VertexAttribute {
@@ -97,19 +101,26 @@ impl Stage {
         let wood = drawn([Some("corner"), Some("wood")], &[Some(corner)], Some((CompareFunction::Greater, true)));
         let heaven = drawn([Some("all_of_it"), Some("heaven")], &[], Some((CompareFunction::Always, false)));
         let module = make.module("color", concat!(include_str!("look.wgsl"), include_str!("color.wgsl")));
-        let color = make.filter(&module, "color", &[HALF]);
+        let color = make.wet(&module, "color", &[HALF]);
+        let lay = make.filter(&module, "lay", &[HALF]);
         let lit = make.target(HALF, size);
+        #[cfg(test)]
         let develop = make.filter(&module, "develop", &[COLORS]);
+        #[cfg(test)]
         let picture = make.texture(COLORS, size.extend(1), TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC);
         Self {
+            lay: (lay.clone(), make.filters(&lay, None, &[&around.color])),
+            tiles: spares.tiles(size),
             around,
             heaven,
             wood,
             boxes: buffer(device, "boxes", BufferUsages::VERTEX, &bytes(boxes.iter().copied())),
             corners: boxes.len() as u32 / 6,
             color,
+            #[cfg(test)]
             develop: (develop.clone(), make.filters(&develop, None, &[&lit])),
             lit,
+            #[cfg(test)]
             picture,
         }
     }
@@ -134,17 +145,21 @@ impl Stage {
         pass.set_bind_group(0, &eye[1], &[]);
         pass.set_vertex_buffer(0, self.boxes.slice(..));
         pass.draw(0..self.corners, 0..1);
+        drop(pass);
+        run(encoder, &self.lay.0, &self.lay.1, &[&self.lit]);
     }
 
     /// In place of the engine's own light.
     pub fn color(&self, device: &Device, drawer: &Drawer, encoder: &mut CommandEncoder) {
-        let Around { color, depth, far, shapes: [shape, water], .. } = &self.around;
-        let group = Maker { device }.filters(&self.color, Some(&drawer.eye), &[color, depth, far, shape, water]);
-        run(encoder, &self.color, &group, &[&self.lit]);
+        let Around { color, depth, far, shapes: [shape, water], tiles, .. } = &self.around;
+        let group = Maker { device }.filters(&self.color, Some(&drawer.eye), &[color, depth, far, shape, water, tiles]);
+        let ops = Operations { load: LoadOp::Load, store: StoreOp::Store };
+        let to = RenderPassColorAttachment { view: &self.lit, depth_slice: None, resolve_target: None, ops };
+        run_wet(encoder, &self.color, &group, self.tiles, &[Some(to)]);
         drawer.draw_drops(encoder, &self.lit);
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "only the pictures of the tests need it"))]
+    #[cfg(test)]
     pub fn develop(&self, encoder: &mut CommandEncoder) {
         let view = self.picture.create_view(&Default::default());
         run(encoder, &self.develop.0, &self.develop.1, &[&view]);

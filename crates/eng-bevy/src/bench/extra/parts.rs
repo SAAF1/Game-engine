@@ -32,6 +32,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
         Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
         Part::C | Part::E | Part::V => Change { overhead: OverheadLight::Shadowed, ..everything },
+        Part::I => Change { loose: Some(LooseWater::drawn(true)), ..everything },
         _ => everything,
     };
     let lines: Vec<(&'static str, Turn)> = match part {
@@ -215,6 +216,15 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("waves standing still", |change| change.sea.frozen = true),
             ("one color", |change| change.sea.without = SeaPiece::Color.bit()),
             ("without the sea", |change| change.without_sea = true),
+        ],
+        Part::I => vec![
+            ("the old guess of what lies aboard", |change| change.loose = Some(LooseWater::drawn(false))),
+            ("its skin also where there is none", |change| {
+                change.loose = Some(LooseWater { everywhere: true, ..LooseWater::drawn(true) });
+            }),
+            ("its beads at a third of the size", |change| {
+                change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
+            }),
         ],
         // Never drawn with a scene.
         Part::X | Part::Y | Part::Z => vec![],

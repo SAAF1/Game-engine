@@ -2,9 +2,9 @@
 //! what is guessed to lie aboard, see `held.rs`.
 
 use super::{
-    drawer::{Around, Drawer, FAR, HALF, Look, Spares},
+    drawer::{Around, Drawer, FAR, HALF, Look, Spares, TILES},
     hand::{Held, Step},
-    handfuls::{Asks, Without},
+    handfuls::Asks,
     open::opens,
 };
 use crate::{
@@ -45,7 +45,23 @@ use std::sync::Arc;
 
 /// Whether the loose water that the simulation moves is drawn, instead of what is guessed to lie aboard.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LooseWater(pub bool);
+pub struct LooseWater {
+    pub on: bool,
+    /// Also works out the skin where there is no water. Only to measure what leaving that out brings.
+    pub everywhere: bool,
+    /// Beads are drawn at a third of the picture's size, not at half. Only to measure.
+    pub coarser: bool,
+}
+
+impl LooseWater {
+    pub fn drawn(on: bool) -> Self {
+        Self { on, ..Default::default() }
+    }
+
+    fn spares(self) -> Spares {
+        Spares { wet: !self.everywhere, coarse: Spares::default().coarse + self.coarser as u32 }
+    }
+}
 
 /// About how many beads there may be.
 const BEADS: u32 = 75_000;
@@ -54,7 +70,7 @@ const AFTER_SHEET: f32 = 2.0e4;
 
 /// If the switch is on and there is any.
 pub fn instead(on: Res<LooseWater>, trails: Res<Trails>) -> bool {
-    on.0 && !trails.3.0.is_empty()
+    on.on && !trails.3.0.is_empty()
 }
 
 /// One step for the card.
@@ -77,6 +93,7 @@ struct Scene {
     light: f32,
     sky: AssetId<Image>,
     pictures: Pictures<AssetId<Image>>,
+    spares: Spares,
 }
 
 #[derive(Clone)]
@@ -84,13 +101,15 @@ struct Pictures<T> {
     copy: T,
     far: T,
     shapes: [T; 2],
+    tiles: T,
     opens: T,
 }
 
 impl<T> Pictures<T> {
     fn each<'a, U>(&'a self, mut of: impl FnMut(&'a T) -> Option<U>) -> Option<Pictures<U>> {
-        let Self { copy, far, shapes: [shape, water], opens } = self;
-        Some(Pictures { copy: of(copy)?, far: of(far)?, shapes: [of(shape)?, of(water)?], opens: of(opens)? })
+        let Self { copy, far, shapes: [shape, water], tiles, opens } = self;
+        let shapes = [of(shape)?, of(water)?];
+        Some(Pictures { copy: of(copy)?, far: of(far)?, shapes, tiles: of(tiles)?, opens: of(opens)? })
     }
 }
 
@@ -145,6 +164,8 @@ struct Skin {
     #[texture(25, dimension = "3d")]
     #[sampler(26)]
     opens: Handle<Image>,
+    #[texture(27, visibility(vertex))]
+    tiles: Handle<Image>,
 }
 
 fn shader() -> ShaderRef {
@@ -198,6 +219,7 @@ impl Material for Skin {
 struct Shown {
     entity: Entity,
     material: Handle<Skin>,
+    /// Of the smaller pictures.
     size: UVec2,
     held: Arc<Held>,
     pictures: Pictures<Handle<Image>>,
@@ -208,14 +230,15 @@ pub fn build(app: &mut App) {
     app.init_resource::<LooseWater>()
         .init_resource::<Orders>()
         .add_plugins(MaterialPlugin::<Skin>::default())
-        .add_systems(Update, let_read_depth.run_if(|on: Res<LooseWater>| on.0))
+        .add_systems(Update, let_read_depth.run_if(|on: Res<LooseWater>| on.on))
         .add_systems(
             Update,
             show.after(Soak)
                 .after(Refreshed)
                 .in_set(SceneSet::Draw)
                 .run_if(resource_exists::<Prepared>.and_then(resource_exists::<Trails>).and_then(instead)),
-        );
+        )
+        .add_systems(Update, hide.run_if(resource_changed::<LooseWater>.and_then(|on: Res<LooseWater>| !on.on)));
     // There is none without graphics, as in tests.
     let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
     render
@@ -241,12 +264,19 @@ fn let_read_depth(mut cameras: Query<&mut Camera3d, Added<Camera3d>>) {
     }
 }
 
+/// After it was switched off.
+fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>) {
+    if let Some(mut visible) = shown.and_then(|shown| visible.get_mut(shown.entity).ok()) {
+        *visible = Visibility::Hidden;
+    }
+}
+
 type Eye<'a> = (&'a Camera, &'a Transform, Option<&'a EnvironmentMapLight>, Option<&'a Exposure>, &'a Msaa);
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn show(
     mut commands: Commands,
-    (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
+    (on, frame, origin, trails): (Res<LooseWater>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     mut orders: ResMut<Orders>,
     shown: Option<ResMut<Shown>>,
     (mut meshes, mut images, mut skins): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<Skin>>),
@@ -295,23 +325,30 @@ fn show(
     }
     *told = Some((held.clone(), newest.time));
 
-    let small = Spares::default().small(size.max(UVec2::ONE));
-    let mut picture = |format| images.add(Image::new_target_texture(small.x, small.y, format, None));
+    let spares = on.spares();
+    let small = spares.small(size.max(UVec2::ONE));
+    let tiles = spares.tiles(size.max(UVec2::ONE));
+    let mut picture = |format| {
+        let UVec2 { x, y } = if format == TILES { tiles } else { small };
+        images.add(Image::new_target_texture(x, y, format, None))
+    };
     let terms = SkinTerms {
         box_from_render,
         corner: held.corner,
         time: now.rem_euclid(3600.0) as f32,
         size: held.room.cells.as_vec3() * held.room.cell,
-        coarse: Spares::default().coarse as f32,
+        coarse: spares.coarse as f32,
         large: large.map_or_else(FlatsNear::default, |large| *large),
     };
     let pictures = match shown {
         Some(mut shown) => {
-            if shown.size != size {
-                shown.size = size;
+            if shown.size != small {
+                shown.size = small;
                 let opens = shown.pictures.opens.clone();
+                let shapes = [picture(HALF), picture(HALF)];
                 shown.pictures =
-                    Pictures { copy: picture(HALF), far: picture(FAR), shapes: [picture(HALF), picture(HALF)], opens };
+                    Pictures { copy: picture(HALF), far: picture(FAR), shapes, tiles: picture(TILES), opens };
+                commands.entity(shown.entity).insert(Mesh3d(meshes.add(squares(tiles))));
             }
             if !Arc::ptr_eq(&shown.held, &held) {
                 shown.held = held.clone();
@@ -323,19 +360,21 @@ fn show(
             let Some(mut skin) = skins.get_mut(&shown.material) else { return };
             skin.sea = sea.sea.clone();
             skin.skin = terms;
-            let Pictures { copy, far, shapes: [shape, water], opens } = shown.pictures.clone();
+            let Pictures { copy, far, shapes: [shape, water], tiles, opens } = shown.pictures.clone();
             if skin.far != far || skin.opens != opens {
-                (skin.copy, skin.far, skin.shape, skin.water, skin.opens) = (copy, far, shape, water, opens);
+                (skin.copy, skin.far, skin.shape, skin.water) = (copy, far, shape, water);
+                (skin.tiles, skin.opens) = (tiles, opens);
             }
             shown.pictures.each(|picture| Some(picture.id()))
         }
         None => {
-            let [copy, far, shape, water] = [HALF, FAR, HALF, HALF].map(&mut picture);
+            let [copy, far, shape, water, on] = [HALF, FAR, HALF, HALF, TILES].map(&mut picture);
             let opens = images.add(light(&held));
             let pictures = Pictures {
                 copy: copy.clone(),
                 far: far.clone(),
                 shapes: [shape.clone(), water.clone()],
+                tiles: on.clone(),
                 opens: opens.clone(),
             };
             let ids = pictures.each(|picture| Some(picture.id()));
@@ -353,14 +392,11 @@ fn show(
                 shape,
                 water,
                 opens,
+                tiles: on,
             });
-            // The shader puts its corners at those of the picture.
-            let corners = vec![[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]];
-            let whole = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners);
             let entity = commands
                 .spawn((
-                    Mesh3d(meshes.add(whole)),
+                    Mesh3d(meshes.add(squares(tiles))),
                     MeshMaterial3d(material.clone()),
                     NoFrustumCulling,
                     NotShadowCaster,
@@ -368,7 +404,7 @@ fn show(
                     Transform::default(),
                 ))
                 .id();
-            commands.insert_resource(Shown { entity, material, size, held: held.clone(), pictures });
+            commands.insert_resource(Shown { entity, material, size: small, held: held.clone(), pictures });
             ids
         }
     };
@@ -382,7 +418,16 @@ fn show(
         light: sky.intensity * exposure.copied().unwrap_or_default().exposure(),
         sky: sky.specular_map.id(),
         pictures: pictures.expect("every picture has a number"),
+        spares,
     });
+}
+
+/// One for each tile of the picture: which it is, then which corner. The shader puts them there if they have water.
+fn squares(tiles: UVec2) -> Mesh {
+    let corners = (0..tiles.element_product())
+        .flat_map(|i| [0, 1, 2, 2, 1, 3].map(|corner| [(i % tiles.x) as f32, (i / tiles.x) as f32, corner as f32]));
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.collect::<Vec<_>>())
 }
 
 /// What each cell sees of the sky.
@@ -430,23 +475,17 @@ fn move_on(
     let Card { orders, scene: Some(scene), drawer } = &mut *card else { return };
     let Some(view) = views.iter().next() else { return };
     let device = device.wgpu_device();
-    let same = |(old, format, _): &(Arc<Held>, TextureFormat, Drawer)| {
-        Arc::ptr_eq(old, &scene.held) && *format == view.target_format
+    let same = |(old, format, drawer): &(Arc<Held>, TextureFormat, Drawer)| {
+        Arc::ptr_eq(old, &scene.held) && *format == view.target_format && drawer.spares == scene.spares
     };
     if !drawer.as_ref().is_some_and(same) {
         let Held { room, slots, .. } = &*scene.held;
-        let new = Drawer::new(device, &queue, room.clone(), [*slots, BEADS], view.target_format, Spares::default());
+        let new = Drawer::new(device, &queue, room.clone(), [*slots, BEADS], view.target_format, scene.spares);
         *drawer = Some((scene.held.clone(), view.target_format, new));
     }
     let Some((_, _, drawer)) = drawer else { return };
     let box_from_view = scene.box_from_render * view.world_from_view.to_matrix();
-    let asks = Asks {
-        eye: box_from_view.w_axis.xyz(),
-        ahead: -box_from_view.z_axis.xyz(),
-        without: Without { lying: true, hidden: true },
-        wishes: 1.0,
-        room: BEADS,
-    };
+    let asks = Asks { eye: box_from_view.w_axis.xyz(), ahead: -box_from_view.z_axis.xyz(), wishes: 1.0, room: BEADS };
     for Order { step, which, fresh } in orders.drain(..) {
         let wave = &step.each[which];
         if !Arc::ptr_eq(&wave.held, &scene.held) {
@@ -470,7 +509,7 @@ type BeadedView =
 fn around(card: &Card, images: &RenderAssets<GpuImage>, target: &ViewTarget, depth: &TextureView) -> Option<Around> {
     let scene = card.scene.as_ref()?;
     let view = |image: &AssetId<Image>| Some((*images.get(*image)?.texture_view).clone());
-    let Pictures { copy, far, shapes, opens } = scene.pictures.each(view)?;
+    let Pictures { copy, far, shapes, tiles, opens } = scene.pictures.each(view)?;
     let size = target.main_texture().size();
     Some(Around {
         size: UVec2::new(size.width, size.height),
@@ -480,6 +519,7 @@ fn around(card: &Card, images: &RenderAssets<GpuImage>, target: &ViewTarget, dep
         copy,
         far,
         shapes,
+        tiles,
         opens,
     })
 }

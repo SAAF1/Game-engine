@@ -16,7 +16,10 @@ use wgpu::*;
 /// far away the water is.
 pub const HALF: TextureFormat = TextureFormat::Rgba16Float;
 pub const FAR: TextureFormat = TextureFormat::R32Float;
+pub const TILES: TextureFormat = TextureFormat::R8Unorm;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+/// Pixels of the smaller picture along the side of a tile, as in `look.wgsl`.
+const TILE: u32 = 16;
 /// Bytes of a bead that is kept, and of one that is drawn.
 const EACH: u64 = 32;
 /// Of a piece, see `move.wgsl`.
@@ -54,12 +57,14 @@ pub struct Around {
     pub depth: TextureView,
     /// A cube, how bright the sky makes what is white and faces that way.
     pub sky: TextureView,
-    /// The next four have the size that [`Spares::small`] says. `color` made smaller, [`HALF`].
+    /// The next three have the size that [`Spares::small`] says. `color` made smaller, [`HALF`].
     pub copy: TextureView,
     /// Metres to the water along the way the eye looks, 0 without any, [`FAR`].
     pub far: TextureView,
     /// See `Shape` in `skin.wgsl`, [`HALF`].
     pub shapes: [TextureView; 2],
+    /// Which tiles of the picture have water, [`Spares::tiles`] of them, [`TILES`].
+    pub tiles: TextureView,
     /// See `open.rs`.
     pub opens: TextureView,
 }
@@ -82,12 +87,10 @@ impl Default for Tuning {
 }
 
 /// What spares the card work. Each can be left out, to time what it brings.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spares {
-    /// Solid plates hide what is behind them.
-    pub plates: bool,
-    /// Water that lies is one surface and gets no beads.
-    pub level: bool,
+    /// Tiles of the picture without water are left out when the skin is worked out.
+    pub wet: bool,
     /// How many pixels wide one of the picture is that the beads are drawn to.
     pub coarse: u32,
 }
@@ -96,16 +99,22 @@ impl Spares {
     pub fn small(&self, size: UVec2) -> UVec2 {
         UVec2::new(size.x.div_ceil(self.coarse), size.y.div_ceil(self.coarse))
     }
+
+    pub fn tiles(&self, size: UVec2) -> UVec2 {
+        let UVec2 { x, y } = self.small(size);
+        UVec2::new(x.div_ceil(TILE), y.div_ceil(TILE))
+    }
 }
 
 impl Default for Spares {
     fn default() -> Self {
-        Self { plates: true, level: true, coarse: 2 }
+        Self { wet: true, coarse: 2 }
     }
 }
 
-/// Passes over whole pictures.
+/// Passes over whole pictures. Those from `join` on leave out tiles without water.
 struct Filters {
+    tell: RenderPipeline,
     smaller: RenderPipeline,
     copy: RenderPipeline,
     join: RenderPipeline,
@@ -124,6 +133,7 @@ struct Drafts {
 }
 
 struct Groups {
+    tell: BindGroup,
     smaller: BindGroup,
     copy: BindGroup,
     soft: [BindGroup; 2],
@@ -136,7 +146,7 @@ struct Groups {
 
 pub struct Drawer {
     pub tuning: Tuning,
-    spares: Spares,
+    pub spares: Spares,
     field: Field,
     /// Of steps.
     step: u32,
@@ -277,6 +287,13 @@ impl Maker<'_> {
         self.pipeline(module, names, &[], &targets, depth, PrimitiveTopology::TriangleList)
     }
 
+    /// Over the tiles that have water.
+    pub fn wet(&self, module: &ShaderModule, fragment: &str, to: &[TextureFormat]) -> RenderPipeline {
+        let targets: Vec<_> = to.iter().map(|format| Some((*format).into())).collect();
+        let names = [Some("wet"), Some(fragment)];
+        self.pipeline(module, names, &[], &targets, None, PrimitiveTopology::TriangleStrip)
+    }
+
     /// `views` are numbered from 1.
     pub fn filters(&self, pipeline: &RenderPipeline, eye: Option<&Buffer>, views: &[&TextureView]) -> BindGroup {
         let views = (1..).zip(views).map(|(i, view)| (i, BindingResource::TextureView(view)));
@@ -300,6 +317,22 @@ pub(super) fn filter(pass: &mut RenderPass, pipeline: &RenderPipeline, group: &B
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, group, &[]);
     pass.draw(0..3, 0..1);
+}
+
+/// For [`Maker::wet`]. `count` is how many tiles there are.
+pub(super) fn run_wet(
+    encoder: &mut CommandEncoder,
+    pipeline: &RenderPipeline,
+    group: &BindGroup,
+    count: UVec2,
+    to: &[Option<RenderPassColorAttachment>],
+) {
+    let label = Some("where water is");
+    let mut pass =
+        encoder.begin_render_pass(&RenderPassDescriptor { label, color_attachments: to, ..Default::default() });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, group, &[]);
+    pass.draw(0..4, 0..count.element_product());
 }
 
 pub(super) fn run(encoder: &mut CommandEncoder, pipeline: &RenderPipeline, group: &BindGroup, to: &[&TextureView]) {
@@ -377,16 +410,16 @@ impl Drawer {
         let filters = Filters {
             smaller: make.filter(&skin, "scene_smaller", &[DEPTH]),
             copy: make.filter(&skin, "copy", &[HALF]),
-            join: make.filter(&skin, "join", &[FAR]),
-            across: make.filter(&skin, "even_across", &[FAR]),
-            down: make.filter(&skin, "even_down", &[FAR]),
-            shape: make.filter(&skin, "shape", &[HALF, HALF]),
+            tell: make.filter(&skin, if spares.wet { "tell" } else { "tell_all" }, &[TILES]),
+            join: make.wet(&skin, "join", &[FAR]),
+            across: make.wet(&skin, "even_across", &[FAR]),
+            down: make.wet(&skin, "even_down", &[FAR]),
+            shape: make.wet(&skin, "shape", &[HALF, HALF]),
         };
 
         let (list, strip) = (PrimitiveTopology::TriangleList, PrimitiveTopology::TriangleStrip);
         let squares = empty("lying water", (room.cells.x * room.cells.z * 2) as u64 * SQUARE, written);
         let parts = [("lying", code!("level.wgsl"), &squares, list), ("beads", code!("beads.wgsl"), &drawn, strip)];
-        let hides = if spares.plates { CompareFunction::GreaterEqual } else { CompareFunction::Always };
         let adds =
             [(); 2].map(|()| Some(ColorTargetState { format: half4, blend: ADDS, write_mask: ColorWrites::ALL }));
         let (mut plates, mut soft) = (vec![], vec![]);
@@ -398,7 +431,14 @@ impl Drawer {
             let plate = make.pipeline(&module, [Some("plate"), None], &[], &[], depth, topology);
             plates.push((plate.clone(), make.group(&plate.get_bind_group_layout(0), all)));
             let names = [Some("corner"), Some("close_behind")];
-            soft.push(make.pipeline(&module, names, &[], &adds, Some((hides, false)), topology));
+            soft.push(make.pipeline(
+                &module,
+                names,
+                &[],
+                &adds,
+                Some((CompareFunction::GreaterEqual, false)),
+                topology,
+            ));
         }
         let module = make.module("drops", code!("drops.wgsl"));
         let over = ColorTargetState {
@@ -485,14 +525,27 @@ impl Drawer {
             (3, BindingResource::TextureView(two)),
             (4, BindingResource::TextureView(&flow)),
             (5, BindingResource::Sampler(&self.smoothly)),
+            (6, BindingResource::TextureView(&around.tiles)),
         ];
+        let wet = |pipeline: &RenderPipeline, views: &[&TextureView]| {
+            let views = (1..).zip(views.iter().copied()).chain([(6, &around.tiles)]);
+            let views = views.map(|(i, view)| (i, BindingResource::TextureView(view)));
+            let all = std::iter::once((0, self.eye.as_entire_binding())).chain(views).collect();
+            make.group(&pipeline.get_bind_group_layout(0), all)
+        };
+        let tell = if self.spares.wet {
+            vec![(1, BindingResource::TextureView(one)), (5, BindingResource::Sampler(&self.smoothly))]
+        } else {
+            vec![]
+        };
         let groups = Groups {
             smaller: make.filters(&filters.smaller, eye, &[&around.depth]),
             copy: make.filters(&filters.copy, eye, &[&around.color]),
             soft,
-            join: make.filters(&filters.join, eye, &[front, one]),
-            across: make.filters(&filters.across, eye, &[&around.far, one, two]),
-            down: make.filters(&filters.down, eye, &[far, one, two]),
+            tell: make.group(&filters.tell.get_bind_group_layout(0), tell),
+            join: wet(&filters.join, &[front, one]),
+            across: wet(&filters.across, &[&around.far, one, two]),
+            down: wet(&filters.down, &[far, one, two]),
             shape: make.group(&filters.shape.get_bind_group_layout(0), shape),
             drops: make.group(&self.drops.get_bind_group_layout(0), drops),
         };
@@ -559,13 +612,10 @@ impl Drawer {
         queue.write_buffer(&self.handfuls, 0, &packed);
         self.seconds += moment.seconds;
         queue.write_buffer(&self.eye, 144, &bytes([self.seconds]));
-        self.lying = 0;
-        if self.spares.level {
-            let data = squares(&self.field);
-            let room = (self.squares.size() / SQUARE) as usize;
-            self.lying = (data.len() / SQUARE as usize).min(room) as u32;
-            queue.write_buffer(&self.squares, 0, &data[..self.lying as usize * SQUARE as usize]);
-        }
+        let data = squares(&self.field);
+        let room = (self.squares.size() / SQUARE) as usize;
+        self.lying = (data.len() / SQUARE as usize).min(room) as u32;
+        queue.write_buffer(&self.squares, 0, &data[..self.lying as usize * SQUARE as usize]);
         queue.write_buffer(&self.pieces, 0, &self.packed(&moment.pieces));
         self.fill_cells(queue);
     }
@@ -702,10 +752,16 @@ impl Drawer {
 
     pub fn even_out(&self, encoder: &mut CommandEncoder) {
         let ((around, groups), Drafts { far, .. }) = (self.around(), self.drafts());
-        run(encoder, &self.filters.join, &groups.join, &[&around.far]);
-        run(encoder, &self.filters.across, &groups.across, &[far]);
-        run(encoder, &self.filters.down, &groups.down, &[&around.far]);
-        run(encoder, &self.filters.shape, &groups.shape, &around.shapes.each_ref());
+        run(encoder, &self.filters.tell, &groups.tell, &[&around.tiles]);
+        let count = self.spares.tiles(around.size);
+        let mut each = |pipeline, group, to: &[&TextureView]| {
+            let to: Vec<_> = to.iter().map(|view| onto(view, None)).collect();
+            run_wet(encoder, pipeline, group, count, &to);
+        };
+        each(&self.filters.join, &groups.join, &[&around.far]);
+        each(&self.filters.across, &groups.across, &[far]);
+        each(&self.filters.down, &groups.down, &[&around.far]);
+        each(&self.filters.shape, &groups.shape, &around.shapes.each_ref());
     }
 
     /// Over the finished picture.
