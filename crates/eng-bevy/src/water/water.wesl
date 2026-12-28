@@ -1613,6 +1613,8 @@ struct Foam {
     thick: f32,
     /// Of the foam's top, on that of the water.
     slope: vec2<f32>,
+    /// How high its lumps stand here, from 0 to 1. Less light gets down between them.
+    lump: f32,
 }
 
 /// Length of the pattern that a wind draws out, `LONG` in `foam_grid`.
@@ -1625,7 +1627,7 @@ const WIDE_LACE_TILE: f32 = 4.096;
 /// `old` is the same for what is left of foam long after: thin grey threads along the wind.
 fn foam(rest: vec2<f32>, amount: f32, old: f32, dx: vec2<f32>, dy: vec2<f32>) -> Foam {
     if max(amount, old) <= 0.003 {
-        return Foam(0.0, 0.0, vec2(0.0));
+        return Foam(0.0, 0.0, vec2(0.0), 0.0);
     }
     let drift = vec2(noise(rest, 0.5), noise(rest + 37.0, 0.5)) * 0.5 + vec2(0.13, 0.07) * sea.time;
     let at = rest + drift + sea.noise_origin;
@@ -1647,7 +1649,7 @@ fn foam(rest: vec2<f32>, amount: f32, old: f32, dx: vec2<f32>, dy: vec2<f32>) ->
     let threads = 0.1 + 1.3 * sqrt(blur);
     let grey = 0.34 * smoothstep(-threads, threads, 0.6 * wide.x + 0.4 * near.x - (0.95 - 0.8 * old)) * smoothstep(0.0, 0.1, old);
     if amount <= 0.003 {
-        return Foam(grey, 0.0, vec2(0.0));
+        return Foam(grey, 0.0, vec2(0.0), 0.0);
     }
     // It never closes quite.
     let much = 0.94 * saturate(amount);
@@ -1659,7 +1661,7 @@ fn foam(rest: vec2<f32>, amount: f32, old: f32, dx: vec2<f32>, dy: vec2<f32>) ->
     let veil = 0.2 * smoothstep(-0.55, 0.1, over);
     let cover = max(smoothstep(-soft, soft, over), veil) * smoothstep(0.0, 0.05, local);
     let thick = saturate(0.1 + over / 0.7) * (0.6 + 0.4 * wide.x);
-    return Foam(max(cover, grey), thick * smoothstep(0.0, 0.2, cover), 2.0 * near.zw * cover);
+    return Foam(max(cover, grey), thick * smoothstep(0.0, 0.2, cover), 2.0 * near.zw * cover, 0.4 * near.x + 0.6 * wide.x);
 }
 
 /// At a flat angle the eye mostly sees the sides of small waves that face it, and hardly any that face away.
@@ -2455,7 +2457,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             let others = mixed - 0.65 * 3.5 * water.crest;
             let torn = others + 0.65 * (0.71 * 3.5 * water.crest + 0.71 * water.behind);
             let long_ago = 0.8 * streak.x + 0.6 * (0.9 * water.behind - 0.4 * 3.5 * water.crest);
-            let fresh = min(1.45 * smoothstep(-0.85 * soft, soft, mixed - least), 0.94);
+            let fresh = min(1.45 * smoothstep(-0.85 * soft, soft, mixed - least), 0.88);
             breaking = max(fresh, 0.62 * smoothstep(-0.95 * soft, 0.8 * soft, torn - least));
             // Only strong winds blow foam into streaks. Far away they would be a grey haze.
             old = 0.5 * smoothstep(-0.6, 1.5, long_ago - least + 1.0) * smoothstep(7.0, 16.0, sea.wind) * (1.0 - 0.7 * smoothstep(0.1, 0.6, pixel)) * (1.0 - ground.share);
@@ -2476,14 +2478,23 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
     @if(SEA_NO_FOAM)
-    var froth = Foam(0.0, 0.0, vec2(0.0));
+    var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
     @if(!SEA_NO_FOAM)
     var froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), old, dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
     @if(!SEA_NO_FOAM)
     if fall.heap > 0.0 {
         let on_lumps = foam(in.world.xz - downhill * in.world.y, surf, 0.0, across.xz - downhill * across.y, upward.xz - downhill * upward.y);
         let lumpy = smoothstep(0.0, 0.4, fall.heap);
-        froth = Foam(mix(froth.cover, on_lumps.cover, lumpy), mix(froth.thick, on_lumps.thick, lumpy), mix(froth.slope, on_lumps.slope, lumpy));
+        froth = Foam(mix(froth.cover, on_lumps.cover, lumpy), mix(froth.thick, on_lumps.thick, lumpy), mix(froth.slope, on_lumps.slope, lumpy), froth.lump);
+    }
+    var shaded = vec3(1.0);
+    @if(!SEA_NO_AGES && !SEA_NO_FOAM)
+    if windy && breaking > 0.0 {
+        // A broken crest is a heap of lumps, not a coat of paint: gray-blue in its hollows and where it is thin.
+        let heap = breaking * (1.0 - ground.share) / max(max(max(open_sea, surf), passed.foam), 1e-3);
+        let lit_top = smoothstep(0.25, 0.65, froth.lump) * smoothstep(0.4, 1.0, water.open);
+        shaded = mix(vec3(1.0), mix(vec3(0.34, 0.44, 0.50), vec3(1.0), lit_top), heap);
+        froth.slope *= 1.0 + 1.5 * heap;
     }
     // No veil of fine bubbles over the beach: the water there is thin, and clear between the strands.
     froth.cover *= mix(1.0, smoothstep(0.1, 0.34, froth.cover), ground.share * (1.0 - smoothstep(0.02, 0.1, pixel)));
@@ -2529,7 +2540,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     // Wind can't ripple a film.
     let mirror = mix(sqrt(sqrt(water.rough + 2.0 * (water.hidden + fallen.hidden))), mix(0.2, 0.08, filled), film);
-    pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick), bubbles), 1.0);
+    pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick) * shaded, bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
     let bell = select(1.0, mix(glint_shape(pbr.N, to_eye, mirror), 1.0, bubbles), windy);
