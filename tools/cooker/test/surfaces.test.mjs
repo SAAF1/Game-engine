@@ -70,13 +70,21 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
   writeFileSync(join(at, 'test_ship.glb'), plain.bytes);
   writeFileSync(join(at, 'detailed_ship.glb'), bytes);
   const { outputs } = await cook({ ...detailedRecipe(plain.recipe), source: join(at, 'detailed_ship.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
-  // Only the water and the balance differ: it works on the shape of this one, and she is closed up to her deck, with more ballast.
+  // The water and the balance differ: it works on the shape of this one, and she is closed up to her deck, with more ballast.
   const committed = readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8');
   const drag = 'drag_vertical: 0.8, drag_horizontal: 0.15,\n', shape = 'drag_vertical: 0.0, drag_horizontal: 0.0,\n        slices: (bow: -14.999, stern: 14.999, count: 24),\n';
   assert.equal(committed.split(drag).length, 2);
   const physics = (text) => text.slice(text.indexOf('colliders:'));
   const own = new TextDecoder().decode(outputs.get('detailed_ship.model.ron')), center = /center_of_mass: \(([^)]*)\)/, high = / height: [\d.]+, area: [\d.]+/g;
-  assert.equal(physics(own).replace(center, '').replace(high, ''), physics(committed.replace(drag, shape)).replace(center, '').replace(high, ''));
+  const holes = (text) => [...text.matchAll(/\(middle: \(([^)]*)\)/g)].map(([, at]) => at.split(',').map(Number)), plainHoles = holes(committed);
+  // Her gun ports are narrower and her planks thicker, but every hole is where the plain ship has one.
+  assert.equal(holes(own).length, plainHoles.length);
+  holes(own).forEach((at, n) => at.forEach((x, axis) => assert.ok(Math.abs(x - plainHoles[n][axis]) < 0.06, `hole ${n} is at ${at}`)));
+  const lines = (text) => physics(text).replace(center, '').replace(high, '').split('\n').filter((line) => !line.includes('(middle: ')), plainLines = lines(committed.replace(drag, shape)), ownLines = lines(own);
+  // And the edge round her hatch is solid: two sides and the after end.
+  const edge = ownLines.filter((line) => !plainLines.includes(line));
+  assert.deepEqual(edge.map((line) => line.match(/position: \(([^)]*)\)/)[1]), ['0.75, 1.68, -1.5', '-0.75, 1.68, -1.5', '0.0, 1.68, 0.05']);
+  assert.deepEqual(ownLines.filter((line) => !edge.includes(line)), plainLines);
   // Real sailing ships right themselves from 90 to 120 degrees. Past that she has to stay over.
   const columns = [...own.matchAll(/bottom: \(([^)]*)\), height: ([\d.]+), area: ([\d.]+)/g)].map(([, at, height, area]) => { const [x, bottom, z] = at.split(',').map(Number); return { x, z, bottom, top: bottom + Number(height), area: Number(area) }; });
   const arm = (degrees) => rightingArm(columns, 344_723 / 1025, own.match(center)[1].split(',').map(Number), degrees);

@@ -223,7 +223,7 @@ pub struct ModelPlugin;
 
 impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(crate::walls::plugin)
+        app.add_plugins((crate::walls::plugin, crate::skins::plugin))
             .init_resource::<SceneStatus>()
             .add_observer(find_parts)
             .init_resource::<CameraCut>()

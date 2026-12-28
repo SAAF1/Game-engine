@@ -14,6 +14,7 @@ use crate::{
     reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
+    skins::Bones,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror},
@@ -83,6 +84,7 @@ struct Change {
     join: JoinWork,
     fewer_corner_samples: bool,
     crowd: Crowd,
+    bones: Bones,
     without_overlay: Option<Overlay>,
     without_sky: bool,
     without_tones: bool,
@@ -141,6 +143,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         join: JoinWork::Joined,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
+        bones: Bones::default(),
         without_overlay: None,
         without_sky: false,
         without_tones: false,
@@ -445,10 +448,11 @@ fn switch(
         ResMut<NoSplashes>,
     ),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
-    (mut less, mut skip, mut crowd, mut join): (
+    (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
         ResMut<SkipEmptyPass>,
         ResMut<Crowd>,
+        ResMut<Bones>,
         ResMut<JoinWork>,
     ),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
@@ -512,6 +516,7 @@ fn switch(
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
+    bones.set_if_neq(change.bones);
     let scenario = &data.scenario;
     let ships = || scenario.objects.iter().filter(|object| object.body.layer == Layer::Hull);
     for (entity, thing) in &things {
@@ -643,11 +648,15 @@ fn measure(
         if extra.current >= extra.changes.len() {
             exit.write(bench.finish());
         }
-        if extra.costs.is_some_and(|costs| costs.begins_a_round(&extra.rounds))
+        if let Some(costs) = extra.costs
             && let Some(again) = &mut again
         {
-            // The last line without a change belongs to the round before, at another moment.
-            (again.now, extra.current) = (true, 0);
+            if costs.begins_a_round(&extra.rounds) {
+                // The last line without a change belongs to the round before, at another moment.
+                (again.now, extra.current) = (true, 0);
+            }
+            // A wave aboard is over in seconds, so with `--from` each of these lines sees the same ones.
+            again.now |= costs.part == Some(Part::I) && again.from > 0.0;
         }
         extra.go(Step::Switch);
         return;
@@ -675,7 +684,10 @@ fn measure(
         }
         return;
     }
-    extra.elapsed += frame;
+    // The first picture after a change took as long as playing the scene from its beginning, if that was asked for.
+    if extra.step != Step::Settle || extra.pictures > 0 {
+        extra.elapsed += frame;
+    }
     extra.pictures += 1;
     match extra.step {
         Step::Next | Step::Switch => {}

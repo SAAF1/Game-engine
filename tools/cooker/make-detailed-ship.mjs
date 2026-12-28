@@ -262,6 +262,16 @@ function stern(m) {
   }
 }
 
+/**
+ * The edge round the hatch: the middle of its boards, and their top 23 cm above the deck. Water on deck has to climb it,
+ * people step over it. It is open where the ladder comes up.
+ */
+const COAMING = { x: HATCH.x + 0.05, z: [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05], top: 1.8, high: 0.24, wide: 0.1 };
+/** What stops people, things and water there. */
+const coaming = () => {
+  const { x, z: [z0, z1], top, high, wide } = COAMING, y = top - high / 2, half = high / 2;
+  return [...[1, -1].map((side) => ({ center: [side * x, y, (z0 + z1) / 2], half: [wide / 2, half, (z1 - z0) / 2] })), { center: [0, y, z1], half: [x + wide / 2, half, wide / 2] }];
+};
 const HOUSE = { z: 9, half: [0.8, 0.5, 1.1] };
 /** `total` boards in groups of `most`, as [first, how many]; the last group is cut short. */
 const groups = (total, most) => Array.from({ length: Math.ceil(total / most) }, (_, i) => [i * most, Math.min(most, total - i * most)]);
@@ -279,10 +289,10 @@ function deckhouse(m) {
   for (const [k, n] of groups(8, count)) { const x = -hx - 0.05 + ((k + n / 2) * (hx + 0.05) * 2) / 8; m.board('surface:deck', [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z - hz - 0.05], [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z + hz + 0.05], X, Y, (n * (hx + 0.05)) / 4 - 0.004, 0.04, { round: 0.006 }); }
   m.board('surface:spar', [0, top + 0.12, HOUSE.z + 0.1], [0, top + 0.12, HOUSE.z + hz + 0.06], X, Y, 0.72, 0.05, { round: 0.015, wear: 0.9, handled: 0.3 });
   for (const x of [-0.39, 0.39]) m.board('surface:spar', [x, top + 0.1, HOUSE.z - 0.9], [x, top + 0.1, HOUSE.z + hz + 0.06], X, Y, 0.06, 0.08, { round: 0.01 });
-  // Round the hatch, low enough to step over, open where the ladder comes up, with the grating laid aside.
-  const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = HATCH.x + 0.05, [z0, z1] = [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05];
-  for (const side of [1, -1]) m.board('surface:spar', [side * w, y, z0], [side * w, y, z1], X, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
-  m.board('surface:spar', [-w, y, z1], [w, y, z1], Z, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
+  // Round the hatch, with the grating laid aside.
+  const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = COAMING.x, [z0, z1] = COAMING.z, rim = COAMING.top - COAMING.high / 2;
+  for (const side of [1, -1]) m.board('surface:spar', [side * w, rim, z0], [side * w, rim, z1], X, Y, COAMING.wide, COAMING.high, { round: 0.015, wear: 1 });
+  m.board('surface:spar', [-w, rim, z1], [w, rim, z1], Z, Y, COAMING.wide, COAMING.high, { round: 0.015, wear: 1 });
   // The deck's own thickness shows all round the opening.
   const [below, thick] = [y - 0.36, 0.045];
   for (const side of [1, -1]) m.board('surface:spar', [side * (HATCH.x - thick / 2), y - 0.21, z0 + 0.05], [side * (HATCH.x - thick / 2), y - 0.21, z1 - 0.05], Y, [-side, 0, 0], 0.3, thick, { round: 0.006, wear: 0.6 });
@@ -291,7 +301,7 @@ function deckhouse(m) {
   const foot2 = [0, deckHeight(LOWER, ((LADDER.foot + 15) / 30) * STATIONS, 0), LADDER.foot + 0.12], head = [0, below + 0.2, 0], rise = (MAIN - LOWER) / (LADDER.foot - LADDER.head), way = unit([0, rise, -1]), long = (head[1] - foot2[1]) / way[1], end = add(foot2, way, long);
   for (const side of [1, -1]) m.board('surface:spar', add(foot2, X, side * 0.475), add(end, X, side * 0.475), [0, -way[2], way[1]], [side, 0, 0], 0.24, 0.05, { round: 0.008, wear: 0.9, handled: 0.3 });
   // The grating has been lifted off. One edge rests on the coaming, the other on the deck.
-  const across = 1.3, near2 = [-(w + 0.03), y + 0.07, -1.75], low = -2.0, far = [low, deckHeight(MAIN, ((-1.75 + 15) / 30) * STATIONS, -low), -1.75], lean = unit(add(far, near2, -1)), flat = cross(Z, lean).map((c, _, n) => c * Math.sign(n[1])), on = (a, b, up = 0) => add(add(add(near2, lean, a), Z, b), flat, up + 0.035);
+  const across = 1.3, near2 = [-(w + 0.03), COAMING.top, -1.75], low = -2.0, far = [low, deckHeight(MAIN, ((-1.75 + 15) / 30) * STATIONS, -low), -1.75], lean = unit(add(far, near2, -1)), flat = cross(Z, lean).map((c, _, n) => c * Math.sign(n[1])), on = (a, b, up = 0) => add(add(add(near2, lean, a), Z, b), flat, up + 0.035);
   const half = across / 2, bar = 0.09;
   for (const b of [-half, half]) m.board('surface:spar', on(0, b), on(across, b), Z, flat, bar, 0.07, { round: 0.008, wear: 1 });
   for (const a of [bar / 2, across - bar / 2]) m.board('surface:spar', on(a, -half), on(a, half), lean, flat, bar, 0.07, { round: 0.008, wear: 1 });
@@ -383,7 +393,7 @@ export async function makePlank(library) {
  * bottom. The README of the naval sandbox has the comparison with real ships.
  */
 const BALANCE = { floatTop: 'deck_main', metacentricHeight: 1.65 };
-export const detailedRecipe = ({ ship: { slices, dragVertical, dragHorizontal, ...ship }, ...recipe }) => ({ ...recipe, ship: { ...ship, ...BALANCE }, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
+export const detailedRecipe = ({ ship: { slices, dragVertical, dragHorizontal, ...ship }, ...recipe }) => ({ ...recipe, ship: { ...ship, ...BALANCE, blocks: [...ship.blocks, ...coaming()] }, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), library = join(here, 'assets/surfaces');

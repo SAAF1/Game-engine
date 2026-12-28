@@ -34,7 +34,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         change.sea = SeaWork { rays: true, traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
     };
     let everything = match part {
-        Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
+        Part::P => Change { name: "everything on a tiny picture", share: TINY, ..everything },
         Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
         Part::C | Part::E | Part::V => Change { overhead: OverheadLight::Shadowed, ..everything },
         Part::I => Change { loose: Some(LooseWater::drawn(true)), ..everything },
@@ -122,6 +122,9 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
         ],
         Part::H => vec![
+            ("all bones for each mesh of a man (below zero is what only his own save)", |change| {
+                change.bones = Bones::All;
+            }),
             ("men behind planks move too (below zero is what leaving them out saves)", |change| {
                 change.crowd = Crowd::BehindPlanksToo;
             }),
@@ -246,7 +249,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("and without its front and the copy of the scene", |change| change.loose = without_passes(5)),
             ("and without moving its beads", |change| change.loose = without_passes(6)),
             ("without splashes and spray of waves", |change| change.without_splashes = true),
-            // The old guess is measured by a run of its own at the same moments: with it between the others only the moment showed.
+            ("without the sea", |change| change.without_sea = true),
+            // The old guess is measured by a run of its own at the same moments.
         ],
         // Never drawn with a scene.
         Part::Y | Part::Z => vec![],

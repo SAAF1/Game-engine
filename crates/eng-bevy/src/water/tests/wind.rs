@@ -206,7 +206,26 @@ fn foam_of_three_ages_is_as_white_as_measured() {
     println!("white: {whites:.4?}, grey: {greys:.4?} with one age and with three");
     assert!((whites[1] / whites[0] - 1.0).abs() < 0.25, "{whites:?}");
     assert!(greys[1] > 1.2 * greys[0], "{greys:?}");
-    assert!(found[0][2] == found[0][0], "a calm has foam");
+    let (bare, three) = (&found[0][0], &found[0][2]);
+    assert!(bare == three, "a calm has foam: {}", differing(bare, three));
+}
+
+/// Where and how much pixels of the three pictures of [`foam_of_three_ages_is_as_white_as_measured`] differ.
+fn differing(before: &[f32], after: &[f32]) -> String {
+    let one = before.len() / 3;
+    // Not `before - after > 0`: something that isn't a number differs too.
+    let other: Vec<_> = (0..before.len()).filter(|&at| before[at] != after[at]).collect();
+    let by = |at: &usize| (before[*at] - after[*at]).abs();
+    let worst = other.iter().max_by(|a, b| by(a).total_cmp(&by(b)));
+    let each = [0, 1, 2].map(|picture| other.iter().filter(|&at| at / one == picture).count());
+    let worst = worst.map(|&at| (at / one, at % one, before[at], after[at]));
+    let mean = other.iter().map(by).sum::<f32>() / other.len() as f32;
+    format!(
+        "{} and {} values, {each:?} of {one} differ in each picture, by {mean} on average, \
+         most (picture, pixel, without and with foam): {worst:?}",
+        before.len(),
+        after.len()
+    )
 }
 
 /// The mesh has to know which side of the water the eye is on, as a ray for each pixel does. From below, the light of

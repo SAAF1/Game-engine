@@ -600,12 +600,53 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 
 - [The pictures are the same](pictures/2026-12-27-night/speed/men-behind-planks.jpg) (left before, right now) but for a few hundred dots of sea and rain, no more than differ anyway. The men seen down the hatch are there in both.
 - **What it can miss:** in 18,000 looks from outside at men below deck, 499 truly showed some part of a man. 4 of those were missed: a sliver of him, through a small opening far from him.
-- Working out a place takes about 35 ms on one core here, beside the pictures, and lasts for all ships of one model. Until then the man moves. For 700 places that is some seconds after the start, on four cores.
+- Until a man's place is worked out, beside the pictures, he moves. A place lasts, and all ships of one model share it.
+- **It was far too slow at first:** on the Mac 2,527 of 3,200 men still moved at the start and 1,625 after 77 seconds. The larger ships need 2,281 places, because `--stretch` gives each ship files of its own, so nothing is shared. One place took 55 ms, and each batch waited for the next picture. Now it takes 23 ms with the same answers (boxes around the triangles are chosen by how much work they leave a ray), on threads of its own that never wait, half of all cores, and everyone aboard is asked for as soon as a ship is loaded. All 2,281 took 27 seconds here on two threads, with the card's work on the same four cores. **Not timed on the Mac yet.**
 - It doesn't hold while a lamp shines, like the rule for men outside the view.
 
 **No meshes for men nobody sees** (`choose_levels` in `models.rs`). Bevy went on keeping boxes and visibility for every mesh of a hidden man. Now they are all put aside, and are back in the picture in which he comes into sight, at the detail level for where he is by then.
 
-What both save on the Mac isn't measured yet. `--mac-test h` has a line for each.
+**On the Mac** ([job 79](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/79-big-ships-and-men-out-of-sight-rest)), larger ships: 62 ms a picture (46 to 73, fewer men move as the test goes on) against 88, main thread 47 against 62, card 27 against 34. Resting behind planks saves 10 to 31 of that, putting meshes aside 1.4 to 1.8. The ordinary four ships: 19.3 against 19.7, about the same. There resting saves 0.3 to 0.4, and putting meshes aside looks 0.7 to 1.2 slower, not understood yet.
+
+**Only the bones that a mesh hangs on** (`skins.rs`). A man's file gives each of his meshes all 60 bones. The finest man has 18 meshes, so 1,080 matrices a picture, of which 134 are used. Now each mesh keeps only its own and its vertices are renumbered when the file loads. Middle of 20 pictures of `battle_four_ships` here:
+
+| | All bones | Only its own |
+|---|---|---|
+| `extract_skins` | 1.71 ms | 0.89 |
+| `prepare_skins` | 0.81 | 0.31 |
+
+Films from the deck before and after differ less than two films of the same program do. `--mac-test h` has a line for it, **not run on the Mac yet**.
+
+## Pictures of 17 to 22 ms on a 120 Hz screen
+A proposal. Only the switch to measure it is built. The question: the hatch in `storm_loose` takes 17.5 ms a picture in the benchmark, which doesn't wait for the screen, but the filmed game showed 39.
+
+**What there is on macOS**, read in the pinned sources (Bevy 0.20.1, wgpu-hal 30.0.2):
+
+| | What it does |
+|---|---|
+| Waiting (`Fifo`) | Bevy's default, so what the game uses. A picture appears at a step of the screen, every 8.3 ms. |
+| Not waiting (`Immediate`) | The only other mode on Metal (`metal/adapter.rs`). It switches `displaySyncEnabled` off. The benchmark uses it, through `AutoNoVsync` (`view.rs`). |
+| `Mailbox` | Doesn't exist on Metal. |
+| `desired_maximum_frame_latency` | 2 by default, and Metal takes 1 or 2. It means three pictures in turn, the most there are. 1 would show input sooner, but leave less room for a late picture. |
+| Variable refresh | wgpu has nothing for it: it hands a picture over without a time. Apple's own way, `presentDrawable:afterMinimumDuration:`, needs a changed wgpu. [Apple says](https://developer.apple.com/videos/play/wwdc2021/10147/) that Adaptive-Sync screens need a full-screen window, and says nothing there about a MacBook's own screen. |
+
+**What follows, worked out and not measured.** With three pictures in turn, waiting shouldn't cost much on average: pictures of 17.5 ms should still come about 57 times a second. But they would be uneven, most after 16.7 ms and some after 25. At 22 ms about a third come after 16.7 and the rest after 25. So waiting alone doesn't explain 39 ms. The recording may, or a main and a render thread that hold each other up. Nobody knows yet.
+
+**Recommendation: keep waiting for the screen, with 2, and get pictures under 16.7 ms.** Then each one lasts exactly two steps, which looks calmer than a mix. Not waiting may tear in full screen; whether it does in a window I couldn't find out. A changed wgpu only pays if the measurement below shows that evenness is the problem.
+
+**To measure first**, the hatch in `storm_loose`, a minute each and **without recording**. The switch is `eng-view --pace` (`bench/pace.rs`). Its last line gives the middle, the slowest 1 % and how many pictures took 1, 2, 3, 4 or more steps of the screen. **Not run on the Mac yet;** here only that it runs and writes its line.
+```
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace --wait-for-screen
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --wait-for-screen --full-screen
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --full-screen
+```
+- If line 1 shows about 17.5, the 39 came from recording. Line 2 says what waiting costs in a window.
+- If line 3 is more even than line 1, the game should start in full screen. In line 4, look for tearing.
+- Full screen is 3456 x 2234 on this Mac. `--share 0.46` draws as many pixels there as 0.667 does in the window (1.63 and 1.64 million), but the last steps still run at the screen's full size. So compare 1 with 2 and 3 with 4 for the time, and window with full screen only for evenness.
+- Steps are counted from one picture handed over to the next. When the screen really showed it, wgpu doesn't tell.
+
+The Mac could also print the shortest and longest time that its screen allows (`NSScreen.minimumRefreshInterval` and `maximumRefreshInterval`), which isn't built. If they are equal, there is no variable refresh to use.
 
 ## Fourteenth round, and every idea read again
 `@saaf1`, 2026-12-27: go through all of Gemini's ideas again with what we know now. Its [fourteenth round](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND14.md) and the sixteen files before it were read in full by three readers, each with the Mac's numbers beside them. Claims about our code were checked in `night/speed` (3def1d62).

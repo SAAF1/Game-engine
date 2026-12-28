@@ -1,4 +1,11 @@
-job 80-what-each-pass-of-the-water-costs
-commit 552758ea96e79e545d8366b050c9a6e4b32c0528
-note The test now takes the passes of the loose water away one by one, and the splashes, in the middle of the big wave. The first line below is from the camera hatch. Then please run the same line once more with your copy of the scenario that lists port first, as you did in job 78, because port was the slower one. No films this time.
-scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
+job 83-men-and-where-the-card-goes
+commit c5c19af03f7479ba45034a163a34157d3ce422b0
+note The lid may be closed for a while; carry on when it is open again. If that cut job 82 short, please run job 82's line again first, with its own commit. Parts 1 and 2: finding out who is hidden behind planks takes less than half as long, and each mesh of a man keeps only the bones it hangs on. Please look at "men move" of the early and the late "everything" (how soon it stops falling), and at the new first line, "all bones for each mesh of a man". Part 3 shows whose triangles cost, on a tiny picture; part 4 what each effect costs. With four normal ships the card sets the pace, so 3 and 4 matter most if there is little time: then do them first. Parts 5 to 8 run for a minute each, without recording: the line that starts with "pace" says how long pictures really last on your screen, waiting for it or not, in a window and in full screen. Please check that 7 and 8 say about 3456 x 2234, and look for tearing in 8.
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test p
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test b
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace --wait-for-screen
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --wait-for-screen --full-screen
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --full-screen
