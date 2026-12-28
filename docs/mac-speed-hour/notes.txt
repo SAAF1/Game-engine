@@ -1484,3 +1484,24 @@ numbers 1.93, loose water's surface 1.61, how wet hulls are 1.25, blows on hulls
 - Every man kept up to date: 34.86 dearer. "What is seen, and the rest" goes from 8.18 to 22.25 there.
 - 1280x720: 3.08 cheaper. The card isn't the limit.
 Pictures: all ships in view upright, crews standing on deck, also on the ship alongside.
+
+Job 73-what-the-picture-waits-for (four normal ships, 400 men each; 2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs, no pictures taken)
+Everything, middle of 3 rounds: frame 19.66 ms (18.53 to 20.27), card 17.79, main thread 13.82. Job 70: frame 19.63, main 13.86, so the same.
+Three rows of work, each against the frame. The sums are mine, from middle values, so they needn't add up exactly:
+                                                      everything   every man up to date   without men   1280x720
+  frame                                               19.66        21.91                  19.13         17.14
+  card, busy                                          17.79        19.79                  16.57         15.04
+  card between two pictures                           2.57         1.97                   1.32          1.41
+  main thread, with the handing over it waits for     16.80        20.69                  10.30         16.28
+  render thread's own work, with taking over          15.57        20.12                  10.38         16.31
+  render thread waiting for the window's picture      3.79         0.07                   8.67          0.06
+- "Everything": the card sets the pace. The render thread waits 3.79 for the window's next picture. But the three rows are close together:
+  main thread 16.80, card 17.79. A saving on the card alone would soon meet the main thread, about 1 to 3 ms further down.
+- 1280x720 shows that already: the render thread no longer waits (0.06), and the frame only falls by 1.82. There the processor sets the pace.
+- Without men the processor has about 9 ms to spare, yet the frame is only 0.50 shorter: the card sets the pace there.
+- The largest parts of the render thread: preparing 6.21, writing down the card's work 3.56, taking over 2.98. Taking over counts twice,
+  since the main thread stands still meanwhile. Without men it is 0.62.
+- A doubt about the card's times: "choosing what to draw, shadows" is 4.24 at 1280x720 and 4.16 with every man up to date, against 1.09
+  otherwise. Those are the two lines where the render thread waits for no window picture (0.06 and 0.07). My guess: the card has begun by then
+  and waits for work inside that stage, so about 3 ms of its "busy" time there would be waiting. If so, 1280x720 saves the card more than 1.86.
+- Water on deck reads 0.00 m3 at 19 s in rounds 2 and 3 (1.81 in round 1), as in earlier jobs.
