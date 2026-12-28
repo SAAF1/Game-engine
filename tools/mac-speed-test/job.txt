@@ -3,6 +3,6 @@ commit 8b96ef1263f8f836b906f08aecf66355b5dfdcdb
 note Same build as job 88, nothing to compile. The windows of jobs 87 and 88 drew every dot, because their lines lacked --share; the tests drew 44%. These are the same windows with 44%, 20 to 30 seconds each. The last two find out what the heaviest storm costs. Please say whether the windows of job 88 opened on the built-in screen by themselves.
 scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
 scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
-scenarios/storm_loose.scenario.ron --from 60 --camera outside --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
+scenarios/seas_storm.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
 scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 20 --pace --full-screen
-scenarios/target_storm.scenario.ron --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
+scenarios/target_storm.scenario.ron --camera side --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
