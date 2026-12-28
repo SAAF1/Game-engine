@@ -587,3 +587,26 @@ MAC-LOOP, JOB 42-four-ships-and-their-sea (77adcb01)
     glow, tones and sharpness in one step     4.57, so 0.8. Frame 0.18 less (-0.42 to 0.25)
     without any of these                      frame 7.04 less (5.80 to 7.73), most of it in "ships, things, sea and sky", 11.0 to 8.2
   Joining is the biggest single piece.
+
+MAC-LOOP, JOB 43-new-water-on-deck (4f502096)
+- Both parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB.
+- MY FAULT IN THE NUMBERS: I took five series of eight full pictures in each part, at 45, 110, 170, 230 and 280 s, about 0.8 s apart. They slowed the lines they fell on. In
+  breeze the three deep dips below (64, 57, 52) are at those moments; in storm at least 61, 57 and 48 fit too. So the lowest-to-highest spreads are too wide, and
+  the "without ..." lines beside them can't be used. Please measure once more for exact numbers; I'll take fewer pictures then.
+- Pictures drawn in each "everything" line, in order:
+    storm    84 77 76 71 61 72 71 70 69 73 72 68 71 71 56 70 57 56 46 65 41 60 61 70 62 70 48 62 70 68 58
+    breeze   98 100 97 89 82 83 94 91 90 83 82 82 92 79 80 81 78 64 78 77 71 72 71 57 74 72 71 69 52 75 76
+- IT STILL GETS SLOWER WITH TIME. Everything, first and middle: storm 16.3 and 20.18 ms, breeze 14.0 and 18.45. Before, over 5 to 6 minutes: storm 18.60 (job 42), breeze
+  18.03 (job 40). In breeze the late lines without a dip, 71 to 76, are as before (66 to 77). Storm falls earlier: 71 at the fourth line, was 83.
+- "Without water on deck" saves, ms of the frame, by round: storm -0.4 1.9 2.6 2.2 3.7 2.3, breeze 0.1 1.3 1.5 -0.3 -3.9 3.6. The switch may leave out only the old
+  water, only the new, or both; I didn't check.
+- HOW IT LOOKS: far better than before, a body of water that rushes from side to side, pours down the hatch and leaves wet planks. No flicker that I could see
+  in the series. job43-storm-over-time.jpg: 45, 110, 110, 170, 170, 230, 230, 280, 280 s. job43-one-second-apart.jpg: four from 230 s, then four from 280 s.
+  WHAT IS WRONG:
+  1. Walls and spikes. Water stands up in steep walls, some higher than the rail, with a sharp upright edge as if cut (at the hatch and at the right rail,
+     third row of job43-one-second-apart.jpg), and once a spike as high as the lower part of the sail (first picture of job43-spike-and-breeze.jpg).
+  2. Streaks. On those steep faces the foam is pulled into long straight stripes downward.
+  3. Too much water in a light wind. In breeze, at 230 and 280 s, the whole deck is under water up to the man's waist or chest, from rail to rail
+     (same picture, below). It comes in faster than it runs out.
+  4. The man stands in it without moving, which I suppose is known.
+  No squares or seams in the calm parts of the surface.
