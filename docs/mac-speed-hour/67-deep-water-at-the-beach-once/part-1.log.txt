@@ -1,0 +1,121 @@
+[2m2026-12-28T08:34:18.986224Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T08:34:18.986992Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-28T08:34:19.051436Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-28T08:34:19.120217Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-28T08:34:19.120299Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-28T08:34:19.151457Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/target_storm.scenario.ron (65v0)
+[2m2026-12-28T08:34:19.510959Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-28T08:34:19.531985Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T08:34:24.285721Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 4: behind
+[2m2026-12-28T08:34:27.931890Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 12500, draws: 4, size: UVec2(960, 540), views: 1 }
+[2m2026-12-28T08:34:32.557529Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: target_storm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T08:34:32.605407Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(960, 540), views: 1 }
+drawn once: everything
+[2m2026-12-28T08:34:33.204661Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+drawn once: all water at the beach over the ground
+drawn once: open water of one color
+drawn once: without the water at the beach
+drawn once: all water of one color
+drawn once: without the sea
+
+everything was drawn once before measuring: 15 s
+
+camera behind, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-28T08:34:42.980600Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T08:34:42.995545Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  everything: frame 19.4 ms, graphics card 19.92 ms
+  all water at the beach over the ground: -0.84 ms of the graphics card, -1.1 ms of the frame
+  open water of one color: 5.87 ms of the graphics card, 5.3 ms of the frame
+  without the water at the beach: 7.23 ms of the graphics card, 5.6 ms of the frame
+  all water of one color: 11.50 ms of the graphics card, 11.1 ms of the frame
+[2m2026-12-28T08:35:30.329236Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T08:35:30.347966Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  without the sea: 14.43 ms of the graphics card, 14.6 ms of the frame
+  without the sea: 14.43 ms of the graphics card, 14.6 ms of the frame
+  all water at the beach over the ground: -0.85 ms of the graphics card, -1.0 ms of the frame
+  open water of one color: 5.70 ms of the graphics card, 5.4 ms of the frame
+  without the water at the beach: 7.39 ms of the graphics card, 5.8 ms of the frame
+  all water of one color: 11.52 ms of the graphics card, 11.1 ms of the frame
+[2m2026-12-28T08:36:22.436202Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T08:36:22.454532Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  without the sea: 14.37 ms of the graphics card, 14.5 ms of the frame
+  without the sea: 14.37 ms of the graphics card, 14.5 ms of the frame
+  all water at the beach over the ground: -0.83 ms of the graphics card, -1.0 ms of the frame
+  open water of one color: 5.67 ms of the graphics card, 5.3 ms of the frame
+  without the water at the beach: 7.27 ms of the graphics card, 5.6 ms of the frame
+  all water of one color: 11.50 ms of the graphics card, 11.2 ms of the frame
+[2m2026-12-28T08:37:14.546386Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T08:37:14.566762Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  without the sea: 13.87 ms of the graphics card, 13.9 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 25.95 ms (19.92 to 28.63)  frame 25.71 ms (19.41 to 28.17)
+  all water at the beach over the ground: graphics card -0.84 ms (-0.85 to -0.83)  frame -1.03 ms (-1.14 to -1.02)
+  open water of one color: graphics card 5.70 ms (5.67 to 5.87)  frame 5.31 ms (5.28 to 5.40)
+  without the water at the beach: graphics card 7.27 ms (7.23 to 7.39)  frame 5.63 ms (5.62 to 5.76)
+  all water of one color: graphics card 11.50 ms (11.50 to 11.52)  frame 11.13 ms (11.07 to 11.19)
+  without the sea: graphics card 14.37 ms (13.87 to 14.43)  frame 14.46 ms (13.86 to 14.57)
+
+Everything, first: 19.92 ms of the graphics card, 19.4 ms of the frame. Last: 26.01 ms of the graphics card, 25.8 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 25.71 | 5.94 | 25.12 | 25.95 | 3.31 | 1.65 | 0.87 | 17.03 | 2.79 | 2560 x 1440 | 1 men move
+  all water at the beach over the ground: 21.11 | 5.57 | 20.53 | 21.20 | 3.17 | 1.56 | 0.75 | 12.99 | 2.72 | 2560 x 1440 | 1 men move
+  open water of one color: 15.94 | 6.14 | 15.34 | 15.85 | 3.13 | 1.65 | 0.76 | 7.65 | 2.63 | 2560 x 1440 | 1 men move
+  without the water at the beach: 18.46 | 5.89 | 17.90 | 18.19 | 3.25 | 1.56 | 0.90 | 9.78 | 2.70 | 2560 x 1440 | 1 men move
+  all water of one color: 16.07 | 6.46 | 15.46 | 16.32 | 3.23 | 1.87 | 0.95 | 7.67 | 2.61 | 2560 x 1440 | 1 men move
+  without the sea: 12.56 | 5.39 | 11.84 | 12.22 | 2.44 | 0.49 | 0.99 | 5.67 | 2.66 | 2560 x 1440 | 1 men move
+
+Each line in the order measured, with the card's times (choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges), how far the scene was, and whether the card did its work:
+  everything: 3.14 | 1.63 | 0.76 | 11.66 | 2.72; 5 s, 0 wet places, 0.00 m³ on deck; 72 pictures timed (74 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  all water at the beach over the ground: 3.17 | 1.56 | 0.75 | 12.97 | 2.71; 9 s, 7 wet places, 0.00 m³ on deck; 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.18 | 1.62 | 0.78 | 12.40 | 2.73; 14 s, 7 wet places, 0.00 m³ on deck; 70 pictures timed (72 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  open water of one color: 3.13 | 1.65 | 0.76 | 7.56 | 2.61; 19 s, 8 wet places, 0.00 m³ on deck; 91 pictures timed (93 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.31 | 1.58 | 0.77 | 13.90 | 2.76; 24 s, 15 wet places, 0.81 m³ on deck; 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  without the water at the beach: 3.25 | 1.57 | 0.90 | 9.77 | 2.70; 28 s, 24 wet places, 0.89 m³ on deck; 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1059 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.45 | 1.66 | 0.90 | 19.62 | 2.84; 33 s, 26 wet places, 2.87 m³ on deck; 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  all water of one color: 3.22 | 1.85 | 0.95 | 7.66 | 2.60; 38 s, 26 wet places, 2.79 m³ on deck; 88 pictures timed (90 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.43 | 2.34 | 0.87 | 17.56 | 2.82; 43 s, 27 wet places, 2.26 m³ on deck; 53 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  without the sea: 2.40 | 0.43 | 0.95 | 5.66 | 2.66; 47 s, 27 wet places, 1.99 m³ on deck; 118 pictures timed (120 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1055 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 64%
+  everything: 3.20 | 2.05 | 0.88 | 17.03 | 2.79; 52 s, 27 wet places, 1.64 m³ on deck; 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.13 | 1.65 | 0.76 | 11.70 | 2.73; 5 s, 0 wet places, 0.00 m³ on deck; 72 pictures timed (74 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  all water at the beach over the ground: 3.19 | 1.56 | 0.75 | 13.00 | 2.72; 9 s, 7 wet places, 0.00 m³ on deck; 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.16 | 1.64 | 0.78 | 12.39 | 2.75; 14 s, 7 wet places, 0.00 m³ on deck; 70 pictures timed (72 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  open water of one color: 3.11 | 1.65 | 0.76 | 7.65 | 2.63; 19 s, 8 wet places, 0.00 m³ on deck; 91 pictures timed (93 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.31 | 1.60 | 0.77 | 13.93 | 2.78; 24 s, 15 wet places, 0.81 m³ on deck; 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  without the water at the beach: 3.24 | 1.56 | 0.90 | 9.79 | 2.69; 28 s, 24 wet places, 0.89 m³ on deck; 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.42 | 1.65 | 0.90 | 19.81 | 2.86; 33 s, 26 wet places, 2.87 m³ on deck; 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  all water of one color: 3.25 | 1.87 | 0.97 | 7.67 | 2.62; 38 s, 26 wet places, 2.79 m³ on deck; 88 pictures timed (90 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.45 | 2.33 | 0.87 | 17.65 | 2.84; 43 s, 27 wet places, 2.27 m³ on deck; 53 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  without the sea: 2.44 | 0.49 | 0.99 | 5.68 | 2.68; 47 s, 27 wet places, 1.99 m³ on deck; 118 pictures timed (119 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1054 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 64%
+  everything: 3.19 | 2.07 | 0.88 | 17.07 | 2.80; 52 s, 27 wet places, 1.65 m³ on deck; 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.15 | 1.63 | 0.76 | 11.69 | 2.74; 5 s, 0 wet places, 0.00 m³ on deck; 72 pictures timed (74 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  all water at the beach over the ground: 3.15 | 1.56 | 0.76 | 12.99 | 2.73; 9 s, 7 wet places, 0.00 m³ on deck; 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.15 | 1.64 | 0.80 | 12.41 | 2.73; 14 s, 7 wet places, 0.00 m³ on deck; 70 pictures timed (72 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  open water of one color: 3.15 | 1.65 | 0.76 | 7.71 | 2.64; 19 s, 8 wet places, 0.00 m³ on deck; 90 pictures timed (92 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 62%
+  everything: 3.31 | 1.60 | 0.77 | 13.91 | 2.75; 24 s, 15 wet places, 0.81 m³ on deck; 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  without the water at the beach: 3.28 | 1.55 | 0.90 | 9.78 | 2.70; 28 s, 24 wet places, 0.89 m³ on deck; 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.43 | 1.65 | 0.88 | 19.73 | 2.85; 33 s, 26 wet places, 2.87 m³ on deck; 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  all water of one color: 3.23 | 1.88 | 0.94 | 7.68 | 2.61; 38 s, 26 wet places, 2.79 m³ on deck; 88 pictures timed (90 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  everything: 3.38 | 2.31 | 0.87 | 17.61 | 2.80; 43 s, 27 wet places, 2.27 m³ on deck; 53 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+  without the sea: 2.85 | 0.49 | 0.99 | 5.67 | 2.65; 47 s, 27 wet places, 1.99 m³ on deck; 114 pictures timed (115 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 64%
+  everything: 3.20 | 2.09 | 0.88 | 17.06 | 2.79; 52 s, 27 wet places, 1.65 m³ on deck; 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 63%
+
+saved in results/part-1.txt
+[2m2026-12-28T08:37:19.280227Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(501996308992)
