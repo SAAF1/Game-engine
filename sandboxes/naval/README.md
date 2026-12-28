@@ -41,10 +41,26 @@ The detailed ship over 180 s, before with one linear drag and after with the wat
 | Scene | | Slides aside, means | Slides aside, most | Pitch, most | Heel, most | Speed ahead, means |
 |---|---|---|---|---|---|---|
 | `seas_calm` | before | 1 to 46° | 75° | 2.2° | 9° | 1.5 to 4.1 m/s |
-| | after | 0 to 13° | 17° | 1.4° | 9.6° | 3.3 to 5.3 m/s |
+| | after | 0 to 14° | 19° | 1.3° | 9.5° | 3.2 to 5.3 m/s |
 | `breeze` | before | 0 to 21° | 34° | 7.9° | 13° | 2.7 to 4.0 m/s |
-| | after | 1 to 8° | 14° | 3.5° | 14° | 3.8 to 5.2 m/s |
+| | after | 0 to 7° | 16° | 3.3° | 13° | 3.8 to 5.2 m/s |
 | `seas_storm` | before | 3 to 50° | 90° | 14° | 24° | 1.5 to 3.9 m/s |
-| | after | 0 to 13° | 53° | 8.9° | 26° | 2.7 to 5.0 m/s |
+| | after | 0 to 14° | 43° | 8.9° | 21° | 2.7 to 4.9 m/s |
 
-A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In every scene she stays up from start to end, but a storm of this size can roll her over: in one try with more push, a 6.6 m wave from the side did. Her righting arm is at most 0.25 m, at 30° of heel, and gone at 52°.
+A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In `breeze` the sea used to come over the rail at the bow. Now it stays 1.2 m below the rail and never reaches the edge of the deck.
+
+### How far she can lean
+The detailed ship has the hull of the test ship, but floats up to her deck as it lies, higher at both ends, and has her centre of gravity 0.75 m lower. The plain test ship keeps the old balance.
+
+| | Test ship | Detailed ship | Real ships |
+|---|---|---|---|
+| Centre of gravity over the keel | 3.4 m | 2.7 m | |
+| Metacentric height | 0.9 m | 1.65 m | |
+| Rights herself in calm water up to | 54° | 97° | 90 to 120°, [round 19](../../docs/research/round19/3-capsize.md) |
+| Largest righting arm | 0.23 m at 30° | 0.70 m at 40° | |
+| Roll from 10° | 7.6 s | 5.4 s | 4.8 to 5.7 s by rule 3 above for 1.65 m, without the water she carries along |
+| Ballast this stands for | | about 90 t, 26% of her weight | 31 to 32%: Pride of Baltimore 40 t of 129 t, Pride of Baltimore II 60 t of 185 t |
+
+- The ballast is worked out as if it lay 0.6 m over the keel and the rest of her had the test ship's centre of gravity. It isn't an object of its own. No ballast list of a naval brig was found. The two Baltimore ships are wooden replicas of the same time and size, a little smaller: ballast from [their owners](https://pride2.org/pride-of-baltimore-ii/comparing-the-two-ships/), weight from [Wikipedia](https://en.wikipedia.org/wiki/Pride_of_Baltimore) and [a marker database](https://www.hmdb.org/m.asp?m=102957), all seen as search extracts only.
+- Bulwarks and the deckhouse still lift nothing, on the safe side: the timber of the bulwarks would add about 4°.
+- She can still turn over. Let go at 85° she comes back, let go at 115° she stays keel up (`tests/calm_water.rs`). Nothing in the code decides that. In `seas_storm` she now stays up for 180 s also with twice the push; before, a third more rolled her over. Ports and hatches don't let water in yet, which on a real ship starts long before 97°.
