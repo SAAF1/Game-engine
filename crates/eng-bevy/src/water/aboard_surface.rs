@@ -287,7 +287,7 @@ fn rails(pool: &Pool, mask: &MaskMesh) -> Vec<[f32; 4]> {
             let inside = |x: f32, y: f32| mask.contains(Vec3::new(x, y, z));
             let mut at = (0..=steps).map(|i| pool.corner.x + i as f32 * 0.05).filter(|x| inside(*x, floor + 0.2));
             let Some(left) = at.next() else { return [0.0; 4] };
-            let right = at.last().unwrap_or(left);
+            let right = at.next_back().unwrap_or(left);
             let high = |x: f32| (0..40).map(|i| floor + 0.1 * i as f32).take_while(|y| inside(x, *y)).last();
             let top = high(left + 0.1).unwrap_or(floor).max(high(right - 0.1).unwrap_or(floor));
             [left, right, top, 0.0]
