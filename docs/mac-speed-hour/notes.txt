@@ -1884,3 +1884,12 @@ smoke-film-2 (53c5eada), 3 shots, exit code 0:
 Job 92 (be69d9b1):
 - Part 1 stopped by itself after about 80 s of measuring, exit code 1: "Failed to create counter sample buffer: Cannot allocate sample buffer", then DeviceLost. Same error as in job 34. Until then, once or twice measured: without smoke 1.47 and 1.47 ms of the card cheaper (it was 4.08); smoke that keeps no light off itself 0.75; as many puffs far away as near -5.04 and -4.68. Everything: 14.46 ms card, 14.3 ms frame. It will be run again.
 - Part 2, exit code 0: middle 14.5 ms, slowest 1 % from 32.1, worst 169.3; 64.0 pictures a second (job 91: 20.5 ms, 47.0).
+
+Job 93 (be69d9b1): exit code 0, no errors. The window stayed in view and no other heavy program was running when it ended.
+Middle of 3 rounds, card / frame in ms, positive = cheaper than everything:
+everything 18.44 (14.22 to 19.30) / 19.05 (14.11 to 19.20)
+without smoke 1.53 (1.50 to 1.53) / 1.59. So smoke costs 1.5 ms, right at the limit; it was 4.08.
+as many puffs far away and later on as near and at first -4.72 / -2.99
+smoke that keeps no light off itself 1.16 / 1.23
+Everything as a whole took 14.2 to 14.5 ms of the card at first and 18.4 to 19.3 later. The cause is not known. No single line shows it, the differences stayed steady.
+Job 92's early stop: the window slid off to the left about a second before the error, probably because the owner changed desktops. Whether that has to do with the timer error is not known.
