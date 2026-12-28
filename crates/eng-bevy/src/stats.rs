@@ -15,7 +15,7 @@ use bevy::{
         render_resource::{Extent3d, TextureUsages},
         sync_world::{MainEntity, RenderEntity},
         texture::GpuImage,
-        view::{RenderShadowMapVisibleEntities, RenderVisibleEntities},
+        view::{RenderShadowMapVisibleEntities, RenderVisibleEntities, prepare_windows},
     },
     transform::TransformSystems,
 };
@@ -142,22 +142,54 @@ fn sum_up(mut main: ResMut<MainThread>) {
     }
 }
 
+/// What the render thread does for a picture, one after another. The main thread waits during the first.
+pub const RENDER_STAGES: [&str; 6] = [
+    "taking over from the main thread, which waits",
+    "before asking for the window's next picture",
+    "waiting for the window's next picture",
+    "preparing",
+    "writing down the card's work and handing it over",
+    "cleaning up",
+];
+
 /// Milliseconds that the render thread took for the last picture, with waiting for the card and the screen.
 #[derive(Resource, Clone, Default)]
-pub struct RenderThread(Arc<Mutex<(f32, Option<Instant>)>>);
+pub struct RenderThread(Arc<Mutex<Rendered>>);
+
+#[derive(Default)]
+struct Rendered {
+    /// For each of [`RENDER_STAGES`].
+    parts: [f32; RENDER_STAGES.len()],
+    /// The end of the last stage.
+    mark: Option<Instant>,
+}
 
 impl RenderThread {
+    /// Without what the main thread waits for.
     pub fn milliseconds(&self) -> f32 {
-        self.0.lock().unwrap().0
+        self.parts()[1..].iter().sum()
+    }
+
+    pub fn parts(&self) -> [f32; RENDER_STAGES.len()] {
+        self.0.lock().unwrap().parts
+    }
+
+    fn begin(&self) {
+        self.0.lock().unwrap().mark = Some(Instant::now());
+    }
+
+    fn end(&self, stage: usize) {
+        let mut own = self.0.lock().unwrap();
+        let before = own.mark.replace(Instant::now());
+        own.parts[stage] = before.map_or(0.0, |before| before.elapsed().as_secs_f32() * 1e3);
     }
 
     fn start(own: Res<Self>) {
-        own.0.lock().unwrap().1 = Some(Instant::now());
+        own.begin();
     }
 
-    fn stop(own: Res<Self>) {
-        let mut own = own.0.lock().unwrap();
-        own.0 = own.1.map_or(0.0, |start| start.elapsed().as_secs_f32() * 1e3);
+    fn reached<const STAGE: usize>(own: Res<Self>) {
+        own.end(STAGE);
     }
 }
 
@@ -190,6 +222,14 @@ impl Plugin for StatsPlugin {
         order.insert_after(PostUpdate, After(5));
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        if let Some(mut extract) = render.take_extract() {
+            let thread = thread.clone();
+            render.set_extract(move |main, render| {
+                thread.begin();
+                extract(main, render);
+                thread.end(0);
+            });
+        }
         render
             .insert_resource(stats)
             .insert_resource(thread)
@@ -200,7 +240,11 @@ impl Plugin for StatsPlugin {
                 Render,
                 (
                     RenderThread::start.before(RenderSystems::ExtractCommands),
-                    RenderThread::stop.after(RenderSystems::PostCleanup),
+                    RenderThread::reached::<1>.in_set(RenderSystems::PrepareViews).before(prepare_windows),
+                    RenderThread::reached::<2>.in_set(RenderSystems::PrepareViews).after(prepare_windows),
+                    RenderThread::reached::<3>.after(RenderSystems::Prepare).before(RenderSystems::Render),
+                    RenderThread::reached::<4>.after(RenderSystems::Render).before(RenderSystems::Cleanup),
+                    RenderThread::reached::<5>.after(RenderSystems::PostCleanup),
                 ),
             );
     }

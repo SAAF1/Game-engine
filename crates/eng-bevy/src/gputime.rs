@@ -58,6 +58,10 @@ struct Shared {
     /// Raised by every start and stop, so that late results aren't counted for the wrong stretch.
     stretch: u32,
     times: Times,
+    /// Milliseconds from the end of each picture to the start of the next.
+    between: Vec<f32>,
+    /// When the newest picture ended, in the card's ticks, and its number.
+    ended: Option<(usize, u64)>,
     faults: Faults,
 }
 
@@ -108,12 +112,19 @@ impl GpuTimes {
         shared.on = on;
         shared.stretch += 1;
         shared.times.clear();
+        shared.between.clear();
+        shared.ended = None;
         shared.faults = default();
     }
 
     /// Pictures measured so far.
     pub fn count(&self) -> usize {
         self.0.lock().unwrap().times.len()
+    }
+
+    /// Milliseconds from the end of each picture to the start of the next: the copy to the window, and doing nothing.
+    pub fn between(&self) -> Vec<f32> {
+        self.0.lock().unwrap().between.clone()
     }
 
     /// What was measured since [`GpuTimes::measure`], and what went wrong.
@@ -411,7 +422,7 @@ fn finish(
     encoder.copy_buffer_to_buffer(&resolved, 0, &read, 0, size);
     queue.submit([encoder.finish()]);
 
-    let (times, period) = (times.clone(), queue.get_timestamp_period());
+    let (times, period, number) = (times.clone(), queue.get_timestamp_period(), marker.frame);
     read.clone().slice(..).map_async(wgpu::MapMode::Read, move |result| {
         let range = result.ok().and_then(|()| read.slice(..).get_mapped_range().ok());
         let ticks: Option<Vec<u64>> =
@@ -426,7 +437,13 @@ fn finish(
         };
         let missing = missing(&ticks);
         match split(&ticks, period) {
-            Some(parts) => shared.times.push(parts),
+            Some(parts) => {
+                shared.times.push(parts);
+                let ended = shared.ended.replace((number, ticks[MARKS * 2 - 1]));
+                let gap =
+                    ended.filter(|(before, _)| before + 1 == number).and_then(|(_, end)| gap(end, &ticks, period));
+                shared.between.extend(gap);
+            }
             None if missing.contains(&true) => {
                 shared.faults.missing.iter_mut().zip(missing).for_each(|(all, one)| *all += one as usize);
             }
@@ -456,6 +473,13 @@ fn split(ticks: &[u64], period: f32) -> Option<[f32; PARTS.len()]> {
     (sum > 0.0 && sum < 10_000.0).then_some(parts)
 }
 
+/// Milliseconds from `end` of the picture before to the first mark of this one, if the card took both times.
+fn gap(end: u64, ticks: &[u64], period: f32) -> Option<f32> {
+    let start = Some(ticks[0]).filter(|start| !matches!(start, 0 | &u64::MAX))?;
+    // Two pictures can overlap a little. That is no time in between.
+    Some(start.saturating_sub(end) as f32 * period / 1e6)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,6 +489,15 @@ mod tests {
         let ticks: Vec<u64> = (1..=MARKS as u64).flat_map(|i| [i * 1_000_000 - 5, i * 1_000_000]).collect();
         assert_eq!(split(&ticks, 1.0), Some([1.0; PARTS.len()]));
         assert_eq!(split(&ticks, 2.0), Some([2.0; PARTS.len()]));
+    }
+
+    #[test]
+    fn the_time_between_two_pictures_is_never_below_zero() {
+        let next = [5_000_000, 6_000_000];
+        assert_eq!(gap(3_000_000, &next, 1.0), Some(2.0));
+        assert_eq!(gap(5_500_000, &next, 1.0), Some(0.0));
+        assert_eq!(gap(3_000_000, &[0, 6_000_000], 1.0), None);
+        assert_eq!(gap(3_000_000, &[u64::MAX, 6_000_000], 1.0), None);
     }
 
     #[test]

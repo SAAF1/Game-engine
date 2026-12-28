@@ -14,7 +14,7 @@ use crate::{
     reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
-    stats::{JOBS, MainThread, RenderThread, STAGES},
+    stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, Overlay, SeaWork, WaterMirror},
 };
@@ -285,6 +285,7 @@ struct Health {
 }
 
 type MainParts = [f32; STAGES.len() + JOBS.len()];
+type RenderParts = [f32; RENDER_STAGES.len()];
 
 /// While this exists, the cameras are done.
 #[derive(Resource)]
@@ -324,6 +325,10 @@ pub(super) struct Extra {
     /// The render thread's time, like `main`.
     render: Vec<f32>,
     renders: Vec<(usize, f32)>,
+    render_stages: Vec<RenderParts>,
+    renders_parts: Vec<(usize, RenderParts)>,
+    /// How long the card had nothing of a picture to do between two of them.
+    between: Vec<(usize, f32)>,
     /// Before a part of the test is measured, everything it will draw is drawn once, so that all shaders are there.
     warming: bool,
     answers: Answers,
@@ -356,6 +361,9 @@ impl Extra {
             health: Vec::new(),
             render: Vec::new(),
             renders: Vec::new(),
+            render_stages: Vec::new(),
+            renders_parts: Vec::new(),
+            between: Vec::new(),
             warming: false,
             answers: Answers::default(),
         }
@@ -706,6 +714,7 @@ fn measure(
             extra.main.push(main.whole);
             extra.stages.push(main.parts);
             extra.render.push(render.milliseconds());
+            extra.render_stages.push(render.parts());
             if extra.elapsed < if extra.costs.is_some() { COSTS_FRAMES_SECONDS } else { FRAMES_SECONDS } {
                 return;
             }
@@ -714,13 +723,10 @@ fn measure(
             };
             extra.main.sort_by(f32::total_cmp);
             extra.mains.push((extra.current, share(&extra.main, 0.5), people.iter().filter(moving).count()));
-            let stages = std::mem::take(&mut extra.stages);
-            let each = |stage: usize| {
-                let mut times: Vec<_> = stages.iter().map(|times| times[stage]).collect();
-                times.sort_by(f32::total_cmp);
-                share(&times, 0.5)
-            };
-            extra.mains_parts.push((extra.current, std::array::from_fn(each)));
+            let stages = middle_of_each(&std::mem::take(&mut extra.stages));
+            extra.mains_parts.push((extra.current, stages));
+            let stages = middle_of_each(&std::mem::take(&mut extra.render_stages));
+            extra.renders_parts.push((extra.current, stages));
             extra.render.sort_by(f32::total_cmp);
             extra.renders.push((extra.current, share(&extra.render, 0.5)));
             if gpu.supported() {
@@ -735,6 +741,11 @@ fn measure(
             let enough = extra.elapsed >= seconds && gpu.count() >= FEWEST_PICTURES;
             if !enough && extra.elapsed < LONGEST_PARTS {
                 return;
+            }
+            let mut between = gpu.between();
+            if !between.is_empty() {
+                between.sort_by(f32::total_cmp);
+                extra.between.push((extra.current, share(&between, 0.5)));
             }
             let (times, faults) = gpu.take();
             gpu.measure(false);
@@ -753,6 +764,15 @@ fn measure(
             finish(extra, bench, card, true, &problems.list());
         }
     }
+}
+
+/// The middle of each column.
+fn middle_of_each<const N: usize>(pictures: &[[f32; N]]) -> [f32; N] {
+    std::array::from_fn(|column| {
+        let mut times: Vec<_> = pictures.iter().map(|times| times[column]).collect();
+        times.sort_by(f32::total_cmp);
+        share(&times, 0.5)
+    })
 }
 
 /// What the card did when something was drawn for the first time, if that was slow or lost.
@@ -958,6 +978,7 @@ fn itself(extra: &Extra) -> String {
         writeln!(text, " | {} men move", moving.unwrap_or(0)).unwrap();
     }
     text += &main_thread(extra);
+    text += &render_thread(extra);
     write!(
         text,
         "\nEach line in the order measured, with the card's times ({}), how far the scene was, and whether the card did its work:\n",
@@ -985,16 +1006,30 @@ fn main_thread(extra: &Extra) -> String {
         if part == STAGES.len() {
             text += "  within these, partly side by side in several threads:\n";
         }
-        let of = |line: usize| {
-            let mut times: Vec<f32> =
-                extra.mains_parts.iter().filter(|(of, _)| *of == line).map(|(_, parts)| parts[part]).collect();
-            times.sort_by(f32::total_cmp);
-            if times.is_empty() { "-".into() } else { format!("{:.2}", share(&times, 0.5)) }
-        };
-        let times: Vec<String> = (0..extra.changes.len()).map(of).collect();
-        writeln!(text, "  {name}: {}", times.join(" | ")).unwrap();
+        text += &columns(extra, name, extra.mains_parts.iter().map(|(of, parts)| (*of, parts[part])));
     }
     text
+}
+
+/// The same for the render thread, and whether the card had to wait for it.
+fn render_thread(extra: &Extra) -> String {
+    let mut text = "\nWhat the render thread did, in ms, in the same order:\n".to_string();
+    for (part, name) in RENDER_STAGES.iter().enumerate() {
+        text += &columns(extra, name, extra.renders_parts.iter().map(|(of, parts)| (*of, parts[part])));
+    }
+    let name = "the card between two pictures (copying one to the window, or waiting for work)";
+    text + &columns(extra, name, extra.between.iter().copied())
+}
+
+/// One row: the middle of the `times` of each line, which come with the line's number.
+fn columns(extra: &Extra, name: &str, times: impl Iterator<Item = (usize, f32)> + Clone) -> String {
+    let of = |line: usize| {
+        let mut times: Vec<f32> = times.clone().filter(|(of, _)| *of == line).map(|(_, time)| time).collect();
+        times.sort_by(f32::total_cmp);
+        if times.is_empty() { "-".into() } else { format!("{:.2}", share(&times, 0.5)) }
+    };
+    let times: Vec<String> = (0..extra.changes.len()).map(of).collect();
+    format!("  {name}: {}\n", times.join(" | "))
 }
 
 fn leave_out_the_rest(extra: &mut Extra, bench: &mut Bench, why: &str) {
