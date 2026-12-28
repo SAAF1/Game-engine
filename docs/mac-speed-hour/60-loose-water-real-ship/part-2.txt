@@ -1,0 +1,62 @@
+Pieces of water drawn as beads joined to one skin, without a window
+graphics: Apple M1 Pro
+2560 x 1440, beads and skin at half that, or a third in the last way. The color is a stand-in for the sea's own.
+Milliseconds for each picture. Behind each, how much it varied. Goal: together at most 2.5.
+"list" is the processor's part: which piece gets how many beads, and handing everything to the card.
+The ways are one saving after the other, each with those above it. Beads there are at most; fewer if all have as many as they may.
+            way       seen seconds  pieces   beads         move       plates       softly       smooth        color     together   list
+ nothing spared  rail-near     1.1    7516   74996   0.32 ±0.00   0.19 ±0.00   2.44 ±0.01   0.81 ±0.00   1.74 ±0.01   5.47 ±0.01   0.84
+ nothing spared  rail-near     1.1    7516  149996   0.55 ±0.00   0.30 ±0.00   3.31 ±0.01   0.81 ±0.00   1.76 ±0.00   6.80 ±0.01   0.80
+ nothing spared   rail-far     1.1    7516   75004   0.32 ±0.00   0.19 ±0.00   0.55 ±0.00   0.27 ±0.00   0.96 ±0.01   2.35 ±0.01   0.82
+ nothing spared   rail-far     1.1    7516  149996   0.58 ±0.00   0.31 ±0.00   0.77 ±0.00   0.27 ±0.00   0.98 ±0.00   3.05 ±0.01   0.80
+    plates hide  rail-near     1.1    7516   74996   0.32 ±0.00   0.19 ±0.00   1.95 ±0.00   0.81 ±0.00   1.74 ±0.00   4.99 ±0.01   0.75
+    plates hide  rail-near     1.1    7516  149996   0.55 ±0.00   0.30 ±0.00   2.74 ±0.01   0.81 ±0.00   1.77 ±0.00   6.26 ±0.04   0.94
+    plates hide   rail-far     1.1    7516   75004   0.33 ±0.00   0.19 ±0.00   0.50 ±0.00   0.27 ±0.00   0.96 ±0.01   2.30 ±0.01   0.79
+    plates hide   rail-far     1.1    7516  149996   0.56 ±0.00   0.31 ±0.00   0.72 ±0.00   0.27 ±0.00   0.98 ±0.00   2.98 ±0.01   0.76
+    none inside  rail-near     1.1    7516   74952   0.32 ±0.00   0.19 ±0.00   2.00 ±0.00   0.81 ±0.00   1.75 ±0.00   5.04 ±0.01   0.81
+    none inside  rail-near     1.1    7516  150016   0.56 ±0.00   0.30 ±0.00   2.82 ±0.01   0.81 ±0.00   1.77 ±0.01   6.31 ±0.03   0.81
+    none inside   rail-far     1.1    7516   75000   0.31 ±0.00   0.19 ±0.00   0.51 ±0.00   0.28 ±0.00   0.96 ±0.00   2.30 ±0.01   0.80
+    none inside   rail-far     1.1    7516  150028   0.56 ±0.00   0.31 ±0.00   0.73 ±0.00   0.27 ±0.00   0.98 ±0.00   3.00 ±0.02   0.80
+          level  rail-near     1.1    7516   70720   0.31 ±0.00   0.20 ±0.00   1.28 ±0.00   0.52 ±0.00   1.31 ±0.01   3.65 ±0.01   0.88
+          level   rail-far     1.1    7516   75016   0.32 ±0.00   0.21 ±0.00   1.02 ±0.00   0.39 ±0.00   1.13 ±0.00   3.10 ±0.00   0.90
+          level   rail-far     1.1    7516   78784   0.33 ±0.00   0.21 ±0.00   1.03 ±0.00   0.38 ±0.00   1.13 ±0.01   3.13 ±0.01   0.88
+  third of size  rail-near     1.1    7516   70720   0.31 ±0.00   0.20 ±0.00   0.72 ±0.00   0.27 ±0.00   1.26 ±0.00   2.84 ±0.03   0.86
+  third of size   rail-far     1.1    7516   75016   0.32 ±0.00   0.21 ±0.00   0.71 ±0.00   0.19 ±0.00   1.11 ±0.00   2.60 ±0.02   0.89
+  third of size   rail-far     1.1    7516   78784   0.33 ±0.00   0.22 ±0.00   0.72 ±0.01   0.19 ±0.00   1.11 ±0.00   2.64 ±0.00   0.90
+ nothing spared  rail-near       2   10003   74996   0.32 ±0.00   0.19 ±0.00   0.64 ±0.01   0.50 ±0.00   1.25 ±0.00   2.92 ±0.01   0.90
+ nothing spared  rail-near       2   10003  149948   0.57 ±0.00   0.31 ±0.00   0.95 ±0.00   0.49 ±0.00   1.27 ±0.00   3.71 ±0.01   0.93
+ nothing spared   rail-far       2   10003   75004   0.32 ±0.00   0.19 ±0.00   0.18 ±0.00   0.19 ±0.00   0.82 ±0.01   1.74 ±0.01   0.93
+ nothing spared   rail-far       2   10003  150004   0.60 ±0.00   0.31 ±0.00   0.33 ±0.00   0.19 ±0.00   0.83 ±0.00   2.37 ±0.02   0.94
+    plates hide  rail-near       2   10003   74996   0.32 ±0.00   0.19 ±0.00   0.37 ±0.00   0.49 ±0.00   1.24 ±0.01   2.65 ±0.01   0.88
+    plates hide  rail-near       2   10003  149948   0.58 ±0.00   0.31 ±0.00   0.58 ±0.01   0.49 ±0.00   1.28 ±0.01   3.34 ±0.01   0.95
+    plates hide   rail-far       2   10003   75004   0.32 ±0.00   0.19 ±0.00   0.17 ±0.00   0.19 ±0.00   0.81 ±0.01   1.69 ±0.00   0.93
+    plates hide   rail-far       2   10003  150004   0.57 ±0.00   0.31 ±0.00   0.33 ±0.00   0.19 ±0.00   0.83 ±0.00   2.27 ±0.02   0.93
+    none inside  rail-near       2   10003   75016   0.33 ±0.00   0.20 ±0.00   0.43 ±0.00   0.49 ±0.00   1.24 ±0.01   2.73 ±0.01   0.92
+    none inside  rail-near       2   10003  149916   0.59 ±0.00   0.31 ±0.00   0.62 ±0.01   0.50 ±0.00   1.27 ±0.00   3.41 ±0.01   0.97
+    none inside   rail-far       2   10003   74956   0.32 ±0.00   0.20 ±0.00   0.17 ±0.00   0.19 ±0.00   0.82 ±0.00   1.69 ±0.01   0.94
+    none inside   rail-far       2   10003  150008   0.56 ±0.00   0.31 ±0.00   0.33 ±0.00   0.19 ±0.00   0.84 ±0.00   2.26 ±0.02   0.97
+          level  rail-near       2   10003   15040   0.10 ±0.00   0.19 ±0.00   0.92 ±0.01   0.52 ±0.00   1.25 ±0.00   2.89 ±0.01   1.11
+          level   rail-far       2   10003   30656   0.16 ±0.00   0.20 ±0.00   1.05 ±0.01   0.45 ±0.00   1.17 ±0.01   2.96 ±0.02   1.09
+  third of size  rail-near       2   10003   15040   0.10 ±0.00   0.18 ±0.00   0.51 ±0.01   0.25 ±0.00   1.22 ±0.00   2.22 ±0.01   1.05
+  third of size   rail-far       2   10003   30656   0.16 ±0.01   0.19 ±0.00   0.64 ±0.00   0.22 ±0.00   1.14 ±0.00   2.35 ±0.02   1.06
+          level  rail-near     1.1   11292   75040   0.32 ±0.00   0.20 ±0.00   1.08 ±0.00   0.54 ±0.00   1.34 ±0.01   3.52 ±0.01   1.08
+          level  rail-near     1.1   11292  106112   0.42 ±0.00   0.24 ±0.00   1.23 ±0.00   0.53 ±0.00   1.33 ±0.01   3.83 ±0.01   1.07
+          level   rail-far     1.1   11292   75028   0.32 ±0.00   0.21 ±0.00   1.02 ±0.00   0.39 ±0.00   1.13 ±0.00   3.09 ±0.01   1.06
+          level   rail-far     1.1   11292  120448   0.46 ±0.00   0.27 ±0.00   1.11 ±0.01   0.39 ±0.00   1.15 ±0.00   3.50 ±0.02   1.10
+  third of size  rail-near     1.1   11292   75040   0.32 ±0.00   0.21 ±0.00   0.60 ±0.01   0.28 ±0.00   1.29 ±0.00   2.77 ±0.01   1.09
+  third of size  rail-near     1.1   11292  106112   0.42 ±0.00   0.26 ±0.00   0.68 ±0.00   0.28 ±0.00   1.28 ±0.00   3.06 ±0.04   1.11
+  third of size   rail-far     1.1   11292   75028   0.32 ±0.00   0.22 ±0.00   0.73 ±0.00   0.19 ±0.00   1.10 ±0.00   2.62 ±0.02   1.13
+  third of size   rail-far     1.1   11292  120448   0.46 ±0.01   0.29 ±0.00   0.89 ±0.00   0.19 ±0.00   1.12 ±0.00   3.11 ±0.03   1.11
+          level  rail-near       2   15047   26048   0.14 ±0.00   0.20 ±0.00   0.93 ±0.00   0.51 ±0.00   1.26 ±0.00   2.97 ±0.01   1.37
+          level   rail-far       2   15047   49024   0.23 ±0.00   0.22 ±0.00   1.09 ±0.01   0.45 ±0.00   1.18 ±0.00   3.16 ±0.02   1.35
+  third of size  rail-near       2   15047   26048   0.14 ±0.00   0.19 ±0.00   0.53 ±0.01   0.25 ±0.00   1.23 ±0.01   2.31 ±0.00   1.33
+  third of size   rail-far       2   15047   49024   0.22 ±0.00   0.20 ±0.00   0.66 ±0.00   0.22 ±0.00   1.15 ±0.01   2.50 ±0.01   1.34
+
+part 2, exit code 0, run as ./eng-view, ended 02:34:23
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 75%
