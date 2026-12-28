@@ -1,0 +1,1 @@
+shot 1, exit code 0, 23 s: scenarios/broadside.scenario.ron --film film --fps 12 --start 4.8 --seconds 6 --quality medium --mirror --width 1280 --height 720
