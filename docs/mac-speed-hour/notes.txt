@@ -1749,3 +1749,8 @@ NOT DONE: the two films of the big wave (stopped when the owner asked), and the 
 Also still open: parts 5 to 8 of job 83 on the Mac's own screen.
 
 The owner agrees: please add the choice that opens eng-view on the Mac's built-in screen from the start, window and full screen (see the notes on job 84). The loop stays off until that is in. Please send it as the next job, with the choice in every line, and say so in its note.
+
+The loop is back since 14:49 UTC, new loop.sh, 150 minutes, so until about 17:19 UTC.
+Picture job first-1: works. Build 234 s (the first of eng-shot), 8 pictures from port in 39 s and 8 from hatch in 17 s, both exit code 0, no errors in shots.txt. All 16 are pushed, with a sheet of them as first-1-sheet.jpg.
+What I see: no black squares, no holes in the sea. The wave comes over the rail, white at first, then a flat dark sheet. The hatch edge holds most of the water back; some goes down the steps and a little lies below.
+Measuring jobs: PLEASE NAME ONLY VERSIONS THAT CONTAIN 336c9ddf (opens on the Mac's own screen). The newest night/speed, 716b0fa4, doesn't have it. I run a small guard that stops the whole loop before the window opens if a job's version lacks it, because the owner doesn't want windows on the outside screen.
