@@ -109,6 +109,13 @@ fn shown(light: vec3<f32>, then: vec2<f32>) -> vec4<f32> {
     return vec4(light, 1.0);
 }
 
+/// How much of a sample smoke hides, which lies before far rain. `smoke/draw.rs` adds this much for smoke that hides all
+/// to the alpha of what is behind it: 2 for water, 1 for everything else that covers its sample.
+@if(RAIN) const BEHIND_SMOKE: f32 = 0.4;
+@if(RAIN) fn before_smoke(alpha: f32) -> f32 {
+    return 1.0 - saturate((alpha - select(1.0, 2.0, alpha > 1.5)) / BEHIND_SMOKE);
+}
+
 /// What the samples around a pixel add up to.
 struct Around {
     sum: vec3<f32>,
@@ -141,7 +148,7 @@ fn add(
     // Its depth still counts.
     let sound = select(1.0, 0.0, broken(sample));
     var light = select(sample.rgb, vec3(0.0), sound == 0.0);
-    @if(RAIN) light = mix(light, veil.light, behind);
+    @if(RAIN) light = mix(light, veil.light, behind * before_smoke(sample.a));
     let color = to_tones(dim(light));
     let weight = sound * weights.x * weights.y;
     // A widened rope only covers part of its sample, see `thin.wesl`.
@@ -181,8 +188,10 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let own_at = clamp(vec2<i32>(middle), vec2(0), last);
     var out: Output;
     if join.stretched != 0.0 {
-        var light = textureLoad(picture, own_at, 0).rgb;
-        @if(RAIN) light = mix(light, veil.light, veiled(veil, vec4(textureLoad(depths, own_at, 0))).x);
+        let own_sample = textureLoad(picture, own_at, 0);
+        var light = own_sample.rgb;
+        @if(RAIN) light =
+            mix(light, veil.light, veiled(veil, vec4(textureLoad(depths, own_at, 0))).x * before_smoke(own_sample.a));
         out.picture = shown(light, in.uv);
         return out;
     }
@@ -248,7 +257,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
                 let there = textureLoad(picture, clamp(own + aside, vec2(0), last), 0);
                 if there.a > 0.99 && !broken(there) {
                     var light = there.rgb;
-                    @if(RAIN) light = mix(light, veil.light, max(rain_first.x, rain_last.x));
+                    @if(RAIN) light = mix(light, veil.light, max(rain_first.x, rain_last.x) * before_smoke(there.a));
                     around.solid += to_tones(dim(light));
                     around.solids += 1.0;
                 }

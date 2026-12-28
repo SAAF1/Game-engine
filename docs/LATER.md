@@ -69,3 +69,12 @@ Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
 - **What the damage does follows from it:** a hole below the waterline lets water in, a chopped mast falls, a hurt arm is weak.
 
 **Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
+
+## Water and smoke again, with a much better model
+Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
+
+**The wish** (2026-12-28): `@saaf1` lowered the bar for now. Not "you cannot tell it from a photo", but 80 to 90% of the look for 10% of the cost, and no more two or three days on one effect. Water and smoke stay as they are, apart from what is broken or too slow. When a clearly smarter model is out, it looks at both again.
+
+**Keep to this:** plain inputs and one form of each, so that the drawing can be swapped without touching what uses it.
+
+**Known weak spots to start from:** white clumps and a dry strip beside the hatch in the water aboard, painted foam, too many glints in calm light; smoke lit from the front by a low sun looks like cotton, and it leaves no shadow or reflection on sea and ship.

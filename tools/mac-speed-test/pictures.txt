@@ -1,3 +1,3 @@
-pictures smoke-film-3
-shot scenarios/broadside.scenario.ron --film film --fps 15 --start 4.8 --seconds 5 --quality medium --mirror --width 1280 --height 720
-shot scenarios/broadside.scenario.ron --film film --fps 1 --start 10 --seconds 54 --quality medium --mirror --width 1280 --height 720
+pictures gun-show-1
+shot scenarios/gun_show.scenario.ron --film side --fps 15 --start 4.8 --seconds 4.2 --loose --quality medium --mirror --width 1280 --height 720
+shot scenarios/gun_show.scenario.ron --film bow --fps 15 --start 8.8 --seconds 4.4 --loose --quality medium --mirror --width 1280 --height 720

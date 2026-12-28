@@ -332,8 +332,19 @@ fn prepare(
             fragment: Some(FragmentState {
                 shader,
                 entry_point: Some("join".into()),
-                // What alpha says about the scene stays, see `join.wesl` of the cinema.
-                targets: vec![Some(ColorTargetState { format, blend: over, write_mask: ColorWrites::COLOR })],
+                // Alpha also says how much smoke is before the scene, see `join.wesl` of the cinema.
+                targets: vec![Some(ColorTargetState {
+                    format,
+                    blend: over.map(|over| BlendState {
+                        alpha: BlendComponent {
+                            src_factor: BlendFactor::Constant,
+                            dst_factor: BlendFactor::One,
+                            operation: BlendOperation::Add,
+                        },
+                        ..over
+                    }),
+                    write_mask: ColorWrites::ALL,
+                })],
                 ..default()
             }),
             ..default()
@@ -438,6 +449,8 @@ fn draw(
         ..default()
     });
     pass.set_pipeline(join);
+    // `BEHIND_SMOKE` in `join.wesl` of the cinema.
+    pass.set_blend_constant(LinearRgba::new(0.0, 0.0, 0.0, 0.4).into());
     pass.set_bind_group(0, &join_bindings, &[view.offset]);
     pass.draw(0..3, 0..1);
 }
