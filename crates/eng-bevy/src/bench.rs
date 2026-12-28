@@ -5,6 +5,7 @@ pub mod bigger;
 mod extra;
 pub mod loose;
 mod memory;
+pub mod pace;
 
 use crate::{
     gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
@@ -33,6 +34,7 @@ use bevy::{
     window::{Monitor, OnMonitor, PrimaryWindow, WindowOccluded},
 };
 use clap::ValueEnum;
+use pace::Pace;
 use std::{
     collections::BTreeMap,
     fmt::Write,
@@ -195,6 +197,8 @@ pub struct Benchmark {
     pub seconds: f32,
     pub upscaler: Upscaler,
     pub costs: Option<Costs>,
+    /// Instead, only how evenly pictures follow each other.
+    pub pace: Option<Pace>,
     /// What is played, for the report.
     pub scene: String,
 }
@@ -241,6 +245,7 @@ struct Bench {
     seconds: f32,
     upscaler: Upscaler,
     costs: Option<Costs>,
+    pace: Option<Pace>,
     camera: usize,
     stage: Stage,
     started: bool,
@@ -444,6 +449,7 @@ impl Plugin for Benchmark {
             seconds: self.seconds,
             upscaler: self.upscaler,
             costs: self.costs,
+            pace: self.pace,
             camera: 0,
             stage: Stage::Frames,
             started: false,
@@ -516,6 +522,10 @@ fn measure(
     let Some(camera) = data.scenario.cameras.get(bench.camera) else {
         for sea in &sea {
             commands.entity(sea).insert(RenderLayers::layer(0));
+        }
+        if bench.pace.is_some() {
+            exit.write(bench.finish());
+            return;
         }
         let kind = match data.scenario.characters.iter().any(|person| person.model.is_some()) {
             true => extra::Kind::People,
@@ -664,7 +674,7 @@ fn measure(
             }
             result.stats = stats.get();
             result.passes = passes(&diagnostics, bench.since);
-            if gpu.supported() { Stage::Parts } else { Stage::Frames }
+            if gpu.supported() && bench.pace.is_none() { Stage::Parts } else { Stage::Frames }
         }
         Stage::Parts => {
             (result.parts, result.faults) = gpu.take();
@@ -683,8 +693,13 @@ fn measure(
     if bench.stage == Stage::Frames {
         bench.camera += 1;
         bench.restarts = 0;
-        let text = describe(&mut bench.result, look.quality, bench.rate);
+        // With a pace the screen is meant to hold the machine back, so that is no warning.
+        let text = describe(&mut bench.result, look.quality, bench.rate.filter(|_| bench.pace.is_none()));
         bench.add(&text);
+        if let Some(pace) = bench.pace {
+            let text = pace.describe(&bench.result.frames, size, bench.rate);
+            bench.add(&text);
+        }
     }
 }
 
@@ -744,12 +759,13 @@ fn header(
     );
     text += &format!("graphics: {} ({}, {:?})\n", adapter.name, adapter.backend, adapter.device_type);
     text += &format!(
-        "power: {}\nscreen: {screens}\npicture: {} x {}, {:?}, {:?}, waiting for the screen: asked not to\nupscaler: {:?}\n",
+        "power: {}\nscreen: {screens}\npicture: {} x {}, {:?}, {:?}, waiting for the screen: {}\nupscaler: {:?}\n",
         power(),
         window.physical_width(),
         window.physical_height(),
         look.quality,
         look.light,
+        if bench.pace.is_some_and(|pace| pace.waits) { "asked to" } else { "asked not to" },
         bench.upscaler,
     );
     text += "Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.\n";

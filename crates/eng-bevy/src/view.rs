@@ -66,6 +66,9 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         window.present_mode = PresentMode::AutoNoVsync;
         window.resizable = false;
     }
+    if let Some(pace) = benchmark.as_ref().and_then(|benchmark| benchmark.pace) {
+        pace.set_up(&mut window);
+    }
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
     if let Some(cinema) = cinema {
