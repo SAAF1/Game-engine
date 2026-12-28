@@ -1,3 +1,3 @@
-pictures gun-show-1
-shot scenarios/gun_show.scenario.ron --film side --fps 15 --start 4.8 --seconds 4.2 --loose --quality medium --mirror --width 1280 --height 720
-shot scenarios/gun_show.scenario.ron --film bow --fps 15 --start 8.8 --seconds 4.4 --loose --quality medium --mirror --width 1280 --height 720
+pictures gun-show-2
+shot scenarios/gun_show.scenario.ron --loose --fps 15 --light sunset --film quarter --start 8.8 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/gun_show.scenario.ron --loose --fps 15 --light sunset --film above --start 13.8 --seconds 4.6 --quality medium --mirror --width 1280 --height 720
