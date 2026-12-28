@@ -153,6 +153,8 @@ fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Resu
     let folder = folder.join("own_models").join(name).join("model");
     let problem = |e: std::io::Error| format!("{}: {e}", folder.display());
     std::fs::create_dir_all(&folder).map_err(problem)?;
+    // Not every machine has the file with the other kind of small pictures. The game does without it too.
+    model.gltf_path_astc = model.gltf_path_astc.filter(|file| manifest.with_file_name(file).exists());
     for file in std::iter::once(&mut model.gltf_path).chain(&mut model.gltf_path_astc) {
         let old = std::fs::read(manifest.with_file_name(&*file)).map_err(|e| format!("{}: {e}", file.display()))?;
         *file = file.file_name().unwrap_or_default().into();
