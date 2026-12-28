@@ -2,7 +2,8 @@
 //! what is guessed to lie aboard, see `held.rs`.
 
 use super::{
-    drawer::{Around, Drawer, FAR, HALF, Look, Spares, TILES},
+    damp::Damp,
+    drawer::{Around, Drawer, FAR, HALF, Look, Spares, TILES, Tuning},
     hand::{Held, Step},
     handfuls::Asks,
     open::opens,
@@ -11,6 +12,7 @@ use crate::{
     cinema::{FlatsNear, draw_haze},
     play::Trails,
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet},
+    surface::Soaked,
     water::{
         Loose, Prepared, SeaTerms, Water, WaterMaterial, aboard::ship_from_render, aboard_surface::Refreshed,
         film::Soak,
@@ -40,6 +42,7 @@ use bevy::{
     },
     shader::ShaderRef,
 };
+use clap::ValueEnum;
 use eng_core::DT;
 use half::f16;
 use std::sync::Arc;
@@ -52,10 +55,12 @@ pub struct LooseWater {
     pub everywhere: bool,
     /// Beads are drawn at a third of the picture's size, not at half. Only to measure.
     pub coarser: bool,
-    /// Also evens out water that lies level, as it was until 28 December 2026. Only to measure.
-    pub level_too: bool,
     /// Frothy water has every ripple and mirrors sails, as it did until 28 December 2026. Only to measure.
     pub froth_in_full: bool,
+    /// Wood and iron stay as dry as without it.
+    pub wets_nothing: bool,
+    /// Those of [`Newer`] that it goes without, a bit for each. To compare.
+    pub as_before: u8,
     /// How many of its passes are left out, the last one first, see [`Pass`]. Only to measure.
     pub passes_less: u8,
 }
@@ -65,13 +70,39 @@ impl LooseWater {
         Self { on, ..Default::default() }
     }
 
+    /// Without these.
+    pub fn as_before(self, those: &[Newer]) -> Self {
+        Self { as_before: those.iter().fold(self.as_before, |all, one| all | 1 << *one as u8), ..self }
+    }
+
+    fn has(self, one: Newer) -> bool {
+        self.as_before & 1 << one as u8 == 0
+    }
+
     fn does(self, pass: Pass) -> bool {
         self.passes_less < pass as u8
     }
 
     fn spares(self) -> Spares {
-        Spares { wet: !self.everywhere, coarse: Spares::default().coarse + self.coarser as u32, level: !self.level_too }
+        Spares {
+            wet: !self.everywhere,
+            coarse: Spares::default().coarse + self.coarser as u32,
+            smooth: self.has(Newer::Smooth),
+        }
     }
+}
+
+/// What was added one after the other. Each can be left out, to see what it brings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Newer {
+    /// Water that runs over a deck is murkier, and the wood is dark along its edge.
+    Edges,
+    /// Falling water keeps together where there is much of it.
+    Falls,
+    /// Only water that has come to rest has a level, and a small patch has no rim.
+    Rests,
+    /// What is smooth already isn't evened out.
+    Smooth,
 }
 
 /// What the card does for it, by how many passes have to be left out before this one is.
@@ -140,6 +171,7 @@ impl<T> Pictures<T> {
 struct Orders {
     all: Vec<Order>,
     scene: Option<Scene>,
+    damp: Option<Damp>,
 }
 
 #[derive(ShaderType, Clone, Copy, Debug)]
@@ -152,6 +184,8 @@ struct SkinTerms {
     size: Vec3,
     /// See `Spares`.
     coarse: f32,
+    /// 1 with [`Newer::Edges`] and with [`Newer::Falls`].
+    newer: Vec2,
     large: FlatsNear,
     /// 1 if froth has every ripple and mirrors sails.
     in_full: u32,
@@ -252,6 +286,7 @@ struct Shown {
 pub fn build(app: &mut App) {
     embedded_asset!(app, "lit.wesl");
     app.init_resource::<LooseWater>()
+        .init_resource::<Soaked>()
         .init_resource::<Orders>()
         .add_plugins(MaterialPlugin::<Skin>::default())
         .add_systems(Update, let_read_depth.run_if(|on: Res<LooseWater>| on.on))
@@ -297,7 +332,8 @@ fn forget(guessed: Option<ResMut<Loose>>) {
 }
 
 /// After it was switched off.
-fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>) {
+fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>, mut soaked: ResMut<Soaked>) {
+    *soaked = Soaked::default();
     if let Some(mut visible) = shown.and_then(|shown| visible.get_mut(shown.entity).ok()) {
         *visible = Visibility::Hidden;
     }
@@ -309,7 +345,7 @@ type Eye<'a> = (&'a Camera, &'a Transform, Option<&'a EnvironmentMapLight>, Opti
 fn show(
     mut commands: Commands,
     (on, frame, origin, trails): (Res<LooseWater>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    mut orders: ResMut<Orders>,
+    (mut orders, mut soaked): (ResMut<Orders>, ResMut<Soaked>),
     shown: Option<ResMut<Shown>>,
     (mut meshes, mut images, mut skins): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<Skin>>),
     seas: Res<Assets<WaterMaterial>>,
@@ -350,12 +386,16 @@ fn show(
     });
     let since = goes_on.map(|(_, time)| time + 0.5 * DT);
     let mut fresh = since.is_none();
+    let mut damp = orders.damp.take().filter(|damp| damp.of(&held)).unwrap_or_else(|| Damp::new(held.clone()));
     for step in kept.iter().filter(|step| since.is_none_or(|since| step.time > since)) {
         if let Some(which) = step.each.iter().position(|wave| Arc::ptr_eq(&wave.held, &held)) {
+            damp.take(&step.each[which], fresh);
             orders.all.push(Order { step: (*step).clone(), which, fresh: std::mem::take(&mut fresh) });
         }
     }
     *told = Some((held.clone(), newest.time));
+    *soaked = if on.wets_nothing { Soaked::default() } else { damp.show(box_from_render, &mut images) };
+    orders.damp = Some(damp);
 
     let spares = on.spares();
     let small = spares.small(size.max(UVec2::ONE));
@@ -370,6 +410,7 @@ fn show(
         time: now.rem_euclid(3600.0) as f32,
         size: held.room.cells.as_vec3() * held.room.cell,
         coarse: spares.coarse as f32,
+        newer: Vec2::from([Newer::Edges, Newer::Falls].map(|one| on.has(one) as u8 as f32)),
         large: large.map_or_else(FlatsNear::default, |large| *large),
         in_full: on.froth_in_full as u32,
     };
@@ -527,7 +568,9 @@ fn move_on(
         if fresh {
             drawer.forget();
         }
-        drawer.tuning.wind = wave.wind;
+        let work = scene.work;
+        let (keeps, rests) = (work.has(Newer::Falls), work.has(Newer::Rests));
+        drawer.tuning = Tuning { wind: wave.wind, keeps, rests, ..Tuning::default() };
         drawer.take(&queue, &wave.moment, &asks);
         let mut encoder = device.create_command_encoder(&Default::default());
         if scene.work.does(Pass::Moves) {

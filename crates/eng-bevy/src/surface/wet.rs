@@ -1,6 +1,6 @@
 //! "This place is wet": what splashed over a deck or a quay leaves it dark and shining until it dries.
 
-use super::{Wetness, how_wet};
+use super::{Soaked, Wetness, how_wet};
 use crate::{
     cinema::{LitFromAbove, MOST_NEAR, Rain, Rainy, Roofs, rings},
     scene::{CurrentFrame, Eye, Origin, to_render},
@@ -138,14 +138,17 @@ pub(crate) struct WetPlaces {
 /// What every surface reads: how hard it rains, the time, how many places there are and how wet it is everywhere. Then how
 /// far down sails are wet and dry again, how many roofs keep light from above off, and 1 if every pixel looks at all places.
 /// Then two for each place, the wettest first: where it is with its radius, and how wet. Then the four columns of
-/// [`Roofs::boxes`] for each roof. Last the [`cells`].
-type Sent = [Vec4; CELLS + 2 + COUNT[0] * COUNT[1] * COUNT[2] / 2];
+/// [`Roofs::boxes`] for each roof, and the [`cells`]. Last the four columns of [`Shown::into`](super::Shown::into), and
+/// whether there are any in the last number of the cells' first four.
+type Sent = [Vec4; SOAKED_INTO + 4];
 /// Before the places.
 const FIRST: usize = 2;
 /// Before the roofs. The same as in `surface.wesl`.
 const ROOFS: usize = FIRST + 2 * MOST;
 /// Before the cells. The same as in `surface.wesl`.
 const CELLS: usize = ROOFS + 4 * MOST_NEAR;
+/// Before the way into the box of [`Soaked`]. The same as in `surface.wesl`.
+const SOAKED_INTO: usize = CELLS + 2 + COUNT[0] * COUNT[1] * COUNT[2] / 2;
 /// So many cells along x, y and z around all places. The same as in `surface.wesl`.
 const COUNT: [usize; 3] = [16, 4, 16];
 /// How far a place's ragged edge can reach, in radii. The noise in `surface.wesl` stays between 0 and 1.
@@ -256,7 +259,7 @@ pub(super) fn remember(
     mut places: ResMut<WetPlaces>,
     frame: Option<Res<CurrentFrame>>,
     (rain, rainy): (Option<Res<Rain>>, Query<&Rainy>),
-    (everywhere, seen): (Res<HowWet>, Res<PlacesSeen>),
+    (everywhere, seen, soaked): (Res<HowWet>, Res<PlacesSeen>, Res<Soaked>),
     (above, roofs, eye, origin): Overhead,
     mut buffers: Option<ResMut<Assets<ShaderBuffer>>>,
 ) {
@@ -292,7 +295,16 @@ pub(super) fn remember(
         spots.push((i, at, place.radius));
     }
     if !spots.is_empty() {
-        cells(&spots, &mut now[CELLS..]);
+        cells(&spots, &mut now[CELLS..SOAKED_INTO]);
+    }
+    if let Some(shown) = &soaked.shown {
+        now[CELLS].w = 1.0;
+        now[SOAKED_INTO..].copy_from_slice(&[
+            shown.into.x_axis,
+            shown.into.y_axis,
+            shown.into.z_axis,
+            shown.into.w_axis,
+        ]);
     }
     if let (true, Some(roofs), Some(eye), Some(origin)) =
         (above.is_some_and(|above| above.by_roofs()), roofs, eye, origin)
@@ -325,7 +337,8 @@ mod tests {
             .init_resource::<Wetness>()
             .init_resource::<HowWet>()
             .init_resource::<WetPlaces>()
-            .init_resource::<PlacesSeen>();
+            .init_resource::<PlacesSeen>()
+            .init_resource::<Soaked>();
         app.insert_resource(CurrentFrame::default()).add_systems(Update, (soak, remember).chain());
         let ship = app.world_mut().spawn(GlobalTransform::from_xyz(5.0, 0.0, 0.0)).id();
         (app, ship)

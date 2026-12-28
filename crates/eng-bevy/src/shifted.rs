@@ -38,7 +38,8 @@ impl<S: SimApi> Shifted<S> {
         impacts.iter_mut().for_each(|impact| impact.point += self.by);
         splashes.iter_mut().for_each(|splash| splash.point += self.by);
         self.flying.clear();
-        self.flying.extend(self.sim.flying().iter().map(|piece| Flying { place: piece.place + self.by, ..*piece }));
+        self.flying.extend(self.sim.flying());
+        self.flying.iter_mut().for_each(|piece| piece.place += self.by);
     }
 }
 

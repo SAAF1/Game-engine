@@ -40,10 +40,11 @@ const PASSES: [(&str, &[Pass]); 6] = [
     ("together", &[MOVE, PLATES, SOFTLY, SMOOTH, COLOR]),
 ];
 
-const WAYS: [(&str, Spares); 3] = [
-    ("skin everywhere", Spares { wet: false, coarse: 2, level: true }),
-    ("where water is", Spares { wet: true, coarse: 2, level: true }),
-    ("third of size", Spares { wet: true, coarse: 3, level: true }),
+const WAYS: [(&str, Spares); 4] = [
+    ("skin everywhere", Spares { wet: false, coarse: 2, smooth: false }),
+    ("where water is", Spares { wet: true, coarse: 2, smooth: false }),
+    ("and not smooth yet", Spares { wet: true, coarse: 2, smooth: true }),
+    ("third of size", Spares { wet: true, coarse: 3, smooth: false }),
 ];
 
 struct Trial<'a> {

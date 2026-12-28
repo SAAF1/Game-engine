@@ -1,7 +1,7 @@
 //! What the simulation hands over: the loose water of every object at each of the last steps. Recorded in the fixed
 //! steps, so it is the same however many pictures are drawn.
 
-use super::{Moment, field::Room};
+use super::{Moment, damp::sticks, field::Room};
 use crate::play::{Passed, Path};
 use crate::water::crossed::Crossed;
 use bevy::math::Vec3;
@@ -30,6 +30,8 @@ pub struct Held {
 pub struct Wave {
     pub held: Arc<Held>,
     pub moment: Moment,
+    /// See [`sticks`].
+    pub sticks: Option<Vec<(u32, u16)>>,
     /// As the object feels it, in its own space, m/s.
     pub wind: Vec3,
     /// How far the sea outside has climbed up its sides.
@@ -93,8 +95,9 @@ impl LooseTrail {
                 }
                 _ => DVec3::ZERO,
             };
+            let (moment, sticks) = (Moment::of(tank, pull, DT as f32), sticks(tank.wet(), now));
             let rises = sim.rises(name).to_vec();
-            each.push(Wave { held, moment: Moment::of(tank, pull, DT as f32), wind: wind.as_vec3(), rises });
+            each.push(Wave { held, moment, sticks, wind: wind.as_vec3(), rises });
         }
         if each.is_empty() {
             return;

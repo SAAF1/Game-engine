@@ -13,6 +13,8 @@ struct Rules {
     wind: vec3f,
     // 1 if beads go with their piece's stretch and spin, 0 if all go at its one speed.
     rides: f32,
+    // 1 if falling water keeps together where there is much of it.
+    keeps: f32,
 }
 
 struct Piece {
@@ -252,6 +254,8 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     let off = at - piece.place;
     let here = textureSampleLevel(flow, smoothly, share(at), 0.0);
     around = others(at, select(fills, 0.0, alone));
+    // How much it is in the thick of water that falls.
+    let body = rules.keeps * loose * smoothstep(0.05, 0.22, here.a);
     if alone {
         let against = bead.speed - rules.wind;
         bead.speed += (rules.pull - against * length(against) * 0.1) * rules.seconds;
@@ -270,13 +274,13 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         }
         goes += wavy(at + own * 0.1, f32(rules.step) * 0.01) * rules.stirs * (0.15 + 0.12 * length(goes));
         // Each has a place of its own in the room its piece has: the emptier, the more.
-        let room = clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36);
-        goes += (piece.place + home(seed) * room - at) * mix(mix(3.0, 0.5, rules.rides), 1.0, dense);
+        let room = min(clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36), mix(0.36, 0.17, body));
+        goes += (piece.place + home(seed) * room - at) * mix(mix(mix(3.0, 0.5, rules.rides), 3.0, body), 1.0, dense);
         goes = mix(goes, piece.speed + (in_sheet - at) * 8.0, sheet);
         bead.speed = mix(goes, bead.speed, 0.6 * loose * (1.0 - sheet));
         // Pulled too far, or thin and in the wind, it lets go.
-        let hold = mix(0.24, 0.42, more);
-        let thin = (1.0 - smoothstep(0.02, 0.12, around.w)) * length(bead.speed - rules.wind) * 0.004;
+        let hold = mix(mix(0.24, 0.42, more), FARTHEST, body);
+        let thin = (1.0 - smoothstep(0.02, 0.12, around.w)) * length(bead.speed - rules.wind) * 0.004 * (1.0 - body);
         alone = rules.rides > 0.0 && age > 10u && dense < 0.3 && sheet < 0.4 && (length(off) > hold || chance(seed ^ rules.step) + 0.5 < thin);
         if alone {
             // What tears it off throws each its own way.
@@ -299,7 +303,7 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     let lie = smoothstep(0.25, 0.8, found.z * dense);
     var normal = vec3f(0.0, 1.0, 0.0);
     // One alone is a drop. Among others it reaches over to them.
-    var across = side * mix(0.2, 0.62, smoothstep(0.0, 0.6, around.w)) * (0.6 + 0.6 * more);
+    var across = side * mix(0.2, 0.62, max(smoothstep(0.0, 0.6, around.w), 0.85 * body)) * (0.6 + 0.6 * more);
     var along = across;
     if lie < 0.98 {
         let steep = length(around.xyz);
@@ -341,7 +345,7 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     }
     // What is alone is a drop and no part of the skin.
     // Thin water must not hide what is behind it, and what lies is drawn by its level.
-    var joins = max(smoothstep(0.1, 0.45, around.w), smoothstep(0.2, 0.5, sheet)) * (1.0 - lie);
+    var joins = max(smoothstep(mix(0.1, 0.03, body), mix(0.45, 0.15, body), around.w), smoothstep(0.2, 0.5, sheet)) * (1.0 - lie);
     if alone {
         joins = 0.0;
     }
@@ -354,7 +358,7 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     var out: Drawn;
     out.place = at;
     out.radii = select(0u, pack2x16float(1.7 * vec2f(across, max(along, 0.004)) * joins * min(f32(age) / 6.0, 1.0)), joins > 0.35);
-    out.normal = pack4x8snorm(vec4f(select(normal, bead.speed / FASTEST, out.radii == 0u), select(0.0, 1.0, joins > 0.85 && froth > 0.5)));
+    out.normal = pack4x8snorm(vec4f(select(normal, bead.speed / FASTEST, out.radii == 0u), select(0.0, 1.0, joins > 0.85 && (froth > 0.5 || body > 0.6))));
     out.kinds = pack4x8snorm(vec4f(froth, lie, mix(own.xz, own.xz * fast, lie)));
     // It is drawn larger than it is so that it joins the others, but it holds no more water for that.
     let shown = 1.7 * vec2f(across, max(along, 0.004));

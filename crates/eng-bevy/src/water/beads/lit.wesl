@@ -16,6 +16,8 @@ struct Skin {
     time: f32,
     size: vec3<f32>,
     coarse: f32,
+    /// See `Newer` in engine.rs.
+    newer: vec2<f32>,
     large: Flats,
     in_full: u32,
 }
@@ -250,8 +252,11 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let airy = saturate(0.7 * water.air + 0.35 * bubbles);
     let cloudy = airy * smoothstep(0.03, 0.25, deep);
     let clear = mix(vec3(0.004, 0.015, 0.016), vec3(0.012, 0.048, 0.044), mix(0.7, 0.35, water.lies));
-    let color = mix(clear, vec3(0.08, 0.15, 0.145), 0.6 * cloudy);
-    let murk = 1.0 - exp(-(0.9 + 6.0 * cloudy) * through);
+    // What runs over a deck or falls in a body is stirred up and full of fine bubbles.
+    let running = skin.newer.x * water.lies * smoothstep(0.3, 1.6, fast) * smoothstep(0.01, 0.06, deep);
+    let falling = skin.newer.y * (1.0 - water.lies) * smoothstep(0.02, 0.1, through);
+    let murk = 1.0 - exp(-(0.9 + 6.0 * cloudy + 3.5 * running + 7.0 * falling) * through);
+    let color = mix(clear, vec3(0.08, 0.15, 0.145), saturate(0.6 * cloudy + 0.2 * running + 0.3 * falling));
     let hides = max(murk, bubbles);
 
     // Outside the cells nothing is in the way.
@@ -314,7 +319,9 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
 
     // What is seen through it. Where the water bends it by much this is the smaller copy, else the picture itself.
     // Wet wood is darker than dry.
-    let shown = (1.0 - hides) * (1.0 - share) * mix(1.0, 0.72, water.lies * (1.0 - bubbles));
+    // Along its edge it stands up against the wood, bends the light away and leaves a dark line.
+    let line = skin.newer.x * water.lies * smoothstep(0.0, 0.004, deep) * (1.0 - smoothstep(0.006, 0.025, deep));
+    let shown = (1.0 - hides) * (1.0 - share) * mix(1.0, 0.72, water.lies * (1.0 - bubbles)) * (1.0 - 0.45 * line);
     let slope = water.normal.xy + 0.4 * (view.view_from_world * vec4(normal - smooth_world, 0.0)).xy;
     let bends = vec2(slope.x, -slope.y) * mix(0.25, 0.1, water.lies) * min(through, 0.3) / water.away * 0.5 * view.viewport.w * view.clip_from_view[1][1];
     let bent = smoothstep(0.7, 3.0, length(bends));

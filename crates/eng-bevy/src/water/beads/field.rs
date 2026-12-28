@@ -115,12 +115,14 @@ pub struct Field {
     now: Part,
     /// That, and where it was before.
     pub changed: Part,
+    /// Water that still runs together has no level.
+    pub only_at_rest: bool,
 }
 
 impl Field {
     pub fn new(room: Room) -> Self {
         let waters = vec![Water::default(); room.solid.len()];
-        Self { room, waters, filled: Vec::new(), now: Part::NONE, changed: Part::NONE }
+        Self { room, waters, filled: Vec::new(), now: Part::NONE, changed: Part::NONE, only_at_rest: true }
     }
 
     pub fn take(&mut self, moment: &Moment) {

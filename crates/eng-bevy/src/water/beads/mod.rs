@@ -4,6 +4,7 @@
 //! measurements run it without Bevy.
 
 mod card;
+mod damp;
 mod drawer;
 mod engine;
 mod field;
@@ -18,7 +19,7 @@ mod tests;
 pub mod timing;
 mod tray;
 
-pub use engine::LooseWater;
+pub use engine::{LooseWater, Newer};
 pub(crate) use engine::{build, instead};
 pub use hand::LooseTrail;
 

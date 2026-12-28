@@ -22,5 +22,8 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **`MakeWet`** says "this place is wet": what it is on, where, how large and how wet. Write one wherever water lands, as often as you
   like: places near each other become one. The place moves with what it is on and dries within four minutes. At most 32 are remembered,
   and then the driest goes. Costs each pixel a distance for every place there is, and nothing without any.
+- **`Soaked`** says how wet an object is in every cell of a box around it. Whoever keeps count of water writes it; today that is the
+  loose water ([`damp.rs`](../water/beads/damp.rs)). It reaches corners, rooms and upright faces, and the shine goes before the dark does.
+  One object at a time. One look a pixel, and none while nothing is wet.
 
-Not done: water that runs, and places that dry faster in the sun or wind.
+Not done: places that dry faster in the sun or wind.

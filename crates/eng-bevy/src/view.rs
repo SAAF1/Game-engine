@@ -107,7 +107,10 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(Wetness(scene.wet))
     .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
-    .insert_resource(LooseWater::drawn(scene.loose))
+    .insert_resource(LooseWater {
+        wets_nothing: scene.loose_wets_nothing,
+        ..LooseWater::drawn(scene.loose).as_before(&scene.loose_without)
+    })
     .insert_resource(scene.overhead)
     .insert_resource(scene.last_steps)
     .insert_resource(SeaWork { rays: scene.sea_rays, coarse_shore: scene.coarse_shore, ..default() })

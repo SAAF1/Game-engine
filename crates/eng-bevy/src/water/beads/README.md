@@ -9,6 +9,7 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | `hand.rs` | Records what the simulation says in its fixed steps, so that it is the same however many pictures are drawn |
 | `field.rs` | What is in every cell, kept from step to step, so that only what changed is looked at. Water over an edge as narrow as a rail or a hatch's rim doesn't lie, whatever the cells say: beads show it |
 | `sheets.rs` | Pieces that fall side by side are one sheet: each gets a flat patch that reaches to its neighbours, thinner the farther apart they are, and none beyond 55 cm. On the processor; what it costs isn't measured |
+| `damp.rs` | Which spots the water has wetted: what it touches, what sticks to the walls by the simulation's count, and what runs down from there. It dries within 75 s. Only for the eye. [`surface/soaked.rs`](../../surface/soaked.rs) brings it to wood and iron. `--loose-wets-nothing` leaves it out |
 | `open.rs` | How much of the sky each cell sees, and where: a hold is dark, and water in it mirrors the hold |
 | `handfuls.rs` | How many beads each piece gets: more near the eye, none for water that lies or is inside full water |
 | `move.wgsl` | Tells small cells of 6 cm where the beads are, then moves them. On a sheet they lie side by side on their piece's patch as long strands. Falling water goes with the cells and with its piece's stretch and spin. A bead pulled too far, or thin and in the wind, lets go: it flies alone with drag and begins again in its piece when it lands or is 45 cm away |
@@ -22,6 +23,15 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | `drawer.rs` | Buffers, pictures and passes |
 | `tray.rs` | A tray with rail, post and hatch for tests: pours water into a `Tank` of `eng-ocean` |
 | `timing.rs` | The Mac test `--mac-test z`: the tray, one way of drawing after the other. `--mac-test i --loose` compares it with the old guess in a real scene with loose water. Give it `--from` a second at which there is any (24 for `storm_loose`); each line of the report says how many pieces there were |
+
+`--loose-without edges,falls,rests,smooth` draws parts the older way, to see what each one does:
+
+| Name | What it is |
+|---|---|
+| `edges` | Water that moves is less clear the faster it goes, and wood is darker along its edge |
+| `falls` | Falling water stays together where the cells hold enough of it, and is murkier |
+| `rests` | Only water that has come to rest gets the level surface, and no shore around fewer than 3 wet cells |
+| `smooth` | Evening out skips pixels where the water already lies smooth |
 
 Pictures: `BEADS=<folder> cargo test -p eng-bevy --features dev --lib beads -- --ignored`. `VIEWS`, `FIRST`, `LAST`, `EVERY`, `WIDTH`, `LITRES`, `DRAWS`, `STIRS`, `RIDES` (`true` or `false`), `MOST`, `WET` (`true` or `false`) and `COARSE` change them, see `tests.rs`.
 
