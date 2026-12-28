@@ -51,9 +51,11 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **On the open sea's mesh each pixel gets its color once** (`once.rs`): the mesh is drawn in the depth prepass only, and one triangle over the whole
   picture colors what it left. Many of the mesh's triangles are about a pixel large, and pixels at their edges would be worked out several times.
   `SeaWork::color_on_mesh` turns that off.
-- **At a shore the same mesh is drawn, partly twice.** Where the ground can show through, the depth prepass must keep the ground, so a second pass draws only
-  those triangles, in color and over what is there. Which pixels belong to which part follows from one number at the mesh's corners (`share`), so none is left
-  out or drawn by both. The squares where waves curl over blend into the mesh's own triangles at their edge. `SeaWork::coarse_shore` (`--coarse-shore`) brings
+- **At a shore only shallow water is drawn over the ground.** Where less than 1% of the ground's light comes through the still water, it is solid: the
+  depth prepass draws it too, with the shore's waves, and a second triangle over the whole picture colors it, with a shader that knows no curls and no
+  ground. The prepass tells that one from the open sea's by the alpha of the normal. The rest, and all water where waves may curl over, is left out of
+  the prepass, and a second pass draws only those triangles, in color. Which pixels belong to which part follows from one number at the mesh's corners
+  (`shows`) that waves don't change, so none is left out or drawn by both. `SeaPiece::DeepShore` turns that off, to compare. The squares where waves curl over blend into the mesh's own triangles at their edge. `SeaWork::coarse_shore` (`--coarse-shore`) brings
   back the coarse mesh with a patch around each ship.
 - **Through a spyglass on a sea of a few waves** (any lens below 45°) the mesh only finds the pixels. Each pixel then follows its own ray to the exact waves, so far water is right to 0.2 pixels, holds still, and ships need no patches. The step length comes from how sharply the surface can bend along that ray (`sharpest_bend`). Far away there is a least step, which can hide at most 0.6 pixels of a crest. A ray that runs out of its 4000 steps gets flat water. This is a separate version of the shader (`TRACED`), so a normal lens doesn't pay for it. The first ten pictures use it, so that it is ready before anyone zooms in. Tests and `cargo xtask shot` wait those out, or they would show exact water through every lens.
 - **Seas close to folding** keep the mesh through a spyglass, and a warning says so (`STEEPEST_TRACED`). There, and for steep seas just below that limit, the 0.2 pixels don't hold, see [`REQ-gate-5-water`](../../../../collab/requests/REQ-gate-5-water.md).
