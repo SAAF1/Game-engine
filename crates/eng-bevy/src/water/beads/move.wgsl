@@ -255,7 +255,7 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     let here = textureSampleLevel(flow, smoothly, share(at), 0.0);
     around = others(at, select(fills, 0.0, alone));
     // How much it is in the thick of water that falls.
-    let body = rules.keeps * loose * smoothstep(0.015, 0.09, here.a);
+    let body = rules.keeps * loose * smoothstep(0.05, 0.22, here.a);
     if alone {
         let against = bead.speed - rules.wind;
         bead.speed += (rules.pull - against * length(against) * 0.1) * rules.seconds;
@@ -274,13 +274,8 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         }
         goes += wavy(at + own * 0.1, f32(rules.step) * 0.01) * rules.stirs * (0.15 + 0.12 * length(goes));
         // Each has a place of its own in the room its piece has: the emptier, the more.
-        let room = min(clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36), mix(0.36, 0.24, body));
-        // What falls together is drawn out along its way, or each piece would be a ball of its own.
-        let its_way = piece.speed / max(length(piece.speed), 1e-3);
-        let long_drawn = body * smoothstep(0.8, 3.0, length(piece.speed));
-        let ball = home(seed) * room;
-        let homes = ball * (1.0 - 0.35 * long_drawn) + its_way * dot(ball, its_way) * 1.15 * long_drawn;
-        goes += (piece.place + homes - at) * mix(mix(mix(3.0, 0.5, rules.rides), 3.0, body), 1.0, dense);
+        let room = min(clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36), mix(0.36, 0.17, body));
+        goes += (piece.place + home(seed) * room - at) * mix(mix(mix(3.0, 0.5, rules.rides), 3.0, body), 1.0, dense);
         goes = mix(goes, piece.speed + (in_sheet - at) * 8.0, sheet);
         bead.speed = mix(goes, bead.speed, 0.6 * loose * (1.0 - sheet));
         // Pulled too far, or thin and in the wind, it lets go.
