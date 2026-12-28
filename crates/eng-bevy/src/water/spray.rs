@@ -1,5 +1,5 @@
 //! Spray at the bow and off breaking crests: cards placed by the shader. Each shows a
-//! cluster of drops or mist from the picture that splashes use too.
+//! cluster of drops or mist from the picture that splashes use too, or a thin sheet that a strong wind tears off a crest.
 //!
 //! Nothing is remembered between pictures. Each card's path follows from a random number, the simulated time and the
 //! moment that threw it up, so any picture can be drawn on its own.

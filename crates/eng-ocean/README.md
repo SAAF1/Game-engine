@@ -10,6 +10,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 | Columns for a box-like hull | `HullFloat::box_columns` |
 | Where calm water should reach on the hull | `HullFloat::waterline` |
 | Loose water in anything that moves: on a deck, in a hold, a pool, a bucket | `basin::Basin`. `Basin::add` pours some in, `Felt` says what the holder feels, `Basin::show` fills `basin::Held` for whoever draws it |
+| Water torn off and flying, from anything to anything, and the book of it | `lumps::Lumps`: `tear` takes it out of a `Form`, `land` gives all or part of it to another, `Lump::at` is its path, for shaders too |
 | A wave's direction, wavenumber and frequency, for the shader | Methods on `Wave` |
 
 - The wave formula is shared with the water shader. It is in the [interfaces](../../docs/specs/M1-INTERFACES.md#eng-ocean).
