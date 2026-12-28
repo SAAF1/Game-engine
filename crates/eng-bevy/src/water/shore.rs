@@ -512,13 +512,18 @@ pub mod tests {
         assert!(ashore.clone().count() > 1000 && ashore.into_iter().all(|(_, way)| way.x > 0.6));
     }
 
-    /// A beach that rises by `slope` towards +x, with its edge at x = 0 and a rock in the water in front.
+    /// A beach that rises by `slope` towards +x between flat ground, with its edge at x = 0 and a rock in the water in
+    /// front.
     fn sloping(slope: f64) -> Floor {
-        let p = |x: f64, z: f64| DVec3::new(x, x * slope, z);
-        let (from, to) = (-9.5 / slope, 3.5 / slope);
-        let (a, b, c, d) = (p(from, -80.0), p(to, -80.0), p(from, 80.0), p(to, 80.0));
-        let q = |x: f64, z: f64| DVec3::new(x - 0.5 / slope, 0.7, z);
-        Floor::from_triangles(&[[a, c, b], [b, c, d], [q(-1.5, -1.5), q(-1.5, 1.5), q(2.0, 0.0)]]).unwrap()
+        let line = [(-9.5 / slope - 30.0, -9.5), (-9.5 / slope, -9.5), (3.5 / slope, 3.5), (3.5 / slope + 30.0, 3.5)];
+        let corner = |(x, y): (f64, f64), z: f64| DVec3::new(x, y, z);
+        let strips = line.windows(2).flat_map(|two| {
+            let [a, b, c, d] = [(0, -80.0), (1, -80.0), (0, 80.0), (1, 80.0)].map(|(i, z)| corner(two[i], z));
+            [[a, c, b], [b, c, d]]
+        });
+        let q = |x: f64, z: f64| DVec3::new(x - 0.5 / slope - 2.0, 0.7, z);
+        let rock = [q(-1.5, -1.5), q(-1.5, 1.5), q(2.0, 0.0)];
+        Floor::from_triangles(&strips.chain([rock]).collect::<Vec<_>>()).unwrap()
     }
 
     #[test]
@@ -552,7 +557,9 @@ pub mod tests {
                 [0.025, 0.15, 0.6].map(|s| s * longness(&sea))
             );
             assert!(up[0] < up[1] && up[1] <= up[2]);
-            assert!((0.45..0.55).contains(&up[1]) || up[1] * sea.significant > 2.0, "a usual beach: {}", up[1]);
+            // The look of the usual beach was tuned with half a wave's height. The steep waves of a storm get less far.
+            let tuned = if speed > 20.0 { 0.4..0.55 } else { 0.45..0.55 };
+            assert!(tuned.contains(&up[1]), "a usual beach: {}", up[1]);
             assert!(1.67 * up[2] * sea.significant < DRY);
         }
     }
