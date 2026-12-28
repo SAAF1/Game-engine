@@ -895,7 +895,7 @@ fn fewer_last_steps_change_nothing() {
         let mut finished = world.query::<&mut join::Joined>().single_mut(world).unwrap();
         finished.steps = steps;
         let finished = world.query_filtered::<Entity, With<join::Joined>>().single(world).unwrap();
-        let grade = Grade { contrast: 1.2, warmth: 0.02, saturation: 1.1, glare: 0.3 };
+        let grade = Grade { contrast: 1.2, warmth: 0.02, saturation: 1.1, dim_saturation: 1.0, glare: 0.3 };
         world.entity_mut(finished).insert((
             tones,
             color(&grade),
