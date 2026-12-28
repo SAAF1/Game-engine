@@ -18,6 +18,19 @@ fn scene_smaller(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
     return far;
 }
 
+// Its color. Few pixels in the middle are enough for what is seen through water.
+@fragment
+fn copy(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    let wide = u32(eye.at.w);
+    let low = vec2u(at.xy) * wide;
+    let last = textureDimensions(one) - 1u;
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < 4u; i++) {
+        sum += min(textureLoad(one, min(low + vec2u(i & 1u, i >> 1u), last), 0).rgb, vec3f(60.0));
+    }
+    return vec4f(sum / 4.0, 1.0);
+}
+
 // 0 where there is no water.
 @fragment
 fn join(@builtin(position) at: vec4f) -> @location(0) f32 {

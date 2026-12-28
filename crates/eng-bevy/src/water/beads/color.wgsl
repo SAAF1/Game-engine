@@ -7,9 +7,8 @@
 @group(0) @binding(4) var shapes: texture_2d<f32>;
 @group(0) @binding(5) var waters: texture_2d<f32>;
 
-fn behind(at: vec2f, way: vec3f) -> vec3f {
-    let pixel = vec2u(clamp(at, vec2f(0.0), vec2f(textureDimensions(scene)) - 1.0));
-    return select(sky(way), textureLoad(scene, pixel, 0).rgb, textureLoad(scene_depth, pixel, 0).x > 0.0);
+fn behind(at: vec2f) -> vec3f {
+    return textureLoad(scene, vec2u(clamp(at, vec2f(0.0), vec2f(textureDimensions(scene)) - 1.0)), 0).rgb;
 }
 
 @fragment
@@ -18,7 +17,7 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let long = way(eye, (pixel.xy / size * 2.0 - 1.0) * vec2f(1.0, -1.0));
     let ahead = normalize(long);
     let depth = textureLoad(scene_depth, vec2u(pixel.xy), 0).x;
-    let back = behind(pixel.xy, ahead);
+    let back = behind(pixel.xy);
 
     // The four smaller pixels around, without joining a near one to a far one.
     let place = pixel.xy / eye.at.w - 0.5;
@@ -39,7 +38,7 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     }
     let wall = eye.ahead.w / max(depth, 1e-6);
     if nearest > wall {
-        return vec4f(shown(back), 1.0);
+        return vec4f(back, 1.0);
     }
     var shape = vec4f(0.0);
     var water = vec4f(0.0);
@@ -69,7 +68,7 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     water /= sum;
     at /= near;
     if at > wall || cover <= 0.0 {
-        return vec4f(shown(back), 1.0);
+        return vec4f(back, 1.0);
     }
     let normal = normalize(shape.xyz);
     let thick = min(water.x, (wall - at) * length(long) + 0.03);
@@ -77,7 +76,7 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let mirrors = 0.02 + 0.98 * pow(1.0 - min(facing, 1.0), 5.0);
     let bends = vec2f(dot(normal, eye.right.xyz), -dot(normal, eye.up.xyz)) * mix(0.03, 0.25, water.z) * min(thick, 0.3) / at;
     let through = exp(-vec3f(4.2, 2.1, 1.7) * thick);
-    let below = behind(pixel.xy + bends * size.y / (2.0 * eye.up.w), ahead);
+    let below = behind(pixel.xy + bends * size.y / (2.0 * eye.up.w));
     let half_way = normalize(eye.sun.xyz - ahead);
     let glint = pow(max(dot(half_way, normal), 0.0), 300.0) * mix(0.35, 0.9, water.z);
     // Light goes far into foam, so its dark side is blue rather than black. Thin foam glows.
@@ -89,5 +88,18 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     color += glint;
     let white = smoothstep(0.25, 0.8, water.y) * 0.85 * (1.0 - exp(-14.0 * thick));
     color = mix(color, vec3f(0.8, 0.82, 0.83) * lit, white);
-    return vec4f(shown(mix(back, color, cover)), 1.0);
+    return vec4f(mix(back, color, cover), 1.0);
+}
+
+// What the finished picture shows of it.
+@fragment
+fn develop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    return vec4f(clamp(textureLoad(scene, vec2u(pixel.xy), 0).rgb * 1.25, vec3f(0.0), vec3f(1.0)), 1.0);
+}
+
+// A plain one, for trials without an engine.
+fn sky(way: vec3f) -> vec3f {
+    let high = clamp(way.y, 0.0, 1.0);
+    let above = mix(vec3f(0.62, 0.68, 0.72), vec3f(0.22, 0.33, 0.46), pow(high, 0.6));
+    return mix(vec3f(0.08, 0.07, 0.06), above, smoothstep(-0.15, 0.05, way.y));
 }
