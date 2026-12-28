@@ -149,13 +149,13 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
 
     // Ripples and foam ride on the water.
     let runs = carried(in.speed);
-    var froth = Foam(0.0, 0.0, vec2(0.0));
+    var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
     var ripples = vec4(0.0);
     for (var i = 0; i < 2; i++) {
         let at = p - runs[i].xy + f32(i) * 13.7;
         let share = runs[i].z;
         let own = foam(at, amount, 0.0, dx, dy);
-        froth = Foam(froth.cover + share * own.cover, froth.thick + share * own.thick, froth.slope + share * own.slope);
+        froth = Foam(froth.cover + share * own.cover, froth.thick + share * own.thick, froth.slope + share * own.slope, froth.lump + share * own.lump);
         ripples += share * (tile(1u, at, dx, dy) + 1.2 * tile(2u, at, dx, dy) + tile(3u, at, dx, dy));
     }
     let bubbles = saturate(froth.cover) * smoothstep(0.0, 0.006, thin);
