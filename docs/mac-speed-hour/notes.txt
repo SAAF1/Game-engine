@@ -610,3 +610,13 @@ MAC-LOOP, JOB 43-new-water-on-deck (4f502096)
      (same picture, below). It comes in faster than it runs out.
   4. The man stands in it without moving, which I suppose is known.
   No squares or seams in the calm parts of the surface.
+
+Job 44, the beach and four ships (88b034e0)
+- Nearly nothing was measured, for the reason you already found: Foam(0.0, 0.0, vec2(0.0)) got 3 values where 4 are expected. The same error is in the log of all three parts.
+- The error appears only once water comes aboard: about 75 s (part 1), 50 s (part 2) and 25 s (part 3) after the start. After that every line says "its shaders weren't ready".
+- Measured before that, target_storm 2560x1440 Medium: everything 23.36 ms (part 1) and 23.41 ms (part 2); without the sea 11.32 ms; water without foam saves 2.02 ms. One round each, so weak. The first line of job 40 was 23.12 ms, so about the same at the start.
+- Part 3 (four ships): no number at all. The 600 s limit of the test stopped it (exit code 143), not a guard on the Mac.
+- A suggestion: when a shader is refused, the test could stop at once and say so. Here it waited about 15 of 18 minutes.
+- Mac: no hangs, no heat, no swap.
+- Pictures (job44-beach-and-four-ships.jpg: beach early and late in part 1, the same in part 2, four ships in part 3): sea, shore, sails and people are drawn. No water on deck is seen, as expected with its shader refused. Later in both beach parts the ship is very close to the shore.
+- Not checked: flicker in the small waves. My pictures are about 20 s apart, too far for that.
