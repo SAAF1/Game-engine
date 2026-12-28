@@ -30,7 +30,8 @@ struct Strike {
     rail: f32,
     /// Above 0 if the sea came over that rail: how deep it then falls. Below 0 if water runs out of a hole in the side:
     /// how deep it falls, times -1. Then `slender` is how much, and `radius` how far the hull bulges out below the hole.
-    /// For a wave against a hull, `radius` is how much farther out the rail is than where it struck.
+    /// For a wave against a hull, `radius` is how far out her rail is now from where the wave struck and has drifted
+    /// since, and `rail` how high above that. `push` is the same for the place in her side that was struck.
     /// Above 0, `radius` is how fast that comes in over the rail, `rail` how many seconds it falls, and `slender` for how
     /// many it goes on. `ago` counts from when it is over the rail, and `push.x` is how many seconds it climbed before. See `Comes` in `blows.rs`: the water on deck follows the same.
     pours: f32,
@@ -185,13 +186,15 @@ fn over_rail(at: vec2<f32>, s: Strike) -> Drop {
     return out;
 }
 
-/// How far out from where a wave met a hull water has to stay that is `up` metres above that, so that it doesn't come
-/// through the planks: a hull gets wider toward its rail. Above that the way in is free.
+/// How far out from where a wave met a hull, and has drifted since, water has to stay that is `up` metres above that, so
+/// that it doesn't come through the planks. A hull gets wider toward its rail, and it rolls into what it has thrown up.
+/// Above the rail the way in is free.
 fn planks(s: Strike, up: f32, beside: f32) -> f32 {
     if s.rail <= 0.0 {
         return -100.0;
     }
-    let wide = s.radius * smoothstep(-0.3 * s.rail, 0.9 * s.rail, up) + beside;
+    // Her side is round, so halfway up it is farther out than a straight line would be.
+    let wide = mix(s.push.x, s.radius, sqrt(saturate((up - s.push.y) / max(s.rail - s.push.y, 0.1)))) + beside;
     return mix(wide, -100.0, smoothstep(s.rail + 0.1, s.rail + 40.0, up));
 }
 
@@ -238,11 +241,12 @@ fn sheet(at: vec2<f32>, s: Strike) -> Drop {
         speed = fastest * mix(1.0, 0.45, at.y);
     }
     let leaves = radial * sin(tilt) + vec3(0.0, cos(tilt), 0.0);
-    let thrown = fly(leaves * speed * strong + vec3(s.push.x, 0.0, s.push.y) * mix(1.0, 0.4, at.y) + s.water, age, 1.4);
+    let pushed = select(vec3(s.push.x, 0.0, s.push.y), vec3(0.0), wall);
+    let thrown = fly(leaves * speed * strong + pushed * mix(1.0, 0.4, at.y) + s.water, age, 1.4);
     place += s.place + s.water * born + thrown.way;
     if wall {
         let base = s.place + s.water * s.ago;
-        place += away * max(planks(s, place.y - base.y, 0.08) - dot(place - base, away), 0.0);
+        place += away * max(planks(s, place.y - base.y, 0.25) - dot(place - base, away), 0.0);
     }
     out.world = place;
     out.position = position_world_to_clip(place);
@@ -419,7 +423,8 @@ fn vertex(in: Vertex) -> Drop {
         return out;
     }
     let leaves = radial * sin(tilt) + vec3(0.0, cos(tilt), 0.0);
-    let v = select(leaves * speed + vec3(s.push.x, 0.0, s.push.y) * mix(1.0, 0.4, one) + s.water, leads, pours);
+    let pushed = select(vec3(s.push.x, 0.0, s.push.y), vec3(0.0), wall);
+    let v = select(leaves * speed + pushed * mix(1.0, 0.4, one) + s.water, leads, pours);
     let carried = vec3(thrown.wind.x, 0.0, thrown.wind.y) * 0.6;
     let thrown = fly(v, age, slows);
     let way = thrown.way;

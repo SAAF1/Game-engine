@@ -333,7 +333,7 @@ fn arrives(ago: f32) -> f32 {
 /// How far drops can be from where they were thrown up: to the sides, and above.
 fn reach(strike: &Strike, wind: Vec2) -> (f32, f32) {
     let carried = 0.6 * wind.length() + strike.push.length() + Vec2::new(strike.water.x, strike.water.z).length();
-    let wide = strike.radius + 1.4 * strike.half + 1.6 * strike.height + 3.0 * strike.size;
+    let wide = strike.radius.max(0.0) + 1.4 * strike.half + 1.6 * strike.height + 3.0 * strike.size;
     (wide + carried * strike.ago.min(4.0) + 0.5, 1.4 * strike.height + strike.water.y.max(0.0) * strike.ago + 2.0)
 }
 
@@ -366,12 +366,19 @@ fn strike(at: &Splashed, now: f64, origin: &Origin) -> Option<Strike> {
 }
 
 /// A wave that hit a hull is thrown up along it.
-fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
+fn slap(blow: &Blow, ship: &Pose, now: f64, origin: &Origin) -> Option<Strike> {
     let ago = now - blow.time;
     let (fastest, height) = (blow.fastest(), blow.height());
     if blow.over > 0.0 || ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
         return None;
     }
+    // She has moved since, and nothing flies through her side.
+    let drifted = blow.place + blow.velocity.with_y(0.0) * ago;
+    let side = |at: DVec2, up: f64| {
+        let off = ship.point_to_world(DVec3::new(at.x, blow.stood + up, at.y)) - drifted;
+        DVec2::new(off.x * blow.outward.x + off.z * blow.outward.y, off.y)
+    };
+    let (struck, rail) = (side(blow.at, 0.0), side(blow.edge(), blow.rail));
     Some(Strike {
         place: to_render(blow.place, origin),
         size: (0.35 + 0.22 * height) as f32,
@@ -384,8 +391,9 @@ fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
         // The bow throws more of the sea aside than she touches.
         half: (blow.half * (1.0 + 0.6 * blow.slams)) as f32,
         outward: blow.outward.as_vec2(),
-        rail: blow.rail as f32,
-        radius: blow.flares.max(0.0) as f32,
+        rail: rail.y as f32,
+        radius: rail.x as f32,
+        push: struck.as_vec2(),
         much: 1.0,
         grows: 1.0,
         ..default()
@@ -533,13 +541,12 @@ fn throw(
     let recent = || trails.1.iter().filter(|at| !off.0 && at.time <= now);
     let mut thrown: Vec<Strike> = recent()
         .filter_map(|at| strike(at, now, &origin))
-        .chain(
-            blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)),
-        )
         .chain(blows.0.iter().filter(|_| !off.0).flat_map(|(ship, blows)| {
             let ship = frame.0.objects.iter().find(|object| object.name == *ship).map(|object| object.value);
-            let one = |blow| ship.and_then(|ship| pour(blow, wind.as_dvec2(), &ship, now, &origin));
-            blows.iter().filter_map(one).collect::<Vec<_>>()
+            let both = |blow, ship: &Pose| {
+                [slap(blow, ship, now, &origin), pour(blow, wind.as_dvec2(), ship, now, &origin)].into_iter().flatten()
+            };
+            blows.iter().filter_map(|blow| Some(both(blow, ship.as_ref()?))).flatten().collect::<Vec<_>>()
         }))
         .chain(tossed.0.values().flatten().filter(|_| !off.0).filter_map(|at| toss(at, now, &origin)))
         .chain(spouts.0.iter().filter(|_| !off.0).map(|spout| drain(spout, now, &origin)))
