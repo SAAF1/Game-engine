@@ -1406,3 +1406,32 @@ after. Often about 0.5 s apart: 30.5, 31.0, 31.5, 32.0 s after the start, 90.5, 
 also reads 0.00 now and then between full readings, in jobs 57, 58, 62, 64, 66 and 70 as well (job 70: 29 and 52 s). So it is
 probably an older fault, in the battle too. My guess: some pictures get an empty list of the water.
 Picture job69-new-water-really-drawn.jpg: four of the new water, then two with the old wave frozen over it.
+
+Job 70-four-ships-what-the-main-thread-does (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+Everything: frame 19.63 ms (18.46 to 20.55), main thread 13.86, card 17.85. Job 61: 19.45, 14.12, 18.72. So the same speed in all.
+THE NEW SAVING, small men move 30 or 15 times a second: 0.37 ms of the frame (0.25 to 0.60), 0.30 of the card, 0.17 of the main thread.
+Other lines, change to the frame: every man kept up to date +1.70, without men -0.66, 100 men -1.45, 1280x720 -2.02.
+What the main thread did, "everything", in ms:
+  before the simulation                      0.33
+  handing over the simulation's steps        0.07
+  scene, people and water                    6.93
+  joints of people                           2.28
+  where everything is                        1.42
+  what is seen, and the rest                 2.23
+  within these, partly side by side:
+    placing things                           0.03
+    people's levels of detail                0.04
+    wakes and the sea's numbers              1.79
+    waiting for the smallest waves           0.01
+    throwing drops                           0.32
+    blows of the sea on hulls                0.07
+    how wet hulls are                        1.26
+    loose water aboard, moving               1.06
+    loose water aboard, its surface          1.10
+    what is wet aboard                       0.06
+- "Scene, people and water" is half of it, and hardly changes without men (6.83). So it is water and scene, not the crew.
+- Without men, joints, "where everything is" and "what is seen" fall from 5.93 to 2.37: the crew costs about 3.6 there.
+DO FAR MEN LOOK JERKY OR SLIDE? I can't say. My pictures are 20 s apart, and from this camera few far men can be seen. A camera that
+looks along another ship's deck, or a short film from the program itself, would answer it. In single pictures the men look right.
+Pale patches on necks are still there.
+Picture job70-four-ships-main-thread.jpg. The first was taken while it was still loading.
