@@ -732,6 +732,7 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
   - The simulation was right about when and where, but threw water up her side into the ports and scuppers, 42 m³ in 120 s. That is gone. It also set down what leapt over the rail just outside the top of the side, so most fell back at once. Now it lands inside.
   - The wave at 8 s puts 1.6 m³ on deck at most, before 2.9 (mostly through the ports). At 27.5 s nothing is on its way and nothing is drawn. The great waves are at 66 to 70 s (14 m³ over the rail, 10.7 on deck at once) and from 95 s on. After 120 s 3.7 m³ lie on deck and 11.5 in the hold.
   - `seas_storm`, 60 s: 6.3 m³ on deck at most, 2.4 in the hold. The tables above are older.
+  - Looked at with `--loose` on a server: 7.25 to 9, 27.25 to 29 (no burst any more) and [68.3 to 70 s](../../docs/pictures/2026-12-28-night/new-water/over-the-rail-one-truth.jpg). Not yet seen moving, nor on the Mac.
   - The spray up her side outside stays as it was. Fine drops of it that the wind carries over the rail are only drawn, not in the tank.
 - **What today's water aboard does that the pieces don't yet**, before the old files can go:
   - the floor is the drawn planks; the pieces' floor is up to 10 cm off
