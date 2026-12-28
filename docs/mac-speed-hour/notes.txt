@@ -1435,3 +1435,29 @@ DO FAR MEN LOOK JERKY OR SLIDE? I can't say. My pictures are 20 s apart, and fro
 looks along another ship's deck, or a short film from the program itself, would answer it. In single pictures the men look right.
 Pale patches on necks are still there.
 Picture job70-four-ships-main-thread.jpg. The first was taken while it was still loading.
+
+Job 71-new-water-really-on (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+Everything: card 19.21 ms (17.37 to 20.81), frame 19.02, main thread 8.87. All three rounds are clean, no old wave left over.
+WHAT IT COSTS against the old water, at the same second of the ride (card, my sum of the groups, middle of 3 rounds; old: jobs 68, 69):
+  scene s         5       14      23-24   28-29   33
+  old water       15.59   15.58   16.90   20.93   16.94
+  new water       17.34   18.96   20.49   25.26   19.25
+  more            1.8     3.4     3.6     4.3     2.3
+  At 28 s old is job 69's "old guess". Nearly all of it is in "ships, things, sea and sky" (24 s: 6.59 before, 10.20 now).
+- Working out its skin everywhere: 0.44 dearer on the card at 10 s, but frame 1.30 cheaper than the neighbours. I don't trust that one.
+- Beads at a third of the size save 0.48 (0.19 to 0.58), frame 0.33.
+- The main thread, 8.87 against 6.43, also carries the simulation now, as it isn't on a thread of its own with --loose.
+- "loose water needs a scene with a sea and a look" stands once in the log, as in my own run, but the water is drawn. Probably from
+  before the scene was ready.
+PICTURES, from a replay with 6 pictures a second, 04:19 to 04:21, loop idle. Old and new side by side at the same moments:
+- LIES ON THE DECK: yes, thin and spread over the whole deck, with foam at its edges.
+- FALLS DOWN THE HATCH: yes. Drops and thin streams fall over the edge, run over the steps, and water then lies below.
+- BLINKS: no. In 652 pictures not once after loading. The old one lacks it in about 14 of 330.
+- SQUARES, HOLES, HAZE: none that I see. But dotted, saw-toothed black lines run along the gaps between planks where water lies on them.
+- THE GREAT WAVE IS ALMOST GONE. At 28 to 29 s the old water stands as a thick body over the hatch's edge. The new has the spray and
+  then only thin puddles. Is that right for about 6 m3, or is the thick part not drawn or not poured in? I can't tell. It looks
+  weak for such a splash.
+- Foam lies in rings that look alike. They read as stamps, most of all on the open deck.
+- The nearest drops of the spray are smaller now, but some are still round white blobs.
+- "m3 on deck" reads 0.00 for the new water, so that counter only knows the old one.
+Picture job71-new-water-really-on.jpg: left old, right new, at about 19, 27, 28 and 29 s. Below, closer: water falling in, then lying below.
