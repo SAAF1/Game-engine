@@ -1910,3 +1910,10 @@ What the slowest pictures waited for:
 3 and 5: nearly all are the render thread waiting for the window's next picture (+19 to +25); the single worst of each is the render thread writing down the card's work, +37 and +38.
 Pictures over 100 ms: only in part 4 (116, 107, 106).
 Other programs using more than a quarter of a core are listed in the next lines, sampled every 2 s.
+
+What else used more than a quarter of a core while job 94's part 4 (18:03:18 to 18:04:20, the one with pictures over 100 ms) ran, seen every 2 s:
+18:03:26 39.0% mediaanalysisd
+18:03:36 78.6% Antigravity Helper
+18:03:42 32.5% MTLCompilerService
+18:03:47 77.6% mediaanalysisd
+mediaanalysisd is macOS looking through photos by itself. It also ran now and then in the other parts, which had no picture over 100 ms.
