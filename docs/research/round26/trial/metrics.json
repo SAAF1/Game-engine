@@ -1,0 +1,268 @@
+{
+  "runs": [
+    {
+      "solver": "truth",
+      "case_id": 1,
+      "case_name": "case1_gun_wall",
+      "cells_or_vortons": 1179648,
+      "dt_ms": 16.6667,
+      "sim_ms_per_step": 309.268,
+      "total_sim_s": 55.6682,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 0,
+        "rms_radius_ratio": 1,
+        "enstrophy_ratio": 1,
+        "peak_speed_ratio": 1
+      },
+      "moments": [
+        {"t": 0.25, "centroid": [3.31051, 4.24675, 2.32008], "rms_radius": 0.664461, "peak_speed": 16.8056, "enstrophy_proxy": 758.896},
+        {"t": 1, "centroid": [6.04292, 4.80327, 2.24151], "rms_radius": 1.15307, "peak_speed": 6.88455, "enstrophy_proxy": 156.899},
+        {"t": 2.5, "centroid": [8.43254, 5.86239, 2.58743], "rms_radius": 1.74844, "peak_speed": 3.51055, "enstrophy_proxy": 42.9142}
+      ]
+    },
+    {
+      "solver": "truth",
+      "case_id": 2,
+      "case_name": "case2_fireball",
+      "cells_or_vortons": 1179648,
+      "dt_ms": 16.6667,
+      "sim_ms_per_step": 310.356,
+      "total_sim_s": 55.8641,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 0,
+        "rms_radius_ratio": 1,
+        "enstrophy_ratio": 1,
+        "peak_speed_ratio": 1
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [6.02469, 1.93854, 6.00957], "rms_radius": 0.830009, "peak_speed": 3.47991, "enstrophy_proxy": 18.2043},
+        {"t": 1.4, "centroid": [6.11584, 4.70715, 6.02327], "rms_radius": 1.43903, "peak_speed": 8.5678, "enstrophy_proxy": 53.1408},
+        {"t": 2.8, "centroid": [6.32652, 9.19586, 6.33268], "rms_radius": 2.32096, "peak_speed": 6.74298, "enstrophy_proxy": 119.798}
+      ]
+    },
+    {
+      "solver": "truth",
+      "case_id": 3,
+      "case_name": "case3_dust_floor",
+      "cells_or_vortons": 1179648,
+      "dt_ms": 16.6667,
+      "sim_ms_per_step": 306.94,
+      "total_sim_s": 55.2493,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 0,
+        "rms_radius_ratio": 1,
+        "enstrophy_ratio": 1,
+        "peak_speed_ratio": 1
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [8.01558, 1.60307, 8.0035], "rms_radius": 1.19429, "peak_speed": 5.38529, "enstrophy_proxy": 23.1356},
+        {"t": 1.4, "centroid": [8.08628, 0.759885, 8.02515], "rms_radius": 4.07422, "peak_speed": 6.28037, "enstrophy_proxy": 120.252},
+        {"t": 2.8, "centroid": [8.14534, 0.64417, 8.02927], "rms_radius": 6.72158, "peak_speed": 3.31195, "enstrophy_proxy": 25.5863}
+      ]
+    },
+    {
+      "solver": "rival_b",
+      "case_id": 1,
+      "case_name": "case1_gun_wall",
+      "cells_or_vortons": 512000,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 68.4827,
+      "total_sim_s": 6.16344,
+      "penetration_count": 0,
+      "box_resizes": 5,
+      "vs_truth_final": {
+        "centroid_err_m": 0.601655,
+        "rms_radius_ratio": 0.634483,
+        "enstrophy_ratio": 0.453527,
+        "peak_speed_ratio": 0.841526
+      },
+      "moments": [
+        {"t": 0.266667, "centroid": [3.24673, 4.24358, 2.34869], "rms_radius": 0.615021, "peak_speed": 14.5209, "enstrophy_proxy": 476.384},
+        {"t": 1, "centroid": [5.56705, 4.74837, 2.25108], "rms_radius": 0.853016, "peak_speed": 5.18163, "enstrophy_proxy": 87.9864},
+        {"t": 2.5, "centroid": [7.944, 5.54252, 2.44249], "rms_radius": 1.10936, "peak_speed": 2.95422, "enstrophy_proxy": 19.4627}
+      ]
+    },
+    {
+      "solver": "rival_b",
+      "case_id": 2,
+      "case_name": "case2_fireball",
+      "cells_or_vortons": 512000,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 69.0626,
+      "total_sim_s": 6.21563,
+      "penetration_count": 0,
+      "box_resizes": 8,
+      "vs_truth_final": {
+        "centroid_err_m": 0.384326,
+        "rms_radius_ratio": 0.87684,
+        "enstrophy_ratio": 0.615173,
+        "peak_speed_ratio": 0.968603
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [6.02283, 1.90232, 6.00863], "rms_radius": 0.748947, "peak_speed": 3.09638, "enstrophy_proxy": 28.9202},
+        {"t": 1.4, "centroid": [6.10004, 4.48013, 6.02059], "rms_radius": 1.24396, "peak_speed": 7.65484, "enstrophy_proxy": 58.293},
+        {"t": 2.8, "centroid": [6.09565, 8.92341, 6.19064], "rms_radius": 2.03511, "peak_speed": 6.53127, "enstrophy_proxy": 73.6968}
+      ]
+    },
+    {
+      "solver": "rival_b",
+      "case_id": 3,
+      "case_name": "case3_dust_floor",
+      "cells_or_vortons": 512000,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 69.227,
+      "total_sim_s": 6.23043,
+      "penetration_count": 0,
+      "box_resizes": 7,
+      "vs_truth_final": {
+        "centroid_err_m": 0.0196271,
+        "rms_radius_ratio": 0.862606,
+        "enstrophy_ratio": 0.555215,
+        "peak_speed_ratio": 0.613274
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [8.01582, 1.59508, 8.00321], "rms_radius": 1.18715, "peak_speed": 5.00604, "enstrophy_proxy": 29.7859},
+        {"t": 1.4, "centroid": [8.08289, 0.762405, 8.00783], "rms_radius": 3.79782, "peak_speed": 4.48543, "enstrophy_proxy": 84.1185},
+        {"t": 2.8, "centroid": [8.14951, 0.629242, 8.01723], "rms_radius": 5.79807, "peak_speed": 2.03113, "enstrophy_proxy": 14.2059}
+      ]
+    },
+    {
+      "solver": "rival_c",
+      "case_id": 1,
+      "case_name": "case1_gun_wall",
+      "cells_or_vortons": 300,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 31.6379,
+      "total_sim_s": 2.84741,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 2.91269,
+        "rms_radius_ratio": 1.7995,
+        "enstrophy_ratio": 0.679219,
+        "peak_speed_ratio": 1.56449
+      },
+      "moments": [
+        {"t": 0.266667, "centroid": [3.5604, 4.20192, 2.44954], "rms_radius": 0.895266, "peak_speed": 19.7556, "enstrophy_proxy": 283.39},
+        {"t": 1, "centroid": [7.67574, 4.0933, 2.87458], "rms_radius": 2.48473, "peak_speed": 13.9508, "enstrophy_proxy": 287.974},
+        {"t": 2.5, "centroid": [10.453, 3.92483, 3.39192], "rms_radius": 3.14633, "peak_speed": 5.49222, "enstrophy_proxy": 29.1481}
+      ]
+    },
+    {
+      "solver": "rival_c",
+      "case_id": 2,
+      "case_name": "case2_fireball",
+      "cells_or_vortons": 300,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 59.0276,
+      "total_sim_s": 5.31248,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 3.65391,
+        "rms_radius_ratio": 0.641145,
+        "enstrophy_ratio": 0.205585,
+        "peak_speed_ratio": 0.708772
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [6.04239, 1.60965, 6.0169], "rms_radius": 0.811627, "peak_speed": 1.29355, "enstrophy_proxy": 0.543474},
+        {"t": 1.4, "centroid": [6.26503, 3.1834, 6.07937], "rms_radius": 1.02414, "peak_speed": 4.95492, "enstrophy_proxy": 10.8661},
+        {"t": 2.8, "centroid": [6.57456, 5.55048, 6.30449], "rms_radius": 1.48808, "peak_speed": 4.77923, "enstrophy_proxy": 24.6288}
+      ]
+    },
+    {
+      "solver": "rival_c",
+      "case_id": 3,
+      "case_name": "case3_dust_floor",
+      "cells_or_vortons": 300,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 67.8199,
+      "total_sim_s": 6.10379,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 1.02482,
+        "rms_radius_ratio": 0.547025,
+        "enstrophy_ratio": 0.208904,
+        "peak_speed_ratio": 1.66197
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [8.0157, 2.08361, 8.01037], "rms_radius": 1.1537, "peak_speed": 1.40131, "enstrophy_proxy": 1.46555},
+        {"t": 1.4, "centroid": [8.19856, 0.939737, 7.91245], "rms_radius": 2.0632, "peak_speed": 5.9558, "enstrophy_proxy": 11.4443},
+        {"t": 2.8, "centroid": [8.79949, 0.707652, 7.24294], "rms_radius": 3.67687, "peak_speed": 5.50436, "enstrophy_proxy": 5.34508}
+      ]
+    },
+    {
+      "solver": "solver_e",
+      "case_id": 1,
+      "case_name": "case1_gun_wall",
+      "cells_or_vortons": 196608,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 106.574,
+      "total_sim_s": 9.59169,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 1.71847,
+        "rms_radius_ratio": 0.779706,
+        "enstrophy_ratio": 1.69461,
+        "peak_speed_ratio": 1.70234
+      },
+      "moments": [
+        {"t": 0.266667, "centroid": [3.20468, 4.36133, 2.40088], "rms_radius": 0.715464, "peak_speed": 13.8191, "enstrophy_proxy": 518.04},
+        {"t": 1, "centroid": [4.89409, 5.53396, 2.41303], "rms_radius": 1.15837, "peak_speed": 6.70976, "enstrophy_proxy": 157.619},
+        {"t": 2.5, "centroid": [7.53631, 7.28794, 2.93052], "rms_radius": 1.36327, "peak_speed": 5.97614, "enstrophy_proxy": 72.7226}
+      ]
+    },
+    {
+      "solver": "solver_e",
+      "case_id": 2,
+      "case_name": "case2_fireball",
+      "cells_or_vortons": 196608,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 59.9139,
+      "total_sim_s": 5.39225,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 0.579068,
+        "rms_radius_ratio": 1.11806,
+        "enstrophy_ratio": 0.844328,
+        "peak_speed_ratio": 1.17698
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [6.02666, 1.96158, 6.01051], "rms_radius": 0.826816, "peak_speed": 3.57832, "enstrophy_proxy": 10.8639},
+        {"t": 1.4, "centroid": [6.13132, 5.01414, 6.03712], "rms_radius": 1.48876, "peak_speed": 8.82664, "enstrophy_proxy": 45.5556},
+        {"t": 2.8, "centroid": [6.28359, 9.71463, 6.07901], "rms_radius": 2.59498, "peak_speed": 7.93639, "enstrophy_proxy": 101.149}
+      ]
+    },
+    {
+      "solver": "solver_e",
+      "case_id": 3,
+      "case_name": "case3_dust_floor",
+      "cells_or_vortons": 196608,
+      "dt_ms": 33.3333,
+      "sim_ms_per_step": 59.6139,
+      "total_sim_s": 5.36525,
+      "penetration_count": 0,
+      "box_resizes": 0,
+      "vs_truth_final": {
+        "centroid_err_m": 0.235908,
+        "rms_radius_ratio": 0.969394,
+        "enstrophy_ratio": 2.42379,
+        "peak_speed_ratio": 1.77067
+      },
+      "moments": [
+        {"t": 0.4, "centroid": [8.01666, 1.59952, 8.00409], "rms_radius": 1.18847, "peak_speed": 5.11717, "enstrophy_proxy": 15.0327},
+        {"t": 1.4, "centroid": [8.08907, 0.891202, 8.03955], "rms_radius": 3.87847, "peak_speed": 8.98766, "enstrophy_proxy": 157.826},
+        {"t": 2.8, "centroid": [8.20187, 0.825064, 8.16975], "rms_radius": 6.51586, "peak_speed": 5.86438, "enstrophy_proxy": 62.0159}
+      ]
+    }
+  ]
+}
