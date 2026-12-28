@@ -9,7 +9,6 @@
 use super::{
     Prepared,
     aboard::{DRY, Wetted},
-    aboard_surface::{Pool, Pools, Step, WALL},
     blows::{Blow, Blows, Known, Moments, Struck},
     floors::Shape,
     pools::{Pour, Poured},
@@ -268,23 +267,6 @@ fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
 /// Half as wide as the strip on which it lands, metres.
 const WIDE: f64 = 0.7;
 
-/// The same for the surface that is drawn.
-fn pool(held: &Held, now: f64) -> Pool {
-    let Squares { count, size, corner } = held.squares;
-    Pool {
-        corner: corner.into(),
-        side: size,
-        size: UVec2::new(count[0] as u32, count[1] as u32),
-        floor: held.floor.iter().map(|floor| if *floor < SOLID { *floor } else { WALL }).collect(),
-        steps: [0, 1].map(|step| Step {
-            depth: held.steps[step].iter().map(|square| square.depth).collect(),
-            foam: held.steps[step].iter().map(|square| square.foam).collect(),
-            speed: held.steps[step].iter().map(|square| square.speed.into()).collect(),
-        }),
-        part: held.share(now),
-    }
-}
-
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn carry(
     prepared: Res<Prepared>,
@@ -294,7 +276,7 @@ pub(super) fn carry(
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut hulls: Local<HashMap<String, Hull>>,
-    (mut loose, mut pools): (ResMut<Loose>, ResMut<Pools>),
+    mut loose: ResMut<Loose>,
 ) {
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
@@ -312,7 +294,6 @@ pub(super) fn carry(
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(b.1)));
     near.truncate(HULLS);
-    pools.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     hulls.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     loose.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     let most = moments.0.saturating_mul(STEPS);
@@ -335,11 +316,9 @@ pub(super) fn carry(
         if hull.play(name, &trails.2.0, known, &pours, now, most) {
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
                 loose.0.insert(name.clone(), hull.now.held.clone());
-                pools.0.insert(name.clone(), pool(&hull.now.held, now));
             }
         } else {
             loose.0.remove(name);
-            pools.0.remove(name);
         }
     }
 }

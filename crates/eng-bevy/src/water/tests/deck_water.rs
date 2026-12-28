@@ -1,8 +1,12 @@
 //! Water with a height on a ship's deck.
 
-use super::super::aboard_surface::Pools;
+use super::super::{aboard_surface::lay, held};
 use super::*;
 use eng_ocean::basin::{Held, SOLID, Square, Squares};
+
+/// What lies on the hull's deck, instead of what the sea brings.
+#[derive(Resource)]
+struct Laid(Held);
 
 /// Three metres by three, half a metre deep, seen from the ship's own camera.
 #[test]
@@ -12,6 +16,12 @@ fn water_on_deck_is_drawn_and_a_dry_deck_is_not() {
     let sim = fake_sim();
     let mut studio = Studio::new(&sim, true, |_| {});
     studio.app.insert_resource(ActiveCamera("deck".into()));
+    let put = |laid: Option<Res<Laid>>, mut loose: ResMut<held::Loose>| {
+        if let Some(laid) = laid {
+            loose.0.insert("hull".into(), laid.0.clone());
+        }
+    };
+    studio.app.add_systems(Update, put.after(held::carry).before(lay));
     let world = studio.app.world_mut();
     // Four samples are what kills Linux's software driver if the shader leaves a loop early.
     let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
@@ -30,10 +40,13 @@ fn water_on_deck_is_drawn_and_a_dry_deck_is_not() {
         let mut held = dry.clone();
         let water = Square { depth, foam: 0.3, speed: [1.0, -2.0] };
         for step in &mut held.steps {
-            step.iter_mut().zip(&dry.floor).filter(|(_, floor)| **floor < SOLID).for_each(|(square, _)| *square = water);
+            step.iter_mut()
+                .zip(&dry.floor)
+                .filter(|(_, floor)| **floor < SOLID)
+                .for_each(|(square, _)| *square = water);
         }
         held.volume = f64::from(depth) * 9.0;
-        studio.app.world_mut().resource_mut::<Pools>().0.insert("hull".into(), held);
+        studio.app.insert_resource(Laid(held));
         (0..4).for_each(|_| studio.settle());
         let picture = studio.photograph();
         let problems = studio.app.world().resource::<crate::shaders::ShaderProblems>().list();

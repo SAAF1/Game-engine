@@ -4,7 +4,7 @@
 //! mesh is laid over them, as high as floor + depth. It cuts through whatever stands on deck, so the depth test draws
 //! the waterline. Its light is that of the sea outside, see `aboard_surface.wesl`.
 
-use super::{Prepared, SeaTerms, WaterMaterial};
+use super::{Prepared, SeaTerms, WaterMaterial, held::Loose};
 use crate::{
     cinema::{FlatsNear, Listed},
     look::{Look, Quality},
@@ -28,7 +28,7 @@ use bevy::{
     shader::ShaderRef,
 };
 use eng_assets::MaskMesh;
-use eng_ocean::basin::{Held, SOLID};
+use eng_ocean::basin::{Held, SOLID, Squares};
 
 /// Water thinner than this only wets the wood, metres.
 const DRY: f32 = 0.002;
@@ -48,10 +48,6 @@ const FINE: f32 = 35.0;
 /// It is drawn after the wet film on the deck and before spray.
 const AFTER_FILMS: f32 = 1.0e4;
 
-/// What lies on each deck now, by the ship's name. No entry, or one without water, costs nothing.
-#[derive(Resource, Default)]
-pub struct Pools(pub HashMap<String, Held>);
-
 /// Ships whose water is drawn here now. The film on their decks shows wet wood only.
 #[derive(Resource, Default)]
 pub struct Surfaces(HashMap<String, Drawn>);
@@ -68,7 +64,8 @@ struct Drawn {
     squares: Handle<ShaderBuffer>,
     /// Near and far.
     meshes: [Handle<Mesh>; 2],
-    size: UVec2,
+    /// The deck for which it was made.
+    on: (Squares, Vec<f32>),
     /// For every row of squares, see [`rails`].
     rails: Vec<[f32; 4]>,
     shown: bool,
@@ -158,19 +155,12 @@ impl Material for DeckWater {
 pub fn build(app: &mut App) {
     embedded_asset!(app, "aboard_surface.wesl");
     app.add_plugins(MaterialPlugin::<DeckWater>::default())
-        .init_resource::<Pools>()
         .init_resource::<Surfaces>()
         .add_systems(
             Update,
             lay.after(super::film::Soak).after(Refreshed).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
         )
         .add_systems(PostUpdate, mirror.after(Listed).before(AssetEventSystems));
-    if std::env::var_os("ENG_SLOSH").is_some() {
-        app.add_systems(
-            Update,
-            made_up.before(lay).after(super::film::Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
-        );
-    }
 }
 
 /// When the sea's own numbers are those of this picture.
@@ -273,10 +263,10 @@ fn even(mut speed: Vec<Vec2>, wet: &[bool], [across, along]: [i32; 2]) -> Vec<Ve
 }
 
 /// For every row of squares: how far the inside of the ship reaches to both sides at the height of a hand above her
-/// deck, and how high her sides are there.
+/// deck, and how high her sides are there. A deck without sides, such as that of a raft, has no such limits.
 fn rails(held: &Held, mask: &MaskMesh) -> Vec<[f32; 4]> {
     let across = held.squares.count[0];
-    (0..held.squares.count[1])
+    let rails: Vec<_> = (0..held.squares.count[1])
         .map(|z| {
             let floors = held.floor[z * across..(z + 1) * across].iter().copied().filter(|y| *y < SOLID);
             let Some(floor) = floors.reduce(f32::max) else { return [0.0; 4] };
@@ -284,14 +274,16 @@ fn rails(held: &Held, mask: &MaskMesh) -> Vec<[f32; 4]> {
             let wide = across as f32 * held.squares.size;
             let steps = (wide / 0.05) as usize;
             let inside = |x: f32, y: f32| mask.contains(Vec3::new(x, y, z));
-            let mut at = (0..=steps).map(|i| held.squares.corner[0] + i as f32 * 0.05).filter(|x| inside(*x, floor + 0.2));
+            let mut at =
+                (0..=steps).map(|i| held.squares.corner[0] + i as f32 * 0.05).filter(|x| inside(*x, floor + 0.2));
             let Some(left) = at.next() else { return [0.0; 4] };
             let right = at.last().unwrap_or(left);
             let high = |x: f32| (0..40).map(|i| floor + 0.1 * i as f32).take_while(|y| inside(x, *y)).last();
             let top = high(left + 0.1).unwrap_or(floor).max(high(right - 0.1).unwrap_or(floor));
             [left, right, top, 0.0]
         })
-        .collect()
+        .collect();
+    if rails.iter().any(|row| row[0] < row[1]) { rails } else { vec![[-1e3, 1e3, -1e3, 0.0]; rails.len()] }
 }
 
 /// Corners on the deck's squares, with room for the shader to raise them.
@@ -299,7 +291,8 @@ fn mesh(held: &Held, finer: u32) -> Mesh {
     let cells = UVec2::from(held.squares.count.map(|n| n as u32)) * finer;
     let step = held.squares.size / finer as f32;
     let corners = (0..=cells.y).flat_map(|z| {
-        (0..=cells.x).map(move |x| [held.squares.corner[0] + x as f32 * step, 0.0, held.squares.corner[1] + z as f32 * step])
+        (0..=cells.x)
+            .map(move |x| [held.squares.corner[0] + x as f32 * step, 0.0, held.squares.corner[1] + z as f32 * step])
     });
     let row = cells.x + 1;
     let indices = (0..cells.y).flat_map(|z| {
@@ -314,10 +307,10 @@ fn mesh(held: &Held, finer: u32) -> Mesh {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn lay(
+pub(super) fn lay(
     mut commands: Commands,
     prepared: Res<Prepared>,
-    (pools, frame, origin, look): (Res<Pools>, Res<CurrentFrame>, Res<Origin>, Option<Res<Look>>),
+    (loose, frame, origin, look): (Res<Loose>, Res<CurrentFrame>, Res<Origin>, Option<Res<Look>>),
     mut surfaces: ResMut<Surfaces>,
     (mut meshes, mut buffers): (ResMut<Assets<Mesh>>, ResMut<Assets<ShaderBuffer>>),
     (mut materials, seas): (ResMut<Assets<DeckWater>>, Res<Assets<WaterMaterial>>),
@@ -326,14 +319,14 @@ fn lay(
     camera: Query<&Transform, With<SceneCamera>>,
     mut drawn_now: Query<(&mut Visibility, &mut Mesh3d)>,
 ) {
-    if pools.0.is_empty() && surfaces.0.is_empty() {
+    if loose.0.is_empty() && surfaces.0.is_empty() {
         return;
     }
     let sea = water.iter().find(|(water, _)| water.0 == 0).and_then(|(_, material)| seas.get(&material.0));
     let (Ok(eye), Some(sea)) = (camera.single(), sea) else { return };
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
     let mut wanted: HashMap<&str, (Vec<[f32; 4]>, f32)> = HashMap::new();
-    for (name, held) in &pools.0 {
+    for (name, held) in &loose.0 {
         let Some(ship) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let far = to_render(ship.value.position, &origin).distance(eye.translation);
         if low_quality || far > SEEN {
@@ -352,7 +345,7 @@ fn lay(
         }
     }
     for (name, (mut now, far)) in wanted {
-        let held = &pools.0[name];
+        let held = &loose.0[name];
         let size = UVec2::from(held.squares.count.map(|n| n as u32));
         let ship = frame.0.objects.iter().find(|o| o.name == name).expect("looked up above");
         let terms = DeckTerms {
@@ -363,7 +356,7 @@ fn lay(
             size,
             large: FlatsNear::default(),
         };
-        if surfaces.0.get(name).is_none_or(|drawn| drawn.size != size) {
+        if surfaces.0.get(name).is_none_or(|drawn| drawn.on.0 != held.squares || drawn.on.1 != held.floor) {
             let on = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(on) if on == name));
             let (Some((on, _)), Some(mask)) = (on, prepared.masks.get(name)) else { continue };
             if let Some(old) = surfaces.0.remove(name) {
@@ -403,7 +396,15 @@ fn lay(
                     ChildOf(on),
                 ))
                 .id();
-            let drawn = Drawn { entity, material, squares, meshes: both, size, rails, shown: true };
+            let drawn = Drawn {
+                entity,
+                material,
+                squares,
+                meshes: both,
+                on: (held.squares, held.floor.clone()),
+                rails,
+                shown: true,
+            };
             surfaces.0.insert(name.to_owned(), drawn);
         }
         let drawn = surfaces.0.get_mut(name).expect("just added");
@@ -436,83 +437,10 @@ fn mirror(surfaces: Res<Surfaces>, large: Res<FlatsNear>, mut materials: ResMut<
     }
 }
 
-/// Stands in until ships have water of their own: every six seconds seven tons fall on deck at one side. Only with
-/// `ENG_SLOSH` set.
-fn made_up(
-    prepared: Res<Prepared>,
-    frame: Res<CurrentFrame>,
-    trails: Res<crate::play::Trails>,
-    wetted: Res<super::aboard::Wetted>,
-    mut pools: ResMut<Pools>,
-    mut basins: Local<HashMap<String, (eng_ocean::basin::Basin, u64)>>,
-) {
-    use eng_core::DT;
-    use eng_ocean::basin::{Basin, Felt, Squares};
-    let now = (frame.0.time / DT).round() as u64;
-    for (name, [low, high]) in &prepared.floating {
-        let (Some(mask), Some(ship)) = (prepared.masks.get(name), frame.0.objects.iter().find(|o| o.name == *name))
-        else {
-            continue;
-        };
-        if basins.get(name).is_none_or(|(_, done)| *done > now) {
-            let size = 0.2;
-            let count = [high.x - low.x, high.z - low.z].map(|wide| (wide / size).ceil() as usize);
-            let squares = Squares { count, size, corner: [low.x, low.z] };
-            let mut floor: Vec<f32> = (0..squares.len())
-                .map(|i| {
-                    let [x, z] = squares.middle(i % count[0], i / count[0]);
-                    let floor = wetted.near(name, Vec2::new(x, z).as_dvec2(), [*low, *high]).map(|y| y as f32);
-                    floor.filter(|y| mask.contains(Vec3::new(x, y + 0.2, z))).unwrap_or(SOLID)
-                })
-                .collect();
-            // No water in the hatches.
-            for row in floor.chunks_mut(count[0]) {
-                let mut high: Vec<f32> = row.iter().copied().filter(|y| *y < SOLID).collect();
-                high.sort_by(f32::total_cmp);
-                let usual = high.get(high.len() / 2).copied().unwrap_or(0.0);
-                row.iter_mut().filter(|y| **y < usual - 0.3).for_each(|y| *y = SOLID);
-            }
-            if floor.iter().all(|y| *y >= SOLID) {
-                // The deck isn't known yet.
-                continue;
-            }
-            let start = now.saturating_sub((8.0 / DT) as u64);
-            basins.insert(name.clone(), (Basin::new(squares, &floor, Vec::new()), start));
-            pools.0.insert(name.clone(), Held::dry(squares, floor, start as f64 * DT));
-        }
-        let (Some((basin, done)), Some(held)) = (basins.get_mut(name), pools.0.get_mut(name)) else { continue };
-        while *done < now {
-            *done += 1;
-            let time = *done as f64 * DT;
-            let trail = trails.0.get(name).and_then(|trail| trail.iter().find(|point| point.time >= time));
-            let turned = trail.map_or(ship.value.rotation, |point| point.pose.rotation);
-            let part = time % 6.0;
-            if part < 0.6 {
-                let [across, along] = held.squares.count;
-                // Amidships, a hand's breadth inside of the lower side.
-                let down = (turned.inverse() * eng_core::DVec3::Y).x < 0.0;
-                for z in along * 3 / 10..along * 5 / 10 {
-                    let row = &held.floor[z * across..(z + 1) * across];
-                    let edge = if down { row.iter().rposition(|y| *y < SOLID) } else { row.iter().position(|y| *y < SOLID) };
-                    let inward = if down { -1.0 } else { 1.0 };
-                    let Some(x) = edge else { continue };
-                    for i in 0..4 {
-                        let x = if down { x.saturating_sub(i) } else { x + i };
-                        let share = 7.0 * DT / 0.6 / ((along * 2 / 10) * 4) as f64;
-                        basin.add(z * across + x, share, [inward * 3.0, 0.0], 0.8);
-                    }
-                }
-            }
-            basin.step(&Felt::still(turned), &[], DT);
-            basin.show(held, time);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_ocean::basin::{Square, Squares};
+    use eng_ocean::basin::Square;
 
     fn row(floor: Vec<f32>, depth: Vec<f32>) -> Held {
         let squares = Squares { count: [floor.len(), 1], size: 0.2, corner: [0.0; 2] };
