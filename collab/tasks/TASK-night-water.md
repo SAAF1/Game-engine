@@ -335,6 +335,11 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
 - **Still bad:** hard rain hides the clouds, so the sky above it is plain. The pictures were taken before the merge with the newer calm sea, which no longer has the bright band below the horizon.
 
+**NIGHT, first round.** `@saaf1`: "the night version of this looked terrible". What makes a night at sea believable:
+1. The moon is the only strong light: its path glitters on the water, clouds near it have silver edges, and everything away from it is nearly black and slightly blue-grey.
+2. Dark, but shapes stay readable: hull, sails and horizon stand out against each other, and moonlit planks are cold and pale, not brown as by day.
+3. Lanterns are small, warm and close: they light the wood and the sail beside them and draw long broken gold paths on the water. A day sky made dark has none of this.
+
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
 - Haze grows with the distance cubed. The one setting is still `visibility_km`. A look with a small number, like the game's own, gets clear air around the ship without being changed. New and optional: `haze_glow`, the sun's color in the haze.

@@ -9,6 +9,8 @@
     (say: "Noon", camera: "ship", light: Noon),
     (say: "Grey day with haze and drizzle", camera: "ship", light: Overcast),
     (say: "The deck, wet from rain", camera: "deck", light: Overcast, wet: true),
+    (say: "Night. Moon ahead, lanterns lit", camera: "astern", light: Night),
+    (say: "On deck by moon and lantern", camera: "deck", light: Night),
     (say: "The deck at noon, all effects on", camera: "deck", light: Noon),
     (say: "The same without shadows from the sun", camera: "deck", light: Noon, left_out: Shadows),
     (say: "The same without soft shade in corners", camera: "deck", light: Noon, left_out: CornerShade),
