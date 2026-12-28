@@ -31,8 +31,9 @@ const LEAPS: f64 = 2.0;
 /// What part of the water that is stopped leaps, and what part of its speed it keeps when it falls inward.
 const SHEET: f64 = 0.25;
 const RUNS_ON: f64 = 0.5;
-/// How fast it still climbs past the edge, m/s.
+/// How fast it still climbs past the edge, m/s, and the most if that is worked out: what leaps out of the room above is lost.
 const CLIMBS: f32 = 2.0;
+const MOST_CLIMBS: f64 = 4.5;
 /// The sea is looked at once for openings this many cells apart, and again after so many steps. In between it goes on as
 /// it did, which is wrong by a centimetre or so.
 const PATCH: usize = 5;
@@ -57,11 +58,14 @@ pub struct Loose {
     /// Litres a second that something takes out, back to the sea: the lowest water first, and none from above the lowest
     /// opening, where it runs out by itself. 0 for nothing.
     pub pump: f32,
+    /// Water that leaps over an edge starts right at the edge and as fast as it still climbs there. Without it, it starts
+    /// all over the first cell inside, always equally fast, as if it came from nowhere. A trial.
+    pub from_edge: bool,
 }
 
 impl Default for Loose {
     fn default() -> Self {
-        Self { settings: Settings::default(), above: 1.6, holes: Vec::new(), pump: 0.0 }
+        Self { settings: Settings::default(), above: 1.6, holes: Vec::new(), pump: 0.0, from_edge: false }
     }
 }
 
@@ -165,6 +169,8 @@ pub(crate) struct Holder {
     way: Option<DVec3>,
     /// The water that leapt over each door and is still less than a piece, millilitres.
     leapt: BTreeMap<usize, f64>,
+    /// See [`Loose::from_edge`].
+    from_edge: bool,
     /// Its lowest place, in its own space.
     bottom: f64,
     /// What is pumped out, litres a second, from how high at most, and the millilitres that are still less than a piece.
@@ -249,8 +255,22 @@ impl Holder {
         let patches = patches.collect();
         let spots = vec![Spot::default(); spots.len()];
         let (before, way, leapt) = (None, None, BTreeMap::new());
-        let (pump, pumped) = (loose.pump, 0.0);
-        Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped, came: Vec::new() })
+        let (pump, pumped, from_edge) = (loose.pump, 0.0, loose.from_edge);
+        Ok(Self {
+            patches,
+            spots,
+            steps: 0,
+            tank,
+            before,
+            way,
+            leapt,
+            bottom,
+            pump,
+            sucks,
+            pumped,
+            from_edge,
+            came: Vec::new(),
+        })
     }
 
     /// Moves the water on by a step in which the object came to where it is now. No wave reaches above `highest`.
@@ -323,10 +343,17 @@ impl Holder {
                 let amount = (*owed / f64::from(piece)) as u32 * piece;
                 if amount > 0 {
                     *owed -= f64::from(amount);
-                    let place = self.tank.middle(self.tank.doors()[*door].inside);
+                    let mut place = self.tank.middle(self.tank.doors()[*door].inside);
                     let inward = -(RUNS_ON * stopped) * patch.out;
-                    let speed = inward.as_vec3().with_y(CLIMBS);
-                    let half = Vec3::splat(0.45 * size as f32);
+                    let mut speed = inward.as_vec3().with_y(CLIMBS);
+                    let mut half = Vec3::splat(0.45 * size as f32);
+                    if self.from_edge {
+                        let out = patch.out.as_vec3();
+                        place += (0.4 * out - 0.35 * Vec3::Y) * size as f32;
+                        half -= (0.37 * out.abs() + 0.35 * Vec3::Y) * size as f32;
+                        let climbing = ((LEAPS * stopped).powi(2) - 2.0 * GRAVITY * climbs).max(0.0).sqrt();
+                        speed.y = climbing.min(MOST_CLIMBS) as f32;
+                    }
                     let amount = self.tank.put(&Put { place, half, speed, amount, air: BREAKS, over: 0.0 });
                     self.came.push(Came { time, place, speed, width, amount, open: *open });
                 }

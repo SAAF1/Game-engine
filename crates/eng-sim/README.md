@@ -16,6 +16,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
   - The sea comes in where it stands higher than an edge. A side that meets moving water, or comes down on it, piles it up, and what is fast enough leaps over. It leaps over the top of a side only: what shoots up goes past a hole in it, through which water just runs. `Sim::came` lists what came in during the last step: time, place, speed, width, litres, and whether over an edge or through a hole.
   - The water pushes back on the object one step later, so all of it (`most`) may weigh no more than the object.
   - `pump` takes so many litres a second out: `loose: (pump: 50)`. It takes the lowest water first, and none above the lowest opening, where it runs out by itself. It is 0 unless you say so. That water is gone; nobody sees it leave.
+  - `from_edge: true` is a trial: water that leaps over an edge starts at the edge, as fast as it still climbs there, and not all over the first cell inside.
   - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Sim::flying`, in the world, until it meets the sea. Then it is there once more with `landed`. It flies through everything else, and nobody draws it yet.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 

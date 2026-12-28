@@ -11,6 +11,7 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `benchmark.scenario.ron` | What the speed benchmark measures: two cooked ships in the gates' sea. Changing it makes older reports useless |
 | `storm.scenario.ron`, `storm.sea.ron` | The live scene's ship on the open sea in a storm, to measure what the worst weather costs. Needs the live scene's models in `out/` |
 | `storm_loose.scenario.ron` | The same storm with a heavier ship, so that water comes over the rail and down the hatch, moved by the simulation. `--loose` draws it. Cameras `hatch`, `below`, `rail`, `port` (much water at 69 s) and `starboard` (at 96 s) |
+| `storm_loose_edge.scenario.ron` | The same, but water that leaps over the rail starts at the rail (`from_edge`). To compare |
 | `breeze.scenario.ron`, `breeze_from_above.scenario.ron` | The same in a fresh breeze, and in a strong one with water filling the picture |
 | `flat_calm.scenario.ron`, `light_wind.sea.ron` | The same at 3 knots in hardly any wind |
 | `m1.scenario.ron` | The Milestone 1 scene people see: two brigs, ten crates, a broadside and three people. Ten views and a film |

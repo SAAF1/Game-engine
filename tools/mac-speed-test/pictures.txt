@@ -1,9 +1,5 @@
-pictures fall-1
-shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 8 --start 79.5 --seconds 1 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --loose-without edges --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --loose-without falls --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --loose-without rests --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --loose-without smooth --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --loose-without edges,falls,rests,smooth --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
+pictures edge-1
+shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film port --fps 2 --start 66 --seconds 5 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose_edge.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film port --fps 2 --start 66 --seconds 5 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 66 --seconds 6 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose_edge.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 66 --seconds 6 --quality medium --mirror --width 1280 --height 720

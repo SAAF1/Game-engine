@@ -194,6 +194,34 @@ fn all_that_came_in_is_told() {
     assert!((told as f64 - (there + left) as f64).abs() < 0.02 * told as f64, "{told} ml, {there} there, {left} left");
 }
 
+/// It comes in within a tenth of a metre of the edge that it leaps over, and no litre more or less than is told.
+#[test]
+fn what_leaps_can_start_at_the_edge() {
+    let mut sim = ship("from_edge", "storm.sea.ron", 0.0, "loose: (from_edge: true)");
+    let cell = sim.loose("hull").unwrap().settings().cell;
+    let (mut told, mut left, mut leapt) = (0, 0, 0);
+    for _ in 0..70 * 60 {
+        sim.step().unwrap();
+        let tank = sim.loose("hull").unwrap();
+        for came in sim.came("hull").iter().filter(|came| came.amount > 0) {
+            told += u64::from(came.amount);
+            let faces = tank.doors().iter().map(|door| (tank.middle(door.outside) + tank.middle(door.inside)) * 0.5);
+            let near = faces.map(|face| (face - came.place).abs()).fold(f32::MAX, |least, off| {
+                if off.y < 0.4 * cell && off.x.max(off.z) < 0.5 * cell { least.min(off.x.min(off.z)) } else { least }
+            });
+            // What the sea stands in comes in at the middle of the cell outside.
+            if near < 0.2 * cell {
+                assert!(came.speed.y >= 0.0 && came.speed.y <= 4.5, "{came:?}");
+                leapt += u64::from(came.amount);
+            }
+        }
+        left += tank.left().iter().map(|piece| u64::from(piece.amount)).sum::<u64>();
+    }
+    let there: u64 = sim.loose("hull").unwrap().pieces().iter().map(|piece| u64::from(piece.amount)).sum();
+    assert!(leapt > 20_000, "{leapt} ml of {told} ml leapt over the edges");
+    assert!((told as f64 - (there + left) as f64).abs() < 0.02 * told as f64, "{told} ml, {there} there, {left} left");
+}
+
 /// How fast what leaps over an edge still rises there, m/s.
 const LEAPS: f32 = 2.0;
 

@@ -152,7 +152,7 @@ fn enlarge_object(object: &mut Object, by: f64) {
         }
     }
     // The water itself, how high it leaps and what is pumped out do not depend on the size of what it runs about in.
-    if let Some(Loose { settings: _, above: _, holes, pump: _ }) = loose {
+    if let Some(Loose { settings: _, above: _, holes, pump: _, from_edge: _ }) = loose {
         for Hole { middle, half } in holes {
             *middle *= by as f32;
             *half *= by as f32;
