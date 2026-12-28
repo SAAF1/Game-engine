@@ -84,6 +84,8 @@ pub struct Without {
     pub one_mirror_ray: bool,
     /// Leaving corner shading out where only sea or sky is, which don't show it.
     pub dry_corners: bool,
+    /// Leaving haze out where there is too little of it to see.
+    pub sparing_haze: bool,
     /// Sharpness, dark corners and grain.
     pub finish: bool,
 }

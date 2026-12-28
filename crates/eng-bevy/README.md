@@ -44,6 +44,7 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   over the solid parts of the picture and the sea, not Bevy's fog, which knows only one color. It reads the depth of what is
   drawn, not the one drawn first, in which shallow water is missing. Rain does the same. Spray and the wet film are drawn after it and work out the
   same haze themselves, with `through_air.wesl`. Glass and hair get none. That is right nearby. A big pane kilometres away would look too clear.
+  Pixels that less than 0.02% of haze would cover are skipped: near things, and the sky above its low clouds.
 - **`visibility_km` is the one number for how thick the haze is.** It grows with the distance cubed: at a tenth of the
   visibility 0.3% covers a thing, at half of it 31%. So the ship and the water around her keep their blacks and colors even in
   thick fog. `haze_glow` lets it take the sun's color, and `haze_tint` warms or cools it on its own. The lowest degrees of

@@ -498,6 +498,7 @@ fn dress_cameras(
                 glow: scan.sun.map_or(Vec3::ZERO, |sun| sun.color * sun.lux * choice.haze_glow / (4.0 * PI)),
                 mist: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.mist },
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
+                everywhere: without.sparing_haze,
             });
         }
         let (sunlight, sun) = match scan.sun {

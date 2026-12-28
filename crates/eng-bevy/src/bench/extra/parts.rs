@@ -56,6 +56,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without corner shading", |change| change.without.occlusion = true),
             ("corner shading on sea and sky too", |change| change.without.dry_corners = true),
             ("without haze", |change| change.without.haze = true),
+            ("haze also where nobody sees it", |change| change.without.sparing_haze = true),
             ("without rain", |change| change.without.rain = true),
             ("without the grey of far rain", |change| change.without.rain_veil = true),
             ("without drops in the air and their splashes", |change| change.without.rain_drops = true),

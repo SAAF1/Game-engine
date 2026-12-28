@@ -777,3 +777,36 @@ fn sky_without_corner_shading_changes_nothing() {
     assert!(shaded > 1000, "hardly anything has corner shading here: {shaded} pixels");
     assert_eq!(changed(&everywhere, &saving, 0.0), 0, "pixels changed");
 }
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn haze_left_out_where_nobody_sees_it_changes_nothing() {
+    // Ground from 450 m below the eye out to 18 km, where the haze is thick, and the sky above it.
+    let ground = |add: fn(&mut App)| {
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.0, Quality::Medium, add);
+        let floor = floor(&mut app, 0.4);
+        let flat = Transform::from_xyz(0.0, -400.0, 0.0).with_scale(Vec3::splat(3000.0));
+        app.world_mut().entity_mut(floor).insert(flat);
+        view(&mut app, &target, Vec3::new(0.0, -0.3, -1.0))
+    };
+    let [without, everywhere, saving] = [
+        ground(|app| {
+            app.insert_resource(Without { smoothing: true, haze: true, ..default() });
+        }),
+        ground(|app| {
+            app.insert_resource(Without { smoothing: true, sparing_haze: true, ..default() });
+        }),
+        ground(|app| {
+            app.insert_resource(Without { smoothing: true, ..default() });
+        }),
+    ];
+    let changed = |a: &Picture, b: &Picture, by: f32| {
+        a.iter().zip(b).filter(|(a, b)| (0..3).any(|i| (a[i] - b[i]).abs() > by * a[i].max(b[i]))).count()
+    };
+    let hazy = changed(&without, &everywhere, 0.02);
+    let (spared, seen) = (changed(&everywhere, &saving, 0.0), changed(&everywhere, &saving, 0.002));
+    assert!(hazy > 1000, "hardly any haze here: {hazy} pixels");
+    // So thin a haze that only some pixels change at all.
+    assert!(spared > 100, "nothing was spared: {spared} pixels");
+    assert_eq!(seen, 0, "pixels changed that one can see");
+}
