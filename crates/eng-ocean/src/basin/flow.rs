@@ -303,6 +303,10 @@ impl Line {
             let [_, wall, _] = cross(press, inside, Side { speed: -inside.speed, ..inside });
             // Through a hole that is all under water it is pressed (Torricelli).
             let most = 0.6 * (door.lid - door.sill) * (2.0 * press * (top.max(door.sill) - level).abs()).sqrt();
+            // Over an edge, with all the water behind it that it needs, it runs as over a weir.
+            let from = if water > 0.0 { inside } else { outside };
+            let high = from.floor + from.depth - door.sill + from.speed * from.speed / (2.0 * press);
+            let most = most.min(0.544 * press.sqrt() * high.max(0.0).powi(3).sqrt());
             let share = door.share * if water.abs() > most { most / water.abs() } else { 1.0 };
             let water = water * share;
             let edge = &mut self.edges[edge];

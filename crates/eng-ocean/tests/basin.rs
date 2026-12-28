@@ -322,9 +322,9 @@ fn it_comes_in_over_the_edge_and_leaves_the_same_way() {
     let still = Felt::still(DQuat::IDENTITY);
     let high = Outside { level: 0.8, speed: [-1.0, 0.0], foam: 1.0 };
     basin.step(&still, &[high; 5], DT);
-    // As over a dam that burst, and somewhat more because it runs: 8/27 sqrt(g) h^1.5 for each metre.
-    let flow: f64 = basin.flows().iter().sum();
-    assert!((0.8..2.0).contains(&(flow / (0.4 * GRAVITY.sqrt() * 0.3_f64.powf(1.5)))), "{flow} m³/s");
+    // As over a weir a metre wide: 1.7 h^1.5, where h counts its speed too.
+    let (flow, right): (f64, _) = (basin.flows().iter().sum(), 1.7 * (0.3 + 1.0 / 19.62_f64).powf(1.5));
+    assert!((flow / right - 1.0).abs() < 0.05, "{flow} m³/s instead of {right}");
     for _ in 0..60 {
         basin.step(&still, &[high; 5], DT);
     }
@@ -333,7 +333,7 @@ fn it_comes_in_over_the_edge_and_leaves_the_same_way() {
     let foam = shown(&basin, &floor).steps[1].iter().map(|square| square.foam).fold(0.0, f32::max);
     assert!(foam > 0.5, "what comes in white is white");
     for _ in 0..3000 {
-        basin.step(&still, &[high; 5], DT);
+        basin.step(&still, &[Outside { speed: [0.0; 2], ..high }; 5], DT);
     }
     assert!((basin.volume() / (4.0 * 0.8) - 1.0).abs() < 0.05, "as high inside as outside: {}", basin.volume());
     for _ in 0..6000 {
@@ -350,7 +350,7 @@ fn small_holes_drain_it_unless_the_water_outside_stands_as_high() {
     let left = |level: f64| {
         let (_, mut basin) = tray(0.3, 0.0, 0.12);
         fill(&mut basin, |_| 0.3);
-        for _ in 0..1200 {
+        for _ in 0..3600 {
             basin.step(&still, &[Outside { level, ..Outside::DRY }; 5], DT);
         }
         let book = basin.book();
