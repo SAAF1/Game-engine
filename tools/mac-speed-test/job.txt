@@ -1,6 +1,4 @@
-job 49-does-it-stay-fast
-commit 15b7bb9be794fe8a1300752e18f1752e66e0589b
-note Pictures got slower the longer a scene ran. Every dot of ship and men looked at up to 32 wet places; now only at those near it. Does the time stay level? Then the open sea without the shore's lines (was job 47).
+job 50-breeze-without-the-flood
+commit 9c9f86ecd3e66527dc9d4d1c00dbbcb8bc78d598
+note Job 49 still had the flooded deck. Most of that water is gone now. Does the time in light wind still climb? One part.
 scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test g
