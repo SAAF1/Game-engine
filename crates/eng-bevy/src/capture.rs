@@ -14,7 +14,7 @@ use crate::{
     sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
-    water::{LooseWater, Newer, SeaWork, WaterMirror},
+    water::{LooseWater, Newer, NoSplashes, SeaWork, WaterMirror},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -61,6 +61,8 @@ pub struct CaptureSettings {
     /// See [`LooseWater`].
     pub loose: bool,
     pub loose_wets_nothing: bool,
+    /// See [`NoSplashes`].
+    pub no_splashes: bool,
     pub loose_without: Vec<Newer>,
     /// See [`DrawnShare`].
     pub share: f32,
@@ -101,6 +103,7 @@ impl Default for CaptureSettings {
             mirror: false,
             loose: false,
             loose_wets_nothing: false,
+            no_splashes: false,
             loose_without: Vec::new(),
             share: 1.0,
             sea_rays: false,
@@ -365,6 +368,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Wetness(settings.wetness))
         .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
+        .insert_resource(NoSplashes(settings.no_splashes))
         .insert_resource(LooseWater {
             wets_nothing: settings.loose_wets_nothing,
             ..LooseWater::drawn(settings.loose).as_before(&settings.loose_without)

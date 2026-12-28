@@ -16,7 +16,7 @@ use crate::{
     show::{self, Tour},
     sort_lamps,
     surface::Wetness,
-    water::{LooseWater, Moments, RaysFirst, SeaWork, WaterMirror},
+    water::{LooseWater, Moments, NoSplashes, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -107,6 +107,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(Wetness(scene.wet))
     .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
+    .insert_resource(NoSplashes(scene.no_splashes))
     .insert_resource(LooseWater {
         wets_nothing: scene.loose_wets_nothing,
         ..LooseWater::drawn(scene.loose).as_before(&scene.loose_without)

@@ -41,6 +41,9 @@ pub struct SceneOptions {
     /// The loose water leaves wood and iron as dry as they were. To compare.
     #[arg(long)]
     pub loose_wets_nothing: bool,
+    /// Without the spray, splashes and drops that waves throw up along a side. To compare.
+    #[arg(long)]
+    pub no_splashes: bool,
     /// The loose water is drawn as before these were added. To compare.
     #[arg(long, value_enum, value_delimiter = ',')]
     pub loose_without: Vec<Newer>,

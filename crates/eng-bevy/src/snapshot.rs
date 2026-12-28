@@ -74,6 +74,7 @@ impl Snapshot {
             rain: self.rain,
             mirror: self.mirror,
             loose_wets_nothing: false,
+            no_splashes: false,
             loose_without: Vec::new(),
             loose: false,
             share: None,
