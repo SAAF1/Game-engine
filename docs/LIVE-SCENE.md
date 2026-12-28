@@ -61,14 +61,14 @@ nohup ./sail-beautiful.command > run.log 2>&1 < /dev/null &
 ```
 The first start can take a minute or two. Wait until the ship is on the screen, then tell the owner:
 
-> The ship is sailing. Press **Space** for a tour of 15 stops that show what the engine can do, and **B** to go back. A line at the bottom says what you are looking at. **H** shows or hides all the keys.
+> The ship is sailing. Press **Space** for a tour of 17 stops that show what the engine can do, and **B** to go back. A line at the bottom says what you are looking at. **H** shows or hides all the keys.
 
 The other keys, if the owner asks:
 
 | Key | Does |
 |---|---|
 | C | Stay with the ship, or fly freely while she sails on |
-| L | Light: sunset, morning, noon, grey day |
+| L | Light: sunset, morning, noon, grey day, night |
 | P | Picture: smooth (fastest), beautiful, max, and max with every pixel drawn (slowest). The last two should look nearly the same |
 | X | Leaves out one effect at a time, to see what it does |
 | T | Wet or dry |

@@ -14,7 +14,7 @@
 | Water on deck | **Bad**, says the owner: looks projected, vanishes, doesn't roll around | Real water, held in by the ship: [WATER-ABOARD](specs/WATER-ABOARD.md) | P1 | Not measured |
 | Shore | From F- to fair | A curl without a needle, a thin mirror running back | P7 | At sunset 18.1 ms, 6 of them the sea. **In a storm 31.1 ms, about 10 of them the sea: now the slowest view there is** ([job 24](SPEED-IDEAS.md)) |
 | Rain on the sea | Rings and drops | Flattens the small ripples | P8 | Not measured |
-| Night | No light of our own for it yet. `@saaf1`: "the night version of this looked terrible". After the six faults | Lanterns drawn out over the water | P11 | Not measured |
+| Night | First round: a moon path, a dark sky of its own, lamps with a path of their own. Before it `@saaf1` said "the night version of this looked terrible" | Storm at night, light that shines through waves and spray | P11 | Not measured |
 | Shallow and clear | Not there | The bottom, moving light on it | P10 | Not measured |
 | From under water | Not there | Everything | P16 | Not measured |
 
