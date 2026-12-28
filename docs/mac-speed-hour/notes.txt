@@ -1854,3 +1854,23 @@ Still open: the hidden-window start has not been tried with two screens connecte
 Job 90 (97ce1186): all 6 parts stopped at the start with exit code 101, before any window appeared. No numbers and nothing to watch. It is the fault that 4706a95e repairs: crates/eng-bevy/src/smoke/draw.rs:181, "Requested resource does not exist in the World" (the render device, asked for while the smoke is being set up).
 job.txt still names 97ce1186 and job 90 counts as done here, so the repaired version doesn't run by itself. Please give the same parts a new job name with a commit that has the repair.
 smoke-film-1 (0783980d, has the repair) is being built now.
+
+Job 91 (0783980d): all 6 parts, exit code 0, no errors in the logs, all on the built-in screen (the only one connected). At the start of part 1 the window was seen once at -1259,289 and right after at 384,289. The cause is not known; it may be macOS sliding from one desktop to another.
+
+1 what smoke costs, card / frame, middle of 3 rounds (positive = cheaper than everything):
+everything 22.19 / 22.21 ms (card 19.57 to 22.71 between rounds)
+without smoke 4.08 (3.89 to 4.64) / 3.70 ms. OVER the limit of 1.5 ms.
+smoke that keeps no light off itself 5.09 (5.06 to 5.17) / 4.31 ms. That is more than all of the smoke, so the lines aren't exactly comparable, but nearly the whole cost seems to be this.
+as many puffs far away and later on as near and at first -110.56 / -105.67 ms: thinning them out is indispensable.
+The cost is in "ships, things, sea and sky": 12.42 with smoke, 7.08 without, 8.05 without its own shade.
+
+Pace, middle / slowest 1 % from / worst, pictures a second on average:
+2 battle with guns and smoke: 20.5 / 39.7 / 299 ms, 47.0
+3 battle without guns: 17.5 / 37.4 / 64 ms, 56.3
+4 huge: 23.6 / 80.5 / 283 ms, 33.8, never steady in the 20 s before
+5 full screen: 25.2 / 36.6 / 64 ms, 39.3 (2304 x 1445 drawn)
+6 full screen, capped: 17.4 / 35.2 / 63 ms, 56.4 (1616 x 1013 drawn)
+So the cap makes the full screen as fast as the window. Parts 2 and 4 each had one picture of about 0.3 s.
+
+smoke-film-1 (0783980d): both parts, exit code 0. What the Mac's agent saw in stills, not the owner's opinion: in the first seconds the bank looks like solid cotton with a hard edge, no thin or see-through places, and hardly changes shape after the last shot. Later, drifting and thinning, it looks much more like smoke. The flashes light the water well.
+What the owner thinks of the smoke: not heard yet.
