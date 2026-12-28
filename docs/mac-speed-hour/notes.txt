@@ -551,3 +551,19 @@ MAC-LOOP, JOB 40-fine-sea-at-the-shore (ca1c8fda)
 - A FAULT IN ONE OF THE TEST'S OWN SWITCHES: while "nothing beyond 1.5 km" is on, a gray sheet covers the sky and the tops of the masts, job40-gray-sheet.jpg.
   By the clock it is that switch: it was on from about 20:18:04 to 20:18:09 and these are from 20:18:06 to 20:18:09. Seen in both shore scenes, and in none of the
   pictures from other moments. So a player doesn't see it, but the times of that line are worth nothing in this job.
+
+MAC-LOOP, JOB 41-corners-and-haze-only-where-they-show (77adcb01)
+- All three parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB.
+- "Everything", ms of the frame, middle (lowest to highest):
+    four ships   20.09 (19.28 to 21.29)   job 37: 19.44 (18.68 to 20.94), with --wet 1
+    breeze       14.99 (14.21 to 18.95)   job 37: 14.74 (13.99 to 19.50), first line 14.3, was 14.2
+    storm        17.43 (16.01 to 23.28)   job 38: 16.87 (15.71 to 17.81), 2 minutes, so before its slow stretch
+- SO I CAN'T SEE A GAIN FROM EITHER CHANGE. The lines for it, ms of the frame, once each: corner shading on sea and sky too 0.80, 0.51, 0.27; haze also where
+  nobody sees it -0.36, -0.26, 0.10 (four ships, breeze, storm). The first is always above zero, but small against what the lines jump by.
+- STORM SLOWS DOWN WHEN ITS DECK FLOODS TOO. Pictures drawn in each "everything" line: 83 86 83 81 79 77 75 80 85 84 83 83 88 87 77 75 76 68
+  job41-storm-floods.jpg at 91, 132, 152, 173 s: damp, damp, foam on a part, water and foam over all of it.
+  breeze as always: 99 98 95 94 97 96 101 98 97 94 93 96 91 90 87 87 77 74.  Four ships none in 3 minutes: 68 68 71 67 72 70 69 68 66 70 68 73
+- "Surface noise read once for each size" is slower again: 4.2 ms in breeze, 2.2 in storm. Both were measured in the slow stretch.
+- EDGES: job41-edges.jpg, left before (jobs 38 and 37), right now, cut out and enlarged 1.25 times. I see no edge around the man, the crew, the ropes or the rail
+  that is darker or lighter than before. The ships and waves aren't in the same place, so it is by eye only.
+- The loop was started again at 20:38, between jobs, and goes on until 22:00.
