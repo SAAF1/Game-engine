@@ -216,6 +216,7 @@ fn dress(
                 let material = wet_films.get_or_add(name, &mut wet_materials, &wetted, &foam);
                 commands.spawn((
                     aboard::OnBoard(name.clone()),
+                    super::Overlay::Aboard,
                     Mesh3d(meshes.add(part)),
                     MeshMaterial3d(material),
                     Visibility::Hidden,
