@@ -169,6 +169,14 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         let even = smoothstep(0.5, 0.8, abs(dot(normalize(cross(dpdx(solid), dpdy(solid)) + 1e-9), smooth_world)));
         let hangs = (free - through) * abs(dot(to_eye, smooth_world));
         cover *= 1.0 - water.lies * smoothstep(mix(0.05, 0.08, even), mix(0.08, 0.16, even), hangs);
+        // Before a steep wall it also needs a floor straight below, not only the wall behind it.
+        let under = view.view_from_world * vec4(world - vec3(0.0, 0.22, 0.0), 1.0);
+        let spot = view.clip_from_view * under;
+        let pixel = (spot.xy / spot.w * vec2(0.5, -0.5) + 0.5) * view.viewport.zw + view.viewport.xy;
+        let inside = all(pixel > view.viewport.xy) && all(pixel < view.viewport.xy + view.viewport.zw);
+        let floor_there = view.clip_from_view[3][2] / max(prepass_depth(vec4(pixel, 0.0, 1.0), 0u), 1e-6);
+        let hollow = select(0.0, smoothstep(0.0, 0.08, floor_there + under.z), inside);
+        cover *= 1.0 - water.lies * (1.0 - even) * hollow;
         through = min(through, free + 0.02);
     }
     if cover <= 0.004 {
