@@ -33,6 +33,9 @@ const LOOKS: usize = 7;
 /// How much higher a crest gets where a hull stops it: this part of its height above calm water. A long smooth wall that
 /// no water gets round would double it. Where a hull only dips into the sea, none is stopped.
 const PILES: f64 = 0.8;
+/// How much of the speed at which water rises along a hull is square to her planks: the sine of how far they lean out near
+/// the water. 20 degrees, measured on a brig, at her bow no more than elsewhere. Upright planks slide past it.
+const LEANS: f64 = 0.35;
 /// Water that meets a hull more gently than this only laps at it, m/s.
 const GENTLE: f64 = 0.6;
 /// Seconds that spray stays in the air at most.
@@ -329,7 +332,7 @@ impl Course {
             let bow = (-2.0 * piece.outward.z).clamp(0.0, 1.0);
             let from = 0.15 + 0.45 * bow;
             let stands = if above < piece.rail { ((above + from) / 0.4).clamp(0.0, 1.0) } else { 0.0 };
-            let slams = (0.35 + 0.9 * bow) * rises;
+            let slams = LEANS * rises;
             let blow = Blow {
                 time,
                 place: place.with_y(sea.height),
@@ -580,6 +583,20 @@ mod tests {
         // Water rises along the side that goes down.
         let found = all(&FlatWater::default(), &hull(), [tilted(0.0, 0.0), tilted(0.5, -0.5)]);
         assert!(found.iter().all(|blow| blow.outward.x > 0.5), "{found:?}");
+    }
+
+    /// A bow that dips into flat water at 2 m/s has no wave against her planks, only what they press aside.
+    #[test]
+    fn a_dipping_bow_throws_no_more_than_her_planks_press_aside() {
+        let sinks = |time: f64| TrailPoint {
+            time,
+            pose: Pose { position: DVec3::NEG_Y * 2.0 * time, ..Pose::IDENTITY },
+            sailed: 0.0,
+        };
+        let course = Course::of(&[sinks(0.0), sinks(0.3)]).unwrap();
+        let bow = Piece::at(DVec3::NEG_Z * 12.0, DVec3::new(0.8, 0.0, -0.6));
+        let (blows, _) = course.look(&FlatWater::default(), &[bow], 0);
+        assert!((blows[0].force - 2.0 * LEANS).abs() < 1e-9 && blows[0].slams > 0.5, "{blows:?}");
     }
 
     #[test]
