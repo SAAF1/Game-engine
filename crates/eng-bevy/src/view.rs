@@ -20,9 +20,11 @@ use crate::{
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+    math::DVec2,
     prelude::*,
     window::{
-        CursorGrabMode, CursorOptions, MonitorSelection, PresentMode, PrimaryWindow, WindowPosition, WindowResolution,
+        CursorGrabMode, CursorOptions, MonitorSelection, PresentMode, PrimaryWindow, WindowMode, WindowPosition,
+        WindowResolution,
     },
     winit::WinitSettings,
 };
@@ -52,19 +54,39 @@ pub struct ViewSettings {
     pub own_screen: bool,
 }
 
-/// The screen that is built into this computer, if it is on and known. Windows then open there and not on top of what
-/// someone does on a larger one beside it.
+/// The middle of the screen that is built into this computer, if it is on and known, and how many pixels one of its
+/// steps has. Windows then open there and not on top of what someone does on a larger one beside it.
 #[cfg(target_os = "macos")]
-fn own_screen() -> Option<MonitorSelection> {
+fn own_screen() -> Option<(DVec2, f64)> {
     use core_graphics::display::CGDisplay;
-    // `winit` asks for the same list, so the numbers are the same.
-    let screens = CGDisplay::active_displays().ok()?;
-    screens.iter().position(|screen| CGDisplay::new(*screen).is_builtin()).map(MonitorSelection::Index)
+    let own = CGDisplay::active_displays().ok()?.into_iter().map(CGDisplay::new).find(CGDisplay::is_builtin)?;
+    let place = own.bounds();
+    // `winit` divides by the scale of the main screen, wherever the window goes.
+    let scale = CGDisplay::main().display_mode().map_or(1.0, |mode| mode.pixel_width() as f64 / mode.width() as f64);
+    let middle = DVec2::new(place.origin.x + place.size.width / 2.0, place.origin.y + place.size.height / 2.0);
+    Some((middle, scale))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn own_screen() -> Option<MonitorSelection> {
+fn own_screen() -> Option<(DVec2, f64)> {
     None
+}
+
+/// Puts a window round a place, not on a numbered screen: Bevy makes the first window before it knows any screens, and
+/// then takes the main one.
+fn put_round(window: &mut Window, (middle, scale): (DVec2, f64)) {
+    let size = DVec2::new(window.width().into(), window.height().into());
+    // With a scale of its own the window's size is in pixels already.
+    let size = window.resolution.scale_factor_override().map_or(size, |own| size * f64::from(own) / scale);
+    window.position = WindowPosition::At(((middle - size / 2.0) * scale).round().as_ivec2());
+}
+
+/// Fills the screen the window is on, once it is there.
+fn fill_later(mut window: Single<&mut Window, With<PrimaryWindow>>, mut pictures: Local<u32>) {
+    *pictures += 1;
+    if *pictures == 5 {
+        window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current);
+    }
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
@@ -86,12 +108,14 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         window.resizable = false;
     }
     let screen = if own || benchmark.is_some() { own_screen() } else { None };
-    if let Some(screen) = screen {
-        window.position = WindowPosition::Centered(screen);
-    }
     if let Some(pace) = benchmark.as_ref().and_then(|benchmark| benchmark.pace) {
         // Not the current screen: a window that isn't there yet has none.
-        pace.set_up(&mut window, screen.unwrap_or(MonitorSelection::Primary));
+        pace.set_up(&mut window, MonitorSelection::Primary);
+    }
+    let fills = screen.is_some() && window.mode != WindowMode::Windowed;
+    if let Some(screen) = screen {
+        window.mode = WindowMode::Windowed;
+        put_round(&mut window, screen);
     }
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
@@ -122,6 +146,9 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     })
     .insert_resource(Moments(3))
     .insert_resource(data);
+    if fills {
+        app.add_systems(Update, fill_later);
+    }
     let time = start.map_or(from, |(time, _)| time);
     if around {
         if let Some(tour) = tour {
@@ -251,4 +278,21 @@ fn fly(
     let faster = if keys.pressed(KeyCode::ShiftLeft) { 5.0 } else { 1.0 };
     let step = eye.rotation * walk.with_y(0.0) + DVec3::Y * walk.y;
     eye.position += step.normalize_or_zero() * *speed * faster * time.delta_secs_f64();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_opens_round_the_middle_of_a_screen() {
+        // A laptop below a larger screen, both with two pixels to a step.
+        let screen = (DVec2::new(1000.0, 1700.0), 2.0);
+        let mut window = Window { resolution: WindowResolution::new(1280, 720), ..default() };
+        put_round(&mut window, screen);
+        assert_eq!(window.position, WindowPosition::At(IVec2::new(720, 2680)));
+        window.resolution = WindowResolution::new(2560, 1440).with_scale_factor_override(1.0);
+        put_round(&mut window, screen);
+        assert_eq!(window.position, WindowPosition::At(IVec2::new(720, 2680)));
+    }
 }
