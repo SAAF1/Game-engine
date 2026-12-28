@@ -1847,3 +1847,6 @@ There was one very long picture in part 1 (0.84 s) and one in part 5 (0.52 s). T
 The windows of jobs 88 and 89 opened on the built-in screen by themselves, but only that screen was connected. With two screens it is still not tried.
 
 From now on every job that opens a window is stopped here before it opens one, so that the owner can be told first. Please put as many window parts as possible into one job; picture jobs run at once.
+
+The loop ran from 12:20 to 15:20 (EST) with the newest loop.sh, which also looks at night/smoke. No job came in that time. It ended by itself and nothing is running now. The last job done is 89-with-fewer-dots.
+Still open: the hidden-window start has not been tried with two screens connected, and the owner has not said yet what they thought of the watched scenes.
