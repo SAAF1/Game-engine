@@ -10,7 +10,9 @@ use bevy::{
 };
 use eng_assets::Lod;
 use eng_bevy::{
-    EnginePlugins, bevy_plugins, engine_plugins,
+    EnginePlugins, bevy_plugins,
+    character::AtRest,
+    engine_plugins,
     models::{Model, SceneStatus},
     scene::{Eye, SceneCamera, SceneData},
     water::WaterPlugin,
@@ -88,6 +90,10 @@ fn count_arrivals(
 
 /// An app with this model 3 m in front of the camera, run until it is ready or has failed.
 fn load(file: PathBuf) -> (App, SceneStatus) {
+    load_with(file, ())
+}
+
+fn load_with(file: PathBuf, beside: impl Bundle + Clone) -> (App, SceneStatus) {
     let no_graphics = WgpuSettings { backends: None, ..default() };
     let mut app = App::new();
     app.add_plugins((
@@ -106,7 +112,8 @@ fn load(file: PathBuf) -> (App, SceneStatus) {
     app.world_mut()
         .run_system_once(move |mut commands: Commands, assets: Res<AssetServer>| {
             commands.spawn((SceneCamera, Camera3d::default()));
-            commands.spawn(Model::load(&assets, &file, vec![lod("fine", 0.1), lod("coarse", 0.0)]));
+            let model = Model::load(&assets, &file, vec![lod("fine", 0.1), lod("coarse", 0.0)]);
+            commands.spawn((model, beside.clone()));
         })
         .unwrap();
     let started = Instant::now();
@@ -161,6 +168,13 @@ fn a_model_is_only_loaded_once() {
 fn a_missing_texture_is_a_failure() {
     let SceneStatus::Failed(problem) = load(write_model("no-texture", false)).1 else { panic!("it didn't fail") };
     assert!(problem.contains("paint.png"), "{problem}");
+}
+
+#[test]
+fn a_clip_the_model_does_not_have_is_a_failure() {
+    let (_, status) = load_with(write_model("no-clip", true), AtRest("sleep".into()));
+    let SceneStatus::Failed(problem) = status else { panic!("it didn't fail") };
+    assert!(problem.contains("no clip called `sleep`"), "{problem}");
 }
 
 #[test]
