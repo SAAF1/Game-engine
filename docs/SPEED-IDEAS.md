@@ -436,6 +436,18 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **Pictures:** all six are in [`round13/`](https://github.com/SAAF1/Game-engine/tree/gemini/speed-brainstorm/docs/research/speed-brainstorm/round13): good targets for the light and the layers. Three things in them not to copy: jets of fire that run along the hull instead of straight out of the gun, most splinters flying out of the ship (a ball that comes in throws most of them inward), and turquoise smoke. The ball in the water shows what our spray lacks today: a thick white core, soft mist above it and sharp single drops, all at once.
 
 ## Four ships and 400 men, on the Mac
+**Where it stands, 2026-12-28.** Everything joined ([job 37](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/37-everything-joined), [job 38](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/38-newest-foam-and-full-screen)), best quality, whole picture. 60 a second needs 16.7 ms.
+
+| Scene | Yesterday morning | Now | As wide as the screen, 3456×1944 |
+|---|---|---|---|
+| `battle_four_ships`, 400 men | 37.1 ms | **19.4** | 26.5 (29.7 before the join) |
+| `storm`, one ship | 24.8 | **16.9** | not measured |
+| `breeze` | 23.0 | **14.3 to 15.1** | 21.8 (24.7 before) |
+| `live_sunset`, near a shore | 20.5 | **17.6**, 6.5 of it the sea | not measured |
+
+- The new sea foam costs nothing one can measure (storm 16.8 before, 16.9 after).
+- `breeze` still climbs: 14.1 at first, 17.9 at the end of five minutes, with single rounds near 21. Suspect: water that stays on the foredeck. It is being built again ([WATER-ABOARD](specs/WATER-ABOARD.md)).
+
 **Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
 
 **With one sky and the cheaper rain** ([job 13, part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky/part-4.txt)): **30.8 ms** instead of 37.1. The sea takes 6 to 8 of them, with two ships about 3. Shading, holes for hulls and standing waves are not the reason: each saves 1 ms or nothing.
