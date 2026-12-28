@@ -70,7 +70,7 @@ fn pack(a: f32, b: f32) -> f32 {
 }
 
 /// The same for a speed. The shader knows the largest, m/s.
-fn pack_speed(speed: Vec2) -> f32 {
+pub fn pack_speed(speed: Vec2) -> f32 {
     pack(speed.x / 8.0 + 0.5, speed.y / 8.0 + 0.5)
 }
 
@@ -250,7 +250,7 @@ impl Wetted {
     }
 
     /// How high the deck is at a place in her own space, or beside it if that is on or outside the rail.
-    fn near(&self, name: &str, at: DVec2, [low, high]: [Vec3; 2]) -> Option<f64> {
+    pub fn near(&self, name: &str, at: DVec2, [low, high]: [Vec3; 2]) -> Option<f64> {
         let (low, high) = (low.xz().as_dvec2(), high.xz().as_dvec2());
         let parts = DVec2::new(ACROSS as f64, ALONG as f64);
         let [x, z] = ((at - low) / (high - low) * parts).clamp(DVec2::ZERO, parts - 1.0).as_uvec2().to_array();
@@ -325,6 +325,7 @@ impl WetFilms {
                 ship_from_render: Mat4::IDENTITY,
                 air: Air::default(),
                 soaks: 1.0,
+                stands: 1.0,
                 large: FlatsNear::default(),
             },
             wet_ships: wetted.buffer.clone(),
@@ -340,6 +341,8 @@ struct WetFilmTerms {
     air: Air,
     /// 0 where the surfaces themselves show that they are wet.
     soaks: f32,
+    /// 0 where `aboard_surface.rs` draws the water, so that this is wet wood only.
+    stands: f32,
     /// See [`mirror`].
     large: FlatsNear,
 }
@@ -403,6 +406,7 @@ pub fn build(app: &mut App) {
     app.insert_resource(Shared(shared));
     app.add_plugins(MaterialPlugin::<WetFilm>::default()).init_resource::<Wetted>().init_resource::<WetFilms>();
     app.init_resource::<Poured>();
+    super::aboard_surface::build(app);
 }
 
 /// Shows the film on ships that have something wet on deck, and only there.
@@ -413,6 +417,7 @@ pub fn show(
     air: Res<Air>,
     mut parts: Query<(&OnBoard, &ChildOf, &mut Visibility)>,
     surfaces: Query<(), With<MeshMaterial3d<SurfaceMaterial>>>,
+    surfaces_shown: Res<super::aboard_surface::Surfaces>,
 ) {
     if wetted.wet.is_empty() && !wetted.is_changed() {
         return;
@@ -431,6 +436,7 @@ pub fn show(
                 ship_from_render: ship_from_render(&object.value, &origin),
                 air: *air,
                 soaks: if soaked.contains(name) { 0.0 } else { 1.0 },
+                stands: if surfaces_shown.shows(name) { 0.0 } else { 1.0 },
                 large: film.terms.large,
             };
         }
@@ -449,7 +455,7 @@ pub fn mirror(wetted: Res<Wetted>, large: Res<FlatsNear>, own: Res<WetFilms>, mu
     }
 }
 
-fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
+pub fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
     let inverse = pose.rotation.inverse();
     Mat4::from_rotation_translation(inverse.as_quat(), (inverse * (origin.0 - pose.position)).as_vec3())
 }

@@ -198,6 +198,7 @@ impl Found {
     pub fn shape(&self, mask: &MaskMesh, holes: &[Hole]) -> Shape {
         let mut floor = self.floors(mask);
         let squares = self.squares;
+        without_ledges(&mut floor, squares);
         only_the_largest(&mut floor, squares);
         let count = squares.count.map(|count| count as i32);
         let mut openings = Vec::new();
@@ -245,9 +246,8 @@ impl Found {
         let stations = self.reach[0].len();
         let first = 2 * (square / self.squares.count[0]);
         let closed = &self.closed[usize::from(out[0] < 0)];
-        let open = |slice: usize| {
-            [first, first + 1].iter().filter(|z| !closed[slice * stations + **z]).count() as f32 / 2.0
-        };
+        let open =
+            |slice: usize| [first, first + 1].iter().filter(|z| !closed[slice * stations + **z]).count() as f32 / 2.0;
         let height = |slice: usize| self.from + slice as f32 * SLICE;
         let mut found: Vec<Opening> = Vec::new();
         let slices = (0..self.slices).filter(|i| height(*i) >= floor + 0.05 && height(*i) + SLICE <= rail - 0.1);
@@ -264,6 +264,30 @@ impl Found {
         }
         found.retain(|port| port.lid - port.sill > LOW);
         found
+    }
+}
+
+/// Closes what lies outside and lower than the edge of the floor: the hull's own planks seen from above.
+fn without_ledges(floor: &mut [f32], squares: Squares) {
+    let [across, along] = squares.count;
+    let ledge = |floor: &[f32], here: usize, outside: Option<usize>, inside: Option<usize>| {
+        let ends = outside.is_none_or(|i| floor[i] >= SOLID);
+        ends && inside.is_some_and(|i| floor[i] < SOLID && floor[here] < floor[i] - 0.25)
+    };
+    for _ in 0..2 {
+        let before = floor.to_vec();
+        for i in (0..before.len()).filter(|i| before[*i] < SOLID) {
+            let (x, z) = (i % across, i / across);
+            let near = [
+                [(x > 0).then(|| i - 1), (x + 1 < across).then_some(i + 1)],
+                [(z > 0).then(|| i - across), (z + 1 < along).then_some(i + across)],
+            ];
+            // Only near the edge of all: a stairwell stays.
+            let edge = z < 4 || z + 4 >= along || x < 4 || x + 4 >= across;
+            if edge && near.iter().any(|[a, b]| ledge(&before, i, *a, *b) || ledge(&before, i, *b, *a)) {
+                floor[i] = SOLID;
+            }
+        }
     }
 }
 

@@ -16,6 +16,8 @@ struct WetFilm {
     air: Air,
     /// 0 where the surfaces themselves show that they are wet. Then this is only the water that runs over them.
     soaks: f32,
+    /// 0 where `aboard_surface.wesl` draws the water itself.
+    stands: f32,
     /// Sails and the like that still water mirrors.
     large: Flats,
 }
@@ -33,7 +35,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let p = (deck.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
     // The map's squares are as wide as a foot is long, twice over. Water's edge has tongues and fingers smaller than that.
     let strays = vec3(noise(p * 1.7 + 21.0) + 0.45 * noise(p * 5.3 + 2.0), 0.0, noise(p * 1.7 + 47.0) + 0.45 * noise(p * 5.3 + 31.0)) - vec3(0.725, 0.0, 0.725);
-    let water = water_at(in.world_position.xyz + 0.65 * (strays * mat3x3(deck.ship_from_render[0].xyz, deck.ship_from_render[1].xyz, deck.ship_from_render[2].xyz)));
+    var water = water_at(in.world_position.xyz + 0.65 * (strays * mat3x3(deck.ship_from_render[0].xyz, deck.ship_from_render[1].xyz, deck.ship_from_render[2].xyz)));
+    water.depth *= deck.stands;
     let wetness = water.wet;
     if max(wetness * deck.soaks, 20.0 * water.depth) < 0.02 {
         discard;

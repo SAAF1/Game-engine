@@ -9,6 +9,7 @@
 use super::{
     Prepared,
     aboard::{DRY, Wetted},
+    aboard_surface::{Pool, Pools, Step, WALL},
     blows::{Blow, Blows, Known, Moments, Struck},
     floors::Shape,
     pools::{Pour, Poured},
@@ -64,10 +65,8 @@ struct State {
 impl Hull {
     fn new(shape: Shape, known: &Known) -> Self {
         let beside = shape.openings.iter().map(|opening| {
-            let [x, z] = shape.squares.middle(
-                opening.square % shape.squares.count[0],
-                opening.square / shape.squares.count[0],
-            );
+            let [x, z] =
+                shape.squares.middle(opening.square % shape.squares.count[0], opening.square / shape.squares.count[0]);
             let last = known.pieces.len() - 1;
             let stern = f64::from(z) > known.pieces[last].middle.z - 1.0;
             if stern && opening.out[1] > 0 {
@@ -104,7 +103,15 @@ impl Hull {
     }
 
     /// Plays all steps up to the first one that isn't before `now`, at most so many. Returns whether it got there.
-    fn play(&mut self, name: &str, path: &VecDeque<Arc<Passed>>, known: &Known, pours: &[Pour], now: f64, most: usize) -> bool {
+    fn play(
+        &mut self,
+        name: &str,
+        path: &VecDeque<Arc<Passed>>,
+        known: &Known,
+        pours: &[Pour],
+        now: f64,
+        most: usize,
+    ) -> bool {
         const ROUNDING: f64 = 1e-6;
         if self.now.time.is_some_and(|time| time > now + DT + ROUNDING) {
             // Back in time.
@@ -261,7 +268,24 @@ fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
 /// Half as wide as the strip on which it lands, metres.
 const WIDE: f64 = 0.7;
 
-#[allow(clippy::type_complexity)]
+/// The same for the surface that is drawn.
+fn pool(held: &Held, now: f64) -> Pool {
+    let Squares { count, size, corner } = held.squares;
+    Pool {
+        corner: corner.into(),
+        side: size,
+        size: UVec2::new(count[0] as u32, count[1] as u32),
+        floor: held.floor.iter().map(|floor| if *floor < SOLID { *floor } else { WALL }).collect(),
+        steps: [0, 1].map(|step| Step {
+            depth: held.steps[step].iter().map(|square| square.depth).collect(),
+            foam: held.steps[step].iter().map(|square| square.foam).collect(),
+            speed: held.steps[step].iter().map(|square| square.speed.into()).collect(),
+        }),
+        part: held.share(now),
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn carry(
     prepared: Res<Prepared>,
     data: Res<SceneData>,
@@ -270,7 +294,7 @@ pub(super) fn carry(
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut hulls: Local<HashMap<String, Hull>>,
-    mut loose: ResMut<Loose>,
+    (mut loose, mut pools): (ResMut<Loose>, ResMut<Pools>),
 ) {
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
@@ -288,6 +312,7 @@ pub(super) fn carry(
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(b.1)));
     near.truncate(HULLS);
+    pools.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     hulls.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     loose.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     let most = moments.0.saturating_mul(STEPS);
@@ -301,13 +326,6 @@ pub(super) fn carry(
         wetted.shapes(name, &prepared.masks[name], sides[0].y, corners);
         let Some(shape) = wetted.shape(name) else { continue };
         if hulls.get(name).is_none_or(|hull| hull.shape != *shape) {
-            if let Ok(to) = std::env::var("ZZ_DUMP") {
-                use std::fmt::Write;
-                let mut t = format!("{:?}\n", shape.squares);
-                shape.floor.iter().for_each(|f| write!(t, "{f} ").unwrap());
-                shape.openings.iter().for_each(|o| write!(t, "\n{} {} {} {} {} {}", o.square, o.out[0], o.out[1], o.sill, o.lid, o.share).unwrap());
-                std::fs::write(to, t).unwrap();
-            }
             hulls.insert(name.clone(), Hull::new(shape.clone(), known));
         }
         let hull = hulls.get_mut(name).expect("just added");
@@ -315,14 +333,13 @@ pub(super) fn carry(
         let mut pours: Vec<Pour> = own.filter_map(|blow| thrown(blow, wind)).collect();
         pours.extend(poured.on(name, now));
         if hull.play(name, &trails.2.0, known, &pours, now, most) {
-            if std::env::var("ZZ_DUMP").is_ok() {
-                println!("held {name} t={now:.3} V={:.2} {:?} steps {}", hull.now.held.volume, hull.now.basin.book(), hull.now.steps);
-            }
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
                 loose.0.insert(name.clone(), hull.now.held.clone());
+                pools.0.insert(name.clone(), pool(&hull.now.held, now));
             }
         } else {
             loose.0.remove(name);
+            pools.0.remove(name);
         }
     }
 }
