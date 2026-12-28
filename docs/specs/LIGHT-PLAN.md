@@ -5,82 +5,97 @@
 - **Belongs to:** the engine, for any game. Replaces job L5 in [Milestone 2](SPEC-M2-one-breathtaking-scene.md)
 
 ## In short
-The best games stopped painting light in by hand and let it travel: in at the window, off the floor, onto the ceiling. They use graphics chips made for that. The M1 Pro has none, so we do a coarse version of the same thing.
+The best games let light travel by itself: in at the window, off the floor, onto the ceiling. Many use chips the M1 Pro doesn't have, but some of the best don't: Enshrouded and 007 First Light.
 
-**One idea: every large thing carries a coarse map of its own walls and a grid of points that know how much light reaches them.** Everything else reads that grid: surfaces, reflections, people, smoke, dust.
+**One idea: every large thing knows its rooms, and each room has its own coarse points that know how much light reaches them.** Everything reads those points: surfaces, reflections, people, smoke, dust.
+
+**Darkness comes first, bounce second.** What makes a place look real is mostly that the sky can't get in, that corners are dark and that shiny things indoors don't glow.
 
 ![Below deck, now and in the old trial](../pictures/2026-12-28-light/room-now-and-trial.jpg)
 
 All at noon, below deck. **1:** the engine alone. A closed room is as bright as outdoors, because sky light goes through walls. That is our largest fault in light. **2:** today. The ship's tool [paints the hold dark](../../tools/cooker/make-detailed-ship.mjs), so it works for that room only, stays dark if a wall breaks, and doesn't darken what else is in there. **3:** our own [trial from 25 December](https://github.com/SAAF1/Game-engine/blob/m2/l5-light-trial/collab/tasks/TASK-L5-light-trial.md), where light comes in by the hatch. Its ceiling is still wrong. 1 and 3 show an older ship.
 
-**Second opinion:** [Gemini compared seven ways](https://github.com/SAAF1/Game-engine/blob/gemini/light-brainstorm/docs/research/light-brainstorm.md) and attacked this plan. It would keep the idea and change four things. What we took is under [What Gemini changed](#what-gemini-changed).
+**Looked at from three sides:** [two research agents and two tests of our own](../research/light/README.md), and [Gemini](https://github.com/SAAF1/Game-engine/blob/gemini/light-brainstorm/docs/research/light-brainstorm.md). All three kept the idea. What they changed is [at the end](#what-the-reviews-changed).
 
 ## What the best do
 | Who | How | Cost they give | For us |
 |---|---|---|---|
 | [DOOM: The Dark Ages](https://advances.realtimerendering.com/s2025/index.html) | All bounced light live, 60 pictures a second on every machine | 1.4 to 2.1 ms on consoles (read by Gemini, slide 32) | Uses ray tracing chips. We can't, but its grid of points and its way to dim reflections carry over |
-| [Unreal's Lumen](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine) | Without such chips: rays through a coarse map of the scene, colors from a store of its surfaces | About 8 ms on consoles at 1080p | Too dear whole, but the coarse map is the idea to take. Epic wants walls at least 10 cm thick, or light leaks |
+| Enshrouded | Everything breaks and builds, nothing prepared, own rays through a map of distances, no special chip | None found | **Nearest to us**, and shipped |
+| 007 First Light | Rays on the picture, then points fed by such rays. Aims at 60, no special chip | None found | Same family |
+| Teardown | No bounced light at all, only good darkness and soft shadows | None found | Shows how far darkness alone goes |
+| [Unreal's Lumen](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine) | Without such chips: rays through a coarse map of the scene, colors from a store of its surfaces | 4 ms on consoles at 1080p for 60 pictures a second, 8 ms for 30 | Too dear whole, but the coarse map is the idea to take. Epic wants walls at least 10 cm thick, or light leaks |
 | [Assassin's Creed Shadows](https://x.com/VisualFidelity/status/1902050972769382589) | Live at 30 on base consoles, prepared beforehand at 60: 5 days of work, 10 GB (read by Gemini) | About 15% of the frame rate in [one test](https://overclock3d.net/reviews/software/assassins-creed-shadows-pc-performance-review-and-optimisation-guide/4/) | Even they prepare it on weaker machines |
-| [Flax engine](https://docs.flaxengine.com/manual/graphics/lighting/gi/realtime.html) | **Grid of points, rays through a coarse map, no special chip** | 0.5 to 1 ms on an RTX 2080 Ti | **Nearest to what we need** |
-| [Research on the same](https://ar5iv.labs.arxiv.org/html/2007.14394) | Same | Under 1 ms on an RTX 2080 Ti, under 5 ms on a GTX 970M laptop at its lowest quality | Our guess: the M1 Pro lands between the two |
+| [Flax engine](https://docs.flaxengine.com/manual/graphics/lighting/gi/realtime.html) | **Grid of points, rays through a coarse map, no special chip** | 0.5 to 1 ms on an RTX 2080 Ti, perhaps only the extra for having no chip | Same family |
+| [Research on the same](https://ar5iv.labs.arxiv.org/html/2007.14394) | Same | Under 1 ms on an RTX 2080 Ti, under 5 ms on a GTX 970M laptop at its lowest quality | About 2.5 ms for us at its lowest quality, so **rays in every picture are too dear** |
 | [Assassin's Creed 4, air](https://bartwronski.com/wp-content/uploads/2014/03/ac4_gdc.pdf) | Beams and fog in a coarse box of air | 1.1 ms on an Xbox One | Affordable |
 | [Frostbite](https://ea.com/frostbite/news/approximating-translucency-for-a-fast-cheap-and-convincing-subsurface-scattering-look) | Light through thin things, faked | None given | Nearly free |
 | [Bevy's Solari](https://bevy.org/news/bevy-0-20/) | Full ray tracing, runs on macOS | None given | No: without ray tracing chips it can't be fast, and it has no noise filter on macOS |
 
 **What was read:** Epic's page, and [AMD's manual](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v1.1.4/docs/techniques/brixelizer-gi.md) for the same idea. This machine can't open the other pages, so their rows come from search extracts and aren't checked against the source. None gives a number for an M1.
 
-## Prepared beforehand, or live?
-Our trial prepared it: 9 to 18 seconds for each model. On deck it came within 13 to 19% of the exact answer, against 27 to 56% without it. But **a hatch opened later stayed 98% too dark below.** An engine where doors open and walls break needs it live. The trial's exact but slow answer (`eng-light/src/truth.rs`) stays useful as the judge.
-
 ## The design
-1. **Wall map.** Boxes of about 20 cm: solid or not, color, glowing or not. `eng-sim/src/solid.rs` already makes such a map from simple shapes, for loose water. **Light uses the same function**, so a hole that lets water through lets light through. It needs two things more: colors, and **thin walls as a shut side between two boxes**. A plank of 2 cm must not become a wall of 20.
-2. **Light grid.** A point about every 50 cm. Each picture a few of them send out rays through the wall map. Where a ray ends, it takes the light there: sun, sky, lamp, fire, or the grid's own light from before, which gives further bounces for free. Points inside walls are left out. Points near something that changed, such as a door or a lamp, go first.
-3. **It rides along.** Map and grid belong to the thing, so a house, ship, train or cave work alike, also while rolling.
-4. **Everything reads the grid.** Surfaces for bounced light. **Reflections are dimmed by it**, or floors in dark rooms mirror the sky, as in the trial. People, smoke and dust too.
-5. **Sharp shadows stay as they are** for the sun and the nearest lamps. The grid only does the soft rest.
+1. **Wall map.** Boxes of about 20 cm: open or not, color, glowing or not. `eng-sim/src/solid.rs` already makes such a map for loose water, and **light uses the same function**, so a hole that lets water through lets light through. New: colors, and thin walls as a shut side between two boxes, because a plank of 2 cm must not become a wall of 20.
+2. **Rooms, found by the engine.** From the wall map alone: wide spots are rooms, narrow necks between them are openings. A door, a window, a hatch and a shot hole are all the same thing: an opening with a size. Worked out on the processor, only when a wall changes. Nobody marks rooms by hand.
+3. **Each room has its own points,** 0.5 to 1 m apart. **A spot reads only the points of its own room.** That is the cure for leaks, and it costs one more read instead of eight tests. In our test a plain grid put 42% of full daylight into a sealed room; this put in none.
+4. **Points remember shares, not light:** how much of each opening and lamp reaches them, bounces included. The light itself is multiplied in for each picture. So sun, clouds, a swinging door and a rolling ship cost almost nothing, and **rays are only sent when a wall or a lamp moves**, few at a time. They run in small batches: long ones have hung this card before.
+5. **It rides along.** Map, rooms and points belong to the thing, so a house, ship, train or cave work alike, also while tilting.
+6. **Everything reads the same points.** Surfaces, people, smoke and dust. **Reflections are dimmed by them.** Outdoors the points only say how much sky there is.
+7. **Sharp shadows stay as they are** for the sun and the nearest lamps.
 
-Bevy's `IrradianceVolume` can place such a grid on any object, but **its shader isn't good enough** (checked in the pinned source): it doesn't turn with a tilted room, reads through walls, leaves everything outside a grid without sky light, and doesn't dim reflections. We swap that one shader for our own, the way `cinema/replaced.rs` already does with four others.
+Bevy's `IrradianceVolume` won't do (checked in the pinned source): it doesn't turn with a tilted room, reads through walls, takes the sky's light away outside a grid, and doesn't dim reflections. We put our own reading in our surface shader.
+
+**Rooms are worth more than light.** The same rooms can say what the camera can't see and needn't draw, how a voice echoes and is muffled by a door, where smoke and water go, and how people find their way. Those come later, but this is built so that they can ask.
 
 ## "Surface scatter"
-Light that goes into a thing and comes out elsewhere: a red ear against the sun, a leaf, a candle, a sail, a lampshade. Skin, hair, shirts and sails already have some, each in its own way. It becomes one setting for every material: how thin, and what color shines through. Cheap, and it looks best once the grid gives it light to work with.
+Light that goes into a thing and comes out elsewhere: a red ear against the sun, a leaf, a candle, a sail, a lampshade. Skin, hair, shirts and sails already have some, each in its own way. It becomes one setting for every material: how thin, and what color shines through. Almost free, so it comes with step 1. It has to respect shadow, or things glow in the dark.
 
 ## Order, by what it gives for its cost
 | | Step | You see | Card, **guessed** |
 |---|---|---|---|
-| **1** | Wall map, light grid, dimmed reflections, eyes that adapt | Rooms are dark, light falls in and bounces. A red wall tints the floor. A door opens and the room fills with light. From indoors the outside is bright, then you step out and it settles | 1 to 1.5 ms |
-| **2** | Lamps, fire and flashes feed the grid | A carried lamp lights a whole room, not a circle | Little more |
-| **3** | Air: beams through windows, dust in them | The look in `@saaf1`'s two reference photos | 0.5 to 1 ms, only where wanted |
-| **4** | Light through thin things | Ears, leaves, cloth, wax | Almost none |
+| **1** | **Darkness:** rooms, openings, dimmed reflections, eyes that adapt, light through thin things | Rooms are dark, light comes in at doors, windows and holes. A door opens and the room fills. From indoors the outside is bright, then it settles | 0.2 to 0.7 ms |
+| **2** | **Bounce:** sun patches, lamps and fire color the points | A red wall tints the floor. A carried lamp lights a whole room, not a circle | Up to 0.4 ms, only after a change |
+| **3** | **Air:** beams through windows, dust in them. Today's haze reads the points; no second fog beside it | The look in `@saaf1`'s two reference photos | 0.1 to 0.2 ms for haze, 0.5 to 1 for full beams, only where wanted |
+| **4** | **Close bounce,** from the corner shading we already do | Color between things that nearly touch, also outdoors | 0.15 to 0.9 ms |
+
+Each step stands alone. If bounce fails, the darkness stays. Eyes adapt **within limits**, or dark rooms turn gray again.
 
 **Not now:** hundreds of lamps with shadows each, mirrors that show the room, light bent by glass or water, a grid for whole landscapes. All can be added to the same grid later.
 
 ## What it may cost
-At most **2 ms of the card's time** in a full battle at 60. The battle with guns runs at 57 today, so these 2 ms must be saved elsewhere before it is switched on there. Only the nearest things get a live grid; far ones keep a cheap average. Indoors there is room: no sea is drawn.
+At most **2 ms of the card's time** in a full battle at 60, and that is not there today: the battle with guns runs at 57, four ships in a storm at 49. So light must pay for itself:
+- It replaces today's light from above, which is worked out twice under a deck: 0.2 to 1 ms.
+- One lamp with shadows keeps every man moving, seen or not (`scene.rs`, `any_way`). Fix that before step 2.
+- Rooms can hide more people and things.
 
-## First trial: one room on land
-A plain room with a window, a door, a red wall and a lamp, in `sandboxes/land`. No ship.
-- **In it:** one wall of 2 cm with full sun behind it, the hardest case for leaks, and a glossy panel for reflections.
-- **Pictures:** door shut and open. Sun low and high. Lamp carried through at night. A hole knocked in the wall. The room tilting.
-- **First our shader, with light worked out exactly by the slow judge, then the live rays.** So a fault shows where it comes from.
-- **Go on if:** within 20% of the exact answer in the middle of the room, the worst tenth beside the thin wall at most 1.5 times too bright, tilting by 15 degrees changes nothing by more than a tenth, the light follows a door within half a second, and at most 1.5 ms on the Mac. Then the same code in a ship's hold, without the dark paint.
-- **Stop and show it if** one round doesn't convince. The way back is the prepared version, with a state for each door.
+What isn't paid for that way is switched off in the largest battles until it is.
+
+## First trial: two rooms on land
+A small house in `sandboxes/land`. No ship. One room with a window, a red wall and a door; behind a 2 cm wall a second room without a window. A matt ball and a chrome ball in each, because leaks and glow show on them first.
+- **Pictures:** door shut, half open, open. Sun low and high. A hole knocked in the wall. The house tilting. A lamp carried through at night (step 2).
+- **First with light worked out by the slow, exact judge** (`eng-light/src/truth.rs`, from our [December trial](https://github.com/SAAF1/Game-engine/blob/m2/l5-light-trial/collab/tasks/TASK-L5-light-trial.md)), read in our new way. Then the fast version. So a fault shows where it comes from.
+- **Go on if:** the sealed room gets at most 0.1% of the light outdoors; the middle of a lit room is within 20% of the exact answer; tilting by 15 degrees changes nothing by more than a tenth; light follows a door within a tenth of a second and a new hole within half a second; step 1 takes at most 0.7 ms on the Mac.
+- **Then** the same code in a ship's hold, without the dark paint.
+- **Stop and show it if** one round doesn't convince.
 
 ## What could go wrong
-1. **Leaks through thin walls.** The trial's worst tenth was 3 to 4 times too bright below deck. Cures in order, cheapest first: read a little away from the wall; leave out points in walls; ask the wall map whether a point can be seen from here, for every fourth dot. Gemini expects that only the last one works for thin walls, at 0.35 to 0.6 ms (its guess).
-2. **Light that lags or flickers.** Few rays are noisy, averaging them is slow. A flash can't wait, so flashes go in directly.
-3. **A visible edge** where a grid ends. It fades out.
-4. **Two boxes at once**, such as a cart in a house. The smaller one counts.
-5. **Speed on the Mac is a guess** until the trial has run there.
+1. **The seam in an open doorway,** where two rooms meet. Both sides must be mixed there. Not tested yet.
+2. **Rooms found wrongly** in odd shapes. Only made-up houses and a cave have been tried, no real ship.
+3. **Too few shares.** We guess that four openings and lamps for each point are enough. A wall full of holes may need more.
+4. **Speed on the Mac is a guess** until the trial has run there.
+5. **Spots near a window or an edge** are off by a third or more with coarse points. The eye may forgive it. Corner shading helps.
+6. **Forests and streets have no rooms.** There the points only say how much sky there is.
 
-## What Gemini changed
-| Its point | Ours |
-|---|---|
-| Bevy's own shader for light grids won't do | **Taken.** Checked in the source, true |
-| Thin walls need their own mark in the wall map | **Taken** |
-| Eyes that adapt belong in step 1: dark rooms can't be judged without | **Taken** |
-| Points near a change go first | **Taken** |
-| A test room with a thin wall and a tilt, with limits | **Taken** |
-| Sunbeams: Bevy's fog works them out for every dot and ignores the light grid. One coarse box of air instead | **Taken**, for step 3 |
-| Outdoors: a second, coarse grid that moves with the camera | **Later.** Sums say a town in 50 cm steps would need 3.8 GB, so the fine grid is for rooms and things that move |
-| Wall maps that leave out empty and full space, for caves and long ships | **Later.** One room needs 60,000 boxes |
-| Total 1.1 to 2 ms | A guess like ours, and it just fits. The Mac decides |
+## What the reviews changed
+| Point | From | Ours |
+|---|---|---|
+| Darkness first, bounce second | Agent 1 | **Taken** |
+| Leaks come from reading the points, not from the rays: each room needs its own | Agent 2 | **Taken**, and measured |
+| Openings are the lamps of a room | Both agents | **Taken** |
+| Rays only after a change, because rays in every picture don't fit | Agent 2 | **Taken** |
+| Someone must mark the rooms | Agent 2 | **Solved, in made-up houses:** the engine finds them |
+| Nothing pays for the light | Agent 2 | **Taken** |
+| Bevy's own shader won't do; thin walls need their own mark; a tilt in the trial | Gemini | **Taken** |
+| Test for every fourth dot whether a point can be seen | Gemini | **Not needed:** own points for each room are as good and cheaper |
+| A second, coarse grid outdoors that moves with the camera | Gemini | **Later** |
+| Eyes that handle a dark room and a bright window at once | Agent 1 | **Later**, 0.2 to 0.3 ms by its guess |
