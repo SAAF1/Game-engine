@@ -10,10 +10,11 @@ use crate::{
     cinema::{Cinema, DrawnShare, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
-    scene::{Crowd, LeftOut, SceneCamera, Thing},
+    play::PlayAgain,
+    scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
     stats::{MainThread, RenderThread},
-    surface::SurfaceNoise,
+    surface::{PlacesSeen, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Overlay, SeaWork, WaterMirror},
 };
 use bevy::{
@@ -83,6 +84,7 @@ struct Change {
     without_tones: bool,
     overhead: OverheadLight,
     last_steps: LastSteps,
+    places: PlacesSeen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +139,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         without_tones: false,
         overhead: OverheadLight::default(),
         last_steps: LastSteps::default(),
+        places: PlacesSeen::default(),
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -260,6 +263,19 @@ enum Step {
     Card,
 }
 
+struct Health {
+    change: usize,
+    /// How many pictures were timed, and what went wrong with the others.
+    timed: usize,
+    faults: Faults,
+    memory: Memory,
+    /// The card's time for each of [`PARTS`], to see which of them grows with time.
+    parts: Option<[f32; PARTS.len()]>,
+    /// Seconds in the scene.
+    scene: f64,
+    wet_places: usize,
+}
+
 /// While this exists, the cameras are done.
 #[derive(Resource)]
 pub(super) struct Extra {
@@ -290,8 +306,8 @@ pub(super) struct Extra {
     mains: Vec<(usize, f32, usize)>,
     /// The size each of `rounds` that has a time was really drawn at.
     sizes: Vec<(usize, (u32, u32))>,
-    /// After each measured line: how many pictures were timed, what went wrong with the others, and the memory in use.
-    health: Vec<(usize, usize, Faults, Memory)>,
+    /// After each measured line.
+    health: Vec<Health>,
     /// The render thread's time, like `main`.
     render: Vec<f32>,
     renders: Vec<(usize, f32)>,
@@ -387,7 +403,7 @@ fn switch(
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
-    (mut overhead, mut steps): (ResMut<OverheadLight>, ResMut<LastSteps>),
+    (mut overhead, mut steps, mut places): (ResMut<OverheadLight>, ResMut<LastSteps>, ResMut<PlacesSeen>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
     (mut less, mut skip, mut crowd, mut join): (
@@ -448,6 +464,7 @@ fn switch(
     join.set_if_neq(change.join);
     overhead.set_if_neq(change.overhead);
     steps.set_if_neq(change.last_steps);
+    places.set_if_neq(change.places);
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -514,6 +531,7 @@ fn measure(
     mut occluded: MessageReader<WindowOccluded>,
     window: Single<&Window, With<PrimaryWindow>>,
     problems: Res<ShaderProblems>,
+    (mut again, now, wet): (Option<ResMut<PlayAgain>>, Res<CurrentFrame>, Res<WetPlaces>),
     mut exit: MessageWriter<AppExit>,
 ) {
     let (extra, bench) = (&mut *extra, &mut *bench);
@@ -575,6 +593,12 @@ fn measure(
         if extra.current >= extra.changes.len() {
             exit.write(bench.finish());
         }
+        if extra.costs.is_some_and(|costs| costs.begins_a_round(&extra.rounds))
+            && let Some(again) = &mut again
+        {
+            // The last line without a change belongs to the round before, at another moment.
+            (again.now, extra.current) = (true, 0);
+        }
         extra.go(Step::Switch);
         return;
     }
@@ -629,7 +653,15 @@ fn measure(
                     bench.add(&line);
                 }
                 if !broken.is_empty() {
+                    refuse(&mut bench.refused, &broken);
                     bench.add(&format!("  {}: its shaders weren't ready\n", extra.changes[extra.current].name));
+                    if extra.current == 0 {
+                        // Everything is compared with this one.
+                        bench.add("\nNOTHING MEASURED.\n");
+                        _ = bench.finish();
+                        exit.write(AppExit::error());
+                        return;
+                    }
                 }
                 extra.current += 1;
                 extra.go(Step::Next);
@@ -669,8 +701,17 @@ fn measure(
             let (times, faults) = gpu.take();
             gpu.measure(false);
             let memory = memory(&device);
-            extra.health.push((extra.current, times.len(), faults, memory));
-            finish(extra, bench, middles(&times), true, &problems.list());
+            let card = middles(&times);
+            extra.health.push(Health {
+                change: extra.current,
+                timed: times.len(),
+                faults,
+                memory,
+                parts: card.map(|(parts, _)| parts),
+                scene: now.0.time,
+                wet_places: wet.count(),
+            });
+            finish(extra, bench, card, true, &problems.list());
         }
     }
 }
@@ -713,6 +754,7 @@ fn finish(extra: &mut Extra, bench: &mut Bench, card: Card, timer: bool, broken:
 
 fn not_ready(extra: &mut Extra, bench: &mut Bench, broken: &[String]) {
     eprintln!("{}", broken.join("\n"));
+    refuse(&mut bench.refused, broken);
     end(extra, bench, "NOT MEASURED, its shaders weren't ready");
 }
 
@@ -807,7 +849,7 @@ fn table(extra: &Extra) -> String {
             }
         }
         text.truncate(text.trim_end().len());
-        if extra.health.iter().any(|(of, timed, ..)| *of == i && *timed == 0) {
+        if extra.health.iter().any(|line| line.change == i && line.timed == 0) {
             text += "  NOT VALID, the card gave no times at least once";
         }
         if !fitted(extra, i) {
@@ -876,13 +918,20 @@ fn itself(extra: &Extra) -> String {
         let moving = extra.mains.iter().filter(|(of, ..)| *of == i).map(|(.., moving)| *moving).max();
         writeln!(text, " | {} men move", moving.unwrap_or(0)).unwrap();
     }
-    text += "\nWhether the card did its work, after each line, in the order measured:\n";
-    for (change, timed, faults, memory) in &extra.health {
+    write!(
+        text,
+        "\nEach line in the order measured, with the card's times ({}), how far the scene was, and whether the card did its work:\n",
+        PARTS.join(" | ")
+    )
+    .unwrap();
+    for Health { change, timed, faults, memory, parts, scene, wet_places } in &extra.health {
         let verdict = if *timed == 0 { "NOT VALID, the card gave no times. " } else { "" };
         let name = extra.changes[*change].name;
-        writeln!(text, "  {name}: {verdict}{timed} pictures timed ({faults}), {memory}").unwrap();
+        let parts = parts.map(|parts| parts.map(|time| format!("{time:.2}")).join(" | ")).unwrap_or_default();
+        write!(text, "  {name}: {verdict}{parts}; {scene:.0} s, {wet_places} wet places; ").unwrap();
+        writeln!(text, "{timed} pictures timed ({faults}), {memory}").unwrap();
     }
-    if let Some((.., memory)) = extra.health.last() {
+    if let Some(Health { memory, .. }) = extra.health.last() {
         text += &memory.largest;
     }
     text
@@ -1004,6 +1053,26 @@ mod tests {
     }
 
     #[test]
+    fn every_round_begins_at_the_same_moment_with_everything() {
+        let begins = |part, rounds: &[usize]| {
+            let costs = Costs { size: (1280, 720), minutes: 9.0, only: "", part: Some(part) };
+            costs.begins_a_round(&rounds.iter().map(|&change| (change, ())).collect::<Vec<_>>())
+        };
+        let round = |part| {
+            let count = Costs { size: (1280, 720), minutes: 9.0, only: "", part: Some(part) }.count();
+            std::iter::once(0).chain((1..=count).flat_map(|i| [i, 0])).collect::<Vec<_>>()
+        };
+        let whole = round(Part::K);
+        assert!(begins(Part::K, &[]) && begins(Part::K, &whole));
+        assert!(!begins(Part::K, &[0]) && !begins(Part::K, &whole[..3]));
+        assert!(!begins(Part::K, &[&whole[..], &[0]].concat()), "only once");
+        assert!(begins(Part::U, &[]) && !begins(Part::U, &round(Part::U)), "what grows needs the whole time");
+        let time = |ms| Some((ms, None));
+        let two = [(0, time(9.0)), (1, time(5.0)), (0, time(9.0)), (0, time(4.0)), (1, time(3.0)), (0, time(4.0))];
+        assert_eq!(differences(&two), [(1, (4.0, None)), (1, (1.0, None))], "not across two rounds");
+    }
+
+    #[test]
     fn a_few_lines_can_be_picked() {
         let picked = |only| Costs { size: (1280, 720), minutes: 1.0, only, part: None };
         let names: Vec<_> = changes(Kind::Costs(picked("glow, mirror"))).iter().map(|change| change.name).collect();
@@ -1082,6 +1151,7 @@ mod tests {
                     change.without_tones,
                     change.overhead != first.overhead,
                     change.last_steps != first.last_steps,
+                    change.places != first.places,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);
