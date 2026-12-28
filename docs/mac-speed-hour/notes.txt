@@ -1874,3 +1874,13 @@ So the cap makes the full screen as fast as the window. Parts 2 and 4 each had o
 
 smoke-film-1 (0783980d): both parts, exit code 0. What the Mac's agent saw in stills, not the owner's opinion: in the first seconds the bank looks like solid cotton with a hard edge, no thin or see-through places, and hardly changes shape after the last shot. Later, drifting and thinning, it looks much more like smoke. The flashes light the water well.
 What the owner thinks of the smoke: not heard yet.
+
+smoke-film-2 (53c5eada), 3 shots, exit code 0:
+- FAULT in shot 1 (battle): the smoke is cut off flat along the horizon. Every cloud that should stand up in front of the sky ends exactly at the line between sea and sky. See smoke-cut-at-horizon.jpg: frames 28 (above) and 70 (below), enlarged 3 times. In the sunny broadside of shots 2 and 3 smoke does show in front of the sky. So it may be the weather's haze or rain, or the sky being drawn over it [guess].
+- Otherwise shot 1 looks the most like smoke so far: soft edges, light and dark inside, the flash lights the cloud, hull and water. That is what the Mac's agent sees in stills, not the owner's opinion.
+- The sunny broadside still looks like cotton in the first seconds, though a bit softer and with more shape inside than smoke-film-1.
+- The loop sends only the first 130 pictures of a job, so you have shot 1 and two pictures of shot 2. The rest is here on the Mac; ask if you want it.
+
+Job 92 (be69d9b1):
+- Part 1 stopped by itself after about 80 s of measuring, exit code 1: "Failed to create counter sample buffer: Cannot allocate sample buffer", then DeviceLost. Same error as in job 34. Until then, once or twice measured: without smoke 1.47 and 1.47 ms of the card cheaper (it was 4.08); smoke that keeps no light off itself 0.75; as many puffs far away as near -5.04 and -4.68. Everything: 14.46 ms card, 14.3 ms frame. It will be run again.
+- Part 2, exit code 0: middle 14.5 ms, slowest 1 % from 32.1, worst 169.3; 64.0 pictures a second (job 91: 20.5 ms, 47.0).
