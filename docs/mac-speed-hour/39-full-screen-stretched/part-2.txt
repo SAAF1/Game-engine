@@ -1,0 +1,87 @@
+Benchmark 3
+scene: breeze.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 9 s
+
+camera deck, everything on, 3456 x 1944. What each part costs:
+  everything: frame 20.8 ms, graphics card 21.36 ms
+  33% drawn, not 44%: 2.95 ms of the graphics card, 2.7 ms of the frame
+  25% drawn, not 44%: 4.45 ms of the graphics card, 4.6 ms of the frame
+  with the empty pass: 0.30 ms of the graphics card, 1.2 ms of the frame
+  four corner shading samples, not six: 0.32 ms of the graphics card, -0.8 ms of the frame
+  all: 25%, no empty pass, four samples: 5.54 ms of the graphics card, 5.4 ms of the frame
+  33% drawn, not 44%: 2.11 ms of the graphics card, 3.3 ms of the frame
+  25% drawn, not 44%: 4.38 ms of the graphics card, 4.2 ms of the frame
+  with the empty pass: 0.35 ms of the graphics card, -0.3 ms of the frame
+  four corner shading samples, not six: 0.58 ms of the graphics card, 0.7 ms of the frame
+  all: 25%, no empty pass, four samples: 5.01 ms of the graphics card, 4.7 ms of the frame
+  33% drawn, not 44%: 2.94 ms of the graphics card, 3.8 ms of the frame
+  25% drawn, not 44%: 5.13 ms of the graphics card, 4.3 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 21.88 ms (20.92 to 23.47)  frame 21.54 ms (20.79 to 22.58)
+  33% drawn, not 44%: graphics card 2.94 ms (2.11 to 2.95)  frame 3.30 ms (2.68 to 3.79)
+  25% drawn, not 44%: graphics card 4.45 ms (4.38 to 5.13)  frame 4.26 ms (4.21 to 4.63)
+  with the empty pass: graphics card 0.35 ms (0.30 to 0.35)  frame 1.25 ms (-0.27 to 1.25)
+  four corner shading samples, not six: graphics card 0.58 ms (0.32 to 0.58)  frame 0.69 ms (-0.79 to 0.69)
+  all: 25%, no empty pass, four samples: graphics card 5.54 ms (5.01 to 5.54)  frame 5.38 ms (4.67 to 5.38)
+
+Everything, first: 21.36 ms of the graphics card, 20.8 ms of the frame. Last: 23.47 ms of the graphics card, 22.2 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 21.54 | 5.42 | 20.93 | 21.88 | 1.28 | 2.49 | 0.02 | 12.63 | 5.42 | 3456 x 1944 | 1 men move
+  33% drawn, not 44%: 18.33 | 5.29 | 17.73 | 19.05 | 1.26 | 2.43 | 0.02 | 9.89 | 5.43 | 3456 x 1944 | 1 men move
+  25% drawn, not 44%: 17.20 | 5.35 | 16.66 | 16.93 | 1.27 | 2.31 | 0.02 | 7.96 | 5.37 | 3456 x 1944 | 1 men move
+  with the empty pass: 21.66 | 5.34 | 21.01 | 21.47 | 1.28 | 2.53 | 0.02 | 12.24 | 5.41 | 3456 x 1944 | 1 men move
+  four corner shading samples, not six: 23.02 | 5.61 | 22.42 | 22.15 | 1.54 | 2.52 | 0.02 | 12.94 | 5.42 | 3456 x 1944 | 1 men move
+  all: 25%, no empty pass, four samples: 17.36 | 5.37 | 16.79 | 17.23 | 1.27 | 2.42 | 0.04 | 8.13 | 5.36 | 3456 x 1944 | 1 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1147 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  33% drawn, not 44%: 79 pictures timed (81 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1115 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 69 pictures timed (71 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1147 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  25% drawn, not 44%: 86 pictures timed (88 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1089 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 65%
+  everything: 67 pictures timed (68 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1146 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  with the empty pass: 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1174 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 66 pictures timed (68 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  four corner shading samples, not six: 65 pictures timed (67 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 65%
+  everything: 63 pictures timed (65 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  all: 25%, no empty pass, four samples: 87 pictures timed (89 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1090 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 67 pictures timed (69 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  33% drawn, not 44%: 75 pictures timed (77 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1116 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 69 pictures timed (71 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  25% drawn, not 44%: 86 pictures timed (88 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1090 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 67 pictures timed (69 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  with the empty pass: 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1175 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 66 pictures timed (68 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  four corner shading samples, not six: 69 pictures timed (71 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1148 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 66 pictures timed (68 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1149 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  all: 25%, no empty pass, four samples: 85 pictures timed (87 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1090 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1149 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  33% drawn, not 44%: 77 pictures timed (79 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1117 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1149 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  25% drawn, not 44%: 84 pictures timed (86 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1090 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1149 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 65%
+
+part 2, exit code 0, run as ./eng-view, ended 20:02:36
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T01:02:36.530363Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(531271763840)
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 75%
