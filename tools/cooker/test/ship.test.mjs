@@ -32,6 +32,17 @@ test('gun ports are closed by one wall, and she floats where she is drawn', asyn
   assert.equal(ship.centerOfMass[0], 0);
 });
 
+test('the gun ports and the scuppers go into the model file', async (t) => {
+  const text = new TextDecoder().decode((await cookShip(t)).outputs.get('test_ship.model.ron'));
+  const holes = [...text.match(/holes: \[(.*?)\],\n/s)[1].matchAll(/middle: \(([^)]*)\), half: \(([^)]*)\)/g)]
+    .map(([, middle, half]) => ({ middle: middle.split(',').map(Number), half: half.split(',').map(Number) }));
+  const ports = holes.filter(({ half }) => half[1] > 0.15), scuppers = holes.filter(({ half }) => half[1] <= 0.15);
+  assert.deepEqual([ports.length, scuppers.length], [12, 18]);
+  for (const { middle: [x, y, z] } of holes) {
+    assert.ok(holes.some(({ middle }) => Math.abs(middle[0] + x) < 0.1 && Math.abs(middle[1] - y) < 0.1 && Math.abs(middle[2] - z) < 0.1), `none across from ${[x, y, z]}`);
+  }
+});
+
 test('a listed weight changes where she floats', async (t) => {
   const light = (await cookShip(t, { mass: 280_000 })).report.ship;
   assert.ok(light.waterline < -0.2 && light.waterline > -0.6, `${light.waterline}`);

@@ -254,9 +254,10 @@ fn a_coarse_room_comes_to_rest_too() {
 #[test]
 fn pieces_know_how_they_stretch_and_keep_their_slots() {
     let mut tank = closed(Settings::default(), [20, 20, 20]);
-    let half = Vec3::splat(0.5);
+    // So thin that no cell in it is out of sight.
+    let half = Vec3::new(0.5, 0.5, 0.15);
     // Each at the speed of its place: it spins around z and grows longer along x.
-    for n in 0..1000 {
+    for n in 0..300 {
         let at = (Vec3::new((n % 10) as f32, (n / 10 % 10) as f32, (n / 100) as f32) + 0.5) * 0.1 - half;
         let speed = Vec3::new(2.0 * at.x - 3.0 * at.y, 3.0 * at.x, 0.0);
         let place = Vec3::new(2.0, 3.0, 2.0) + at;
@@ -275,11 +276,27 @@ fn pieces_know_how_they_stretch_and_keep_their_slots() {
     }
     let slots = |tank: &Tank| tank.pieces().iter().map(|p| (p.slot, p.id)).collect::<HashMap<_, _>>();
     let before = slots(&tank);
-    assert_eq!(before.len(), 1000);
+    assert_eq!(before.len(), 300);
     for _ in 0..60 {
         tank.step(&Felt::still(DQuat::IDENTITY), DT);
     }
     assert_eq!(slots(&tank), before);
+}
+
+/// Where nobody can see them, that work is saved.
+#[test]
+fn pieces_deep_down_have_no_stretch() {
+    let mut tank = closed(Settings::default(), [10, 10, 10]);
+    fill(&mut tank, Vec3::ZERO, Vec3::new(2.0, 1.4, 2.0));
+    let felt = |step: usize| Felt::still(turned(if step % 120 < 60 { 10.0 } else { -10.0 }));
+    (0..300).for_each(|step| tank.step(&felt(step), DT));
+    // It is worked out before they move and for half of them at a time, so some have just come from the next cell.
+    let deep =
+        |at: Vec3| tank.waters().any(|(cell, water)| water.deep && (tank.middle(cell) - at).abs().max_element() < 0.1);
+    let (hidden, seen): (Vec<_>, Vec<_>) = tank.pieces().iter().partition(|p| deep(p.place + tank.cells().corner));
+    let still = |of: &[&Piece]| of.iter().filter(|p| p.stretch == [Vec3::ZERO; 3]).count() as f32 / of.len() as f32;
+    assert!(hidden.len() > 20 && still(&hidden) > 0.9, "{} of {}", still(&hidden), hidden.len());
+    assert!(still(&seen) < 0.2, "{} of {}", still(&seen), seen.len());
 }
 
 /// Whoever draws the water hears for each cell where its surface is, how white it is and whether any air is near, also

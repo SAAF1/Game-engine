@@ -3,7 +3,7 @@
 
 use crate::metrics::outline;
 use crate::solid::walls;
-use eng_assets::MaskMesh;
+use eng_assets::{Hole, MaskMesh};
 use eng_core::*;
 use eng_ocean::WaterSurface;
 use eng_ocean::pieces::{Cells, Felt, Kind, Outside, Put, Settings, Tank};
@@ -24,6 +24,8 @@ const PARTS: f64 = 0.12;
 const STOPS: f64 = 2.5;
 /// What comes down on the sea presses it aside this many times as fast.
 const PRESSES: f64 = 0.6;
+/// Water that is stopped slowly has time to run off round the object instead of piling up: at this speed half of it does, m/s.
+const RUNS_OFF: f64 = 1.0;
 /// Water that is stopped leaps up a side this many times as fast as it came.
 const LEAPS: f64 = 2.0;
 /// What part of the water that is stopped leaps, and what part of its speed it keeps when it falls inward.
@@ -46,15 +48,8 @@ pub struct Loose {
     pub settings: Settings,
     /// Metres that water can leap above the highest edge before it is lost.
     pub above: f32,
-    /// Holes that the collision shape doesn't have. Each has to reach from the inside to the outside.
+    /// Holes that neither the collision shape has nor the model lists.
     pub holes: Vec<Hole>,
-}
-
-/// A box without walls, in the object's own space.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Hole {
-    pub middle: Vec3,
-    pub half: Vec3,
 }
 
 impl Default for Loose {
@@ -79,8 +74,7 @@ impl Loose {
         within("room_rounds", room_rounds.into(), 0.0, 1000.0)?;
         within("lively", lively.into(), 0.0, 1.0)?;
         within("above", self.above.into(), 0.0, 20.0)?;
-        let good = |hole: &Hole| hole.middle.is_finite() && hole.half.is_finite() && hole.half.cmpgt(Vec3::ZERO).all();
-        if self.holes.iter().all(good) { Ok(()) } else { Err("a hole needs finite numbers and a size above 0".into()) }
+        self.holes.iter().try_for_each(Hole::check)
     }
 }
 
@@ -113,7 +107,8 @@ pub(crate) struct Holder {
 }
 
 impl Holder {
-    pub fn new(loose: &Loose, shape: &Shape, mask: Option<&MaskMesh>) -> Result<Self, String> {
+    /// `holes` are those that the model lists.
+    pub fn new(loose: &Loose, shape: &Shape, mask: Option<&MaskMesh>, holes: &[Hole]) -> Result<Self, String> {
         let size = loose.settings.cell;
         let (low, high) = outline(shape).ok_or("its shape has no size")?;
         let bottom = low.y;
@@ -131,7 +126,7 @@ impl Holder {
             return Err(format!("{count} cells are too many; take larger ones"));
         }
         let cells = Cells { count: count.to_array().map(|count| count as usize), corner };
-        let kinds = kinds(loose, shape, mask, &cells);
+        let kinds = kinds(loose, shape, mask, holes, &cells);
         let [across, up, _] = cells.count;
         let tank = Tank::new(loose.settings, cells, |[x, y, z]| kinds[x + across * (y + up * z)]);
 
@@ -189,7 +184,8 @@ impl Holder {
             let out = pose.rotation * patch.out;
             let stopped = -(passes + steady).dot(out).min(0.0) + PRESSES * passes.y.max(0.0);
             let deep = (here.height - pose.point_to_world(patch.middle.with_y(self.bottom)).y).clamp(0.0, STOPS);
-            let level = here.height + stopped * (deep / GRAVITY).sqrt();
+            let piles_up = stopped * stopped / (stopped + RUNS_OFF);
+            let level = here.height + piles_up * (deep / GRAVITY).sqrt();
             for door in &patch.doors {
                 let place = pose.point_to_world(self.tank.middle(self.tank.doors()[*door].outside).as_dvec3());
                 let away = place - middle;
@@ -248,19 +244,19 @@ impl Holder {
 }
 
 /// What each cell is.
-fn kinds(loose: &Loose, shape: &Shape, mask: Option<&MaskMesh>, cells: &Cells) -> Vec<Kind> {
+fn kinds(loose: &Loose, shape: &Shape, mask: Option<&MaskMesh>, holes: &[Hole], cells: &Cells) -> Vec<Kind> {
     let size = loose.settings.cell;
     let [across, up, long] = cells.count;
     let index = |x: usize, y: usize, z: usize| x + across * (y + up * z);
     let middle = |x: usize, y: usize, z: usize| cells.corner + (Vec3::new(x as f32, y as f32, z as f32) + 0.5) * size;
     let mut walls = walls(shape, cells, size);
     let columns = || (0..long).flat_map(|z| (0..across).map(move |x| (x, z)));
-    if !loose.holes.is_empty() {
+    let holes: Vec<_> = holes.iter().chain(&loose.holes).collect();
+    if !holes.is_empty() {
         for (x, z) in columns() {
             for y in 0..up {
-                let at = middle(x, y, z);
-                let open = |hole: &Hole| (at - hole.middle).abs().cmplt(hole.half).all();
-                walls[index(x, y, z)] &= !loose.holes.iter().any(open);
+                let i = index(x, y, z);
+                walls[i] = walls[i] && !holes.iter().any(|hole| hole.contains(middle(x, y, z)));
             }
         }
     }

@@ -37,6 +37,7 @@ impl AssetManifest {
         if let Some(mask) = &self.interior_mask {
             check_mask(mask).map_err(|problem| format!("interior_mask: {problem}"))?;
         }
+        self.holes.iter().try_for_each(Hole::check)?;
         let mut names = HashSet::new();
         for Socket { name, pose } in &self.sockets {
             ensure(!name.is_empty(), || "a socket has no name".into())?;
@@ -248,6 +249,7 @@ mod tests {
             "enclose",
         );
         refused(|m| m.float.as_mut().unwrap().columns[3].area = 0.0, "float.columns[3]");
+        refused(|m| m.holes = vec![Hole { middle: Vec3::ZERO, half: Vec3::X }], "a size above 0");
         refused(|m| m.sockets.push(m.sockets[0].clone()), "two sockets");
         refused(|m| m.sockets[0].pose.rotation = DQuat::from_xyzw(0.0, 0.0, 0.0, 2.0), "length 1");
     }
