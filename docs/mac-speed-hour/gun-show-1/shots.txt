@@ -1,1 +1,2 @@
 shot 1, exit code 0, 23 s: scenarios/gun_show.scenario.ron --film side --fps 15 --start 4.8 --seconds 4.2 --loose --quality medium --mirror --width 1280 --height 720
+shot 2, exit code 0, 9 s: scenarios/gun_show.scenario.ron --film bow --fps 15 --start 8.8 --seconds 4.4 --loose --quality medium --mirror --width 1280 --height 720
