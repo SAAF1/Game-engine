@@ -33,3 +33,4 @@ In software, without a graphics card, with pieces of 5 cm:
 - The drawn surface lies up to half a cell too low, because the uppermost pieces pack closer. The skin has to add that.
 - Walls thinner than two cells can leak.
 - Air is only carried along. Pieces take none in.
+- **The close-up in a ship is unfinished and paused** ([film](../../../../../docs/pictures/2026-12-28-liquid/wave-over-the-rail-unfinished.mp4)). Falling water shows regular upright streaks, there are no drops where it tears, and the lumps it should replace are still drawn too. Pieces also hit the lid of the box, 4.1 m up. No time on a Mac is known, and 10 minutes aboard without gain or loss is untested.
