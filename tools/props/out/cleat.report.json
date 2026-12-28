@@ -1,0 +1,65 @@
+{
+  "name": "cleat",
+  "source": {
+    "file": "cleat.glb",
+    "bytes": 79248,
+    "unzippedBytes": 79248,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1639,
+    "triangles": 1240,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "cleat.glb": {
+      "bytes": 79560,
+      "sha256": "dae05e19f7afcaa1376ff0b742e49f4302c5ccca4aad15e538be3cc2db9439f6"
+    },
+    "cleat.astc.glb": {
+      "bytes": 79568,
+      "sha256": "f40df956258c3d350bed635391a1444dc39afa1b32a4d62767805e299ebe64ef"
+    },
+    "cleat.model.ron": {
+      "bytes": 492,
+      "sha256": "aad4b10817a7adb5d0c88f0411e31d99d029d66b229a78400d8b0fc6bcaeb552"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.24
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.08
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

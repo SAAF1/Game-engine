@@ -1,0 +1,66 @@
+{
+  "name": "deadeye_pair",
+  "source": {
+    "file": "deadeye_pair.glb",
+    "bytes": 189068,
+    "unzippedBytes": 189068,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 3859,
+    "triangles": 4188,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "deadeye_pair.glb": {
+      "bytes": 189432,
+      "sha256": "73e5337ce0e143f6d1e7c8bf2743aec31bf34275913eb5ee54a0ad393ee265ed"
+    },
+    "deadeye_pair.astc.glb": {
+      "bytes": 189440,
+      "sha256": "914d7809cee37d613cb1807f70b9e9350e451ff13a7be010b13b86a47f3f9618"
+    },
+    "deadeye_pair.model.ron": {
+      "bytes": 581,
+      "sha256": "0222a46b2b633bc428dbe22e95dab8181ec0408c4c85320d5958fafcdad622e3"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "rope",
+    "spar"
+  ],
+  "warnings": []
+}

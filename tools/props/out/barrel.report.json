@@ -1,0 +1,66 @@
+{
+  "name": "barrel",
+  "source": {
+    "file": "barrel.glb",
+    "bytes": 169916,
+    "unzippedBytes": 169916,
+    "nodes": 9,
+    "meshes": 9,
+    "vertices": 3405,
+    "triangles": 4072,
+    "attributes": 36,
+    "materials": 3,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "barrel.glb": {
+      "bytes": 170296,
+      "sha256": "a27c90215ead0714a775a9371943a7b93f125cb34d3a4b7da511dcc984737ad5"
+    },
+    "barrel.astc.glb": {
+      "bytes": 170304,
+      "sha256": "db5d4a45f58320b5a9f9d0dfa00adeb015ab39bc8b4673ffcbeada5684b39548"
+    },
+    "barrel.model.ron": {
+      "bytes": 533,
+      "sha256": "99c9664d903be945121bd6d4cdcdd34cfa1b506ec87b54df1fc9b10cb9726354"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 3,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

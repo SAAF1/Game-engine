@@ -1,0 +1,64 @@
+{
+  "name": "belaying_pin",
+  "source": {
+    "file": "belaying_pin.glb",
+    "bytes": 43372,
+    "unzippedBytes": 43372,
+    "nodes": 3,
+    "meshes": 3,
+    "vertices": 802,
+    "triangles": 1336,
+    "attributes": 12,
+    "materials": 1,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "belaying_pin.glb": {
+      "bytes": 43604,
+      "sha256": "ae38c6f83b98baf8b5cf5b5c51a930654bfadd22a0ed08abbf17d1487ab076fa"
+    },
+    "belaying_pin.astc.glb": {
+      "bytes": 43604,
+      "sha256": "46f3c37d76b50c4cc26a5b448df593392c16f663343cb12a738ca22f22bc7a17"
+    },
+    "belaying_pin.model.ron": {
+      "bytes": 466,
+      "sha256": "1d053b45ff1baf2e7d15c4e7b0cc1fe7fe229107423eb8c1a1469b91bc4d0f77"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 1,
+      "minScreenHeight": 0.2
+    },
+    {
+      "nodes": 1,
+      "minScreenHeight": 0.07
+    },
+    {
+      "nodes": 1,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "spar"
+  ],
+  "warnings": []
+}

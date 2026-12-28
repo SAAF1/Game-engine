@@ -1,0 +1,14 @@
+{
+  "source": "../../../out/props/deck/barrel.glb",
+  "name": "barrel",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

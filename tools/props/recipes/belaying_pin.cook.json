@@ -1,0 +1,14 @@
+{
+  "source": "../../../out/props/deck/belaying_pin.glb",
+  "name": "belaying_pin",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.2,
+    0.07,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}
