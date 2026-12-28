@@ -9,7 +9,7 @@
 use super::{
     Prepared,
     aboard::{ACROSS, ALONG, DRY, SQUARES, Wetted},
-    blows::{Blow, Blows, Known, Moments, Struck},
+    blows::{Beside, Blow, Blows, Known, Moments, Struck},
     floors::Shape,
     pools::{Pour, Poured},
     splash::NoSplashes,
@@ -250,7 +250,9 @@ impl Hull {
                     );
                     let sill = f64::from(opening.sill);
                     let place = after.point_to_world(DVec3::new(f64::from(x), sill, f64::from(z)));
-                    let height = sea[*a].height + (sea[*b].height - sea[*a].height) * part;
+                    let between = |what: fn(&Beside) -> f64| what(&sea[*a]) + (what(&sea[*b]) - what(&sea[*a])) * part;
+                    let hole = opening.lid.is_finite();
+                    let height = between(|sea| sea.height) + if hole { between(|sea| sea.presses) } else { 0.0 };
                     let over = height - place.y;
                     // Far below every opening. Most are, nearly always.
                     if over < -1.5 {
@@ -293,10 +295,13 @@ fn motion(before: &Pose, after: &Pose) -> Motion {
     Motion { linear: (after.position - before.position) / DT, angular: turned.to_scaled_axis() / DT }
 }
 
+/// How much later than the first of it the last places get any, in parts of how long it lasts.
+const LATEST: f64 = 0.5;
+
 /// What of `pour` comes down in the step that ends at `time`.
 fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
     let part = (time - pour.time) / pour.lasts;
-    if !(0.0..1.0).contains(&part) {
+    if !(0.0..1.0 + LATEST).contains(&part) {
         return;
     }
     let Squares { count, size, corner } = shape.squares;
@@ -315,29 +320,46 @@ fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
             if off < 1.0 && shape.floor[square] < SOLID {
                 // No wave is even.
                 let lumps = 1.0 + 0.5 * (at.x * 4.1 + pour.seed).sin() * (at.y * 2.7 - pour.seed * 1.7).sin();
-                squares.push((square, (1.0 - off) * lumps));
+                // The middle of it comes first, and nowhere along it at quite the same moment.
+                let wave = 0.5 + 0.5 * ((at.x + at.y) * 1.9 + pour.seed * 0.7).sin();
+                let part = part - LATEST * (0.6 * off + 0.4 * wave);
+                let now =
+                    if (0.0..1.0).contains(&part) { 12.0 * part * (1.0 - part).powi(2) * DT / pour.lasts } else { 0.0 };
+                squares.push((square, (1.0 - off) * lumps, now));
             }
         }
     }
-    let all: f64 = squares.iter().map(|(_, share)| share).sum();
-    let now = 12.0 * part * (1.0 - part).powi(2) * DT / pour.lasts;
-    let volume = pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y * now;
-    for (square, share) in squares {
-        basin.add(square, volume * share / all, [pour.speed.x, pour.speed.y], 0.9);
+    let all: f64 = squares.iter().map(|(_, share, _)| share).sum();
+    let volume = pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y;
+    for (square, share, now) in squares.into_iter().filter(|(.., now)| *now > 0.0) {
+        basin.add(square, volume * now * share / all, [pour.speed.x, pour.speed.y], 0.9);
     }
 }
 
-/// What a wave that burst against the side throws over the rail. If the sea itself stands above that, it comes in by
-/// itself.
-fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
+/// What waves that burst against one hull throw over its rail.
+fn all_thrown(blows: &[Blow], wind: DVec2) -> Vec<Pour> {
+    let pours = blows.iter().filter_map(|blow| {
+        // A wave that strikes the same place again while it still presses there has only sent up what came since.
+        let before = blows.iter().filter(|other| other.at == blow.at && other.time < blow.time);
+        let since = before.map(|other| blow.time - other.time).fold(PRESSES, f64::min);
+        thrown(blow, since, wind)
+    });
+    pours.collect()
+}
+
+/// What one of them throws over the rail that presses for so many seconds. If the sea itself stands above that, it comes
+/// in by itself.
+fn thrown(blow: &Blow, presses: f64, wind: DVec2) -> Option<Pour> {
     let comes = blow.comes(wind).filter(|_| blow.over == 0.0)?;
     // What struck each metre of the side: as high as the sea stood there, as fast as they met, for as long as it presses.
     // It is thrown up more and more slowly, so this part is still fast enough for the rail.
-    let rail = (2.0 * GRAVITY * blow.rail.max(0.0)).sqrt();
-    let struck = blow.force * (blow.high + BELOW).min(2.5) * PRESSES;
-    let clears = (1.0 - rail / blow.fastest()).clamp(0.0, 1.0);
-    // The rest falls back outside.
-    let volume = struck * clears * comes.much.min(1.0) * 2.0 * comes.half;
+    let rail = (2.0 * GRAVITY * (blow.rail - blow.heaps()).max(0.0)).sqrt();
+    let struck = blow.force * (blow.high + BELOW).min(2.5) * presses;
+    let clears = (1.0 - rail / blow.climbs().max(1e-3)).clamp(0.0, 1.0);
+    // The rest falls back outside. However hard the blow, it is a sheet that goes up and not the whole wave.
+    let much = struck * clears * comes.much;
+    let most = comes.much * presses / PRESSES;
+    let volume = much / (1.0 + much / most) * 2.0 * comes.half;
     let half = blow.faces.abs() * WIDE + blow.faces.yx().abs() * comes.half;
     Some(Pour {
         time: blow.time + comes.after + comes.flight,
@@ -400,7 +422,8 @@ pub(super) fn carry(
         }
         let hull = hulls.get_mut(name).expect("just added");
         let own = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
-        let mut pours: Vec<Pour> = own.filter_map(|blow| thrown(blow, wind)).collect();
+        let own: Vec<Blow> = own.copied().collect();
+        let mut pours = all_thrown(&own, wind);
         pours.extend(poured.on(name, now));
         if hull.play(name, &trails.2.0, known, &pours, now, most) {
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
@@ -425,7 +448,9 @@ mod tests {
         super::{blows::Piece, floors::tests::holder},
         *,
     };
+    use crate::play::{TRAIL_STEP, TrailPoint};
     use eng_core::DQuat;
+    use eng_ocean::{GerstnerOcean, SeaState, WaterSurface};
     use eng_sim::Named;
 
     const HIGH: Vec3 = Vec3::new(3.0, 3.0, 5.0);
@@ -477,6 +502,144 @@ mod tests {
         assert!(out > 0.3 && below > 0.1 && book.soaked < out + below, "{out} out, {below} below, {book:?}");
         assert!((below + out + book.soaked - book.came).abs() < 0.1, "{out} out, {below} below, {book:?}");
         assert_eq!((hull.now.held.volume, hull.now.ran.wet.iter().copied().fold(0.0, f32::max)), (0.0, 0.0));
+    }
+
+    /// The holder with its water line 0.9 m up, a metre below its floor and two below its edge, in a fresh breeze.
+    /// `goes` is how it is moved at a time on top of what the waves do to it. For the last `calm`
+    /// seconds no water touches it from outside. Calls `sees` ten times a second, last with how
+    /// high the sea or its own lean can lift what is on the floor.
+    fn at_sea([seconds, calm]: [f64; 2], goes: impl Fn(f64) -> (f64, DQuat), mut sees: impl FnMut(f64, &Hull, f64)) {
+        let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2_fresh_wind.sea.ron")).unwrap();
+        let wind = sea.wind.as_ref().unwrap();
+        let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
+        let wind = DVec2::new(sin, -cos) * wind.wind_speed_10m;
+        let ocean = GerstnerOcean::new(sea).unwrap();
+        let line = 0.9;
+        let piece = |x: f64, z: f64, out: DVec3, half: f64| {
+            Piece::at(DVec3::new(x, line, z), out).of(half, f64::from(HIGH.y) - line)
+        };
+        let mut known = Known::default();
+        for side in [1.0, -1.0] {
+            known.pieces.extend([-2.5, 2.5].map(|z| piece(3.0 * side, z, DVec3::X * side, 2.5)));
+            known.pieces.push(piece(0.0, 5.0 * side, DVec3::Z * side, 3.0));
+        }
+        let mut hull = Hull::new(holder(), &known, [LOW, HIGH]);
+        // As the sea carries it, a little late.
+        let pose = |time: f64| {
+            let at = |x: f64, z: f64| ocean.sample(x, z, (time - 0.3).max(0.0)).height;
+            let (left, right, ahead, behind) = (at(-2.0, 0.0), at(2.0, 0.0), at(0.0, -3.5), at(0.0, 3.5));
+            let (heave, turned) = goes(time);
+            let leans = DQuat::from_rotation_x(((ahead - behind) / 7.0).atan())
+                * DQuat::from_rotation_z(((right - left) / 4.0).atan());
+            let rotation = leans * turned;
+            let position = DVec3::Y * ((left + right + ahead + behind) / 4.0 + heave) - rotation * DVec3::Y * line;
+            Pose { position, rotation }
+        };
+        let step = |i: usize| {
+            let time = i as f64 * DT;
+            Arc::new(Passed { time, poses: vec![Named { name: "a".into(), value: pose(time) }] })
+        };
+        let path: VecDeque<_> = (0..((seconds + 1.0) / DT) as usize).map(step).collect();
+        let every = (TRAIL_STEP / DT).round() as usize;
+        let point = |step: &Arc<Passed>| TrailPoint { time: step.time, pose: step.poses[0].value, sailed: 0.0 };
+        let trail: Vec<_> = path.iter().step_by(every).map(point).collect();
+        for tenth in 10..(seconds * 10.0) as usize {
+            let now = tenth as f64 / 10.0;
+            let until = trail.partition_point(|point| point.time <= now);
+            known.watch(&ocean, &trail[..until], now);
+            if now > seconds - calm {
+                known = Known::default();
+            }
+            let pours = all_thrown(&known.blows(now), wind);
+            assert!(hull.play("a", &path, &known, &pours, now, usize::MAX), "at {now} s");
+            let ground = (hull.shape.floor.iter()).filter(|floor| **floor < SOLID && **floor > 1.0);
+            let sill = f64::from(ground.copied().fold(f32::INFINITY, f32::min));
+            let corners = [(-3.0, -5.0), (3.0, -5.0), (-3.0, 5.0), (3.0, 5.0)];
+            // How high the sea stands above its floor anywhere around it, with all that a wall can add to a crest.
+            let pose = pose(now);
+            let over = corners.map(|(x, z)| {
+                let place = pose.point_to_world(DVec3::new(x, sill, z));
+                let height = ocean.sample(place.x, place.z, now).height;
+                height + height.max(0.0) - place.y
+            });
+            // Or how far what is in it can run down from one corner to another.
+            let floor = corners.map(|(x, z)| pose.point_to_world(DVec3::new(x, sill, z)).y);
+            let falls = floor.into_iter().fold(f64::MIN, f64::max) - floor.into_iter().fold(f64::MAX, f64::min);
+            sees(now, &hull, over.into_iter().fold(falls, f64::max));
+        }
+    }
+
+    #[test]
+    fn a_breeze_leaves_it_nearly_dry_for_minutes() {
+        let mut most = 0.0_f64;
+        at_sea(
+            [180.0, 0.0],
+            |_| (0.0, DQuat::IDENTITY),
+            |_, hull, _| {
+                most = most.max(hull.now.held.volume);
+            },
+        );
+        // 2 cm, if all of it lay evenly on its 60 m².
+        assert!(most < 1.2, "{most} m³");
+    }
+
+    /// Bows that swing in step with the waves do dip, and take some over. That is a sheet at each blow, however hard, it
+    /// is counted once, and it runs off again.
+    #[test]
+    fn plunging_into_a_breeze_it_ships_some_and_loses_it_again() {
+        let ends = 60.0;
+        let swings = |time: f64| {
+            let part = ((ends - time) / 4.0).clamp(0.0, 1.0);
+            let turn = std::f64::consts::TAU * time / 4.0;
+            (0.5 * part * turn.sin(), DQuat::from_rotation_x(0.2 * part * (turn + 0.8).sin()))
+        };
+        let (mut most, mut highest, mut left, mut recent) = (0.0_f64, 0.0_f64, 0.0, VecDeque::from([0.0; 30]));
+        at_sea([ends + 60.0, 60.0], swings, |now, hull, over| {
+            recent.pop_front();
+            recent.push_back(over);
+            let book = hull.now.basin.book();
+            let volume = hull.now.held.volume;
+            assert!((book.came - book.left - volume).abs() < 0.01 * book.came.max(0.01), "{book:?}, {volume} at {now}");
+            let deepest = hull.now.held.steps[1].iter().zip(&hull.shape.floor).filter(|(_, floor)| **floor > 1.0);
+            let deepest = f64::from(deepest.map(|(square, _)| square.depth).fold(0.0, f32::max));
+            let sea = recent.iter().copied().fold(0.0, f64::max);
+            assert!(deepest < sea + 0.3, "{deepest} m deep, which nothing could lift more than {sea} m, at {now} s");
+            (most, highest, left) = (most.max(volume), highest.max(deepest), volume);
+        });
+        println!("at most {most:.2} m³, {highest:.2} m deep, {left:.3} m³ a minute later");
+        assert!((0.3..12.0).contains(&most), "{most} m³");
+        // Under a centimetre, with only two small holes for the whole floor.
+        assert!(left < 0.1 * most, "{left} of {most} m³ left");
+    }
+
+    /// One wave that is seen to strike three times within a second is still one wave.
+    #[test]
+    fn a_wave_is_counted_once() {
+        let blow = |time: f64| Blow {
+            time,
+            place: DVec3::Y,
+            outward: DVec2::X,
+            half: 1.0,
+            force: 4.5,
+            slams: 0.0,
+            velocity: DVec3::ZERO,
+            rail: 1.5,
+            seed: 3.0,
+            at: DVec2::X,
+            faces: DVec2::X,
+            stood: 0.0,
+            flares: 0.0,
+            over: 0.0,
+            high: 1.0,
+        };
+        let sum = |blows: &[Blow]| {
+            let each = |pour: Pour| pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y;
+            all_thrown(blows, DVec2::ZERO).into_iter().map(each).sum::<f64>()
+        };
+        let (one, three) = (sum(&[blow(1.0)]), sum(&[blow(1.0), blow(1.3), blow(1.6)]));
+        assert!(one > 0.3 && (1.3 * one..1.7 * one).contains(&three), "{one} and {three} m³");
+        let apart = sum(&[blow(1.0), blow(5.0), Blow { at: DVec2::Y, ..blow(5.2) }]);
+        assert!((apart - 3.0 * one).abs() < 1e-9, "other waves and other places count in full");
     }
 
     #[test]

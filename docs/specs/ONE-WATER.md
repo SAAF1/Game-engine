@@ -1,0 +1,60 @@
+# One water: the trial
+
+**State:** second plan, 2026-12-28. The first (six forms, see this file's history) was itself a pile of systems. Nothing here replaces [WATER-ABOARD](./WATER-ABOARD.md) until it is measured on the Mac, seen in motion and accepted by `@saaf1`.
+
+`@saaf1`: "make this real water particles in a single not hodge podge system ... we don't want to end up back where we are with unreal water and hodge podge of systems duct taped together". Also: "looks like a curtain, not like liquid, especially around the hatch".
+
+Two searches that didn't know of each other came to the same answer: [ours](../research/deep-water/DESIGN.md), with a small prototype and [pictures](../pictures/2026-12-28-one-water), and [Gemini's](../research/round24/1-answer.md).
+
+## The idea
+**All loose water is one kind of thing: pieces of a few litres. The processor moves them, and they are the only truth. The card only draws them.** A millilitre is in exactly one of three forms:
+
+| Form | What | Where |
+|---|---|---|
+| **Sea** | The wave formula ships float on, with dents and rings where water left or came back | `eng-ocean`, as today |
+| **Pieces** | Everything loose: over the rail, in the air, on deck, down a hatch, in the hold, out of a scupper | New, in `eng-ocean`. Knows neither Bevy, ships nor weather |
+| **Wet** | What sticks to wood, cloth and skin | `film.rs`, fed by pieces only |
+
+**Beads** are how a piece is drawn: 2 to 64 each, by distance. They hold no water, decide nothing, are read by nobody and stay within 50 cm of their piece. So they aren't a fourth form.
+
+**Why it is cheap:** the first liquid got its pressure from springiness and touched every piece 4 times a picture, with 27 cells each. On the Mac pieces are dear, cells nearly free. Here pressure is worked out in the cells, once a step, and each piece is touched once, with 8 cells.
+
+**The handover:** what stands above a sill, or is thrown by a hit or a breaking crest, leaves the sea as pieces with the same amount and speed, and the sea gets a dent. A piece that is under the sea and outside a hull gives its amount and push back as a ring. One function, `move(millilitres, from, to)`, is the only way water changes its form. Whole numbers.
+
+## What we decided between the two
+| | Choice | Why |
+|---|---|---|
+| Cells and pieces | 20 cm and 2 l to start, both plain settings. Try 25 cm and 4 l | The first is tried, the second is half as dear |
+| Pressure | "No cell fuller than full, never pull", as in the prototype, then a second round for crowding | The book balanced over 150 s and 72 m³; a longer run (216 s) didn't blow up, but its book was not checked |
+| Merging pieces | Only in flooded holds, 8 l, by place, never by camera. Later | Gemini tried it for the whole ship and dropped it: a deck wave has no deep water |
+| Beads | Set on the water level read from the cells where water lies; carried by the cells' speed where it flies | The first turned pebbles into water in our pictures. The second is Gemini's cure for upright streaks |
+| Tearing | From where the pieces are. **No cut-out pattern** over a finished sheet until everything else has failed | A pattern of holes is the old fault again: paint instead of water |
+| More cores | Several for one ship only if one is too slow | Simpler |
+
+## Tests, most doubtful first
+| # | Test | Go if | Who |
+|---|---|---|---|
+| 1 | **Look and drawing cost.** A recorded run drawn in the engine: deck wave and hatch fall from 1 m, 150,000 beads, all passes | At most 2.5 ms on the Mac. No curtain, balls, jelly or cut-out holes | Drawing |
+| 2 | **The processor on the Mac.** 10,000 pieces; 60 m³ in a hold; four ships at once | At most 3.5, 5 and 6 ms a step | Pieces |
+| 3 | **Rest and book.** 10 minutes rolling, then still | 0 ml lost, level within 2 cm, no jitter | Pieces |
+| 4 | **The joint at the rail**, with the real sea and hull | Nobody can point to it | Both |
+| 5 | **Same answer** on Mac and server, 10 minutes | Same check number | Pieces |
+| 6 | **Push on hull and men** | Weight within 5% of amount times density | Pieces |
+| 7 | **Steep**: 60 degrees, then over | No leaks, level stays flat | Pieces |
+| 8 | **Swap and delete**, storm and battle | At most 3 ms net, the old files gone, `@saaf1` has seen the film | Lead |
+
+If 1 fails after honest tuning, draw the falling part from a small 3D grid of density; the truth stays as it is. If 2 fails by more than two times, stop and think again.
+
+## Rules
+- **Three forms.** A new water file that is none of them is refused.
+- Every drawn drop names its piece. Foam is air a piece carries: hits add it, time takes it away. Curtains, crowns, puddles and drips have no code of their own.
+- Plain inputs: walls, openings, pull and turning, wind, water put in (place, amount, speed, time). A cannonball, a waterfall or a giant uses the same.
+- Weight, depth, speed and push are known on the processor in every step, the same on every machine. Nothing is read back from the card.
+- Off by default. **What it replaces goes in the same change that replaces it:** `basin`, `lumps`, `held`, `aboard*`, `splash`, `drops`, `spray`, `spouts`, `pools`, the drawn half of `blows`, `liquid/`. About 7,000 lines.
+
+## Kept from before
+**Not merged, waiting:** `night/swell` a1578322 (take the fix in cf145b1f: crests missed after time was set back), `night/splash` 05e891a5, `night/deck` fb786779 (take the shader check in 954f6ceb), `night/liquid` 3ec27ae9 (its walls as distances and its one skin may serve again).
+
+**A fault to mend here:** in rain, water in the air vanishes before the sky. Far rain goes by depth and see-through water writes none.
+
+**For the sea, separately:** waves that shade each other, near, middle and far sea as separate programs, half-size numbers in the coloring. From Gemini's [drawing tricks](../research/water-rendering-tricks.md).

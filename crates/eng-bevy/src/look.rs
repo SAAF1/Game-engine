@@ -134,6 +134,8 @@ fn sun(light: Light) -> Sun {
         Light::Morning => (Vec3::new(-1.0, -0.35, 0.2), lux::RAW_SUNLIGHT, 13.4),
         Light::Sunset => (Vec3::new(1.0, -0.12, 0.2), lux::RAW_SUNLIGHT, 12.0),
         Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 2_500.0, 11.2),
+        // The moon. From the side of the sunset, so that views made for one suit the other.
+        Light::Night => (Vec3::new(1.0, -0.36, 0.2), 1.0, -0.3),
     };
     Sun { direction, lux, ev100 }
 }

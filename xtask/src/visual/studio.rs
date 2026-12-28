@@ -37,7 +37,7 @@ pub struct SnapArgs {
     /// Seconds into the scenario
     #[arg(long, value_parser = number)]
     at: Option<f64>,
-    /// noon, morning, sunset or overcast
+    /// noon, morning, sunset, overcast or night
     #[arg(long)]
     light: Option<String>,
     /// low or medium

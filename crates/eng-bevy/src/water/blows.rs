@@ -31,7 +31,7 @@ const LOOK: f64 = 0.1;
 /// the last, which is where the next point takes over.
 const LOOKS: usize = 7;
 /// How much higher a crest gets where a hull stops it: this part of its height above calm water. A long smooth wall that
-/// no water gets round would double it.
+/// no water gets round would double it. Where a hull only dips into the sea, none is stopped.
 const PILES: f64 = 0.8;
 /// Water that meets a hull more gently than this only laps at it, m/s.
 const GENTLE: f64 = 0.6;
@@ -70,6 +70,10 @@ impl Piece {
     pub fn at(middle: DVec3, outward: DVec3) -> Self {
         Self { middle, outward, half: 1.0, rail: 1.0, flares: 0.0 }
     }
+
+    pub fn of(self, half: f64, rail: f64) -> Self {
+        Self { half, rail, ..self }
+    }
 }
 
 /// A wave hit a hull.
@@ -103,10 +107,14 @@ pub struct Blow {
     pub high: f64,
 }
 
-/// The sea beside one piece of a hull at one moment: its height with what piles up against the hull, and how fast its water moves, in the world.
+/// The sea beside one piece of a hull at one moment: its height with what piles up against the hull, and how fast its
+/// water moves, in the world.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Beside {
     pub height: f64,
+    /// How hard it presses on a hole in the hull besides, as metres of water. It doesn't stand that high: what a blow
+    /// sends up the side is a [`Blow`]'s own.
+    pub presses: f64,
     pub speed: Vec3,
 }
 
@@ -117,6 +125,18 @@ impl Blow {
         let luck = 0.75 + 0.6 * (self.seed * 0.618_034).fract();
         // A bow that falls onto a wave shuts it in on both sides, and it bursts out.
         (4.2 * luck * self.force.powf(1.3) * (1.0 + 0.3 * self.slams)).min(13.0 + 2.5 * self.slams)
+    }
+
+    /// How fast the body of it goes up the side, m/s. Only the drops get to be faster: a wave that a wall stops turns
+    /// upward with about twice the speed at which they met.
+    pub fn climbs(&self) -> f64 {
+        2.0 * self.force * (1.0 + 0.3 * self.slams)
+    }
+
+    /// How much higher the sea gets at the side because the hull stops it, metres. What a
+    /// blow throws up starts from there.
+    pub fn heaps(&self) -> f64 {
+        heaps(self.high, self.place.y)
     }
 
     /// How far up the planks it has been `ago` seconds later, from the water.
@@ -177,11 +197,21 @@ impl Blow {
         let meets = (DVec2::new(self.velocity.x, self.velocity.z) - wind * PUSHED).dot(self.outward);
         let inward = meets + RUNS_ON * self.force;
         let over = self.over.min(1.5);
-        let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
+        let above = self.climbs().powi(2) / (2.0 * GRAVITY) + self.heaps() - self.rail;
+        let hard = (above / 3.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
+        // What a bow that comes down on the sea presses aside goes away from her.
+        let stays = 1.0 - 0.6 * self.slams;
         let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
-            (0.0, self.over + BULWARK, 1.2 + over, 1.5 + 0.9 * over, 0.8 + 0.6 * over, 0.25 + 0.6 * over)
+            (0.0, self.over + BULWARK, 1.4 + over, 2.4 + 0.9 * over, 0.8 + 0.6 * over, 0.25 + 0.6 * over)
         } else if hard > 0.05 {
-            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 1.3 + 1.1 * hard, 0.6 + 0.6 * hard, 0.15 + 0.65 * hard)
+            (
+                self.rail.max(0.0),
+                BULWARK,
+                2.8 + 2.2 * hard,
+                2.1 + 1.3 * hard,
+                0.6 + 0.6 * hard,
+                (0.1 + 0.7 * hard) * stays,
+            )
         } else {
             return None;
         };
@@ -236,6 +266,12 @@ fn pieces(sides: &Sides, mask: &MaskMesh) -> Vec<Piece> {
     let (from, to) = (at(1, 0.97), at(0, 0.97));
     all.push(piece(from.with_z(sides[STATIONS - 1].z), to.with_z(sides[STATIONS - 1].z), DVec3::Z, 0.0));
     all
+}
+
+/// How much higher a crest gets where a hull stops it, from how far it stands above the hull's line and above calm water,
+/// metres. It can't go on, so it is thrown back.
+fn heaps(above: f64, crest: f64) -> f64 {
+    PILES * above.min(crest).max(0.0)
 }
 
 /// How long after its trail point a look is worked out, seconds. A blow can only be told by the look after it, so that
@@ -311,10 +347,9 @@ impl Course {
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
                 high: above.max(0.0),
             };
-            // A crest that can't go on is thrown back and stands higher than it did, and what runs into the hull climbs
-            // it until it has lost its speed.
-            let piles = PILES * above.max(0.0) + blow.force * blow.force / (2.0 * GRAVITY);
-            (blow, Beside { height: sea.height + piles, speed: sea.velocity.as_vec3() })
+            let height = sea.height + heaps(above, sea.height);
+            let presses = blow.force * blow.force / (2.0 * GRAVITY);
+            (blow, Beside { height, presses, speed: sea.velocity.as_vec3() })
         };
         pieces.iter().enumerate().map(look).unzip()
     }
@@ -410,13 +445,21 @@ impl Known {
         let (a, b) = (stretch.seas.get(first)?, stretch.seas.get(first + 1)?);
         let mix = |(a, b): (&Beside, &Beside)| Beside {
             height: a.height + (b.height - a.height) * part,
+            presses: a.presses + (b.presses - a.presses) * part,
             speed: a.speed.lerp(b.speed, part as f32),
         };
         Some(a.iter().zip(b).map(mix).collect())
     }
 
-    fn blows(&self, now: f64) -> Vec<Blow> {
+    pub fn blows(&self, now: f64) -> Vec<Blow> {
         self.stretches.iter().flat_map(|stretch| &stretch.found).copied().filter(|blow| blow.time <= now).collect()
+    }
+
+    /// All there is to know until `now` of one that went along `trail`.
+    #[cfg(test)]
+    pub fn watch(&mut self, ocean: &dyn WaterSurface, trail: &[TrailPoint], now: f64) {
+        self.follow(trail.iter().copied(), now);
+        look_out(ocean, std::iter::once(self), now, usize::MAX);
     }
 }
 

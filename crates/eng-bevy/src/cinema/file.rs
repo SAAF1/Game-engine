@@ -249,7 +249,8 @@ impl LookFile {
         for (i, choice) in self.skies.iter().enumerate() {
             choice.grade.map_or(Ok(()), |grade| grade.check())?;
             within("turn", choice.turn, -360.0, 360.0)?;
-            within("ev100", choice.ev100, 0.0, 20.0)?;
+            // A moonlit night is below 0.
+            within("ev100", choice.ev100, -4.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
             if choice.clear_m >= choice.visibility_km * 1000.0 {

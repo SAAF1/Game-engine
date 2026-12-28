@@ -1,6 +1,7 @@
-job 45-cheaper-last-steps
-commit 5aeb680c8c80410f3df01d4b1b0f9a6406ce2a95
-note Job 44 measured almost nothing: the shader of the water on deck didn't fit the others and was refused (fixed). So: what each piece of the beach's color costs; then glow, tones and sharpness done while the small pictures are joined: is that faster on a real card? Then which savings at the beach count.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 8 --mac-test l
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test s
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 7 --mac-test m
+job 51-bigger-ships
+commit 5fa88682d50219918ce96e17983721e92b911ed9
+note What ships of Victory's size with their own files and 800 men each cost. First today's battle, to compare. In the last part, please also note whether the men move in slow motion.
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --own-models --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h

@@ -28,10 +28,13 @@ cd ~/ship-speed-hour/results-repo && git status --short && git fetch origin clau
 git show FETCH_HEAD:tools/mac-speed-test/loop.sh > ../loop.sh
 cd .. && nohup bash loop.sh ~/ship-speed-hour 120 > loop.log 2>&1 < /dev/null &
 ```
-`git status` must show nothing; commit and push what it shows first. Read `loop.sh` before you start it. It builds only commits of this project's own two working branches, stops after 120 minutes, and stops at once when the owner wants the Mac back (kill the `loop.sh` and `eng-view` that you started).
+`git status` must show nothing; commit and push what it shows first. Read `loop.sh` before you start it. The last number is how many minutes it runs: for a whole night write 600. It builds only commits of this project's own two working branches, stops when the minutes are over, and stops at once when the owner wants the Mac back (kill the `loop.sh` and `eng-view` that you started).
 
 ## 5. While it runs
 - Look at `loop.log` every minute or two. The first build takes the longest.
 - If a build fails, the end of its log is pushed by itself. If a tool is missing, put it into the folder and remove the job from `done.txt`, so that it runs again.
 - Once per job, look at the ship window: is the sea there, does it move, are there black squares? Write that into `results-repo/docs/mac-speed-hour/notes.txt`; the script pushes it with the next result.
 - After each job tell the owner in one or two plain sentences what came out. Tell them when the window is about to open, because the Mac should be left alone while it measures.
+
+## 6. When it already runs and should run longer
+Wait until `loop.log` says that it waits for a job. Then stop the `loop.sh` that you started and start it again as in part 4 with the new number. Never run two at once: they would measure each other. The lid stays open and the charger in.

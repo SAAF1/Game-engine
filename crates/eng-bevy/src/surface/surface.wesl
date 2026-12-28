@@ -35,24 +35,47 @@ struct SurfaceTerms {
 const SKEWED: mat3x3<f32> = mat3x3(0.7071068, 0.4082483, 0.5773503, -0.7071068, 0.4082483, 0.5773503, 0.0, -0.8164966, 0.5773503);
 
 /// See `wet.rs`: rain, time, the number of wet places and how wet it is everywhere. Then how far down
-/// sails are wet, and dry again. Then each place with its radius, and how wet it is.
+/// sails are wet, and dry again, and last whether to look at every place. Then each place with its radius, and how wet it is.
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var<storage, read> places: array<vec4<f32>>;
 
 /// Many small splashes add up to this and no more: it takes one that brings enough water by itself to leave puddles. The same
 /// as in `wet.rs`.
 const SOAKED = 0.7;
+/// Where `cells` of `wet.rs` begin in `places`, and how many there are along each side: which places reach where.
+const CELLS: u32 = 82;
+const COUNT = vec3<u32>(16, 4, 16);
 
 /// How wet what happened here has left this place. `ragged` is 0 on average.
 fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
+    let all = places[1].w > 0.0;
+    var near = 0xffffffffu >> (32u - u32(places[0].z));
+    if !all {
+        let cell = (here - places[CELLS].xyz) * places[CELLS + 1].xyz;
+        if any(cell < vec3(0.0)) || any(cell >= vec3<f32>(COUNT)) {
+            return 0.0;
+        }
+        let part = vec3<u32>(cell);
+        let i = (part.y * COUNT.z + part.z) * COUNT.x + part.x;
+        let two = places[CELLS + 2 + i / 2];
+        let half = vec2<u32>(select(two.xy, two.zw, (i & 1u) == 1u));
+        near = half.x | (half.y << 16u);
+    }
     var dry = 1.0;
     var most = 0.0;
-    for (var i = 0; i < i32(places[0].z); i++) {
+    while near != 0u {
+        let i = firstTrailingBit(near);
+        near &= near - 1u;
         let place = places[2 + 2 * i];
         let off = distance(here, place.xyz) / place.w + ragged;
         if off < 1.0 {
-            let wet = places[3 + 2 * i].x * (1.0 - smoothstep(0.35, 1.0, off));
+            let amount = places[3 + 2 * i].x;
+            let wet = amount * (1.0 - smoothstep(0.35, 1.0, off));
             dry *= 1.0 - wet;
             most = max(most, wet);
+            // The wettest come first, so no other one can add anything.
+            if amount <= SOAKED && 1.0 - dry >= max(most, SOAKED) && !all {
+                break;
+            }
         }
     }
     return min(1.0 - dry, max(most, SOAKED));
@@ -367,7 +390,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     // Water soaks in, lies on top as a film that shines, and stands in puddles on level places.
     var wet = select(places[0].w, 0.0, down >= 0.0);
-    if places[0].z > 0.0 {
+    if places[0].z > 0.0 && outside > 0.0 {
         wet = max(wet, splashed(in.world_position.xyz, 0.9 * (broad - 0.5) + 0.35 * (patches - 0.5)));
     }
     wet *= outside;

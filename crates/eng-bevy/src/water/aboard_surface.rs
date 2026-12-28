@@ -56,7 +56,7 @@ pub struct Surfaces(HashMap<String, Drawn>);
 
 struct Drawn {
     entity: Entity,
-    material: Handle<DeckWater>,
+    material: Handle<LooseWater>,
     squares: Handle<ShaderBuffer>,
     /// Near and far.
     meshes: [Handle<Mesh>; 2],
@@ -85,7 +85,7 @@ struct DeckTerms {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
-pub struct DeckWater {
+pub struct LooseWater {
     // The same numbers as in `WaterMaterial`, because the shader shares its functions.
     #[uniform(0)]
     sea: SeaTerms,
@@ -112,7 +112,7 @@ fn shader() -> ShaderRef {
     ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("aboard_surface.wesl")).with_source("embedded"))
 }
 
-impl Material for DeckWater {
+impl Material for LooseWater {
     fn vertex_shader() -> ShaderRef {
         shader()
     }
@@ -156,7 +156,7 @@ impl Material for DeckWater {
 
 pub fn build(app: &mut App) {
     embedded_asset!(app, "aboard_surface.wesl");
-    app.add_plugins(MaterialPlugin::<DeckWater>::default())
+    app.add_plugins(MaterialPlugin::<LooseWater>::default())
         .init_resource::<Surfaces>()
         .add_systems(
             Update,
@@ -320,7 +320,7 @@ pub(super) fn lay(
     (loose, frame, origin, look): (Res<Loose>, Res<CurrentFrame>, Res<Origin>, Option<Res<Look>>),
     mut surfaces: ResMut<Surfaces>,
     (mut meshes, mut buffers): (ResMut<Assets<Mesh>>, ResMut<Assets<ShaderBuffer>>),
-    (mut materials, seas): (ResMut<Assets<DeckWater>>, Res<Assets<WaterMaterial>>),
+    (mut materials, seas): (ResMut<Assets<LooseWater>>, Res<Assets<WaterMaterial>>),
     water: Query<(&super::Water, &MeshMaterial3d<WaterMaterial>)>,
     things: Query<(Entity, &Thing)>,
     camera: Query<&Transform, With<SceneCamera>>,
@@ -377,7 +377,7 @@ pub(super) fn lay(
             let mut first = now.clone();
             first.extend(&rails);
             let squares = buffers.add(ShaderBuffer::new(first, RenderAssetUsages::all()));
-            let material = materials.add(DeckWater {
+            let material = materials.add(LooseWater {
                 sea: sea.sea.clone(),
                 ripples_0: sea.ripples_0.clone(),
                 ripples_1: sea.ripples_1.clone(),
@@ -440,7 +440,7 @@ pub(super) fn lay(
 }
 
 /// Large things that the water mirrors. Where they are is known only once everything has moved.
-fn mirror(surfaces: Res<Surfaces>, large: Res<FlatsNear>, mut materials: ResMut<Assets<DeckWater>>) {
+fn mirror(surfaces: Res<Surfaces>, large: Res<FlatsNear>, mut materials: ResMut<Assets<LooseWater>>) {
     for drawn in surfaces.0.values().filter(|drawn| drawn.shown) {
         if let Some(mut material) = materials.get_mut(&drawn.material) {
             material.deck.large = *large;

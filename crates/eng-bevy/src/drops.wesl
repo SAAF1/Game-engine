@@ -45,7 +45,8 @@ fn drops(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, time: f32, rain: f32) -> D
         let reach = select(0.21, 0.105, small);
         let life = select(LIFE, 0.55 * LIFE, small);
         let length_of = select(0.055, 0.03, small);
-        let shift = array(vec2(0.0), vec2(0.27, 0.23), vec2(0.06, 0.17), vec2(0.19, 0.04))[layer];
+        let other = layer % 2u == 1u;
+        let shift = select(select(vec2(0.0), vec2(0.27, 0.23), other), select(vec2(0.06, 0.17), vec2(0.19, 0.04), other), small);
         let spot = (at + shift) * cells;
         let cell = floor(spot);
         let own = vec2<u32>(vec2<i32>(cell)) & vec2(u32(1024.0 * cells) - 1u);

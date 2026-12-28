@@ -9,7 +9,7 @@ cargo xtask view scenarios/fake.scenario.ron --fake   # a window with a free cam
 cargo xtask shaders                                   # our shaders through this system's own compiler
 cargo xtask external                                  # a separate project that uses the last commit through git
 ```
-`shot` and `view` take `--quality low|medium` and `--light noon|morning|sunset|overcast`.
+`shot` and `view` take `--quality low|medium` and `--light noon|morning|sunset|overcast|night`.
 For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It prints where the time went.
 
 | Module | Does |
@@ -18,6 +18,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `play` | Steps a simulation and blends between steps |
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `look` | Sun, sky, haze, exposure and the quality presets |
+| `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |
 | `cinema` | The new look: scanned skies, smoothing over frames, film. [Below](#the-new-look) |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
 | `bench` | Frame times of every camera, as a text report |
@@ -27,6 +28,17 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 `character` gives skin, eyes, hair and cloth their own materials. Load a man from `tools/characters` like any glTF scene: his materials say in their extras what they are, and are swapped as he is spawned. `CharacterDetail` picks high, low or Bevy's plain material. It reads the scene's lights, so nothing about him is set per light. What darkens a nostril is his own baked sheet, not the shading found in the picture, which would turn whole feet beside a deck dark red ([before and after](../../docs/pictures/2026-12-27-night/men/5-feet-before-after.jpg)).
 
 People of a scenario who share a model get `Looks`: height, build, bearing, step, a hat, a cap or neither, and the colours of skin, hair and clothes, all from the man's name, so he is the same man near, far and after a jump in time ([before and after](../../docs/pictures/2026-12-27-night/men/6-many-men-before-after.jpg), [the same five men at four levels](../../docs/pictures/2026-12-27-night/men/7-same-men-at-four-levels.jpg)). What there is to choose from stands in the model's materials (`add_hats` and `add_dyes` in [`tools/characters`](../../tools/characters/README.md)). His number travels in the `MeshTag` of his meshes, so all share their materials and are drawn together. A hat is one more part on his head, hidden on men without one (`NotWorn`). Whoever has a model of his own stays as it was made. Faces are still the same.
+
+## Lamps
+```ron
+lamps: [
+    (name: "stern", follow: FollowPose("ship"), position: (0.0, 3.75, 16.15), lumens: 400.0, size: 0.34, reach: 60.0),
+]
+```
+Any scenario can have them, standing in the world or carried by an object. They burn only at `Night`, unless `burns` lists other lights.
+The sea shows each as a broken path of light (`water/lamplight.wesl`), because the water's own highlight is shaped to fit the sun alone.
+`shadows: true` draws whatever is within `reach` again in up to six directions. On a ship, which is made of few big pieces, a shorter
+`reach` saves nothing: one lamp there costs 0.7 to 1.8 million triangles a picture. Use it for one. Quality `low` has no lamp shadows.
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does
