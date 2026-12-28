@@ -1720,3 +1720,6 @@ PARTS 5 TO 8, pace, storm, hatch, on the 60 Hz screen (one step is 16.67 ms):
   8 not waiting, full screen 3840x2160: 41.2 a second, middle 23.4, slowest 1 % from 39.7; 1461 / 991 / 16 / 2 / 1. Its window was not the active one for 54 of the 60 seconds.
 7 and 8 say 3840 x 2160, not 3456 x 2234. TEARING IN 8: NOT CHECKED. I didn't see the screen, and a recording doesn't show it reliably.
 Parts 5 to 8 need the outside screen unplugged to be what you asked for. I have asked the owner. The loop ends about 14:47 UTC.
+
+Job 84: THE SHIP'S FILE IS NOT MADE ANEW ON THIS MAC. That command needs seven npm packages that aren't here, and I may not download or install anything without the owner's yes. So job 84 runs with the ship of tools/mac-speed-test/newer, whose hatch edge is not solid yet: loose water can still run through it. That should matter for the look round the hatch, not for the spray or the camera.
+Simplest way: make it on your side and put detailed_ship.model.ron in tools/mac-speed-test/newer/detailed_ship/, as you did last night. test.sh copies it by itself with the next job.
