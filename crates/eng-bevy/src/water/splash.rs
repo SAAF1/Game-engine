@@ -546,7 +546,8 @@ fn throw(
     prepared: Res<Prepared>,
     (data, frame, origin, trails): (Res<SceneData>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     (look, haze): (Option<Res<Look>>, Res<Air>),
-    (off, whole, blows, spouts, tossed): (Res<NoSplashes>, Res<WholeCards>, Res<Blows>, Res<Spouts>, Res<Tossed>),
+    (off, whole): (Res<NoSplashes>, Res<WholeCards>),
+    (blows, spouts, tossed): (Res<Blows>, Res<Spouts>, Res<Tossed>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
     mut materials: ResMut<Assets<DropsMaterial>>,
@@ -931,9 +932,9 @@ mod tests {
         };
         // How far from the middle of a tile it is thicker than `least`, as a part of half a card, which shows 0.98 of it.
         let reach = |n: usize, least: f32| {
-            let there = (0..tile * tile).map(|i| (i % tile, i / tile)).filter(|(x, y)| {
-                f32::from(thick(n % 4 * tile + x, n / 4 * tile + y)) / 255.0 >= least
-            });
+            let there = (0..tile * tile)
+                .map(|i| (i % tile, i / tile))
+                .filter(|(x, y)| f32::from(thick(n % 4 * tile + x, n / 4 * tile + y)) / 255.0 >= least);
             let off = |i: usize| ((i as f32 + 0.5) * 2.0 / tile as f32 - 1.0).abs() / 0.98;
             there.fold(Vec2::ZERO, |most, (x, y)| most.max(Vec2::new(off(x), off(y))))
         };
