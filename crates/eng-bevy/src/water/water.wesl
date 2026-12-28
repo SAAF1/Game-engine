@@ -1930,6 +1930,17 @@ fn glint_shape(
     return vec2(max(exp(-steep) * bevys, 0.02), exp(-steep) / (3.14159 * spread));
 }
 
+/// The first number of `glint_shape` for water near the eye that is no sea, with no single points in it.
+fn smooth_glint(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
+    if lights.n_directional_lights == 0u {
+        return 1.0;
+    }
+    let half_way = saturate(dot(normal, normalize(to_eye + lights.directional_lights[0].direction_to_light)));
+    let up = max(half_way * half_way, 0.001);
+    let steep = (1.0 - up) / (up * max(pow(roughness, 4.0), 1e-6));
+    return max(exp(-steep) * (1.0 + steep) * (1.0 + steep), 0.02);
+}
+
 /// The sun on far water. Ripples there hide those of their sides that lean away from the eye, so the surface seen leans
 /// towards it and away from a low sun, and Bevy lights nothing that does. But some sides mirror the sun all the same.
 @if(!SEA_NO_GLINTS)

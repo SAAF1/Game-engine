@@ -1,5 +1,4 @@
-job 46-does-it-still-climb
-commit b62521e33cb27dbc2b2f73d2a21b24acc1ba09d9
-note Water that had left the deck was still kept, counted and drawn inside the ship's sides; that is mended and the old thin pools are gone. Does a picture still take longer after five minutes than at first?
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test u
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test u
+job 47-open-sea-without-the-shore
+commit 883557cc0a3b8ba1dca159984c7c312378b353a9
+note Open sea now has its own program without the shore's lines. Is that faster? And what do open water and the beach's water each cost?
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test g
