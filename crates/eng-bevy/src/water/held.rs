@@ -336,18 +336,30 @@ fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
     }
 }
 
-/// What a wave that burst against the side throws over the rail. If the sea itself stands above that, it comes in by
-/// itself.
-fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
+/// What waves that burst against one hull throw over its rail.
+fn all_thrown(blows: &[Blow], wind: DVec2) -> Vec<Pour> {
+    let pours = blows.iter().filter_map(|blow| {
+        // A wave that strikes the same place again while it still presses there has only sent up what came since.
+        let before = blows.iter().filter(|other| other.at == blow.at && other.time < blow.time);
+        let since = before.map(|other| blow.time - other.time).fold(PRESSES, f64::min);
+        thrown(blow, since, wind)
+    });
+    pours.collect()
+}
+
+/// What one of them throws over the rail that presses for so many seconds. If the sea itself stands above that, it comes
+/// in by itself.
+fn thrown(blow: &Blow, presses: f64, wind: DVec2) -> Option<Pour> {
     let comes = blow.comes(wind).filter(|_| blow.over == 0.0)?;
     // What struck each metre of the side: as high as the sea stood there, as fast as they met, for as long as it presses.
     // It is thrown up more and more slowly, so this part is still fast enough for the rail.
     let rail = (2.0 * GRAVITY * (blow.rail - blow.heaps()).max(0.0)).sqrt();
-    let struck = blow.force * (blow.high + BELOW).min(2.5) * PRESSES;
+    let struck = blow.force * (blow.high + BELOW).min(2.5) * presses;
     let clears = (1.0 - rail / blow.climbs().max(1e-3)).clamp(0.0, 1.0);
     // The rest falls back outside. However hard the blow, it is a sheet that goes up and not the whole wave.
     let much = struck * clears * comes.much;
-    let volume = much / (1.0 + much / comes.much) * 2.0 * comes.half;
+    let most = comes.much * presses / PRESSES;
+    let volume = much / (1.0 + much / most) * 2.0 * comes.half;
     let half = blow.faces.abs() * WIDE + blow.faces.yx().abs() * comes.half;
     Some(Pour {
         time: blow.time + comes.after + comes.flight,
@@ -410,7 +422,8 @@ pub(super) fn carry(
         }
         let hull = hulls.get_mut(name).expect("just added");
         let own = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
-        let mut pours: Vec<Pour> = own.filter_map(|blow| thrown(blow, wind)).collect();
+        let own: Vec<Blow> = own.copied().collect();
+        let mut pours = all_thrown(&own, wind);
         pours.extend(poured.on(name, now));
         if hull.play(name, &trails.2.0, known, &pours, now, most) {
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
@@ -537,7 +550,7 @@ mod tests {
             if now > seconds - calm {
                 known = Known::default();
             }
-            let pours: Vec<Pour> = known.blows(now).iter().filter_map(|blow| thrown(blow, wind)).collect();
+            let pours = all_thrown(&known.blows(now), wind);
             assert!(hull.play("a", &path, &known, &pours, now, usize::MAX), "at {now} s");
             let ground = (hull.shape.floor.iter()).filter(|floor| **floor < SOLID && **floor > 1.0);
             let sill = f64::from(ground.copied().fold(f32::INFINITY, f32::min));
@@ -597,6 +610,36 @@ mod tests {
         assert!((0.3..12.0).contains(&most), "{most} m³");
         // Under a centimetre, with only two small holes for the whole floor.
         assert!(left < 0.1 * most, "{left} of {most} m³ left");
+    }
+
+    /// One wave that is seen to strike three times within a second is still one wave.
+    #[test]
+    fn a_wave_is_counted_once() {
+        let blow = |time: f64| Blow {
+            time,
+            place: DVec3::Y,
+            outward: DVec2::X,
+            half: 1.0,
+            force: 4.5,
+            slams: 0.0,
+            velocity: DVec3::ZERO,
+            rail: 1.5,
+            seed: 3.0,
+            at: DVec2::X,
+            faces: DVec2::X,
+            stood: 0.0,
+            flares: 0.0,
+            over: 0.0,
+            high: 1.0,
+        };
+        let sum = |blows: &[Blow]| {
+            let each = |pour: Pour| pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y;
+            all_thrown(blows, DVec2::ZERO).into_iter().map(each).sum::<f64>()
+        };
+        let (one, three) = (sum(&[blow(1.0)]), sum(&[blow(1.0), blow(1.3), blow(1.6)]));
+        assert!(one > 0.3 && (1.3 * one..1.7 * one).contains(&three), "{one} and {three} m³");
+        let apart = sum(&[blow(1.0), blow(5.0), Blow { at: DVec2::Y, ..blow(5.2) }]);
+        assert!((apart - 3.0 * one).abs() < 1e-9, "other waves and other places count in full");
     }
 
     #[test]
