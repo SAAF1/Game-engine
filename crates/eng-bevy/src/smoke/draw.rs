@@ -20,7 +20,7 @@ use bevy::{
     image::{CompressedImageFormats, ImageSampler, ImageSamplerDescriptor, ImageType},
     prelude::*,
     render::{
-        Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
+        Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
         extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
         render_asset::RenderAssets,
         render_resource::{
@@ -155,7 +155,7 @@ impl Plugin for SmokePlugin {
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .init_resource::<PuffBuffer>()
-            .init_resource::<Corners>()
+            .add_systems(RenderStartup, corners)
             .add_systems(ExtractSchedule, extract)
             .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
             // Over glass and spray too: most of both is behind it.
@@ -171,19 +171,17 @@ struct PuffBuffer(StorageBuffer<Vec<Puff>>);
 #[derive(Resource)]
 struct Corners(Buffer);
 
-impl FromWorld for Corners {
-    fn from_world(world: &mut World) -> Self {
-        let square = |i: u16| {
-            let first = i / 4 * 5 + i % 4;
-            [first, first + 1, first + 5, first + 5, first + 1, first + 6]
-        };
-        let all: Vec<u8> = (0..16).flat_map(square).flat_map(u16::to_le_bytes).collect();
-        Self(world.resource::<RenderDevice>().create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("smoke_corners"),
-            contents: &all,
-            usage: BufferUsages::INDEX,
-        }))
-    }
+fn corners(mut commands: Commands, device: Res<RenderDevice>) {
+    let square = |i: u16| {
+        let first = i / 4 * 5 + i % 4;
+        [first, first + 1, first + 5, first + 5, first + 1, first + 6]
+    };
+    let all: Vec<u8> = (0..16).flat_map(square).flat_map(u16::to_le_bytes).collect();
+    commands.insert_resource(Corners(device.create_buffer_with_data(&BufferInitDescriptor {
+        label: Some("smoke_corners"),
+        contents: &all,
+        usage: BufferUsages::INDEX,
+    })));
 }
 
 fn extract(
