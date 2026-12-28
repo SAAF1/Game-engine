@@ -1,6 +1,6 @@
 //! Gate 5 on a sea made by a wind, with the limits of 2026-12-27 in SPEC-M1, see [`used_up`].
 
-use super::super::SeaWork;
+use super::super::{SeaPiece, SeaWork};
 use super::*;
 use eng_ocean::SeaState;
 
@@ -161,6 +161,53 @@ fn a_light_wind_ruffles_the_water() {
     assert!(light > 0.2 * strong, "{light} and {strong}");
 }
 
+/// Foam of three ages is as white in all as the measured share, which foam of one age has. A strong wind adds grey
+/// streaks to that, and a calm has neither.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn foam_of_three_ages_is_as_white_as_measured() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut found = Vec::new();
+    for speed in [2.0, 18.0] {
+        let mut sea = wind_sea(1);
+        sea.wind.as_mut().unwrap().wind_speed_10m = speed;
+        let mut studio = studio(&sim, &sea, false);
+        studio.app.world_mut().spawn((
+            DirectionalLight { illuminance: 1e5, ..default() },
+            Transform::from_xyz(0.3, 1.0, -0.2).looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+        // How much of the water is white, and how much is grey.
+        found.push([SeaPiece::Foam.bit(), SeaPiece::Ages.bit(), 0].map(|without| {
+            studio.app.insert_resource(SeaWork { without, ..default() });
+            let mut pixels = Vec::new();
+            for time in [12.0, 47.0, 95.0] {
+                studio.aim(DVec3::ZERO, DVec3::Y * 60.0, Vec3::new(0.01, -1.0, 0.0), 60f64.to_radians(), time);
+                studio.shoot(WaterChecks::default());
+                pixels.extend(studio.photograph().iter().map(|(.., pixel)| pixel[1]));
+            }
+            pixels
+        }));
+    }
+    let share = |bright: &[f32], from: f32, to: f32| {
+        bright.iter().filter(|b| (from..to).contains(*b)).count() as f64 / bright.len() as f64
+    };
+    let [bare, one_age, three] = &found[1];
+    let part = |bright: &[f32], part: f64| {
+        let mut sorted = bright.to_vec();
+        sorted.sort_by(f32::total_cmp);
+        sorted[(part * sorted.len() as f64) as usize]
+    };
+    // Not the very brightest pixels: those are glints of the sun. Hardly any bare water is as bright as `grey`.
+    let (grey, white) = (part(bare, 0.995), 0.5 * (part(bare, 0.5) + part(one_age, 0.995)));
+    let whites = [one_age, three].map(|p| share(p, white, f32::MAX));
+    let greys = [one_age, three].map(|p| share(p, grey, white));
+    println!("white: {whites:.4?}, grey: {greys:.4?} with one age and with three");
+    assert!((whites[1] / whites[0] - 1.0).abs() < 0.25, "{whites:?}");
+    assert!(greys[1] > 1.2 * greys[0], "{greys:?}");
+    assert!(found[0][2] == found[0][0], "a calm has foam");
+}
+
 /// The mesh has to know which side of the water the eye is on, as a ray for each pixel does. From below, the light of
 /// the wrong side would give another picture.
 #[test]
@@ -190,6 +237,42 @@ fn the_sea_seen_from_below_is_the_same_on_the_mesh() {
     }
     println!("the mesh differs from the rays by {:.4} of the light", change / whole);
     assert!(whole > 0.0 && change < 0.05 * whole, "{change} of {whole}");
+}
+
+/// Rays need other things from the points than the mesh. Waves that stand still right after rays had no mesh to stand
+/// on, and a Mac ran out of memory making one.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn waves_can_stand_still_after_any_other_way_to_draw_them() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let sea = wind_sea(1);
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = studio(&sim, &sea, false);
+    let (eye, fov) = (DVec3::Y * 12.0, 50f64.to_radians());
+    studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.35, -1.0), fov, 12.0);
+    let still = SeaWork { frozen: true, ..default() };
+    let rays = SeaWork { rays: true, ..default() };
+    let ways = [
+        ("the mesh", SeaWork::default()),
+        ("rays", rays),
+        ("a second look less", SeaWork { without_second_look: true, ..rays }),
+        ("each pixel", SeaWork { added_up_per_pixel: true, ..default() }),
+        ("no kept waves", SeaWork { added_up: true, ..default() }),
+    ];
+    for (name, work) in ways {
+        for (step, work) in
+            [("before", work), ("standing still", still), ("still with rays", SeaWork { rays: true, ..still })]
+        {
+            studio.app.insert_resource(work);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, 12.0, eye, fov, |p| p.distance(eye) < 150.0);
+            println!("{name}, {step}: {} pixels, {:.0}% of the limit", e.count, e.used_up * 100.0);
+            // Adding up the waves for each pixel uses a rougher mesh of its own.
+            let rough = step == "before" && work.added_up_per_pixel;
+            assert!(e.count > 30_000 && (rough || e.used_up <= 1.0), "{name}, {step}: {} of the limit", e.used_up);
+        }
+    }
 }
 
 /// Gate 5's own measurement, at 1080 lines. Run it with `-- --nocapture` for the table.

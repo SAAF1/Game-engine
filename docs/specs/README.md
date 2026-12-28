@@ -12,3 +12,4 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`SPEC-M2-one-breathtaking-scene.md`](./SPEC-M2-one-breathtaking-scene.md) | Accepted, part 1 under way |
 | [`SPEC-M3-any-game.md`](./SPEC-M3-any-game.md) | Accepted |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |
+| [`WATER-ABOARD.md`](./WATER-ABOARD.md): real water on deck, held in by the ship | Under way |

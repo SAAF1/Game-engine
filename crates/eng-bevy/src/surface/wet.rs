@@ -83,6 +83,15 @@ impl HowWet {
         self.rained
     }
 
+    /// As a minute of hard rain leaves it.
+    #[cfg(test)]
+    pub(crate) fn after_rain() -> Self {
+        let mut wet = Self::default();
+        wet.follow(Wetness(0.0), Some(Rain(1.0)), 60.0);
+        wet.follow(Wetness(0.0), None, 61.0);
+        wet
+    }
+
     fn follow(&mut self, wetness: Wetness, rain: Option<Rain>, time: f64) {
         let target = how_wet(Wetness(0.0), rain);
         let passed = time - self.time;

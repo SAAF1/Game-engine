@@ -123,6 +123,10 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | Under a grey sky, roofs keep the light from above off, not shadow maps | – | **3.9 ms** of the frame with four ships, 1.5 in the battle (job 22, roofs included) | deck 2.4 of 255 brighter; below deck the same, because the maps come on while the eye is there | kept, `--overhead shadowed` brings the maps back. Men seen under a roof from outside still get the light |
 | Rain falls while the picture is joined, not in a step of its own | – | battle: 1.69 ms on the card left, 2.01 of the frame. 2.5 before | none | kept |
 | – glow, tones and sharpness in one step too | 1–2 ms | at first the **frame was 0.5–1.4 ms longer** in all six scenes. Timed again with the rest cheaper (job 22): 0.1–0.4 ms shorter, which is noise | none | off, `--one-last-step`. It makes no difference |
+| – joining reads each picture less often | part of 2.3 ms | counted, not timed: 10 reads a pixel, not 20. Four gathers give all nine depths; colors come from the sample itself, its sides and the near corner | [before and after](../../docs/pictures/2026-12-27-night/men/9-joining-before-after.jpg): 0.25 of 255 on average, 10 or less in 99.9% of pixels, at ropes and edges. In a film of a second 1% more change between pictures. Nothing seen | kept, to be timed |
+| – glow spread with 4 reads a pixel, not 9 (`cinema/glow.wesl`) | part of 1.5 ms | counted, not timed | with the row below: 0.75 of 255 on average, 6 at most. Nothing seen | kept, to be timed |
+| – glow from 256 pixels of height, not 512 | – | – | worked out from two pictures with small lights added: small lights flicker 2 to 3 times as much | dropped |
+| – Bevy's own step against bands (`DebandDither`) off, because the grain does the same | part of 1.5 ms | 6 powers a pixel, not timed | the grain is now at least one step of 8 bits, in dark tones too | kept, to be timed |
 | – a cheaper join | 1 ms | nothing | – | dropped |
 | The spyglass's shader is made ready on a triangle outside the picture | – | one picture of 330–422 ms at the start | none | kept. The old way hung the card in 4 of 27 starts of rough scenes, the new way in 0 of 33 (jobs 19 to 23): likely the cause, not proven (chance 1 in 20). A wind's sea no longer needs that shader at all |
 
@@ -138,6 +142,8 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | Calm | 14.4 | 0d4929f7 |
 
 The others with one last step, which is off since. So 60 pictures a second (16.7 ms) hold in the calm and the breeze, not yet in a battle.
+
+**Mac job 34 hung the owner's Mac.** Part `j` lets the waves stand still right after rays. Rays leave no corners behind, so the mesh's list of corners ran to 4 billion entries (103 GB asked for at once, seen here too). Only the measuring program can let waves stand still. Fixed, with a test. The program now also ends itself above 8 GB of memory, when the Mac has to put 4 GB more away than at the start, or when a picture takes over 30 seconds, and it waits while no window shows its pictures.
 
 **A budget for the full battle:** 14 ms on the card at 2560×1440, `Max`. A plan, not a measurement; the last column says what makes the part fit.
 
@@ -323,9 +329,11 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Now** far rain has exactly the light of the blurred sky behind it, hides more with every metre, and is at most 30% thicker or thinner over a few hundred metres (`UNEVEN` and `SHOWERS` in `cinema/rain.rs`).
 - **Cheaper far rain:** its light and thickness are worked out in a picture of 144 lines. A full-size pixel reads that once and works out how much of it is before its depth. Before, each pixel also looked up the sky, the glow of the sun and three matrices.
 - **Cheaper drops:** four corners each instead of six, those beside the picture stop before they look for a roof or the sky, and a pixel of a streak reads no depths where it is too faint to see. Tried and taken back: four depths instead of nine made drops flicker beside ropes.
+- **In a commit of its own, so it can be measured alone:** the join hands the veil three depths (own, nearest, farthest) instead of a copy of nine. Only pixels at an edge read the others again.
 - **Test:** `far_rain_is_as_bright_as_the_sky_and_hides_more_with_distance` fails with the old curtains.
+- **Hook in Join's file:** `cinema/join.rs` loads `rain.wesl` itself. It was loaded in dry scenes too since the grey moved into the join, and `cargo xtask shaders` failed for it.
 - **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
-- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The bright band below the horizon of the calm sea is the water's own, and rain only softens it.
+- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The pictures were taken before the merge with the newer calm sea, which no longer has the bright band below the horizon.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
@@ -460,6 +468,16 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Cost:** no shader change. The picture has slightly fewer triangles than before (`low` 711,000 against 738,000, `out` 674,000 against 695,000), but these scenes were and are over the budget of 650,000. Not timed on a real card.
 - **Also run:** clippy on `eng-bevy` and `eng-ocean`, `cargo xtask check` (without `--all`) and `cargo xtask sim` on the four scenes. **Not run:** the other slow water tests. The new test adds a few minutes to them.
 - **Left:** single high waves show, but few long rows of them. Foam lies in even white patches, spray hangs as small pale puffs, and dark soft smudges show between the crests.
+
+**Foam of the open sea: done.** `docs/pictures/2026-12-27-night/swell/foam.jpg`, before on the left.
+- **Three ages:** thick white foam where a crest breaks now, torn lace behind it, and grey streaks along the wind from 7 m/s on. A crest leaves its foam where it broke and runs on, so how high and how steep the long waves are here tells how long ago one passed. No new texture: the lace and the streak pattern were there already. Beach, breakers, wakes and hulls get the same foam as before.
+- **Dark smudges: gone.** Ripples darken the hollows between them, and in strong wind that grew without limit. It is now rounded off. That line (`hollow` in `surface`) is also in shore water.
+- **How much is white,** seen from 94 m above at 960 × 540 (before, after; last strength of the streaks not included): breeze 0.58% and 0.62%, strong 2.23% and 2.35%, storm 2.80% and 3.01%. From 20 m above, a much smaller piece of sea, there is 11 to 18% less white than before. The new test `foam_of_three_ages_is_as_white_as_measured` draws a gale of 18 m/s from 60 m above at three moments: 4.3% white with one age, 5.0% with three, and 6.3% and 9.1% grey. It allows a quarter more or less white, and checks that a calm has none.
+- **No crawling:** two pictures from above, the camera 2 m further on in the second, differ by 1.1 (strong) and 1.6 (storm) of 255 steps once shifted by those 2 m, unshifted by 12 and 15. Only at one height and only two pictures; no video.
+- **Cost per pixel:** a few multiplications. Pixels in a grey streak without white foam now also do the lookup foam always did: 2 or 3 texture reads and two `noise`. That is more of the water in a storm, none in a breeze. Not timed on a real card. `SeaPiece::Ages` turns it off, and `--mac-test l` has a line for it ("water with foam of one age").
+- **Run:** the foam tests (beach among them), `water_holds_still_in_a_wind`, the ripple and sea tests, clippy, `cargo xtask check` without `--all`. **Not run:** the other slow water tests. The water's shape is unchanged.
+- **Left:** seen from low down the grey streaks hardly show in the strong wind, and in the breeze the torn lace is thin. Seen from high above the streaks lie in rafts 5 to 10 m wide rather than in single long lines. White cores of the storm's largest caps have few holes.
+- **Long rows of high waves** would need a narrower spread of directions around the wind for the longest waves, and a sharper peak of the spectrum, so that few lengths carry most of the height. Both are in the choice of waves in `eng-ocean`, so ships would feel it and gate 5 has to be measured again.
 
 ### Shore
 **Step 1, no wall of water: done.**

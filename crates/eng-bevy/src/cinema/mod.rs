@@ -10,8 +10,8 @@ mod haze;
 mod join;
 mod last;
 mod rain;
+pub(crate) mod replaced;
 mod roofs;
-pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
 
@@ -25,8 +25,8 @@ pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
 pub use last::OneLastStep;
-pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
+pub(crate) use rain::{falls_or_drips, rings};
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
 
 use crate::{
@@ -42,7 +42,7 @@ use bevy::{
     },
     asset::AssetPath,
     camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
     light::{
@@ -132,7 +132,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        smooth::replace(app);
+        replaced::replace(app);
         app.add_plugins((
             finish::FinishPlugin,
             haze::HazePlugin,
@@ -529,6 +529,10 @@ fn dress_cameras(
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
             let sharpness = film.sharpness + if fewer { share.sharpness() } else { 0.0 };
             camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness });
+            if !one.0 {
+                // The grain hides steps between dark tones too, and this costs 6 powers a pixel.
+                camera.insert(DebandDither::Disabled);
+            }
         }
     }
 }

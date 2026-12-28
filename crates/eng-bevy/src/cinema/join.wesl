@@ -23,6 +23,7 @@ struct Join {
 /// The depths of the nearest and the farthest thing around each full-size pixel in the last picture.
 @group(1) @binding(5) var nearest_before: texture_2d<f32>;
 @group(1) @binding(6) var smooth_sampler: sampler;
+@group(1) @binding(7) var depth_sampler: sampler;
 
 struct Output {
     @location(0) picture: vec4<f32>,
@@ -92,18 +93,60 @@ fn same_place(a: f32, b: f32) -> bool {
     return abs(a - b) <= 0.04 * max(a, b) + 1e-7;
 }
 
-/// The depths around this pixel, for the rain.
-@if(RAIN) var<private> codes: array<f32, 9>;
+/// The depth at this pixel, and those of the nearest and the farthest thing around it, for the rain.
+@if(RAIN) var<private> codes: vec3<f32>;
 
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> Output {
     var out = joined(in);
     @if(RAIN) {
         // Not in the history, or it would be smeared.
-        let veil = veil_before(in.uv, codes);
+        let veil = veil_before(in.uv, codes.x, codes.y, codes.z);
         out.picture = vec4(mix(out.picture.rgb, veil.rgb, veil.a), 1.0);
     }
     return out;
+}
+
+/// What the samples around a pixel add up to.
+struct Around {
+    sum: vec3<f32>,
+    total: f32,
+    mean: vec3<f32>,
+    counted: f32,
+    squares: vec3<f32>,
+    /// Depth, place and alpha of the nearest thing. The first sample is always near enough to count.
+    nearest: f32,
+    nearest_at: vec2<i32>,
+    nearest_alpha: f32,
+}
+
+/// Returns the sample's alpha.
+fn add(
+    around: ptr<function, Around>,
+    at: vec2<i32>,
+    depth: f32,
+    weights: vec2<f32>,
+    nears: vec2<f32>,
+    far: f32,
+) -> f32 {
+    let texel = clamp(at, vec2(0), vec2<i32>(join.small) - 1);
+    let sample = textureLoad(picture, texel, 0);
+    // Its depth still counts.
+    let sound = select(1.0, 0.0, broken(sample));
+    let color = to_tones(dim(select(sample.rgb, vec3(0.0), sound == 0.0)));
+    let weight = sound * weights.x * weights.y;
+    (*around).sum += color * weight;
+    (*around).total += weight;
+    let near = sound * nears.x * nears.y;
+    (*around).mean += color * near;
+    (*around).squares += color * color * near;
+    (*around).counted += near;
+    if depth > (*around).nearest && far <= 1.0 {
+        (*around).nearest = depth;
+        (*around).nearest_at = texel;
+        (*around).nearest_alpha = sample.a;
+    }
+    return sample.a;
 }
 
 fn joined(in: FullscreenVertexOutput) -> Output {
@@ -117,10 +160,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     var out: Output;
     if join.stretched != 0.0 {
         out.picture = vec4(textureLoad(picture, own_at, 0).rgb, 1.0);
-        @if(RAIN) {
-            let code = textureLoad(depths, own_at, 0);
-            codes = array(code, code, code, code, code, code, code, code, code);
-        }
+        @if(RAIN) codes = vec3(textureLoad(depths, own_at, 0));
         return out;
     }
 
@@ -130,49 +170,54 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let far_x = aside_x * aside_x;
     let far_y = aside_y * aside_y;
     let within = scale * scale / (2.0 * REACH * REACH);
-    var weights_x = exp(-far_x * within.x);
-    var weights_y = exp(-far_y * within.y);
-    var nears_x = exp(-far_x * NEARNESS);
-    var nears_y = exp(-far_y * NEARNESS);
-    var fars_x = far_x;
-    var fars_y = far_y;
+    let weights_x = exp(-far_x * within.x);
+    let weights_y = exp(-far_y * within.y);
+    let nears_x = exp(-far_x * NEARNESS);
+    let nears_y = exp(-far_y * NEARNESS);
 
-    var sum = vec3(0.0);
-    var total = 0.0;
-    var mean = vec3(0.0);
-    var squares = vec3(0.0);
-    var counted = 0.0;
-    var nearest = -1.0;
-    var nearest_at = vec2<i32>(0);
-    var farthest = 1.0;
-    for (var y = 0; y < 3; y++) {
-        for (var x = 0; x < 3; x++) {
-            let texel = clamp(vec2<i32>(middle) + vec2(x, y) - 1, vec2(0), last);
-            let sample = textureLoad(picture, texel, 0);
-            // Its depth still counts.
-            let sound = select(1.0, 0.0, broken(sample));
-            let color = to_tones(dim(select(sample.rgb, vec3(0.0), sound == 0.0)));
-            let weight = sound * weights_x[x] * weights_y[y];
-            sum += color * weight;
-            total += weight;
-            let near = sound * nears_x[x] * nears_y[y];
-            mean += color * near;
-            squares += color * color * near;
-            counted += near;
-            let depth = textureLoad(depths, texel, 0);
-            @if(RAIN) codes[3 * y + x] = depth;
-            farthest = min(farthest, depth);
-            if depth > nearest && fars_x[x] + fars_y[y] <= 1.0 {
-                nearest = depth;
-                nearest_at = texel;
-            }
-        }
+    // Four reads give the depths of all nine samples around it.
+    let before_it = middle / join.small;
+    let after_it = (middle + 1.0) / join.small;
+    let a = textureGather(depths, depth_sampler, before_it);
+    let b = textureGather(depths, depth_sampler, vec2(after_it.x, before_it.y));
+    let c = textureGather(depths, depth_sampler, vec2(before_it.x, after_it.y));
+    let d = textureGather(depths, depth_sampler, after_it);
+    let lowest = min(min(a, b), min(c, d));
+    let farthest = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
+    @if(RAIN) {
+        let highest = max(max(a, b), max(c, d));
+        codes = vec3(a.y, max(max(highest.x, highest.y), max(highest.z, highest.w)), farthest);
     }
+
+    // The colors of the sample itself, its four sides and the one corner on this pixel's side. The other corners are so far
+    // away that they would count for nearly nothing, and are never the nearest thing.
+    let to_right = aside_x.y <= 0.0;
+    let to_below = aside_y.y <= 0.0;
+    let corner_at = select(vec2(-1), vec2(1), vec2(to_right, to_below));
+    let corner_weights = vec2(select(weights_x.x, weights_x.z, to_right), select(weights_y.x, weights_y.z, to_below));
+    let corner_nears = vec2(select(nears_x.x, nears_x.z, to_right), select(nears_y.x, nears_y.z, to_below));
+    let corner_far = select(far_x.x, far_x.z, to_right) + select(far_y.x, far_y.z, to_below);
+    let corner_depth = select(select(a.w, b.z, to_right), select(c.x, d.y, to_right), to_below);
+
+    var around: Around;
+    around.nearest = -1.0;
+    let own = vec2<i32>(middle);
+    let own_alpha = add(&around, own, a.y, vec2(weights_x.y, weights_y.y), vec2(nears_x.y, nears_y.y), 0.0);
+    add(&around, own + vec2(-1, 0), a.x,
+        vec2(weights_x.x, weights_y.y), vec2(nears_x.x, nears_y.y), far_x.x + far_y.y);
+    add(&around, own + vec2(1, 0), b.y,
+        vec2(weights_x.z, weights_y.y), vec2(nears_x.z, nears_y.y), far_x.z + far_y.y);
+    add(&around, own + vec2(0, -1), a.z,
+        vec2(weights_x.y, weights_y.x), vec2(nears_x.y, nears_y.x), far_x.y + far_y.x);
+    add(&around, own + vec2(0, 1), c.y,
+        vec2(weights_x.y, weights_y.z), vec2(nears_x.y, nears_y.z), far_x.y + far_y.z);
+    add(&around, own + corner_at, corner_depth, corner_weights, corner_nears, corner_far);
+    let nearest = around.nearest;
+    let counted = max(around.counted, 1e-9);
+    let mean = around.mean / counted;
     // Without a history this is the color.
-    counted = max(counted, 1e-9);
-    mean /= counted;
     let soft = mean;
-    var motion = textureLoad(motions, nearest_at, 0).rg;
+    let motion = textureLoad(motions, around.nearest_at, 0).rg;
 
     // The history only holds the same thing if it was as far away. At an edge each small picture sees now one side and now
     // the other, so there it is enough if this lies between the nearest and the farthest around it then.
@@ -186,7 +231,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
         }
     }
     // Ripples run over the water on their own, and motion vectors can't follow them. Water says so with this alpha.
-    let restless = textureLoad(picture, own_at, 0).a > 1.5 && textureLoad(picture, nearest_at, 0).a > 1.5;
+    let restless = own_alpha > 1.5 && around.nearest_alpha > 1.5;
 
     let from_uv = in.uv - motion;
     let inside = all(from_uv == saturate(from_uv));
@@ -214,7 +259,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     so_far = min(so_far, mix(MOST, MOST_MOVING, saturate(speed)));
 
     // The old color may not be far from the colors around it now, or it has nothing to do with them.
-    let spread = sqrt(max(squares / counted - mean * mean, vec3(0.0)));
+    let spread = sqrt(max(around.squares / counted - mean * mean, vec3(0.0)));
     var times = FAR;
     if restless {
         times = FAR_ON_WATER;
@@ -234,8 +279,8 @@ fn joined(in: FullscreenVertexOutput) -> Output {
         held = soft;
     }
 
-    let color = select(soft, sum / max(total, 1e-6), total > 1e-3);
-    let share = min(total, 1.0);
+    let color = select(soft, around.sum / max(around.total, 1e-6), around.total > 1e-3);
+    let share = min(around.total, 1.0);
     let both = mix(held, color, share / max(so_far + share, 1e-6));
     out.history = vec4(max(from_tones(both), vec3(0.0)), so_far + share);
     out.picture = vec4(undim(out.history.rgb), 1.0);
