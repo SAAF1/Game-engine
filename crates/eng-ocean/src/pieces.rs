@@ -99,7 +99,7 @@ pub struct Piece {
     /// Below [`Settings::most`], its own as long as it lives, and then another's.
     pub slot: u32,
     /// How it stretches and spins: how much faster water runs a metre further along x, y and z, 1/s. Alone in the air it
-    /// keeps what it had.
+    /// keeps what it had. Zero where [`Water::deep`], for nobody sees it there.
     pub stretch: [Vec3; 3],
 }
 
@@ -117,7 +117,7 @@ pub struct Water {
     pub level: f32,
     /// How white the pieces in it were, 0 to 1, and 0 without any.
     pub air: f32,
-    /// Full, with nothing but full cells and walls at its six sides: no air is near.
+    /// As good as full, with nothing but such cells and walls at its six sides: no air is near.
     pub deep: bool,
 }
 
@@ -191,8 +191,8 @@ const TOUCHED: usize = 3;
 
 /// Less than this part of a cell doesn't count as water that stands or rests on other water.
 const THIN: f32 = 0.004;
-/// A cell this full has no surface in it. Water at rest is a few parts in a hundred off.
-const FULL: f32 = 0.9;
+/// Under a cell this full nothing can be seen. In a room that rolls the cells deep down go up and down by a fifth.
+const HIDES: f32 = 0.75;
 
 const WALL: u8 = 1;
 const OUT: u8 = 2;
@@ -497,10 +497,7 @@ impl Tank {
         };
         let change = &self.changes[cell];
         let air = if change.water > 0.0 { change.white / change.water } else { 0.0 };
-        let shut = |i: usize| self.flags[i] & WALL > 0 || self.nodes[i].fill >= FULL;
-        let deep = node.fill >= FULL
-            && strides.iter().all(|stride| cell >= *stride && cell + stride < self.nodes.len())
-            && strides.iter().all(|stride| shut(cell - stride) && shut(cell + stride));
+        let deep = deep(&self.nodes, &self.flags, strides, cell);
         Water { speed: self.speed(cell), full: node.fill, rests: node.rests, level, air, deep }
     }
 
@@ -575,6 +572,15 @@ impl Tank {
         self.wet.iter().for_each(|wet| add((*wet).into()));
         sum
     }
+}
+
+/// Whether this cell is as good as full and has only such cells and walls around it.
+#[inline(always)]
+fn deep(nodes: &[Node], flags: &[u8], strides: [usize; 3], cell: usize) -> bool {
+    let shut = |i: usize| flags[i] & WALL > 0 || nodes[i].fill >= HIDES;
+    nodes[cell].fill >= HIDES
+        && strides.iter().all(|stride| cell >= *stride && cell + stride < nodes.len())
+        && strides.iter().all(|stride| shut(cell - stride) && shut(cell + stride))
 }
 
 /// 0 to 1, a different one for each number.
