@@ -2621,6 +2621,7 @@ const CELLS: u32 = 12u;
 const CELL: f32 = 10.0;
 /// Seconds after which a cell looks for a crest again.
 const LOOKS: f32 = 2.2;
+const CREST_CARDS: u32 = 2u * CELLS * CELLS * CARDS_PER_CELL;
 
 @if(SPRAY)
 struct Card {
@@ -2750,6 +2751,122 @@ fn curl(number: u32, at: vec2<f32>) -> Card {
     return out;
 }
 
+/// Metres. Every so far along both axes the same cards of `off_breaker` come again.
+const SURF_TILE: f32 = 64.0;
+
+@if(SPRAY)
+struct Thrown {
+    place: vec3<f32>,
+    velocity: vec3<f32>,
+    /// Where the water is below it.
+    water: f32,
+    size: f32,
+    life: f32,
+    dense: f32,
+    age: f32,
+    seed: f32,
+    mist: bool,
+}
+
+/// What a wave at the shore throws up as it falls over: fine mist off its crest, which stays behind, and a burst of
+/// drops and mist where its edge lands. See `topple`.
+@if(SPRAY)
+fn off_breaker(card: u32) -> Thrown {
+    var out: Thrown;
+    if sea.shore.curls <= 0.0 {
+        return out;
+    }
+    // It starts at a place that stays with the world, on the line where waves of the usual height begin to fall, and goes
+    // from there to the crest that is nearest in time.
+    let eye = sea.eye.xz + sea.noise_origin;
+    let own = SURF_TILE * vec2(chance(card, 600.0, 0u), chance(card, 600.0, 1u));
+    var start = sea.eye.xz + (fract((own - eye) / SURF_TILE + 0.5) - 0.5) * SURF_TILE;
+    if distance(start, sea.eye.xz) > sea.shore.curls + 6.0 {
+        return out;
+    }
+    for (var i = 0u; i < 6u; i++) {
+        let below = floor_at(start);
+        let depth = sea.level - below.height;
+        let tall = standing(sea.shore.height * faces(below.way, sea.shore.travel), depth).tall;
+        let out_by = below.time * (sqrt(tall) - 1.0) * sqrt(9.81 * max(depth, 0.1));
+        // On land and close to it no time is left to go by.
+        start -= below.way * select(clamp(out_by, -10.0, 10.0), 6.0, depth < 0.25);
+    }
+    let first = swash(start, floor_at(start), 0.0);
+    // Half way between two crests it leaves the one for the other.
+    let stays = smoothstep(0.02, 0.12, abs(first.since - 0.45));
+    let now_at = crest_from(start, 0.0);
+    let ground_now = floor_at(now_at);
+    let now = front_at(now_at, ground_now, swash(now_at, ground_now, 0.0));
+    let seed = first.number % 512.0;
+    // Each is thrown at its own moment of every fall.
+    let falls = 0.1 + 1.7 * chance(card, seed, 3u);
+    let age = (now.stage - falls) * sqrt(2.5 * now.high / 9.81);
+    if now.strength <= 0.0 || stays <= 0.0 || age < 0.0 || age > 2.0 {
+        return out;
+    }
+    // Where the crest was then.
+    let at_crest = crest_from(now_at, age);
+    let ground = floor_at(at_crest);
+    let up = chance(card, seed, 2u);
+    let any = chance(card, seed + 600.0, 3u);
+    let runs = sqrt(9.81 * max(sea.level - ground.height, 0.15));
+    let beside = vec2(-ground.way.y, ground.way.x);
+    let along_it = along_beach(at_crest, first.number);
+    var ahead = 0.0;
+    var high = 0.0;
+    var v = vec3(0.0);
+    out.mist = card % 2u == 0u;
+    if falls < 0.95 {
+        // Off the edge of the sheet and the crest behind it.
+        let at = mix(vec2(0.1, 0.85), vec2(0.55 + 1.05 * falls, 0.62 - 0.75 * falls * falls), any * any);
+        ahead = at.x;
+        high = at.y;
+        v = vec3(0.35 * runs, 0.8 + 2.6 * up * up, 0.8 * (chance(card, seed + 600.0, 1u) - 0.5));
+        // In gusts, not evenly all along.
+        let gust = smoothstep(0.3, 0.7, noise_at(along_it + vec2(0.0, 1.5 * falls), 0.25));
+        out.dense = select(0.9, 0.22, out.mist) * gust * smoothstep(0.1, 0.35, falls);
+        out.size = select(0.08 + 0.2 * age, 0.35 + 1.3 * age, out.mist);
+        out.life = 0.7 + 0.9 * up;
+    } else {
+        ahead = 1.45 + 0.4 * any;
+        // The same lumps as in `boil`.
+        let much = smoothstep(0.3, 0.7, noise_at(along_it + 5.0, 0.45));
+        let hard = sqrt(now.high) * (0.4 + 0.6 * much);
+        v = vec3(runs * mix(0.3, 0.9, chance(card, seed + 600.0, 2u)), hard * (2.0 + 5.5 * up * up), 2.4 * (chance(card, seed + 600.0, 1u) - 0.5));
+        out.dense = select(1.0, 0.24, out.mist) * (0.3 + 0.7 * much) * (1.0 - smoothstep(1.3, 1.8, falls));
+        out.size = select(0.1 + 0.28 * age, 0.4 + 1.3 * age, out.mist);
+        out.life = 0.5 + 0.8 * up;
+    }
+    // A small wave throws little.
+    out.dense *= now.strength * stays * smoothstep(0.2, 1.0, now.high);
+    out.size *= clamp(now.high, 0.4, 1.2) * (0.6 + 0.8 * chance(card, seed, 4u));
+    let way = vec3(ground.way.x, 0.0, ground.way.y);
+    let along = vec3(beside.x, 0.0, beside.y);
+    v = way * v.x + along * v.z + vec3(0.0, v.y, 0.0);
+    out.place = vec3(at_crest.x, sea.level + now.high * high, at_crest.y) + way * now.high * ahead + thrown(v, age);
+    // Mist hardly falls.
+    out.place.y += select(0.0, 5.5 * (age - (1.0 - exp(-1.3 * age)) / 1.3), out.mist);
+    out.velocity = thrown_speed(v, age);
+    out.water = sea.level + swash(out.place.xz, floor_at(out.place.xz), 0.0).height;
+    out.age = age;
+    out.seed = seed;
+    return out;
+}
+
+/// The crest nearest in time to `place` as it was `ago` seconds earlier. `front_at` knows the way only from close by.
+@if(SPRAY)
+fn crest_from(place: vec2<f32>, ago: f32) -> vec2<f32> {
+    var at = place;
+    for (var i = 0u; i < 3u; i++) {
+        let ground = floor_at(at);
+        let then = swash(at, ground, ago);
+        let wait = (then.since - step(0.45, then.since)) / -sea.shore.rate;
+        at -= ground.way * clamp(wait * sqrt(9.81 * max(sea.level - ground.height, 0.15)), -6.0, 6.0);
+    }
+    return at;
+}
+
 @if(SPRAY)
 @vertex
 fn vertex(in: Vertex) -> Card {
@@ -2860,7 +2977,22 @@ fn vertex(in: Vertex) -> Card {
             size = larger * select(0.18 + 0.3 * age, 0.3 + 0.6 * age, mist) * (0.5 + 0.9 * chance(card, seed, 4u));
             place.y += 0.4 * size;
             dense = most * (1.0 - wide * wide * wide * wide) * shown;
+            // Where `off_breaker` throws them, the others stay away.
+            if sea.shore.curls > 0.0 {
+                dense *= 1.0 - here.share * smoothstep(0.0, 0.35 * sea.shore.curls, sea.shore.curls - distance(rest, sea.eye.xz));
+            }
         }
+    } else if card >= BURST_CARDS + CREST_CARDS && crest_cards > 0u {
+        let off = off_breaker(card);
+        place = off.place;
+        velocity = off.velocity;
+        water = off.water;
+        mist = off.mist;
+        size = off.size;
+        life = off.life;
+        dense = off.dense;
+        age = off.age;
+        seed = off.seed;
     }
     let part = age / life;
     if dense <= 0.0 || age < 0.0 || part >= 1.0 {
@@ -2901,8 +3033,10 @@ fn vertex(in: Vertex) -> Card {
     out.normal = on;
     out.corner = vec2((out.world.y - water) / drawn, 0.0);
     // Right in front of the camera mist is only a blur.
-    let clear = select(1.0, smoothstep(4.0, 16.0, away), mist);
-    out.state = vec3(dense * clear * (size / drawn) * (size / drawn), part, f32(mist));
+    let at_shore = card >= BURST_CARDS + CREST_CARDS;
+    let blurs = select(vec2(4.0, 16.0), vec2(1.5, 5.0), at_shore);
+    let clear = select(1.0, smoothstep(blurs.x, blurs.y, away), mist);
+    out.state = vec3(dense * clear * (size / drawn) * (size / drawn), part, f32(mist) * select(1.0, 2.0, at_shore));
     return out;
 }
 
@@ -3003,7 +3137,8 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     var light = apply_pbr_lighting(pbr).rgb;
     if mist {
         // Light that went in at one side comes out at the other, and that of the sun mixes with the sky's.
-        light = 2.8 * mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, 0.6);
+        // Over white foam it must not look like dust.
+        light = 2.8 * mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, select(0.6, 0.3, in.state.z > 1.5));
     }
     if lights.n_directional_lights > 0u {
         // Against the sun they light up.

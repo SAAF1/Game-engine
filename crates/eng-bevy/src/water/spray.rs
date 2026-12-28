@@ -27,6 +27,9 @@ const CARDS_PER_BURST: u32 = 220;
 const CELLS: u32 = 12;
 const CARDS_PER_CELL: u32 = 18;
 const CREST_CARDS: u32 = 2 * CELLS * CELLS * CARDS_PER_CELL;
+/// Cards that waves throw up as they fall over at a shore near the camera: `off_breaker` in the shader. Only while
+/// [`super::breaker`] lets waves curl.
+const SURF_CARDS: u32 = 5000;
 /// Quads of the curl at each side of a bow, along the hull and across.
 const CURL: UVec2 = UVec2::new(120, 12);
 /// No card flies for longer than this, in seconds.
@@ -135,7 +138,7 @@ pub fn spray(
     interiors: Handle<ShaderBuffer>,
     lace: Handle<Image>,
 ) -> impl Bundle {
-    let cards = BURSTS as u32 * CARDS_PER_BURST + CREST_CARDS;
+    let cards = BURSTS as u32 * CARDS_PER_BURST + CREST_CARDS + SURF_CARDS;
     let corners = (0..cards).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
@@ -191,6 +194,7 @@ mod tests {
             format!("const BURST_CARDS: u32 = {BURSTS}u * CARDS_PER_BURST;"),
             format!("const CARDS_PER_CELL: u32 = {CARDS_PER_CELL}u;"),
             format!("const CELLS: u32 = {CELLS}u;"),
+            "const CREST_CARDS: u32 = 2u * CELLS * CELLS * CARDS_PER_CELL;".into(),
         ] {
             assert!(shader.contains(&line), "{line}");
         }
