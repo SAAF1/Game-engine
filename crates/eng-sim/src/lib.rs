@@ -4,9 +4,11 @@ mod camera;
 mod facing;
 pub mod fake;
 mod load;
+mod loose;
 mod metrics;
 mod players;
 mod sim;
+mod solid;
 mod splash;
 
 pub use metrics::{
@@ -15,6 +17,8 @@ pub use metrics::{
 };
 pub use players::replay;
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
+
+pub use loose::{Hole, Loose};
 
 pub(crate) use load::{load_models, read_ron};
 
@@ -149,6 +153,9 @@ pub struct Object {
     /// What keeps it moving, such as sails, an engine or a tow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push: Option<Push>,
+    /// Water that runs about in it and weighs on it. `None`, as usual, leaves it dry; `()` takes the usual settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loose: Option<Loose>,
 }
 
 /// Air that resists turning. A sail that moves with speed `v` across a wind of speed `wind` meets a wind that is `v`
@@ -361,4 +368,8 @@ pub trait SimApi: Sized {
     fn sea(&self) -> Option<&SeaState>;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
+    /// The loose water in an object that has [`Object::loose`]. The box's space is the object's own.
+    fn loose(&self, _object: &str) -> Option<&eng_ocean::pieces::Tank> {
+        None
+    }
 }

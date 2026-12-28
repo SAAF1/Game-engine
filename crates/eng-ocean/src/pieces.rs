@@ -10,6 +10,7 @@
 //! It gives the same bits on every machine: one fixed order, and nothing but sums, products, quotients and roots.
 
 mod book;
+mod door;
 #[allow(clippy::needless_range_loop)] // Axes index many arrays at once.
 mod give;
 #[allow(clippy::needless_range_loop)]
@@ -19,6 +20,7 @@ mod take;
 
 pub use crate::basin::Felt;
 pub use book::{Book, Form};
+pub use door::{Door, Outside};
 
 use eng_core::{DVec3, Vec3, Vec4};
 use press::Row;
@@ -36,6 +38,7 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     /// Side of a cell, metres.
     pub cell: f32,
@@ -223,6 +226,13 @@ pub struct Tank {
     next: u32,
     /// Slots that nobody has. The last one is given out first.
     slots_left: Vec<u32>,
+    doors: Vec<Door>,
+    /// Millilitres that have come to each door and are less than a piece.
+    owed: Vec<f32>,
+    /// For each cell beyond the box what the water there presses with and what its own height does, m²/s², and those cells
+    /// where it isn't 0.
+    outside: Vec<[f32; 2]>,
+    stood: Vec<u32>,
 
     // Room to work in. Nothing of it matters after a step.
     nodes: Vec<Node>,
@@ -232,6 +242,8 @@ pub struct Tank {
     active: Vec<u32>,
     /// The [`BLACK`] ones and then the others.
     rows: Vec<Row>,
+    /// Faces that water outside pushes on, their axis, and how much.
+    leans: Vec<(u32, u32, f32)>,
     press: Vec<f32>,
     /// The row of each cell, 0 for none.
     slots: Vec<u32>,
@@ -296,6 +308,18 @@ impl Tank {
                 }
             }
         }
+        let free = |i: usize| flags[i] & (WALL | OUT) == 0;
+        let mut doors = Vec::new();
+        for inside in (0..all).filter(|i| free(*i)) {
+            for (axis, stride) in [1, row, layer].into_iter().enumerate() {
+                // Every free cell has six neighbours.
+                for (outside, high) in [(inside - stride, false), (inside + stride, true)] {
+                    if flags[outside] & OUT > 0 {
+                        doors.push(Door { inside, outside, axis, high });
+                    }
+                }
+            }
+        }
         // As many cells as pieces can touch, or all of them.
         let busy = all.min(settings.most * 27);
         Self {
@@ -312,11 +336,16 @@ impl Tank {
             steps: 0,
             next: 0,
             slots_left: (0..settings.most as u32).rev().collect(),
+            owed: vec![0.0; doors.len()],
+            doors,
+            outside: vec![[0.0; 2]; all],
+            stood: Vec::new(),
             nodes: vec![Node::default(); all],
             changes: vec![Change::default(); all],
             marks: vec![0; all / 64 + 2],
             active: Vec::with_capacity(busy),
             rows: Vec::with_capacity(busy + 1),
+            leans: Vec::new(),
             press: Vec::with_capacity(busy + 1),
             slots: vec![0; all],
             counts: vec![0; all + 1],
@@ -500,6 +529,7 @@ impl Tank {
         self.press(felt, dt);
         done(Part::Press);
         self.take(dt);
+        self.clear_outside();
         self.steps = self.steps.wrapping_add(1);
         done(Part::Take);
     }

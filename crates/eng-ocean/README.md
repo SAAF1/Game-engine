@@ -10,7 +10,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 | Columns for a box-like hull | `HullFloat::box_columns` |
 | Where calm water should reach on the hull | `HullFloat::waterline` |
 | Loose water in anything that moves: on a deck, in a hold, a pool, a bucket | `basin::Basin`. `Basin::add` pours some in, `Felt` says what the holder feels, `Basin::show` fills `basin::Held` for whoever draws it |
-| All loose water as pieces of 2 l in a box with walls and openings, in any position. Wired to nothing yet, see [One water](../../docs/specs/ONE-WATER.md) | `pieces::Tank`: `put` water in, `step` with a `Felt`, read `pieces`, `left`, `wet`, `at`, `push` and the `book` |
+| All loose water as pieces of 2 l in a box with walls and openings, in any position. [`eng-sim`](../eng-sim/README.md) gives one to an object that has `loose`. See [One water](../../docs/specs/ONE-WATER.md) | `pieces::Tank`: `put` water in, `step` with a `Felt`, read `pieces`, `left`, `wet`, `at`, `push` and the `book`. `waters` gives level, fill, speed and air of each cell with water, `down` which way is down. `stand` tells it what stands outside one of its `doors` |
 | Water torn off and flying, from anything to anything, and the book of it | `lumps::Lumps`: `tear` takes it out of a `Form`, `land` gives all or part of it to another, `Lump::at` is its path, for shaders too |
 | A wave's direction, wavenumber and frequency, for the shader | Methods on `Wave` |
 
@@ -23,6 +23,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 - **Loose water** (`basin`) is the full shallow water equations at second order. [Its tests](tests/basin.rs) compare it with known answers: a swing takes the right time within 0.1%, a burst dam runs right within 2%. It is one layer: it can't fold over or leave the floor.
 - **Pieces** (`pieces`) are FLIP with a pressure that only pushes. [Its tests](tests/pieces.rs): not a millilitre is lost in ten minutes of rolling, it lies level within 2 cm upright, at 60 degrees and upside down, weighs what it should within 5%, and gives the same number on every run. Over a broken dam comes 88 to 105% of what Ritter's solution says. `eng-view --mac-test y` times it.
   - Its limits: a hole of a single 20 cm cell lets through three quarters of what it should, one of two cells nine tenths. Pieces in a cell that isn't full lie low in it, up to 10 cm under the level that `at` gives, so draw still water by `at`.
+  - The sea outside a door is a height, not pieces: it holds back what is inside, comes in by the usual weir formula where it stands higher, and takes away for good what runs out.
 - `cargo bench -p eng-ocean` times the work for a 60-column hull.
 
 ## The water around a hull

@@ -25,17 +25,24 @@ pub(super) struct Row {
     /// How easily each is pushed away: 0 for walls.
     eases: [f32; 6],
     /// The pressure it needs if no neighbour presses, times the sum of the above, and one over that sum.
-    needs: f32,
+    pub(super) needs: f32,
     per_ease: f32,
     /// The same for room.
     wants: f32,
     cell: u32,
 }
 
+impl Row {
+    pub(super) fn ease(&self, axis: usize, side: usize) -> f32 {
+        self.eases[2 * axis + side]
+    }
+}
+
 impl Tank {
     pub(super) fn press(&mut self, felt: &Felt, dt: f32) {
         self.rest(felt, dt);
         self.gather(dt);
+        self.lean();
         self.solve();
         self.apply(dt);
     }
@@ -55,7 +62,7 @@ impl Tank {
         }
         let (stride, falls) = (strides[down], pull[down] < 0.0);
         self.down = (down, falls);
-        let Self { active, nodes, changes, flags, .. } = self;
+        let Self { active, nodes, changes, flags, outside, stood, .. } = self;
         let mut lies = |i: usize| {
             let below = if falls { i.checked_sub(stride) } else { Some(i + stride).filter(|i| *i < flags.len()) };
             let Some(below) = below.filter(|_| flags[i] & WALL == 0) else { return };
@@ -70,6 +77,9 @@ impl Tank {
             active.iter().for_each(|i| lies(*i as usize));
         } else {
             active.iter().rev().for_each(|i| lies(*i as usize));
+        }
+        for i in stood.iter().map(|i| *i as usize) {
+            changes[i].weight = outside[i][1];
         }
         let faster = dt / cell;
         for i in active.iter().map(|i| *i as usize) {
@@ -183,6 +193,12 @@ impl Tank {
                         }
                     }
                 }
+            }
+        }
+        for (face, axis, push) in &self.leans {
+            let (face, axis) = (*face as usize, *axis as usize);
+            if self.nodes[face].mass[axis] > 0.0 {
+                self.nodes[face].speed[axis] += faster * push;
             }
         }
         // The same once more for room. It moves pieces without giving them speed.
