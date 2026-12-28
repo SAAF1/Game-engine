@@ -1,5 +1,11 @@
-job 84-cheaper-spray-and-no-more-monster
-commit b8371cd38fc6f994699ac41301c1b1ecc8575b27
-note Finish job 83 first. The ship's file must be made anew for this commit (npm run detailed-ship --prefix tools/cooker), because the edge round the hatch is solid now. Part 1 is job 82's line again, from port in the big wave: spray at the rail does far less work a pixel now. Please report the frame as well as the card for: everything, 'splashes on whole cards, as before', without splashes, without the sea. Part 2: the owner saw the camera inside a sailor's head, cut open. The deck camera now keeps its place on the rolling deck, and nobody is drawn once the camera is within half a metre of him. Please watch or film this part, look at stills about half a second apart, and say whether any head still fills the picture, is cut open, or anyone vanishes in a way that disturbs. Then, if there is time: the same two films as in job 78 (hatch and port, 15 s of the big wave), to the same places.
-scenarios/storm_loose.scenario.ron --loose --from 66 --camera port --quality medium --mirror --size 2560x1440 --minutes 8 --mac-test i
+job 86-everything-to-watch
+commit 8ecae36fa96d2d506a96317413e8611d604973d1
+note The owner sits at the Mac and watches parts 1 to 5, a minute each, on the Mac's own screen: please run them one after another without a pause, in this order. 1: storm from outside, where the sea climbs the side. 2: the same storm from the deck. 3: the storm with the old water. 4: battle of four ships. 5: the same with 800 men on each ship. After part 5 the speed tests run by themselves on the same screen. In parts 6 to 8 please report the frame as well as the card for each line. Say plainly if any window opened on another screen.
+scenarios/storm_loose.scenario.ron --loose --from 60 --camera outside --quality medium --mirror --size 2560x1440 --seconds 60 --pace
+scenarios/storm_loose.scenario.ron --loose --from 60 --camera port --quality medium --mirror --size 2560x1440 --seconds 60 --pace
+scenarios/seas_storm.scenario.ron --from 20 --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
 scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
+scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
