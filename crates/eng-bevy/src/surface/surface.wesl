@@ -1,5 +1,5 @@
 import super::super::drops::drops;
-import super::thin::flatness;
+import super::thin::{aside_of_middle, covering, flatness};
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_world_from_local,
@@ -236,6 +236,10 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     var edge = 0.0;
     var corner = 0.0;
     var rope = 0.0;
+@if(VERTEX_UVS_B)
+    let turns_across = dpdx(in.world_normal);
+@if(VERTEX_UVS_B)
+    let turns_down = dpdy(in.world_normal);
 @if(VERTEX_UVS_B) {
     rope = f32(in.uv_b.y > 1.0);
     piece = in.uv_b.x;
@@ -476,5 +480,12 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     out.color = main_pass_post_lighting_processing(pbr, out.color);
     // Tells `gleam.wesl` how much of a mirror this is.
     out.color.a += mirror;
+@if(VERTEX_UVS_B)
+    if rope > 0.0 {
+        // Tells `join.wesl` how much of a widened rope to show.
+        let aside = aside_of_middle(in.world_normal, turns_across, turns_down, pbr.V);
+        let covered = covering(in.world_position.xyz, in.uv_b.y, aside);
+        out.color.a = select(out.color.a, covered, covered < 1.0);
+    }
     return out;
 }
