@@ -12,7 +12,8 @@ use crate::{
     play::Trails,
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet},
     water::{
-        Prepared, SeaTerms, Water, WaterMaterial, aboard::ship_from_render, aboard_surface::Refreshed, film::Soak,
+        Loose, Prepared, SeaTerms, Water, WaterMaterial, aboard::ship_from_render, aboard_surface::Refreshed,
+        film::Soak,
     },
 };
 use bevy::{
@@ -238,6 +239,7 @@ pub fn build(app: &mut App) {
                 .in_set(SceneSet::Draw)
                 .run_if(resource_exists::<Prepared>.and_then(resource_exists::<Trails>).and_then(instead)),
         )
+        .add_systems(Update, forget.before(Soak).run_if(resource_changed::<LooseWater>.and_then(instead)))
         .add_systems(Update, hide.run_if(resource_changed::<LooseWater>.and_then(|on: Res<LooseWater>| !on.on)));
     // There is none without graphics, as in tests.
     let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -265,6 +267,13 @@ fn let_read_depth(mut cameras: Query<&mut Camera3d, Added<Camera3d>>) {
 }
 
 /// After it was switched off.
+/// What was guessed to lie aboard goes away. It would stand still, because nothing moves it any more.
+fn forget(guessed: Option<ResMut<Loose>>) {
+    if let Some(mut guessed) = guessed {
+        guessed.0.clear();
+    }
+}
+
 fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>) {
     if let Some(mut visible) = shown.and_then(|shown| visible.get_mut(shown.entity).ok()) {
         *visible = Visibility::Hidden;
