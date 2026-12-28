@@ -248,6 +248,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("and without the beads added up", |change| change.loose = without_passes(4)),
             ("and without its front and the copy of the scene", |change| change.loose = without_passes(5)),
             ("and without moving its beads", |change| change.loose = without_passes(6)),
+            ("splashes on whole cards, as before", |change| change.whole_cards = true),
             ("without splashes and spray of waves", |change| change.without_splashes = true),
             ("without the sea", |change| change.without_sea = true),
             // The old guess is measured by a run of its own at the same moments.
