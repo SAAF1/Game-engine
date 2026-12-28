@@ -157,6 +157,28 @@ fn a_storm_throws_water_over_the_rail() {
     assert_eq!(once, again);
 }
 
+/// Water that runs out through holes falls into the sea, and none of it is lost on the way.
+#[test]
+fn what_runs_out_flies_until_it_meets_the_sea() {
+    let mut sim = with_model("flies", "calm.sea.ron", 0.0, "loose: ()", &root().join(MODEL));
+    pour(&mut sim, Vec3::new(0.0, 1.8, 0.0), 4);
+    let (mut left, mut landed, mut seen) = (0, 0, 0);
+    for _ in 0..300 {
+        sim.step().unwrap();
+        left += sim.loose("hull").unwrap().left().iter().map(|piece| u64::from(piece.amount)).sum::<u64>();
+        for water in sim.flying() {
+            // It may see the sea a step late.
+            let (low, high) = if water.landed { (-0.5, 0.0) } else { (-0.15, 4.0) };
+            assert!((low..=high).contains(&water.place.y), "{water:?}");
+            landed += if water.landed { u64::from(water.amount) } else { 0 };
+        }
+        seen = seen.max(sim.flying().len());
+    }
+    let flies: u64 = sim.flying().iter().filter(|water| !water.landed).map(|water| u64::from(water.amount)).sum();
+    assert_eq!(left, landed + flies);
+    assert!(landed > 100_000 && seen > 5, "{landed} ml landed, at most {seen} pieces in the air");
+}
+
 /// Water that lies on one side of the hold presses that side down.
 #[test]
 fn water_on_one_side_makes_it_lean() {

@@ -3,6 +3,7 @@
 mod camera;
 mod facing;
 pub mod fake;
+mod flying;
 mod load;
 mod loose;
 mod metrics;
@@ -19,6 +20,7 @@ pub use players::replay;
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
+pub use flying::Flying;
 pub use loose::Loose;
 
 pub(crate) use load::{load_models, read_ron};
@@ -386,5 +388,9 @@ pub trait SimApi: Sized {
     /// The loose water in an object that has [`Object::loose`]. The box's space is the object's own.
     fn loose(&self, _object: &str) -> Option<&eng_ocean::pieces::Tank> {
         None
+    }
+    /// The water that left such an object and hasn't met the sea yet, in the world.
+    fn flying(&self) -> &[Flying] {
+        &[]
     }
 }

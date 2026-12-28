@@ -1,4 +1,5 @@
 use crate::facing::Facing;
+use crate::flying;
 use crate::loose::Holder;
 use crate::metrics::outline;
 use crate::players::Player;
@@ -62,6 +63,8 @@ pub struct Runner<P> {
     pushes: Vec<Vec<ForceAt>>,
     /// The loose water of each object that has any, in the scenario's order.
     loose: Vec<Option<Holder>>,
+    /// What left them.
+    flying: Vec<Flying>,
     frame: Frame,
 }
 
@@ -201,6 +204,7 @@ impl<P: PhysicsApi> Runner<P> {
             forces: Vec::new(),
             pushes: Vec::new(),
             loose,
+            flying: Vec::new(),
             frame,
         };
         runner.update_frame()?;
@@ -452,6 +456,13 @@ impl<P: PhysicsApi> Runner<P> {
             work.into_iter().for_each(|work| drop(scope.spawn(work)));
             mine.into_iter().for_each(|mut work| work());
         });
+        flying::step(&mut self.flying, sea, time);
+        for (from, holder) in self.loose.iter().enumerate() {
+            if let Some(holder) = holder {
+                let body = self.physics.body(self.bodies[from])?;
+                flying::add(&mut self.flying, from, &holder.tank, &body, sea, time);
+            }
+        }
         Ok(())
     }
 
@@ -715,6 +726,10 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn loose(&self, object: &str) -> Option<&eng_ocean::pieces::Tank> {
         Some(&self.loose[self.object(object)?].as_ref()?.tank)
+    }
+
+    fn flying(&self) -> &[Flying] {
+        &self.flying
     }
 }
 
