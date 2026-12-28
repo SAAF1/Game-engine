@@ -1009,3 +1009,18 @@ Does she sit well in the water? (job57-the-new-ride.jpg: breeze after 50, 132 an
 - Breeze: dry deck, then dark wet planks. Believable for a light wind.
 - Still there: pale soft smudges over the sea near the camera (last picture, bottom), like out-of-focus flakes. They don't look like spray.
 - From still pictures I can't judge how she moves.
+
+Job 58, where a storm costs (7a5c7991). One part, ran to the end: no errors, no hangs, no heat, no swap. Everything on: 23.03 ms in the middle (21.11 to 30.92). The rounds repeat each other within a few tenths, except for a few single lines.
+
+Which part grows? "Ships, things, sea and sky", and a little "depth and normals". Nothing else. Averages of the lines with everything on (choosing what to draw and shadows, depth and normals, sky light and corner shading, ships things sea and sky, glow and tones):
+    33 to 72 s  (15 lines): 3.75 2.64 0.87 18.27 2.82  together 28.35
+    91 to 157 s (23 lines): 3.88 2.01 0.73 12.65 2.73  together 22.00
+What is in those pictures? (job58-where-a-storm-costs.jpg: scene seconds 40 and 60 above, 101 and 142 below)
+- Slow, 40 and 60 s: the shore is close and large at the left, with a wide belt of shallow, breaking water along it.
+- Fast, 101 and 142 s: the shore is only a small strip far away; nearly all the water is open sea. The ship is as large or larger, there is more spray, and 4 to 12 m3 lie on deck.
+- So it looks like the water near the shore, not the ship, the spray or the deck. It fits job 49, where the open sea's own shader saved 1.7 ms because it leaves out the shore's code. It is not proven: no line here switches off only the water at the beach during those seconds, and the land itself is also larger then. Test g from job 49 (water at the beach of one color, without it) run over 33 to 72 s would settle it.
+- At 167 to 177 s it gets slow again (14.3 to 19.7). I have no picture of 177 s, so I can't say whether the shore is near again.
+What the switches say (each line always falls at the same second of the scene, so slow and fast seconds are mixed):
+- Without the sea 10.13 ms less (at 19 s), without haze 1.57 (at 67 s), without shadows 1.12 (at 10 s), without foam's pattern isn't in this test.
+- Two lines are SLOWER without the thing: without corner shading 1.72 ms (at 48 s), without drops in the air 2.30 (at 105 s, frame only, the card 0.02). For the first, the neighbours at 43 and 53 s differ less than that, so it may be real.
+- The 44 % alone has the wrong size again (1708 x 960), so I leave it out.
