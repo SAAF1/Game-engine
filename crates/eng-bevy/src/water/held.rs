@@ -10,7 +10,6 @@ use super::{
     Prepared,
     aboard::{ACROSS, ALONG, DRY, SQUARES, Wetted},
     blows::{Beside, Blow, Blows, Known, Moments, Struck},
-    falling::{Air, Around, Falling, Flung},
     floors::Shape,
     pools::{Pour, Poured},
     splash::NoSplashes,
@@ -21,10 +20,7 @@ use crate::{
 };
 use bevy::{math::DVec2, platform::collections::HashMap, prelude::*};
 use eng_core::{DT, DVec3, GRAVITY, Motion, Pose};
-use eng_ocean::{
-    basin::{Basin, Felt, Held, Holder, Outside, SOLID, Squares},
-    lumps::Lump,
-};
+use eng_ocean::basin::{Basin, Felt, Held, Outside, SOLID, Squares};
 use std::{collections::VecDeque, sync::Arc};
 
 /// Hulls further from the eye carry none, metres.
@@ -98,7 +94,6 @@ pub(super) struct Hull {
 #[derive(Clone)]
 struct State {
     basin: Basin,
-    air: Air,
     held: Held,
     below: Vec<Down>,
     ran: Ran,
@@ -112,7 +107,6 @@ impl State {
         let mut basin = Basin::new(shape.squares, &shape.floor, shape.openings.clone());
         basin.soaks = SEEPS;
         Self {
-            air: Air::new(&basin),
             basin,
             held: Held::dry(shape.squares, shape.floor.clone(), 0.0),
             below: shape.hatches.iter().map(|at| Down { at: *at, flow: 0.0, volume: 0.0 }).collect(),
@@ -190,8 +184,7 @@ impl Hull {
         name: &str,
         path: &VecDeque<Arc<Passed>>,
         known: &Known,
-        (pours, flung): (&[Pour], &[Lump]),
-        wind: DVec2,
+        pours: &[Pour],
         now: f64,
         most: usize,
     ) -> bool {
@@ -239,9 +232,6 @@ impl Hull {
             felt.turns_faster = felt.turns_faster.clamp_length_max(JOLT / 10.0);
             let state = &mut self.now;
             let time = path[i].time;
-            let holder = Holder { pose: after, motion: last, wind: DVec3::new(wind.x, 0.0, wind.y) };
-            let around = Around { holder, pieces: &known.pieces, sea: &sea };
-            state.air.lands(&mut state.basin, &around, flung, time);
             for pour in pours {
                 land(&mut state.basin, &self.shape, pour, time);
             }
@@ -276,7 +266,6 @@ impl Hull {
                 outside.collect()
             };
             state.basin.step(&felt, &outside, DT);
-            state.air.falls(&state.basin, &around, &self.shape.hatches, time);
             state.basin.show(&mut state.held, time);
             state.below.iter_mut().for_each(|down| down.flow = 0.0);
             for (flow, down) in state.basin.flows().iter().zip(&self.shape.down) {
@@ -396,7 +385,6 @@ pub(super) fn carry(
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut hulls: Local<HashMap<String, Hull>>,
-    (flung, mut falling): (Res<Flung>, ResMut<Falling>),
     (mut loose, mut below, mut damp): (ResMut<Loose>, ResMut<Below>, ResMut<Damp>),
 ) {
     let Ok(eye) = camera.single() else { return };
@@ -418,7 +406,6 @@ pub(super) fn carry(
     hulls.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     loose.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     below.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
-    falling.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     damp.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     let most = moments.0.saturating_mul(STEPS);
     for (_, name) in near {
@@ -438,15 +425,7 @@ pub(super) fn carry(
         let own: Vec<Blow> = own.copied().collect();
         let mut pours = all_thrown(&own, wind);
         pours.extend(poured.on(name, now));
-        let flung =
-            trails.2.0.back().and_then(|step| step.pose(name)).map(|pose| flung.near(pose.position, NEAR.into()));
-        let flung = flung.unwrap_or_default();
-        if hull.play(name, &trails.2.0, known, (&pours, &flung), wind, now, most) {
-            if hull.now.air.lumps.flying().is_empty() {
-                falling.0.remove(name);
-            } else {
-                falling.0.insert(name.clone(), hull.now.air.lumps.clone());
-            }
+        if hull.play(name, &trails.2.0, known, &pours, now, most) {
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
                 loose.0.insert(name.clone(), hull.now.held.clone());
                 below.0.insert(name.clone(), hull.now.below.clone());
@@ -458,7 +437,6 @@ pub(super) fn carry(
             }
         } else {
             loose.0.remove(name);
-            falling.0.remove(name);
             damp.0.remove(name);
         }
     }
@@ -472,10 +450,7 @@ mod tests {
     };
     use crate::play::{TRAIL_STEP, TrailPoint};
     use eng_core::DQuat;
-    use eng_ocean::{
-        GerstnerOcean, SeaState, WaterSurface,
-        lumps::{Cause, Form},
-    };
+    use eng_ocean::{GerstnerOcean, SeaState, WaterSurface};
     use eng_sim::Named;
 
     const HIGH: Vec3 = Vec3::new(3.0, 3.0, 5.0);
@@ -514,15 +489,13 @@ mod tests {
         let (mut most, mut wet, mut out) = (0.0_f64, 0, 0.0);
         for picture in 0..109 * 60 {
             let now = f64::from(picture) / 60.0;
-            assert!(hull.play("a", &path, &known, (&pours, &[]), DVec2::ZERO, now, 10), "it keeps up");
+            assert!(hull.play("a", &path, &known, &pours, now, 10), "it keeps up");
             most = most.max(hull.now.held.volume);
             wet = wet.max(hull.now.ran.wet.iter().filter(|wet| **wet == 1.0).count());
             out += hull.now.ran.out.iter().sum::<f64>() * DT;
         }
         let book = hull.now.basin.book();
-        // A little that falls down the hatch splashes on its frame and is back.
-        let back = hull.now.air.lumps.account(Form::Basin).got;
-        assert!((1.98..2.02).contains(&(book.came - back)) && back < 0.1 && most > 1.5, "{book:?} {back} {most}");
+        assert!((1.98..2.02).contains(&book.came) && most > 1.5, "{book:?} {most}");
         assert!(wet > SQUARES / 3, "{wet} squares");
         let below: f64 = hull.now.below.iter().map(|down| down.volume).sum();
         // Nobody has to guess where it went.
@@ -578,7 +551,7 @@ mod tests {
                 known = Known::default();
             }
             let pours = all_thrown(&known.blows(now), wind);
-            assert!(hull.play("a", &path, &known, (&pours, &[]), wind, now, usize::MAX), "at {now} s");
+            assert!(hull.play("a", &path, &known, &pours, now, usize::MAX), "at {now} s");
             let ground = (hull.shape.floor.iter()).filter(|floor| **floor < SOLID && **floor > 1.0);
             let sill = f64::from(ground.copied().fold(f32::INFINITY, f32::min));
             let corners = [(-3.0, -5.0), (3.0, -5.0), (-3.0, 5.0), (3.0, 5.0)];
@@ -669,70 +642,22 @@ mod tests {
         assert!((apart - 3.0 * one).abs() < 1e-9, "other waves and other places count in full");
     }
 
-    /// Water that is thrown from afar lands on the floor, runs about, and falls from there: in the end all of it is in the
-    /// sea, below, or in the planks, and never was there more or less.
-    #[test]
-    fn what_flies_in_lands_runs_and_falls_out_again() {
-        let (mut hull, known) = hull();
-        let path = path(42.0);
-        let throw = |n: u32| {
-            let speed = DVec3::new(3.0, 6.0, 0.0);
-            // Thrown so that it comes down 4 m lower, on the floor near the middle.
-            let flies = (speed.y + (speed.y * speed.y + 2.0 * GRAVITY * 4.0).sqrt()) / GRAVITY;
-            let place = DVec3::new(-3.0 * flies - 1.5, 26.0, f64::from(n % 5) - 3.5);
-            Lump {
-                born: 1.0 + 0.1 * f64::from(n),
-                place,
-                speed,
-                spin: DVec3::ZERO,
-                reach: DVec3::Z * 0.4,
-                amount: 0.1,
-                air: 0.02,
-                spread: 0.2,
-                wind: DVec3::ZERO,
-                drag: 0.0,
-                cause: Cause::Struck,
-                seed: n,
-            }
-        };
-        let flung: Vec<_> = (0..20).map(throw).collect();
-        let (mut most, mut fell) = (0.0_f64, 0);
-        for picture in 0..40 * 60 {
-            let now = f64::from(picture) / 60.0;
-            assert!(hull.play("a", &path, &known, (&[], &flung), DVec2::ZERO, now, 10), "it keeps up");
-            let state = &hull.now;
-            most = most.max(state.held.volume);
-            fell = fell.max(state.air.lumps.flying().iter().filter(|flight| flight.lump.cause == Cause::Fell).count());
-            assert!(state.air.lumps.made_up().abs() < 1e-9);
-            let (book, given) = (state.basin.book(), state.air.lumps.account(Form::Basin));
-            assert!((book.came - given.got).abs() < 1e-3, "{book:?}, {given:?}");
-            let hangs = state.air.amount() - state.air.lumps.amount();
-            assert!((book.left - book.soaked - given.gave - hangs).abs() < 0.01, "{book:?}, {given:?}, {hangs}");
-        }
-        let given = hull.now.air.lumps.account(Form::Basin);
-        println!("{most:.2} m³ at most, {fell} fall at once, {given:?}");
-        assert!(most > 1.0 && given.got > 1.8 && fell > 2, "{most} m³, {given:?}, {fell}");
-        assert!(given.gave > 0.8 * given.got, "{given:?}");
-    }
-
     #[test]
     fn a_moment_is_the_same_however_one_got_there() {
         let (path, pours) = (path(20.0), [pour(4.0), pour(6.0)]);
         let (mut played, known) = hull();
         for picture in 0..=9 * 60 {
-            played.play("a", &path, &known, (&pours, &[]), DVec2::ZERO, f64::from(picture) / 60.0, 10);
+            played.play("a", &path, &known, &pours, f64::from(picture) / 60.0, 10);
         }
-        let there = |hull: &Hull| {
-            (hull.now.held.clone(), hull.now.ran.clone(), hull.now.below.clone(), hull.now.air.lumps.clone())
-        };
+        let there = |hull: &Hull| (hull.now.held.clone(), hull.now.ran.clone(), hull.now.below.clone());
         let first = there(&played);
         assert!(first.0.volume > 1.0);
         let (mut jumped, _) = hull();
-        while !jumped.play("a", &path, &known, (&pours, &[]), DVec2::ZERO, 9.0, 100) {}
+        while !jumped.play("a", &path, &known, &pours, 9.0, 100) {}
         assert_eq!(there(&jumped), first, "after a jump");
-        played.play("a", &path, &known, (&pours, &[]), DVec2::ZERO, 10.0, 1000);
+        played.play("a", &path, &known, &pours, 10.0, 1000);
         assert!(there(&played) != first);
-        played.play("a", &path, &known, (&pours, &[]), DVec2::ZERO, 9.0, 1000);
+        played.play("a", &path, &known, &pours, 9.0, 1000);
         assert_eq!(there(&played), first, "a little back in time");
     }
 }

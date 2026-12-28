@@ -6,7 +6,6 @@ mod blows;
 mod breaker;
 mod chop;
 mod corners;
-mod falling;
 mod film;
 mod floors;
 mod grid;
@@ -77,7 +76,6 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
-pub use falling::{Falling, Flung};
 pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};
