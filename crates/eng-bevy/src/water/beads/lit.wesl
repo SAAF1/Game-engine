@@ -165,31 +165,23 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         let own_depth = prepass_depth(position, 0u);
         let wall = view.clip_from_view[3][2] / max(own_depth, 1e-6);
         let free = max(wall - water.away, 0.0) * length(long);
-        // Water can't lie where there is no floor: the cells are coarser than what one sees.
-        // Seams of 2 cm don't count, or they would dot its picture.
-        let seam = clamp(0.012 * view.clip_from_view[1][1] * view.viewport.w / water.away, 2.0, 24.0);
-        var nearest = own_depth;
-        var around: array<vec3<f32>, 4>;
-        for (var i = 0; i < 4; i++) {
-            let beside = select(vec2(f32(2 * i - 1), 0.0), vec2(0.0, f32(2 * i - 5)), i > 1) * seam;
-            let there = prepass_depth(position + vec4(beside, 0.0, 0.0), 0u);
-            nearest = max(nearest, there);
-            around[i] = seen(position.xy + beside, view.clip_from_view[3][2] / max(there, 1e-6));
-        }
-        let floor_away = max(view.clip_from_view[3][2] / max(nearest, 1e-6), water.away);
-        // How level the solid is, across more than the edge of one board.
-        let solid = (view.world_from_view * vec4(normalize(cross(around[1] - around[0], around[3] - around[2]) + 1e-9), 0.0)).xyz;
-        let even = smoothstep(0.5, 0.8, abs(dot(solid, smooth_world)));
-        let hangs = ((floor_away - water.away) * length(long) - through) * abs(dot(to_eye, smooth_world));
-        cover *= 1.0 - water.lies * smoothstep(mix(0.05, 0.08, even), mix(0.08, 0.16, even), hangs);
-        // Before a steep wall it also needs a floor straight below, not only the wall behind it.
-        let under = view.view_from_world * vec4(world - vec3(0.0, 0.22, 0.0), 1.0);
+        // Water can't lie where there is no floor: the cells are coarser than what one sees. So the place straight below it,
+        // a little deeper than it is, must be hidden by something.
+        let down = through * max(abs(dot(to_eye, turn[1])), 0.25) + 0.1;
+        let under = view.view_from_world * vec4(world - turn[1] * down, 1.0);
         let spot = view.clip_from_view * under;
         let pixel = (spot.xy / spot.w * vec2(0.5, -0.5) + 0.5) * view.viewport.zw + view.viewport.xy;
-        let inside = all(pixel > view.viewport.xy) && all(pixel < view.viewport.xy + view.viewport.zw);
-        let floor_there = view.clip_from_view[3][2] / max(prepass_depth(vec4(pixel, 0.0, 1.0), 0u), 1e-6);
-        let hollow = select(0.0, smoothstep(0.0, 0.08, floor_there + under.z), inside);
-        cover *= 1.0 - water.lies * (1.0 - even) * hollow;
+        // Seams of 2 cm don't count, or they would dot its picture.
+        let seam = clamp(0.012 * view.clip_from_view[1][1] * view.viewport.w / water.away, 2.0, 24.0);
+        if all(pixel > view.viewport.xy + seam) && all(pixel < view.viewport.xy + view.viewport.zw - seam) {
+            var nearest = 0.0;
+            for (var i = 0; i < 4; i++) {
+                let beside = vec2(f32(i & 1), f32(i >> 1u)) * 2.0 - 1.0;
+                nearest = max(nearest, prepass_depth(vec4(pixel + beside * seam, 0.0, 1.0), 0u));
+            }
+            let floor_there = view.clip_from_view[3][2] / max(nearest, 1e-6);
+            cover *= 1.0 - water.lies * smoothstep(0.0, 0.1, floor_there + under.z);
+        }
         through = min(through, free + 0.02);
     }
     if cover <= 0.004 {

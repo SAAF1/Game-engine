@@ -645,7 +645,7 @@ impl Drawer {
         let mut out = vec![0; slots * PIECE as usize];
         for piece in pieces {
             let part = |share: f32| (share.clamp(0.0, 1.0) * 255.0).round() as u32;
-            let holds = piece.amount.min(0xffff) | part(piece.air) << 16 | part(piece.rests) << 24;
+            let holds = piece.amount.min(0xffff) | part(piece.air) << 16 | part(self.field.lies(piece)) << 24;
             let [p, v] = [piece.place, piece.speed].map(|v| v.to_array().map(f32::to_bits));
             let words = [p[0], p[1], p[2], piece.id, v[0], v[1], v[2], holds];
             let to = &mut out[piece.slot as usize * PIECE as usize..][..PIECE as usize];
