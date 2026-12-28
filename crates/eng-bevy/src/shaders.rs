@@ -1,7 +1,7 @@
 //! Writes the engine's own shaders as plain WGSL, with every import and switch filled in exactly as
 //! the running pipelines used them. `cargo xtask shaders` feeds the result to `metal` and `dxc`.
 
-use crate::cinema::smooth::REPLACED;
+use crate::cinema::replaced::REPLACED;
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
@@ -104,10 +104,11 @@ fn collect(mut dump: ResMut<Dump>, shaders: bevy::render::Extract<Res<Assets<Sha
         }
         dump.cache.set_shader(id, shader.clone());
         dump.names.insert(id, shader.path.clone());
-        if shader.path.starts_with(OURS) || shader.path.ends_with(REPLACED) {
+        let replaced = REPLACED.iter().any(|path| shader.path.ends_with(path));
+        if shader.path.starts_with(OURS) || replaced {
             dump.ours.insert(id);
-            // Only for pipelines that use it: Bevy loads this one even when nothing smooths over frames.
-            if shader.path.ends_with(REPLACED) {
+            // Only for pipelines that use it: Bevy loads these even when nothing glows or is smoothed over frames.
+            if replaced {
                 continue;
             }
             if let Source::Wesl(text) | Source::Wgsl(text) = &shader.source

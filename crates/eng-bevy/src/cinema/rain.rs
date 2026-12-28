@@ -224,6 +224,7 @@ pub struct RainPlugin;
 
 impl Plugin for RainPlugin {
     fn build(&self, app: &mut App) {
+        // Loaded by whoever needs it, or `cargo xtask shaders` would miss it in a scene without rain.
         embedded_asset!(app, "rain.wesl");
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
@@ -252,9 +253,13 @@ impl Plugin for RainPlugin {
     }
 }
 
-/// Or everything still drips from it.
 fn roofs_matter(rain: Res<Rain>, wet: Option<Res<HowWet>>, above: Res<LitFromAbove>) -> bool {
-    above.roofed || rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
+    above.roofed || falls_or_drips(Some(&rain), wet.as_deref()) > 0.0
+}
+
+/// How hard it rains, or how much still drips from everything afterwards.
+pub(crate) fn falls_or_drips(rain: Option<&Rain>, wet: Option<&HowWet>) -> f32 {
+    wet.map_or(0.0, HowWet::dripping).max(rain.map_or(0.0, |rain| rain.share()))
 }
 
 /// Whether the camera jumped since rain was last drawn. [`CameraCut`] is over by then.
@@ -360,7 +365,7 @@ fn let_it_fall(
     let time = frame.0.time;
     let speed = eye_speed(&mut before, eye.position, time, std::mem::take(&mut jumped.0));
     let wind = wind(data.as_ref().and_then(|data| data.sea.as_ref()));
-    let dripping = wet.map_or(0.0, |wet| wet.dripping()).max(rain.share());
+    let dripping = falls_or_drips(Some(&rain), wet.as_deref());
     let dry = dripping == 0.0 || cameras.is_empty();
     // Rain that begins, or that nothing drew for a while, has no places to keep.
     let fallen = if dry {

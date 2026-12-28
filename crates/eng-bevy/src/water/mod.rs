@@ -24,10 +24,11 @@ mod view_grid;
 mod wake;
 mod wet;
 
-use crate::cinema::{Air, Rain, Rainy, rings};
+use crate::cinema::{Air, Rain, Rainy, falls_or_drips, rings};
 use crate::look::Look;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
+use crate::surface::HowWet;
 
 use bevy::{
     asset::{AssetEventSystems, AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
@@ -76,7 +77,7 @@ pub use splash::{NoSplashes, Toss, Tossed};
 
 pub struct WaterPlugin;
 
-/// Whether the camera is in the water that the picture shows. Only kept up to date while it rains.
+/// Whether the camera is in the water that the picture shows. Only kept up to date while rain falls or drips.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EyeInWater(pub bool);
 
@@ -822,12 +823,14 @@ const UNSEEN: u32 = u32::MAX;
 type UnseenOnly = (With<Unseen>, Without<once::WholePicture>, Without<Water>);
 type ToUnseen = (&'static mut Visibility, &'static MeshMaterial3d<WaterMaterial>);
 
+type Weather<'w> = (Option<Res<'w, Rain>>, Option<Res<'w, HowWet>>);
+
 #[allow(clippy::too_many_arguments)]
 fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
-    (rain, rainy, mut eye_in_water): (Option<Res<Rain>>, Query<&Rainy>, ResMut<EyeInWater>),
+    ((rain, wet), rainy, mut eye_in_water): (Weather, Query<&Rainy>, ResMut<EyeInWater>),
     (checks, mirror, look): (Res<WaterChecks>, Res<WaterMirror>, Option<Res<Look>>),
     (keep_every_pixel, work, rays_first): (Res<KeepEveryPixel>, Res<SeaWork>, Res<RaysFirst>),
     camera: Query<(&Transform, &Projection, &Camera, Has<NormalPrepass>, &Msaa), CameraOnly>,
@@ -916,8 +919,8 @@ fn update(
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     (terms.marks, terms.mark_count) = (marks.0, marks.1);
     terms.rain = rings(rain.as_deref(), &rainy);
-    eye_in_water.0 =
-        rain.is_some_and(|rain| rain.share() > 0.0) && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
+    eye_in_water.0 = falls_or_drips(rain.as_deref(), wet.as_deref()) > 0.0
+        && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
