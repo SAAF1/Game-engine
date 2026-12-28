@@ -411,11 +411,14 @@ fn open_water_in_a_storm_is_right() {
     assert!(rows.iter().all(|row| row.used_up <= 1.0));
 }
 
-/// Waves of about 8 m, the highest of any scene.
+/// Waves of about 8 m, the highest of any scene, as measured in a wind and gathered into long rows.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn open_water_in_a_high_storm_is_right() {
     let storm = SeaState::from_ron(include_str!("../../../../../scenarios/seas_storm.sea.ron")).unwrap();
-    let rows = measure_open_water(&[("seas_storm", storm)], &[2.5, 20.0], DVec3::ZERO);
+    let mut gathered = storm.clone();
+    gathered.wind.as_mut().unwrap().rows = 1.0;
+    let seas = [("seas_storm", storm), ("seas_storm in rows", gathered)];
+    let rows = measure_open_water(&seas, &[2.5, 20.0], DVec3::ZERO);
     assert!(rows.iter().all(|row| row.used_up <= 1.0));
 }

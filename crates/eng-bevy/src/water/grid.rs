@@ -64,6 +64,8 @@ pub struct View {
     pub sees_pole: bool,
     /// Angle covered by one pixel in the middle of a picture with 1080 lines.
     pub pixel: f32,
+    /// How high the shore's own waves may stand over the sea's middle level, if there is a shore.
+    pub shore_waves: f32,
 }
 
 impl View {
@@ -86,7 +88,7 @@ impl View {
             let v = place.rotation.inverse() * *pole;
             v.z < 0.0 && v.x.abs() <= -v.z * x && v.y.abs() <= -v.z * y
         });
-        Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0 }
+        Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0, shore_waves: 0.0 }
     }
 
     /// How steeply the steepest and the flattest ray in the picture fall towards the pole on this side: metres down,

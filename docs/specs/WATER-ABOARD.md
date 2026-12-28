@@ -59,4 +59,6 @@ Cost: at most **0.5 ms** of the main thread for the nearest ship and 0.7 ms of t
 
 They meet in one plain struct, written first by A and pushed within the hour: the grid's size and place in the ship's space, and for each square floor, depth, foam and speed, for the last two steps, so B can blend between them.
 
-Order: A1 solver, B1 surface → joined and filmed → A2 sea over edges and ports, B2 the sheet → A3 weight and force, behind a value in the scene until the physics gates pass with it.
+Order: A1 solver, B1 surface → joined and filmed → A2 sea over edges and ports, B2 the sheet → A3 weight and force, behind a value in the scene until the physics gates pass with it → A4 the decks below.
+
+**A4, the decks below** (the owner asked, 2026-12-28). Each deck and the hold is a holder of its own. What goes down a hatch, stairs or a gun port is counted (`flows`) and comes out below: exactly as many cubic metres, so a hold fills only as fast as water gets in, over minutes. It stands level, runs to the low side, rises to the deck above and then comes up through the hatch. Its weight presses her lower and makes her slow to come back, so more comes in: a ship can founder. Pumps and bailing take water out. A deck nobody can look into needs only its amount and its level, not its waves. Needs A3, and item 7 of [REQ-capsize-holds-and-falling-decks](../../collab/requests/REQ-capsize-holds-and-falling-decks.md).

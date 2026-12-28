@@ -2,7 +2,7 @@
 
 use crate::{
     bevy_plugins,
-    cinema::{Cinema, DrawnShare, OneLastStep, OverheadLight, Rain},
+    cinema::{Cinema, DrawnShare, LastSteps, OverheadLight, Rain},
     engine_plugins,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
@@ -62,13 +62,14 @@ pub struct CaptureSettings {
     pub share: f32,
     /// See [`SeaWork::rays`].
     pub sea_rays: bool,
+    /// See [`SeaWork::coarse_shore`].
+    pub coarse_shore: bool,
     /// See [`crate::one_sky`].
     pub many_skies: bool,
     /// See [`crate::sort_lamps`].
     pub no_card_clusters: bool,
     pub overhead: OverheadLight,
-    /// See [`OneLastStep`].
-    pub one_last_step: bool,
+    pub last_steps: LastSteps,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -96,10 +97,11 @@ impl Default for CaptureSettings {
             mirror: false,
             share: 1.0,
             sea_rays: false,
+            coarse_shore: false,
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
-            one_last_step: false,
+            last_steps: LastSteps::default(),
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -358,8 +360,8 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
-        .insert_resource(OneLastStep(settings.one_last_step))
-        .insert_resource(SeaWork { rays: settings.sea_rays, ..default() })
+        .insert_resource(settings.last_steps)
+        .insert_resource(SeaWork { rays: settings.sea_rays, coarse_shore: settings.coarse_shore, ..default() })
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             // The lead-up to a picture may start before the picture before it was taken.

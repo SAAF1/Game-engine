@@ -1,8 +1,10 @@
 //! Waves and buoyancy as pure math. Knows nothing about physics engines or rendering.
 
+pub mod basin;
 mod buoyancy;
 mod chop;
 mod gerstner;
+pub mod lumps;
 mod many;
 mod spectrum;
 
@@ -109,8 +111,17 @@ pub struct WindSea {
     pub seed: u64,
     /// `steepness` of every wave: 0 = round crests, 1 = as sharp as real deep water.
     pub sharpness: f64,
+    /// How far the longest waves gather into long, high rows. 0 = as measured in a wind, 1 = as even as swell
+    /// from far away. The height of the whole sea and every shorter wave stay as they are.
+    #[serde(default, skip_serializing_if = "nothing")]
+    pub rows: f64,
     #[serde(default)]
     pub swell: Vec<SwellTrain>,
+}
+
+/// So that a sea without rows is written as it always was.
+fn nothing(rows: &f64) -> bool {
+    *rows == 0.0
 }
 
 /// Long waves from a distant storm.

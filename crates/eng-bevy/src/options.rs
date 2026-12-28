@@ -1,7 +1,7 @@
 //! Command-line options that the programs in `bin/` share.
 
 use crate::{
-    cinema::{Cinema, DrawnShare, OverheadLight},
+    cinema::{Cinema, DrawnShare, LastSteps, OverheadLight},
     look::Quality,
 };
 use clap::{Args, ValueEnum};
@@ -41,6 +41,9 @@ pub struct SceneOptions {
     /// Follow a ray to the open sea for each pixel instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
+    /// Where there is a shore, draw the sea on the coarse mesh, as it used to be. Slower, for comparing
+    #[arg(long)]
+    pub coarse_shore: bool,
     /// Draw the sea with those rays in the first ten pictures, as it used to be. Only eng-view has it, to compare
     #[arg(long)]
     pub rays_first: bool,
@@ -53,9 +56,9 @@ pub struct SceneOptions {
     /// What a sky without a sun does with the light from straight above
     #[arg(long, value_enum, default_value_t)]
     pub overhead: OverheadLight,
-    /// Glow, tones and sharpness in one step over the whole picture, to compare
-    #[arg(long)]
-    pub one_last_step: bool,
+    /// How many steps over the whole picture come after building it up, to compare
+    #[arg(long, value_enum, default_value_t)]
+    pub last_steps: LastSteps,
 }
 
 impl SceneOptions {
@@ -99,6 +102,7 @@ fn light(name: &str) -> Result<Light, String> {
         "morning" => Light::Morning,
         "sunset" => Light::Sunset,
         "overcast" => Light::Overcast,
-        _ => return Err("expected noon, morning, sunset or overcast".into()),
+        "night" => Light::Night,
+        _ => return Err("expected noon, morning, sunset, overcast or night".into()),
     })
 }

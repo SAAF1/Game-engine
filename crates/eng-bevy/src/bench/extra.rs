@@ -7,7 +7,7 @@ use super::{
     *,
 };
 use crate::{
-    cinema::{Cinema, DrawnShare, JoinWork, Occlusion, OneLastStep, OverheadLight, SkipEmptyPass},
+    cinema::{Cinema, DrawnShare, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     scene::{Crowd, LeftOut, SceneCamera, Thing},
@@ -82,8 +82,7 @@ struct Change {
     without_sky: bool,
     without_tones: bool,
     overhead: OverheadLight,
-    /// See [`OneLastStep`].
-    one_last_step: bool,
+    last_steps: LastSteps,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,7 +136,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         without_sky: false,
         without_tones: false,
         overhead: OverheadLight::default(),
-        one_last_step: false,
+        last_steps: LastSteps::default(),
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -213,11 +212,17 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("corner shading in one direction per picture (below zero is what that saves)", |change| {
             change.shaded_at_once = true;
         }),
+        line("leaving that out on sea and sky (below zero is what that saves)", |change| {
+            change.without.dry_corners = true;
+        }),
         line("surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
         line("reading surface noise instead of working it out (below zero is what that saves)", |change| {
             change.surface_noise = SurfaceNoise::WorkedOut;
         }),
         line("haze", |change| change.without.haze = true),
+        line("leaving haze out where nobody sees it (below zero is what that saves)", |change| {
+            change.without.sparing_haze = true;
+        }),
         line("rain", |change| change.without.rain = true),
         line("the grey of far rain", |change| change.without.rain_veil = true),
         line("drops in the air and their splashes", |change| change.without.rain_drops = true),
@@ -382,7 +387,7 @@ fn switch(
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
-    (mut overhead, mut one_step): (ResMut<OverheadLight>, ResMut<OneLastStep>),
+    (mut overhead, mut steps): (ResMut<OverheadLight>, ResMut<LastSteps>),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
     (mut less, mut skip, mut crowd, mut join): (
@@ -442,7 +447,7 @@ fn switch(
     less.set_if_neq(change.less_in_shadows);
     join.set_if_neq(change.join);
     overhead.set_if_neq(change.overhead);
-    one_step.set_if_neq(OneLastStep(change.one_last_step));
+    steps.set_if_neq(change.last_steps);
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -1032,6 +1037,8 @@ mod tests {
                     rain_rings,
                     wet_mirror,
                     one_mirror_ray,
+                    dry_corners,
+                    sparing_haze,
                     finish,
                 } = change.without;
                 let switches = [
@@ -1049,6 +1056,8 @@ mod tests {
                     rain_rings,
                     wet_mirror,
                     one_mirror_ray,
+                    dry_corners,
+                    sparing_haze,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,
@@ -1071,6 +1080,8 @@ mod tests {
                     change.without_overlay.is_some(),
                     change.without_sky,
                     change.without_tones,
+                    change.overhead != first.overhead,
+                    change.last_steps != first.last_steps,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

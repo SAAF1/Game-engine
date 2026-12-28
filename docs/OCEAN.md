@@ -7,14 +7,14 @@
 | Sea | How it looks today | What is missing most | Target | Speed on the M1 Pro |
 |---|---|---|---|---|
 | Calm, hardly any wind | Not looked at in this round | Patches of wind and smooth streaks, soft mirror of the sky | P1, P15 | **14.4 ms**, one ship, with drizzle (21.9 in the morning). The first scene past 60 FPS ([job 17](SPEED-IDEAS.md)) |
-| Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | **16.4 ms** (23.0 in the morning) from the deck, one ship: 60 a second. Sunset near land: 18.4 ms, about 5 of them the sea. From above, water in most of the picture: **20.8 ms, 6 to 8 of them the sea** (27 to 31 before, ship trails first; [piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
+| Breeze, a normal sailing day | Fair at sunset | Sun glitter in points, not a smear, and the small sharp waves | P2 | **14.3 ms** (23.0 in the morning) from the deck, one ship: 60 a second. Sunset near land: 18.4 ms, about 5 of them the sea. From above, water in most of the picture: **20.8 ms, 6 to 8 of them the sea** (27 to 31 before, ship trails first; [piece by piece](SPEED-IDEAS.md#what-each-piece-of-the-sea-costs)) |
 | Strong wind, whitecaps | Even foam | Three ages of foam, green bubbles below it | P3 | Not measured |
-| Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, 24.8 as a mesh, 2.3 of them the sea, **19.2** since. With one sky and the cheaper rain, battle 23.3 (**19.5** since), four ships and 400 men 30.8, then 26.4 with cheaper exact water around far ships, 24.1 with simpler men far away and **21.2** without shadow maps in overcast |
+| Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, 24.8 as a mesh, 2.3 of them the sea, **19.2** since. With one sky and the cheaper rain, battle 23.3 (**19.5** since), four ships and 400 men 30.8, then 26.4 with cheaper exact water around far ships, 24.1 with simpler men far away, 21.2 without shadow maps in overcast and **19.4** with everything joined. One ship in open water: **16.9** |
 | Along a hull, bow and wake | Better, spray like petals | Fine mist, smooth dark strip behind, light thrown on the hull | P6, P14 | In the numbers above |
 | Water on deck | **Bad**, says the owner: looks projected, vanishes, doesn't roll around | Real water, held in by the ship: [WATER-ABOARD](specs/WATER-ABOARD.md) | P1 | Not measured |
 | Shore | From F- to fair | A curl without a needle, a thin mirror running back | P7 | At sunset 18.1 ms, 6 of them the sea. **In a storm 31.1 ms, about 10 of them the sea: now the slowest view there is** ([job 24](SPEED-IDEAS.md)) |
 | Rain on the sea | Rings and drops | Flattens the small ripples | P8 | Not measured |
-| Night | No light of our own for it yet. `@saaf1`: "the night version of this looked terrible". After the six faults | Lanterns drawn out over the water | P11 | Not measured |
+| Night | First round: a moon path, a dark sky of its own, lamps with a path of their own. Before it `@saaf1` said "the night version of this looked terrible" | Storm at night, light that shines through waves and spray | P11 | Not measured |
 | Shallow and clear | Not there | The bottom, moving light on it | P10 | Not measured |
 | From under water | Not there | Everything | P16 | Not measured |
 

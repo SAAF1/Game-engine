@@ -436,6 +436,28 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **Pictures:** all six are in [`round13/`](https://github.com/SAAF1/Game-engine/tree/gemini/speed-brainstorm/docs/research/speed-brainstorm/round13): good targets for the light and the layers. Three things in them not to copy: jets of fire that run along the hull instead of straight out of the gun, most splinters flying out of the ship (a ball that comes in throws most of them inward), and turquoise smoke. The ball in the water shows what our spray lacks today: a thick white core, soft mist above it and sharp single drops, all at once.
 
 ## Four ships and 400 men, on the Mac
+**Where it stands, 2026-12-28.** Everything joined ([job 37](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/37-everything-joined), [job 38](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/38-newest-foam-and-full-screen)), best quality, whole picture. 60 a second needs 16.7 ms.
+
+| Scene | Yesterday morning | Now | As wide as the screen, 3456×1944 |
+|---|---|---|---|
+| `battle_four_ships`, 400 men | 37.1 ms | **19.4** | 26.5 (29.7 before the join) |
+| `storm`, one ship | 24.8 | **16.9** | not measured |
+| `breeze` | 23.0 | **14.3 to 15.1** | 21.8 (24.7 before) |
+| `live_sunset`, near a shore | 20.5 | **15.6**, 3.9 of it the sea | not measured |
+| `target_storm`, a storm at a beach | not measured | **30.1**, 18.4 of it the sea | not measured |
+
+- **Full screen with fewer dots drawn** ([job 39](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/39-full-screen-stretched)): 25% drawn and built up, not 44%, takes four ships from 26.0 to 22.5 ms and `breeze` from 21.5 to 17.2; with four corner shading samples too, 21.1 and 16.2. Still pictures look the same but for thin ropes, which get a stepped edge. The last steps (glow, tones, smooth edges) take 5.4 ms at this width whatever is drawn: the next thing to make cheaper.
+- The new sea foam costs nothing one can measure (storm 16.8 before, 16.9 after).
+- **The same fine sea at a shore** ([job 40](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/40-fine-sea-at-the-shore)): the coarse mesh took 1.9 ms more in `live_sunset`, 0.8 in `target_storm`. In `target_storm` 11.8 ms are the coloring of the sea's pixels, so that comes next.
+- **The sea of four ships, piece by piece** ([job 42](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/42-four-ships-and-their-sea), 3 rounds): without it the picture takes 5.3 ms less. Waves standing still save 2.9, half of that in the depth pass; one flat color 2.1; no holes under the ships 0.5. So what a wave costs for each point of the mesh comes first, then its color. The switch "nothing beyond 1.5 km" drew a gray sheet: its times mean nothing.
+- **The new water on deck** ([job 43](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/43-new-water-on-deck)): times still climb over five minutes, from 14.0 to 19.7 ms in `breeze` and from 16.3 to 20.2 in `storm`. Leaving out the old wet film gives back 1.3 and 2.3 of it, so most of the climb has another cause: the new surface or damp planks. Splash has since taken out the old pools and made water that left really go away. To be timed again.
+- **Job 44 measured almost nothing**: after a merge one water shader was refused, so whatever left a piece out never got ready. Draw one picture and look for refused shaders before sending a job.
+- **The beach with water on deck** ([job 45](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/45-cheaper-last-steps)): 23.0 ms at first, 33.9 as the ship nears the land. Foam takes 1.6 to 1.9, light shining through crests up to 2.2, any light 1.8, air 1, everything else under 0.7. The whole sea in one color saves 8.7. Joining or skipping the last steps of finishing the picture is slower here, so both go.
+- **It still climbs** ([job 46](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/46-does-it-still-climb)): over six minutes `breeze` goes from 14.2 to 18.9 ms and `storm` from 17.1 to 19.2. Leaving out deck water, wet hulls, spray, wakes or foam doesn't change that. In the same runs the deck fills with water that shouldn't be there.
+- **The last steps at full width** (same job, `breeze` at 3456×1944): 21.9 ms in all. Glow, tones and sharpness in one step save 0.2 (0.8 of the card), small pictures only stretched and not joined 2.2 (3.1 of the card), no last steps at all 7.0. Joining the pictures is the largest piece.
+- **What made a picture slower with the minutes:** the old water on deck, 0.6 to 5 ms in a storm, 0 to 4.7 in a breeze (jobs 40 and 42). Nothing else grows. The new water replaces it.
+- **Why `breeze` gets slower while it runs:** the old water on deck. It costs 0.0 to 0.5 ms in the first minutes and 4.7 after about five, as much as the whole picture loses (13.9 to 18.7). Wet hulls, spray, wakes and foam don't grow. It is being replaced ([WATER-ABOARD](specs/WATER-ABOARD.md)); what replaces it may cost only what one can see of it.
+
 **Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
 
 **With one sky and the cheaper rain** ([job 13, part 4](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/13-cheaper-rain-one-sky/part-4.txt)): **30.8 ms** instead of 37.1. The sea takes 6 to 8 of them, with two ships about 3. Shading, holes for hulls and standing waves are not the reason: each saves 1 ms or nothing.
@@ -571,6 +593,37 @@ So the shadow maps were the saving. One last step instead of several moves about
 **Wrong or dead in round 14:** the mist is not drawn at full size; the noise is no longer worked out 192 times a pixel; there are three shadow maps and a fourth only near a man; throwing sea pixels out (`discard`) costs 0.2 to 1 ms and isn't the culprit. From before: the far world as a picture, waves worked out less often, shadow maps drawn in turns, fewer shadow samples, all timed and next to nothing; rate maps and tile memory can't be reached from here.
 
 **The pictures** ([78 of them](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures), all invented) give targets: the same grey sea in five weathers, our own pictures improved one step at a time, and usable patterns for foam in four ages, smoke, spray and wood. What they show and ours lacks: water is dark, foam is mostly grey and full of holes, every slope has ripples of a few centimetres, wet wood is dark and mirrors the sails, and smoke glows orange from inside.
+
+## Nineteenth round: what a ship costs, checked in the code
+[Gemini's list](research/round19/1-what-a-ship-costs.md) says where the 7 to 9 ms of "ships, things, sea and sky" go that stay without a sea.
+
+**Which column a pass lands in** (`gputime.rs`):
+
+| Column | What it holds |
+|---|---|
+| Shadows, or depth | also the waves worked out for the mesh |
+| Corner shading and mirror | since 2026-12-28 really both. Before, most of their time landed one column further on, in "ships, things, sea and sky", though not in every run |
+| Ships, things, sea and sky | also gleam (what wet things mirror), haze, the wet film, spray, hair and glass |
+| Glow, tones, smooth edges | also far rain, joining the pictures, and the finish |
+
+So **these two columns can't be compared with runs from before that day**, only their sum.
+
+| Its number | In the code | Done |
+|---|---|---|
+| 4, corner shading | Right: wrong column, and it ran for sea and sky, which never show it | Both are skipped. "corner shading on sea and sky too" times it |
+| 2, haze | Right: the sky's color at the horizon was worked out up to three times. It also blended nothing over near things and most of the sky | Once, and pixels with less than 0.02% of haze are skipped. "haze also where nobody sees it" times it. Low clouds are untouched |
+| 6, light under roofs | 0.38 to 0.75 ms is too much. The whole test for roofs takes about 0.2 ms ([job 22](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/22-roofs-and-spyglass): 0.22 and 0.19, single rounds -0.64 to 0.63). The second lighting only runs where something is overhead | Nothing: a cheaper test could save a part of 0.2 ms, which can't be measured |
+| 7, rings of drops | They already end where a pixel is 3 cm wide. The small ones can't be seen from 1.8 cm on, but that is about 26 m away at the Mac's size, farther than one's own deck reaches | Nothing. Built, and taken out again unmeasured |
+
+No saving here was timed on a real graphics card yet.
+
+## Twentieth round: playing at full screen
+At 3456×1944 glow, tones, smooth edges and sharpness take 5.4 to 5.5 ms, whatever share of the dots is drawn ([job 39](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour)).
+
+- **Fewer full-size steps** (`--last-steps`): `apart` has five (joining, glow, tones, sharpness, copy), `in-join` three, `to-screen` two. One is not possible, because sharpness needs the finished colors of the pixels around it. Glow is made from the last joined picture and so comes one picture late.
+- **Measure whole frames.** Straight to the screen, waiting for the screen lands in the last mark. An interface drawn on the same camera would be lost with `to-screen`; there is none yet.
+- **Bench:** parts R (`in-join`) and S (`to-screen`).
+- **Stepped ropes at 25% of the dots** came from far rain, not from the pattern of shifts. The [table of the night task](../collab/tasks/TASK-night-water.md) has numbers and pictures. With every dot drawn, far rain still eats a little of their edges.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.

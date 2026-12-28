@@ -30,6 +30,9 @@ const LOOK: f64 = 0.1;
 /// Looks at each place for one trail point, the first at its own time. Blows are found at those between the first and
 /// the last, which is where the next point takes over.
 const LOOKS: usize = 7;
+/// How much higher a crest gets where a hull stops it: this part of its height above calm water. A long smooth wall that
+/// no water gets round would double it.
+const PILES: f64 = 0.8;
 /// Water that meets a hull more gently than this only laps at it, m/s.
 const GENTLE: f64 = 0.6;
 /// Seconds that spray stays in the air at most.
@@ -53,12 +56,20 @@ impl Default for Moments {
 /// Part of a hull at calm water, in the ship's own space.
 #[derive(Clone, Copy, Debug)]
 pub struct Piece {
-    middle: DVec3,
-    outward: DVec3,
+    pub middle: DVec3,
+    pub outward: DVec3,
     /// Half its length.
     half: f64,
-    /// Height of the rail above `middle`.
+    /// Height of the rail above `middle`, and how much further out it is.
     rail: f64,
+    flares: f64,
+}
+
+#[cfg(test)]
+impl Piece {
+    pub fn at(middle: DVec3, outward: DVec3) -> Self {
+        Self { middle, outward, half: 1.0, rail: 1.0, flares: 0.0 }
+    }
 }
 
 /// A wave hit a hull.
@@ -84,8 +95,19 @@ pub struct Blow {
     pub faces: DVec2,
     /// Height of the water there, in the ship's own space too.
     pub stood: f64,
+    /// How much further out than `place` the rail is, metres.
+    pub flares: f64,
     /// How far the sea stood over the rail, metres. Nothing is thrown up then.
     pub over: f64,
+    /// How far it stood above where calm water does, metres.
+    pub high: f64,
+}
+
+/// The sea beside one piece of a hull at one moment: its height with what piles up against the hull, and how fast its water moves, in the world.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Beside {
+    pub height: f64,
+    pub speed: Vec3,
 }
 
 impl Blow {
@@ -109,6 +131,72 @@ impl Blow {
     }
 }
 
+/// How high a rail stands above the floor behind it, metres.
+pub const BULWARK: f64 = 1.1;
+
+/// How much of the wind's speed thrown water takes on while it flies.
+pub const CARRIED: f64 = 0.5;
+
+/// The same for the body of a wave, which is far too heavy to be blown away like drops.
+const PUSHED: f64 = 0.15;
+/// What part of the speed at which wave and hull met the water keeps when it has been thrown up along the side.
+const RUNS_ON: f64 = 0.3;
+
+/// How the body of a wave comes over an edge: the top of one that stands higher, or what runs up the side of one that hit
+/// hard. The drops in the air, the sheet they tear from and the water on deck all follow this one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Comes {
+    /// Seconds after the wave struck until the first of it is over the edge.
+    pub after: f64,
+    /// How far below the edge the sea stands, metres. 0 if it stands above.
+    pub climbs: f64,
+    /// How fast it passes the edge, upward and inward, m/s.
+    pub upward: f64,
+    pub inward: f64,
+    /// How deep it falls from there to the floor, metres, and for how many seconds.
+    pub falls: f64,
+    pub flight: f64,
+    /// Seconds for which more comes.
+    pub lasts: f64,
+    /// Half as wide as it is along the edge, metres.
+    pub half: f64,
+    /// How much comes over each metre of the edge, m².
+    pub much: f64,
+}
+
+impl Comes {
+    /// How far inside the edge it comes down, metres.
+    pub fn lands(&self) -> f64 {
+        self.inward * self.flight
+    }
+}
+
+impl Blow {
+    /// Nothing if the sea stayed below the rail and too little was thrown over it, or the hull moved away from under it.
+    pub fn comes(&self, wind: DVec2) -> Option<Comes> {
+        let meets = (DVec2::new(self.velocity.x, self.velocity.z) - wind * PUSHED).dot(self.outward);
+        let inward = meets + RUNS_ON * self.force;
+        let over = self.over.min(1.5);
+        let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
+        let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
+            (0.0, self.over + BULWARK, 1.4 + over, 2.4 + 0.9 * over, 0.8 + 0.6 * over, 0.25 + 0.6 * over)
+        } else if hard > 0.05 {
+            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 2.1 + 1.3 * hard, 0.6 + 0.6 * hard, 0.15 + 0.65 * hard)
+        } else {
+            return None;
+        };
+        let after = ((upward * upward + 2.0 * GRAVITY * climbs).sqrt() - upward) / GRAVITY;
+        let flight = (upward + (upward * upward + 2.0 * GRAVITY * falls).sqrt()) / GRAVITY;
+        let half = self.half * (1.2 + 0.4 * hard);
+        Some(Comes { after, climbs, upward, inward, falls, flight, lasts, half, much })
+    }
+
+    /// Where the edge is above `at`, from above, in the ship's own space.
+    pub fn edge(&self) -> DVec2 {
+        self.at + self.faces * self.flares
+    }
+}
+
 /// How high the hull reaches near `z`, at `side` of its middle (1 for starboard).
 fn rail(mask: &MaskMesh, z: f64, side: f64, reach: f64) -> Option<f64> {
     let corners = mask.vertices.iter().map(|v| v.as_dvec3());
@@ -126,7 +214,13 @@ fn pieces(sides: &Sides, mask: &MaskMesh) -> Vec<Piece> {
         let middle = (from + to) / 2.0;
         let half = from.distance(to) / 2.0;
         let top = rail(mask, middle.z, side, half.max(0.1 * length)).unwrap_or(middle.y + 1.0);
-        Piece { middle, outward, half, rail: top - middle.y }
+        // How far out the highest part of the side beside this piece is.
+        let near = |v: &DVec3| (v.z - middle.z).abs() < half.max(0.05 * length) && v.x * side >= 0.0 && v.y > top - 0.8;
+        let mut out: Vec<f64> =
+            mask.vertices.iter().map(|v| v.as_dvec3()).filter(near).map(|v| (v - middle).dot(outward)).collect();
+        out.sort_by(f64::total_cmp);
+        let flares = out.get(out.len() / 2).map_or(0.0, |out| out.clamp(-1.0, 2.5));
+        Piece { middle, outward, half, rail: top - middle.y, flares }
     };
     let mut all = Vec::with_capacity(PLACES);
     for (side, sign) in [(0, 1.0), (1, -1.0)] {
@@ -178,7 +272,7 @@ impl Course {
     }
 
     /// How each piece meets the water at look `n`, if she goes on as she did.
-    fn look(&self, ocean: &dyn WaterSurface, pieces: &[Piece], n: usize) -> Vec<Blow> {
+    fn look(&self, ocean: &dyn WaterSurface, pieces: &[Piece], n: usize) -> (Vec<Blow>, Vec<Beside>) {
         let Self { from, moves, turns, sails } = *self;
         let ahead_by = n as f64 * LOOK;
         let time = from.time + ahead_by;
@@ -200,7 +294,7 @@ impl Course {
             let from = 0.15 + 0.45 * bow;
             let stands = if above < piece.rail { ((above + from) / 0.4).clamp(0.0, 1.0) } else { 0.0 };
             let slams = (0.35 + 0.9 * bow) * rises;
-            Blow {
+            let blow = Blow {
                 time,
                 place: place.with_y(sea.height),
                 outward: DVec2::new(outward.x, outward.z),
@@ -213,10 +307,16 @@ impl Course {
                 at: DVec2::new(piece.middle.x, piece.middle.z),
                 faces: DVec2::new(piece.outward.x, piece.outward.z),
                 stood: piece.middle.y + above,
+                flares: piece.flares,
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
-            }
+                high: above.max(0.0),
+            };
+            // A crest that can't go on is thrown back and stands higher than it did, and what runs into the hull climbs
+            // it until it has lost its speed.
+            let piles = PILES * above.max(0.0) + blow.force * blow.force / (2.0 * GRAVITY);
+            (blow, Beside { height: sea.height + piles, speed: sea.velocity.as_vec3() })
         };
-        pieces.iter().enumerate().map(look).collect()
+        pieces.iter().enumerate().map(look).unzip()
     }
 }
 
@@ -233,12 +333,14 @@ struct Stretch {
     pair: [TrailPoint; 2],
     course: Option<Course>,
     looks: Vec<Vec<Blow>>,
+    /// The sea at each of those, for longer.
+    seas: Vec<Vec<Beside>>,
     found: Vec<Blow>,
 }
 
 impl Stretch {
     fn new(pair: [TrailPoint; 2]) -> Self {
-        Self { pair, course: Course::of(&pair), looks: Vec::new(), found: Vec::new() }
+        Self { pair, course: Course::of(&pair), looks: Vec::new(), seas: Vec::new(), found: Vec::new() }
     }
 
     /// The time of its next look, if that is due.
@@ -250,7 +352,9 @@ impl Stretch {
 
     fn look(&mut self, ocean: &dyn WaterSurface, pieces: &[Piece]) {
         let Some(course) = &self.course else { return };
-        self.looks.push(course.look(ocean, pieces, self.looks.len()));
+        let (blows, sea) = course.look(ocean, pieces, self.looks.len());
+        self.looks.push(blows);
+        self.seas.push(sea);
         // The look between `before` and `after`.
         let middle = self.looks.len() - 1 == LOOKS / 2 + 1;
         let [.., before, blows, after] = &self.looks[..] else { return };
@@ -274,7 +378,7 @@ impl Stretch {
 /// What is known of one ship.
 #[derive(Default)]
 pub struct Known {
-    pieces: Vec<Piece>,
+    pub pieces: Vec<Piece>,
     stretches: Vec<Stretch>,
 }
 
@@ -288,6 +392,27 @@ impl Known {
             let at = old.iter().position(|stretch| stretch.pair == pair);
             self.stretches.push(at.map_or_else(|| Stretch::new(pair), |at| old.swap_remove(at)));
         }
+    }
+
+    /// The sea beside each piece at `time`. Empty where it isn't known what she did then, `None` if it has not been looked
+    /// at yet.
+    pub fn sea(&self, time: f64) -> Option<Vec<Beside>> {
+        // One that begins at this very moment may not be there yet.
+        let Some(stretch) = self.stretches.iter().rev().find(|stretch| stretch.pair[1].time < time - 1e-6) else {
+            return Some(Vec::new());
+        };
+        let looks = (time - stretch.pair[1].time) / LOOK;
+        if stretch.course.is_none() || looks > (LOOKS - 1) as f64 + 1e-6 {
+            return Some(Vec::new());
+        }
+        let first = (looks as usize).min(LOOKS - 2);
+        let part = looks - first as f64;
+        let (a, b) = (stretch.seas.get(first)?, stretch.seas.get(first + 1)?);
+        let mix = |(a, b): (&Beside, &Beside)| Beside {
+            height: a.height + (b.height - a.height) * part,
+            speed: a.speed.lerp(b.speed, part as f32),
+        };
+        Some(a.iter().zip(b).map(mix).collect())
     }
 
     fn blows(&self, now: f64) -> Vec<Blow> {
@@ -315,6 +440,10 @@ fn look_out<'a>(ocean: &dyn WaterSurface, ships: impl Iterator<Item = &'a mut Kn
     }
 }
 
+/// What is known of each ship near enough, by her name.
+#[derive(Resource, Default)]
+pub struct Struck(pub HashMap<String, Known>);
+
 /// The blows of each ship by her name, back to those whose water has just dried.
 #[derive(Resource, Clone, Default)]
 pub struct Blows(pub Vec<(String, Vec<Blow>)>);
@@ -323,7 +452,7 @@ pub fn feel(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     camera: Query<&Transform, With<SceneCamera>>,
-    mut hulls: Local<HashMap<String, Known>>,
+    mut hulls: ResMut<Struck>,
     (mut found, off, most): (ResMut<Blows>, Res<NoSplashes>, Res<Moments>),
 ) {
     if off.0 {
@@ -332,6 +461,7 @@ pub fn feel(
         }
         return;
     }
+    let hulls = &mut hulls.0;
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
     let far = |name: &String| {
@@ -407,6 +537,38 @@ mod tests {
         // Water rises along the side that goes down.
         let found = all(&FlatWater::default(), &hull(), [tilted(0.0, 0.0), tilted(0.5, -0.5)]);
         assert!(found.iter().all(|blow| blow.outward.x > 0.5), "{found:?}");
+    }
+
+    #[test]
+    fn only_a_high_sea_or_a_hard_hit_comes_over_the_rail() {
+        let hit = |over: f64, force: f64| Blow {
+            time: 0.0,
+            place: DVec3::ZERO,
+            outward: DVec2::X,
+            half: 1.0,
+            force,
+            slams: 0.0,
+            velocity: DVec3::X * 3.0,
+            rail: if over > 0.0 { 0.0 } else { 1.5 },
+            flares: 0.2,
+            seed: 1.0,
+            at: DVec2::new(3.0, 0.0),
+            faces: DVec2::X,
+            stood: 0.0,
+            over,
+            high: 1.0,
+        };
+        let calm = DVec2::ZERO;
+        assert_eq!(hit(0.0, 0.5).comes(calm), None);
+        let (hard, high) = (hit(0.0, 3.5).comes(calm).unwrap(), hit(0.8, 1.0).comes(calm).unwrap());
+        assert!(hard.after > 0.0 && high.after == 0.0, "only what starts below the rail has to climb");
+        for comes in [hard, high] {
+            // It is down on the planks when its flight ends.
+            let fell = comes.upward * comes.flight - GRAVITY * comes.flight.powi(2) / 2.0;
+            assert!((fell + comes.falls).abs() < 1e-9 && comes.lands() > 0.5, "{comes:?}");
+        }
+        let leaves = Blow { velocity: DVec3::NEG_X * 2.0, ..hit(0.0, 3.5) };
+        assert!(leaves.comes(calm).is_none(), "she has moved away from under it");
     }
 
     /// Drops without a way to go would have no place in the picture either.

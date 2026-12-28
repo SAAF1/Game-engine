@@ -133,10 +133,15 @@ pub enum Part {
     R,
     /// Building the finished picture: what the rain and the joining cost.
     T,
+    /// What grows while a sea throws itself at a ship: a line at a time, as often as the time allows.
+    U,
     /// Draws what [`Part::N`] does once and measures nothing. For many starts in a row, to see whether the card hangs.
     W,
     /// The same with shadow maps for the light from above and each last step by itself.
     V,
+    /// No scene and no window: water of pieces that push on each other, 50,000 to 400,000 of them. See
+    /// [`crate::water::liquid::timing`].
+    X,
 }
 
 /// Rounds of a [`Part`].
@@ -156,7 +161,10 @@ impl Costs {
         let over = running >= self.minutes * 60.0;
         match self.part {
             // Also in the middle of a round: what is missing says so.
-            Some(_) => rounds.last().is_some_and(|(change, _)| *change == 0) && (over || changes >= most * ROUNDS),
+            Some(part) => {
+                let enough = part != Part::U && changes >= most * ROUNDS;
+                rounds.last().is_some_and(|(change, _)| *change == 0) && (over || enough)
+            }
             None => whole && over,
         }
     }
