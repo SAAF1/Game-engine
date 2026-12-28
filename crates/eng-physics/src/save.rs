@@ -8,6 +8,7 @@ use crate::character::{Character, Footing};
 use crate::climbing::{Hold, Ladder};
 use crate::contacts::Pair;
 use crate::exact::{self, JoltState};
+use crate::rest::Rest;
 use crate::units::*;
 use crate::world::{Body, World};
 use crate::*;
@@ -15,7 +16,7 @@ use oxijolt::{BodySettings, PhysicsWorld};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const NAME: &str = "eng-physics save";
 /// No world gives out so many ids.
 const MOST_IDS: u64 = 1 << 60;
@@ -88,6 +89,22 @@ struct SavedCharacter {
     hull: Option<Raw>,
     /// What it names may be gone. Then the next step isn't counted.
     strides: StrideCounter,
+    still: u32,
+    stuck: u32,
+    rest: Option<SavedRest>,
+}
+
+/// While `braced` is false, the place in `desc` is where Jolt left them behind.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedRest {
+    ground: BodyId,
+    position: DVec3,
+    up: DVec3,
+    free: f64,
+    settled: bool,
+    tight: bool,
+    braced: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -242,6 +259,13 @@ impl Saved {
                 let Footing { body, point, normal, home } = *f;
                 SavedFooting { body: body.to_raw(), point, normal, home }
             });
+            let rest = who.rest.as_ref().map(|r| {
+                let Rest { ground, position, up, free, settled, tight, braced, .. } = *r;
+                SavedRest { ground, position, up, free, settled, tight, braced }
+            });
+            if let Some(rest) = &rest {
+                check_place(format_args!("person {}", id.0), rest.position)?;
+            }
             let hold = who.hold.as_ref().map(|h| {
                 let Hold { ladder, body, point, reached, stuck } = *h;
                 SavedHold { ladder, body: body.to_raw(), point, reached, stuck }
@@ -271,6 +295,9 @@ impl Saved {
                 last_ground: who.last_ground.and_then(raw),
                 hull: who.hull.and_then(raw),
                 strides: who.strides,
+                still: who.still,
+                stuck: who.stuck,
+                rest,
             })
         });
         let ladders = world.ladders.iter().filter_map(|(id, l)| Some((*id, *ours.get(&l.body)?, l.desc)));
@@ -339,7 +366,13 @@ impl Saved {
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
             Character::check(&who.desc, who.height)?;
-            Character::create_solid(jolt, &who.desc, who.height)
+            let solid = Character::create_solid(jolt, &who.desc, who.height)?;
+            if who.rest.as_ref().is_some_and(|rest| !rest.braced) {
+                let mut body = jolt.body_mut(solid).map_err(invalid)?;
+                body.set_object_layer(layers::resting_person(), oxijolt::Activation::DontActivate).map_err(invalid)?;
+                body.deactivate().map_err(invalid)?;
+            }
+            Ok(solid)
         })?;
         if there.len() != self.bodies.len() + self.characters.len() {
             return Err(bad("a body has no place"));
@@ -390,6 +423,15 @@ impl Saved {
             }
             if let Some(SavedHold { ladder, body, point, reached, stuck }) = who.hold {
                 new.hold = Some(Hold { ladder, body: even_gone(body)?, point, reached, stuck });
+            }
+            (new.still, new.stuck) = (who.still, who.stuck);
+            if let Some(SavedRest { ground, position, up, free, settled, tight, braced }) = who.rest {
+                let stands = new.footing.as_ref().map(|footing| footing.body);
+                let there = world.bodies.get(&ground).map(|body| body.jolt);
+                if there.is_none() || stands != there || (up.length() - 1.0).abs() > 1e-3 {
+                    return Err(bad("someone rests on nothing"));
+                }
+                new.rest = Some(Rest { ground, position, up, free, settled, tight, braced, told: DVec3::ZERO });
             }
             world.characters.insert(who.id, new);
         }

@@ -10,6 +10,12 @@ use eng_physics::{BodyDesc, BodyKind, CharacterDesc, Shape};
 const SLOWEST: f64 = 0.5;
 /// How much of a body as wide as a disc the water drags at: between a ball and a box.
 const DRAG: f64 = 0.7;
+/// How high ankles are, metres.
+const ANKLE: f64 = 0.1;
+/// Water that moves faster than this past the feet of someone can push them over, m/s.
+const RUSH: f64 = 1.0;
+/// Waves too short to be in the list of a wind's waves don't raise the surface faster than this, m/s.
+const CHOP: f64 = 3.0;
 /// What the water takes within this many radii shows above it.
 const DEEP: f64 = 8.0;
 
@@ -19,10 +25,19 @@ pub(crate) fn highest(sea: &SeaState) -> f64 {
     sea.waves.iter().copied().chain(wind).map(|wave| wave.amplitude.abs()).sum()
 }
 
+/// The surface never rises faster than this, m/s: as if all waves did it at once, and something for the short chop.
+pub(crate) fn fastest(sea: &SeaState) -> f64 {
+    let wind = sea.wind.iter().flat_map(|wind| wind.waves());
+    let speed =
+        |wave: eng_ocean::Wave| wave.amplitude.abs() * (GRAVITY * std::f64::consts::TAU / wave.wavelength).sqrt();
+    CHOP + sea.waves.iter().copied().chain(wind).map(speed).sum::<f64>()
+}
+
 pub(crate) struct Water<'a, F: Fn(DVec3) -> bool> {
     pub ocean: &'a dyn WaterSurface,
     pub time: f64,
     pub highest: f64,
+    pub fastest: f64,
     /// Whether a place is in a hull, where the sea isn't.
     pub dry: F,
 }
@@ -37,31 +52,40 @@ pub(crate) struct Meeting {
     round: bool,
     mass: f64,
     wet: bool,
+    /// The water can't be there sooner than after moving this far, metres, seen from `asked`.
+    clear: f64,
+    asked: f64,
+    /// Water stands above the ankles, or rushes past them.
+    pub flooded: bool,
 }
 
 impl Meeting {
     /// `None` if it can't fall.
     pub fn of(body: &BodyDesc) -> Option<Self> {
         let (low, high) = outline(&body.shape).filter(|_| body.kind == BodyKind::Dynamic)?;
-        Some(Self { low, high, round: matches!(body.shape, Shape::Sphere { .. }), mass: body.mass, wet: false })
+        Some(Self::new(low, high, matches!(body.shape, Shape::Sphere { .. }), body.mass))
     }
 
     pub fn of_ball(radius: f64, mass: f64) -> Self {
         let half = DVec3::splat(radius);
-        Self { low: -half, high: half, round: true, mass, wet: false }
+        Self::new(-half, half, true, mass)
     }
 
     pub fn of_person(person: &CharacterDesc) -> Self {
         let r = person.radius;
         let (low, high) = (DVec3::new(-r, 0.0, -r), DVec3::new(r, person.height, r));
-        Self { low, high, round: false, mass: person.mass, wet: false }
+        Self::new(low, high, false, person.mass)
     }
 
-    /// Called once per step.
+    fn new(low: DVec3, high: DVec3, round: bool, mass: f64) -> Self {
+        Self { low, high, round, mass, wet: false, clear: 0.0, asked: 0.0, flooded: false }
+    }
+
+    /// Call once per step, or less often for what hardly moves.
     pub fn step(
         &mut self,
         water: &Water<impl Fn(DVec3) -> bool>,
-        what: Lost,
+        what: impl FnOnce() -> Lost,
         pose: &Pose,
         velocity: DVec3,
     ) -> Option<Splash> {
@@ -71,9 +95,16 @@ impl Meeting {
         let turned = pose.rotation.inverse() * DVec3::Y;
         let tall = if self.round { half.y } else { turned.abs().dot(half) };
         let lowest = center.y - tall;
+        self.flooded = false;
         // Most things are far from the water. Asking for its height takes time.
         if lowest > water.highest {
             self.wet = false;
+            self.clear = 0.0;
+            return None;
+        }
+        self.clear -= (water.fastest + velocity.length()) * (water.time - self.asked);
+        self.asked = water.time;
+        if self.clear > 0.0 {
             return None;
         }
         if self.wet && center.y + tall < -water.highest {
@@ -84,11 +115,15 @@ impl Meeting {
         if self.wet || clear >= 0.0 {
             // Only well out of the water is it out, so that nothing patters on a ripple.
             self.wet &= clear < 0.6 * tall;
+            self.clear = if self.wet { 0.0 } else { clear };
+            let deep = clear < -ANKLE || (clear < 0.0 && (sea.velocity - velocity).length() > RUSH);
+            self.flooded = deep && !(water.dry)(center.with_y(sea.height));
             return None;
         }
         if (water.dry)(center.with_y(sea.height)) {
             return None;
         }
+        self.flooded = true;
         self.wet = true;
         let velocity = velocity - sea.velocity;
         if velocity.dot(sea.normal) > -SLOWEST {
@@ -106,7 +141,7 @@ impl Meeting {
         let radius = (area / std::f64::consts::PI).sqrt();
         let kept = libm::exp(-WATER_DENSITY * DRAG * area * DEEP * radius / self.mass);
         let energy = 0.5 * self.mass * velocity.length_squared() * (1.0 - kept);
-        Some(Splash { what, point, velocity, water: sea.velocity, radius, energy })
+        Some(Splash { what: what(), point, velocity, water: sea.velocity, radius, energy })
     }
 }
 
@@ -119,10 +154,10 @@ mod tests {
         let sea = FlatWater::default();
         let step = |i: u32| {
             let time = f64::from(i) * DT;
-            let water = Water { ocean: &sea, time, highest: 0.0, dry: |_| dry };
+            let water = Water { ocean: &sea, time, highest: 0.0, fastest: CHOP, dry: |_| dry };
             let (y, speed) = height(time);
             let pose = Pose { position: DVec3::new(0.0, y, 0.0), ..Pose::IDENTITY };
-            thing.step(&water, Lost::Projectile(0), &pose, DVec3::Y * speed)
+            thing.step(&water, || Lost::Projectile(0), &pose, DVec3::Y * speed)
         };
         (0..600).filter_map(step).collect()
     }

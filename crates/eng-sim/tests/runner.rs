@@ -258,6 +258,9 @@ impl PhysicsApi for TestWorld {
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
         self.inner.set_character_input(id, input)
     }
+    fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.inner.wake_character(id)
+    }
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
         self.inner.character(id)
     }

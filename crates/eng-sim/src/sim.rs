@@ -19,6 +19,10 @@ const NO_GROUND: f64 = -1000.0;
 
 /// kg/m³, at sea level and 15 degrees.
 const AIR_DENSITY: f64 = 1.225;
+/// People who stand on something look for water once in this many steps: every quarter of a second.
+const STANDING: u64 = 15;
+/// Those who rest look half as often: they have stood there for a while.
+const RESTING: u64 = 30;
 /// A hull with fewer columns is done before a new thread has started.
 const WORTH_A_THREAD: usize = 100;
 
@@ -54,6 +58,7 @@ pub struct Runner<P> {
     meetings: Vec<Option<Meeting>>,
     /// No wave is higher.
     highest_water: f64,
+    fastest_water: f64,
     /// The box around each object's interior mask, in the scenario's order.
     holds: Vec<Option<[Vec3; 2]>>,
     /// What the sea does to each object.
@@ -174,6 +179,7 @@ impl<P: PhysicsApi> Runner<P> {
             })
             .collect();
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
+        let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
         let mut runner = Self {
             steering_for: Vec::new(),
             path: path.to_owned(),
@@ -196,6 +202,7 @@ impl<P: PhysicsApi> Runner<P> {
             lost_people: Vec::new(),
             meetings,
             highest_water,
+            fastest_water,
             holds,
             forces: Vec::new(),
             pushes: Vec::new(),
@@ -566,26 +573,39 @@ impl<P: PhysicsApi> Runner<P> {
                 p.cmpge(*low).all() && p.cmple(*high).all() && mask.contains(p)
             })
         };
-        let water =
-            splash::Water { ocean: ocean.as_ref(), time: self.tick as f64 * DT, highest: self.highest_water, dry };
+        let water = splash::Water {
+            ocean: ocean.as_ref(),
+            time: self.tick as f64 * DT,
+            highest: self.highest_water,
+            fastest: self.fastest_water,
+            dry,
+        };
         let objects = self.scenario.objects.len();
         for (i, meeting) in self.meetings.iter_mut().enumerate() {
             let Some(meeting) = meeting else { continue };
-            let (what, pose, motion) = if i < objects {
+            if i < objects {
                 let body = self.physics.body(self.bodies[i])?;
-                (Lost::Object(self.scenario.objects[i].name.clone()), body.pose, body.motion)
-            } else {
-                let person = self.physics.character(self.characters[i - objects])?;
-                let pose = Pose { position: person.position, rotation: DQuat::IDENTITY };
-                let motion = Motion { linear: person.velocity, angular: DVec3::ZERO };
-                (Lost::Character(self.scenario.characters[i - objects].name.clone()), pose, motion)
-            };
-            self.frame.splashes.extend(meeting.step(&water, what, &pose, motion.linear));
+                let what = || Lost::Object(self.scenario.objects[i].name.clone());
+                self.frame.splashes.extend(meeting.step(&water, what, &body.pose, body.motion.linear));
+                continue;
+            }
+            let i = i - objects;
+            let person = self.physics.character(self.characters[i])?;
+            let every = if person.resting { RESTING } else { STANDING };
+            if person.grounded && !(self.tick + i as u64).is_multiple_of(every) {
+                continue;
+            }
+            let pose = Pose { position: person.position, rotation: DQuat::IDENTITY };
+            let what = || Lost::Character(self.scenario.characters[i].name.clone());
+            self.frame.splashes.extend(meeting.step(&water, what, &pose, person.velocity));
+            if meeting.flooded {
+                self.physics.wake_character(self.characters[i])?;
+            }
         }
         for (id, flight) in self.flights.iter_mut().enumerate() {
             let Some(body) = flight.body else { continue };
             let body = self.physics.body(body)?;
-            let splash = flight.meeting.step(&water, Lost::Projectile(id as u64), &body.pose, body.motion.linear);
+            let splash = flight.meeting.step(&water, || Lost::Projectile(id as u64), &body.pose, body.motion.linear);
             self.frame.splashes.extend(splash);
         }
         Ok(())
@@ -695,10 +715,14 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.physics.step()?;
         self.tick += 1;
         self.run_loose()?;
+        // Many people stand on the same ship.
+        let mut last = None;
         for i in 0..self.characters.len() {
             let person = self.physics.character(self.characters[i])?;
-            let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
-            let ground = person.ground.and_then(|body| Some((body, pose(body)?.rotation)));
+            if person.ground != last.map(|(body, _)| body) {
+                last = person.ground.and_then(|body| Some((body, self.physics.body(body).ok()?.pose.rotation)));
+            }
+            let ground = last;
             let walk = self.inputs[i].walk;
             self.facings[i].step(walk, ground);
             self.turn_along(i, ground);
