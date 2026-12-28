@@ -1,0 +1,42 @@
+[2m2026-12-28T16:22:15.560536Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T16:22:15.560821Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-28T16:22:15.599132Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-28T16:22:15.660170Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-28T16:22:15.660255Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-28T16:22:15.692606Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle_four_ships.scenario.ron (65v0)
+[2m2026-12-28T16:22:15.857991Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-28T16:22:15.885593Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T16:22:15.948508Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(1280, 720), views: 0 }
+camera 1 of 1: deck
+[2m2026-12-28T16:22:36.233057Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(1280, 720), views: 0 }
+[2m2026-12-28T16:22:36.799908Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(1280, 720), views: 1 }
+[2m2026-12-28T16:22:36.815537Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle_four_ships.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+camera deck: 43.1 FPS on average, 863 frames
+  whole frame: median 23.0 ms, 95% 25.9, 99% 41.0, worst 66.0
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 3262631 + 0 in shadows, draws 261 + 0, textures 193.8 MB
+  kinds of passes Bevy names: 15
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 3262631 triangles, budget 650000; 261 draws, budget 200
+pace, not waiting, window, 2560 x 1440: middle 23.0 ms, slowest 1 % from 41.0 ms; of 863 pictures 10 took 1 step of 8.33 ms, 64 took 2, 756 took 3, 19 took 4, 14 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+
+saved in results/part-2.txt
+[2m2026-12-28T16:22:59.350150Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(514631600640)
+[2m2026-12-28T16:22:59.353526Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(1280, 720), views: 0 }
