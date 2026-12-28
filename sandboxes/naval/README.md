@@ -47,7 +47,7 @@ The detailed ship over 180 s, before with one linear drag and after with the wat
 | `seas_storm` | before | 3 to 50° | 90° | 14° | 24° | 1.5 to 3.9 m/s |
 | | after | 0 to 14° | 43° | 8.9° | 21° | 2.7 to 4.9 m/s |
 
-A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In `breeze` the sea used to come over the rail at the bow. Now it stays 1.2 m below the rail and never reaches the edge of the deck.
+A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In `breeze` the sea used to come over the rail at the bow. Now the sea itself stays 1.2 m below the rail and never reaches the edge of the deck. Waves that burst against her bow still throw water aboard in the pictures, about 70 s and 110 s into a film made before her ballast was lowered: that comes from the drawn splashes, not from how deep she dips.
 
 ### How far she can lean
 The detailed ship has the hull of the test ship, but floats up to her deck as it lies, higher at both ends, and has her centre of gravity 0.75 m lower. The plain test ship keeps the old balance.
