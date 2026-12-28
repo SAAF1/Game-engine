@@ -235,6 +235,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("these two as before", |change| {
                 (change.grouping, change.sea.fine_points) = (Grouping::ByCard, true);
             }),
+            ("joints of men nobody sees in Bevy's way, as before", |change| change.crowd = Crowd::JointsInTheWay),
+            ("men of whom a few dots show through a port, as before", |change| change.crowd = Crowd::ThroughAnyGap),
             // Not the normal way: above zero is what each would save.
             ("men's coarser levels from 1.4 times the size", |change| change.coarser_men = 1.4),
             ("glow of half the height", |change| change.half_glow = true),

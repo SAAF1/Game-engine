@@ -4,9 +4,8 @@
 use super::moves::OutOfView;
 use crate::scene::CurrentFrame;
 use bevy::{
-    ecs::{entity_disabling::Disabled, query::Allow},
+    ecs::{entity::EntityHashSet, entity_disabling::Disabled, query::Allow},
     mesh::morph::MorphWeights,
-    platform::collections::HashMap,
     prelude::*,
     transform::TransformSystems,
 };
@@ -35,6 +34,10 @@ struct EyeOf(Entity);
 #[derive(Component)]
 struct BallOf(Entity);
 
+/// On a man who has any [`BallOf`].
+#[derive(Component)]
+struct HasBalls;
+
 /// A face of a man with a [`Gaze`], and which of its shapes shut the lids.
 #[derive(Component)]
 struct LidsOf(Entity, Vec<usize>);
@@ -51,7 +54,7 @@ fn find(
     new: Query<Entity, Added<Gaze>>,
     new_parts: Query<Entity, (Or<(Added<Name>, Added<MorphWeights>)>, Allow<Disabled>)>,
     parts: Query<(Option<&Name>, Option<&MorphWeights>, Has<Mesh3d>), Allow<Disabled>>,
-    (above, below): (Query<&ChildOf, Allow<Disabled>>, Query<&Children>),
+    (above, below): (Query<&ChildOf, Allow<Disabled>>, Query<&Children, Allow<Disabled>>),
     meshes: Res<Assets<Mesh>>,
 ) {
     let of_new_men = new.iter().flat_map(|man| below.iter_descendants(man).map(move |part| (part, man)));
@@ -62,6 +65,7 @@ fn find(
         let name = name.map_or("", |name| name.as_str());
         if has_mesh && name.starts_with("eye_") {
             commands.entity(part).insert(BallOf(man));
+            commands.entity(man).insert(HasBalls);
         } else if matches!(name, "eye_l" | "eye_r") {
             commands.entity(part).insert(EyeOf(man));
         }
@@ -75,20 +79,19 @@ fn find(
 
 fn look(
     frame: Option<Res<CurrentFrame>>,
-    men: Query<&Gaze>,
+    men: Query<(&Gaze, Has<HasBalls>)>,
     out_of_view: OutOfView,
-    balls: Query<(&BallOf, &Visibility, Has<Disabled>), Allow<Disabled>>,
+    balls: Query<(&BallOf, &Visibility)>,
     mut eyes: Query<(&EyeOf, &mut Transform)>,
     mut faces: Query<(&LidsOf, &mut MorphWeights)>,
 ) {
     let time = frame.map_or(0.0, |frame| frame.0.time);
     // Whether one of his balls is drawn. Those of other detail levels are hidden or put aside. See `models`.
-    let mut sees = HashMap::<Entity, bool>::default();
-    for (BallOf(man), shown, aside) in &balls {
-        *sees.entry(*man).or_default() |= !aside && *shown != Visibility::Hidden;
-    }
+    let drawn = balls.iter().filter(|(_, shown)| **shown != Visibility::Hidden);
+    let sees: EntityHashSet = drawn.map(|(BallOf(man), _)| *man).collect();
     let now = |man: Entity| {
-        let gaze = men.get(man).ok().filter(|_| sees.get(&man) != Some(&false) && !out_of_view.has(man))?;
+        let (gaze, _) =
+            men.get(man).ok().filter(|(_, balls)| (!balls || sees.contains(&man)) && !out_of_view.has(man))?;
         let (way, shut) = match *gaze {
             Gaze::Idle(seed) => (glance(seed, time), blink(seed, time)),
             Gaze::Fixed { left, up } => (Vec2::new(left, up), 0.0),

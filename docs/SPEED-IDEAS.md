@@ -639,6 +639,8 @@ Films from the deck before and after differ less than two films of the same prog
 | The sea's points beyond 54 m may be 0.95 pixels off in a wide view, not 0.65 (`view_grid.rs`). Spyglasses stay as they were | `x` | Only the Mac can say |
 | Loose water that lies level isn't evened out | `i` | Only the Mac can say |
 | Froth on deck has only the largest ripples and mirrors no sails | `i` | Only the Mac can say |
+| Joints of hidden men are put aside | `x` | See below |
+| Men below deck on other ships need more than a few dots or a shadow to count as seen | `x` | See below |
 
 **Built but off,** because each needs a number first. Above zero in `x` is what it would save:
 - **Men's coarser levels from 1.4 times the size.** From the deck at 540 lines it is hard to see. At 1440 it must be looked at again.
@@ -647,7 +649,17 @@ Films from the deck before and after differ less than two films of the same prog
 
 [Before on the left, now on the right](pictures/2026-12-27-night/speed/batch-28-before-left-after-right.jpg): single dots of sea and froth differ, nothing else.
 
-**Tried and taken out:** men are kept moving a little outside the view. A narrower margin, and none for shadows that are too far to be drawn, changed nothing (803 and 782 men moved). So nearly all of the 888 seem to be truly in view: from a deck with 800 men one sees many of them, and those of the other ships.
+**Tried and taken out:** men are kept moving a little outside the view. A narrower margin, and none for shadows that are too far to be drawn, changed nothing (803 and 782 men moved).
+
+**Men nobody can see,** added the same day. Counted from the deck in the large battle, 806 of 3,200 men moved, but only 320 of them stand on open deck. The others:
+
+| Below deck | Men | Now |
+|---|---|---|
+| Other ships, only because sunlight gets to them, so that they throw a shadow in there | 231 | Left out while a metre is less than 40 dots |
+| Other ships, through a port or hatch | 108 | 58. Left out if less than 8 dots of them can show (at 1440 lines; a spyglass brings them back) |
+| Own ship, down the hatch or by sunlight | 147 | As before. Looking exactly who shows down there is a job of its own |
+
+So 525 move, not 806. And whoever is hidden has his sixty joints put aside, because Bevy goes through every joint there is in each picture, moving or not (`character/aside.rs`). He gets them back in the same picture in which he comes into sight. Both have a line in `--mac-test x`. What that saves is **not known**: here the joints took 22 to 35 ms in lines that don't touch them, so only the Mac can say. Pictures from the deck before and after differ no more than two runs of the old program do.
 
 **Left out, each more than an hour:** far men as one mesh with few bones, drawn together; `aboard_film.wesl` inside the ships' own shader; the large ships' surfaces shared among ships.
 
