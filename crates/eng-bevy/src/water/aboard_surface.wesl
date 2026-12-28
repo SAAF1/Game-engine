@@ -143,24 +143,24 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
         through = clamp(away * (behind / min(here, -1e-3) - 1.0), 0.0, 20.0);
     }
 
-    // Its edge has fingers a hand or two wide.
-    let torn = 0.6 * noise_at(p, 2.25) + 0.4 * noise_at(p + 5.0, 6.0);
-    let thin = min(in.deep.x, through * max(to_eye.y, 0.25)) - 0.022 * torn;
+    // Its edge has lobes an arm wide with fingers on them.
+    let torn = 0.5 * noise_at(p + 9.0, 0.9) + 0.32 * noise_at(p, 2.25) + 0.18 * noise_at(p + 5.0, 6.0);
+    let thin = min(in.deep.x, through * max(to_eye.y, 0.25)) - 0.045 * torn;
     let body = smoothstep(0.0, 0.012, thin) * smoothstep(0.0, 0.03, min(p.x - in.rails.x, in.rails.y - p.x) + 0.06);
 
     // Foam gathers at the edge, on steep faces and where the calculation says so.
     let steep = length(in.slope);
-    let rim = (1.0 - smoothstep(0.008, 0.05, thin)) * (0.38 + 0.3 * min(fast, 1.5));
+    let rim = (1.0 - smoothstep(0.006, 0.02 + 0.01 * torn, thin)) * (0.5 + 0.3 * min(fast, 1.2));
     let face = smoothstep(0.35, 0.9, steep) * smoothstep(0.3, 1.2, fast);
     // Between the lumps of a tumbling front one sees into the water.
     // A thin sheet carries only threads.
-    let tumbles = in.deep.y * (0.95 + 0.45 * in.lump) * mix(0.42, 1.0, max(smoothstep(0.06, 0.3, in.deep.x), smoothstep(0.25, 0.8, steep)));
+    let tumbles = in.deep.y * (0.95 + 0.45 * in.lump) * mix(0.36, 1.0, max(smoothstep(0.1, 0.4, in.deep.x), smoothstep(0.25, 0.8, steep)));
     let amount = saturate(max(tumbles, max(rim, 0.8 * face)));
 
     // Ripples and foam ride on the water. A steep front has as much of them down its face as on level water.
     let runs = carried(in.speed);
     let upward = in.speed / max(fast, 0.3);
-    let along = p + upward * in.place.y;
+    let along = p - 0.8 * upward * in.deep.x;
     let long_x = dpdx(along) * finer;
     let long_y = dpdy(along) * finer;
     var froth = Foam(0.0, 0.0, vec2(0.0));
@@ -186,9 +186,11 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
 
     // Light that went into the water and came out again. Full of air it is pale and green.
     let airy = saturate(0.7 * in.deep.y + 0.35 * bubbles);
+    // A sheet over the planks holds few bubbles: one sees them through it.
+    let cloudy = airy * smoothstep(0.04, 0.3, in.deep.x);
     let clear = mix(vec3(0.004, 0.015, 0.016), vec3(0.012, 0.048, 0.044), 0.35 + 0.4 * smoothstep(0.1, 0.7, steep));
-    let color = mix(clear, vec3(0.08, 0.15, 0.145), 0.6 * airy);
-    let murk = 1.0 - exp(-(1.5 + 7.0 * airy) * through);
+    let color = mix(clear, vec3(0.08, 0.15, 0.145), 0.6 * cloudy);
+    let murk = 1.0 - exp(-(0.9 + 6.0 * cloudy) * through);
     let hides = max(murk, bubbles);
 
     var pbr = pbr_input_new();
