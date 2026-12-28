@@ -173,6 +173,8 @@ pub enum SeaPiece {
     Depth,
     /// Everything further away than 1.5 km, only on [`corners`]' mesh.
     Far,
+    /// The shortest ripples, only near the eye.
+    Finest,
 }
 
 impl SeaPiece {
@@ -181,7 +183,7 @@ impl SeaPiece {
     }
 
     /// Their names in the shader. `None` for what Bevy's own shader does.
-    const NAMES: [(Self, &str); 11] = [
+    const NAMES: [(Self, &str); 12] = [
         (Self::Hulls, "SEA_NO_HULLS"),
         (Self::Wakes, "SEA_NO_WAKES"),
         (Self::Ripples, "SEA_NO_RIPPLES"),
@@ -193,6 +195,7 @@ impl SeaPiece {
         (Self::Light, "SEA_NO_LIGHT"),
         (Self::Shore, "SEA_NO_SHORE"),
         (Self::Color, "SEA_FLAT"),
+        (Self::Finest, "SEA_NO_FINEST"),
     ];
     /// The same for the mesh's corners.
     const CORNERS: [(Self, &str); 2] = [(Self::Depth, "SEA_NO_DEPTH"), (Self::Far, "SEA_NO_FAR")];
@@ -374,7 +377,7 @@ struct SeaTerms {
     /// See `drops.wesl`.
     rain: f32,
     steepest: f32,
-    /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
+    /// 0 without [`Swell::ripples`]. A light wind has them, but no waves that move ships. 2 also draws the finest near the eye.
     windy: u32,
     /// Turns metres into points on the foam pattern's larger copy, row by row, see [`foam_grid`].
     foam_grid: Vec4,
@@ -911,6 +914,9 @@ fn update(
     if terms.shore.exists() && terms.pixel == 0.0 {
         terms.shore.curls = breaker::reach(quality);
     }
+    if terms.windy != 0 && quality == crate::look::Quality::Low {
+        terms.windy = 1;
+    }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     (terms.marks, terms.mark_count) = (marks.0, marks.1);
     terms.rain = rings(rain.as_deref(), &rainy);
@@ -1110,7 +1116,7 @@ fn sea_terms(
         time: (t % 3600.0) as f32,
         rain: 0.0,
         steepest: swell.steepest,
-        windy: swell.ripples.is_some() as u32,
+        windy: 2 * swell.ripples.is_some() as u32,
         foam_grid: foam_grid(swell.ripples.as_ref().map(|r| r.heading)),
         wakes,
         shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),

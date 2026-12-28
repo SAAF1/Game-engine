@@ -383,6 +383,19 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Seen joined for the first time: from outside, the ship with her spray and wake in a low sun is the best of it, and the beach is close. Under an overcast sky near water shows soft grey blobs, worst in a strong wind. In the calm there are still white specks on the water away from the ship.
 - Looking down our water is half as bright as Gemini's (median 57 and 116 in a breeze).
 
+**Step 7, small sharp waves.** Pictures: [`small-waves-out.jpg`](../../docs/pictures/2026-12-27-night/look/small-waves-out.jpg) and [`small-waves-down.jpg`](../../docs/pictures/2026-12-27-night/look/small-waves-down.jpg) (four winds: before, after, Gemini's), [`small-waves-ship.jpg`](../../docs/pictures/2026-12-27-night/look/small-waves-ship.jpg).
+- **Cause of the grey blobs:** not the averaging and not the smoothing over time, but `HOLLOW`: it darkened round patches of about 1 m where the water bunches up least. It is gone.
+- Now the side of each small wave that faces the eye is darker, and the other paler (`FACES`). That draws waves as long, narrow, sharp lines, up to where a pixel is larger than they are. It grows with the wind up to 10 m/s (`rough_share`), so a calm stays soft.
+- The pale and the dark bar at a calm horizon are gone: they were `FAR_LIGHT`'s bright tops and dark hollows, drawn as strongly on a flat swell as on a storm.
+- New ripples of 2 to 9 cm near the eye (`finest`): the smallest pattern once more, five times smaller and turned. Only where a pixel covers less than 3 cm.
+- Water under an overcast sky is slate instead of green (`SLATE`, and what comes up from the deep). In sun it is hardly different.
+- Fine detail (spread of brightness after taking away a 2 pixel blur, 640x360, the lower part of the picture), before, after, Gemini's. Looking out: calm 4.4, 4.4, 4.6. Breeze 6.6, 11.8, 12.3. Strong 14.6, 20.5, 17.2. Storm 17.4, 23.3, 20.1. Looking down: calm 3.7, 4.0, 3.3. Breeze 7.4, 9.8, 13.6. Strong 5.1, 7.3, 21.9. Storm 11.7, 13.2, 24.6.
+- Motion: clips of 1.5 s at 30 pictures a second with the ship sailing, drawn at 44% with smoothing on. The new waves stay sharp and move with the water. Their jumps from picture to picture are as large compared with their detail as before (1.60 and 1.61 in the middle of the picture), so they flicker no more than the old ones.
+- Cost: one more texture read per pixel near the eye. Not measured on a Mac. **Off:** at `Quality::Low`, and "water without the finest ripples near the eye" in the measured parts (`SeaPiece::Finest`). `FACES` is one multiplication and replaces `HOLLOW`.
+- Hooks outside my files: `water/mod.rs` (quality, `SeaPiece::Finest`), one line in `bench/extra/parts.rs`.
+- **Tried without success:** letting a pixel reach at most 3 times as far along the view as it is wide. It hardly sharpened anything, and made comb-like rows on far wave sides.
+- Left: looking down in a strong wind foam's threads are missing, and Gemini's water is twice as bright. In a calm there are no smooth streaks and patches of wind yet. Near the eye, looking straight down, ripples look a little like stone.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Shore
