@@ -768,3 +768,43 @@ Parts 2 to 4, battle_four_ships, 2560x1440 Medium (today: 22.14 ms in job 51)
 - Even without that, the card's 41 ms would be about 24 pictures a second. Without men it needs 13.73 less.
 - Picture: the men below deck can be seen through the hatch.
 - An old picture-taking helper of mine from job 51 ran beside this job and took about twice as many screenshots. The results of parts 2 and 3 agree with job 51, so I don't think it matters much, but it was my mistake and is gone now.
+
+Job 54, loose water, both halves (a5322fa1). Both parts ran to the end. No shader was refused, nothing in the log about trouble. No swap.
+
+y, the processor moves it:
+- Both check numbers you gave match: tray 4aee446bc259dfbc, room 7b2d032aa1b86d63, also with four at once. At 0.25 m, which you didn't name, I get bf463d5dadf704d1 and c7115465c90956f2.
+- All limits of ONE-WATER.md are met now at 0.2 m too: tray 1.89 ms (limit 3.5), hold 4.74 (limit 5), four at once 1.88 and 4.94 (limit 6). Job 52 had 2.91 and 8.14. The hold is close: its slowest 1 % is 5.10.
+- One worst step of 15.67 ms in the tray, and 8.17 in the hold; the 1 % column stays low, so single steps.
+
+z, the graphics card draws it:
+- Goal together at most 2.5 ms: MISSED in every line. From 8.62 ms (far, 74 764 beads) to 16.30 ms (near, 149 532 beads). With 150 000 beads it is 4.3 to 6.5 times the goal.
+- "draw" is nearly all of it, 6.74 to 14.44 ms. "move" 0.07 to 0.12, "smooth" about 0.8, "color" about 1.05.
+- Half the beads save only about a quarter of "draw" (11.22 against 14.44 near), and near costs about 1.6 times far. So it looks like the area the beads cover counts more than their number: a guess from these eight lines.
+- "smooth" and "color" alone are about 1.85 ms, so about 0.6 would be left for drawing the beads.
+- "list" adds 1.34 to 2.12 ms on the processor, on top of y.
+
+The whole table of y:
+                                              pieces    full    all    1 %  worst   give  press   take  check number
+0.2 m, 2 l: 20 m3 in an open tray               9279    2768   1.89   2.12  15.67   0.47   0.94   0.49  4aee446bc259dfbc
+0.2 m, 2 l: 60 m3 in a closed room             30000    7713   4.74   5.10   8.17   1.16   2.12   1.46  7b2d032aa1b86d63
+0.2 m, 2 l: 20 m3 in an open tray, 4 at once    9279    2768   1.88   2.18   2.26   0.47   0.93   0.49  4aee446bc259dfbc
+0.2 m, 2 l: 60 m3 in a closed room, 4 at once   30000    7713   4.94   5.19   5.27   1.22   2.22   1.50  7b2d032aa1b86d63
+0.25 m, 4 l: 20 m3 in an open tray              4683    1656   0.98   1.15   1.20   0.25   0.50   0.23  bf463d5dadf704d1
+0.25 m, 4 l: 60 m3 in a closed room            15000    4086   2.42   2.54   2.62   0.60   1.12   0.70  c7115465c90956f2
+0.25 m, 4 l: 20 m3 in an open tray, 4 at once    4683    1656   0.99   1.15   1.29   0.25   0.50   0.23  bf463d5dadf704d1
+0.25 m, 4 l: 60 m3 in a closed room, 4 at once   15000    4086   2.50   2.62   2.70   0.62   1.16   0.72  c7115465c90956f2
+The whole table of z:
+Pieces of water drawn as beads joined to one skin, without a window
+graphics: Apple M1 Pro
+2560 x 1440, beads and skin at half that. The color is a stand-in for the sea's own.
+Milliseconds for each picture. Behind each, how much it varied. Goal: together at most 2.5.
+"list" is the processor's part: which piece gets how many beads, and handing everything to the card.
+      seen  pieces   beads           move           draw         smooth          color       together    list
+ rail-near   10053   74764     0.07 ±0.00    11.22 ±0.49     0.80 ±0.00     1.06 ±0.00    13.20 ±0.21    1.35
+ rail-near   10053  149532     0.11 ±0.00    14.44 ±0.12     0.80 ±0.00     1.06 ±0.00    16.30 ±0.26    1.39
+  rail-far   10053   74764     0.07 ±0.00     6.84 ±0.16     0.77 ±0.00     1.04 ±0.00     8.62 ±0.14    1.34
+  rail-far   10053  149532     0.11 ±0.00     9.06 ±0.19     0.76 ±0.00     1.04 ±0.00    10.82 ±0.09    1.50
+ rail-near   15146   74772     0.07 ±0.00    10.58 ±0.16     0.80 ±0.00     1.07 ±0.00    12.51 ±0.12    1.83
+ rail-near   15146  149564     0.12 ±0.00    13.57 ±0.15     0.79 ±0.00     1.06 ±0.00    15.54 ±0.20    2.12
+  rail-far   15146   74772     0.07 ±0.00     6.74 ±0.12     0.78 ±0.00     1.05 ±0.01     8.64 ±0.11    1.82
+  rail-far   15146  149564     0.12 ±0.00     8.86 ±0.11     0.77 ±0.00     1.04 ±0.00    10.70 ±0.21    1.86
