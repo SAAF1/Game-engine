@@ -465,6 +465,12 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Cost: none, no new lookups. **Off:** as before, `low_clouds: 0` in a look, or `Quality::Low`.
 - Tried without success: weaker heads (1.95, 1.72, 1.45) made the evening's clouds pale.
 
+**Step 10, dry overcast in light winds.** Picture: [`dry-breeze.jpg`](../../docs/pictures/2026-12-27-night/look/dry-breeze.jpg) (deck of `breeze`, left with the drizzle, right without).
+- `flat_calm`, `breeze` and `breeze_from_above` now use the new `golden-dry.look.ron`: `golden.look.ron` without its `drizzle: 0.35`. The sky gets its shape back, and the deck and sails their colors. All else, such as the slight damp, is the same.
+- Storm, battles and `m2_overcast` keep the rain, and so do all other looks. Why a second file: rain belongs to a look, not to a scene, and eleven storm scenes share `golden`.
+- **These scenes are for measuring**, so their times no longer compare with older ones: the rain was about 1.5 ms on the Mac by the lead's numbers. For the old scene: `--look assets/looks/golden.look.ron`.
+- `cargo xtask snap --rain 0` replaces a look's rain, so the sheets of the four seas were dry all along.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Swell
