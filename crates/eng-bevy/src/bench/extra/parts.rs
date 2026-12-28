@@ -164,7 +164,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without sharpness and grain", |change| change.without.finish = true),
         ],
         Part::S => vec![
-            ("glow, tones and sharpness in one step", |change| change.one_last_step = true),
+            ("glow and tones while joining", |change| change.last_steps = LastSteps::InJoin),
+            ("the same, and sharpness straight to the screen", |change| change.last_steps = LastSteps::ToScreen),
             ("joined pictures without what earlier ones hold", |change| change.join = JoinWork::Afresh),
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
             ("without any of these", |change| {
@@ -187,7 +188,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
         ],
         Part::R => vec![
-            ("glow, tones and sharpness in one step", |change| change.one_last_step = true),
+            ("glow and tones while joining", |change| change.last_steps = LastSteps::InJoin),
+            ("the same, and sharpness straight to the screen", |change| change.last_steps = LastSteps::ToScreen),
             ("light from above through every roof", |change| change.overhead = OverheadLight::Unshadowed),
             ("shadow maps for the light from above", |change| change.overhead = OverheadLight::Shadowed),
             ("without the light from above", |change| change.overhead = OverheadLight::Off),

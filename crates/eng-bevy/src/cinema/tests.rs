@@ -690,48 +690,129 @@ fn a_broken_pixel_does_not_spread() {
     }
 }
 
+/// Five dark bars before the sky, 2.8 pixels wide. How green each pixel is once the picture has settled.
+fn bars(light: Light, rain: f32, change: fn(&mut App)) -> Vec<f32> {
+    let (mut app, target) = under(light, |choice| choice.rain = rain, Quality::Medium, change);
+    let world = app.world_mut();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(0.25, 20.0, 0.01));
+    let look = StandardMaterial { base_color: Color::BLACK, unlit: true, ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    for i in 0..5 {
+        let at = Transform::from_xyz(2.0 * (i as f32 - 2.0), 50.0, -10.0)
+            .with_rotation(Quat::from_rotation_z(0.15 * i as f32));
+        world.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at));
+    }
+    view(&mut app, &target, Vec3::NEG_Z);
+    (0..60).for_each(|_| update(&mut app));
+    view(&mut app, &target, Vec3::NEG_Z).iter().map(|pixel| pixel[1]).collect()
+}
+
+/// How far two pictures are apart, as a share of the brightest pixel, if one is moved by this many pixels.
+fn apart(one: &[f32], other: &[f32], x: i32, y: i32) -> f32 {
+    let size = SIZE as i32;
+    let most = other.iter().copied().fold(0.0, f32::max);
+    let (mut sum, mut count) = (0.0, 0);
+    for row in 4..size - 4 {
+        for column in 4..size - 4 {
+            let beside = other[((row + y) * size + column + x) as usize];
+            sum += (one[(row * size + column) as usize] - beside).abs() / most;
+            count += 1;
+        }
+    }
+    sum / count as f32
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_picture_built_up_from_smaller_ones_is_the_same() {
-    let draw = |share: fn(&mut App)| {
-        let (mut app, target) = under(Light::Noon, |_| {}, Quality::Medium, share);
-        let world = app.world_mut();
-        let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(0.25, 20.0, 0.01));
-        let look = StandardMaterial { base_color: Color::BLACK, unlit: true, ..default() };
-        let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
-        for i in 0..5 {
-            // 2.8 pixels wide.
-            let at = Transform::from_xyz(2.0 * (i as f32 - 2.0), 50.0, -10.0)
-                .with_rotation(Quat::from_rotation_z(0.15 * i as f32));
-            world.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at));
-        }
-        view(&mut app, &target, Vec3::NEG_Z);
-        (0..60).for_each(|_| update(&mut app));
-        let light: Vec<f32> = view(&mut app, &target, Vec3::NEG_Z).iter().map(|pixel| pixel[1]).collect();
-        light
-    };
-    let every = draw(|_| {});
-    let built = draw(|app| {
+    let every = bars(Light::Noon, 0.0, |_| {});
+    let built = bars(Light::Noon, 0.0, |app| {
         app.insert_resource(DrawnShare::BUILT_UP);
     });
-    let most = every.iter().copied().fold(0.0, f32::max);
-    let off = |x: i32, y: i32| {
-        let size = SIZE as i32;
-        let (mut sum, mut count) = (0.0, 0);
-        for row in 4..size - 4 {
-            for column in 4..size - 4 {
-                let other = every[((row + y) * size + column + x) as usize];
-                sum += (built[(row * size + column) as usize] - other).abs() / most;
-                count += 1;
-            }
-        }
-        sum / count as f32
-    };
+    let off = |x, y| apart(&built, &every, x, y);
     let here = off(0, 0);
     println!("{here} here, {:?} beside it", [off(1, 0), off(-1, 0), off(0, 1), off(0, -1)]);
     assert!(here < 0.01, "it is off by {:.1}% of the brightest", here * 100.0);
     for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
         assert!(off(x, y) > here, "it is moved by about {x}, {y} pixels");
+    }
+}
+
+/// The grey of far rain is behind them. Laid over the finished picture it cut them along the edges of the small pixels and
+/// let 41% of the sky shine through.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn far_rain_does_not_cut_ropes() {
+    // How bright each pixel is compared with the middle one of its row, which is sky or sea.
+    let compared = |rain, change| -> Vec<f32> {
+        bars(Light::Overcast, rain, change)
+            .chunks(SIZE as usize)
+            .flat_map(|row| {
+                let mut sorted = row.to_vec();
+                sorted.sort_by(f32::total_cmp);
+                row.iter().map(move |pixel| pixel / sorted[SIZE as usize / 2])
+            })
+            .collect()
+    };
+    let dry = compared(0.0, |_| {});
+    let rainy = compared(1.0, |app| {
+        app.insert_resource(Without { rain_drops: true, ..default() }).insert_resource(DrawnShare(0.5));
+    });
+    let (mut on, mut beside) = (Vec::new(), Vec::new());
+    let size = SIZE as usize;
+    for at in (4..size - 4).flat_map(|row| (4..size - 4).map(move |column| row * size + column)) {
+        let nearest = (0..4).find(|&off| dry[at - off] < 0.2 || dry[at + off] < 0.2);
+        match nearest {
+            Some(0) => on.push(rainy[at]),
+            Some(2 | 3) => beside.push(rainy[at]),
+            _ => {}
+        }
+    }
+    let mean = |all: &[f32]| all.iter().sum::<f32>() / all.len() as f32;
+    let (through, beside) = (mean(&on), mean(&beside));
+    println!("{through} on them, {beside} beside them");
+    assert!(through < 0.08, "{:.0}% of the sky shines through them", through * 100.0);
+    assert!(beside > 0.95, "they leave a shadow beside them: {beside}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn fewer_last_steps_change_nothing() {
+    let draw = |steps, tones| {
+        let (mut app, target) = under(
+            Light::Sunset,
+            |_| {},
+            Quality::Medium,
+            |app| {
+                app.insert_resource(DrawnShare::BUILT_UP);
+            },
+        );
+        app.insert_resource(steps);
+        let world = app.world_mut();
+        // The camera was made with the usual steps.
+        let mut finished = world.query::<&mut join::Joined>().single_mut(world).unwrap();
+        finished.steps = steps;
+        let finished = world.query_filtered::<Entity, With<join::Joined>>().single(world).unwrap();
+        let grade = Grade { contrast: 1.2, warmth: 0.02, saturation: 1.1, glare: 0.3 };
+        world.entity_mut(finished).insert((
+            tones,
+            color(&grade),
+            Bloom { intensity: grade.glare, ..Bloom::NATURAL },
+            Finish { grain: 0.0, corners: 0.2, sharpness: 0.5 },
+        ));
+        view(&mut app, &target, Vec3::new(0.0, 0.1, -1.0));
+        (0..40).for_each(|_| update(&mut app));
+        view(&mut app, &target, Vec3::new(0.0, 0.1, -1.0))
+    };
+    for tones in [Tonemapping::TonyMcMapface, Tonemapping::AgX] {
+        let usual = draw(LastSteps::Apart, tones);
+        for steps in [LastSteps::InJoin, LastSteps::ToScreen] {
+            let fewer = draw(steps, tones);
+            let most =
+                usual.iter().zip(&fewer).flat_map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs())).fold(0.0, f32::max);
+            println!("{tones:?}, {steps:?}: {most}");
+            assert!(most < 0.02, "{tones:?} differ by {most} with {steps:?}");
+        }
     }
 }
 

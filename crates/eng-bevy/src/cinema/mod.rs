@@ -24,7 +24,7 @@ pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
-pub use last::OneLastStep;
+pub use last::LastSteps;
 pub use rain::{Rain, RainDetail, Rainy};
 pub(crate) use rain::{falls_or_drips, rings};
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
@@ -402,7 +402,7 @@ fn dress_cameras(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
-    (share, skip, one): (Res<DrawnShare>, Res<SkipEmptyPass>, Res<OneLastStep>),
+    (share, skip, steps): (Res<DrawnShare>, Res<SkipEmptyPass>, Res<LastSteps>),
     sky: Res<Sky>,
     cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
@@ -431,7 +431,7 @@ fn dress_cameras(
         let fewer = step.smoothing == Smoothing::Frames && share.0 < 1.0;
         // The camera of the finished picture, if it isn't the one that draws the scene.
         let last = match fewer {
-            true => join::split(&mut commands, scene, target, settings.order, share.0, (*skip, *one)),
+            true => join::split(&mut commands, scene, target, settings.order, share.0, (*skip, *steps)),
             false => scene,
         };
         let mut camera = commands.entity(scene);
@@ -531,10 +531,8 @@ fn dress_cameras(
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
             let sharpness = film.sharpness + if fewer { share.sharpness() } else { 0.0 };
             camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness });
-            if !one.0 {
-                // The grain hides steps between dark tones too, and this costs 6 powers a pixel.
-                camera.insert(DebandDither::Disabled);
-            }
+            // The grain hides steps between dark tones too, and this costs 6 powers a pixel.
+            camera.insert(DebandDither::Disabled);
         }
     }
 }

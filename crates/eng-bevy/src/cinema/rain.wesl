@@ -2,6 +2,7 @@
 // fewer pixels where the picture is built out of smaller ones: `view.viewport` is about the depth.
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
+@if(TONES) import super::tones::toned;
 
 const FLOCKS = 8u;
 const NEAR_ROOFS = 4;
@@ -96,6 +97,15 @@ fn depth_at(pixel: vec2<i32>) -> f32 {
 fn counts(pixel: vec2<i32>, place: vec2<f32>) -> f32 {
     let part = saturate(1.5 - abs(vec2<f32>(pixel) + 0.5 - place)) * 0.5;
     return part.x * part.y;
+}
+
+/// The color of something thin before a picture whose tones are done already. It is mixed with tones instead of light, which
+/// makes no difference to see for something so faint.
+fn as_seen(light: vec3<f32>) -> vec3<f32> {
+@if(TONES)
+    return toned(light);
+@else
+    return light;
 }
 
 struct Streak {
@@ -209,7 +219,7 @@ fn drawn(corner: u32, away: vec3<f32>, end: vec3<f32>, near: f32, size: f32, sho
     out.shake = steady(vec2(0.0));
     // Mostly the sky above and behind the drop.
     let ray = normalize(away);
-    out.color = vec4(light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0), 2.0 * hidden) * 0.5;
+    out.color = vec4(as_seen(0.5 * (light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0))), hidden);
     return out;
 }
 
@@ -362,7 +372,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     out.shake = steady(vec2(0.0));
     let ray = normalize(place - view.world_position);
     // Part of what a droplet shows is the dark floor below it.
-    out.color = vec4(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), shown * mix(0.2, 0.75, kind.y * kind.y));
+    out.color = vec4(as_seen(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0)), shown * mix(0.2, 0.75, kind.y * kind.y));
     // Few throw droplets that can be seen.
     out.state = vec4(age, own.z, 1.0 / (tall * metre), smoothstep(0.35, 1.0, kind.z));
     return out;
@@ -427,14 +437,17 @@ fn rain_far(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     return vec4(light(ray, 2.5), thickness(ray));
 }
 
-/// The part of the light that the rain takes away before something `seen` metres off. It begins where drops are streaks.
-fn veiled(seen: f32, thick: f32) -> f32 {
-    return 1.0 - exp(-rain.density * thick * max(seen - 12.0, 0.0));
+/// All drops too far away to see one by one, in one direction.
+struct Veil {
+    light: vec3<f32>,
+    /// How much light a metre of them takes away.
+    dense: f32,
+    /// Metres that a depth of 1 stands for, and how far there is rain at all.
+    far: f32,
+    most: f32,
 }
 
-/// All drops too far away to see one by one: their light, and how much of it is before what else there is at `uv`.
-/// `own` is the depth of the pixel that it is in, and `nearest` and `farthest` are those of the nine around it.
-fn veil_before(uv: vec2<f32>, own: f32, nearest: f32, farthest: f32) -> vec4<f32> {
+fn veil_at(uv: vec2<f32>) -> Veil {
     let rain_there = textureSampleLevel(far_rain, sky_sampler, uv, 0.0);
     let spot = in_clip(uv);
     // As the camera sees it, one metre ahead.
@@ -445,19 +458,32 @@ fn veil_before(uv: vec2<f32>, own: f32, nearest: f32, farthest: f32) -> vec4<f32
     let most = min(900.0 / max(rise, 0.01), 20000.0);
     // Metres that a depth of 1 stands for in this direction.
     let far = view.clip_from_view[3][2] * long;
+    return Veil(rain_there.rgb, rain.density * rain_there.a, far, most);
+}
+
+/// The part of the light that they take away before things at these depths. They begin where drops are streaks.
+fn veiled(veil: Veil, depths: vec4<f32>) -> vec4<f32> {
+    let seen = min(veil.far / max(depths, vec4(1e-9)), vec4(veil.most));
+    return 1.0 - exp(-veil.dense * max(seen - 12.0, vec4(0.0)));
+}
+
+/// Their light, and how much of it is before what else there is at `uv`. `own` is the depth of the pixel that it is in, and
+/// `nearest` and `farthest` are those of the nine around it.
+fn veil_before(uv: vec2<f32>, own: f32, nearest: f32, farthest: f32) -> vec4<f32> {
+    let there = veil_at(uv);
     var veil = 0.0;
     if nearest - farthest <= 0.03 * nearest {
         // No edge here, as nearly everywhere.
-        veil = veiled(min(far / max(own, 1e-9), most), rain_there.a);
+        veil = veiled(there, vec4(own)).x;
     } else {
-        let place = shown_at(steady(spot));
+        let place = shown_at(steady(in_clip(uv)));
         let middle = vec2<i32>(floor(place));
         for (var i = 0; i < 9; i++) {
             let at = middle + vec2(i % 3 - 1, i / 3 - 1);
-            veil += counts(at, place) * veiled(min(far / max(depth_at(at), 1e-9), most), rain_there.a);
+            veil += counts(at, place) * veiled(there, vec4(depth_at(at))).x;
         }
     }
-    return vec4(rain_there.rgb, veil);
+    return vec4(there.light, veil);
 }
 
 /// In pixels of the depth.
@@ -465,7 +491,7 @@ fn shown_at(still: vec2<f32>) -> vec2<f32> {
     return (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
 }
 
-/// Blended over the picture. Where that is joined out of smaller ones, `join.wesl` does it.
+/// Blended over the picture. Where that is joined out of smaller ones, `join.wesl` does it, sample by sample.
 @fragment
 fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let middle = vec2<i32>(floor(shown_at(steady(in_clip(in.uv)))));
@@ -476,5 +502,6 @@ fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         nearest = max(nearest, code);
         farthest = min(farthest, code);
     }
-    return veil_before(in.uv, depth_at(middle), nearest, farthest);
+    let there = veil_before(in.uv, depth_at(middle), nearest, farthest);
+    return vec4(as_seen(there.rgb), there.a);
 }
