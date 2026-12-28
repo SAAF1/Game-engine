@@ -53,8 +53,8 @@ impl Default for Moments {
 /// Part of a hull at calm water, in the ship's own space.
 #[derive(Clone, Copy, Debug)]
 pub struct Piece {
-    middle: DVec3,
-    outward: DVec3,
+    pub middle: DVec3,
+    pub outward: DVec3,
     /// Half its length.
     half: f64,
     /// Height of the rail above `middle`, and how much further out it is.
@@ -89,6 +89,15 @@ pub struct Blow {
     pub flares: f64,
     /// How far the sea stood over the rail, metres. Nothing is thrown up then.
     pub over: f64,
+    /// How far it stood above where calm water does, metres.
+    pub high: f64,
+}
+
+/// The sea beside one piece of a hull at one moment: its height, and how fast its water moves, in the world.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Beside {
+    pub height: f64,
+    pub speed: Vec3,
 }
 
 impl Blow {
@@ -247,7 +256,7 @@ impl Course {
     }
 
     /// How each piece meets the water at look `n`, if she goes on as she did.
-    fn look(&self, ocean: &dyn WaterSurface, pieces: &[Piece], n: usize) -> Vec<Blow> {
+    fn look(&self, ocean: &dyn WaterSurface, pieces: &[Piece], n: usize) -> (Vec<Blow>, Vec<Beside>) {
         let Self { from, moves, turns, sails } = *self;
         let ahead_by = n as f64 * LOOK;
         let time = from.time + ahead_by;
@@ -269,7 +278,7 @@ impl Course {
             let from = 0.15 + 0.45 * bow;
             let stands = if above < piece.rail { ((above + from) / 0.4).clamp(0.0, 1.0) } else { 0.0 };
             let slams = (0.35 + 0.9 * bow) * rises;
-            Blow {
+            let blow = Blow {
                 time,
                 place: place.with_y(sea.height),
                 outward: DVec2::new(outward.x, outward.z),
@@ -284,9 +293,11 @@ impl Course {
                 stood: piece.middle.y + above,
                 flares: piece.flares,
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
-            }
+                high: above.max(0.0),
+            };
+            (blow, Beside { height: sea.height, speed: sea.velocity.as_vec3() })
         };
-        pieces.iter().enumerate().map(look).collect()
+        pieces.iter().enumerate().map(look).unzip()
     }
 }
 
@@ -303,12 +314,14 @@ struct Stretch {
     pair: [TrailPoint; 2],
     course: Option<Course>,
     looks: Vec<Vec<Blow>>,
+    /// The sea at each of those, for longer.
+    seas: Vec<Vec<Beside>>,
     found: Vec<Blow>,
 }
 
 impl Stretch {
     fn new(pair: [TrailPoint; 2]) -> Self {
-        Self { pair, course: Course::of(&pair), looks: Vec::new(), found: Vec::new() }
+        Self { pair, course: Course::of(&pair), looks: Vec::new(), seas: Vec::new(), found: Vec::new() }
     }
 
     /// The time of its next look, if that is due.
@@ -320,7 +333,9 @@ impl Stretch {
 
     fn look(&mut self, ocean: &dyn WaterSurface, pieces: &[Piece]) {
         let Some(course) = &self.course else { return };
-        self.looks.push(course.look(ocean, pieces, self.looks.len()));
+        let (blows, sea) = course.look(ocean, pieces, self.looks.len());
+        self.looks.push(blows);
+        self.seas.push(sea);
         // The look between `before` and `after`.
         let middle = self.looks.len() - 1 == LOOKS / 2 + 1;
         let [.., before, blows, after] = &self.looks[..] else { return };
@@ -344,7 +359,7 @@ impl Stretch {
 /// What is known of one ship.
 #[derive(Default)]
 pub struct Known {
-    pieces: Vec<Piece>,
+    pub pieces: Vec<Piece>,
     stretches: Vec<Stretch>,
 }
 
@@ -358,6 +373,27 @@ impl Known {
             let at = old.iter().position(|stretch| stretch.pair == pair);
             self.stretches.push(at.map_or_else(|| Stretch::new(pair), |at| old.swap_remove(at)));
         }
+    }
+
+    /// The sea beside each piece at `time`. Empty where it isn't known what she did then, `None` if it has not been looked
+    /// at yet.
+    pub fn sea(&self, time: f64) -> Option<Vec<Beside>> {
+        // One that begins at this very moment may not be there yet.
+        let Some(stretch) = self.stretches.iter().rev().find(|stretch| stretch.pair[1].time < time - 1e-6) else {
+            return Some(Vec::new());
+        };
+        let looks = (time - stretch.pair[1].time) / LOOK;
+        if stretch.course.is_none() || looks > (LOOKS - 1) as f64 + 1e-6 {
+            return Some(Vec::new());
+        }
+        let first = (looks as usize).min(LOOKS - 2);
+        let part = looks - first as f64;
+        let (a, b) = (stretch.seas.get(first)?, stretch.seas.get(first + 1)?);
+        let mix = |(a, b): (&Beside, &Beside)| Beside {
+            height: a.height + (b.height - a.height) * part,
+            speed: a.speed.lerp(b.speed, part as f32),
+        };
+        Some(a.iter().zip(b).map(mix).collect())
     }
 
     fn blows(&self, now: f64) -> Vec<Blow> {
@@ -385,6 +421,10 @@ fn look_out<'a>(ocean: &dyn WaterSurface, ships: impl Iterator<Item = &'a mut Kn
     }
 }
 
+/// What is known of each ship near enough, by her name.
+#[derive(Resource, Default)]
+pub struct Struck(pub HashMap<String, Known>);
+
 /// The blows of each ship by her name, back to those whose water has just dried.
 #[derive(Resource, Clone, Default)]
 pub struct Blows(pub Vec<(String, Vec<Blow>)>);
@@ -393,7 +433,7 @@ pub fn feel(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     camera: Query<&Transform, With<SceneCamera>>,
-    mut hulls: Local<HashMap<String, Known>>,
+    mut hulls: ResMut<Struck>,
     (mut found, off, most): (ResMut<Blows>, Res<NoSplashes>, Res<Moments>),
 ) {
     if off.0 {
@@ -402,6 +442,7 @@ pub fn feel(
         }
         return;
     }
+    let hulls = &mut hulls.0;
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
     let far = |name: &String| {
@@ -496,6 +537,7 @@ mod tests {
             faces: DVec2::X,
             stood: 0.0,
             over,
+            high: 1.0,
         };
         let calm = DVec2::ZERO;
         assert_eq!(hit(0.0, 0.5).comes(calm), None);

@@ -6,7 +6,9 @@ mod breaker;
 mod chop;
 mod corners;
 mod film;
+mod floors;
 mod grid;
+mod held;
 mod hulls;
 mod kept;
 pub mod mirror;
@@ -72,6 +74,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
+pub use held::Loose;
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};
 
