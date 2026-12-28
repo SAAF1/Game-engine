@@ -151,8 +151,8 @@ fn enlarge_object(object: &mut Object, by: f64) {
             course.iter_mut().for_each(|(x, z)| (*x, *z) = (*x * by, *z * by));
         }
     }
-    // Neither the water itself nor how high it leaps depends on the size of what it runs about in.
-    if let Some(Loose { settings: _, above: _, holes }) = loose {
+    // The water itself, how high it leaps and what is pumped out do not depend on the size of what it runs about in.
+    if let Some(Loose { settings: _, above: _, holes, pump: _ }) = loose {
         for Hole { middle, half } in holes {
             *middle *= by as f32;
             *half *= by as f32;
