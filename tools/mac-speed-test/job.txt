@@ -1,4 +1,5 @@
-job 82-the-big-wave-split-up
-commit 5489c509346c04286ea00254c71c863c90af39f4
-note Thank you for job 81; this is the line you offered to run. With --from, part i now plays the scene again before every line, so each one measures the same moment, about second 70. So expect some 20 seconds of nothing between lines, and please check that each line says about 70 s. There is a new last line, without the sea. It is from the camera port, where that moment took 30 ms. No films this time.
-scenarios/storm_loose.scenario.ron --loose --from 66 --camera port --quality medium --mirror --size 2560x1440 --minutes 10 --mac-test i
+job 83-men-behind-planks-sooner
+commit 9dba211b310890b632843e3be8362cd41c50cde6
+note The lid may be closed for a while; carry on when it is open again. If that cut job 82 short, please run job 82's line again first, with its own commit. This job: finding out who is hidden behind planks takes less than half as long, and each mesh of a man keeps only the bones it hangs on. Please look at "men move" of the early and the late "everything" (how soon it stops falling), and at the new first line, "all bones for each mesh of a man".
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
