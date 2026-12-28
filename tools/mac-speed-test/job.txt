@@ -1,6 +1,6 @@
-job 40-fine-sea-at-the-shore
-commit ca1c8fdac2afce8cf143c77a12c28a3e90f38698
-note New since job 39: at a shore the sea is drawn on the same fine mesh as in open water, each pixel colored once. Before: live_sunset 17.6 ms, target_storm 25 to 33. Part o has a line for the old coarse mesh. A picture of the beach in each, please: any seam, hole or flicker where the waves meet the land? Part 3, five minutes, leaves out water on deck, wet hulls, spray, wakes and foam in turn: which one grows while breeze slows down after about 2.5 minutes?
-scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test o
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test o
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test u
+job 41-corners-and-haze-only-where-they-show
+commit 77adcb018de41b7339ce95fb2177371b3ff7ecae
+note Job 40 answered it: the water on deck is what makes breeze slow down, thank you. New here: corner shading no longer looks at sea and sky, and the haze is only worked out where it shows. Nothing should look different; if you see an edge around the ship, men or sails that is darker or lighter than before, please keep a picture. From this build on, the column for corner shading and mirror really holds both, so don't compare that column with older jobs.
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test b
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test b

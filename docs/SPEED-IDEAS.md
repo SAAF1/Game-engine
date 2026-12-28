@@ -443,11 +443,13 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 | `battle_four_ships`, 400 men | 37.1 ms | **19.4** | 26.5 (29.7 before the join) |
 | `storm`, one ship | 24.8 | **16.9** | not measured |
 | `breeze` | 23.0 | **14.3 to 15.1** | 21.8 (24.7 before) |
-| `live_sunset`, near a shore | 20.5 | **17.6**, 6.5 of it the sea | not measured |
+| `live_sunset`, near a shore | 20.5 | **15.6**, 3.9 of it the sea | not measured |
+| `target_storm`, a storm at a beach | not measured | **30.1**, 18.4 of it the sea | not measured |
 
 - **Full screen with fewer dots drawn** ([job 39](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/39-full-screen-stretched)): 25% drawn and built up, not 44%, takes four ships from 26.0 to 22.5 ms and `breeze` from 21.5 to 17.2; with four corner shading samples too, 21.1 and 16.2. Still pictures look the same but for thin ropes, which get a stepped edge. The last steps (glow, tones, smooth edges) take 5.4 ms at this width whatever is drawn: the next thing to make cheaper.
 - The new sea foam costs nothing one can measure (storm 16.8 before, 16.9 after).
-- `breeze` still climbs: 14.1 at first, 17.9 at the end of five minutes, with single rounds near 21. Suspect: water that stays on the foredeck. It is being built again ([WATER-ABOARD](specs/WATER-ABOARD.md)).
+- **The same fine sea at a shore** ([job 40](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/40-fine-sea-at-the-shore)): the coarse mesh took 1.9 ms more in `live_sunset`, 0.8 in `target_storm`. In `target_storm` 11.8 ms are the coloring of the sea's pixels, so that comes next.
+- **Why `breeze` gets slower while it runs:** the old water on deck. It costs 0.0 to 0.5 ms in the first minutes and 4.7 after about five, as much as the whole picture loses (13.9 to 18.7). Wet hulls, spray, wakes and foam don't grow. It is being replaced ([WATER-ABOARD](specs/WATER-ABOARD.md)); what replaces it may cost only what one can see of it.
 
 **Correction: this was not the new, fast sea.** The scene had one far rock in it, any fixed ground counts as a shore, and a shore switches the whole sea to the old, coarser mesh. What the sea costs here, and the whole picture's time, have to be measured again without the rock (`battle_four_ships`). The other scenes on this page that ran without the rock aren't affected.
 
