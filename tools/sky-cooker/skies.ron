@@ -64,7 +64,7 @@
         sun_lux: 1.0,
         // Colder than the disc looks, or moonlit wood looks like a dull day.
         sun_color: (0.70, 1.0, 1.45),
-        sky_lux: 0.06,
+        sky_lux: 0.036,
         size: 1024,
     ),
 ]
