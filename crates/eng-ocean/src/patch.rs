@@ -10,8 +10,11 @@
 //!
 //! **Foam** is of two kinds, as measured on real whitecaps (Monahan's stages A and B): thick froth that rises and falls
 //! in within seconds, and the thin raft that it leaves behind, which the wind draws out.
+//!
+//! **Water in the air** over open sea is mostly a roller: it tumbles down the front of its crest and hardly gets off it.
+//! So it is drawn here too, as a heap that rides along. When it lands, the heap is where the ring and the froth begin.
 
-use crate::breaking::Change;
+use crate::{breaking::Change, lumps::Flight};
 
 /// Squares along each side.
 pub const SIDE: usize = 256;
@@ -72,6 +75,8 @@ impl Ring {
 /// See above. Which square is which follows from the place alone, so nothing moves when the middle does.
 #[derive(Clone, Debug)]
 pub struct Patch {
+    /// What stays: froth and thin foam.
+    foam: Vec<[f32; 2]>,
     squares: Vec<Laid>,
     rings: Vec<Ring>,
     highest: f32,
@@ -85,12 +90,49 @@ struct Blot {
     middle: [f64; 2],
     way: [f64; 2],
     half: [f64; 2],
+    /// By which share it is shorter in front than on average, and longer behind. In front is to the right of `way`.
+    steep: f64,
     seed: u32,
+}
+
+/// The heap that so much water and air makes. `grown` goes from 0 when it tears off to 1 when it lands.
+fn heap(middle: [f64; 2], speed: [f64; 2], volume: f64, seed: u32, grown: f64) -> Blot {
+    let size = libm::cbrt(volume);
+    let fast = speed[0].hypot(speed[1]).max(0.1);
+    let way = [-speed[1] / fast, speed[0] / fast];
+    let half = [(2.2 + 0.4 * grown) * size, (0.8 + 0.9 * grown) * size];
+    Blot { middle, way, half, steep: 0.35, seed }
+}
+
+impl Blot {
+    /// The squares it covers, and how much each gets. Its pattern moves with it.
+    fn shares(&self) -> (Vec<([i64; 2], f64)>, f64) {
+        let reach = self.half[0].max(self.half[1]) * (1.0 + self.steep);
+        let mut shares = Vec::new();
+        for (square, [x, z]) in Patch::around(self.middle, [reach; 2]) {
+            let along = (x * self.way[0] + z * self.way[1]) / self.half[0];
+            let behind = (z * self.way[0] - x * self.way[1]) / self.half[1];
+            let behind = behind / if behind > 0.0 { 1.0 + self.steep } else { 1.0 - self.steep };
+            let inside = (1.0 - along * along - behind * behind).max(0.0);
+            if inside > 0.0 {
+                shares.push((square, inside * (0.25 + 1.5 * uneven([x / SQUARE, z / SQUARE], self.seed))));
+            }
+        }
+        let whole = shares.iter().map(|(_, share)| share).sum();
+        (shares, whole)
+    }
 }
 
 impl Patch {
     pub fn new(middle: [f64; 2], time: f64) -> Self {
-        Self { squares: vec![[0.0; 3]; SIDE * SIDE], rings: Vec::new(), highest: 0.0, first: Self::first(middle), time }
+        Self {
+            foam: vec![[0.0; 2]; SIDE * SIDE],
+            squares: vec![[0.0; 3]; SIDE * SIDE],
+            rings: Vec::new(),
+            highest: 0.0,
+            first: Self::first(middle),
+            time,
+        }
     }
 
     fn first(middle: [f64; 2]) -> [i64; 2] {
@@ -113,19 +155,21 @@ impl Patch {
             let new = if gone > 0 { now[axis] + side - gone..now[axis] + side } else { now[axis]..now[axis] - gone };
             for n in new {
                 for m in 0..side {
-                    self.squares[Self::index(if axis == 0 { [n, m] } else { [m, n] })] = [0.0; 3];
+                    self.foam[Self::index(if axis == 0 { [n, m] } else { [m, n] })] = [0.0; 2];
                 }
             }
         }
     }
 
-    /// Goes on to `time`: foam gets thinner, rings wider.
-    pub fn go_on(&mut self, time: f64) {
+    /// Goes on to `time`: foam gets thinner, rings wider. `flying` is what is in the air then, each with where the water
+    /// under it rests, see [`crate::breaking::BreakingSea::flying`].
+    pub fn go_on(&mut self, time: f64, flying: &[([f64; 2], Flight)]) {
         let passed = (time - self.time).max(0.0);
         self.time = time;
         let left = [FROTH_LASTS, FOAM_LASTS].map(|lasts| libm::exp(-passed / lasts) as f32);
-        for square in &mut self.squares {
-            *square = [0.0, square[1] * left[0], square[2] * left[1]];
+        for (square, foam) in self.squares.iter_mut().zip(&mut self.foam) {
+            *foam = [foam[0] * left[0], foam[1] * left[1]];
+            *square = [0.0, foam[0], foam[1]];
         }
         let mut rings = std::mem::take(&mut self.rings);
         rings.retain(|ring| ring.height(time) > TOO_LOW);
@@ -133,6 +177,19 @@ impl Patch {
             self.raise(ring);
         }
         self.rings = rings;
+        for (rests, Flight { lump, lands, .. }) in flying {
+            let grown = lands.map_or(1.0, |lands| (time - lump.born) / (lands - lump.born).max(0.05)).clamp(0.0, 1.0);
+            let speed = lump.at(time).1;
+            let blot = heap(*rests, [speed.x, speed.z], lump.amount + lump.air, lump.seed, grown);
+            let (shares, whole) = blot.shares();
+            for (square, share) in shares {
+                if let Some(index) = self.held(square) {
+                    let share = share / whole / (SQUARE * SQUARE);
+                    self.squares[index][0] += (lump.amount * share) as f32;
+                    self.squares[index][1] += (lump.air * share) as f32;
+                }
+            }
+        }
         self.highest = self.squares.iter().map(|s| s[0].abs() + s[1] + s[2]).fold(0.0, f32::max);
     }
 
@@ -151,9 +208,10 @@ impl Patch {
             Change::Landed { rests, landed, at } => {
                 let speed = landed.speed.x.hypot(landed.speed.z).max(0.1);
                 let way = [landed.speed.x / speed, landed.speed.z / speed];
-                let seed = (rests[0] * 73.0) as i64 as u32 ^ ((rests[1] * 179.0) as i64 as u32).rotate_left(16);
+                let seed = landed.seed;
                 let size = libm::cbrt(landed.amount + landed.air);
-                let half = [2.6 * size, 1.7 * size];
+                let blot = heap(*rests, [landed.speed.x, landed.speed.z], landed.amount + landed.air, seed, 1.0);
+                let half = blot.half;
                 self.rings.push(Ring {
                     born: *at,
                     middle: *rests,
@@ -162,7 +220,6 @@ impl Patch {
                     lasts: MIXES,
                     amount: landed.amount,
                 });
-                let blot = Blot { middle: *rests, way: [-way[1], way[0]], half, seed };
                 self.lay(&blot, *at, [(1.0 - STAYS) * landed.air, 0.0]);
                 let blows = wind[0].hypot(wind[1]);
                 let way = if blows > 0.1 { [wind[0] / blows, wind[1] / blows] } else { way };
@@ -170,7 +227,7 @@ impl Patch {
                 let half = [2.4 * size + 0.03 * blows * FOAM_LASTS, 2.0 * size];
                 let back = 0.5 * (half[0] - half[1]).max(0.0);
                 let middle = [rests[0] + back * way[0], rests[1] + back * way[1]];
-                self.lay(&Blot { middle, way, half, seed: !seed }, *at, [0.0, STAYS * landed.air]);
+                self.lay(&Blot { middle, way, half, steep: 0.0, seed: !seed }, *at, [0.0, STAYS * landed.air]);
             }
         }
     }
@@ -220,24 +277,14 @@ impl Patch {
 
     /// Spreads cubic metres of froth and of thin foam. All of them arrive, unless a part of the blot lies outside.
     fn lay(&mut self, blot: &Blot, at: f64, amounts: [f64; 2]) {
-        let reach = blot.half[0].max(blot.half[1]);
-        let mut shares = Vec::new();
-        for (square, [x, z]) in Self::around(blot.middle, [reach; 2]) {
-            let along = (x * blot.way[0] + z * blot.way[1]) / blot.half[0];
-            let across = (z * blot.way[0] - x * blot.way[1]) / blot.half[1];
-            let inside = (1.0 - along * along - across * across).max(0.0);
-            if inside > 0.0 {
-                shares.push((square, inside * (0.25 + 1.5 * uneven(square, blot.seed))));
-            }
-        }
-        let whole: f64 = shares.iter().map(|(_, share)| share).sum();
+        let (shares, whole) = blot.shares();
         // The next `go_on` takes all it lost since the last. It must not lose what it wasn't there for.
         let ago = self.time - at;
         let left = [FROTH_LASTS, FOAM_LASTS].map(|lasts| libm::exp(-ago / lasts));
         for (square, share) in shares {
             if let Some(index) = self.held(square) {
                 for i in 0..2 {
-                    self.squares[index][1 + i] += (amounts[i] * left[i] * share / whole / (SQUARE * SQUARE)) as f32;
+                    self.foam[index][i] += (amounts[i] * left[i] * share / whole / (SQUARE * SQUARE)) as f32;
                 }
             }
         }
@@ -260,9 +307,9 @@ impl Patch {
 }
 
 /// Smooth noise from 0 to 1 with lumps of two sizes, three squares and one and a half.
-fn uneven(square: [i64; 2], seed: u32) -> f64 {
+fn uneven(at: [f64; 2], seed: u32) -> f64 {
     let noise = |apart: f64, seed: u32| {
-        let at = square.map(|n| n as f64 / apart);
+        let at = at.map(|n| n / apart);
         let first = at.map(f64::floor);
         let f = [at[0] - first[0], at[1] - first[1]].map(|f| f * f * (3.0 - 2.0 * f));
         let corner = |x: i64, z: i64| {
@@ -284,6 +331,7 @@ mod tests {
     use crate::{
         SeaState,
         breaking::{BreakingSea, Crests, Watched, whitecap_coverage},
+        lumps::Lump,
     };
 
     /// Everything that crests lose is missing here and everything that lands is added, for as long as it can be seen.
@@ -309,7 +357,7 @@ mod tests {
                     expected = std::array::from_fn(|i| expected[i] + amounts[i] * fade(time - at)[i]);
                 }
             }
-            patch.go_on(time);
+            patch.go_on(time, &[]);
             let got = patch.amounts();
             let level: f64 = patch.rings.iter().map(|ring| ring.amount).sum();
             // Rings may run out of the grid. Those may be missing there, no others.
@@ -326,7 +374,7 @@ mod tests {
             (highest, most) = (highest.max(patch.highest()), most.max(patch.rings.len()));
         }
         println!("{:?} m³, at most {highest} m, {most} rings", patch.amounts());
-        assert!(expected[0] > 1.0 && highest < 1.0);
+        assert!(expected[0] > 1.0 && highest < 1.5);
         assert!(whole > 100, "only {whole} pictures had all of their rings inside");
     }
 
@@ -346,7 +394,7 @@ mod tests {
         let mut heights = Vec::new();
         while !patch.rings.is_empty() {
             heights.push(patch.highest());
-            patch.go_on(patch.time + 0.1);
+            patch.go_on(patch.time + 0.1, &[]);
         }
         println!("{} s: {heights:.3?}", heights.len() as f64 / 10.0);
         assert!(heights[1] > 0.1 && *heights.last().unwrap() < 0.008);
@@ -357,13 +405,51 @@ mod tests {
     #[test]
     fn it_forgets_only_what_is_out_of_reach() {
         let mut patch = Patch::new([0.0; 2], 0.0);
-        let blot = |x: f64| Blot { middle: [x, 5.0], way: [1.0, 0.0], half: [2.0, 1.0], seed: 1 };
+        let blot = |x: f64| Blot { middle: [x, 5.0], way: [1.0, 0.0], half: [2.0, 1.0], steep: 0.0, seed: 1 };
+        let foam = |patch: &mut Patch| {
+            patch.go_on(0.0, &[]);
+            patch.amounts()[1]
+        };
         patch.lay(&blot(-70.0), 0.0, [1.0, 0.0]);
         patch.lay(&blot(60.0), 0.0, [2.0, 0.0]);
-        assert!((patch.amounts()[1] - 3.0).abs() < 1e-4);
+        assert!((foam(&mut patch) - 3.0).abs() < 1e-4);
         patch.follow([20.0, -13.0]);
-        assert!((patch.amounts()[1] - 2.0).abs() < 1e-4);
+        assert!((foam(&mut patch) - 2.0).abs() < 1e-4);
         patch.follow([-5000.0, 0.0]);
-        assert_eq!(patch.amounts()[1], 0.0);
+        assert_eq!(foam(&mut patch), 0.0);
+    }
+
+    /// A lump is drawn as what it holds, and at the moment it lands nothing jumps: the heap becomes froth and thin foam
+    /// where it is. Only the thin foam reaches farther out.
+    #[test]
+    fn landing_cannot_be_seen() {
+        let sea = SeaState::from_ron(include_str!("../../../scenarios/seas_strong.sea.ron")).unwrap();
+        let mut sea = BreakingSea::new(Crests::new(&sea, whitecap_coverage(12.5)).unwrap());
+        let watched = [Watched { x: 0.0, z: 0.0, reach: 30.0 }];
+        let mut landings = 0;
+        for n in 0..4000 {
+            let time = f64::from(n) / 100.0;
+            sea.go_on(&watched, time);
+            let Some((rests, flight)) =
+                sea.flying().into_iter().find(|f| f.1.lands.is_some_and(|at| at <= time + 0.01))
+            else {
+                continue;
+            };
+            let at = flight.lands.unwrap();
+            let (place, speed) = flight.lump.at(at);
+            let Lump { amount, air, cause, seed, .. } = flight.lump;
+            let landed = crate::lumps::Landed { place, speed, amount, air, cause, seed };
+            let (mut before, mut after) = (Patch::new([0.0; 2], at), Patch::new([0.0; 2], at));
+            before.go_on(at, &[(rests, flight)]);
+            after.add(&Change::Landed { rests, landed, at }, [0.0; 2]);
+            after.go_on(at, &[]);
+            assert!((before.amounts()[0] - amount).abs() < 1e-3 && (before.amounts()[1] - air).abs() < 1e-3);
+            let most = before.squares.iter().map(|s| s[1]).fold(0.0, f32::max);
+            for (a, b) in before.squares.iter().zip(&after.squares) {
+                assert!((a[1] * (1.0 - STAYS as f32) - b[1]).abs() < 0.05 * most, "{a:?} became {b:?}");
+            }
+            landings += 1;
+        }
+        assert!(landings > 5, "only {landings} landed");
     }
 }

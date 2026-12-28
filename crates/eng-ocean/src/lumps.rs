@@ -152,6 +152,8 @@ pub struct Landed {
     pub amount: f64,
     pub air: f64,
     pub cause: Cause,
+    /// That of the lump, so that what it leaves can look like it.
+    pub seed: u32,
 }
 
 /// What one form gave to the air and got from it, ever.
@@ -204,7 +206,8 @@ impl Lumps {
         }
         let share = if share > 1.0 - 1e-9 { 1.0 } else { share };
         let (place, speed) = lump.at(time);
-        let landed = Landed { place, speed, amount: share * lump.amount, air: share * lump.air, cause: lump.cause };
+        let (amount, air) = (share * lump.amount, share * lump.air);
+        let landed = Landed { place, speed, amount, air, cause: lump.cause, seed: lump.seed };
         if share == 1.0 {
             self.flying.remove(index);
         } else {

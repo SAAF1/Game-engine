@@ -14,7 +14,7 @@
 
 use crate::{
     GerstnerOcean, SeaState, WaterSurface, Wave,
-    lumps::{Cause, Form, Landed, Lump, Lumps},
+    lumps::{Cause, Flight, Form, Landed, Lump, Lumps},
     spectrum::Random,
 };
 use eng_core::{DVec3, GRAVITY};
@@ -152,6 +152,7 @@ impl Crests {
     pub fn find(&mut self, watched: &[Watched], until: f64) -> Vec<Breaks> {
         if until < self.until {
             self.places.clear();
+            self.until = f64::NEG_INFINITY;
         }
         let first = (self.until.max(until - 1.0) / LOOK).floor() as i64;
         let mut wanted = BTreeMap::new();
@@ -287,6 +288,16 @@ impl BreakingSea {
         }
     }
 
+    /// What is in the air, each with where the water under it rests when there are no waves.
+    pub fn flying(&self) -> Vec<([f64; 2], Flight)> {
+        let Some(time) = self.time else { return Vec::new() };
+        let under = |flight: &Flight| {
+            let place = flight.lump.at(time).0;
+            (self.crests.ocean.rests(place.x, place.z, time), *flight)
+        };
+        self.lumps.flying().iter().map(under).collect()
+    }
+
     /// When it was last asked.
     pub fn time(&self) -> Option<f64> {
         self.time
@@ -344,6 +355,14 @@ mod tests {
         }
         a.sort_by(|a, b| a.lump.born.total_cmp(&b.lump.born));
         assert!(a.len() > 20 && a == b, "{} and {}", a.len(), b.len());
+    }
+
+    #[test]
+    fn the_same_breaks_after_going_back() {
+        let mut crests = crests(18.0);
+        let mut all = || (0..10).flat_map(|n| crests.find(&[HERE], 20.0 + f64::from(n))).collect::<Vec<_>>();
+        let (first, again) = (all(), all());
+        assert!(first.len() > 20 && first == again, "{} and {}", first.len(), again.len());
     }
 
     /// Water leaves, flies and comes back, and none is made up.
