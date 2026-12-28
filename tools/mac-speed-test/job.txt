@@ -1,11 +1,5 @@
-job 83-men-and-where-the-card-goes
-commit c5c19af03f7479ba45034a163a34157d3ce422b0
-note The lid may be closed for a while; carry on when it is open again. If that cut job 82 short, please run job 82's line again first, with its own commit. Parts 1 and 2: finding out who is hidden behind planks takes less than half as long, and each mesh of a man keeps only the bones it hangs on. Please look at "men move" of the early and the late "everything" (how soon it stops falling), and at the new first line, "all bones for each mesh of a man". Part 3 shows whose triangles cost, on a tiny picture; part 4 what each effect costs. With four normal ships the card sets the pace, so 3 and 4 matter most if there is little time: then do them first. Parts 5 to 8 run for a minute each, without recording: the line that starts with "pace" says how long pictures really last on your screen, waiting for it or not, in a window and in full screen. Please check that 7 and 8 say about 3456 x 2234, and look for tearing in 8.
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test p
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test b
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace --wait-for-screen
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --wait-for-screen --full-screen
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --full-screen
+job 84-cheaper-spray-and-no-more-monster
+commit b8371cd38fc6f994699ac41301c1b1ecc8575b27
+note Finish job 83 first. The ship's file must be made anew for this commit (npm run detailed-ship --prefix tools/cooker), because the edge round the hatch is solid now. Part 1 is job 82's line again, from port in the big wave: spray at the rail does far less work a pixel now. Please report the frame as well as the card for: everything, 'splashes on whole cards, as before', without splashes, without the sea. Part 2: the owner saw the camera inside a sailor's head, cut open. The deck camera now keeps its place on the rolling deck, and nobody is drawn once the camera is within half a metre of him. Please watch or film this part, look at stills about half a second apart, and say whether any head still fills the picture, is cut open, or anyone vanishes in a way that disturbs. Then, if there is time: the same two films as in job 78 (hatch and port, 15 s of the big wave), to the same places.
+scenarios/storm_loose.scenario.ron --loose --from 66 --camera port --quality medium --mirror --size 2560x1440 --minutes 8 --mac-test i
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
