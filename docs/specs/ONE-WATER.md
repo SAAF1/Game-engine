@@ -42,7 +42,21 @@ What tears off is **taken out of the sheet**: the crest is lower there, by a den
 All water that hangs together (sea, lump in its first moments, liquid, water on deck) is drawn into **one** set of buffers: depth, direction, thickness, air. One function then colors it, once for each pixel. Only fine drops and mist are see-through layers, at half size and with a limit on how many lie over each other. Foam has a height: it stands up over the water, shades itself, and lets the water through where it is thin.
 
 ### What we took from Gemini
-[Its own design, and its attack on this plan](https://github.com/SAAF1/Game-engine/tree/gemini/round-23/docs/research/round23) (round 23): one look, the ship's frame, dents that ride along, tearing in stages, one map less. Its strongest objection was that liquid woken by the camera would be a second truth; hence "a close-up of the truth". Not taken: pushing pieces **instead of** `Basin`. Weight aboard and push on a man are needed on the processor at every step, the same on every machine, and `Basin` gives them for 0.3 ms.
+[Its own design, and its attack on this plan](../research/round23) (round 23): one look, the ship's frame, dents that ride along, tearing in stages, one map less. Its strongest objection was that liquid woken by the camera would be a second truth; hence "a close-up of the truth". Not taken: pushing pieces **instead of** `Basin`. Weight aboard and push on a man are needed on the processor at every step, the same on every machine, and `Basin` gives them for 0.3 ms.
+
+### Drawing it cheaply
+From Gemini's [list of drawing tricks](../research/water-rendering-tricks.md), checked against what the sea already does. Its times are guesses until the Mac has measured them.
+
+| Take | What | Who |
+|---|---|---|
+| **Waves shade each other** | Today no crest keeps the sun from the trough behind it. One or two looks at the sea's height towards a low sun do that | Look |
+| **Drops of a pixel or two without triangles** | Added straight to a picture of light by a small program. The card shades four pixels for a triangle that covers one | Liquid |
+| **One card, many drops** | Farther than 8 m. Streaks as long as a drop flies in one picture | Swell, Splash |
+| **Pieces joined to one skin** | Their depth and thickness at half size, smoothed without mixing near and far, colored once. Sharp single drops over it | Liquid |
+| **Near, middle and far sea as separate programs** | Each only with what one sees at that distance, with a soft border | Speed |
+| **Numbers of half the size** | In the sea's coloring, never for places | Speed |
+
+**Already there:** waves too small to see as roughness and tilt, the right share of foam at any distance, light through thin crests, foam that hides less where thin. **Not taken:** drops drawn only by adding light (gone before a bright sky, and white specks at night are a fault we have), a second set of baked breaking waves beside our own curl.
 
 ## Who builds what
 One plain struct joins them, written first: **`Lump`** (place, speed, stretch, amount, air, born when, from what). It belongs to `eng-ocean`, which doesn't know Bevy.
