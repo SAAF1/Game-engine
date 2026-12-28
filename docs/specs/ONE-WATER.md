@@ -58,6 +58,18 @@ From Gemini's [list of drawing tricks](../research/water-rendering-tricks.md), c
 
 **Already there:** waves too small to see as roughness and tilt, the right share of foam at any distance, light through thin crests, foam that hides less where thin. **Not taken:** drops drawn only by adding light (gone before a bright sky, and white specks at night are a fault we have), a second set of baked breaking waves beside our own curl.
 
+## Paused, 2026-12-28
+`@saaf1` asked for a deep search for one cheaper system before more is built. Everything below waits for its result. Saved, unfinished and **not** merged:
+
+| Branch | What | Merge? |
+|---|---|---|
+| `night/liquid` 3ec27ae9 | Wave over the rail as pushing pieces, with one skin | Its new test never ran. Falling water has upright streaks |
+| `night/swell` a1578322 | One breaking crest with loose water and foam | Off by default. Take the fix in cf145b1f (crests missed after time was set back) in any case |
+| `night/splash` 05e891a5 | Lumps land on decks and leave them | One new test is red: 64% runs out again, 80% wanted |
+| `night/deck` fb786779 | One more sheet for water over the rail | No: a separate system for one effect. Take the repaired shader check in 954f6ceb |
+
+**Measured on the Mac:** pieces are what costs, not cells: about 0.14 ms for each 1,000, and 0.51 for 393,000 cells alone ([job 48](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/48-loose-water)).
+
 ## Who builds what
 One plain struct joins them, written first: **`Lump`** (place, speed, stretch, amount, air, born when, from what). It belongs to `eng-ocean`, which doesn't know Bevy.
 
